@@ -161,9 +161,11 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * `project.godot`: borderless, transparent, always-on-top, per-pixel transparency,
   `viewport/transparent_background`, Forward+ on Vulkan. Verified on Windows 11 / Godot 4.8-rc1 (and earlier 4.7.2) /
   NVIDIA: the overlay starts, connects, runs the full push handshake against the daemon and
-  reports no script errors. Visual quality (transparency, click-through, IK pose) has not been
-  reviewed on screen yet; `VrmAvatar` and `HumanoidIkModifier` are parse-checked only (no VRM
-  model tested yet).
+  reports no script errors. With Seed-san (VRM 1.0, via vendored godot-vrm) the captured
+  frames (`-- --capture-dir=…`) show the model loading, facing the edge, floating at window
+  height and reaching the edge with both arms via `HumanoidIkModifier`. Not reviewed yet:
+  click-through on the live desktop, how clearly the spine lean reads, the strain face from
+  the front. Without an idle animation the model falls back to its T-pose when IK is off.
 * The overlay covers one monitor **minus 1 px in height** — prevents Windows from
   promoting it to exclusive fullscreen (would break transparency and trigger the
   daemon's fullscreen protection).

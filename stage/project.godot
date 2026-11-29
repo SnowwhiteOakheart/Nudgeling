@@ -33,6 +33,10 @@ window/per_pixel_transparency/allowed=true
 window/energy_saving/keep_screen_on=false
 window/vsync/vsync_mode=1
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/vrm/plugin.cfg", "res://addons/Godot-MToon-Shader/plugin.cfg")
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

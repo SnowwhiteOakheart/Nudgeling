@@ -1,0 +1,116 @@
+extends SceneTree
+## Prints what the VRM importer produced for each model and how VrmAvatar
+## binds it. Usage:
+##   godot --headless --path stage --script res://tools/vrm_diagnose.gd -- res://avatars/a.vrm ...
+
+const HUMANOID_BONES: Array[StringName] = [
+	&"Hips", &"Spine", &"Chest", &"UpperChest", &"Neck", &"Head",
+	&"LeftUpperArm", &"LeftLowerArm", &"LeftHand", &"RightUpperArm", &"RightLowerArm", &"RightHand",
+	&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"RightUpperLeg", &"RightLowerLeg", &"RightFoot",
+]
+
+
+func _initialize() -> void:
+	var paths: PackedStringArray = OS.get_cmdline_user_args()
+	for path: String in paths:
+		_diagnose(path)
+	quit()
+
+
+func _diagnose(path: String) -> void:
+	print("\n=== ", path)
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		print("  ERROR: not loadable as PackedScene")
+		return
+	var model: Node3D = packed.instantiate() as Node3D
+	root.add_child(model)
+	print("  root: ", model.get_class(), " script=", model.get_script())
+	var meta: Variant = model.get("vrm_meta")
+	if meta != null and meta is Resource:
+		var m: Resource = meta
+		print("  meta: title=", m.get("title"), " spec=", m.get("spec_version"), " license=", m.get("license_name"),
+			" redistribution=", m.get("allow_redistribution"))
+
+	var avatar := VrmAvatar.new()
+	root.add_child(avatar)
+	model.get_parent().remove_child(model)
+	avatar.setup(model)
+	var skel: Skeleton3D = avatar.skeleton
+	if skel == null:
+		print("  ERROR: no skeleton")
+		return
+	print("  skeleton: ", skel.get_bone_count(), " bones")
+	var missing: Array[StringName] = []
+	for bone: StringName in HUMANOID_BONES:
+		if skel.find_bone(bone) < 0:
+			missing.append(bone)
+	print("  humanoid bones missing: ", missing if not missing.is_empty() else "none")
+	print("  measured height: %.3f m" % avatar.get_height())
+
+	# Facing: VRM 1.0 / godot-vrm should face +Z. Check via the left arm side
+	# (character's left is +X when facing +Z).
+	var left: int = skel.find_bone(&"LeftUpperArm")
+	var right: int = skel.find_bone(&"RightUpperArm")
+	if left >= 0 and right >= 0:
+		var lx: float = skel.get_bone_global_rest(left).origin.x
+		var rx: float = skel.get_bone_global_rest(right).origin.x
+		print("  arm x (skeleton space): left=%.3f right=%.3f -> facing %s" % [
+			lx, rx, "+Z" if lx > rx else "-Z"])
+
+	var shapes: int = 0
+	for mesh: MeshInstance3D in _meshes(model):
+		shapes += mesh.get_blend_shape_count()
+	print("  meshes: ", _meshes(model).size(), ", blend shapes total: ", shapes)
+	var bound: Array[String] = []
+	var unbound: Array[String] = []
+	for key: Variant in VrmAvatar.DEFAULT_EXPRESSION_MAP.keys():
+		var name := StringName(str(key))
+		var n: int = avatar.bound_count(name)
+		if n > 0:
+			bound.append("%s=%d[%s]" % [name, n, avatar.binding_sources.get(name, "?")])
+		else:
+			unbound.append(str(name))
+	print("  expressions bound: ", ", ".join(bound))
+	print("  expressions NOT bound: ", ", ".join(unbound) if not unbound.is_empty() else "none")
+
+	# Functional check: weights must reach the mesh, overlapping ones add up.
+	for expr: StringName in [&"happy", &"strain", &"aa"]:
+		avatar.set_expression_weight(expr, 1.0)
+		avatar._flush_blend_shapes()
+		print("  %s=1.0 -> blend shapes > 0: %d" % [expr, _active_shapes(model)])
+		avatar.set_expression_weight(expr, 0.0)
+		avatar._flush_blend_shapes()
+	print("  after reset -> blend shapes > 0: %d" % _active_shapes(model))
+	var anim: AnimationPlayer = _find_anim(model)
+	if anim != null:
+		print("  AnimationPlayer animations: ", anim.get_animation_list())
+	avatar.queue_free()
+
+
+func _active_shapes(model: Node) -> int:
+	var count: int = 0
+	for mesh: MeshInstance3D in _meshes(model):
+		for i: int in mesh.get_blend_shape_count():
+			if mesh.get_blend_shape_value(i) > 0.001:
+				count += 1
+	return count
+
+
+func _meshes(node: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child: Node in node.get_children():
+		out.append_array(_meshes(child))
+	return out
+
+
+func _find_anim(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child: Node in node.get_children():
+		var found: AnimationPlayer = _find_anim(child)
+		if found != null:
+			return found
+	return null

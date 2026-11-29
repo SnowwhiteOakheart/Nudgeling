@@ -21,8 +21,8 @@ const DEFAULT_EXPRESSION_MAP := {
 	&"relaxed": ["relaxed", "Fun", "Fcl_ALL_Fun"],
 	&"surprised": ["surprised", "Surprised", "Fcl_ALL_Surprised"],
 	&"blink": ["blink", "Blink", "Fcl_EYE_Close"],
-	&"strain": ["strain", "Fcl_EYE_Close", "Fcl_MTH_I"],
-	&"focused": ["focused", "Fcl_BRW_Angry"],
+	&"strain": ["strain"],
+	&"focused": ["focused"],
 	&"aa": ["aa", "A", "Fcl_MTH_A"],
 	&"ih": ["ih", "I", "Fcl_MTH_I"],
 	&"ou": ["ou", "U", "Fcl_MTH_U"],
@@ -30,6 +30,14 @@ const DEFAULT_EXPRESSION_MAP := {
 	&"oh": ["oh", "O", "Fcl_MTH_O"],
 }
 const VISEMES: Array[StringName] = [&"aa", &"ih", &"ou", &"ee", &"oh"]
+## Custom protocol expressions most models lack, built from standard ones:
+## protocol name -> Array of [standard expression, weight scale].
+const COMPOSITES := {
+	# Gritted teeth, squinted eyes, frown.
+	&"strain": [[&"angry", 0.6], [&"blink", 0.4], [&"ih", 0.45]],
+	# Concentrated look: slight frown and narrowed eyes.
+	&"focused": [[&"angry", 0.3], [&"blink", 0.2]],
+}
 
 ## Overrides for DEFAULT_EXPRESSION_MAP (protocol name -> Array[String]).
 @export var expression_map: Dictionary = {}
@@ -41,8 +49,13 @@ const VISEMES: Array[StringName] = [&"aa", &"ih", &"ou", &"ee", &"oh"]
 var skeleton: Skeleton3D
 var ik: HumanoidIkModifier
 var _model: Node3D
-## protocol name -> Array of [MeshInstance3D, blend shape index]
+## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
 var _bindings: Dictionary = {}
+## protocol name -> requested weight 0..1 (expressions and visemes)
+var _weights: Dictionary = {}
+var _weights_dirty: bool = false
+## Where each binding came from (for diagnostics): protocol name -> String
+var binding_sources: Dictionary = {}
 var _height: float = 1.6
 var _facing: float = 0.0
 var _lean: float = 0.0
@@ -81,23 +94,97 @@ func _measure_height() -> float:
 	return skeleton.get_bone_global_rest(head).origin.y / 0.88
 
 
+## Resolution order per expression:
+## 1. explicit `expression_map` override (blend shape names),
+## 2. the VRM expression animation godot-vrm generates (spec-correct for
+##    VRM 0.x and 1.0, including per-shape weights),
+## 3. blend shape names from DEFAULT_EXPRESSION_MAP,
+## 4. COMPOSITES built from already bound expressions (strain, focused).
 func _bind_blend_shapes() -> void:
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(_model, meshes)
+	var anim: AnimationPlayer = _find_animation_player(_model)
 	var names: Array = DEFAULT_EXPRESSION_MAP.keys()
 	for key: Variant in expression_map.keys():
 		if not names.has(key):
 			names.append(key)
 	for expr: Variant in names:
-		var candidates: Array = expression_map.get(expr, DEFAULT_EXPRESSION_MAP.get(expr, []))
+		var key := StringName(str(expr))
 		var bound: Array = []
-		for mesh: MeshInstance3D in meshes:
-			for candidate: Variant in candidates:
-				var idx: int = mesh.find_blend_shape_by_name(StringName(str(candidate)))
-				if idx >= 0:
-					bound.append([mesh, idx])
-					break
-		_bindings[StringName(str(expr))] = bound
+		var source: String = "none"
+		if expression_map.has(expr):
+			bound = _bind_by_name(meshes, expression_map[expr])
+			source = "override"
+		if bound.is_empty() and anim != null and anim.has_animation(key):
+			bound = _bind_from_animation(anim, anim.get_animation(key))
+			source = "vrm-animation"
+		if bound.is_empty():
+			bound = _bind_by_name(meshes, DEFAULT_EXPRESSION_MAP.get(expr, []))
+			source = "blend-shape-name"
+		_bindings[key] = bound
+		binding_sources[key] = source if not bound.is_empty() else "none"
+	for key: StringName in COMPOSITES.keys():
+		if not (_bindings.get(key, []) as Array).is_empty():
+			continue
+		var combined: Array = []
+		for part: Array in COMPOSITES[key]:
+			for binding: Array in _bindings.get(part[0], []):
+				combined.append([binding[0], binding[1], float(binding[2]) * float(part[1])])
+		_bindings[key] = combined
+		binding_sources[key] = "composite" if not combined.is_empty() else "none"
+
+
+func _bind_by_name(meshes: Array[MeshInstance3D], candidates: Array) -> Array:
+	var bound: Array = []
+	for mesh: MeshInstance3D in meshes:
+		for candidate: Variant in candidates:
+			var idx: int = mesh.find_blend_shape_by_name(StringName(str(candidate)))
+			if idx >= 0:
+				bound.append([mesh, idx, 1.0])
+				break
+	return bound
+
+
+## Extracts blend shape targets from a godot-vrm expression animation.
+func _bind_from_animation(player: AnimationPlayer, animation: Animation) -> Array:
+	var bound: Array = []
+	var base: Node = player.get_node_or_null(player.root_node)
+	if base == null:
+		return bound
+	for track: int in animation.get_track_count():
+		var path: NodePath = animation.track_get_path(track)
+		var shape: String = path.get_concatenated_subnames()
+		match animation.track_get_type(track):
+			Animation.TYPE_BLEND_SHAPE:
+				pass
+			Animation.TYPE_VALUE:
+				if not shape.begins_with("blend_shapes/"):
+					continue
+				shape = shape.trim_prefix("blend_shapes/")
+			_:
+				continue  # material/UV expression binds are not supported yet
+		var mesh := base.get_node_or_null(NodePath(path.get_concatenated_names())) as MeshInstance3D
+		if mesh == null:
+			continue
+		var idx: int = mesh.find_blend_shape_by_name(StringName(shape))
+		if idx < 0:
+			continue
+		var target: float = 0.0
+		for k: int in animation.track_get_key_count(track):
+			target = maxf(target, float(animation.track_get_key_value(track, k)))
+		if target > 0.0:
+			bound.append([mesh, idx, target])
+	return bound
+
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child: Node in node.get_children():
+		var found: AnimationPlayer = _find_animation_player(child)
+		if found != null:
+			return found
+	return null
 
 
 func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
@@ -107,10 +194,34 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 		_collect_meshes(child, out)
 
 
-func _apply_blend(expression: StringName, weight: float) -> void:
-	for pair: Array in _bindings.get(expression, []):
-		var mesh: MeshInstance3D = pair[0]
-		mesh.set_blend_shape_value(int(pair[1]), clampf(weight, 0.0, 1.0))
+## Number of blend-shape targets bound for a protocol expression/viseme.
+func bound_count(expression: StringName) -> int:
+	return (_bindings.get(expression, []) as Array).size()
+
+
+func _set_weight(expression: StringName, weight: float) -> void:
+	var w: float = clampf(weight, 0.0, 1.0)
+	if not is_equal_approx(float(_weights.get(expression, 0.0)), w):
+		_weights[expression] = w
+		_weights_dirty = true
+
+
+## Sums all active expressions per blend shape (overlapping expressions such
+## as happy + blink add up instead of overwriting each other).
+func _flush_blend_shapes() -> void:
+	var totals: Dictionary = {}
+	for expression: StringName in _bindings.keys():
+		var weight: float = float(_weights.get(expression, 0.0))
+		for binding: Array in _bindings[expression]:
+			var mesh: MeshInstance3D = binding[0]
+			var slot: String = "%d:%d" % [mesh.get_instance_id(), int(binding[1])]
+			var entry: Array = totals.get(slot, [mesh, int(binding[1]), 0.0])
+			entry[2] = float(entry[2]) + weight * float(binding[2])
+			totals[slot] = entry
+	for entry: Array in totals.values():
+		var mesh: MeshInstance3D = entry[0]
+		mesh.set_blend_shape_value(int(entry[1]), clampf(float(entry[2]), 0.0, 1.0))
+	_weights_dirty = false
 
 
 func get_height() -> float:
@@ -122,12 +233,12 @@ func set_facing(direction: float) -> void:
 
 
 func set_expression_weight(expression: StringName, weight: float) -> void:
-	_apply_blend(expression, weight)
+	_set_weight(expression, weight)
 
 
 func set_viseme(viseme: StringName, weight: float) -> void:
 	for v: StringName in VISEMES:
-		_apply_blend(v, weight if v == viseme else 0.0)
+		_set_weight(v, weight if v == viseme else 0.0)
 
 
 func set_look_target(world_target: Vector3, weight: float) -> void:
@@ -155,5 +266,7 @@ func set_body_state(_state: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	if _weights_dirty:
+		_flush_blend_shapes()
 	if _model != null:
 		_model.rotation.y = lerp_angle(_model.rotation.y, _facing * PI * 0.5, minf(delta * 8.0, 1.0))

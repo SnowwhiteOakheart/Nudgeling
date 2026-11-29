@@ -17,7 +17,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - Open checks: run the Linux tests on a real Linux box / live Hyprland; compile the macOS stub.
 
 ## Phase 1 — Living avatar (2–3 weeks)
-- Real VRM model via godot-vrm; AnimationTree (idle variants per mood, walk, float, strain, release)
+- ✅ Real VRM model via vendored godot-vrm (Seed-san, hinzka): expressions from VRM animations,
+  composites for strain/focused, `tools/vrm_diagnose.gd`, frame capture for visual checks
+- AnimationTree with `.vrma` clips (idle variants per mood, walk, float, strain, release) — the
+  CC0 Quaternius UAL clips used by OtakuSoul are candidates; without them the model T-poses when IK is off
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
 - Drag the avatar with the mouse; "sit on window title bar" idle
 - Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle

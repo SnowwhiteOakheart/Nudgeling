@@ -21,9 +21,18 @@ var space: StageSpace
 var _overlay_rect: Rect2i
 var _last_state: Dictionary = {}
 var _state_accum: float = 0.0
+## Developer options from user args (after `--`):
+##   --model=res://avatars/x.vrm      override AvatarController.model_path
+##   --capture-dir=C:/path            save viewport PNGs there
+##   --capture-every=1.0              seconds between captures (default 1)
+var _capture_dir: String = ""
+var _capture_every: float = 1.0
+var _capture_accum: float = 0.0
+var _capture_index: int = 0
 
 
 func _ready() -> void:
+	_parse_user_args()
 	_setup_overlay_window()
 	_setup_camera()
 
@@ -43,6 +52,29 @@ func _ready() -> void:
 
 	chat_input.visible = false
 	chat_input.text_submitted.connect(_on_chat_submitted)
+
+
+func _parse_user_args() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--model="):
+			avatar.model_path = arg.trim_prefix("--model=")
+		elif arg.begins_with("--capture-dir="):
+			_capture_dir = arg.trim_prefix("--capture-dir=")
+			DirAccess.make_dir_recursive_absolute(_capture_dir)
+		elif arg.begins_with("--capture-every="):
+			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
+
+
+func _capture(delta: float) -> void:
+	_capture_accum += delta
+	if _capture_accum < _capture_every:
+		return
+	_capture_accum = 0.0
+	var image: Image = get_viewport().get_texture().get_image()
+	var path: String = _capture_dir.path_join("frame_%03d.png" % _capture_index)
+	_capture_index += 1
+	if image.save_png(path) != OK:
+		push_warning("capture failed: %s" % path)
 
 
 func _screen() -> int:
@@ -160,6 +192,8 @@ func _on_chat_submitted(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _capture_dir != "":
+		_capture(delta)
 	# avatar_state at max 10 Hz, only on change.
 	_state_accum += delta
 	if _state_accum < 0.1 or not ipc.is_ready():

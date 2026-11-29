@@ -1,22 +1,34 @@
 # Avatars
 
-Drop avatar models here and set `AvatarController.model_path` in
-`scenes/MainStage.tscn` (e.g. `res://avatars/buddy.vrm`).
+Model files are **not committed** (see `.gitignore`); respect each model's license.
+Without a model the procedural `PlaceholderAvatar` is used.
 
-## VRM (Anime, empfohlen für den Start)
+## VRM (anime, recommended)
 
-1. Install the **godot-vrm** addon (V-Sekai, MIT) into `res://addons/vrm/`
-   (Asset Library: "VRM Importer" or https://github.com/V-Sekai/godot-vrm) and
-   enable it under *Project → Project Settings → Plugins*.
-2. Copy the `.vrm` file into this folder; godot-vrm imports it as a scene with
-   MToon materials, spring bones (hair/clothes) and humanoid bone names.
-3. Set `model_path`. `VrmAvatar` binds VRM 1.0 / VRM 0.x expression blend
-   shapes automatically; override via `VrmAvatar.expression_map`.
+The **godot-vrm** importer and the MToon shader are vendored in `res://addons/`
+(V-Sekai, MIT, commit noted in `addons/VENDORED.txt`) and enabled in `project.godot`.
+
+1. Copy a `.vrm` into this folder and import the project once
+   (`godot --headless --path stage --import`).
+2. Choose the model: set `AvatarController.model_path` in `scenes/MainStage.tscn`,
+   or pass it at runtime: `godot --path stage -- --model=res://avatars/seed_san.vrm`.
+3. Check what was imported and bound:
+   `godot --headless --path stage --script res://tools/vrm_diagnose.gd -- res://avatars/seed_san.vrm`
+
+`VrmAvatar` binds expressions in this order: `expression_map` override → the VRM
+expression animations godot-vrm generates (spec-correct for VRM 0.x and 1.0) →
+blend-shape names → composites (`strain`, `focused` are built from
+angry/blink/ih when a model has none). godot-vrm normalises both VRM versions to
+face +Z.
+
+### Tested models (Godot 4.8-rc1, godot-vrm e15199f)
+
+| File | Source | License | Result |
+|---|---|---|---|
+| `seed_san.vrm` | [vrm-c/vrm-specification samples](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) | CC0 (VRM meta: redistribution allowed) | VRM 1.0, all humanoid bones except optional `UpperChest`, all 13 expressions bound (11 from VRM animations, 2 composites), push/IK verified in the overlay |
+| `hinzka_female.vrm` | [hinzka/52blendshapes-for-VRoid-face](https://github.com/hinzka/52blendshapes-for-VRoid-face) | README says free incl. redistribution, but the **embedded VRM meta says `Redistribution_Prohibited`** → local use only | VRM 0.x, 70 expressions incl. 52 ARKit, all 13 protocol expressions bound |
 
 ## Realistic PBR glTF
 
 Use a humanoid `.glb`, retarget the skeleton to `SkeletonProfileHumanoid` in
 the import dialog and map ARKit/custom blend shapes in `expression_map`.
-
-Without a model the procedural `PlaceholderAvatar` is used.
-Model files are not committed (see `.gitignore`); respect each model's license.
