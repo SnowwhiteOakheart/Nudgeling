@@ -42,8 +42,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   command; stage chat text goes to the voice loop
 - Measured first audio 1.3–2.0 s warm (target < 1.2 s): next levers are a smaller first chunk,
   TTS streaming (if CrispASR supports chunked output) and prompt caching of the system prompt
-- Better STT model (whisper large-v3-turbo) and Silero VAD; verify echo behaviour on
-  speakers vs. headset; write conversation episodes into long-term memory
+- ✅ Barge-in verified live with a headset
+- Better STT model (whisper large-v3-turbo) and Silero VAD; check echo behaviour on laptop
+  speakers; write conversation episodes into long-term memory
 - **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)

@@ -241,8 +241,12 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   **first audio 1.3–2.0 s warm**, 3.3–4.9 s on the first turn; TTS 0.23–0.34× real time; TTS → STT
   roundtrip transcribes the test sentence exactly. VRAM: LLM + TTS + STT ≈ 17.7 GB with 6.4 GB
   free (with 8 CPU-MoE layers only 0.8 GB were left — too tight for the overlay).
+* **Live check with a headset** (JBL Quantum 910): the user talked over a reply, barge-in stopped
+  it within the 300 ms window, and both interjections ("Okay.", "Hallo.") were transcribed and
+  answered. Not yet checked: laptop speakers + built-in microphone (echo; `barge_in = false` is
+  the fallback).
 * **Known gaps**: whisper *base* is weak for German conversation (use large-v3-turbo); no tool
-  calls in the voice loop yet; the echo/barge-in behaviour depends on the audio setup (see above).
+  calls in the voice loop yet.
 
 ### Memory (`nudgeling-brain::memory`) ✅
 
