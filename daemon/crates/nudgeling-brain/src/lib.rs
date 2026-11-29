@@ -13,3 +13,5 @@
 pub mod llm;
 pub mod memory;
 pub mod mood;
+pub mod openai;
+pub mod sse;

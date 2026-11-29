@@ -1,0 +1,243 @@
+//! Voice pipeline configuration (`<data dir>/voice.toml`).
+//!
+//! On first start a template is written. Runtime paths are pre-filled from an
+//! OtakuSoul installation if one exists (it manages llama.cpp and CrispASR
+//! builds under `%APPDATA%\snowwhite\otakusoul\data\runtimes`); model paths
+//! must be set by the user. The voice pipeline only starts when the
+//! configuration is complete.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+
+/// Complete voice configuration.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VoiceConfig {
+    /// Master switch.
+    pub enabled: bool,
+    /// Conversation language (ISO code for STT/TTS, e.g. `de`).
+    pub language: String,
+    /// Listen to the microphone (otherwise text input only).
+    pub microphone: bool,
+    /// Let the user interrupt the buddy by speaking. Set to `false` if the
+    /// microphone picks up the speakers (no headset): the microphone is then
+    /// ignored while the buddy speaks.
+    pub barge_in: bool,
+    /// Local LLM server.
+    pub llm: LlmServerConfig,
+    /// Text-to-speech server.
+    pub tts: SpeechServerConfig,
+    /// Speech-to-text server.
+    pub stt: SpeechServerConfig,
+    /// Character.
+    pub persona: PersonaConfig,
+}
+
+/// llama-server settings.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct LlmServerConfig {
+    /// Path to `llama-server` (empty = use an already running server at `port`).
+    pub server: String,
+    /// GGUF model.
+    pub model: String,
+    /// Vision projector (`--mmproj`), optional.
+    pub mmproj: String,
+    /// Loopback port.
+    pub port: u16,
+    /// Context size.
+    pub context: u32,
+    /// MoE expert layers kept in system RAM (`--n-cpu-moe`), frees VRAM.
+    pub n_cpu_moe: u32,
+    /// Sampling temperature.
+    pub temperature: f32,
+    /// Max tokens per reply.
+    pub max_tokens: u32,
+}
+
+/// CrispASR server settings (used for both TTS and STT).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct SpeechServerConfig {
+    /// Path to `crispasr` (empty = use an already running server at `port`).
+    pub server: String,
+    /// `--backend` (TTS: `qwen3-tts-1.7b-customvoice`; STT: empty = whisper).
+    pub backend: String,
+    /// Main model (`-m`).
+    pub model: String,
+    /// Codec model (`--codec-model`, Qwen3-TTS tokenizer).
+    pub codec_model: String,
+    /// Preset voice (TTS only), e.g. `vivian`.
+    pub voice: String,
+    /// Loopback port.
+    pub port: u16,
+}
+
+/// Character settings.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PersonaConfig {
+    /// Name the buddy uses for itself.
+    pub name: String,
+    /// Base system prompt (mood and memories are appended).
+    pub system_prompt: String,
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            language: "de".into(),
+            microphone: true,
+            barge_in: true,
+            llm: LlmServerConfig::default(),
+            tts: SpeechServerConfig {
+                backend: "qwen3-tts-1.7b-customvoice".into(),
+                voice: "vivian".into(),
+                port: 47_831,
+                ..SpeechServerConfig::default()
+            },
+            stt: SpeechServerConfig {
+                port: 47_832,
+                ..SpeechServerConfig::default()
+            },
+            persona: PersonaConfig::default(),
+        }
+    }
+}
+
+impl Default for LlmServerConfig {
+    fn default() -> Self {
+        Self {
+            server: String::new(),
+            model: String::new(),
+            mmproj: String::new(),
+            port: 47_830,
+            context: 16_384,
+            n_cpu_moe: 0,
+            temperature: 0.8,
+            max_tokens: 320,
+        }
+    }
+}
+
+impl Default for PersonaConfig {
+    fn default() -> Self {
+        Self {
+            name: "Nudgeling".into(),
+            system_prompt: "Du bist Nudgeling, ein kleiner, verspielter 3D-Begleiter, der auf dem \
+                Desktop des Nutzers lebt. Du kannst Fenster schieben, schaust dem Mauszeiger nach \
+                und hast echte Launen. Du sprichst mit dem Nutzer per Stimme: antworte kurz und \
+                natürlich in ein bis drei Sätzen, ohne Emojis, Aufzählungen oder Markdown. Duze \
+                den Nutzer."
+                .into(),
+        }
+    }
+}
+
+impl VoiceConfig {
+    /// Loads the config, writing a template (with detected runtimes) if missing.
+    ///
+    /// # Errors
+    /// Unreadable or invalid TOML.
+    pub fn load_or_create(path: &Path) -> anyhow::Result<Self> {
+        if path.exists() {
+            let text = std::fs::read_to_string(path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            return toml::from_str(&text).with_context(|| format!("parsing {}", path.display()));
+        }
+        let mut config = Self::default();
+        if let Some(llama) = otakusoul_runtime("llama.cpp") {
+            config.llm.server = llama.display().to_string();
+        }
+        if let Some(crispasr) = otakusoul_runtime("crispasr") {
+            config.tts.server = crispasr.display().to_string();
+            config.stt.server = crispasr.display().to_string();
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, toml::to_string_pretty(&config)?)
+            .with_context(|| format!("writing {}", path.display()))?;
+        tracing::info!(path = %path.display(), "wrote voice config template");
+        Ok(config)
+    }
+
+    /// Human-readable list of missing settings (empty = complete).
+    #[must_use]
+    pub fn missing(&self) -> Vec<String> {
+        let mut missing = Vec::new();
+        let mut need = |ok: bool, what: &str| {
+            if !ok {
+                missing.push(what.to_owned());
+            }
+        };
+        need(
+            !self.llm.server.is_empty() || self.llm.port != 0,
+            "llm.server or llm.port",
+        );
+        need(
+            self.llm.server.is_empty() || !self.llm.model.is_empty(),
+            "llm.model",
+        );
+        need(
+            self.tts.server.is_empty() || !self.tts.model.is_empty(),
+            "tts.model",
+        );
+        need(
+            !self.microphone || self.stt.server.is_empty() || !self.stt.model.is_empty(),
+            "stt.model",
+        );
+        missing
+    }
+}
+
+/// Server path from OtakuSoul's `runtimes/<name>/current.json`, if present.
+fn otakusoul_runtime(name: &str) -> Option<PathBuf> {
+    let appdata = std::env::var_os("APPDATA")?;
+    let current = PathBuf::from(appdata)
+        .join("snowwhite/otakusoul/data/runtimes")
+        .join(name)
+        .join("current.json");
+    let text = std::fs::read_to_string(current).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let path = PathBuf::from(value.get("server_path")?.as_str()?);
+    path.is_file().then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_roundtrip_through_toml() {
+        let config = VoiceConfig::default();
+        let text = toml::to_string_pretty(&config).expect("serialize");
+        let back: VoiceConfig = toml::from_str(&text).expect("parse");
+        assert_eq!(back, config);
+    }
+
+    #[test]
+    fn partial_file_uses_defaults() {
+        let config: VoiceConfig =
+            toml::from_str("language = \"en\"\n[llm]\nport = 9000\n").expect("parse");
+        assert_eq!(config.language, "en");
+        assert_eq!(config.llm.port, 9000);
+        assert_eq!(config.llm.context, 16_384);
+        assert_eq!(config.tts.voice, "vivian");
+    }
+
+    #[test]
+    fn reports_missing_models() {
+        let mut config = VoiceConfig::default();
+        config.llm.server = "llama-server".into();
+        config.tts.server = "crispasr".into();
+        config.stt.server = "crispasr".into();
+        assert_eq!(
+            config.missing(),
+            vec!["llm.model", "tts.model", "stt.model"]
+        );
+    }
+}

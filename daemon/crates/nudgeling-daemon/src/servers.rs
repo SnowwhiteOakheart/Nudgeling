@@ -1,0 +1,214 @@
+//! Child processes for the local model servers (llama-server, CrispASR).
+//!
+//! Each server runs on a loopback port, logs to `<data>/logs/<name>.log` and
+//! is killed when its [`ManagedServer`] is dropped (also on daemon crash,
+//! via `kill_on_drop`). If no executable is configured, an already running
+//! server on the port is used instead.
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, bail};
+use tokio::process::{Child, Command};
+
+use crate::voice_config::{LlmServerConfig, SpeechServerConfig};
+
+/// A started (or adopted) server.
+#[derive(Debug)]
+pub struct ManagedServer {
+    /// Short name for logs.
+    pub name: &'static str,
+    /// Base URL, e.g. `http://127.0.0.1:47830`.
+    pub url: String,
+    child: Option<Child>,
+}
+
+impl ManagedServer {
+    /// `true` if this process owns the child.
+    #[must_use]
+    pub const fn is_owned(&self) -> bool {
+        self.child.is_some()
+    }
+}
+
+fn base_url(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
+}
+
+/// Polls `GET /health` until it answers 200 or `timeout` passes.
+async fn wait_healthy(
+    name: &str,
+    url: &str,
+    child: &mut Option<Child>,
+    timeout: Duration,
+    log: &Path,
+) -> anyhow::Result<()> {
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()?;
+    let started = Instant::now();
+    loop {
+        if let Ok(response) = http.get(format!("{url}/health")).send().await {
+            if response.status().is_success() {
+                return Ok(());
+            }
+        }
+        if let Some(c) = child.as_mut() {
+            if let Some(status) = c.try_wait()? {
+                bail!(
+                    "{name} exited during startup ({status}); see {}",
+                    log.display()
+                );
+            }
+        }
+        if started.elapsed() > timeout {
+            bail!(
+                "{name} did not become healthy within {timeout:?}; see {}",
+                log.display()
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+async fn spawn(
+    name: &'static str,
+    exe: &str,
+    args: &[String],
+    cwd: Option<&Path>,
+    port: u16,
+    log_dir: &Path,
+    timeout: Duration,
+) -> anyhow::Result<ManagedServer> {
+    let url = base_url(port);
+    std::fs::create_dir_all(log_dir)?;
+    let log_path = log_dir.join(format!("{name}.log"));
+    if exe.is_empty() {
+        let mut none = None;
+        wait_healthy(name, &url, &mut none, Duration::from_secs(2), &log_path)
+            .await
+            .with_context(|| {
+                format!("no {name} executable configured and nothing listens on {url}")
+            })?;
+        tracing::info!(name, %url, "using already running server");
+        return Ok(ManagedServer {
+            name,
+            url,
+            child: None,
+        });
+    }
+    let log = std::fs::File::create(&log_path)?;
+    let mut command = Command::new(exe);
+    command
+        .args(args)
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log))
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
+    if let Some(dir) = cwd {
+        command.current_dir(dir);
+    }
+    #[cfg(windows)]
+    {
+        // No console window per server.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let started = Instant::now();
+    let mut child = Some(
+        command
+            .spawn()
+            .with_context(|| format!("starting {name} ({exe})"))?,
+    );
+    wait_healthy(name, &url, &mut child, timeout, &log_path).await?;
+    tracing::info!(name, %url, secs = started.elapsed().as_secs_f32(), "server ready");
+    Ok(ManagedServer { name, url, child })
+}
+
+/// Starts llama-server.
+///
+/// # Errors
+/// Spawn failure or health timeout.
+pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<ManagedServer> {
+    let mut args: Vec<String> = vec![
+        "-m".into(),
+        cfg.model.clone(),
+        "-c".into(),
+        cfg.context.to_string(),
+        "--parallel".into(),
+        "1".into(),
+        "-ngl".into(),
+        "99".into(),
+        "-fa".into(),
+        "on".into(),
+        "--cache-type-k".into(),
+        "q8_0".into(),
+        "--cache-type-v".into(),
+        "q8_0".into(),
+        "--jinja".into(),
+        "--host".into(),
+        "127.0.0.1".into(),
+        "--port".into(),
+        cfg.port.to_string(),
+    ];
+    if !cfg.mmproj.is_empty() {
+        args.extend(["--mmproj".into(), cfg.mmproj.clone()]);
+    }
+    if cfg.n_cpu_moe > 0 {
+        args.extend(["--n-cpu-moe".into(), cfg.n_cpu_moe.to_string()]);
+    }
+    spawn(
+        "llm",
+        &cfg.server,
+        &args,
+        None,
+        cfg.port,
+        log_dir,
+        Duration::from_secs(240),
+    )
+    .await
+}
+
+/// Starts a CrispASR server (TTS or STT depending on `cfg.backend`).
+///
+/// # Errors
+/// Spawn failure or health timeout.
+pub async fn start_speech(
+    name: &'static str,
+    cfg: &SpeechServerConfig,
+    language: &str,
+    data_dir: &Path,
+) -> anyhow::Result<ManagedServer> {
+    let voice_dir: PathBuf = data_dir.join("voices");
+    std::fs::create_dir_all(&voice_dir)?;
+    let mut args: Vec<String> = vec![
+        "--server".into(),
+        "--host".into(),
+        "127.0.0.1".into(),
+        "--port".into(),
+        cfg.port.to_string(),
+        "-m".into(),
+        cfg.model.clone(),
+    ];
+    if !cfg.backend.is_empty() {
+        args.extend(["--backend".into(), cfg.backend.clone()]);
+    }
+    if !cfg.codec_model.is_empty() {
+        args.extend(["--codec-model".into(), cfg.codec_model.clone()]);
+        args.extend(["--voice-dir".into(), voice_dir.display().to_string()]);
+    } else if !language.is_empty() {
+        // STT: language hint for whisper.
+        args.extend(["-l".into(), language.to_owned()]);
+    }
+    spawn(
+        name,
+        &cfg.server,
+        &args,
+        Some(&voice_dir),
+        cfg.port,
+        &data_dir.join("logs"),
+        Duration::from_secs(120),
+    )
+    .await
+}

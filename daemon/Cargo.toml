@@ -4,6 +4,7 @@ members = [
     "crates/nudgeling-protocol",
     "crates/nudgeling-desktop",
     "crates/nudgeling-brain",
+    "crates/nudgeling-voice",
     "crates/nudgeling-daemon",
 ]
 
@@ -18,14 +19,25 @@ license = "MIT"
 nudgeling-protocol = { path = "crates/nudgeling-protocol" }
 nudgeling-desktop = { path = "crates/nudgeling-desktop" }
 nudgeling-brain = { path = "crates/nudgeling-brain" }
+nudgeling-voice = { path = "crates/nudgeling-voice" }
 
 # Async runtime & networking
-tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "io-std"] }
+tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "io-std", "process", "fs"] }
 tokio-util = "0.7"
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "connect"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 futures-core = "0.3"
 async-trait = "0.1"
+# Local HTTP only for now (llama-server, CrispASR on loopback). Remote
+# providers will add a TLS feature.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "multipart"] }
+bytes = "1"
+
+# Audio
+cpal = "0.18"
+
+# Config
+toml = "0.9"
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }

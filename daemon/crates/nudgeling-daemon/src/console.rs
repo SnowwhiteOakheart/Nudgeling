@@ -16,6 +16,7 @@ commands:
   expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
   look <cursor|user|forward>
   mood                                      print current mood
+  say <text>                                talk to the buddy (voice loop)
   quit                                      shut down";
 
 /// A parsed console command.
@@ -47,6 +48,8 @@ pub enum ConsoleCommand {
     },
     /// Change gaze.
     Look(LookTarget),
+    /// Talk to the buddy.
+    Say(String),
     /// Print mood.
     Mood,
     /// Exit.
@@ -99,6 +102,12 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "help" | "?" => ConsoleCommand::Help,
         "windows" | "ls" => ConsoleCommand::Windows,
         "mood" => ConsoleCommand::Mood,
+        "say" => {
+            if rest.is_empty() {
+                return err("usage: say <text>");
+            }
+            ConsoleCommand::Say(rest.join(" "))
+        }
         "quit" | "exit" => ConsoleCommand::Quit,
         "push" | "pull" => {
             let kind = if head.eq_ignore_ascii_case("push") {

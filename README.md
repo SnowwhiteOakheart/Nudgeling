@@ -36,6 +36,28 @@ cargo run -p nudgeling-daemon
 
 Right-click the avatar to open the chat input; `/push right 300 Editor` runs a console command.
 
+## Voice
+
+The daemon runs llama.cpp (`llama-server`) and CrispASR (speech in and out) as local child
+processes — no cloud, no Python. On first start it writes `%LOCALAPPDATA%\Nudgeling\voice.toml`;
+fill in the model paths (LLM GGUF + optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model).
+If OtakuSoul is installed, the runtime paths are detected automatically.
+
+Check the setup without a microphone (plays audio on your speakers):
+
+```powershell
+cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht es dir?"
+```
+
+In the interactive daemon, `say <text>` talks to the buddy; with `microphone = true` you can just
+speak. Without a headset set `barge_in = false` so the buddy does not hear itself.
+
+## Credits
+
+* Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
+  by the same author and relicensed under MIT for this project.
+* godot-vrm and the MToon shader by V-Sekai (MIT), animations by Quaternius (CC0).
+
 ## License
 
 [MIT](LICENSE)

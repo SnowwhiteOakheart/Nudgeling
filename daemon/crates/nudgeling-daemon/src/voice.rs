@@ -1,0 +1,282 @@
+//! Assembles the voice loop: servers, speaker, conversation, microphone.
+//!
+//! ```text
+//! mic ─► EnergyVad ─► CrispASR STT ─► Conversation::respond ─► llama-server (stream)
+//!          │ barge-in (louder threshold while speaking)          │ sentence chunks
+//!          └──────────► Conversation::interrupt                  ▼
+//!                                         CrispASR TTS ─► Speaker ─► speak_viseme → stage
+//! ```
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use anyhow::bail;
+use nudgeling_brain::memory::MemoryStore;
+use nudgeling_brain::mood::DefaultMoodEngine;
+use nudgeling_brain::openai::OpenAiCompatibleProvider;
+use nudgeling_voice::audio::{MicCapture, Speaker};
+use nudgeling_voice::speech::{SttClient, TtsClient};
+use nudgeling_voice::vad::{EnergyVad, VAD_SAMPLE_RATE, VadConfig, VadEvent};
+use tokio_util::sync::CancellationToken;
+
+use crate::conversation::{Conversation, ConversationParts};
+use crate::ipc::StageHub;
+use crate::servers::{self, ManagedServer};
+use crate::voice_config::VoiceConfig;
+
+/// Running voice stack. Dropping it stops servers and audio.
+#[derive(Debug)]
+pub struct VoiceStack {
+    /// The conversation (text entry point).
+    pub conversation: Arc<Conversation>,
+    /// STT client (None without microphone).
+    pub stt: Option<SttClient>,
+    /// TTS client.
+    pub tts: TtsClient,
+    servers: Vec<ManagedServer>,
+}
+
+impl VoiceStack {
+    /// Server names and URLs, for logs.
+    #[must_use]
+    pub fn server_urls(&self) -> Vec<(&'static str, String, bool)> {
+        self.servers
+            .iter()
+            .map(|s| (s.name, s.url.clone(), s.is_owned()))
+            .collect()
+    }
+}
+
+/// Shared inputs for [`start`].
+#[derive(Debug, Clone)]
+pub struct VoiceDeps {
+    /// Stage fan-out.
+    pub hub: StageHub,
+    /// Shared mood.
+    pub mood: Arc<Mutex<DefaultMoodEngine>>,
+    /// Long-term memory.
+    pub memory: Option<Arc<dyn MemoryStore>>,
+}
+
+/// Starts servers (in parallel), the speaker and the conversation.
+///
+/// # Errors
+/// Incomplete config, server start failure or no audio output.
+pub async fn start(
+    config: &VoiceConfig,
+    data_dir: &Path,
+    deps: VoiceDeps,
+    with_stt: bool,
+) -> anyhow::Result<VoiceStack> {
+    let missing = config.missing();
+    if !missing.is_empty() {
+        bail!("voice config incomplete, set: {}", missing.join(", "));
+    }
+    let logs = data_dir.join("logs");
+    let llm = servers::start_llm(&config.llm, &logs);
+    let tts = servers::start_speech("tts", &config.tts, &config.language, data_dir);
+    let (llm, tts, stt) = if with_stt {
+        let stt = servers::start_speech("stt", &config.stt, &config.language, data_dir);
+        let (l, t, s) = tokio::try_join!(llm, tts, stt)?;
+        (l, t, Some(s))
+    } else {
+        let (l, t) = tokio::try_join!(llm, tts)?;
+        (l, t, None)
+    };
+
+    let (speaker, playback) = Speaker::start()?;
+    let provider = OpenAiCompatibleProvider::llama_server(&llm.url, !config.llm.mmproj.is_empty())?;
+    let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
+    let tts_client = TtsClient::new(&tts.url, voice, &config.language)?;
+    let stt_client = stt
+        .as_ref()
+        .map(|s| SttClient::new(&s.url, &config.language))
+        .transpose()?;
+    let conversation = Conversation::new(
+        ConversationParts {
+            hub: deps.hub,
+            llm: Arc::new(provider),
+            tts: tts_client.clone(),
+            persona: config.persona.clone(),
+            mood: deps.mood,
+            memory: deps.memory,
+            speaker: Arc::new(speaker),
+            temperature: config.llm.temperature,
+            max_tokens: config.llm.max_tokens,
+        },
+        playback,
+    );
+    let mut all = vec![llm, tts];
+    all.extend(stt);
+    Ok(VoiceStack {
+        conversation,
+        stt: stt_client,
+        tts: tts_client,
+        servers: all,
+    })
+}
+
+/// Options for [`self_test`].
+#[derive(Debug, Clone)]
+pub struct SelfTest {
+    /// Lines to send as user turns.
+    pub turns: Vec<String>,
+    /// Synthesize a sentence and transcribe it again (TTS → STT check).
+    pub roundtrip: bool,
+    /// Listen to the microphone for this many seconds afterwards.
+    pub listen_secs: u64,
+}
+
+/// Starts the voice stack, runs scripted turns and prints timings.
+///
+/// # Errors
+/// Startup failures or a failed turn.
+pub async fn self_test(
+    config: &VoiceConfig,
+    data_dir: &Path,
+    deps: VoiceDeps,
+    test: SelfTest,
+) -> anyhow::Result<()> {
+    let with_stt = test.roundtrip || test.listen_secs > 0;
+    let started = std::time::Instant::now();
+    let stack = start(config, data_dir, deps, with_stt).await?;
+    println!(
+        "servers ready after {:.1}s:",
+        started.elapsed().as_secs_f32()
+    );
+    for (name, url, owned) in stack.server_urls() {
+        println!(
+            "  {name:<4} {url} {}",
+            if owned { "(started)" } else { "(existing)" }
+        );
+    }
+
+    if test.roundtrip {
+        let Some(stt) = &stack.stt else {
+            bail!("no STT server")
+        };
+        let sentence = "Soll ich das Fenster ein Stück nach rechts schieben?";
+        let t = std::time::Instant::now();
+        let pcm = stack.tts.synthesize(sentence, None).await?;
+        let tts_ms = t.elapsed().as_millis();
+        let t = std::time::Instant::now();
+        let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
+        println!(
+            "roundtrip: TTS {tts_ms} ms ({:.1}s audio @ {} Hz) → STT {} ms: \"{heard}\"",
+            pcm.duration_secs(),
+            pcm.sample_rate,
+            t.elapsed().as_millis()
+        );
+    }
+
+    for turn in &test.turns {
+        println!("\nyou: {turn}");
+        let report = stack.conversation.respond(turn).await?;
+        println!("buddy: {}", report.reply);
+        println!(
+            "  first token {} ms, first audio {} ms, {} chunk(s){}",
+            report
+                .first_token
+                .map_or(-1, |d| i64::try_from(d.as_millis()).unwrap_or(-1)),
+            report
+                .first_audio
+                .map_or(-1, |d| i64::try_from(d.as_millis()).unwrap_or(-1)),
+            report.chunks,
+            if report.interrupted {
+                ", interrupted"
+            } else {
+                ""
+            }
+        );
+    }
+
+    if test.listen_secs > 0 {
+        let Some(stt) = stack.stt.clone() else {
+            bail!("no STT server")
+        };
+        let shutdown = CancellationToken::new();
+        let task = spawn_microphone(
+            Arc::clone(&stack.conversation),
+            stt,
+            config.barge_in,
+            shutdown.clone(),
+        )?;
+        println!("\nlistening for {} s — speak now", test.listen_secs);
+        tokio::time::sleep(std::time::Duration::from_secs(test.listen_secs)).await;
+        shutdown.cancel();
+        let _ = task.await;
+    }
+    Ok(())
+}
+
+/// Listens to the microphone until `shutdown`: VAD → STT → conversation.
+///
+/// With `barge_in` the user can interrupt the buddy (louder threshold while
+/// it speaks). Without it the microphone is ignored while the buddy speaks
+/// and for a short tail afterwards (half duplex) — the safe choice when the
+/// microphone hears the speakers.
+///
+/// # Errors
+/// No microphone available.
+pub fn spawn_microphone(
+    conversation: Arc<Conversation>,
+    stt: SttClient,
+    barge_in: bool,
+    shutdown: CancellationToken,
+) -> anyhow::Result<tokio::task::JoinHandle<()>> {
+    const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
+    let (mic, mut chunks) = MicCapture::start()?;
+    tracing::info!(device = %mic.device_name, barge_in, "listening");
+    Ok(tokio::spawn(async move {
+        let _mic = mic;
+        let mut vad = EnergyVad::new(VadConfig::default());
+        let mut was_speaking = false;
+        let mut quiet_since = std::time::Instant::now();
+        loop {
+            let chunk = tokio::select! {
+                () = shutdown.cancelled() => return,
+                chunk = chunks.recv() => match chunk { Some(c) => c, None => return },
+            };
+            let speaking = conversation.is_speaking();
+            if was_speaking && !speaking {
+                // Drop the echo tail of our own voice.
+                vad.reset();
+                quiet_since = std::time::Instant::now();
+            }
+            was_speaking = speaking;
+            if !barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
+                vad.reset();
+                continue;
+            }
+            vad.set_barge_in(speaking);
+            for event in vad.push(&chunk) {
+                match event {
+                    VadEvent::SpeechStarted => {
+                        if speaking {
+                            tracing::info!("barge-in");
+                            conversation.interrupt();
+                        }
+                    }
+                    VadEvent::Utterance(samples) => {
+                        let conversation = Arc::clone(&conversation);
+                        let stt = stt.clone();
+                        tokio::spawn(async move {
+                            match stt.transcribe(&samples, VAD_SAMPLE_RATE).await {
+                                Ok(text) => match Conversation::accept_transcript(&text) {
+                                    Some(text) => {
+                                        tracing::info!(%text, "heard");
+                                        if let Err(e) = conversation.respond(&text).await {
+                                            tracing::warn!("turn failed: {e:#}");
+                                        }
+                                    }
+                                    None => tracing::debug!(%text, "ignored transcript"),
+                                },
+                                Err(e) => tracing::warn!(%e, "transcription failed"),
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    }))
+}

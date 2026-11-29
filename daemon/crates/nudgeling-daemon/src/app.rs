@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
@@ -19,7 +19,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::console::{self, ConsoleCommand};
+use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
+use crate::voice::{self, VoiceDeps};
+use crate::voice_config::VoiceConfig;
 
 /// Interval of the mood decay/swing tick.
 const MOOD_TICK: Duration = Duration::from_secs(15);
@@ -35,6 +38,8 @@ pub struct DaemonConfig {
     pub console: bool,
     /// Character traits.
     pub personality: Personality,
+    /// Start the voice loop (servers, speaker, microphone) from `voice.toml`.
+    pub voice: bool,
 }
 
 /// Shared handles used by command execution and event handling.
@@ -46,6 +51,78 @@ struct Ctx {
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
     shutdown: CancellationToken,
+    /// Set once the voice stack is up.
+    conversation: Arc<OnceLock<Arc<Conversation>>>,
+}
+
+impl Ctx {
+    /// Speaks a reply to `text` if the voice stack is running.
+    fn talk(&self, text: String) {
+        match self.conversation.get() {
+            Some(conversation) => {
+                let conversation = Arc::clone(conversation);
+                tokio::spawn(async move {
+                    if let Err(e) = conversation.respond(&text).await {
+                        tracing::warn!("turn failed: {e:#}");
+                    }
+                });
+            }
+            None => tracing::info!(%text, "voice loop not running; ignoring text"),
+        }
+    }
+}
+
+/// Starts the voice stack in the background and keeps it alive until shutdown.
+async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
+    let config = match VoiceConfig::load_or_create(&data_dir.join("voice.toml")) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!("voice disabled: {e:#}");
+            return;
+        }
+    };
+    if !config.enabled {
+        tracing::info!("voice disabled in voice.toml");
+        return;
+    }
+    let deps = VoiceDeps {
+        hub: ctx.hub.clone(),
+        mood: Arc::clone(&ctx.mood),
+        memory: ctx.memory.clone(),
+    };
+    let stack = tokio::select! {
+        () = ctx.shutdown.cancelled() => return,
+        stack = voice::start(&config, &data_dir, deps, config.microphone) => stack,
+    };
+    let stack = match stack {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!(
+                "voice disabled: {e:#} (config: {})",
+                data_dir.join("voice.toml").display()
+            );
+            return;
+        }
+    };
+    let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
+    let _mic = match (&stack.stt, config.microphone) {
+        (Some(stt), true) => match voice::spawn_microphone(
+            Arc::clone(&stack.conversation),
+            stt.clone(),
+            config.barge_in,
+            ctx.shutdown.clone(),
+        ) {
+            Ok(task) => Some(task),
+            Err(e) => {
+                tracing::warn!("microphone unavailable, text input only: {e:#}");
+                None
+            }
+        },
+        _ => None,
+    };
+    tracing::info!("voice loop ready");
+    ctx.shutdown.cancelled().await;
+    drop(stack);
 }
 
 impl Ctx {
@@ -100,12 +177,16 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         mood: Arc::new(Mutex::new(DefaultMoodEngine::new(config.personality, seed))),
         memory,
         shutdown: shutdown.clone(),
+        conversation: Arc::new(OnceLock::new()),
     };
 
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    if config.voice {
+        tasks.spawn(voice_task(ctx.clone(), config.data_dir.clone()));
+    }
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
         println!("Nudgeling daemon ready. Type 'help' for commands.");
@@ -204,7 +285,7 @@ async fn stage_event_loop(ctx: Ctx) {
                         Err(err) => tracing::info!(%err, "invalid stage command"),
                     }
                 } else {
-                    tracing::info!(%text, "user text (LLM pipeline not yet connected)");
+                    ctx.talk(text);
                 }
             }
             StageToDaemon::AvatarState { anchor, busy, .. } => {
@@ -300,6 +381,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
         ConsoleCommand::Quit => {
             ctx.shutdown.cancel();
             "bye".to_owned()
+        }
+        ConsoleCommand::Say(text) => {
+            ctx.talk(text.clone());
+            format!("> {text}")
         }
         ConsoleCommand::Mood => {
             let engine = ctx.mood.lock().unwrap_or_else(PoisonError::into_inner);

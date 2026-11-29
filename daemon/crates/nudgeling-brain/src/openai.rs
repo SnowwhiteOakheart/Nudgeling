@@ -1,0 +1,296 @@
+//! OpenAI-compatible chat completion provider (llama-server, OpenAI,
+//! OpenRouter, LM Studio, …) with streaming.
+
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+
+use crate::llm::{
+    ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmError, LlmProvider, LlmStream, Locality,
+    ProviderDescriptor, Role,
+};
+use crate::sse::{StreamDecoder, WireFormat};
+
+/// Provider for any `/v1/chat/completions` endpoint.
+#[derive(Debug, Clone)]
+pub struct OpenAiCompatibleProvider {
+    descriptor: ProviderDescriptor,
+    base_url: String,
+    model: String,
+    api_key: Option<String>,
+    http: reqwest::Client,
+}
+
+impl OpenAiCompatibleProvider {
+    /// Creates a provider. `base_url` without trailing `/v1`, e.g.
+    /// `http://127.0.0.1:47830`.
+    ///
+    /// # Errors
+    /// [`LlmError::Protocol`] if the HTTP client cannot be built.
+    pub fn new(
+        descriptor: ProviderDescriptor,
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+        api_key: Option<String>,
+    ) -> Result<Self, LlmError> {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(5))
+            .build()
+            .map_err(|e| LlmError::Protocol(format!("http client: {e}")))?;
+        Ok(Self {
+            descriptor,
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            model: model.into(),
+            api_key,
+            http,
+        })
+    }
+
+    /// Convenience constructor for a local llama-server.
+    ///
+    /// # Errors
+    /// See [`Self::new`].
+    pub fn llama_server(base_url: impl Into<String>, vision: bool) -> Result<Self, LlmError> {
+        Self::new(
+            ProviderDescriptor {
+                id: "llama-local".into(),
+                locality: Locality::Local,
+                vision,
+                tools: false,
+            },
+            base_url,
+            "local",
+            None,
+        )
+    }
+
+    fn body(&self, request: &ChatRequest) -> Value {
+        let messages: Vec<Value> = request.messages.iter().map(message_json).collect();
+        json!({
+            "model": self.model,
+            "messages": messages,
+            "stream": true,
+            "temperature": request.temperature,
+            "max_tokens": request.max_tokens,
+        })
+    }
+}
+
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::System => "system",
+        Role::User => "user",
+        Role::Assistant => "assistant",
+        Role::Tool => "tool",
+    }
+}
+
+fn message_json(message: &ChatMessage) -> Value {
+    let only_text = message
+        .content
+        .iter()
+        .all(|p| matches!(p, ContentPart::Text { .. }));
+    let content = if only_text {
+        let text: String = message
+            .content
+            .iter()
+            .filter_map(|p| match p {
+                ContentPart::Text { text } => Some(text.as_str()),
+                ContentPart::Image { .. } => None,
+            })
+            .collect();
+        Value::String(text)
+    } else {
+        Value::Array(
+            message
+                .content
+                .iter()
+                .map(|p| match p {
+                    ContentPart::Text { text } => json!({"type": "text", "text": text}),
+                    ContentPart::Image { mime, data } => json!({
+                        "type": "image_url",
+                        "image_url": {"url": format!("data:{mime};base64,{}", base64(data))}
+                    }),
+                })
+                .collect(),
+        )
+    };
+    let mut value = json!({"role": role_name(message.role), "content": content});
+    if let Some(id) = &message.tool_call_id {
+        value["tool_call_id"] = Value::String(id.clone());
+    }
+    value
+}
+
+/// Standard base64 (RFC 4648) without a dependency.
+fn base64(data: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(TABLE[((n >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[async_trait]
+impl LlmProvider for OpenAiCompatibleProvider {
+    fn descriptor(&self) -> &ProviderDescriptor {
+        &self.descriptor
+    }
+
+    async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
+        let provider = self.descriptor.id.clone();
+        let mut builder = self
+            .http
+            .post(format!("{}/v1/chat/completions", self.base_url))
+            .json(&self.body(&request));
+        if let Some(key) = &self.api_key {
+            builder = builder.bearer_auth(key);
+        }
+        let response = builder.send().await.map_err(|e| LlmError::Unavailable {
+            provider: provider.clone(),
+            reason: e.to_string(),
+        })?;
+        let status = response.status();
+        if !status.is_success() {
+            let message = response.text().await.unwrap_or_default();
+            return Err(if status.as_u16() == 503 {
+                LlmError::Unavailable {
+                    provider,
+                    reason: format!("HTTP 503: {message}"),
+                }
+            } else {
+                LlmError::Rejected {
+                    provider,
+                    message: format!("HTTP {status}: {message}"),
+                }
+            });
+        }
+
+        let body = response.bytes_stream();
+        let state = (
+            body,
+            StreamDecoder::new(WireFormat::OpenAi),
+            Vec::<LlmChunk>::new(),
+            false,
+        );
+        let stream = futures_util::stream::unfold(
+            state,
+            |(mut body, mut decoder, mut queue, ended)| async move {
+                loop {
+                    if !queue.is_empty() {
+                        let chunk = queue.remove(0);
+                        return Some((Ok(chunk), (body, decoder, queue, ended)));
+                    }
+                    if ended {
+                        return None;
+                    }
+                    let segments = match body.next().await {
+                        Some(Ok(bytes)) => decoder.push(&bytes),
+                        Some(Err(e)) => {
+                            return Some((
+                                Err(LlmError::Protocol(format!("stream interrupted: {e}"))),
+                                (body, decoder, queue, true),
+                            ));
+                        }
+                        None => {
+                            let rest = decoder.finish();
+                            let ended_rest = rest.map(|mut s| {
+                                s.retain(|seg| !seg.is_thought);
+                                s
+                            });
+                            match ended_rest {
+                                Ok(segments) => {
+                                    queue.extend(
+                                        segments
+                                            .into_iter()
+                                            .map(|s| LlmChunk::TextDelta { text: s.text }),
+                                    );
+                                    queue.push(LlmChunk::Done {
+                                        prompt_tokens: None,
+                                        completion_tokens: None,
+                                    });
+                                    return Some((
+                                        Ok(queue.remove(0)),
+                                        (body, decoder, queue, true),
+                                    ));
+                                }
+                                Err(e) => {
+                                    return Some((
+                                        Err(LlmError::Protocol(e.to_string())),
+                                        (body, decoder, queue, true),
+                                    ));
+                                }
+                            }
+                        }
+                    };
+                    match segments {
+                        Ok(segments) => queue.extend(
+                            segments
+                                .into_iter()
+                                .filter(|s| !s.is_thought && !s.text.is_empty())
+                                .map(|s| LlmChunk::TextDelta { text: s.text }),
+                        ),
+                        Err(e) => {
+                            return Some((
+                                Err(LlmError::Protocol(e.to_string())),
+                                (body, decoder, queue, true),
+                            ));
+                        }
+                    }
+                }
+            },
+        );
+        Ok(Box::pin(stream))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        for (input, expected) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(input.as_bytes()), expected);
+        }
+    }
+
+    #[test]
+    fn text_messages_are_plain_strings_images_are_parts() {
+        let text = message_json(&ChatMessage::text(Role::User, "Hallo"));
+        assert_eq!(text, json!({"role": "user", "content": "Hallo"}));
+        let mut with_image = ChatMessage::text(Role::User, "Was ist das?");
+        with_image.content.push(ContentPart::Image {
+            mime: "image/png".into(),
+            data: b"foo".to_vec(),
+        });
+        let value = message_json(&with_image);
+        assert_eq!(
+            value["content"][1]["image_url"]["url"],
+            "data:image/png;base64,Zm9v"
+        );
+    }
+}

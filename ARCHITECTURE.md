@@ -14,8 +14,8 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 ```
 ┌──────────────────────────── Rust companion daemon (daemon/) ───────────────────────────┐
 │                                                                                         │
-│  Audio pipeline ⏳          Brain (nudgeling-brain)              Desktop (nudgeling-desktop)     │
-│  mic → VAD → STT ──text──▶  LlmRouter ✅ ─ providers ⏳      DesktopAdapter ✅          │
+│  Voice (nudgeling-voice) ✅ Brain (nudgeling-brain)              Desktop (nudgeling-desktop)     │
+│  mic → VAD → STT ──text──▶  LlmRouter ✅ ─ llama-server ✅   DesktopAdapter ✅          │
 │  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
 │   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
 │             │               Initiative engine ⏳              ├ Fallback ✅              │
@@ -206,20 +206,43 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * `LlmRouter` filters by requirements derived from the request (vision → image parts,
   tools → tool specs) and orders by `RoutingPolicy` (`local_only` / `prefer_local` /
   `prefer_remote`). `Unavailable` errors fall through to the next provider; other errors don't.
-* Planned providers ⏳: `llama-server` (llama.cpp, OpenAI-compatible, `--mmproj` for vision,
-  started as a managed child process), OpenAI-compatible remote, Gemini, Anthropic — all via
-  `reqwest` + SSE. API keys from env/OS keyring, never in config files.
+* ✅ `OpenAiCompatibleProvider` (`nudgeling-brain::openai`): streaming `/v1/chat/completions`
+  via `reqwest`, images as data-URL parts, decoded by `sse::StreamDecoder` (ported from
+  OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
+  reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer.
+* ⏳ Remote providers (OpenAI, Gemini, Anthropic) need a TLS feature for `reqwest`; keys from
+  env/OS keyring, never in config files.
 
-### Conversation pipeline ⏳
+### Conversation pipeline ✅ (Windows, verified)
 
 ```
-mic (cpal) → Silero VAD (ort) → whisper.cpp (whisper-rs, streaming partials)
-   → LlmRouter.stream_chat (persona + mood hint + recalled memories + tools)
-   → sentence chunker (split on . ! ? … with min length; abbreviation-aware)
-   → TTS per sentence (Piper/Kokoro via ort) → audio out + phoneme timings
-   → viseme mapper → speak_viseme{frames} synchronized to playback start
-barge-in: VAD speech during playback → stop audio, stop_speaking, cancel LLM stream
+mic (cpal, 16 kHz) → EnergyVad → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
+   → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (16 msgs)
+   → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
+   → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style)
+   → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
+barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_speaking, cancel stream
 ```
+
+* **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
+  parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
+  already running server is used when no executable is configured. Config: `<data>/voice.toml`
+  (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
+  install).
+* **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
+  sync with what is heard), mouth shape walks through the vowels of the sentence. TTS phoneme
+  timings can replace the shape heuristic later.
+* **VAD**: energy-based with 300 ms room-noise calibration, adaptive floor, 300 ms preroll, 700 ms
+  hangover; barge-in needs +8 dB (≈ 2.5× amplitude, OtakuSoul's value) and 300 ms of speech.
+  `voice.toml: barge_in = false` switches to half duplex (microphone ignored while speaking +
+  400 ms) for setups where the microphone hears the speakers. Silero VAD is a later upgrade.
+* **Measured** (RTX 5090 Laptop, Qwen3-VL-30B-A3B UD-Q4_K_XL with `--n-cpu-moe 18`, Qwen3-TTS
+  1.7B, whisper base): servers ready in ~7.5 s; first token 0.5–0.6 s warm (1.8–2.1 s first turn);
+  **first audio 1.3–2.0 s warm**, 3.3–4.9 s on the first turn; TTS 0.23–0.34× real time; TTS → STT
+  roundtrip transcribes the test sentence exactly. VRAM: LLM + TTS + STT ≈ 17.7 GB with 6.4 GB
+  free (with 8 CPU-MoE layers only 0.8 GB were left — too tight for the overlay).
+* **Known gaps**: whisper *base* is weak for German conversation (use large-v3-turbo); no tool
+  calls in the voice loop yet; the echo/barge-in behaviour depends on the audio setup (see above).
 
 ### Memory (`nudgeling-brain::memory`) ✅
 

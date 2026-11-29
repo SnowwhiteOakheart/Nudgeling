@@ -32,12 +32,19 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - IPC session token; cursor streaming from daemon for Wayland
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
 
-## Phase 2 — Voice loop (3–4 weeks)
-- Audio I/O (`cpal`), Silero VAD + Piper/Kokoro TTS via `ort`, whisper.cpp via `whisper-rs`
-- `llama-server` managed child process + OpenAI-compatible streaming provider
-- Sentence chunker, TTS queue, phoneme→viseme mapping, `speak_viseme` sync, barge-in
-- Persona prompt + mood hint + memory recall in context
-- **Demo:** talk to the buddy hands-free with < 1.2 s time-to-first-audio locally.
+## Phase 2 — Voice loop
+- ✅ Audio I/O (`cpal`), energy VAD with barge-in / half-duplex option
+- ✅ llama-server + 2× CrispASR (Qwen3-TTS, whisper) as managed child processes, `voice.toml`
+- ✅ OpenAI-compatible streaming provider, sentence chunker (eager first chunk), TTS queue,
+  audio-envelope visemes sent on playback start, barge-in
+- ✅ Persona prompt + mood hint (and TTS style) + memory recall in context
+- ✅ `nudgeling-daemon voice-test` (roundtrip + scripted turns + latency); `say <text>` console
+  command; stage chat text goes to the voice loop
+- Measured first audio 1.3–2.0 s warm (target < 1.2 s): next levers are a smaller first chunk,
+  TTS streaming (if CrispASR supports chunked output) and prompt caching of the system prompt
+- Better STT model (whisper large-v3-turbo) and Silero VAD; verify echo behaviour on
+  speakers vs. headset; write conversation episodes into long-term memory
+- **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)
 - Tool registry with JSON schemas, risk tiers, confirmation UI (speech bubble), audit log

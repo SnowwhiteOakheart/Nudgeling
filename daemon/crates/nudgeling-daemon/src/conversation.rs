@@ -1,0 +1,452 @@
+//! Spoken conversation: user text → streaming LLM → sentence chunks →
+//! TTS → speaker + lip-sync on the stage, with barge-in.
+//!
+//! Pipelining: the LLM keeps streaming while finished sentences are already
+//! synthesized and queued; the first sentence plays as soon as it exists.
+//! Visemes are sent to the stage when a clip *actually starts playing*
+//! (speaker callback), so the mouth stays in sync with what is heard.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use futures_util::StreamExt;
+use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
+use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
+use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
+use nudgeling_protocol::{DaemonToStage, Expression, MoodLabel, VisemeFrame};
+use nudgeling_voice::audio::{PlaybackEvent, Speaker};
+use nudgeling_voice::chunker::{SentenceChunker, speakable};
+use nudgeling_voice::speech::TtsClient;
+use nudgeling_voice::visemes;
+use tokio::sync::{Notify, mpsc};
+use tokio_util::sync::CancellationToken;
+
+use crate::ipc::StageHub;
+use crate::voice_config::PersonaConfig;
+
+/// Messages of history kept in the prompt.
+const HISTORY_LIMIT: usize = 16;
+
+/// Outcome of one turn.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TurnReport {
+    /// Spoken reply (sentences that reached the speaker).
+    pub reply: String,
+    /// Number of spoken chunks.
+    pub chunks: usize,
+    /// Time from request to the first audible sample.
+    pub first_audio: Option<Duration>,
+    /// Time from request to the first LLM token.
+    pub first_token: Option<Duration>,
+    /// Barge-in or a newer turn cut this one short.
+    pub interrupted: bool,
+}
+
+/// Shared state of the spoken conversation.
+#[derive(Debug)]
+pub struct Conversation {
+    hub: StageHub,
+    llm: Arc<dyn LlmProvider>,
+    tts: TtsClient,
+    persona: PersonaConfig,
+    mood: Arc<Mutex<DefaultMoodEngine>>,
+    memory: Option<Arc<dyn MemoryStore>>,
+    speaker: Arc<Speaker>,
+    temperature: f32,
+    max_tokens: u32,
+    history: Mutex<Vec<ChatMessage>>,
+    current: Mutex<Option<(u64, CancellationToken)>>,
+    next_turn: AtomicU64,
+    next_clip: AtomicU64,
+    /// Visemes waiting for their clip to start playing.
+    pending_visemes: Mutex<HashMap<u64, Vec<VisemeFrame>>>,
+    /// clip id -> started instant, for latency measurement.
+    started_at: Mutex<HashMap<u64, Instant>>,
+    finished: Notify,
+}
+
+/// Construction parameters.
+#[derive(Debug)]
+pub struct ConversationParts {
+    /// Stage fan-out.
+    pub hub: StageHub,
+    /// LLM backend.
+    pub llm: Arc<dyn LlmProvider>,
+    /// TTS client.
+    pub tts: TtsClient,
+    /// Character.
+    pub persona: PersonaConfig,
+    /// Shared mood.
+    pub mood: Arc<Mutex<DefaultMoodEngine>>,
+    /// Long-term memory.
+    pub memory: Option<Arc<dyn MemoryStore>>,
+    /// Audio output.
+    pub speaker: Arc<Speaker>,
+    /// Sampling temperature.
+    pub temperature: f32,
+    /// Max tokens per reply.
+    pub max_tokens: u32,
+}
+
+fn tts_style(label: MoodLabel) -> &'static str {
+    match label {
+        MoodLabel::Cheerful => "cheerful, friendly",
+        MoodLabel::Playful => "playful, lively",
+        MoodLabel::Excited => "excited, energetic",
+        MoodLabel::Calm => "calm, relaxed",
+        MoodLabel::Sleepy => "sleepy, soft and slow",
+        MoodLabel::Bored => "a little bored",
+        MoodLabel::Grumpy => "grumpy, slightly annoyed",
+    }
+}
+
+/// Whisper hallucinates these on silence/noise (German TV subtitles etc.).
+fn is_hallucination(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let letters = lower.chars().filter(|c| c.is_alphanumeric()).count();
+    if letters < 2 {
+        return true;
+    }
+    const MARKERS: &[&str] = &[
+        "untertitel",
+        "vielen dank fürs zuschauen",
+        "danke fürs zuschauen",
+        "copyright",
+        "amara.org",
+        "thanks for watching",
+    ];
+    lower.len() < 80 && MARKERS.iter().any(|m| lower.contains(m))
+}
+
+impl Conversation {
+    /// Creates the conversation and starts the playback-event forwarder.
+    #[must_use]
+    pub fn new(
+        parts: ConversationParts,
+        mut playback: mpsc::UnboundedReceiver<PlaybackEvent>,
+    ) -> Arc<Self> {
+        let this = Arc::new(Self {
+            hub: parts.hub,
+            llm: parts.llm,
+            tts: parts.tts,
+            persona: parts.persona,
+            mood: parts.mood,
+            memory: parts.memory,
+            speaker: parts.speaker,
+            temperature: parts.temperature,
+            max_tokens: parts.max_tokens,
+            history: Mutex::new(Vec::new()),
+            current: Mutex::new(None),
+            next_turn: AtomicU64::new(1),
+            next_clip: AtomicU64::new(1),
+            pending_visemes: Mutex::new(HashMap::new()),
+            started_at: Mutex::new(HashMap::new()),
+            finished: Notify::new(),
+        });
+        let weak = Arc::downgrade(&this);
+        tokio::spawn(async move {
+            while let Some(event) = playback.recv().await {
+                let Some(this) = weak.upgrade() else { return };
+                match event {
+                    PlaybackEvent::Started(id) => {
+                        this.lock_started().insert(id, Instant::now());
+                        let frames = this.lock_visemes().remove(&id).unwrap_or_default();
+                        if !frames.is_empty() {
+                            tracing::debug!(clip = id, frames = frames.len(), "lip-sync sent");
+                            this.hub.send(DaemonToStage::SpeakViseme {
+                                utterance_id: id,
+                                frames,
+                            });
+                        }
+                    }
+                    PlaybackEvent::Finished(_) => this.finished.notify_waiters(),
+                }
+            }
+        });
+        this
+    }
+
+    fn lock_visemes(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Vec<VisemeFrame>>> {
+        self.pending_visemes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_started(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Instant>> {
+        self.started_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `true` while audio is queued or playing.
+    #[must_use]
+    pub fn is_speaking(&self) -> bool {
+        !self.speaker.is_idle()
+    }
+
+    /// Barge-in: stops the current turn, audio and lip-sync immediately.
+    pub fn interrupt(&self) {
+        if let Some((_, token)) = self
+            .current
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            token.cancel();
+        }
+        for id in self.speaker.stop_all() {
+            self.hub
+                .send(DaemonToStage::StopSpeaking { utterance_id: id });
+        }
+        self.lock_visemes().clear();
+        self.finished.notify_waiters();
+    }
+
+    /// Filters STT output; returns `None` for noise/hallucinations.
+    #[must_use]
+    pub fn accept_transcript(text: &str) -> Option<String> {
+        let text = text.trim();
+        (!is_hallucination(text)).then(|| text.to_owned())
+    }
+
+    fn system_prompt(&self, user_text: &str) -> String {
+        let mut prompt = self.persona.system_prompt.clone();
+        let hint = self
+            .mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .prompt_hint();
+        prompt.push_str("\n\n");
+        prompt.push_str(&hint);
+        if let Some(memory) = &self.memory {
+            let recalled = memory
+                .recall(&MemoryQuery {
+                    text: Some(user_text.to_owned()),
+                    kinds: vec![],
+                    limit: 4,
+                })
+                .unwrap_or_default();
+            if !recalled.is_empty() {
+                prompt.push_str("\n\nWas du über den Nutzer weißt:");
+                for m in recalled {
+                    prompt.push_str("\n- ");
+                    prompt.push_str(&m.content);
+                }
+            }
+        }
+        prompt
+    }
+
+    /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
+    ///
+    /// # Errors
+    /// LLM or TTS failures before anything was spoken.
+    pub async fn respond(self: &Arc<Self>, user_text: &str) -> anyhow::Result<TurnReport> {
+        self.interrupt();
+        let cancel = CancellationToken::new();
+        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
+        *self.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((turn, cancel.clone()));
+        let started = Instant::now();
+        self.mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply(Stimulus::ConversationTurn);
+        self.hub.send(DaemonToStage::SetExpression {
+            expression: Expression::Focused,
+            weight: 0.4,
+            fade_ms: 200,
+        });
+
+        let mut messages = vec![ChatMessage::text(
+            Role::System,
+            self.system_prompt(user_text),
+        )];
+        messages.extend(
+            self.history
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .cloned(),
+        );
+        messages.push(ChatMessage::text(Role::User, user_text));
+        let request = ChatRequest {
+            messages,
+            tools: vec![],
+            temperature: self.temperature,
+            max_tokens: self.max_tokens,
+        };
+
+        // TTS worker: synthesizes sentences in order and queues them.
+        let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<String>();
+        let worker = {
+            let this = Arc::clone(self);
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                let style = tts_style(
+                    this.mood
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .snapshot()
+                        .label,
+                );
+                let mut spoken: Vec<(u64, String)> = Vec::new();
+                while let Some(sentence) = sentence_rx.recv().await {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
+                    let pcm = tokio::select! {
+                        () = cancel.cancelled() => break,
+                        pcm = this.tts.synthesize(&sentence, Some(style)) => pcm,
+                    };
+                    match pcm {
+                        Ok(pcm) => {
+                            let id = this.next_clip.fetch_add(1, Ordering::Relaxed);
+                            this.lock_visemes()
+                                .insert(id, visemes::from_audio(&pcm, &sentence));
+                            if cancel.is_cancelled() {
+                                break;
+                            }
+                            this.speaker.enqueue(id, &pcm);
+                            spoken.push((id, sentence));
+                        }
+                        Err(e) => tracing::warn!(%e, %sentence, "TTS failed, skipping sentence"),
+                    }
+                }
+                spoken
+            })
+        };
+
+        // LLM stream → sentence chunks.
+        let mut chunker = SentenceChunker::default();
+        let mut first_token = None;
+        let mut full_text = String::new();
+        let mut stream = match self.llm.stream_chat(request).await {
+            Ok(s) => s,
+            Err(e) => {
+                drop(sentence_tx);
+                let _ = worker.await;
+                self.hub.send(DaemonToStage::SetExpression {
+                    expression: Expression::Neutral,
+                    weight: 1.0,
+                    fade_ms: 300,
+                });
+                return Err(e.into());
+            }
+        };
+        loop {
+            let chunk = tokio::select! {
+                () = cancel.cancelled() => break,
+                chunk = stream.next() => chunk,
+            };
+            match chunk {
+                Some(Ok(LlmChunk::TextDelta { text })) => {
+                    first_token.get_or_insert_with(|| started.elapsed());
+                    full_text.push_str(&text);
+                    for sentence in chunker.push(&text) {
+                        if let Some(s) = speakable(&sentence) {
+                            let _ = sentence_tx.send(s);
+                        }
+                    }
+                }
+                Some(Ok(LlmChunk::Done { .. })) | None => break,
+                Some(Ok(LlmChunk::ToolCall { name, .. })) => {
+                    tracing::info!(%name, "tool calls are not wired into the voice loop yet");
+                }
+                Some(Err(e)) => {
+                    tracing::warn!(%e, "LLM stream error");
+                    break;
+                }
+            }
+        }
+        if !cancel.is_cancelled() {
+            if let Some(rest) = chunker.finish().as_deref().and_then(speakable) {
+                let _ = sentence_tx.send(rest);
+            }
+        }
+        drop(sentence_tx);
+        let spoken = worker.await.unwrap_or_default();
+        self.hub.send(DaemonToStage::SetExpression {
+            expression: Expression::Focused,
+            weight: 0.0,
+            fade_ms: 300,
+        });
+
+        // Wait until everything queued was heard (or the turn got cut).
+        while !cancel.is_cancelled() && !self.speaker.is_idle() {
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                () = self.finished.notified() => {}
+                () = tokio::time::sleep(Duration::from_millis(250)) => {}
+            }
+        }
+
+        let interrupted = cancel.is_cancelled();
+        let started_map = self.lock_started();
+        let first_audio = spoken
+            .first()
+            .and_then(|(id, _)| started_map.get(id))
+            .map(|t| t.duration_since(started));
+        let heard: Vec<&str> = spoken
+            .iter()
+            .filter(|(id, _)| started_map.contains_key(id))
+            .map(|(_, s)| s.as_str())
+            .collect();
+        drop(started_map);
+        let mut reply = heard.join(" ");
+        if interrupted && !reply.is_empty() {
+            reply.push_str(" —");
+        }
+
+        {
+            let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+            history.push(ChatMessage::text(Role::User, user_text));
+            history.push(ChatMessage::text(
+                Role::Assistant,
+                if reply.is_empty() {
+                    full_text.trim().to_owned()
+                } else {
+                    reply.clone()
+                },
+            ));
+            let excess = history.len().saturating_sub(HISTORY_LIMIT);
+            history.drain(..excess);
+        }
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().is_some_and(|(id, _)| *id == turn) {
+            *current = None;
+        }
+        drop(current);
+        let report = TurnReport {
+            reply,
+            chunks: spoken.len(),
+            first_audio,
+            first_token,
+            interrupted,
+        };
+        tracing::info!(
+            first_token_ms = report.first_token.map(|d| d.as_millis()),
+            first_audio_ms = report.first_audio.map(|d| d.as_millis()),
+            chunks = report.chunks,
+            interrupted,
+            "turn finished"
+        );
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_whisper_hallucinations() {
+        assert!(Conversation::accept_transcript("Untertitel im Auftrag des ZDF, 2021").is_none());
+        assert!(Conversation::accept_transcript(" . ").is_none());
+        assert_eq!(
+            Conversation::accept_transcript(" Schieb das Fenster nach rechts. ").as_deref(),
+            Some("Schieb das Fenster nach rechts.")
+        );
+    }
+}
