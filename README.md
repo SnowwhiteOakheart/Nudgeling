@@ -38,4 +38,4 @@ Right-click the avatar to open the chat input; `/push right 300 Editor` runs a c
 
 ## License
 
-MIT OR Apache-2.0
+[MIT](LICENSE)
