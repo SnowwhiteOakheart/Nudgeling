@@ -110,6 +110,11 @@ pub async fn start(
         },
         playback,
     );
+    // Evaluate the static prompt prefix now, not on the user's first turn.
+    match conversation.warm_up().await {
+        Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
+        Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
+    }
     let mut all = vec![llm, tts];
     all.extend(stt);
     Ok(VoiceStack {

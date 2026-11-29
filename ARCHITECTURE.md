@@ -270,8 +270,12 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   | first audio, tool turn | 8.2–10.3 s | **2.2–3.4 s** |
   | first token, plain turn | 2.1 s | **0.8 s** |
 
-  The first turn after start still evaluates the full prompt once (~3.9 s). Identical tool calls
-  within one round are deduplicated (the model occasionally emitted `move_window` twice).
+  `Conversation::warm_up` evaluates the static prefix (system prompt + tool schemas, ~790 tokens,
+  ~5 s under load) during startup with a 1-token request, before "voice loop ready": the first
+  real turn then starts with `cache_n` ≈ 786 and its first token arrives after 0.92–0.95 s instead
+  of 3.9 s. Identical tool calls within one round are deduplicated (the model occasionally emitted
+  `move_window` twice — seen again in the warm-up test run). Time to first *audio* on the first
+  sentence still varies with GPU contention (decode 9–40 tok/s while the game ran).
 
 ### Memory (`nudgeling-brain::memory`) ✅
 

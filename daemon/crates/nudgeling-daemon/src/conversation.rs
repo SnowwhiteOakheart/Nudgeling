@@ -304,6 +304,33 @@ impl Conversation {
         note
     }
 
+    /// Pre-fills llama-server's KV cache with the static prompt prefix
+    /// (system prompt + tool schemas) so the first real turn does not pay
+    /// for evaluating it. Generates a single token; nothing is spoken or
+    /// stored in the history.
+    ///
+    /// # Errors
+    /// LLM unreachable.
+    pub async fn warm_up(&self) -> anyhow::Result<Duration> {
+        let started = Instant::now();
+        let request = ChatRequest {
+            messages: vec![
+                ChatMessage::text(Role::System, self.system_prompt()),
+                ChatMessage::text(Role::User, "[Kontext: Start]\nHallo"),
+            ],
+            tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
+            temperature: self.temperature,
+            max_tokens: 1,
+        };
+        let mut stream = self.llm.stream_chat(request).await?;
+        while let Some(chunk) = stream.next().await {
+            if matches!(chunk, Ok(LlmChunk::Done { .. }) | Err(_)) {
+                break;
+            }
+        }
+        Ok(started.elapsed())
+    }
+
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
     ///
     /// # Errors
