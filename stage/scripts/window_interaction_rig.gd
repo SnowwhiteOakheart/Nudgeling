@@ -19,6 +19,9 @@ const RELEASE_TIME := 0.35
 const HAND_SPREAD_PX := 46.0
 ## Keep hands this far inside the window's vertical range.
 const EDGE_MARGIN_PX := 24.0
+## Facing while docked: 1.0 = pure profile; 0.67 turns the body ~30° towards
+## the camera so lean and strained face stay readable.
+const PUSH_FACING := 0.67
 
 var phase: Phase = Phase.IDLE
 
@@ -143,7 +146,7 @@ func _enter(next: Phase) -> void:
 			_avatar.set_expression(&"focused", 0.5, 300)
 		Phase.DOCK:
 			# Face the edge: push -> facing motion dir; pull -> facing the window.
-			_avatar.rig.set_facing(-_side())
+			_avatar.rig.set_facing(-_side() * PUSH_FACING)
 		Phase.STRAIN:
 			_avatar.set_expression(&"strain", 0.4 + 0.6 * _effort, 250)
 		Phase.RELEASE:
@@ -152,6 +155,8 @@ func _enter(next: Phase) -> void:
 			_avatar.set_effort(0.0, 0.0)
 		Phase.IDLE:
 			_avatar.busy = false
+			# Turn back towards the user.
+			_avatar.rig.set_facing(0.0)
 	_avatar.state_changed.emit()
 
 

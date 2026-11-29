@@ -21,10 +21,11 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   composites for strain/focused, `tools/vrm_diagnose.gd`, frame capture for visual checks
 - ✅ `.vrma` body motions retargeted onto any humanoid VRM (`VrmaClip`), idle/walk/talk with
   cross-fades, verified on Seed-san (VRM 1.0) and hinzka (VRM 0.x)
-- Calmer idle: the UAL idle is a wide-legged, fists-clenched ready stance — blend legs/hands
-  towards a relaxed standing pose (OtakuSoul does this) and add idle variants per mood
-- Readable push: turn the body ~30° towards the camera while pushing so lean and strain face show;
-  stronger spine lean
+- ✅ Calmer idle: per-bone clip weights (`calm_roles`) keep legs/hips near standing and hands
+  half open for idle/talk/float; strain keeps the full lunge
+- ✅ Readable push: body turned ~30° towards the camera while docked (`PUSH_FACING`), spine lean
+  up to 0.5 rad, faces the user again after release
+- Idle variants per mood (sleepy, bored, playful) and occasional gestures
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
 - Drag the avatar with the mouse; "sit on window title bar" idle
 - Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle

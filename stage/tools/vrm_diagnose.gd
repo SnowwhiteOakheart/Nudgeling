@@ -96,12 +96,41 @@ func _diagnose(path: String) -> void:
 		var dir: Vector3 = (skel.get_bone_global_pose(elbow).origin - skel.get_bone_global_pose(arm).origin).normalized()
 		var hips_y: float = skel.get_bone_global_pose(hips).origin.y
 		var rest_y: float = skel.get_bone_global_rest(hips).origin.y
-		print("    %-6s left upper arm dir=(%.2f, %.2f, %.2f)  hips y %.3f (rest %.3f)" % [motion, dir.x, dir.y, dir.z, hips_y, rest_y])
+		print("    %-6s left upper arm dir=(%.2f, %.2f, %.2f)  hips y %.3f (rest %.3f)  knee bend %.0f°  stance %.2f m  index curl %.0f°" % [
+			motion, dir.x, dir.y, dir.z, hips_y, rest_y, _knee_bend(skel), _stance(skel), _finger_curl(skel)])
 
 	var anim: AnimationPlayer = _find_anim(model)
 	if anim != null:
 		print("  AnimationPlayer animations: ", anim.get_animation_list())
 	avatar.queue_free()
+
+
+## Angle between thigh and shin of the left leg (0 = straight).
+func _knee_bend(skel: Skeleton3D) -> float:
+	var hip: Vector3 = skel.get_bone_global_pose(skel.find_bone(&"LeftUpperLeg")).origin
+	var knee: Vector3 = skel.get_bone_global_pose(skel.find_bone(&"LeftLowerLeg")).origin
+	var ankle: Vector3 = skel.get_bone_global_pose(skel.find_bone(&"LeftFoot")).origin
+	return rad_to_deg((knee - hip).angle_to(ankle - knee))
+
+
+## Horizontal distance between the feet.
+func _stance(skel: Skeleton3D) -> float:
+	var l: Vector3 = skel.get_bone_global_pose(skel.find_bone(&"LeftFoot")).origin
+	var r: Vector3 = skel.get_bone_global_pose(skel.find_bone(&"RightFoot")).origin
+	return Vector2(l.x - r.x, l.z - r.z).length()
+
+
+## Bend of the left index finger (proximal -> distal tip direction vs hand).
+func _finger_curl(skel: Skeleton3D) -> float:
+	var hand: int = skel.find_bone(&"LeftHand")
+	var prox: int = skel.find_bone(&"LeftIndexProximal")
+	var dist: int = skel.find_bone(&"LeftIndexDistal")
+	if hand < 0 or prox < 0 or dist < 0:
+		return -1.0
+	var h: Vector3 = skel.get_bone_global_pose(hand).origin
+	var p: Vector3 = skel.get_bone_global_pose(prox).origin
+	var d: Vector3 = skel.get_bone_global_pose(dist).origin
+	return rad_to_deg((p - h).angle_to(d - p))
 
 
 func _active_shapes(model: Node) -> int:

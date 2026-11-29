@@ -59,6 +59,21 @@ const DEFAULT_MOTION_CLIPS := {
 	&"float": MOTION_DIR + "ual_idle.glb",
 	&"strain": MOTION_DIR + "ual_idle.glb",
 }
+## Roles played with the CALM profile (see `_calm_weights`). The UAL idle is a
+## wide-legged, fists-clenched game stance; for a desktop companion the legs
+## and hips stay close to a relaxed standing pose and the hands half open.
+## `strain` keeps the full clip: its lunge reads well while pushing.
+@export var calm_roles: Array[StringName] = [&"idle", &"talk", &"float"]
+## How much of the clip the legs keep in calm roles (0 = straight standing).
+@export_range(0.0, 1.0) var calm_leg_weight: float = 0.15
+## How much of the finger curl the hands keep in calm roles.
+@export_range(0.0, 1.0) var calm_finger_weight: float = 0.35
+
+const LEG_BONES: Array[StringName] = [
+	&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"LeftToes",
+	&"RightUpperLeg", &"RightLowerLeg", &"RightFoot", &"RightToes",
+]
+const FINGER_MARKERS: Array[String] = ["Thumb", "Index", "Middle", "Ring", "Little"]
 
 var skeleton: Skeleton3D
 ## Plays retargeted VRMA body clips (library "body").
@@ -101,19 +116,45 @@ func _setup_body_motions() -> void:
 	body_player.name = "BodyMotions"
 	add_child(body_player)
 	var library := AnimationLibrary.new()
-	var built: Dictionary = {}  # clip path -> Animation (shared by roles)
+	var calm: Dictionary = _calm_weights()
+	var built: Dictionary = {}  # "path|calm" -> Animation (shared by roles)
 	for role: Variant in motion_clips.keys():
 		var path: String = str(motion_clips[role])
-		if not built.has(path):
+		var is_calm: bool = calm_roles.has(StringName(str(role)))
+		var cache_key: String = "%s|%s" % [path, is_calm]
+		if not built.has(cache_key):
 			if not ResourceLoader.exists(path):
 				push_warning("VrmAvatar: motion clip missing: %s" % path)
 				continue
-			built[path] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node))
-		var anim: Animation = built[path]
+			built[cache_key] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node),
+				calm if is_calm else {})
+		var anim: Animation = built[cache_key]
 		if anim != null:
 			library.add_animation(StringName(str(role)), anim)
 	body_player.add_animation_library(&"body", library)
 	_play_body_motion()
+
+
+## Per-bone weights for calm roles: legs nearly straight, hips height and tilt
+## mostly at rest, fingers half open; arms, spine and head play fully.
+func _calm_weights() -> Dictionary:
+	var weights: Dictionary = {
+		&"Hips": 0.3,
+		VrmaClip.HIPS_POSITION: calm_leg_weight,
+	}
+	for bone: StringName in LEG_BONES:
+		weights[String(bone)] = calm_leg_weight
+	for i: int in skeleton.get_bone_count():
+		var bone_name: String = skeleton.get_bone_name(i)
+		for marker: String in FINGER_MARKERS:
+			if bone_name.contains(marker):
+				weights[bone_name] = calm_finger_weight
+				break
+	# Typed StringName keys and String keys must both resolve in VrmaClip.
+	var normalized: Dictionary = {}
+	for key: Variant in weights.keys():
+		normalized[str(key)] = weights[key]
+	return normalized
 
 
 ## Names of the body motions that were built (diagnostics).

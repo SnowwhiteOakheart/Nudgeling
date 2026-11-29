@@ -14,6 +14,8 @@ extends RefCounted
 
 const GLB_MAGIC := 0x46546C67
 const JSON_CHUNK := 0x4E4F534A
+## Key in the `weights` dictionary of `build()` for the hips translation.
+const HIPS_POSITION := "HipsPosition"
 
 
 ## Reads `VRMC_vrm_animation.humanoid.humanBones` from a .glb:
@@ -49,7 +51,12 @@ static func read_humanoid_mapping(path: String) -> Dictionary:
 ## Builds an Animation whose tracks drive `skeleton` bones, with paths
 ## relative to `player_root` (the AnimationPlayer's root node).
 ## Returns null if the clip cannot be read.
-static func build(path: String, skeleton: Skeleton3D, player_root: Node) -> Animation:
+##
+## `weights` scales the motion per bone (bone name -> 0..1, default 1):
+## 0 keeps the bone at its rest pose, 1 plays the clip fully. `HIPS_POSITION`
+## scales the vertical hips motion. Used to calm down parts of a clip, e.g.
+## the wide-legged stance of a game idle.
+static func build(path: String, skeleton: Skeleton3D, player_root: Node, weights: Dictionary = {}) -> Animation:
 	var mapping: Dictionary = read_humanoid_mapping(path)
 	var packed: PackedScene = load(path) as PackedScene
 	if mapping.is_empty() or packed == null:
@@ -83,6 +90,8 @@ static func build(path: String, skeleton: Skeleton3D, player_root: Node) -> Anim
 		if src_h > 0.01:
 			hips_scale = tgt_h / src_h
 
+	var rotated: Dictionary = {}  # bone names that got a rotation track
+	var hips_moved: bool = false
 	for t: int in src_anim.get_track_count():
 		var track_path: NodePath = src_anim.track_get_path(t)
 		var node: Node3D = src_root.get_node_or_null(NodePath(track_path.get_concatenated_names())) as Node3D
@@ -96,14 +105,36 @@ static func build(path: String, skeleton: Skeleton3D, player_root: Node) -> Anim
 			continue
 		match src_anim.track_get_type(t):
 			Animation.TYPE_ROTATION_3D:
-				_retarget_rotation(src_anim, t, node, skeleton, bone, out, skel_path)
+				_retarget_rotation(src_anim, t, node, skeleton, bone, out, skel_path,
+					float(weights.get(bone_name, 1.0)))
+				rotated[bone_name] = true
 			Animation.TYPE_POSITION_3D:
 				if bone_name == "Hips":
-					_retarget_hips_position(src_anim, t, node, skeleton, bone, out, skel_path, hips_scale)
+					_retarget_hips_position(src_anim, t, node, skeleton, bone, out, skel_path,
+						hips_scale, float(weights.get(HIPS_POSITION, 1.0)))
+					hips_moved = true
 			_:
 				pass
 	scene.free()
+	# Every humanoid bone gets a track: bones a clip does not animate would
+	# otherwise keep the pose of the previously played clip after a cross-fade.
+	for bone_name: String in mapping.keys():
+		var bone: int = skeleton.find_bone(bone_name)
+		if bone >= 0 and not rotated.has(bone_name):
+			var track: int = out.add_track(Animation.TYPE_ROTATION_3D)
+			out.track_set_path(track, NodePath("%s:%s" % [skel_path, bone_name]))
+			out.rotation_track_insert_key(track, 0.0, skeleton.get_bone_rest(bone).basis.get_rotation_quaternion())
+	if not hips_moved and tgt_hips >= 0:
+		var track: int = out.add_track(Animation.TYPE_POSITION_3D)
+		out.track_set_path(track, NodePath("%s:Hips" % skel_path))
+		out.position_track_insert_key(track, 0.0, skeleton.get_bone_rest(tgt_hips).origin / _motion_scale(skeleton))
 	return out
+
+
+## Godot multiplies position tracks by Skeleton3D.motion_scale (godot-vrm sets
+## it to the hips height), so absolute positions must be divided by it.
+static func _motion_scale(skeleton: Skeleton3D) -> float:
+	return skeleton.motion_scale if skeleton.motion_scale > 0.0001 else 1.0
 
 
 static func _bone_for(mapping: Dictionary, node_name: String) -> String:
@@ -129,7 +160,9 @@ static func _parent_rest_world(node: Node3D) -> Transform3D:
 	return _rest_world(parent as Node3D) if parent is Node3D else Transform3D.IDENTITY
 
 
-static func _retarget_rotation(src: Animation, t: int, node: Node3D, skeleton: Skeleton3D, bone: int, out: Animation, skel_path: String) -> void:
+static func _retarget_rotation(src: Animation, t: int, node: Node3D, skeleton: Skeleton3D, bone: int, out: Animation, skel_path: String, weight: float) -> void:
+	var rest_local: Quaternion = skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
+	var w: float = clampf(weight, 0.0, 1.0)
 	var src_rest: Quaternion = _rest_world(node).basis.get_rotation_quaternion()
 	var src_parent: Quaternion = _parent_rest_world(node).basis.get_rotation_quaternion()
 	var tgt_rest: Quaternion = skeleton.get_bone_global_rest(bone).basis.get_rotation_quaternion()
@@ -144,10 +177,13 @@ static func _retarget_rotation(src: Animation, t: int, node: Node3D, skeleton: S
 		var q: Quaternion = src.track_get_key_value(t, k)
 		var delta: Quaternion = src_parent * q * src_rest.inverse()
 		var local: Quaternion = (tgt_parent.inverse() * delta * tgt_rest).normalized()
+		if w < 1.0:
+			local = rest_local.slerp(local, w)
 		out.rotation_track_insert_key(track, src.track_get_key_time(t, k), local)
 
 
-static func _retarget_hips_position(src: Animation, t: int, node: Node3D, skeleton: Skeleton3D, bone: int, out: Animation, skel_path: String, scale: float) -> void:
+static func _retarget_hips_position(src: Animation, t: int, node: Node3D, skeleton: Skeleton3D, bone: int, out: Animation, skel_path: String, scale: float, weight: float) -> void:
+	var w: float = clampf(weight, 0.0, 1.0)
 	var src_rest_local: Vector3 = node.transform.origin
 	var src_parent_basis: Basis = _parent_rest_world(node).basis
 	var tgt_rest: Vector3 = skeleton.get_bone_rest(bone).origin
@@ -162,5 +198,6 @@ static func _retarget_hips_position(src: Animation, t: int, node: Node3D, skelet
 		# Offset from rest in world units (handles scaled/rotated armatures).
 		var world_delta: Vector3 = src_parent_basis * (p - src_rest_local)
 		# Keep only vertical motion (bob, crouch); drop root motion in X/Z.
-		var lift := Vector3(0.0, world_delta.y * scale, 0.0)
-		out.position_track_insert_key(track, src.track_get_key_time(t, k), tgt_rest + tgt_parent_inv * lift)
+		var lift := Vector3(0.0, world_delta.y * scale * w, 0.0)
+		out.position_track_insert_key(track, src.track_get_key_time(t, k),
+			(tgt_rest + tgt_parent_inv * lift) / _motion_scale(skeleton))

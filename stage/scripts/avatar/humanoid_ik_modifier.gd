@@ -8,6 +8,8 @@ extends SkeletonModifier3D
 ## Elbow pole hint relative to the shoulder (skeleton space): down & back.
 @export var elbow_pole: Vector3 = Vector3(0, -1, -0.6)
 @export var max_head_angle: float = deg_to_rad(55.0)
+## Maximum forward/backward spine lean (radians) at spine_lean = ±1.
+const MAX_LEAN := 0.5
 
 var left_hand_target: Vector3
 var right_hand_target: Vector3
@@ -37,7 +39,7 @@ func _lean_spine(skel: Skeleton3D) -> void:
 		return
 	var pose: Transform3D = skel.get_bone_global_pose(spine)
 	var axis: Vector3 = Vector3.UP.cross(model_forward).normalized()
-	var tilt := Basis(axis, clampf(spine_lean, -1.0, 1.0) * 0.35)
+	var tilt := Basis(axis, clampf(spine_lean, -1.0, 1.0) * MAX_LEAN)
 	skel.set_bone_global_pose(spine, Transform3D(tilt * pose.basis, pose.origin))
 
 

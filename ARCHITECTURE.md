@@ -173,6 +173,11 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   on an `AnimationPlayer` with cross-fades (idle, walk, talk; float/strain reuse idle while IK owns
   the arms); the IK modifier runs after the animation. Clips: Quaternius UAL starter set (CC0).
   Note: Godot 4.8 updates global bone poses on the next frame, so checks must await a frame.
+  Pitfalls handled in `VrmaClip`: position tracks are multiplied by `Skeleton3D.motion_scale`
+  (godot-vrm sets it to the hips height), so hips keys are divided by it; every humanoid bone
+  gets a track (rest pose if the clip lacks it), otherwise cross-fades leave bones in the
+  previous clip's pose. Per-bone `weights` blend parts of a clip towards the rest pose
+  (`VrmAvatar.calm_roles`: legs 0.15, hips 0.3, fingers 0.35 for idle/talk/float).
 * The overlay covers one monitor **minus 1 px in height** — prevents Windows from
   promoting it to exclusive fullscreen (would break transparency and trigger the
   daemon's fullscreen protection).
