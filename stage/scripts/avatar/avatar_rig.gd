@@ -72,6 +72,11 @@ func set_body_state(_state: StringName) -> void:
 	pass
 
 
+## True while lip-sync frames are playing (talk gestures).
+func set_talking(_talking: bool) -> void:
+	pass
+
+
 ## Mood label from the daemon (cheerful, playful, sleepy, ...) to pick
 ## idle animation variants.
 func set_mood_style(_label: StringName, _energy: float) -> void:

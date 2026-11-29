@@ -19,8 +19,12 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 1 — Living avatar (2–3 weeks)
 - ✅ Real VRM model via vendored godot-vrm (Seed-san, hinzka): expressions from VRM animations,
   composites for strain/focused, `tools/vrm_diagnose.gd`, frame capture for visual checks
-- AnimationTree with `.vrma` clips (idle variants per mood, walk, float, strain, release) — the
-  CC0 Quaternius UAL clips used by OtakuSoul are candidates; without them the model T-poses when IK is off
+- ✅ `.vrma` body motions retargeted onto any humanoid VRM (`VrmaClip`), idle/walk/talk with
+  cross-fades, verified on Seed-san (VRM 1.0) and hinzka (VRM 0.x)
+- Calmer idle: the UAL idle is a wide-legged, fists-clenched ready stance — blend legs/hands
+  towards a relaxed standing pose (OtakuSoul does this) and add idle variants per mood
+- Readable push: turn the body ~30° towards the camera while pushing so lean and strain face show;
+  stronger spine lean
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
 - Drag the avatar with the mouse; "sit on window title bar" idle
 - Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle

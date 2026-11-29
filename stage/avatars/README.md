@@ -28,6 +28,14 @@ face +Z.
 | `seed_san.vrm` | [vrm-c/vrm-specification samples](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) | CC0 (VRM meta: redistribution allowed) | VRM 1.0, all humanoid bones except optional `UpperChest`, all 13 expressions bound (11 from VRM animations, 2 composites), push/IK verified in the overlay |
 | `hinzka_female.vrm` | [hinzka/52blendshapes-for-VRoid-face](https://github.com/hinzka/52blendshapes-for-VRoid-face) | README says free incl. redistribution, but the **embedded VRM meta says `Redistribution_Prohibited`** → local use only | VRM 0.x, 70 expressions incl. 52 ARKit, all 13 protocol expressions bound |
 
+## Body animations
+
+`VrmAvatar.motion_clips` maps roles (idle, walk, talk, float, strain) to VRM Animation
+clips. godot-vrm cannot import `.vrma` yet, so clips are stored with a `.glb`
+extension (a VRMA file is a glTF file) and retargeted by `VrmaClip` at load time.
+The bundled set is the Quaternius Universal Animation Library starter subset (CC0),
+see `animations/quaternius-ual/LICENSE.txt`.
+
 ## Realistic PBR glTF
 
 Use a humanoid `.glb`, retarget the skeleton to `SkeletonProfileHumanoid` in

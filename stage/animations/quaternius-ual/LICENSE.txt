@@ -1,0 +1,9 @@
+Quaternius - Universal Animation Library (starter subset)
+Author: Quaternius
+Source: https://quaternius.itch.io/universal-animation-library
+License: CC0 1.0 Universal (Public Domain Dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Converted to VRM Animation (.vrma) for OtakuSoul; stored here with a .glb
+extension so Godot imports them (godot-vrm has no VRMA importer yet).
+Clips: idle, talk, walk, sit, jump, fall, land, dance.

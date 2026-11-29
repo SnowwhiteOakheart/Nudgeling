@@ -45,8 +45,26 @@ const COMPOSITES := {
 @export var height_override: float = 0.0
 ## Direction the model faces at rotation 0 (godot-vrm: +Z).
 @export var model_forward: Vector3 = Vector3(0, 0, 1)
+## Body motion role -> VRMA clip (.glb). Roles: idle, walk, float, strain, talk.
+@export var motion_clips: Dictionary = DEFAULT_MOTION_CLIPS
+## Cross-fade between body motions in seconds.
+@export var motion_blend_time: float = 0.35
+
+const MOTION_DIR := "res://animations/quaternius-ual/"
+const DEFAULT_MOTION_CLIPS := {
+	&"idle": MOTION_DIR + "ual_idle.glb",
+	&"walk": MOTION_DIR + "ual_walk.glb",
+	&"talk": MOTION_DIR + "ual_talk.glb",
+	# Floating and straining reuse idle: the IK owns the arms while pushing.
+	&"float": MOTION_DIR + "ual_idle.glb",
+	&"strain": MOTION_DIR + "ual_idle.glb",
+}
 
 var skeleton: Skeleton3D
+## Plays retargeted VRMA body clips (library "body").
+var body_player: AnimationPlayer
+var _body_state: StringName = STATE_IDLE
+var _talking: bool = false
 var ik: HumanoidIkModifier
 var _model: Node3D
 ## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
@@ -74,6 +92,53 @@ func setup(model: Node3D) -> void:
 	ik.model_forward = model_forward
 	skeleton.add_child(ik)
 	_bind_blend_shapes()
+	_setup_body_motions()
+
+
+## Retargets the configured VRMA clips onto this skeleton once at load time.
+func _setup_body_motions() -> void:
+	body_player = AnimationPlayer.new()
+	body_player.name = "BodyMotions"
+	add_child(body_player)
+	var library := AnimationLibrary.new()
+	var built: Dictionary = {}  # clip path -> Animation (shared by roles)
+	for role: Variant in motion_clips.keys():
+		var path: String = str(motion_clips[role])
+		if not built.has(path):
+			if not ResourceLoader.exists(path):
+				push_warning("VrmAvatar: motion clip missing: %s" % path)
+				continue
+			built[path] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node))
+		var anim: Animation = built[path]
+		if anim != null:
+			library.add_animation(StringName(str(role)), anim)
+	body_player.add_animation_library(&"body", library)
+	_play_body_motion()
+
+
+## Names of the body motions that were built (diagnostics).
+func body_motions() -> PackedStringArray:
+	if body_player == null or not body_player.has_animation_library(&"body"):
+		return PackedStringArray()
+	var names := PackedStringArray()
+	for n: StringName in body_player.get_animation_library(&"body").get_animation_list():
+		names.append(String(n))
+	return names
+
+
+func _play_body_motion() -> void:
+	if body_player == null:
+		return
+	var role: StringName = _body_state
+	if _talking and _body_state == STATE_IDLE:
+		role = &"talk"
+	var anim_name := StringName("body/" + String(role))
+	if not body_player.has_animation(anim_name):
+		anim_name = &"body/idle"
+		if not body_player.has_animation(anim_name):
+			return
+	if body_player.current_animation != String(anim_name):
+		body_player.play(anim_name, motion_blend_time)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -260,9 +325,14 @@ func set_effort_pose(lean: float, strain: float) -> void:
 		ik.spine_lean = lean * (0.5 + 0.5 * strain)
 
 
-func set_body_state(_state: StringName) -> void:
-	# Hook for AnimationTree state machines (idle/walk/float/strain).
-	pass
+func set_body_state(state: StringName) -> void:
+	_body_state = state
+	_play_body_motion()
+
+
+func set_talking(talking: bool) -> void:
+	_talking = talking
+	_play_body_motion()
 
 
 func _process(delta: float) -> void:

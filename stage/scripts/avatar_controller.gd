@@ -188,12 +188,14 @@ func queue_visemes(utterance_id: int, frames: Array) -> void:
 	_viseme_utterance = utterance_id
 	_viseme_frames = frames
 	_viseme_start_ms = Time.get_ticks_msec()
+	rig.set_talking(not frames.is_empty())
 
 
 func stop_visemes(utterance_id: int) -> void:
 	if utterance_id == _viseme_utterance:
 		_viseme_frames = []
 		rig.set_viseme(&"sil", 0.0)
+		rig.set_talking(false)
 
 
 func _update_visemes() -> void:
@@ -213,6 +215,7 @@ func _update_visemes() -> void:
 	if finished:
 		_viseme_frames = []
 		rig.set_viseme(&"sil", 0.0)
+		rig.set_talking(false)
 	elif not active.is_empty():
 		rig.set_viseme(StringName(str(active.get("viseme", "sil"))), float(active.get("weight", 1.0)))
 

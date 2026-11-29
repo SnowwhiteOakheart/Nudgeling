@@ -13,7 +13,7 @@ const HUMANOID_BONES: Array[StringName] = [
 func _initialize() -> void:
 	var paths: PackedStringArray = OS.get_cmdline_user_args()
 	for path: String in paths:
-		_diagnose(path)
+		await _diagnose(path)
 	quit()
 
 
@@ -82,6 +82,22 @@ func _diagnose(path: String) -> void:
 		avatar.set_expression_weight(expr, 0.0)
 		avatar._flush_blend_shapes()
 	print("  after reset -> blend shapes > 0: %d" % _active_shapes(model))
+	# Body motions: after playing each clip the upper arms must leave the
+	# T-pose (in T-pose they point sideways, y ~ 0).
+	print("  body motions: ", avatar.body_motions())
+	var arm: int = skel.find_bone(&"LeftUpperArm")
+	var elbow: int = skel.find_bone(&"LeftLowerArm")
+	var hips: int = skel.find_bone(&"Hips")
+	for motion: String in avatar.body_motions():
+		avatar.body_player.play(StringName("body/" + motion))
+		avatar.body_player.advance(0.6)
+		await process_frame
+		await process_frame
+		var dir: Vector3 = (skel.get_bone_global_pose(elbow).origin - skel.get_bone_global_pose(arm).origin).normalized()
+		var hips_y: float = skel.get_bone_global_pose(hips).origin.y
+		var rest_y: float = skel.get_bone_global_rest(hips).origin.y
+		print("    %-6s left upper arm dir=(%.2f, %.2f, %.2f)  hips y %.3f (rest %.3f)" % [motion, dir.x, dir.y, dir.z, hips_y, rest_y])
+
 	var anim: AnimationPlayer = _find_anim(model)
 	if anim != null:
 		print("  AnimationPlayer animations: ", anim.get_animation_list())

@@ -165,7 +165,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   frames (`-- --capture-dir=…`) show the model loading, facing the edge, floating at window
   height and reaching the edge with both arms via `HumanoidIkModifier`. Not reviewed yet:
   click-through on the live desktop, how clearly the spine lean reads, the strain face from
-  the front. Without an idle animation the model falls back to its T-pose when IK is off.
+  the front.
+* **Body motions:** VRM Animation clips (`.vrma`, stored as `.glb` because godot-vrm has no VRMA
+  importer yet) are retargeted at load time by `VrmaClip`: humanoid mapping from the
+  `VRMC_vrm_animation` extension, per bone `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`,
+  hips height scaled by the hips ratio, horizontal root motion dropped. `VrmAvatar` plays them
+  on an `AnimationPlayer` with cross-fades (idle, walk, talk; float/strain reuse idle while IK owns
+  the arms); the IK modifier runs after the animation. Clips: Quaternius UAL starter set (CC0).
+  Note: Godot 4.8 updates global bone poses on the next frame, so checks must await a frame.
 * The overlay covers one monitor **minus 1 px in height** — prevents Windows from
   promoting it to exclusive fullscreen (would break transparency and trigger the
   daemon's fullscreen protection).
