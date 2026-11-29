@@ -1,0 +1,169 @@
+//! Persistent long-term memory.
+//!
+//! Memories are short natural-language statements ("User mag Monstera-
+//! Pflanzen") with a kind, importance and tags. Recall uses SQLite FTS5
+//! (BM25) combined with importance; an `embedding` column is reserved for
+//! vector search later. Key/value *facts* hold structured profile data
+//! (`user.name`, `user.timezone`, ...).
+//!
+//! The trait is synchronous (SQLite is); async callers should use
+//! `tokio::task::spawn_blocking`.
+
+mod migrations;
+mod sqlite;
+
+use serde::{Deserialize, Serialize};
+
+pub use sqlite::SqliteMemoryStore;
+
+/// Row id of a memory.
+pub type MemoryId = i64;
+
+/// Memory errors.
+#[derive(Debug, thiserror::Error)]
+pub enum MemoryError {
+    /// SQLite failure.
+    #[error("sqlite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    /// Database was written by a newer build.
+    #[error("database schema version {found} is newer than supported {supported}")]
+    SchemaTooNew {
+        /// Version in the file.
+        found: i64,
+        /// Highest version this build knows.
+        supported: i64,
+    },
+    /// Invalid stored data.
+    #[error("corrupt memory row: {0}")]
+    Corrupt(String),
+}
+
+/// Category of a memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryKind {
+    /// Objective fact about the user or world.
+    Fact,
+    /// Like/dislike.
+    Preference,
+    /// Something that happened together.
+    Episode,
+    /// The buddy's own conclusion/summary.
+    Reflection,
+}
+
+impl MemoryKind {
+    /// Database representation.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Fact => "fact",
+            Self::Preference => "preference",
+            Self::Episode => "episode",
+            Self::Reflection => "reflection",
+        }
+    }
+
+    /// Parses the database representation.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        Some(match value {
+            "fact" => Self::Fact,
+            "preference" => Self::Preference,
+            "episode" => Self::Episode,
+            "reflection" => Self::Reflection,
+            _ => return None,
+        })
+    }
+}
+
+/// A memory to store.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewMemory {
+    /// Category.
+    pub kind: MemoryKind,
+    /// Natural-language content.
+    pub content: String,
+    /// Importance `0.0..=1.0` (affects recall ranking).
+    pub importance: f32,
+    /// Free tags, e.g. `["pflanzen", "hobby"]`.
+    pub tags: Vec<String>,
+}
+
+/// A stored memory.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Memory {
+    /// Row id.
+    pub id: MemoryId,
+    /// Category.
+    pub kind: MemoryKind,
+    /// Content.
+    pub content: String,
+    /// Importance.
+    pub importance: f32,
+    /// Tags.
+    pub tags: Vec<String>,
+    /// Creation time (unix ms).
+    pub created_at_ms: i64,
+    /// Last recall time (unix ms).
+    pub last_accessed_ms: i64,
+    /// How often recalled.
+    pub access_count: i64,
+}
+
+/// Recall query.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MemoryQuery {
+    /// Free text; `None` returns the most important recent memories.
+    pub text: Option<String>,
+    /// Restrict to these kinds (empty = all).
+    pub kinds: Vec<MemoryKind>,
+    /// Max results.
+    pub limit: usize,
+}
+
+/// Long-term memory storage.
+pub trait MemoryStore: Send + Sync + std::fmt::Debug {
+    /// Stores a memory.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn remember(&self, memory: &NewMemory) -> Result<MemoryId, MemoryError>;
+
+    /// Recalls relevant memories (also bumps their access statistics).
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn recall(&self, query: &MemoryQuery) -> Result<Vec<Memory>, MemoryError>;
+
+    /// Deletes a memory. Returns `true` if it existed.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn forget(&self, id: MemoryId) -> Result<bool, MemoryError>;
+
+    /// Upserts a key/value fact.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn set_fact(&self, key: &str, value: &str) -> Result<(), MemoryError>;
+
+    /// Reads a key/value fact.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn get_fact(&self, key: &str) -> Result<Option<String>, MemoryError>;
+
+    /// Appends a mood sample to the mood log.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn log_mood(&self, mood: &nudgeling_protocol::MoodSnapshot) -> Result<(), MemoryError>;
+}
+
+/// Current unix time in milliseconds.
+pub(crate) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}

@@ -1,0 +1,62 @@
+# Roadmap
+
+Each phase ends with a demo that a user can actually see. ✅ = done.
+
+## Phase 0 — Foundation ✅ (this milestone)
+- ✅ Rust workspace (`protocol`, `desktop`, `brain`, `daemon`), warning-free clippy, 55 tests
+- ✅ Typed IPC protocol with golden JSON tests, loopback WebSocket server, Origin rejection
+- ✅ `DesktopAdapter`: Win32 (DPI-aware, visible-frame correct, async moves), Hyprland,
+  KWin/macOS stubs, crash-free fallback, mock
+- ✅ 60 Hz time-based push interpolator with struggle easing and drift check
+- ✅ Push/pull 4-phase handshake (`ActionRunner`), `demo-push` E2E against a real window
+- ✅ SQLite memory (migrations, FTS5), mood state machine, LLM router + trait
+- ✅ Godot stage: transparent overlay, IPC client, placeholder avatar, VRM adapter,
+  IK modifier, push/pull rig, selective click-through
+- **Demo:** `nudgeling-daemon demo-push --wait-stage 15` + stage → the placeholder avatar walks to the
+  test window, docks, and the window moves at 60 Hz (handshake verified; visuals still to be reviewed on screen).
+- Open checks: run the Linux tests on a real Linux box / live Hyprland; compile the macOS stub.
+
+## Phase 1 — Living avatar (2–3 weeks)
+- Real VRM model via godot-vrm; AnimationTree (idle variants per mood, walk, float, strain, release)
+- Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
+- Drag the avatar with the mouse; "sit on window title bar" idle
+- Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle
+- IPC session token; cursor streaming from daemon for Wayland
+- **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
+
+## Phase 2 — Voice loop (3–4 weeks)
+- Audio I/O (`cpal`), Silero VAD + Piper/Kokoro TTS via `ort`, whisper.cpp via `whisper-rs`
+- `llama-server` managed child process + OpenAI-compatible streaming provider
+- Sentence chunker, TTS queue, phoneme→viseme mapping, `speak_viseme` sync, barge-in
+- Persona prompt + mood hint + memory recall in context
+- **Demo:** talk to the buddy hands-free with < 1.2 s time-to-first-audio locally.
+
+## Phase 3 — Tools & desktop actions (2–3 weeks)
+- Tool registry with JSON schemas, risk tiers, confirmation UI (speech bubble), audit log
+- Tools: push/pull/move window (by name/focused), list windows, launch allowlisted apps,
+  expressions/gestures, remember/forget
+- KWin script bridge (D-Bus via `zbus`); X11/EWMH adapter (`x11rb`)
+- **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
+
+## Phase 4 — Perception (2–3 weeks)
+- On-demand webcam frame (`nokhwa`), window/desktop screenshots (`xcap`; Wayland via
+  xdg-desktop-portal / `ashpd`)
+- Vision routing (local `--mmproj` first), privacy indicator on stage, injection downgrade
+- **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
+
+## Phase 5 — Personality & initiative (2 weeks)
+- Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits)
+- Memory consolidation (episode → reflection summaries), embedding-based hybrid recall
+- Mood-driven behaviours (boredom → pushes a window for attention, sleepy → yawns)
+- Settings UI (stage) persisted by the daemon
+- **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
+
+## Phase 6 — Remote providers & hardening (2 weeks)
+- OpenAI-compatible, Gemini, Anthropic providers (keys via OS keyring); cost/latency-aware routing
+- MessagePack codec option; crash recovery (stage auto-restart by daemon)
+- Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
+- **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
+
+## Phase 7 — Expansion
+- macOS adapter (CoreGraphics + Accessibility), realistic PBR avatars (ARKit blend shapes),
+  wlr-layer-shell GDExtension, plugin system for community tools, multiple characters.

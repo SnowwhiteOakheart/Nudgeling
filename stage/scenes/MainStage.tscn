@@ -1,0 +1,41 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_stage.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/ipc_client.gd" id="2_ipc"]
+[ext_resource type="Script" path="res://scripts/avatar_controller.gd" id="3_avatar"]
+[ext_resource type="Script" path="res://scripts/window_interaction_rig.gd" id="4_rig"]
+[ext_resource type="Script" path="res://scripts/click_through.gd" id="5_click"]
+
+[node name="MainStage" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 10)
+fov = 30.0
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 4, 4)
+light_energy = 1.2
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, -0.433013, 0.75, 0, 2, 4)
+light_energy = 0.4
+
+[node name="IpcClient" type="Node" parent="."]
+script = ExtResource("2_ipc")
+
+[node name="AvatarController" type="Node3D" parent="."]
+script = ExtResource("3_avatar")
+
+[node name="WindowInteractionRig" type="Node" parent="."]
+script = ExtResource("4_rig")
+
+[node name="ClickThrough" type="Node" parent="."]
+script = ExtResource("5_click")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="ChatInput" type="LineEdit" parent="UI"]
+offset_right = 320.0
+offset_bottom = 36.0
+placeholder_text = "Sag etwas ... (/push right 300 Editor)"

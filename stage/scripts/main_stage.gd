@@ -1,0 +1,175 @@
+extends Node3D
+## Root of the overlay: sets up the transparent window over one monitor,
+## wires IPC <-> avatar <-> window interaction rig, routes daemon messages
+## and reports avatar state/clicks back.
+
+const STAGE_VERSION := "0.1.0"
+## Avatar scale: how many screen pixels one meter covers on the avatar plane.
+@export var pixels_per_meter: float = 190.0
+@export var camera_fov: float = 30.0
+## Monitor index to cover (-1 = primary).
+@export var screen_index: int = -1
+
+@onready var camera: Camera3D = $Camera3D
+@onready var ipc: IpcClient = $IpcClient
+@onready var avatar: AvatarController = $AvatarController
+@onready var interaction: WindowInteractionRig = $WindowInteractionRig
+@onready var click_through: ClickThrough = $ClickThrough
+@onready var chat_input: LineEdit = $UI/ChatInput
+
+var space: StageSpace
+var _overlay_rect: Rect2i
+var _last_state: Dictionary = {}
+var _state_accum: float = 0.0
+
+
+func _ready() -> void:
+	_setup_overlay_window()
+	_setup_camera()
+
+	var screen: int = _screen()
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen)
+	space = StageSpace.new(camera, _overlay_rect, usable.end.y)
+
+	avatar.setup(space)
+	interaction.setup(avatar, ipc, space)
+	var clickable_ui: Array[Control] = [chat_input]
+	click_through.setup(avatar, space, clickable_ui)
+
+	ipc.hello_provider = _hello
+	ipc.message_received.connect(_on_message)
+	ipc.connected.connect(func() -> void: print("[stage] connected to daemon"))
+	ipc.disconnected.connect(func() -> void: print("[stage] daemon disconnected, retrying ..."))
+
+	chat_input.visible = false
+	chat_input.text_submitted.connect(_on_chat_submitted)
+
+
+func _screen() -> int:
+	return DisplayServer.get_primary_screen() if screen_index < 0 else screen_index
+
+
+func _setup_overlay_window() -> void:
+	var screen: int = _screen()
+	var pos: Vector2i = DisplayServer.screen_get_position(screen)
+	var size: Vector2i = DisplayServer.screen_get_size(screen)
+	# One pixel smaller than the monitor: prevents Windows from treating the
+	# overlay as exclusive fullscreen (which breaks transparency and makes
+	# the daemon's fullscreen protection fire).
+	size.y -= 1
+	_overlay_rect = Rect2i(pos, size)
+
+	var win: Window = get_window()
+	win.borderless = true
+	win.transparent = true
+	win.always_on_top = true
+	win.unresizable = true
+	win.position = pos
+	win.size = size
+	get_viewport().transparent_bg = true
+
+
+func _setup_camera() -> void:
+	# Distance so that `pixels_per_meter` holds on the z = 0 plane.
+	var height_px: float = float(_overlay_rect.size.y)
+	var half_fov: float = deg_to_rad(camera_fov) * 0.5
+	var distance: float = height_px / (2.0 * pixels_per_meter * tan(half_fov))
+	camera.fov = camera_fov
+	camera.position = Vector3(0.0, 0.0, distance)
+	camera.near = 0.05
+	camera.far = distance * 4.0
+
+
+func _hello() -> Dictionary:
+	return {
+		"stage_version": STAGE_VERSION,
+		"process_id": OS.get_process_id(),
+		"overlay_rect": StageSpace.rect_to_dict(_overlay_rect),
+	}
+
+
+func _on_message(type: String, msg: Dictionary) -> void:
+	match type:
+		"move_avatar":
+			avatar.move_to(
+				StageSpace.point_from_dict(msg.get("target", {})),
+				str(msg.get("locomotion", "walk")),
+				float(msg.get("speed_px_per_s", 0.0)))
+		"push_window":
+			interaction.begin("push", msg)
+		"pull_window":
+			interaction.begin("pull", msg)
+		"window_moved":
+			interaction.on_window_moved(msg)
+		"release_window":
+			interaction.on_release(msg)
+		"set_mood":
+			avatar.apply_mood(msg)
+		"set_expression":
+			avatar.set_expression(
+				StringName(str(msg.get("expression", "neutral"))),
+				float(msg.get("weight", 1.0)),
+				int(msg.get("fade_ms", 200)))
+		"look_at":
+			avatar.set_look_target(msg.get("target", {}))
+		"speak_viseme":
+			avatar.queue_visemes(int(msg.get("utterance_id", 0)), msg.get("frames", []))
+		"stop_speaking":
+			avatar.stop_visemes(int(msg.get("utterance_id", 0)))
+		_:
+			push_warning("IPC: unknown message type '%s'" % type)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Mouse events only arrive inside the passthrough region = the avatar.
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed:
+		return
+	var button: String = "left"
+	match mb.button_index:
+		MOUSE_BUTTON_RIGHT:
+			button = "right"
+			_toggle_chat()
+		MOUSE_BUTTON_MIDDLE:
+			button = "middle"
+		MOUSE_BUTTON_LEFT:
+			button = "left"
+		_:
+			return
+	interaction.on_avatar_clicked()
+	ipc.send("avatar_clicked", {
+		"button": button,
+		"position": StageSpace.point_to_dict(space.to_screen_px(mb.position)),
+	})
+
+
+func _toggle_chat() -> void:
+	chat_input.visible = not chat_input.visible
+	if chat_input.visible:
+		var bounds: Rect2i = avatar.screen_bounds()
+		var local: Vector2 = space.to_local_px(Vector2(bounds.position))
+		chat_input.position = local + Vector2(-chat_input.size.x * 0.5 + bounds.size.x * 0.5, -chat_input.size.y - 12.0)
+		chat_input.grab_focus()
+
+
+func _on_chat_submitted(text: String) -> void:
+	if text.strip_edges() != "":
+		ipc.send("user_text", {"text": text})
+	chat_input.clear()
+	chat_input.visible = false
+
+
+func _process(delta: float) -> void:
+	# avatar_state at max 10 Hz, only on change.
+	_state_accum += delta
+	if _state_accum < 0.1 or not ipc.is_ready():
+		return
+	_state_accum = 0.0
+	var state: Dictionary = {
+		"anchor": StageSpace.point_to_dict(avatar.anchor_px),
+		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
+		"busy": avatar.busy,
+	}
+	if state != _last_state:
+		_last_state = state
+		ipc.send("avatar_state", state)

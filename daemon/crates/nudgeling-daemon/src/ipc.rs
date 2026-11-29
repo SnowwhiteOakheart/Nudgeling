@@ -1,0 +1,280 @@
+//! Loopback WebSocket IPC server.
+//!
+//! * Binds to loopback only; non-loopback addresses are rejected.
+//! * Rejects handshakes carrying an `Origin` header, so web pages in a
+//!   browser cannot talk to the daemon (Godot does not send `Origin`).
+//! * Every connection must start with [`StageToDaemon::Hello`] carrying the
+//!   matching [`PROTOCOL_VERSION`].
+//! * Outbound messages are broadcast to all connected stages; inbound
+//!   messages are re-published as [`StageEvent`]s on the [`StageHub`].
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use futures_util::{Sink, SinkExt, Stream, StreamExt};
+use nudgeling_protocol::codec::{Codec, Frame, JsonCodec};
+use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, StageToDaemon};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::broadcast::{self, error::RecvError};
+use tokio_tungstenite::accept_hdr_async;
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::{self, Message};
+use tokio_util::sync::CancellationToken;
+
+/// Identifies one stage connection.
+pub type ClientId = u64;
+
+/// How long a fresh connection may take to send its `hello`.
+const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+/// Broadcast channel capacity (≈4 s of 60 Hz window updates).
+const CHANNEL_CAPACITY: usize = 256;
+
+/// A message received from a stage.
+#[derive(Debug, Clone)]
+pub struct StageEvent {
+    /// Sending connection.
+    pub client: ClientId,
+    /// Decoded message.
+    pub message: StageToDaemon,
+}
+
+/// Fan-out hub between daemon subsystems and connected stages.
+#[derive(Debug, Clone)]
+pub struct StageHub {
+    outbound: broadcast::Sender<DaemonToStage>,
+    inbound: broadcast::Sender<StageEvent>,
+    connected: Arc<AtomicUsize>,
+}
+
+impl Default for StageHub {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl StageHub {
+    /// Creates an empty hub.
+    #[must_use]
+    pub fn new() -> Self {
+        let (outbound, _) = broadcast::channel(CHANNEL_CAPACITY);
+        let (inbound, _) = broadcast::channel(CHANNEL_CAPACITY);
+        Self {
+            outbound,
+            inbound,
+            connected: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    /// Sends a message to all connected stages (dropped if none).
+    pub fn send(&self, message: DaemonToStage) {
+        // `Err` only means "no stage connected", which is fine.
+        let _ = self.outbound.send(message);
+    }
+
+    /// Subscribes to messages coming from stages.
+    #[must_use]
+    pub fn subscribe_events(&self) -> broadcast::Receiver<StageEvent> {
+        self.inbound.subscribe()
+    }
+
+    /// Number of stages that completed the hello handshake.
+    #[must_use]
+    pub fn connected_stages(&self) -> usize {
+        self.connected.load(Ordering::Acquire)
+    }
+
+    fn publish_event(&self, event: StageEvent) {
+        let _ = self.inbound.send(event);
+    }
+}
+
+/// Decrements the connected-stage counter when a session ends.
+struct ConnectedGuard(Arc<AtomicUsize>);
+
+impl Drop for ConnectedGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// The bound IPC server.
+#[derive(Debug)]
+pub struct IpcServer {
+    listener: TcpListener,
+    hub: StageHub,
+    next_client: AtomicU64,
+}
+
+impl IpcServer {
+    /// Binds the server. Only loopback addresses are accepted.
+    ///
+    /// # Errors
+    /// Non-loopback address or bind failure.
+    pub async fn bind(addr: SocketAddr, hub: StageHub) -> anyhow::Result<Self> {
+        if !addr.ip().is_loopback() {
+            bail!("refusing to bind IPC server to non-loopback address {addr}");
+        }
+        let listener = TcpListener::bind(addr)
+            .await
+            .with_context(|| format!("failed to bind IPC server on {addr}"))?;
+        Ok(Self {
+            listener,
+            hub,
+            next_client: AtomicU64::new(1),
+        })
+    }
+
+    /// Actual bound address (useful with port 0).
+    ///
+    /// # Errors
+    /// Socket query failure.
+    pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        self.listener.local_addr()
+    }
+
+    /// Accepts connections until `shutdown` is cancelled.
+    pub async fn run(self, shutdown: CancellationToken) {
+        tracing::info!(addr = ?self.listener.local_addr().ok(), "IPC server listening");
+        loop {
+            let accepted = tokio::select! {
+                () = shutdown.cancelled() => break,
+                accepted = self.listener.accept() => accepted,
+            };
+            match accepted {
+                Ok((stream, peer)) => {
+                    let client = self.next_client.fetch_add(1, Ordering::Relaxed);
+                    let hub = self.hub.clone();
+                    let shutdown = shutdown.clone();
+                    tokio::spawn(async move {
+                        if let Err(err) = handle_connection(stream, client, hub, shutdown).await {
+                            tracing::warn!(client, %peer, "stage connection ended: {err:#}");
+                        } else {
+                            tracing::info!(client, %peer, "stage disconnected");
+                        }
+                    });
+                }
+                Err(err) => tracing::warn!(%err, "accept failed"),
+            }
+        }
+    }
+}
+
+#[allow(clippy::result_large_err)] // signature dictated by tungstenite
+fn reject_browser_origins(
+    request: &Request,
+    response: Response,
+) -> Result<Response, ErrorResponse> {
+    if request.headers().contains_key("origin") {
+        let mut error = ErrorResponse::new(Some("browser origins are not allowed".into()));
+        *error.status_mut() = StatusCode::FORBIDDEN;
+        return Err(error);
+    }
+    Ok(response)
+}
+
+async fn send_message<S>(
+    sink: &mut S,
+    codec: &JsonCodec,
+    message: &DaemonToStage,
+) -> anyhow::Result<()>
+where
+    S: Sink<Message, Error = tungstenite::Error> + Unpin,
+{
+    let ws_message = match codec.encode(message)? {
+        Frame::Text(text) => Message::Text(text.into()),
+        Frame::Binary(bytes) => Message::Binary(bytes.into()),
+    };
+    sink.send(ws_message).await.context("websocket send failed")
+}
+
+/// Reads the next decodable stage message; `None` on close. Malformed
+/// messages are logged and skipped (one bad message must not kill the link).
+async fn next_message<S>(source: &mut S, codec: &JsonCodec) -> anyhow::Result<Option<StageToDaemon>>
+where
+    S: Stream<Item = Result<Message, tungstenite::Error>> + Unpin,
+{
+    while let Some(frame) = source.next().await {
+        let frame = match frame.context("websocket receive failed")? {
+            Message::Text(text) => Frame::Text(text.as_str().to_owned()),
+            Message::Binary(bytes) => Frame::Binary(bytes.to_vec()),
+            Message::Close(_) => return Ok(None),
+            Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => continue,
+        };
+        match codec.decode::<StageToDaemon>(&frame) {
+            Ok(message) => return Ok(Some(message)),
+            Err(err) => tracing::warn!(%err, "ignoring malformed stage message"),
+        }
+    }
+    Ok(None)
+}
+
+async fn handle_connection(
+    stream: TcpStream,
+    client: ClientId,
+    hub: StageHub,
+    shutdown: CancellationToken,
+) -> anyhow::Result<()> {
+    stream.set_nodelay(true)?;
+    let ws = accept_hdr_async(stream, reject_browser_origins)
+        .await
+        .context("websocket handshake failed")?;
+    let (mut sink, mut source) = ws.split();
+    let codec = JsonCodec;
+
+    // Subscribe before the handshake so nothing sent afterwards is missed.
+    let mut outbound = hub.outbound.subscribe();
+    send_message(
+        &mut sink,
+        &codec,
+        &DaemonToStage::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            daemon_version: env!("CARGO_PKG_VERSION").to_owned(),
+        },
+    )
+    .await?;
+
+    let hello = tokio::time::timeout(HELLO_TIMEOUT, next_message(&mut source, &codec))
+        .await
+        .context("stage did not send hello in time")??
+        .context("stage closed before hello")?;
+    match &hello {
+        StageToDaemon::Hello {
+            protocol_version, ..
+        } if *protocol_version == PROTOCOL_VERSION => {}
+        StageToDaemon::Hello {
+            protocol_version, ..
+        } => bail!("protocol mismatch: stage {protocol_version}, daemon {PROTOCOL_VERSION}"),
+        other => bail!("expected hello, got {other:?}"),
+    }
+    hub.connected.fetch_add(1, Ordering::AcqRel);
+    let _guard = ConnectedGuard(Arc::clone(&hub.connected));
+    tracing::info!(client, ?hello, "stage connected");
+    hub.publish_event(StageEvent {
+        client,
+        message: hello,
+    });
+
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => {
+                let _ = sink.send(Message::Close(None)).await;
+                return Ok(());
+            }
+            out = outbound.recv() => match out {
+                Ok(message) => send_message(&mut sink, &codec, &message).await?,
+                Err(RecvError::Lagged(skipped)) => {
+                    tracing::warn!(client, skipped, "stage too slow, dropped messages");
+                }
+                Err(RecvError::Closed) => return Ok(()),
+            },
+            incoming = next_message(&mut source, &codec) => match incoming? {
+                Some(message) => hub.publish_event(StageEvent { client, message }),
+                None => return Ok(()),
+            },
+        }
+    }
+}

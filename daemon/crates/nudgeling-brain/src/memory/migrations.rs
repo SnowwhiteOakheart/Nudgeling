@@ -1,0 +1,96 @@
+//! Versioned schema migrations tracked via `PRAGMA user_version`.
+//!
+//! Rules: never edit a shipped migration — append a new one.
+
+use rusqlite::Connection;
+
+use super::MemoryError;
+
+/// Ordered migrations; index + 1 = schema version.
+const MIGRATIONS: &[&str] = &[
+    // v1: memories + FTS5 index, facts, mood log, sessions.
+    r"
+    CREATE TABLE memories (
+        id               INTEGER PRIMARY KEY,
+        kind             TEXT    NOT NULL CHECK (kind IN ('fact','preference','episode','reflection')),
+        content          TEXT    NOT NULL,
+        importance       REAL    NOT NULL DEFAULT 0.5 CHECK (importance BETWEEN 0.0 AND 1.0),
+        tags             TEXT    NOT NULL DEFAULT '',
+        created_at_ms    INTEGER NOT NULL,
+        last_accessed_ms INTEGER NOT NULL,
+        access_count     INTEGER NOT NULL DEFAULT 0,
+        embedding        BLOB
+    );
+    CREATE INDEX idx_memories_kind ON memories(kind);
+    CREATE INDEX idx_memories_importance ON memories(importance DESC, created_at_ms DESC);
+
+    CREATE VIRTUAL TABLE memories_fts USING fts5(
+        content, tags, content='memories', content_rowid='id', tokenize='unicode61'
+    );
+    CREATE TRIGGER memories_ai AFTER INSERT ON memories BEGIN
+        INSERT INTO memories_fts(rowid, content, tags) VALUES (new.id, new.content, new.tags);
+    END;
+    CREATE TRIGGER memories_ad AFTER DELETE ON memories BEGIN
+        INSERT INTO memories_fts(memories_fts, rowid, content, tags)
+        VALUES ('delete', old.id, old.content, old.tags);
+    END;
+    CREATE TRIGGER memories_au AFTER UPDATE OF content, tags ON memories BEGIN
+        INSERT INTO memories_fts(memories_fts, rowid, content, tags)
+        VALUES ('delete', old.id, old.content, old.tags);
+        INSERT INTO memories_fts(rowid, content, tags) VALUES (new.id, new.content, new.tags);
+    END;
+
+    CREATE TABLE facts (
+        key           TEXT PRIMARY KEY,
+        value         TEXT    NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+    );
+
+    CREATE TABLE mood_log (
+        id          INTEGER PRIMARY KEY,
+        ts_ms       INTEGER NOT NULL,
+        label       TEXT    NOT NULL,
+        energy      REAL    NOT NULL,
+        valence     REAL    NOT NULL,
+        playfulness REAL    NOT NULL
+    );
+    CREATE INDEX idx_mood_log_ts ON mood_log(ts_ms);
+
+    CREATE TABLE sessions (
+        id            INTEGER PRIMARY KEY,
+        started_at_ms INTEGER NOT NULL,
+        ended_at_ms   INTEGER,
+        summary       TEXT
+    );
+    ",
+];
+
+/// Highest schema version known to this build.
+pub(crate) fn latest_version() -> i64 {
+    i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX)
+}
+
+/// Applies all pending migrations, each in its own transaction.
+pub(crate) fn migrate(conn: &mut Connection) -> Result<i64, MemoryError> {
+    let current: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let latest = latest_version();
+    if current > latest {
+        return Err(MemoryError::SchemaTooNew {
+            found: current,
+            supported: latest,
+        });
+    }
+    for (index, sql) in MIGRATIONS
+        .iter()
+        .enumerate()
+        .skip(usize::try_from(current).unwrap_or(0))
+    {
+        let version = i64::try_from(index + 1).unwrap_or(i64::MAX);
+        let tx = conn.transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", version)?;
+        tx.commit()?;
+        tracing::info!(version, "applied memory schema migration");
+    }
+    Ok(latest)
+}

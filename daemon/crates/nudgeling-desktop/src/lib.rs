@@ -1,0 +1,128 @@
+//! # nudgeling-desktop
+//!
+//! Platform abstraction for reading and moving real OS windows.
+//!
+//! The central item is the [`DesktopAdapter`] trait. Use
+//! [`platform_adapter`] to obtain the best adapter for the running system:
+//!
+//! | Platform        | Adapter                                   | Window moves |
+//! |-----------------|-------------------------------------------|--------------|
+//! | Windows         | [`windows::Win32Desktop`] (Win32 API)     | yes          |
+//! | Linux/Hyprland  | `linux::HyprlandDesktop` (IPC socket)     | floating only|
+//! | Linux/KDE       | `linux::KWinDesktop` (planned: D-Bus)     | not yet      |
+//! | Linux/other     | `linux::FallbackDesktop`                  | no           |
+//! | macOS           | `macos::MacDesktop` (stub)                | no           |
+//!
+//! Adapters never panic on missing compositor support; they report
+//! [`DesktopError::Unsupported`] and advertise what they can do through
+//! [`Capabilities`], so the daemon can degrade gracefully (e.g. the avatar
+//! only pantomimes a push).
+//!
+//! All methods are synchronous and fast (no blocking on other processes'
+//! message queues); they may be called directly from async tasks.
+
+mod error;
+mod mock;
+mod types;
+
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "macos")]
+pub mod macos;
+#[cfg(windows)]
+pub mod windows;
+
+use std::sync::Arc;
+
+pub use error::DesktopError;
+pub use mock::MockDesktop;
+pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
+pub use types::{BackendKind, Capabilities, WindowInfo};
+
+/// Convenience result alias.
+pub type Result<T, E = DesktopError> = std::result::Result<T, E>;
+
+/// Read and manipulate top-level OS windows.
+///
+/// Implementations must be cheap to call at 60 Hz and must never block on an
+/// unresponsive foreign window.
+pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
+    /// Which backend is active.
+    fn backend(&self) -> BackendKind;
+
+    /// What this adapter can actually do on the current system.
+    fn capabilities(&self) -> Capabilities;
+
+    /// Visible, user-facing top-level windows in front-to-back z-order.
+    ///
+    /// Excludes minimized, cloaked, tool and own (excluded-process) windows.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot enumerate windows.
+    fn get_visible_windows(&self) -> Result<Vec<WindowInfo>>;
+
+    /// Information about a single window.
+    ///
+    /// The default implementation searches [`Self::get_visible_windows`].
+    ///
+    /// # Errors
+    /// [`DesktopError::WindowNotFound`] if the window is gone or hidden.
+    fn window_info(&self, id: WindowId) -> Result<WindowInfo> {
+        self.get_visible_windows()?
+            .into_iter()
+            .find(|w| w.id == id)
+            .ok_or(DesktopError::WindowNotFound(id))
+    }
+
+    /// Moves a window so that the top-left corner of its **visible frame**
+    /// (see [`WindowInfo::rect`]) ends up at `top_left`. Size is unchanged.
+    ///
+    /// # Errors
+    /// * [`DesktopError::WindowNotFound`] — the window no longer exists.
+    /// * [`DesktopError::WindowStateRefused`] — e.g. maximized/minimized.
+    /// * [`DesktopError::AccessDenied`] — e.g. elevated window (UIPI).
+    /// * [`DesktopError::Unsupported`] — backend cannot move windows.
+    fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()>;
+
+    /// `true` if the foreground window covers its whole monitor
+    /// (games, videos, presentations). Used to suppress proactive actions.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell.
+    fn is_fullscreen_active(&self) -> Result<bool>;
+
+    /// Global cursor position in physical desktop pixels.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot query the cursor.
+    fn get_cursor_position(&self) -> Result<ScreenPoint>;
+
+    /// Excludes all windows of `process_id` from enumeration (used for the
+    /// overlay stage process so the buddy never pushes itself).
+    fn exclude_process(&self, process_id: u32);
+}
+
+/// Returns the best available adapter for the current platform.
+///
+/// Never fails: if no capable backend is detected, a fallback adapter with
+/// empty [`Capabilities`] is returned and a warning is logged.
+#[must_use]
+pub fn platform_adapter() -> Arc<dyn DesktopAdapter> {
+    #[cfg(windows)]
+    {
+        Arc::new(windows::Win32Desktop::new())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::detect()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Arc::new(macos::MacDesktop::new())
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    {
+        tracing::warn!("unsupported platform, using in-memory mock desktop");
+        Arc::new(MockDesktop::new())
+    }
+}

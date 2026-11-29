@@ -1,0 +1,17 @@
+//! # nudgeling-daemon
+//!
+//! The companion daemon process. This library part contains everything that
+//! is testable without a terminal; `main.rs` only parses the CLI.
+//!
+//! * [`ipc`] — loopback WebSocket server and the [`ipc::StageHub`] fan-out.
+//! * [`interpolator`] — time-based 60 Hz window mover.
+//! * [`actions`] — push/pull orchestration (stage handshake + interpolator).
+//! * [`console`] — developer console command parser.
+//! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
+
+pub mod actions;
+pub mod app;
+pub mod console;
+pub mod interpolator;
+pub mod ipc;
+pub mod paths;

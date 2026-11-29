@@ -1,0 +1,369 @@
+//! SQLite-backed [`MemoryStore`].
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use nudgeling_protocol::MoodSnapshot;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use super::{
+    Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore, NewMemory, migrations,
+    now_ms,
+};
+
+const DEFAULT_LIMIT: usize = 8;
+
+/// SQLite memory store (WAL mode, FTS5 recall).
+#[derive(Debug)]
+pub struct SqliteMemoryStore {
+    conn: Mutex<Connection>,
+}
+
+impl SqliteMemoryStore {
+    /// Opens (or creates) the database file and runs migrations.
+    ///
+    /// # Errors
+    /// SQLite or migration failures.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryError> {
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        Self::init(conn)
+    }
+
+    /// Opens a transient in-memory database (tests).
+    ///
+    /// # Errors
+    /// SQLite or migration failures.
+    pub fn open_in_memory() -> Result<Self, MemoryError> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self, MemoryError> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        migrations::migrate(&mut conn)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// Current schema version.
+    ///
+    /// # Errors
+    /// SQLite failures.
+    pub fn schema_version(&self) -> Result<i64, MemoryError> {
+        Ok(self
+            .lock()
+            .pragma_query_value(None, "user_version", |row| row.get(0))?)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Builds a safe FTS5 query: every word quoted, OR-combined.
+fn fts_query(text: &str) -> Option<String> {
+    let terms: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.chars().count() >= 2)
+        .map(|t| format!("\"{}\"", t.to_lowercase()))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" OR "))
+}
+
+/// Encodes kinds as `,fact,episode,` for an `instr()` filter (empty = all).
+fn kinds_filter(kinds: &[MemoryKind]) -> String {
+    if kinds.is_empty() {
+        String::new()
+    } else {
+        let joined: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
+        format!(",{},", joined.join(","))
+    }
+}
+
+fn row_to_memory(row: &Row<'_>) -> rusqlite::Result<Memory> {
+    let kind: String = row.get("kind")?;
+    let tags: String = row.get("tags")?;
+    let importance: f64 = row.get("importance")?;
+    Ok(Memory {
+        id: row.get("id")?,
+        kind: MemoryKind::parse(&kind).unwrap_or(MemoryKind::Fact),
+        content: row.get("content")?,
+        #[allow(clippy::cast_possible_truncation)]
+        importance: importance as f32,
+        tags: tags
+            .split(',')
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        created_at_ms: row.get("created_at_ms")?,
+        last_accessed_ms: row.get("last_accessed_ms")?,
+        access_count: row.get("access_count")?,
+    })
+}
+
+const COLUMNS: &str = "m.id, m.kind, m.content, m.importance, m.tags, m.created_at_ms, m.last_accessed_ms, m.access_count";
+
+impl MemoryStore for SqliteMemoryStore {
+    fn remember(&self, memory: &NewMemory) -> Result<MemoryId, MemoryError> {
+        let now = now_ms();
+        let tags = memory
+            .tags
+            .iter()
+            .map(|t| t.replace(',', " ").trim().to_lowercase())
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(",");
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO memories (kind, content, importance, tags, created_at_ms, last_accessed_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            params![
+                memory.kind.as_str(),
+                memory.content,
+                f64::from(memory.importance.clamp(0.0, 1.0)),
+                tags,
+                now
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    fn recall(&self, query: &MemoryQuery) -> Result<Vec<Memory>, MemoryError> {
+        let limit = i64::try_from(if query.limit == 0 {
+            DEFAULT_LIMIT
+        } else {
+            query.limit
+        })
+        .unwrap_or(i64::MAX);
+        let kinds = kinds_filter(&query.kinds);
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
+
+        let memories = if let Some(fts) = query.text.as_deref().and_then(fts_query) {
+            // bm25(): lower is better. Importance pulls results up.
+            let sql = format!(
+                "SELECT {COLUMNS} FROM memories_fts f JOIN memories m ON m.id = f.rowid
+                 WHERE memories_fts MATCH ?1 AND (?2 = '' OR instr(?2, ',' || m.kind || ',') > 0)
+                 ORDER BY bm25(memories_fts) - (m.importance * 2.0) LIMIT ?3"
+            );
+            let mut stmt = tx.prepare(&sql)?;
+            stmt.query_map(params![fts, kinds, limit], row_to_memory)?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        } else {
+            let sql = format!(
+                "SELECT {COLUMNS} FROM memories m
+                 WHERE (?1 = '' OR instr(?1, ',' || m.kind || ',') > 0)
+                 ORDER BY m.importance DESC, m.created_at_ms DESC LIMIT ?2"
+            );
+            let mut stmt = tx.prepare(&sql)?;
+            stmt.query_map(params![kinds, limit], row_to_memory)?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+
+        {
+            let now = now_ms();
+            let mut touch = tx.prepare(
+                "UPDATE memories SET last_accessed_ms = ?1, access_count = access_count + 1
+                 WHERE id = ?2",
+            )?;
+            for memory in &memories {
+                touch.execute(params![now, memory.id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(memories)
+    }
+
+    fn forget(&self, id: MemoryId) -> Result<bool, MemoryError> {
+        Ok(self
+            .lock()
+            .execute("DELETE FROM memories WHERE id = ?1", params![id])?
+            > 0)
+    }
+
+    fn set_fact(&self, key: &str, value: &str) -> Result<(), MemoryError> {
+        self.lock().execute(
+            "INSERT INTO facts (key, value, updated_at_ms) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at_ms = excluded.updated_at_ms",
+            params![key, value, now_ms()],
+        )?;
+        Ok(())
+    }
+
+    fn get_fact(&self, key: &str) -> Result<Option<String>, MemoryError> {
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT value FROM facts WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    fn log_mood(&self, mood: &MoodSnapshot) -> Result<(), MemoryError> {
+        let label = serde_json::to_value(mood.label)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .ok_or_else(|| MemoryError::Corrupt("unserializable mood label".into()))?;
+        self.lock().execute(
+            "INSERT INTO mood_log (ts_ms, label, energy, valence, playfulness)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                now_ms(),
+                label,
+                f64::from(mood.energy),
+                f64::from(mood.valence),
+                f64::from(mood.playfulness)
+            ],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nudgeling_protocol::MoodLabel;
+
+    fn store() -> SqliteMemoryStore {
+        SqliteMemoryStore::open_in_memory().expect("open")
+    }
+
+    fn mem(kind: MemoryKind, content: &str, importance: f32) -> NewMemory {
+        NewMemory {
+            kind,
+            content: content.into(),
+            importance,
+            tags: vec!["test".into()],
+        }
+    }
+
+    #[test]
+    fn migrations_are_idempotent() {
+        let s = store();
+        assert_eq!(
+            s.schema_version().expect("version"),
+            migrations::latest_version()
+        );
+        let mut conn = s.conn.into_inner().expect("conn");
+        assert_eq!(
+            migrations::migrate(&mut conn).expect("re-run"),
+            migrations::latest_version()
+        );
+    }
+
+    #[test]
+    fn rejects_newer_schema() {
+        let mut conn = Connection::open_in_memory().expect("open");
+        conn.pragma_update(None, "user_version", 999).expect("set");
+        assert!(matches!(
+            migrations::migrate(&mut conn),
+            Err(MemoryError::SchemaTooNew { found: 999, .. })
+        ));
+    }
+
+    #[test]
+    fn fts_recall_ranks_and_filters() {
+        let s = store();
+        s.remember(&mem(
+            MemoryKind::Preference,
+            "Der User liebt Monstera Pflanzen",
+            0.9,
+        ))
+        .expect("insert");
+        s.remember(&mem(
+            MemoryKind::Episode,
+            "Wir haben über Pflanzen gelacht",
+            0.2,
+        ))
+        .expect("insert");
+        s.remember(&mem(
+            MemoryKind::Fact,
+            "Der User trinkt morgens Kaffee",
+            0.5,
+        ))
+        .expect("insert");
+
+        let hits = s
+            .recall(&MemoryQuery {
+                text: Some("Welche Pflanzen?".into()),
+                kinds: vec![],
+                limit: 5,
+            })
+            .expect("recall");
+        assert_eq!(hits.len(), 2);
+        assert!(hits[0].content.contains("Monstera"));
+        assert_eq!(
+            hits[0].access_count, 0,
+            "returned snapshot predates the bump"
+        );
+
+        let only_episodes = s
+            .recall(&MemoryQuery {
+                text: Some("Pflanzen".into()),
+                kinds: vec![MemoryKind::Episode],
+                limit: 5,
+            })
+            .expect("recall");
+        assert_eq!(only_episodes.len(), 1);
+        assert_eq!(only_episodes[0].kind, MemoryKind::Episode);
+    }
+
+    #[test]
+    fn recall_without_text_and_forget() {
+        let s = store();
+        let low = s
+            .remember(&mem(MemoryKind::Fact, "alpha", 0.1))
+            .expect("insert");
+        s.remember(&mem(MemoryKind::Fact, "beta", 0.8))
+            .expect("insert");
+        let hits = s.recall(&MemoryQuery::default()).expect("recall");
+        assert_eq!(hits[0].content, "beta");
+        assert!(s.forget(low).expect("forget"));
+        assert!(!s.forget(low).expect("forget twice"));
+        // FTS index must stay consistent after delete.
+        assert!(
+            s.recall(&MemoryQuery {
+                text: Some("alpha".into()),
+                ..MemoryQuery::default()
+            })
+            .expect("recall")
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn hostile_query_text_is_safe() {
+        let s = store();
+        s.remember(&mem(MemoryKind::Fact, "quote test", 0.5))
+            .expect("insert");
+        for q in ["\"unbalanced", "NEAR(", "*", "a AND OR", ""] {
+            s.recall(&MemoryQuery {
+                text: Some(q.into()),
+                ..MemoryQuery::default()
+            })
+            .expect("query must not error");
+        }
+    }
+
+    #[test]
+    fn facts_and_mood_log() {
+        let s = store();
+        assert_eq!(s.get_fact("user.name").expect("get"), None);
+        s.set_fact("user.name", "Sam").expect("set");
+        s.set_fact("user.name", "Alex").expect("update");
+        assert_eq!(
+            s.get_fact("user.name").expect("get").as_deref(),
+            Some("Alex")
+        );
+        s.log_mood(&MoodSnapshot {
+            label: MoodLabel::Calm,
+            energy: 0.5,
+            valence: 0.1,
+            playfulness: 0.3,
+        })
+        .expect("log");
+    }
+}

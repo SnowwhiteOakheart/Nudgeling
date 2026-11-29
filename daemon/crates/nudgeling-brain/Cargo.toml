@@ -1,0 +1,24 @@
+[package]
+name = "nudgeling-brain"
+description = "LLM routing, long-term memory and mood engine for Nudgeling."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+nudgeling-protocol.workspace = true
+async-trait.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

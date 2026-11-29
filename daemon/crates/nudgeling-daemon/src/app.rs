@@ -1,0 +1,544 @@
+//! Wiring of all subsystems (`nudgeling-daemon run`) and the end-to-end demo
+//! (`nudgeling-daemon demo-push`).
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use anyhow::{Context, bail};
+use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
+use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
+use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
+use nudgeling_protocol::{
+    ActionOutcome, DaemonToStage, Expression, HorizontalDirection, LookTarget, StageToDaemon,
+    WindowId,
+};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_util::sync::CancellationToken;
+
+use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
+use crate::console::{self, ConsoleCommand};
+use crate::ipc::{IpcServer, StageHub};
+
+/// Interval of the mood decay/swing tick.
+const MOOD_TICK: Duration = Duration::from_secs(15);
+
+/// Configuration for [`run`].
+#[derive(Debug, Clone)]
+pub struct DaemonConfig {
+    /// IPC listen address (loopback).
+    pub ipc_addr: SocketAddr,
+    /// Directory for `memory.sqlite3`.
+    pub data_dir: PathBuf,
+    /// Read developer commands from stdin.
+    pub console: bool,
+    /// Character traits.
+    pub personality: Personality,
+}
+
+/// Shared handles used by command execution and event handling.
+#[derive(Debug, Clone)]
+struct Ctx {
+    desktop: Arc<dyn DesktopAdapter>,
+    hub: StageHub,
+    runner: Arc<ActionRunner>,
+    mood: Arc<Mutex<DefaultMoodEngine>>,
+    memory: Option<Arc<dyn MemoryStore>>,
+    shutdown: CancellationToken,
+}
+
+impl Ctx {
+    fn apply_mood(&self, stimulus: Stimulus) {
+        let changed = self
+            .mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply(stimulus);
+        if let Some(snapshot) = changed {
+            tracing::info!(label = ?snapshot.label, "mood changed");
+            self.hub.send(DaemonToStage::SetMood(snapshot));
+        }
+    }
+
+    fn mood_snapshot(&self) -> nudgeling_protocol::MoodSnapshot {
+        self.mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .snapshot()
+    }
+}
+
+/// Runs the daemon until Ctrl+C or the `quit` console command.
+///
+/// # Errors
+/// Startup failures (port in use, unreadable data directory).
+pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
+    let desktop = platform_adapter();
+    tracing::info!(
+        backend = %desktop.backend(),
+        capabilities = ?desktop.capabilities(),
+        "desktop adapter ready"
+    );
+
+    let memory = open_memory(&config.data_dir);
+    let hub = StageHub::new();
+    let server = IpcServer::bind(config.ipc_addr, hub.clone()).await?;
+    let shutdown = CancellationToken::new();
+
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_secs());
+    let ctx = Ctx {
+        runner: Arc::new(ActionRunner::new(
+            Arc::clone(&desktop),
+            hub.clone(),
+            ActionConfig::default(),
+        )),
+        desktop,
+        hub,
+        mood: Arc::new(Mutex::new(DefaultMoodEngine::new(config.personality, seed))),
+        memory,
+        shutdown: shutdown.clone(),
+    };
+
+    let mut tasks = tokio::task::JoinSet::new();
+    tasks.spawn(server.run(shutdown.clone()));
+    tasks.spawn(stage_event_loop(ctx.clone()));
+    tasks.spawn(mood_ticker(ctx.clone()));
+    if config.console {
+        tasks.spawn(console_loop(ctx.clone()));
+        println!("Nudgeling daemon ready. Type 'help' for commands.");
+    }
+
+    tokio::select! {
+        () = shutdown.cancelled() => {}
+        signal = tokio::signal::ctrl_c() => {
+            signal.context("failed to listen for Ctrl+C")?;
+            tracing::info!("Ctrl+C received, shutting down");
+            shutdown.cancel();
+        }
+    }
+    // Give connections a moment to send their close frames.
+    let _ = tokio::time::timeout(Duration::from_secs(2), async {
+        while tasks.join_next().await.is_some() {}
+    })
+    .await;
+    Ok(())
+}
+
+fn open_memory(data_dir: &std::path::Path) -> Option<Arc<dyn MemoryStore>> {
+    let result = std::fs::create_dir_all(data_dir)
+        .map_err(anyhow::Error::from)
+        .and_then(|()| {
+            SqliteMemoryStore::open(data_dir.join("memory.sqlite3")).map_err(anyhow::Error::from)
+        });
+    match result {
+        Ok(store) => {
+            tracing::info!(dir = %data_dir.display(), "long-term memory opened");
+            Some(Arc::new(store))
+        }
+        Err(err) => {
+            tracing::error!("memory disabled: {err:#}");
+            None
+        }
+    }
+}
+
+/// Handles messages that are not owned by a running action.
+async fn stage_event_loop(ctx: Ctx) {
+    let mut events = ctx.hub.subscribe_events();
+    loop {
+        let event = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            event = events.recv() => event,
+        };
+        let event = match event {
+            Ok(event) => event,
+            Err(RecvError::Lagged(_)) => continue,
+            Err(RecvError::Closed) => return,
+        };
+        match event.message {
+            StageToDaemon::Hello {
+                process_id,
+                overlay_rect,
+                ..
+            } => {
+                ctx.desktop.exclude_process(process_id);
+                ctx.runner.set_screen_bounds(Some(overlay_rect));
+                ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
+                ctx.hub.send(DaemonToStage::LookAt {
+                    target: LookTarget::Cursor,
+                });
+            }
+            StageToDaemon::AvatarClicked { .. } => {
+                ctx.apply_mood(Stimulus::UserGreeted);
+                ctx.hub.send(DaemonToStage::SetExpression {
+                    expression: Expression::Happy,
+                    weight: 1.0,
+                    fade_ms: 150,
+                });
+                let hub = ctx.hub.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    hub.send(DaemonToStage::SetExpression {
+                        expression: Expression::Neutral,
+                        weight: 1.0,
+                        fade_ms: 400,
+                    });
+                });
+            }
+            StageToDaemon::UserText { text } => {
+                ctx.apply_mood(Stimulus::ConversationTurn);
+                // Until the LLM pipeline lands, "/cmd" runs console commands.
+                if let Some(command) = text.strip_prefix('/') {
+                    match console::parse(command) {
+                        Ok(Some(ConsoleCommand::Quit)) => {
+                            tracing::warn!("ignoring 'quit' from stage");
+                        }
+                        Ok(Some(cmd)) => {
+                            let output = execute(&ctx, cmd).await;
+                            tracing::info!(%output, "stage command");
+                        }
+                        Ok(None) => {}
+                        Err(err) => tracing::info!(%err, "invalid stage command"),
+                    }
+                } else {
+                    tracing::info!(%text, "user text (LLM pipeline not yet connected)");
+                }
+            }
+            StageToDaemon::AvatarState { anchor, busy, .. } => {
+                tracing::trace!(?anchor, busy, "avatar state");
+            }
+            StageToDaemon::WindowContactReached { .. }
+            | StageToDaemon::ActionInterrupted { .. } => {
+                // Owned by the ActionRunner.
+            }
+        }
+    }
+}
+
+async fn mood_ticker(ctx: Ctx) {
+    let mut interval = tokio::time::interval(MOOD_TICK);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    interval.tick().await;
+    loop {
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        let changed = ctx
+            .mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .tick(MOOD_TICK);
+        if let Some(snapshot) = changed {
+            tracing::info!(label = ?snapshot.label, "mood drifted");
+            ctx.hub.send(DaemonToStage::SetMood(snapshot));
+            if let Some(memory) = ctx.memory.clone() {
+                let result = tokio::task::spawn_blocking(move || memory.log_mood(&snapshot)).await;
+                if let Ok(Err(err)) = result {
+                    tracing::warn!(%err, "failed to log mood");
+                }
+            }
+        }
+    }
+}
+
+/// Reads stdin on a detached OS thread. `tokio::io::stdin()` would block the
+/// runtime shutdown until the user presses Enter, because a pending blocking
+/// read cannot be cancelled.
+fn spawn_stdin_reader() -> tokio::sync::mpsc::UnboundedReceiver<String> {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let spawned = std::thread::Builder::new()
+        .name("nudgeling-console".into())
+        .spawn(move || {
+            for line in std::io::stdin().lines() {
+                let Ok(line) = line else { break };
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    if let Err(err) = spawned {
+        tracing::warn!(%err, "console disabled: cannot spawn stdin thread");
+    }
+    rx
+}
+
+async fn console_loop(ctx: Ctx) {
+    let mut lines = spawn_stdin_reader();
+    loop {
+        let line = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            line = lines.recv() => line,
+        };
+        // EOF (no terminal attached) just disables the console.
+        let Some(line) = line else { return };
+        match console::parse(&line) {
+            Ok(None) => {}
+            Ok(Some(cmd)) => println!("{}", execute(&ctx, cmd).await),
+            Err(err) => println!("error: {err}"),
+        }
+    }
+}
+
+/// Finds the front-most visible window whose title contains `needle`.
+fn find_window(desktop: &dyn DesktopAdapter, needle: &str) -> anyhow::Result<WindowInfo> {
+    let needle = needle.to_lowercase();
+    desktop
+        .get_visible_windows()?
+        .into_iter()
+        .find(|w| w.title.to_lowercase().contains(&needle))
+        .with_context(|| format!("no visible window title contains '{needle}'"))
+}
+
+/// Executes a console command and returns printable output.
+async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
+    match cmd {
+        ConsoleCommand::Help => console::HELP.to_owned(),
+        ConsoleCommand::Quit => {
+            ctx.shutdown.cancel();
+            "bye".to_owned()
+        }
+        ConsoleCommand::Mood => {
+            let engine = ctx.mood.lock().unwrap_or_else(PoisonError::into_inner);
+            format!(
+                "{:?}\ninitiative drive: {:.2}\nprompt hint: {}",
+                engine.snapshot(),
+                engine.initiative_drive(),
+                engine.prompt_hint()
+            )
+        }
+        ConsoleCommand::Windows => match ctx.desktop.get_visible_windows() {
+            Ok(list) => list
+                .iter()
+                .map(|w| {
+                    format!(
+                        "{:>18}  {:>5},{:>5} {:>5}x{:<5} {}{}",
+                        w.id.to_string(),
+                        w.rect.x,
+                        w.rect.y,
+                        w.rect.width,
+                        w.rect.height,
+                        if w.is_foreground { "* " } else { "  " },
+                        w.title
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Err(err) => format!("error: {err}"),
+        },
+        ConsoleCommand::Expression { expression, weight } => {
+            ctx.hub.send(DaemonToStage::SetExpression {
+                expression,
+                weight,
+                fade_ms: 200,
+            });
+            format!("expression {expression:?} @ {weight:.2}")
+        }
+        ConsoleCommand::Look(target) => {
+            ctx.hub.send(DaemonToStage::LookAt { target });
+            format!("look at {target:?}")
+        }
+        ConsoleCommand::Interact {
+            kind,
+            direction,
+            distance_px,
+            duration,
+            title,
+        } => {
+            let window = match find_window(ctx.desktop.as_ref(), &title) {
+                Ok(window) => window,
+                Err(err) => return format!("error: {err:#}"),
+            };
+            let action = WindowAction {
+                kind,
+                window: window.id,
+                direction,
+                distance_px,
+                duration,
+                effort: 0.6,
+            };
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                match ctx.runner.execute(action).await {
+                    Ok(report) => {
+                        ctx.apply_mood(Stimulus::PhysicalEffort {
+                            effort: action.effort,
+                        });
+                        if report.outcome == ActionOutcome::Completed {
+                            ctx.apply_mood(Stimulus::TaskSucceeded);
+                        }
+                        println!("{kind:?} finished: {report:?}");
+                    }
+                    Err(err) => {
+                        ctx.apply_mood(Stimulus::TaskFailed);
+                        println!("{kind:?} failed: {err}");
+                    }
+                }
+            });
+            format!(
+                "{kind:?} '{}' {direction:?} by {distance_px}px ...",
+                window.title
+            )
+        }
+    }
+}
+
+/// Options for [`demo_push`].
+#[derive(Debug, Clone)]
+pub struct DemoOptions {
+    /// IPC listen address (a running stage connects to it).
+    pub ipc_addr: SocketAddr,
+    /// Title substring of an existing window; `None` spawns a test window
+    /// (Windows only).
+    pub title: Option<String>,
+    /// Push or pull.
+    pub kind: InteractionKind,
+    /// Direction.
+    pub direction: HorizontalDirection,
+    /// Distance in pixels.
+    pub distance_px: i32,
+    /// Move duration.
+    pub duration: Duration,
+    /// Effort `0..=1`.
+    pub effort: f32,
+    /// How long to wait for a stage to connect (0 = headless).
+    pub wait_for_stage: Duration,
+}
+
+/// End-to-end test: moves a window smoothly and verifies the result.
+///
+/// # Errors
+/// If the window cannot be found/moved or ends up at the wrong position.
+pub async fn demo_push(opts: DemoOptions) -> anyhow::Result<()> {
+    let desktop = platform_adapter();
+    if !desktop.capabilities().move_windows {
+        bail!(
+            "the {} backend cannot move windows on this system",
+            desktop.backend()
+        );
+    }
+    let hub = StageHub::new();
+    let shutdown = CancellationToken::new();
+    let server = IpcServer::bind(opts.ipc_addr, hub.clone()).await?;
+    tokio::spawn(server.run(shutdown.clone()));
+    let runner = Arc::new(ActionRunner::new(
+        Arc::clone(&desktop),
+        hub.clone(),
+        ActionConfig::default(),
+    ));
+
+    // Minimal stage handling: exclude the overlay and learn screen bounds.
+    {
+        let mut events = hub.subscribe_events();
+        let desktop = Arc::clone(&desktop);
+        let runner = Arc::clone(&runner);
+        tokio::spawn(async move {
+            while let Ok(event) = events.recv().await {
+                if let StageToDaemon::Hello {
+                    process_id,
+                    overlay_rect,
+                    ..
+                } = event.message
+                {
+                    desktop.exclude_process(process_id);
+                    runner.set_screen_bounds(Some(overlay_rect));
+                }
+            }
+        });
+    }
+
+    if !opts.wait_for_stage.is_zero() {
+        println!(
+            "waiting up to {:?} for a stage to connect ...",
+            opts.wait_for_stage
+        );
+        let deadline = tokio::time::Instant::now() + opts.wait_for_stage;
+        while hub.connected_stages() == 0 && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        println!("stages connected: {}", hub.connected_stages());
+    }
+
+    let (window_id, _test_window) = resolve_demo_window(desktop.as_ref(), opts.title.as_deref())?;
+    let before = desktop.window_info(window_id)?;
+    println!(
+        "moving '{}' ({}) from {:?}",
+        before.title, window_id, before.rect
+    );
+
+    let report = runner
+        .execute(WindowAction {
+            kind: opts.kind,
+            window: window_id,
+            direction: opts.direction,
+            distance_px: opts.distance_px,
+            duration: opts.duration,
+            effort: opts.effort,
+        })
+        .await?;
+
+    // Async window positioning may land a frame later.
+    let mut actual = desktop.window_info(window_id)?.rect.origin();
+    for _ in 0..20 {
+        if actual == report.final_position {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        actual = desktop.window_info(window_id)?.rect.origin();
+    }
+    println!(
+        "outcome: {:?}, expected {:?}, actual {:?}",
+        report.outcome, report.final_position, actual
+    );
+    println!(
+        "interpolator: {} ticks in {:?} = {:.1} Hz",
+        report.ticks,
+        report.move_duration,
+        report.measured_tick_rate_hz()
+    );
+    shutdown.cancel();
+
+    if report.outcome != ActionOutcome::Completed {
+        bail!("interaction ended with {:?}", report.outcome);
+    }
+    let error =
+        (actual.x - report.final_position.x).abs() + (actual.y - report.final_position.y).abs();
+    if error > 2 {
+        bail!("window ended {error}px away from the commanded position");
+    }
+    println!("demo-push OK");
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    Ok(())
+}
+
+#[cfg(windows)]
+type DemoWindowGuard = Option<nudgeling_desktop::windows::TestWindow>;
+#[cfg(not(windows))]
+type DemoWindowGuard = Option<()>;
+
+fn resolve_demo_window(
+    desktop: &dyn DesktopAdapter,
+    title: Option<&str>,
+) -> anyhow::Result<(WindowId, DemoWindowGuard)> {
+    if let Some(title) = title {
+        return Ok((find_window(desktop, title)?.id, None));
+    }
+    #[cfg(windows)]
+    {
+        let window = nudgeling_desktop::windows::TestWindow::spawn(
+            "Nudgeling Testfenster",
+            nudgeling_protocol::ScreenRect::new(240, 240, 640, 400),
+        )?;
+        // Let the window finish its first layout.
+        std::thread::sleep(Duration::from_millis(300));
+        Ok((window.id(), Some(window)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = desktop;
+        bail!("--title is required on this platform (no built-in test window)")
+    }
+}

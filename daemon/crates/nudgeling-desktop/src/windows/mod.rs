@@ -1,0 +1,424 @@
+//! Win32 implementation of [`DesktopAdapter`].
+//!
+//! * The process is switched to *per-monitor DPI awareness v2* on creation so
+//!   all coordinates are real physical pixels (matching Godot's overlay).
+//! * Window rectangles are the **visible frame** reported by DWM
+//!   (`DWMWA_EXTENDED_FRAME_BOUNDS`), not the larger `GetWindowRect` that
+//!   includes invisible resize borders. Moves compensate for that offset.
+//! * Moves use `SWP_ASYNCWINDOWPOS`, so an unresponsive target window can
+//!   never stall the 60 Hz interpolator.
+
+mod test_window;
+
+use std::collections::HashSet;
+use std::ffi::c_void;
+use std::sync::{Mutex, PoisonError};
+
+use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
+use windows::Win32::Foundation::{
+    ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, HWND, LPARAM, POINT, RECT,
+};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+};
+use windows::core::BOOL;
+
+pub use test_window::TestWindow;
+
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+
+/// Window classes that belong to the shell and must never be touched.
+const SHELL_CLASSES: &[&str] = &[
+    "Progman",
+    "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+];
+
+/// Win32 desktop adapter.
+#[derive(Debug)]
+pub struct Win32Desktop {
+    excluded_pids: Mutex<HashSet<u32>>,
+}
+
+impl Default for Win32Desktop {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Win32Desktop {
+    /// Creates the adapter and enables per-monitor DPI awareness v2.
+    #[must_use]
+    pub fn new() -> Self {
+        // SAFETY: plain FFI call without pointers. Fails harmlessly if the
+        // awareness was already set (manifest or earlier call).
+        if let Err(err) =
+            unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }
+        {
+            tracing::debug!(%err, "DPI awareness already configured");
+        }
+        Self {
+            excluded_pids: Mutex::new(HashSet::new()),
+        }
+    }
+
+    fn excluded(&self) -> HashSet<u32> {
+        self.excluded_pids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// Converts a protocol id back into a window handle.
+fn to_hwnd(id: WindowId) -> HWND {
+    // HWNDs are opaque handles, not dereferenceable pointers.
+    #[allow(clippy::cast_possible_truncation)]
+    HWND(std::ptr::without_provenance_mut(id.0 as usize))
+}
+
+/// Converts a window handle into a protocol id.
+fn to_id(hwnd: HWND) -> WindowId {
+    WindowId(hwnd.0.addr() as u64)
+}
+
+fn os_error(err: &windows::core::Error) -> DesktopError {
+    DesktopError::Os {
+        code: i64::from(err.code().0),
+        message: err.message(),
+    }
+}
+
+fn map_window_error(id: WindowId, err: &windows::core::Error) -> DesktopError {
+    let code = err.code();
+    if code == ERROR_ACCESS_DENIED.to_hresult() {
+        DesktopError::AccessDenied(id)
+    } else if code == ERROR_INVALID_WINDOW_HANDLE.to_hresult() {
+        DesktopError::WindowNotFound(id)
+    } else {
+        os_error(err)
+    }
+}
+
+const fn rect_from(r: RECT) -> ScreenRect {
+    ScreenRect::new(r.left, r.top, r.right - r.left, r.bottom - r.top)
+}
+
+fn window_exists(hwnd: HWND) -> bool {
+    // SAFETY: IsWindow accepts any handle value.
+    unsafe { IsWindow(Some(hwnd)) }.as_bool()
+}
+
+fn window_rect(hwnd: HWND) -> windows::core::Result<RECT> {
+    let mut rect = RECT::default();
+    // SAFETY: `rect` is a valid out pointer for the duration of the call.
+    unsafe { GetWindowRect(hwnd, &raw mut rect) }?;
+    Ok(rect)
+}
+
+/// Visible frame without invisible borders; falls back to `GetWindowRect`.
+fn visible_frame(hwnd: HWND) -> windows::core::Result<RECT> {
+    let mut rect = RECT::default();
+    // SAFETY: out pointer to a RECT of exactly the declared size.
+    let dwm = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut rect).cast::<c_void>(),
+            size_of::<RECT>() as u32,
+        )
+    };
+    match dwm {
+        Ok(()) => Ok(rect),
+        Err(_) => window_rect(hwnd),
+    }
+}
+
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked: u32 = 0;
+    // SAFETY: out pointer to a u32 of exactly the declared size.
+    let result = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast::<c_void>(),
+            size_of::<u32>() as u32,
+        )
+    };
+    result.is_ok() && cloaked != 0
+}
+
+fn window_title(hwnd: HWND) -> String {
+    // SAFETY: plain query on a handle.
+    let len = unsafe { GetWindowTextLengthW(hwnd) };
+    let Ok(len) = usize::try_from(len) else {
+        return String::new();
+    };
+    if len == 0 {
+        return String::new();
+    }
+    let mut buf = vec![0u16; len + 1];
+    // SAFETY: buffer length is passed implicitly via the slice.
+    let copied = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    let copied = usize::try_from(copied).unwrap_or(0).min(buf.len());
+    String::from_utf16_lossy(&buf[..copied])
+}
+
+fn window_class(hwnd: HWND) -> String {
+    let mut buf = [0u16; 256];
+    // SAFETY: buffer length is passed implicitly via the slice.
+    let copied = unsafe { GetClassNameW(hwnd, &mut buf) };
+    let copied = usize::try_from(copied).unwrap_or(0).min(buf.len());
+    String::from_utf16_lossy(&buf[..copied])
+}
+
+fn window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0u32;
+    // SAFETY: `pid` is a valid out pointer.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    pid
+}
+
+fn ex_style(hwnd: HWND) -> u32 {
+    // SAFETY: plain query on a handle.
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+    // Extended styles occupy the low 32 bits.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let style = style as u32;
+    style
+}
+
+unsafe extern "system" fn collect_hwnd(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` is the `&mut Vec<HWND>` passed by `top_level_windows`,
+    // which outlives the synchronous EnumWindows call.
+    let list = unsafe { &mut *(lparam.0 as *mut Vec<HWND>) };
+    list.push(hwnd);
+    BOOL::from(true)
+}
+
+/// All top-level windows in z-order (front to back).
+fn top_level_windows() -> Result<Vec<HWND>> {
+    let mut list: Vec<HWND> = Vec::with_capacity(256);
+    // SAFETY: the callback only touches `list` during this synchronous call.
+    unsafe { EnumWindows(Some(collect_hwnd), LPARAM((&raw mut list) as isize)) }
+        .map_err(|e| os_error(&e))?;
+    Ok(list)
+}
+
+fn build_info(hwnd: HWND, foreground: HWND) -> Result<WindowInfo> {
+    let id = to_id(hwnd);
+    let rect = visible_frame(hwnd).map_err(|e| map_window_error(id, &e))?;
+    Ok(WindowInfo {
+        id,
+        title: window_title(hwnd),
+        app_id: window_class(hwnd),
+        process_id: window_pid(hwnd),
+        rect: rect_from(rect),
+        // SAFETY: plain query on a handle.
+        is_maximized: unsafe { IsZoomed(hwnd) }.as_bool(),
+        is_foreground: hwnd == foreground,
+    })
+}
+
+/// Filters out invisible, minimized, cloaked, tool, shell and excluded windows.
+fn is_user_window(hwnd: HWND, shell: HWND, excluded: &HashSet<u32>) -> bool {
+    if hwnd == shell {
+        return false;
+    }
+    // SAFETY: plain queries on a handle.
+    let visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
+    // SAFETY: as above.
+    let minimized = unsafe { IsIconic(hwnd) }.as_bool();
+    if !visible || minimized || is_cloaked(hwnd) {
+        return false;
+    }
+    let style = ex_style(hwnd);
+    if style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0 {
+        return false;
+    }
+    if excluded.contains(&window_pid(hwnd)) {
+        return false;
+    }
+    let class = window_class(hwnd);
+    if SHELL_CLASSES.contains(&class.as_str()) {
+        return false;
+    }
+    !window_title(hwnd).trim().is_empty()
+}
+
+impl DesktopAdapter for Win32Desktop {
+    fn backend(&self) -> BackendKind {
+        BackendKind::Win32
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::FULL
+    }
+
+    fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {
+        let excluded = self.excluded();
+        // SAFETY: plain queries without arguments.
+        let (shell, foreground) = unsafe { (GetShellWindow(), GetForegroundWindow()) };
+        let windows = top_level_windows()?
+            .into_iter()
+            .filter(|&hwnd| is_user_window(hwnd, shell, &excluded))
+            .filter_map(|hwnd| build_info(hwnd, foreground).ok())
+            .filter(|info| !info.rect.is_empty())
+            .collect();
+        Ok(windows)
+    }
+
+    fn window_info(&self, id: WindowId) -> Result<WindowInfo> {
+        let hwnd = to_hwnd(id);
+        if !window_exists(hwnd) {
+            return Err(DesktopError::WindowNotFound(id));
+        }
+        // SAFETY: plain query without arguments.
+        let foreground = unsafe { GetForegroundWindow() };
+        build_info(hwnd, foreground)
+    }
+
+    fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()> {
+        let hwnd = to_hwnd(id);
+        if !window_exists(hwnd) {
+            return Err(DesktopError::WindowNotFound(id));
+        }
+        // SAFETY: plain queries on a valid handle.
+        if unsafe { IsIconic(hwnd) }.as_bool() {
+            return Err(DesktopError::WindowStateRefused {
+                window: id,
+                reason: "minimized",
+            });
+        }
+        // SAFETY: as above.
+        if unsafe { IsZoomed(hwnd) }.as_bool() {
+            return Err(DesktopError::WindowStateRefused {
+                window: id,
+                reason: "maximized",
+            });
+        }
+
+        // Compensate for invisible borders: the caller addresses the
+        // visible frame, SetWindowPos the full window rect.
+        let outer = window_rect(hwnd).map_err(|e| map_window_error(id, &e))?;
+        let frame = visible_frame(hwnd).map_err(|e| map_window_error(id, &e))?;
+        let x = top_left.x - (frame.left - outer.left);
+        let y = top_left.y - (frame.top - outer.top);
+
+        // SAFETY: valid handle; no pointers involved.
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                None,
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+            )
+        }
+        .map_err(|e| map_window_error(id, &e))
+    }
+
+    fn is_fullscreen_active(&self) -> Result<bool> {
+        // SAFETY: plain queries without arguments.
+        let (foreground, shell) = unsafe { (GetForegroundWindow(), GetShellWindow()) };
+        if foreground.is_invalid() || foreground == shell {
+            return Ok(false);
+        }
+        if self.excluded().contains(&window_pid(foreground)) {
+            // Our own overlay is borderless & screen-sized by design.
+            return Ok(false);
+        }
+        if SHELL_CLASSES.contains(&window_class(foreground).as_str()) {
+            return Ok(false);
+        }
+        let rect = rect_from(window_rect(foreground).map_err(|e| os_error(&e))?);
+
+        // SAFETY: valid handle; flag constant.
+        let monitor = unsafe { MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `info` is a valid, size-initialised out struct.
+        if !unsafe { GetMonitorInfoW(monitor, &raw mut info) }.as_bool() {
+            return Ok(false);
+        }
+        Ok(rect.contains_rect(&rect_from(info.rcMonitor)))
+    }
+
+    fn get_cursor_position(&self) -> Result<ScreenPoint> {
+        let mut point = POINT::default();
+        // SAFETY: `point` is a valid out pointer.
+        unsafe { GetCursorPos(&raw mut point) }.map_err(|e| os_error(&e))?;
+        Ok(ScreenPoint::new(point.x, point.y))
+    }
+
+    fn exclude_process(&self, process_id: u32) {
+        self.excluded_pids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(process_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enumerate_and_cursor_do_not_fail() {
+        let desk = Win32Desktop::new();
+        assert!(desk.get_visible_windows().is_ok());
+        assert!(desk.get_cursor_position().is_ok());
+        assert!(desk.is_fullscreen_active().is_ok());
+    }
+
+    #[test]
+    fn unknown_window_is_not_found() {
+        let desk = Win32Desktop::new();
+        let err = desk
+            .set_window_position(WindowId(0x1), ScreenPoint::new(0, 0))
+            .expect_err("bogus handle");
+        assert!(matches!(err, DesktopError::WindowNotFound(_)));
+    }
+
+    #[test]
+    fn test_window_can_be_moved() {
+        let desk = Win32Desktop::new();
+        let window = TestWindow::spawn(
+            "nudgeling-desktop unit test",
+            ScreenRect::new(200, 200, 400, 300),
+        )
+        .expect("spawn test window");
+        let target = ScreenPoint::new(260, 220);
+        desk.set_window_position(window.id(), target).expect("move");
+        // Same-process window: the async flag is applied once the owning
+        // thread pumps messages, so poll briefly.
+        let mut last = ScreenPoint::default();
+        for _ in 0..50 {
+            last = desk.window_info(window.id()).expect("info").rect.origin();
+            if last == target {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(last, target);
+    }
+}

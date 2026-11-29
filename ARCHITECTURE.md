@@ -1,0 +1,328 @@
+# Nudgeling — Architecture
+
+A local 3D AI companion that lives on the desktop, talks in real time, sees on
+demand, remembers, has moods — and can physically push and pull real OS windows.
+
+> Status markers used below: ✅ implemented & tested · 🟡 interface/stub in place · ⏳ planned (see [ROADMAP.md](ROADMAP.md))
+
+---
+
+## 1. Process model
+
+Two strictly separated processes. **No Python anywhere in the stack.**
+
+```
+┌──────────────────────────── Rust companion daemon (daemon/) ───────────────────────────┐
+│                                                                                         │
+│  Audio pipeline ⏳          Brain (nudgeling-brain)              Desktop (nudgeling-desktop)     │
+│  mic → VAD → STT ──text──▶  LlmRouter ✅ ─ providers ⏳      DesktopAdapter ✅          │
+│  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
+│   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
+│             │               Initiative engine ⏳              ├ Fallback ✅              │
+│  Vision ⏳ (webcam/screen)  Tool registry + policy ⏳         └ macOS 🟡                 │
+│             │                      │                                 ▲                  │
+│             ▼                      ▼                                 │ 60 Hz moves      │
+│        ┌──────────────── nudgeling-daemon (tokio) ───────────────────────┴─────────────┐   │
+│        │ IpcServer ✅ ── StageHub (broadcast) ✅ ── ActionRunner ✅ ── Interpolator ✅ │   │
+│        └──────────────────────────────┬────────────────────────────────────────────┘   │
+└───────────────────────────────────────┼─────────────────────────────────────────────────┘
+                                        │ WebSocket, JSON (loopback :47800)
+┌───────────────────────────────────────┼──── Godot 4 overlay stage (stage/) ─────────────┐
+│  IpcClient ✅ → MainStage router ✅ → AvatarController ✅ → AvatarRig (VRM 🟡 / placeholder ✅)│
+│                                      → WindowInteractionRig ✅ (4-phase push/pull)       │
+│                                      → ClickThrough ✅ (passthrough polygon)             │
+└─────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+| Concern | Daemon | Stage |
+|---|---|---|
+| AI (LLM, STT, TTS, VAD, vision) | ✔ | ✘ never |
+| OS window enumeration / movement | ✔ (`DesktopAdapter`) | ✘ never |
+| Memory, mood, initiative, tools | ✔ | ✘ |
+| 3D rendering, animation, IK, blend shapes | ✘ | ✔ |
+| Mouse cursor look-at, click hitbox | (cursor fallback via adapter) | ✔ |
+
+Why two processes: crash isolation (a GPU/driver crash of the renderer never
+loses conversation state), independent restarts, the stage can be replaced
+(e.g. Bevy, Unity) without touching AI code, and the daemon can run headless.
+
+---
+
+## 2. Rust workspace (`daemon/`)
+
+| Crate | Responsibility | Key items |
+|---|---|---|
+| `nudgeling-protocol` ✅ | Wire contract, geometry, codec | `DaemonToStage`, `StageToDaemon`, `WindowInteraction`, `codec::{Codec, JsonCodec}`, golden tests |
+| `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop` |
+| `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
+| `nudgeling-daemon` ✅ | Orchestration + CLI | `IpcServer`, `StageHub`, `ActionRunner`, `interpolator::run_push`, console, `run` / `list-windows` / `demo-push` |
+
+Dependency direction: `protocol ← desktop`, `protocol ← brain`,
+`{protocol, desktop, brain} ← daemon`. `brain` and `desktop` never depend on each other.
+
+---
+
+## 3. IPC protocol
+
+* Transport: WebSocket on `127.0.0.1:47800` (loopback only; bind to anything else is refused).
+* Encoding: one JSON object per text frame, internally tagged: `{"type":"push_window", ...}`.
+  The `Codec` trait isolates encoding; MessagePack can be added as a second codec
+  (messages avoid `untagged`/`flatten` to stay format-agnostic).
+* Handshake: daemon sends `hello`; stage must answer `hello` (with `protocol_version`,
+  `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed.
+  Version mismatch → close on both sides.
+* Versioning: `PROTOCOL_VERSION` (currently `1`). Golden tests in
+  `nudgeling-protocol/tests/golden.rs` pin every variant's JSON shape.
+* Coordinates: **physical desktop pixels** (virtual desktop space). Window rects are the
+  *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
+* GDScript caveat: Godot's JSON parser yields floats; the stage casts all integer fields
+  with `int()` before sending (serde rejects `7.0` for `u64`).
+
+### Messages
+
+| Daemon → Stage | Purpose |
+|---|---|
+| `hello` | protocol/daemon version |
+| `move_avatar` | walk/float/teleport to a screen point |
+| `push_window` / `pull_window` | start a window interaction (rect, direction, distance, duration, effort) |
+| `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
+| `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
+| `set_mood` | label + energy/valence/playfulness |
+| `set_expression` | expression preset, weight, fade |
+| `look_at` | `cursor` / `screen{point}` / `user` / `forward` |
+| `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
+
+| Stage → Daemon | Purpose |
+|---|---|
+| `hello` | stage version, pid (excluded from window lists), overlay rect (screen bounds for clamping) |
+| `window_contact_reached` | hands docked → daemon starts moving the window |
+| `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
+| `avatar_state` | anchor + screen bounds + busy (≤10 Hz, on change) |
+| `avatar_clicked` | button + position |
+| `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
+
+---
+
+## 4. Killer feature: physical window push/pull
+
+### Phase protocol
+
+```
+ Daemon (ActionRunner)                         Stage (WindowInteractionRig)
+ ─────────────────────                         ────────────────────────────
+ validate: caps, not maximized, clamp target
+ push_window{rect,dir,dist,dur,effort} ──────▶ APPROACH: walk (floor) / float (window above floor)
+                                                         to edge ± reach, facing the edge
+                                               DOCK:     blend hand IK 0→1 onto edge (2 contact points)
+            ◀────────────────── window_contact_reached
+ interpolator 60 Hz:
+   SetWindowPos(async) each tick
+   window_moved{rect,progress,velocity} ─────▶ STRAIN:   body glued to edge (window = source of truth),
+   drift check every 6 ticks                             lean ∝ effort·speed, `strain` expression
+ release_window{outcome} ────────────────────▶ RELEASE:  IK 1→0, relax, `happy` on success → IDLE
+            ◀────────── action_interrupted (any time; user click, unreachable, 8 s approach timeout)
+```
+
+* **Headless mode:** with no stage connected the daemon skips approach/dock (useful for tests and `demo-push`).
+* **Timeouts:** contact 10 s (daemon), approach 8 s (stage). Both always end in `release_window`.
+* **One action at a time** (`ActionError::Busy`).
+
+### 60 Hz interpolator (`interpolator.rs`)
+
+* Measured on Windows 11: 90–91 ticks per 1.5 s move (59.6–60.3 Hz).
+* Position = pure function of **elapsed wall time** → Windows timer jitter (≈15.6 ms) or
+  stalls never change total speed; `MissedTickBehavior::Skip` drops late ticks instead of bursting.
+* Easing `Struggle{effort}`: `smoothstep(t − a·sin(2πkt)/(2πk))`, `a = 0.85·effort`, `k = 3` —
+  three visible "shoves", provably monotonic (never moves backwards), exact endpoints.
+  The stage derives the strain pose from the streamed `velocity_px_per_s`, so body
+  effort is synchronous with the real window.
+* **Drift check:** every 6 ticks the real position is read back; if it diverges beyond
+  a speed-dependent tolerance (user grabbed the window, elevated window ignoring
+  moves under UIPI) the push aborts with `WindowNotFollowing`.
+
+### Win32 specifics (`nudgeling-desktop/src/windows`)
+
+* Per-monitor DPI awareness v2 at startup → physical pixels match Godot.
+* Visible frame via `DWMWA_EXTENDED_FRAME_BOUNDS`; moves compensate the invisible
+  resize border (verified: frame x=249 vs outer x=240).
+* `SetWindowPos(… SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER)` → a hung target
+  window can never block the daemon; focus is never stolen.
+* Filters: invisible, minimized, DWM-cloaked (other virtual desktops/UWP), tool windows,
+  `WS_EX_NOACTIVATE`, shell classes (`Progman`, `WorkerW`, taskbar), excluded pids (the stage).
+* Maximized/minimized windows are refused (`WindowStateRefused`), elevated windows yield
+  `AccessDenied` or are caught by the drift check.
+* `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
+  so development never touches the user's windows.
+
+---
+
+## 5. Stage (`stage/`, Godot 4.7)
+
+* `project.godot`: borderless, transparent, always-on-top, per-pixel transparency,
+  `viewport/transparent_background`, Forward+ on Vulkan. Verified on Windows 11 / Godot 4.7.2 /
+  NVIDIA: the overlay starts, connects, runs the full push handshake against the daemon and
+  reports no script errors. Visual quality (transparency, click-through, IK pose) has not been
+  reviewed on screen yet; `VrmAvatar` and `HumanoidIkModifier` are parse-checked only (no VRM
+  model tested yet).
+* The overlay covers one monitor **minus 1 px in height** — prevents Windows from
+  promoting it to exclusive fullscreen (would break transparency and trigger the
+  daemon's fullscreen protection).
+* **Screen ↔ world:** perspective camera on +Z looking at the avatar plane `z = 0`; the
+  camera distance is derived from `pixels_per_meter`, conversions via
+  `Camera3D.project_position / unproject_position` (`StageSpace`).
+* **Avatar abstraction:** `AvatarRig` (interface) ← `PlaceholderAvatar` (procedural, no assets) /
+  `VrmAvatar` (godot-vrm models; works for humanoid PBR glTF too). Expressions are mapped by
+  protocol name → blend-shape candidates (VRM 1.0 presets, VRM 0.x/VRoid names, overridable
+  per model — e.g. ARKit names for realistic models). Spring bones/MToon come from godot-vrm.
+* **IK:** `HumanoidIkModifier` (`SkeletonModifier3D`): analytic two-bone arm IK with elbow pole,
+  clamped head look-at and spine lean, applied after the AnimationTree.
+* **Click-through:** `ClickThrough` projects the avatar AABB (+ visible UI such as the chat
+  input) to screen space, takes the convex hull, grows it by 8 px and sets
+  `DisplayServer.window_set_mouse_passthrough()` at 30 Hz. Everything outside the hull
+  passes through to the desktop. An empty polygon would make the *whole* window clickable,
+  so "nothing clickable" is encoded as a 1-px triangle.
+
+---
+
+## 6. Brain
+
+### LLM routing (`nudgeling-brain::llm`)
+
+* `LlmProvider` (async-trait, object-safe) streams `LlmChunk`s (`text_delta`, `tool_call`, `done`).
+* `LlmRouter` filters by requirements derived from the request (vision → image parts,
+  tools → tool specs) and orders by `RoutingPolicy` (`local_only` / `prefer_local` /
+  `prefer_remote`). `Unavailable` errors fall through to the next provider; other errors don't.
+* Planned providers ⏳: `llama-server` (llama.cpp, OpenAI-compatible, `--mmproj` for vision,
+  started as a managed child process), OpenAI-compatible remote, Gemini, Anthropic — all via
+  `reqwest` + SSE. API keys from env/OS keyring, never in config files.
+
+### Conversation pipeline ⏳
+
+```
+mic (cpal) → Silero VAD (ort) → whisper.cpp (whisper-rs, streaming partials)
+   → LlmRouter.stream_chat (persona + mood hint + recalled memories + tools)
+   → sentence chunker (split on . ! ? … with min length; abbreviation-aware)
+   → TTS per sentence (Piper/Kokoro via ort) → audio out + phoneme timings
+   → viseme mapper → speak_viseme{frames} synchronized to playback start
+barge-in: VAD speech during playback → stop audio, stop_speaking, cancel LLM stream
+```
+
+### Memory (`nudgeling-brain::memory`) ✅
+
+* SQLite (bundled, WAL). Schema versioned with `PRAGMA user_version`; each migration in its
+  own transaction; newer DB than binary → `SchemaTooNew` (no silent downgrade).
+* Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
+  reserved `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value profile),
+  `mood_log`, `sessions`.
+* Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
+  so query syntax injection is impossible. Later: hybrid with local embeddings.
+
+### Mood (`nudgeling-brain::mood`) ✅
+
+* Vector (energy 0..1, valence −1..1, playfulness 0..1), exponential relaxation to the
+  personality baseline, stimuli (praise, scolding, ignored, effort, success, failure),
+  random swings scaled by `volatility` (seeded xorshift → reproducible tests).
+* Discrete `MoodLabel` = nearest prototype with **hysteresis** (no flicker).
+* Outputs: `set_mood` to the stage (idle style + default expression), `prompt_hint()` for the
+  system prompt, `initiative_drive()` for the initiative engine.
+
+### Initiative engine ⏳
+
+Proactive actions only when *all* gates pass: enabled in config; `initiative_drive` above
+threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heuristics
+(no typing in the last N s via `GetLastInputInfo` / compositor idle); quiet hours; rate limit
+(e.g. ≤ 2/h); never targets the focused window while the user types.
+
+---
+
+## 7. Resource budget (target: 24 GB VRAM, 96 GB DDR5)
+
+| Component | VRAM | RAM | Notes |
+|---|---|---|---|
+| Godot stage (VRM, MToon, 1440p overlay) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
+| LLM, e.g. 24–32B dense Q4_K_M | 15–19 GB | — | or MoE (e.g. 30B-A3B) with experts offloaded via `--n-cpu-moe` |
+| Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
+| KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |
+| STT whisper large-v3-turbo (q5) | 0.6–1.0 GB | — | or CPU (≈ real-time ×5 on modern CPUs) |
+| VAD Silero / TTS Piper or Kokoro | ~0 | 0.1–0.5 GB | CPU via ONNX Runtime |
+| Headroom (compositor, browser, games) | ≥ 1.5 GB | — | daemon checks free VRAM before model load ⏳ |
+| **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
+
+Policy: when a fullscreen game is detected, the daemon may unload/suspend the LLM
+(configurable) to free VRAM; remote providers can take over if allowed.
+
+---
+
+## 8. Platforms
+
+### Windows ✅
+Full support: enumeration, moves, fullscreen detection, cursor, test window.
+
+### Linux / Wayland
+Wayland forbids clients from inspecting or moving other clients' windows and from
+global positioning/stacking. Strategy:
+
+| Compositor | Window control | Status |
+|---|---|---|
+| Hyprland | `$XDG_RUNTIME_DIR/hypr/<sig>/.socket.sock`: `j/clients`, `j/activewindow`, `j/cursorpos`, `dispatch movewindowpixel exact` (floating windows only; tiled → `WindowStateRefused`) | 🟡 implemented, cross-compiled clippy-clean for `x86_64-unknown-linux-gnu`; its unit tests have not been executed on Linux yet and it has not run against a live Hyprland |
+| KDE Plasma | KWin script loaded via D-Bus, exposing a bridge object (`zbus`) | 🟡 adapter returns `Unsupported` |
+| GNOME / others | no API → `FallbackDesktop` (pantomime: avatar acts, window does not move) | ✅ |
+| X11 sessions | EWMH via `x11rb` | ⏳ (currently fallback) |
+
+Detection (`linux::SessionEnv`) uses `HYPRLAND_INSTANCE_SIGNATURE`, `XDG_CURRENT_DESKTOP`,
+`XDG_SESSION_TYPE`. **Every adapter is crash-free**: missing access → `Unsupported` +
+empty `Capabilities`, and the daemon degrades instead of failing.
+
+Overlay on Wayland: xdg-shell has no always-on-top, no absolute positioning, and global
+cursor position is only known while hovering the surface. Fallbacks, in order:
+1. Run the stage via XWayland (`--display-driver x11`): always-on-top, positioning and input
+   shapes work; daemon streams the cursor from the compositor IPC ⏳.
+2. Later: a `wlr-layer-shell` overlay layer (Hyprland, KWin, Sway) via a small GDExtension ⏳.
+3. If passthrough is unsupported: shrink the overlay window to the avatar bounds and move it.
+
+### macOS 🟡
+Stub adapter (`Unsupported`); planned: CoreGraphics window list + Accessibility API moves
+(requires user permission).
+
+---
+
+## 9. Security model
+
+Principle: **the LLM never gets ambient authority.** Everything it can do goes through
+typed tools with a policy check; anything seen via camera/screen/web is untrusted input.
+
+1. **IPC hardening** ✅: loopback-only bind; WebSocket handshakes carrying an `Origin`
+   header are rejected (blocks browser pages / DNS rebinding); strict hello + version check;
+   malformed messages are dropped individually. ⏳ per-session token file (user-only ACL)
+   that the stage must present.
+2. **Tool registry** ⏳: every tool declares a JSON schema and a risk tier:
+   * `safe` — run directly (expressions, look-at, reading the window list, memory recall).
+   * `confirm` — require explicit user confirmation via voice/bubble (launch app, take a
+     screenshot, webcam capture, move a window the user didn't name, write a long-term memory
+     about a third person).
+   * `forbidden` — never exposed (shell, arbitrary file access, closing/killing windows,
+     keyboard/mouse injection, network requests to arbitrary URLs).
+3. **App launch** ⏳: only allowlisted entries from config (`name → absolute path + fixed
+   args`); no shell, no argument interpolation from model output.
+4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
+   windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the
+   user grabs the window ✅; never elevated windows ✅ (UIPI/drift); rate limits ⏳.
+5. **Prompt-injection containment** ⏳: tool calls proposed in a turn that included
+   screen/webcam/OCR content are downgraded to `confirm`; tool results are wrapped as data.
+6. **Privacy** ⏳: webcam/screenshot only on explicit request with visible indicator on the
+   stage; images are not persisted by default; `RoutingPolicy::LocalOnly` can be forced for
+   vision requests so images never leave the machine; memories are inspectable/deletable.
+7. **Audit log** ⏳: every tool invocation (args, decision, result) in SQLite.
+8. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.
+
+---
+
+## 10. Data flows (examples)
+
+**"Schieb das Fenster nach rechts!"** — STT text → LLM emits `push_window{target:"focused", direction:"right"}` →
+policy (`safe` for the focused window the user referred to) → `ActionRunner.execute` → phase protocol above →
+`TaskSucceeded` + `PhysicalEffort` stimuli → mood update → short spoken reaction.
+
+**"Was ist das für eine Pflanze?"** — intent requires vision → `confirm` (camera) → single webcam frame (nokhwa) →
+`LlmRouter` picks a vision-capable provider (local `--mmproj` preferred) → answer streamed to TTS →
+optional memory `preference: user owns a Monstera`.

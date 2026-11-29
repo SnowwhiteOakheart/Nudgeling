@@ -1,0 +1,148 @@
+//! In-memory [`DesktopAdapter`] for tests and headless development.
+
+use std::collections::HashSet;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use nudgeling_protocol::{ScreenPoint, WindowId};
+
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+
+#[derive(Debug, Default)]
+struct MockState {
+    windows: Vec<WindowInfo>,
+    cursor: ScreenPoint,
+    fullscreen: bool,
+    excluded: HashSet<u32>,
+    moves: Vec<(WindowId, ScreenPoint)>,
+}
+
+/// Fake desktop that stores windows in memory and records every move.
+#[derive(Debug, Default)]
+pub struct MockDesktop {
+    state: Mutex<MockState>,
+}
+
+impl MockDesktop {
+    /// Creates an empty mock desktop.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, MockState> {
+        // A poisoned mutex only means a test panicked mid-update; the data is
+        // still usable for diagnostics.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Adds (or replaces) a window.
+    pub fn insert_window(&self, info: WindowInfo) {
+        let mut state = self.lock();
+        state.windows.retain(|w| w.id != info.id);
+        state.windows.push(info);
+    }
+
+    /// Sets the reported cursor position.
+    pub fn set_cursor(&self, point: ScreenPoint) {
+        self.lock().cursor = point;
+    }
+
+    /// Sets the reported fullscreen flag.
+    pub fn set_fullscreen(&self, fullscreen: bool) {
+        self.lock().fullscreen = fullscreen;
+    }
+
+    /// All positions passed to [`DesktopAdapter::set_window_position`].
+    #[must_use]
+    pub fn recorded_moves(&self) -> Vec<(WindowId, ScreenPoint)> {
+        self.lock().moves.clone()
+    }
+}
+
+impl DesktopAdapter for MockDesktop {
+    fn backend(&self) -> BackendKind {
+        BackendKind::Mock
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::FULL
+    }
+
+    fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {
+        let state = self.lock();
+        Ok(state
+            .windows
+            .iter()
+            .filter(|w| !state.excluded.contains(&w.process_id))
+            .cloned()
+            .collect())
+    }
+
+    fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()> {
+        let mut state = self.lock();
+        let window = state
+            .windows
+            .iter_mut()
+            .find(|w| w.id == id)
+            .ok_or(DesktopError::WindowNotFound(id))?;
+        if window.is_maximized {
+            return Err(DesktopError::WindowStateRefused {
+                window: id,
+                reason: "maximized",
+            });
+        }
+        window.rect = window.rect.with_origin(top_left);
+        state.moves.push((id, top_left));
+        Ok(())
+    }
+
+    fn is_fullscreen_active(&self) -> Result<bool> {
+        Ok(self.lock().fullscreen)
+    }
+
+    fn get_cursor_position(&self) -> Result<ScreenPoint> {
+        Ok(self.lock().cursor)
+    }
+
+    fn exclude_process(&self, process_id: u32) {
+        self.lock().excluded.insert(process_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nudgeling_protocol::ScreenRect;
+
+    fn window(id: u64, pid: u32) -> WindowInfo {
+        WindowInfo {
+            id: WindowId(id),
+            title: format!("w{id}"),
+            app_id: "test".into(),
+            process_id: pid,
+            rect: ScreenRect::new(0, 0, 100, 100),
+            is_maximized: false,
+            is_foreground: false,
+        }
+    }
+
+    #[test]
+    fn moves_and_excludes() {
+        let desk = MockDesktop::new();
+        desk.insert_window(window(1, 10));
+        desk.insert_window(window(2, 20));
+        desk.exclude_process(20);
+        assert_eq!(desk.get_visible_windows().expect("list").len(), 1);
+
+        desk.set_window_position(WindowId(1), ScreenPoint::new(50, 60))
+            .expect("move");
+        assert_eq!(
+            desk.window_info(WindowId(1)).expect("info").rect.origin(),
+            ScreenPoint::new(50, 60)
+        );
+        assert!(matches!(
+            desk.set_window_position(WindowId(99), ScreenPoint::default()),
+            Err(DesktopError::WindowNotFound(_))
+        ));
+    }
+}

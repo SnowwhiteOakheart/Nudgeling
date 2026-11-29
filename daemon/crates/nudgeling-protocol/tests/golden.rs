@@ -1,0 +1,278 @@
+//! Golden wire-format tests.
+//!
+//! These pin the exact JSON produced for every message variant. The GDScript
+//! client (`stage/scripts/ipc_client.gd`) depends on these shapes; if a test
+//! here fails, either fix the regression or bump `PROTOCOL_VERSION` and update
+//! the stage in the same change.
+
+use nudgeling_protocol::{
+    ActionOutcome, DaemonToStage, Expression, HorizontalDirection, InterruptReason, Locomotion,
+    LookTarget, MoodLabel, MoodSnapshot, MouseButton, ScreenPoint, ScreenRect, StageToDaemon,
+    Viseme, VisemeFrame, WindowId, WindowInteraction,
+};
+use serde_json::{Value, json};
+
+fn assert_daemon(msg: &DaemonToStage, expected: Value) {
+    let actual = serde_json::to_value(msg).expect("serialize");
+    assert_eq!(actual, expected, "wire format changed for {msg:?}");
+    let back: DaemonToStage = serde_json::from_value(expected).expect("deserialize");
+    assert_eq!(&back, msg);
+}
+
+fn assert_stage(msg: &StageToDaemon, expected: Value) {
+    let actual = serde_json::to_value(msg).expect("serialize");
+    assert_eq!(actual, expected, "wire format changed for {msg:?}");
+    let back: StageToDaemon = serde_json::from_value(expected).expect("deserialize");
+    assert_eq!(&back, msg);
+}
+
+fn interaction() -> WindowInteraction {
+    WindowInteraction {
+        action_id: 7,
+        window: WindowId(4242),
+        window_rect: ScreenRect::new(100, 200, 800, 600),
+        direction: HorizontalDirection::Right,
+        distance_px: 300,
+        duration_ms: 1500,
+        effort: 0.5,
+    }
+}
+
+const INTERACTION_JSON_FIELDS: [(&str, i64); 3] =
+    [("action_id", 7), ("window", 4242), ("distance_px", 300)];
+
+#[test]
+fn daemon_hello() {
+    assert_daemon(
+        &DaemonToStage::Hello {
+            protocol_version: 1,
+            daemon_version: "0.1.0".into(),
+        },
+        json!({"type": "hello", "protocol_version": 1, "daemon_version": "0.1.0"}),
+    );
+}
+
+#[test]
+fn move_avatar() {
+    assert_daemon(
+        &DaemonToStage::MoveAvatar {
+            action_id: 3,
+            target: ScreenPoint::new(10, 20),
+            locomotion: Locomotion::Float,
+            speed_px_per_s: 250.0,
+        },
+        json!({
+            "type": "move_avatar", "action_id": 3,
+            "target": {"x": 10, "y": 20}, "locomotion": "float", "speed_px_per_s": 250.0
+        }),
+    );
+}
+
+fn interaction_json(kind: &str) -> Value {
+    let mut v = json!({
+        "type": kind,
+        "window_rect": {"x": 100, "y": 200, "width": 800, "height": 600},
+        "direction": "right",
+        "duration_ms": 1500,
+        "effort": 0.5
+    });
+    for (k, n) in INTERACTION_JSON_FIELDS {
+        v[k] = json!(n);
+    }
+    v
+}
+
+#[test]
+fn push_window() {
+    assert_daemon(
+        &DaemonToStage::PushWindow(interaction()),
+        interaction_json("push_window"),
+    );
+}
+
+#[test]
+fn pull_window() {
+    assert_daemon(
+        &DaemonToStage::PullWindow(interaction()),
+        interaction_json("pull_window"),
+    );
+}
+
+#[test]
+fn window_moved() {
+    assert_daemon(
+        &DaemonToStage::WindowMoved {
+            action_id: 7,
+            window: WindowId(4242),
+            window_rect: ScreenRect::new(150, 200, 800, 600),
+            progress: 0.25,
+            velocity_px_per_s: 180.0,
+        },
+        json!({
+            "type": "window_moved", "action_id": 7, "window": 4242,
+            "window_rect": {"x": 150, "y": 200, "width": 800, "height": 600},
+            "progress": 0.25, "velocity_px_per_s": 180.0
+        }),
+    );
+}
+
+#[test]
+fn release_window() {
+    assert_daemon(
+        &DaemonToStage::ReleaseWindow {
+            action_id: 7,
+            outcome: ActionOutcome::Interrupted,
+        },
+        json!({"type": "release_window", "action_id": 7, "outcome": "interrupted"}),
+    );
+}
+
+#[test]
+fn set_mood() {
+    assert_daemon(
+        &DaemonToStage::SetMood(MoodSnapshot {
+            label: MoodLabel::Playful,
+            energy: 0.75,
+            valence: 0.5,
+            playfulness: 1.0,
+        }),
+        json!({"type": "set_mood", "label": "playful", "energy": 0.75, "valence": 0.5, "playfulness": 1.0}),
+    );
+}
+
+#[test]
+fn set_expression() {
+    assert_daemon(
+        &DaemonToStage::SetExpression {
+            expression: Expression::Strain,
+            weight: 0.5,
+            fade_ms: 200,
+        },
+        json!({"type": "set_expression", "expression": "strain", "weight": 0.5, "fade_ms": 200}),
+    );
+}
+
+#[test]
+fn look_at_variants() {
+    assert_daemon(
+        &DaemonToStage::LookAt {
+            target: LookTarget::Cursor,
+        },
+        json!({"type": "look_at", "target": {"kind": "cursor"}}),
+    );
+    assert_daemon(
+        &DaemonToStage::LookAt {
+            target: LookTarget::Screen {
+                point: ScreenPoint::new(5, 6),
+            },
+        },
+        json!({"type": "look_at", "target": {"kind": "screen", "point": {"x": 5, "y": 6}}}),
+    );
+}
+
+#[test]
+fn speak_viseme() {
+    assert_daemon(
+        &DaemonToStage::SpeakViseme {
+            utterance_id: 9,
+            frames: vec![VisemeFrame {
+                viseme: Viseme::Aa,
+                weight: 1.0,
+                start_ms: 0,
+                duration_ms: 80,
+            }],
+        },
+        json!({
+            "type": "speak_viseme", "utterance_id": 9,
+            "frames": [{"viseme": "aa", "weight": 1.0, "start_ms": 0, "duration_ms": 80}]
+        }),
+    );
+}
+
+#[test]
+fn stop_speaking() {
+    assert_daemon(
+        &DaemonToStage::StopSpeaking { utterance_id: 9 },
+        json!({"type": "stop_speaking", "utterance_id": 9}),
+    );
+}
+
+#[test]
+fn stage_hello() {
+    assert_stage(
+        &StageToDaemon::Hello {
+            protocol_version: 1,
+            stage_version: "0.1.0".into(),
+            process_id: 1234,
+            overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
+        },
+        json!({
+            "type": "hello", "protocol_version": 1, "stage_version": "0.1.0", "process_id": 1234,
+            "overlay_rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}
+        }),
+    );
+}
+
+#[test]
+fn window_contact_reached() {
+    assert_stage(
+        &StageToDaemon::WindowContactReached {
+            action_id: 7,
+            window: WindowId(4242),
+        },
+        json!({"type": "window_contact_reached", "action_id": 7, "window": 4242}),
+    );
+}
+
+#[test]
+fn action_interrupted() {
+    assert_stage(
+        &StageToDaemon::ActionInterrupted {
+            action_id: 7,
+            reason: InterruptReason::UserInteraction,
+        },
+        json!({"type": "action_interrupted", "action_id": 7, "reason": "user_interaction"}),
+    );
+}
+
+#[test]
+fn avatar_state() {
+    assert_stage(
+        &StageToDaemon::AvatarState {
+            anchor: ScreenPoint::new(500, 1000),
+            bounds: ScreenRect::new(450, 700, 100, 300),
+            busy: false,
+        },
+        json!({
+            "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
+            "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": false
+        }),
+    );
+}
+
+#[test]
+fn avatar_clicked() {
+    assert_stage(
+        &StageToDaemon::AvatarClicked {
+            button: MouseButton::Left,
+            position: ScreenPoint::new(1, 2),
+        },
+        json!({"type": "avatar_clicked", "button": "left", "position": {"x": 1, "y": 2}}),
+    );
+}
+
+#[test]
+fn user_text() {
+    assert_stage(
+        &StageToDaemon::UserText {
+            text: "schieb das Fenster".into(),
+        },
+        json!({"type": "user_text", "text": "schieb das Fenster"}),
+    );
+}
+
+#[test]
+fn unknown_type_is_rejected() {
+    let err = serde_json::from_value::<StageToDaemon>(json!({"type": "nope"}));
+    assert!(err.is_err());
+}
