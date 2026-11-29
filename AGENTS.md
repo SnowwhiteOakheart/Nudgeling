@@ -30,7 +30,7 @@ cargo clippy -p nudgeling-desktop -p nudgeling-protocol --target x86_64-unknown-
 cargo run -p nudgeling-daemon -- demo-push            # Windows: real window, own test window
 ```
 
-Stage (Godot 4.7+):
+Stage (Godot 4.8, currently 4.8-rc1; move to 4.8 stable once released):
 
 ```powershell
 godot --headless --path stage --import
@@ -64,7 +64,7 @@ Report honestly which of these you could not run.
   justify heavy ones (e.g. `reqwest`, `ort`) in the PR description.
 * Naming: crates `nudgeling-*`; modules snake_case; protocol JSON is `snake_case`.
 
-## GDScript conventions (Godot 4.7+)
+## GDScript conventions (Godot 4.8+)
 
 * Static typing everywhere: typed vars, params, returns, loop variables
   (`for x: int in ...`), typed arrays. Project warnings for untyped code are enabled.

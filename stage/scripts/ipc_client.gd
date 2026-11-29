@@ -45,7 +45,11 @@ func send(type: String, fields: Dictionary = {}) -> void:
 	payload["type"] = type
 	var err: Error = _peer.send_text(JSON.stringify(payload))
 	if err != OK:
-		push_warning("IPC send failed: %s" % error_string(err))
+		# A send can race with the daemon closing the socket; that is a
+		# normal disconnect (handled in _process), not worth a warning.
+		_peer.poll()
+		if _peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			push_warning("IPC send failed: %s" % error_string(err))
 
 
 func _connect() -> void:

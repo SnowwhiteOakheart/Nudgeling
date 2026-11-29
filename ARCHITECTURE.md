@@ -156,10 +156,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 ---
 
-## 5. Stage (`stage/`, Godot 4.7)
+## 5. Stage (`stage/`, Godot 4.8)
 
 * `project.godot`: borderless, transparent, always-on-top, per-pixel transparency,
-  `viewport/transparent_background`, Forward+ on Vulkan. Verified on Windows 11 / Godot 4.7.2 /
+  `viewport/transparent_background`, Forward+ on Vulkan. Verified on Windows 11 / Godot 4.8-rc1 (and earlier 4.7.2) /
   NVIDIA: the overlay starts, connects, runs the full push handshake against the daemon and
   reports no script errors. Visual quality (transparency, click-through, IK pose) has not been
   reviewed on screen yet; `VrmAvatar` and `HumanoidIkModifier` are parse-checked only (no VRM
