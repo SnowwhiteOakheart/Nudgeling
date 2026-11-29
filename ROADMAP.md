@@ -43,14 +43,16 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - Measured first audio 1.3–2.0 s warm (target < 1.2 s): next levers are a smaller first chunk,
   TTS streaming (if CrispASR supports chunked output) and prompt caching of the system prompt
 - ✅ Barge-in verified live with a headset
-- Better STT model (whisper large-v3-turbo) and Silero VAD; check echo behaviour on laptop
-  speakers; write conversation episodes into long-term memory
+- ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
+- ✅ Voice tool calls: move_window, list_windows, remember (memory written from conversation)
+- Silero VAD; check echo behaviour on laptop speakers; cut tool-turn latency (6–10 s under
+  GPU load)
 - **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)
 - Tool registry with JSON schemas, risk tiers, confirmation UI (speech bubble), audit log
-- Tools: push/pull/move window (by name/focused), list windows, launch allowlisted apps,
-  expressions/gestures, remember/forget
+- ✅ push/pull window (by name/focused), list windows, remember (Phase 2, `safe` tier)
+- Tools: launch allowlisted apps, expressions/gestures, forget
 - KWin script bridge (D-Bus via `zbus`); X11/EWMH adapter (`x11rb`)
 - **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
 

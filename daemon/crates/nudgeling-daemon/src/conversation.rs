@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
-use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
+use nudgeling_brain::llm::{
+    ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role, ToolCallRequest,
+};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{DaemonToStage, Expression, MoodLabel, VisemeFrame};
@@ -25,9 +27,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ipc::StageHub;
 use crate::voice_config::PersonaConfig;
+use crate::voice_tools::VoiceTools;
 
 /// Messages of history kept in the prompt.
-const HISTORY_LIMIT: usize = 16;
+/// Past turns kept in the prompt (a turn = user message, tool exchange, reply).
+const HISTORY_TURNS: usize = 8;
+/// Tool call rounds per turn (call → result → reaction).
+const MAX_TOOL_ROUNDS: usize = 2;
 
 /// Outcome of one turn.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -56,7 +62,8 @@ pub struct Conversation {
     speaker: Arc<Speaker>,
     temperature: f32,
     max_tokens: u32,
-    history: Mutex<Vec<ChatMessage>>,
+    tools: Option<Arc<dyn VoiceTools>>,
+    history: Mutex<Vec<Vec<ChatMessage>>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
     next_turn: AtomicU64,
     next_clip: AtomicU64,
@@ -88,6 +95,8 @@ pub struct ConversationParts {
     pub temperature: f32,
     /// Max tokens per reply.
     pub max_tokens: u32,
+    /// Tools the model may call.
+    pub tools: Option<Arc<dyn VoiceTools>>,
 }
 
 fn tts_style(label: MoodLabel) -> &'static str {
@@ -99,6 +108,26 @@ fn tts_style(label: MoodLabel) -> &'static str {
         MoodLabel::Sleepy => "sleepy, soft and slow",
         MoodLabel::Bored => "a little bored",
         MoodLabel::Grumpy => "grumpy, slightly annoyed",
+    }
+}
+
+/// Appended to the system prompt when tools are available.
+const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenster zu schieben, \
+    zu ziehen oder zu bewegen, rufe move_window auf (target 'focused' für das aktive Fenster, \
+    sonst ein Teil des Fenstertitels). Wenn der Nutzer dir etwas Persönliches erzählt (Name, \
+    Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
+    auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
+    Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \n    Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
+
+/// Short line spoken immediately when a tool call starts.
+fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
+    if round > 0 {
+        return None;
+    }
+    match tool {
+        "move_window" => Some("Okay, mach ich!"),
+        "remember" => Some("Merk ich mir!"),
+        _ => None,
     }
 }
 
@@ -137,6 +166,7 @@ impl Conversation {
             speaker: parts.speaker,
             temperature: parts.temperature,
             max_tokens: parts.max_tokens,
+            tools: parts.tools,
             history: Mutex::new(Vec::new()),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
@@ -220,6 +250,9 @@ impl Conversation {
             .prompt_hint();
         prompt.push_str("\n\n");
         prompt.push_str(&hint);
+        if self.tools.is_some() {
+            prompt.push_str(TOOL_GUIDE);
+        }
         if let Some(memory) = &self.memory {
             let recalled = memory
                 .recall(&MemoryQuery {
@@ -268,12 +301,13 @@ impl Conversation {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .iter()
+                .flatten()
                 .cloned(),
         );
         messages.push(ChatMessage::text(Role::User, user_text));
-        let request = ChatRequest {
+        let mut request = ChatRequest {
             messages,
-            tools: vec![],
+            tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
             temperature: self.temperature,
             max_tokens: self.max_tokens,
         };
@@ -318,46 +352,93 @@ impl Conversation {
             })
         };
 
-        // LLM stream → sentence chunks.
+        // LLM stream → sentence chunks. Tool calls run between rounds; the
+        // follow-up round streams the spoken reaction to their results.
         let mut chunker = SentenceChunker::default();
         let mut first_token = None;
         let mut full_text = String::new();
-        let mut stream = match self.llm.stream_chat(request).await {
-            Ok(s) => s,
-            Err(e) => {
-                drop(sentence_tx);
-                let _ = worker.await;
-                self.hub.send(DaemonToStage::SetExpression {
-                    expression: Expression::Neutral,
-                    weight: 1.0,
-                    fade_ms: 300,
-                });
-                return Err(e.into());
-            }
-        };
-        loop {
-            let chunk = tokio::select! {
-                () = cancel.cancelled() => break,
-                chunk = stream.next() => chunk,
-            };
-            match chunk {
-                Some(Ok(LlmChunk::TextDelta { text })) => {
-                    first_token.get_or_insert_with(|| started.elapsed());
-                    full_text.push_str(&text);
-                    for sentence in chunker.push(&text) {
-                        if let Some(s) = speakable(&sentence) {
-                            let _ = sentence_tx.send(s);
-                        }
-                    }
+        let mut said_anything = false;
+        let mut tool_exchange: Vec<ChatMessage> = Vec::new();
+        for round in 0..=MAX_TOOL_ROUNDS {
+            let mut stream = match self.llm.stream_chat(request.clone()).await {
+                Ok(s) => s,
+                Err(e) if round == 0 => {
+                    drop(sentence_tx);
+                    let _ = worker.await;
+                    self.hub.send(DaemonToStage::SetExpression {
+                        expression: Expression::Neutral,
+                        weight: 1.0,
+                        fade_ms: 300,
+                    });
+                    return Err(e.into());
                 }
-                Some(Ok(LlmChunk::Done { .. })) | None => break,
-                Some(Ok(LlmChunk::ToolCall { name, .. })) => {
-                    tracing::info!(%name, "tool calls are not wired into the voice loop yet");
-                }
-                Some(Err(e)) => {
-                    tracing::warn!(%e, "LLM stream error");
+                Err(e) => {
+                    tracing::warn!(%e, "follow-up after tool call failed");
                     break;
                 }
+            };
+            let mut round_text = String::new();
+            let mut calls: Vec<ToolCallRequest> = Vec::new();
+            loop {
+                let chunk = tokio::select! {
+                    () = cancel.cancelled() => break,
+                    chunk = stream.next() => chunk,
+                };
+                match chunk {
+                    Some(Ok(LlmChunk::TextDelta { text })) => {
+                        first_token.get_or_insert_with(|| started.elapsed());
+                        full_text.push_str(&text);
+                        round_text.push_str(&text);
+                        for sentence in chunker.push(&text) {
+                            if let Some(s) = speakable(&sentence) {
+                                said_anything = true;
+                                let _ = sentence_tx.send(s);
+                            }
+                        }
+                    }
+                    Some(Ok(LlmChunk::ToolCall {
+                        id,
+                        name,
+                        arguments,
+                    })) => {
+                        first_token.get_or_insert_with(|| started.elapsed());
+                        // Say something right away; the follow-up round
+                        // after the tool result takes a while.
+                        if !said_anything {
+                            if let Some(ack) = acknowledgement(&name, round) {
+                                said_anything = true;
+                                let _ = sentence_tx.send(ack.to_owned());
+                            }
+                        }
+                        calls.push(ToolCallRequest {
+                            id,
+                            name,
+                            arguments,
+                        });
+                    }
+                    Some(Ok(LlmChunk::Done { .. })) | None => break,
+                    Some(Err(e)) => {
+                        tracing::warn!(%e, "LLM stream error");
+                        break;
+                    }
+                }
+            }
+            if cancel.is_cancelled() || calls.is_empty() || round == MAX_TOOL_ROUNDS {
+                break;
+            }
+            let Some(tools) = &self.tools else { break };
+            // Speak what was said before the call ("Klar, ich schieb!") right away.
+            if let Some(rest) = chunker.finish().as_deref().and_then(speakable) {
+                let _ = sentence_tx.send(rest);
+            }
+            let call_message = ChatMessage::assistant_tool_calls(round_text, calls.clone());
+            tool_exchange.push(call_message.clone());
+            request.messages.push(call_message);
+            for call in calls {
+                let result = tools.call(&call.name, &call.arguments).await;
+                let result_message = ChatMessage::tool_result(call.id, result);
+                tool_exchange.push(result_message.clone());
+                request.messages.push(result_message);
             }
         }
         if !cancel.is_cancelled() {
@@ -400,9 +481,13 @@ impl Conversation {
         }
 
         {
-            let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
-            history.push(ChatMessage::text(Role::User, user_text));
-            history.push(ChatMessage::text(
+            // Keep tool calls and results in the history: without them the
+            // model learns to *claim* actions ("das Fenster ist verschoben")
+            // without calling the tool. Whole turns are dropped together so
+            // no tool result is left without its call.
+            let mut turn_messages = vec![ChatMessage::text(Role::User, user_text)];
+            turn_messages.extend(tool_exchange);
+            turn_messages.push(ChatMessage::text(
                 Role::Assistant,
                 if reply.is_empty() {
                     full_text.trim().to_owned()
@@ -410,7 +495,9 @@ impl Conversation {
                     reply.clone()
                 },
             ));
-            let excess = history.len().saturating_sub(HISTORY_LIMIT);
+            let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+            history.push(turn_messages);
+            let excess = history.len().saturating_sub(HISTORY_TURNS);
             history.drain(..excess);
         }
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);

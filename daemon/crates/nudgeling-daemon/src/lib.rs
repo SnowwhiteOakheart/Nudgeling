@@ -19,3 +19,4 @@ pub mod paths;
 pub mod servers;
 pub mod voice;
 pub mod voice_config;
+pub mod voice_tools;

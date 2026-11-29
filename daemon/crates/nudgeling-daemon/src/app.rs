@@ -23,6 +23,7 @@ use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
+use crate::voice_tools::DesktopTools;
 
 /// Interval of the mood decay/swing tick.
 const MOOD_TICK: Duration = Duration::from_secs(15);
@@ -89,6 +90,11 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         hub: ctx.hub.clone(),
         mood: Arc::clone(&ctx.mood),
         memory: ctx.memory.clone(),
+        tools: Some(Arc::new(DesktopTools::new(
+            Arc::clone(&ctx.desktop),
+            Arc::clone(&ctx.runner),
+            ctx.memory.clone(),
+        ))),
     };
     let stack = tokio::select! {
         () = ctx.shutdown.cancelled() => return,

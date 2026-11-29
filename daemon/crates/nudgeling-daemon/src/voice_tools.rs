@@ -1,0 +1,425 @@
+//! Tools the LLM may call during a spoken conversation.
+//!
+//! Security tier (ARCHITECTURE.md §9): all tools here are `safe` — they only
+//! move windows the user asked about (through the validated `ActionRunner`:
+//! never maximized, clamped to the screen, one at a time), read window
+//! titles, or store a memory about the user. Nothing closes, types, launches
+//! or reads files.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use nudgeling_brain::llm::ToolSpec;
+use nudgeling_brain::memory::{MemoryKind, MemoryStore, NewMemory};
+use nudgeling_desktop::{DesktopAdapter, WindowInfo};
+use nudgeling_protocol::HorizontalDirection;
+use serde_json::{Value, json};
+
+use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+
+/// Tool interface used by the conversation.
+#[async_trait]
+pub trait VoiceTools: Send + Sync + std::fmt::Debug {
+    /// Tool definitions offered to the model.
+    fn specs(&self) -> Vec<ToolSpec>;
+    /// Executes a call; returns a short result text for the model.
+    async fn call(&self, name: &str, args: &Value) -> String;
+}
+
+/// Desktop and memory tools.
+#[derive(Debug)]
+pub struct DesktopTools {
+    desktop: Arc<dyn DesktopAdapter>,
+    runner: Arc<ActionRunner>,
+    memory: Option<Arc<dyn MemoryStore>>,
+}
+
+impl DesktopTools {
+    /// Creates the tool set.
+    #[must_use]
+    pub fn new(
+        desktop: Arc<dyn DesktopAdapter>,
+        runner: Arc<ActionRunner>,
+        memory: Option<Arc<dyn MemoryStore>>,
+    ) -> Self {
+        Self {
+            desktop,
+            runner,
+            memory,
+        }
+    }
+
+    fn find_window(&self, target: &str) -> Result<WindowInfo, String> {
+        let windows = self
+            .desktop
+            .get_visible_windows()
+            .map_err(|e| e.to_string())?;
+        let t = target.trim().to_lowercase();
+        let focused = [
+            "", "focused", "active", "aktiv", "aktuell", "current", "this", "dieses",
+        ];
+        let found = if focused.contains(&t.as_str()) {
+            windows
+                .iter()
+                .find(|w| w.is_foreground)
+                .or_else(|| windows.first())
+        } else {
+            windows.iter().find(|w| w.title.to_lowercase().contains(&t))
+        };
+        found
+            .cloned()
+            .ok_or_else(|| format!("no visible window matches '{target}'"))
+    }
+
+    fn move_window(&self, args: &Value) -> String {
+        let target = args
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or("focused");
+        let direction = match args.get("direction").and_then(Value::as_str) {
+            Some("left") => HorizontalDirection::Left,
+            Some("right") => HorizontalDirection::Right,
+            other => return format!("error: direction must be 'left' or 'right', got {other:?}"),
+        };
+        let distance_px = match args.get("distance") {
+            Some(Value::Number(n)) => n
+                .as_i64()
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(350),
+            Some(Value::String(s)) => match s.as_str() {
+                "small" => 150,
+                "large" => 700,
+                _ => 350,
+            },
+            _ => 350,
+        }
+        .clamp(40, 2000);
+        let kind = if args.get("style").and_then(Value::as_str) == Some("pull") {
+            InteractionKind::Pull
+        } else {
+            InteractionKind::Push
+        };
+        let window = match self.find_window(target) {
+            Ok(w) => w,
+            Err(e) => return format!("error: {e}"),
+        };
+        if window.is_maximized {
+            return format!(
+                "error: '{}' is maximized and cannot be pushed",
+                window.title
+            );
+        }
+        let action = WindowAction {
+            kind,
+            window: window.id,
+            direction,
+            distance_px,
+            duration: std::time::Duration::from_millis(
+                u64::try_from(distance_px).unwrap_or(350) * 5 + 600,
+            ),
+            effort: 0.6,
+        };
+        let runner = Arc::clone(&self.runner);
+        let title = window.title.clone();
+        tokio::spawn(async move {
+            match runner.execute(action).await {
+                Ok(report) => {
+                    tracing::info!(%title, outcome = ?report.outcome, "voice window action done")
+                }
+                Err(e) => tracing::warn!(%title, "voice window action failed: {e}"),
+            }
+        });
+        format!(
+            "started: you now walk over and {} '{}' {} by about {distance_px} px (takes a few seconds)",
+            if kind == InteractionKind::Pull {
+                "pull"
+            } else {
+                "push"
+            },
+            window.title,
+            if direction == HorizontalDirection::Left {
+                "left"
+            } else {
+                "right"
+            }
+        )
+    }
+
+    fn list_windows(&self) -> String {
+        match self.desktop.get_visible_windows() {
+            Ok(windows) if windows.is_empty() => "no visible windows".into(),
+            Ok(windows) => windows
+                .iter()
+                .take(12)
+                .map(|w| {
+                    format!(
+                        "- {}{}",
+                        w.title,
+                        if w.is_foreground { " (active)" } else { "" }
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            Err(e) => format!("error: {e}"),
+        }
+    }
+
+    fn remember(&self, args: &Value) -> String {
+        let Some(memory) = &self.memory else {
+            return "error: memory is not available".into();
+        };
+        let Some(content) = args
+            .get("fact")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+        else {
+            return "error: 'fact' is required".into();
+        };
+        let kind = match args.get("kind").and_then(Value::as_str) {
+            Some("preference") => MemoryKind::Preference,
+            Some("episode") => MemoryKind::Episode,
+            _ => MemoryKind::Fact,
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let importance = args
+            .get("importance")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.6) as f32;
+        match memory.remember(&NewMemory {
+            kind,
+            content: content.trim().to_owned(),
+            importance: importance.clamp(0.0, 1.0),
+            tags: vec!["voice".into()],
+        }) {
+            Ok(id) => format!("stored memory #{id}"),
+            Err(e) => format!("error: {e}"),
+        }
+    }
+}
+
+#[async_trait]
+impl VoiceTools for DesktopTools {
+    fn specs(&self) -> Vec<ToolSpec> {
+        vec![
+            ToolSpec {
+                name: "move_window".into(),
+                description: "Physically push or pull a desktop window sideways with your body. \
+                    Use when the user asks you to move, push, shove or drag a window."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "target": {"type": "string", "description": "'focused' for the active window, otherwise part of the window title"},
+                        "direction": {"type": "string", "enum": ["left", "right"]},
+                        "distance": {"type": "string", "enum": ["small", "medium", "large"]},
+                        "style": {"type": "string", "enum": ["push", "pull"]}
+                    },
+                    "required": ["target", "direction"]
+                }),
+            },
+            ToolSpec {
+                name: "list_windows".into(),
+                description: "List the titles of the visible windows on the desktop.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            },
+            ToolSpec {
+                name: "remember".into(),
+                description: "Store something worth remembering about the user long-term \
+                    (facts, preferences, shared moments). Use it when the user tells you \
+                    something personal or asks you to remember."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "fact": {"type": "string", "description": "One short sentence, third person, e.g. 'Der Nutzer mag Monstera-Pflanzen.'"},
+                        "kind": {"type": "string", "enum": ["fact", "preference", "episode"]},
+                        "importance": {"type": "number", "minimum": 0, "maximum": 1}
+                    },
+                    "required": ["fact"]
+                }),
+            },
+        ]
+    }
+
+    async fn call(&self, name: &str, args: &Value) -> String {
+        let result = match name {
+            "move_window" => self.move_window(args),
+            "list_windows" => self.list_windows(),
+            "remember" => self.remember(args),
+            other => format!("error: unknown tool '{other}'"),
+        };
+        tracing::info!(tool = name, %args, %result, "tool call");
+        result
+    }
+}
+
+/// Desktop adapter that only exposes an allow-list of windows (used by
+/// `voice-test --test-window` so the LLM can never touch the user's windows).
+#[derive(Debug)]
+pub struct RestrictedDesktop {
+    inner: Arc<dyn DesktopAdapter>,
+    allowed: Vec<nudgeling_protocol::WindowId>,
+}
+
+impl RestrictedDesktop {
+    /// Wraps `inner`, allowing only `allowed`.
+    #[must_use]
+    pub fn new(inner: Arc<dyn DesktopAdapter>, allowed: Vec<nudgeling_protocol::WindowId>) -> Self {
+        Self { inner, allowed }
+    }
+
+    fn check(&self, id: nudgeling_protocol::WindowId) -> nudgeling_desktop::Result<()> {
+        if self.allowed.contains(&id) {
+            Ok(())
+        } else {
+            Err(nudgeling_desktop::DesktopError::WindowNotFound(id))
+        }
+    }
+}
+
+impl DesktopAdapter for RestrictedDesktop {
+    fn backend(&self) -> nudgeling_desktop::BackendKind {
+        self.inner.backend()
+    }
+
+    fn capabilities(&self) -> nudgeling_desktop::Capabilities {
+        self.inner.capabilities()
+    }
+
+    fn get_visible_windows(&self) -> nudgeling_desktop::Result<Vec<WindowInfo>> {
+        Ok(self
+            .allowed
+            .iter()
+            .filter_map(|id| self.inner.window_info(*id).ok())
+            .collect())
+    }
+
+    fn window_info(
+        &self,
+        id: nudgeling_protocol::WindowId,
+    ) -> nudgeling_desktop::Result<WindowInfo> {
+        self.check(id)?;
+        self.inner.window_info(id)
+    }
+
+    fn set_window_position(
+        &self,
+        id: nudgeling_protocol::WindowId,
+        top_left: nudgeling_protocol::ScreenPoint,
+    ) -> nudgeling_desktop::Result<()> {
+        self.check(id)?;
+        self.inner.set_window_position(id, top_left)
+    }
+
+    fn is_fullscreen_active(&self) -> nudgeling_desktop::Result<bool> {
+        self.inner.is_fullscreen_active()
+    }
+
+    fn get_cursor_position(&self) -> nudgeling_desktop::Result<nudgeling_protocol::ScreenPoint> {
+        self.inner.get_cursor_position()
+    }
+
+    fn exclude_process(&self, process_id: u32) {
+        self.inner.exclude_process(process_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::actions::ActionConfig;
+    use crate::ipc::StageHub;
+    use nudgeling_brain::memory::{MemoryQuery, SqliteMemoryStore};
+    use nudgeling_desktop::MockDesktop;
+    use nudgeling_protocol::{ScreenRect, WindowId};
+
+    fn tools() -> (DesktopTools, Arc<MockDesktop>, Arc<SqliteMemoryStore>) {
+        let desk = Arc::new(MockDesktop::new());
+        for (id, title, fg) in [(1, "Editor - notes.txt", true), (2, "Browser", false)] {
+            desk.insert_window(WindowInfo {
+                id: WindowId(id),
+                title: title.into(),
+                app_id: "x".into(),
+                process_id: 1,
+                rect: ScreenRect::new(500, 200, 600, 400),
+                is_maximized: false,
+                is_foreground: fg,
+            });
+        }
+        let memory = Arc::new(SqliteMemoryStore::open_in_memory().expect("memory"));
+        let runner = Arc::new(ActionRunner::new(
+            desk.clone(),
+            StageHub::new(),
+            ActionConfig::default(),
+        ));
+        let mem: Arc<dyn MemoryStore> = memory.clone();
+        (
+            DesktopTools::new(desk.clone(), runner, Some(mem)),
+            desk,
+            memory,
+        )
+    }
+
+    #[tokio::test]
+    async fn move_window_targets_focused_and_title() {
+        let (tools, desk, _) = tools();
+        let r = tools
+            .call(
+                "move_window",
+                &json!({"target": "focused", "direction": "right", "distance": "small"}),
+            )
+            .await;
+        assert!(r.contains("Editor"), "{r}");
+        tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
+        assert_eq!(desk.window_info(WindowId(1)).expect("info").rect.x, 650);
+        let r = tools
+            .call(
+                "move_window",
+                &json!({"target": "brows", "direction": "left"}),
+            )
+            .await;
+        assert!(r.contains("Browser"), "{r}");
+        let r = tools
+            .call(
+                "move_window",
+                &json!({"target": "nope", "direction": "left"}),
+            )
+            .await;
+        assert!(r.starts_with("error"), "{r}");
+        let r = tools
+            .call(
+                "move_window",
+                &json!({"target": "focused", "direction": "up"}),
+            )
+            .await;
+        assert!(r.starts_with("error"), "{r}");
+    }
+
+    #[tokio::test]
+    async fn remember_stores_memory() {
+        let (tools, _, memory) = tools();
+        let r = tools
+            .call(
+                "remember",
+                &json!({"fact": "Der Nutzer mag Monstera-Pflanzen.", "kind": "preference"}),
+            )
+            .await;
+        assert!(r.starts_with("stored"), "{r}");
+        let hits = memory
+            .recall(&MemoryQuery {
+                text: Some("Monstera".into()),
+                kinds: vec![],
+                limit: 3,
+            })
+            .expect("recall");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].kind, MemoryKind::Preference);
+    }
+
+    #[tokio::test]
+    async fn list_windows_marks_active() {
+        let (tools, _, _) = tools();
+        let r = tools.call("list_windows", &json!({})).await;
+        assert!(r.contains("Editor - notes.txt (active)"), "{r}");
+    }
+}

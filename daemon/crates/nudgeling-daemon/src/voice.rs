@@ -23,6 +23,7 @@ use crate::conversation::{Conversation, ConversationParts};
 use crate::ipc::StageHub;
 use crate::servers::{self, ManagedServer};
 use crate::voice_config::VoiceConfig;
+use crate::voice_tools::VoiceTools;
 
 /// Running voice stack. Dropping it stops servers and audio.
 #[derive(Debug)]
@@ -56,6 +57,8 @@ pub struct VoiceDeps {
     pub mood: Arc<Mutex<DefaultMoodEngine>>,
     /// Long-term memory.
     pub memory: Option<Arc<dyn MemoryStore>>,
+    /// Tools the model may call (window actions, memory).
+    pub tools: Option<Arc<dyn VoiceTools>>,
 }
 
 /// Starts servers (in parallel), the speaker and the conversation.
@@ -100,6 +103,7 @@ pub async fn start(
             persona: config.persona.clone(),
             mood: deps.mood,
             memory: deps.memory,
+            tools: deps.tools,
             speaker: Arc::new(speaker),
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,
@@ -155,18 +159,25 @@ pub async fn self_test(
         let Some(stt) = &stack.stt else {
             bail!("no STT server")
         };
-        let sentence = "Soll ich das Fenster ein Stück nach rechts schieben?";
-        let t = std::time::Instant::now();
-        let pcm = stack.tts.synthesize(sentence, None).await?;
-        let tts_ms = t.elapsed().as_millis();
-        let t = std::time::Instant::now();
-        let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
-        println!(
-            "roundtrip: TTS {tts_ms} ms ({:.1}s audio @ {} Hz) → STT {} ms: \"{heard}\"",
-            pcm.duration_secs(),
-            pcm.sample_rate,
-            t.elapsed().as_millis()
-        );
+        // Mix of commands, names, compounds and numbers that weak models garble.
+        const SENTENCES: &[&str] = &[
+            "Soll ich das Fenster ein Stück nach rechts schieben?",
+            "Kannst du bitte das Visual-Studio-Fenster zweihundert Pixel nach links ziehen?",
+            "Ich habe gestern eine Monstera gekauft, die braucht ziemlich viel Licht.",
+            "Erinnerst du dich, dass mein Bruder Maximilian am dritten März Geburtstag hat?",
+        ];
+        for sentence in SENTENCES {
+            let t = std::time::Instant::now();
+            let pcm = stack.tts.synthesize(sentence, None).await?;
+            let tts_ms = t.elapsed().as_millis();
+            let t = std::time::Instant::now();
+            let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
+            println!(
+                "roundtrip: TTS {tts_ms} ms ({:.1}s audio) → STT {} ms\n  said:  {sentence}\n  heard: {heard}",
+                pcm.duration_secs(),
+                t.elapsed().as_millis()
+            );
+        }
     }
 
     for turn in &test.turns {

@@ -97,6 +97,20 @@ pub struct ChatMessage {
     pub content: Vec<ContentPart>,
     /// For [`Role::Tool`]: id of the call being answered.
     pub tool_call_id: Option<String>,
+    /// For [`Role::Assistant`]: tool calls the model made in this message.
+    #[serde(default)]
+    pub tool_calls: Vec<ToolCallRequest>,
+}
+
+/// A tool call made by the model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCallRequest {
+    /// Call id (echoed in the tool result).
+    pub id: String,
+    /// Tool name.
+    pub name: String,
+    /// Arguments object.
+    pub arguments: serde_json::Value,
 }
 
 impl ChatMessage {
@@ -107,6 +121,25 @@ impl ChatMessage {
             role,
             content: vec![ContentPart::Text { text: text.into() }],
             tool_call_id: None,
+            tool_calls: Vec::new(),
+        }
+    }
+
+    /// Assistant message that (also) calls tools.
+    #[must_use]
+    pub fn assistant_tool_calls(text: impl Into<String>, calls: Vec<ToolCallRequest>) -> Self {
+        Self {
+            tool_calls: calls,
+            ..Self::text(Role::Assistant, text)
+        }
+    }
+
+    /// Result of a tool call.
+    #[must_use]
+    pub fn tool_result(call_id: impl Into<String>, result: impl Into<String>) -> Self {
+        Self {
+            tool_call_id: Some(call_id.into()),
+            ..Self::text(Role::Tool, result)
         }
     }
 

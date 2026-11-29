@@ -58,7 +58,8 @@ impl OpenAiCompatibleProvider {
                 id: "llama-local".into(),
                 locality: Locality::Local,
                 vision,
-                tools: false,
+                // llama-server with `--jinja` streams OpenAI-style tool calls.
+                tools: true,
             },
             base_url,
             "local",
@@ -68,13 +69,30 @@ impl OpenAiCompatibleProvider {
 
     fn body(&self, request: &ChatRequest) -> Value {
         let messages: Vec<Value> = request.messages.iter().map(message_json).collect();
-        json!({
+        let mut body = json!({
             "model": self.model,
             "messages": messages,
             "stream": true,
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
-        })
+        });
+        if !request.tools.is_empty() {
+            body["tools"] = request
+                .tools
+                .iter()
+                .map(|t| {
+                    json!({
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.parameters,
+                        }
+                    })
+                })
+                .collect();
+        }
+        body
     }
 }
 
@@ -120,6 +138,20 @@ fn message_json(message: &ChatMessage) -> Value {
     let mut value = json!({"role": role_name(message.role), "content": content});
     if let Some(id) = &message.tool_call_id {
         value["tool_call_id"] = Value::String(id.clone());
+    }
+    if !message.tool_calls.is_empty() {
+        value["tool_calls"] = message
+            .tool_calls
+            .iter()
+            .map(|c| {
+                json!({
+                    "id": c.id,
+                    "type": "function",
+                    // OpenAI wire format: arguments as a JSON string.
+                    "function": {"name": c.name, "arguments": c.arguments.to_string()},
+                })
+            })
+            .collect();
     }
     value
 }
@@ -220,6 +252,14 @@ impl LlmProvider for OpenAiCompatibleProvider {
                                             .into_iter()
                                             .map(|s| LlmChunk::TextDelta { text: s.text }),
                                     );
+                                    queue.extend(decoder.take_tool_calls().into_iter().map(|c| {
+                                        LlmChunk::ToolCall {
+                                            arguments: serde_json::from_str(&c.arguments)
+                                                .unwrap_or(Value::String(c.arguments)),
+                                            id: c.id,
+                                            name: c.name,
+                                        }
+                                    }));
                                     queue.push(LlmChunk::Done {
                                         prompt_tokens: None,
                                         completion_tokens: None,

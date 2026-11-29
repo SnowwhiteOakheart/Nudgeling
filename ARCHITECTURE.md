@@ -245,8 +245,22 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   it within the 300 ms window, and both interjections ("Okay.", "Hallo.") were transcribed and
   answered. Not yet checked: laptop speakers + built-in microphone (echo; `barge_in = false` is
   the fallback).
-* **Known gaps**: whisper *base* is weak for German conversation (use large-v3-turbo); no tool
-  calls in the voice loop yet.
+* **STT model**: whisper large-v3-turbo q5_0 (574 MB, SHA-256 checked). On four TTS-generated test
+  sentences *base* garbled two ("Monsterer", "Einers du dich", "am Drichen März"); *turbo* got all
+  four right at 280–360 ms per sentence once warm.
+* **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
+  part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
+  talks while walking over), `list_windows`, `remember` (long-term memory). llama-server streams
+  OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
+  2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
+  arrives. Tool calls and results stay in the history, trimmed by whole turns: with only the spoken
+  replies in the history the model started *claiming* window moves without calling the tool.
+  `voice-test --test-window` restricts the tools to a daemon-owned window (`RestrictedDesktop`).
+  Verified: "schieb das Testfenster ein ordentliches Stück nach rechts" → +350 px, "ein kleines
+  Stück nach links" → −150 px, "ich heiße Alex und liebe Monstera … merk dir das" → stored.
+* **Latency with tools** is 6–10 s to first audio while a game kept the GPU at ~75 %: the tool call
+  only completes at the end of generation and needs a second LLM round. Levers: tool-call
+  early-start on the first complete arguments object, smaller tool schemas, the GPU to ourselves.
 
 ### Memory (`nudgeling-brain::memory`) ✅
 

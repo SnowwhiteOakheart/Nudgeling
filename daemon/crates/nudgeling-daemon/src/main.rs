@@ -7,13 +7,17 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
+use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
+use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop, VoiceTools};
 use nudgeling_desktop::platform_adapter;
+use nudgeling_protocol::WindowId;
 use nudgeling_protocol::{DEFAULT_IPC_PORT, HorizontalDirection};
 use tracing_subscriber::EnvFilter;
 
@@ -59,6 +63,10 @@ enum Command {
         /// Listen to the microphone afterwards for N seconds.
         #[arg(long, default_value_t = 0)]
         listen: u64,
+        /// Give the buddy its tools, restricted to a daemon-owned test window
+        /// (Windows), plus an in-memory long-term memory.
+        #[arg(long)]
+        test_window: bool,
     },
     /// End-to-end test: smoothly push a window and verify its position.
     DemoPush {
@@ -99,6 +107,46 @@ enum DirectionArg {
     Right,
 }
 
+type TestTools = (
+    Option<Arc<dyn VoiceTools>>,
+    Option<Arc<dyn MemoryStore>>,
+    Option<Box<dyn std::any::Any + Send>>,
+    Option<WindowId>,
+);
+
+/// Tools for `voice-test --test-window`: a daemon-owned window is the only
+/// one the buddy can see or move; memory lives in RAM.
+fn test_tools(hub: &StageHub) -> anyhow::Result<TestTools> {
+    let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
+    #[cfg(windows)]
+    {
+        let window = nudgeling_desktop::windows::TestWindow::spawn(
+            "Nudgeling Testfenster",
+            nudgeling_protocol::ScreenRect::new(240, 240, 640, 400),
+        )?;
+        std::thread::sleep(Duration::from_millis(300));
+        let id = window.id();
+        let desktop: Arc<dyn nudgeling_desktop::DesktopAdapter> =
+            Arc::new(RestrictedDesktop::new(platform_adapter(), vec![id]));
+        let runner = Arc::new(ActionRunner::new(
+            Arc::clone(&desktop),
+            hub.clone(),
+            ActionConfig::default(),
+        ));
+        let tools: Arc<dyn VoiceTools> = Arc::new(DesktopTools::new(
+            desktop,
+            runner,
+            Some(Arc::clone(&memory)),
+        ));
+        Ok((Some(tools), Some(memory), Some(Box::new(window)), Some(id)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hub;
+        Ok((None, Some(memory), None, None))
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -135,6 +183,7 @@ async fn main() -> anyhow::Result<()> {
             turns,
             roundtrip,
             listen,
+            test_window,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
             let config = VoiceConfig::load_or_create(&data_dir.join("voice.toml"))?;
@@ -146,15 +195,22 @@ async fn main() -> anyhow::Result<()> {
                 }
                 Err(e) => tracing::warn!("stage IPC not available: {e:#}"),
             }
+            let (tools, memory, _window, window_id) = if test_window {
+                test_tools(&hub)?
+            } else {
+                (None, None, None, None)
+            };
             let deps = VoiceDeps {
                 hub,
                 mood: Arc::new(Mutex::new(DefaultMoodEngine::new(
                     Personality::default(),
                     1,
                 ))),
-                memory: None,
+                memory: memory.clone(),
+                tools,
             };
-            voice::self_test(
+            let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());
+            let result = voice::self_test(
                 &config,
                 &data_dir,
                 deps,
@@ -164,7 +220,25 @@ async fn main() -> anyhow::Result<()> {
                     listen_secs: listen,
                 },
             )
-            .await
+            .await;
+            // Give background window actions time to finish, then report.
+            if let Some(id) = window_id {
+                tokio::time::sleep(Duration::from_secs(12)).await;
+                let after = platform_adapter().window_info(id).ok();
+                println!(
+                    "\ntest window: before {:?}, after {:?}",
+                    before.map(|w| w.rect),
+                    after.map(|w| w.rect)
+                );
+            }
+            if let Some(memory) = memory {
+                let stored = memory.recall(&MemoryQuery::default()).unwrap_or_default();
+                println!("memories stored: {}", stored.len());
+                for m in stored {
+                    println!("  [{:?}] {}", m.kind, m.content);
+                }
+            }
+            result
         }
         Command::ListWindows => {
             let desktop = platform_adapter();

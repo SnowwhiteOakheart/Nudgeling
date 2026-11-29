@@ -46,7 +46,28 @@ pub struct StreamError(#[from] std::string::FromUtf8Error);
 struct ParsedDelta {
     text: Option<String>,
     thought: Option<String>,
+    tool_calls: Vec<ToolCallDelta>,
     is_done: bool,
+}
+
+/// One streamed piece of a tool call (OpenAI `delta.tool_calls[]`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct ToolCallDelta {
+    index: u64,
+    id: Option<String>,
+    name: Option<String>,
+    arguments: Option<String>,
+}
+
+/// A fully streamed tool call: arguments are the raw JSON text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamedToolCall {
+    /// Call id (generated if the server sent none).
+    pub id: String,
+    /// Tool name.
+    pub name: String,
+    /// Concatenated JSON arguments.
+    pub arguments: String,
 }
 
 fn parse_sse_line(line: &str, format: WireFormat) -> ParsedDelta {
@@ -88,6 +109,29 @@ fn parse_openai(value: &serde_json::Value) -> ParsedDelta {
             .or_else(|| delta.get("thought"))
             .and_then(|t| t.as_str())
             .map(str::to_owned);
+        if let Some(calls) = delta.get("tool_calls").and_then(|c| c.as_array()) {
+            parsed.tool_calls = calls
+                .iter()
+                .map(|call| {
+                    let function = call.get("function");
+                    ToolCallDelta {
+                        index: call
+                            .get("index")
+                            .and_then(serde_json::Value::as_u64)
+                            .unwrap_or(0),
+                        id: call.get("id").and_then(|v| v.as_str()).map(str::to_owned),
+                        name: function
+                            .and_then(|f| f.get("name"))
+                            .and_then(|v| v.as_str())
+                            .map(str::to_owned),
+                        arguments: function
+                            .and_then(|f| f.get("arguments"))
+                            .and_then(|v| v.as_str())
+                            .map(str::to_owned),
+                    }
+                })
+                .collect();
+        }
     }
     parsed.is_done = first
         .get("finish_reason")
@@ -181,6 +225,8 @@ pub struct StreamDecoder {
     bytes: Vec<u8>,
     filter: ThinkTagFilter,
     done: bool,
+    /// Tool calls being streamed, by index.
+    tool_calls: std::collections::BTreeMap<u64, StreamedToolCall>,
     finished: bool,
 }
 
@@ -194,6 +240,7 @@ impl StreamDecoder {
             filter: ThinkTagFilter::default(),
             done: false,
             finished: false,
+            tool_calls: std::collections::BTreeMap::new(),
         }
     }
 
@@ -219,7 +266,34 @@ impl StreamDecoder {
         if let Some(text) = delta.text {
             out.extend(self.filter.push(&text));
         }
+        for piece in delta.tool_calls {
+            let call = self
+                .tool_calls
+                .entry(piece.index)
+                .or_insert_with(|| StreamedToolCall {
+                    id: format!("call_{}", piece.index),
+                    name: String::new(),
+                    arguments: String::new(),
+                });
+            if let Some(id) = piece.id.filter(|i| !i.is_empty()) {
+                call.id = id;
+            }
+            if let Some(name) = piece.name {
+                call.name.push_str(&name);
+            }
+            if let Some(args) = piece.arguments {
+                call.arguments.push_str(&args);
+            }
+        }
         self.done = delta.is_done;
+    }
+
+    /// Tool calls collected so far (complete once the stream ended).
+    pub fn take_tool_calls(&mut self) -> Vec<StreamedToolCall> {
+        std::mem::take(&mut self.tool_calls)
+            .into_values()
+            .filter(|c| !c.name.is_empty())
+            .collect()
     }
 
     /// Feeds raw bytes; returns the segments that are complete.
@@ -337,6 +411,33 @@ mod tests {
             vec![Segment::new(true, "Plan"), Segment::new(false, "Hallo")]
         );
         assert!(decoder.is_done());
+    }
+
+    #[test]
+    fn streamed_tool_calls_are_assembled() {
+        let piece = |delta: serde_json::Value| {
+            format!(
+                "data: {}\n\n",
+                serde_json::json!({"choices":[{"delta":{"tool_calls":[delta]}}]})
+            )
+        };
+        let wire = [
+            piece(serde_json::json!({"index":0,"id":"abc","type":"function","function":{"name":"move_window","arguments":"{\""}})),
+            piece(serde_json::json!({"index":0,"function":{"arguments":"direction\": \"right\"}"}})),
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n".to_owned(),
+        ]
+        .concat();
+        let mut decoder = StreamDecoder::new(WireFormat::OpenAi);
+        assert!(decoder.push(wire.as_bytes()).expect("push").is_empty());
+        assert!(decoder.is_done());
+        assert_eq!(
+            decoder.take_tool_calls(),
+            vec![StreamedToolCall {
+                id: "abc".into(),
+                name: "move_window".into(),
+                arguments: "{\"direction\": \"right\"}".into(),
+            }]
+        );
     }
 
     #[test]
