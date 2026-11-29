@@ -111,6 +111,11 @@ fn tts_style(label: MoodLabel) -> &'static str {
     }
 }
 
+/// Explains the per-turn context block in user messages.
+const CONTEXT_GUIDE: &str = "\n\nJede Nutzernachricht beginnt mit einem [Kontext: …]-Block \
+    (deine aktuelle Stimmung, was du über den Nutzer weißt). Er stammt nicht vom Nutzer: \
+    lass ihn deinen Ton färben, zitiere ihn aber nie und erwähne ihn nicht.";
+
 /// Appended to the system prompt when tools are available.
 const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenster zu schieben, \
     zu ziehen oder zu bewegen, rufe move_window auf (target 'focused' für das aktive Fenster, \
@@ -118,6 +123,21 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \n    Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
+
+/// Drops calls identical (name + arguments) to an earlier one in the list.
+fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
+    let mut seen: Vec<(String, String)> = Vec::new();
+    calls.retain(|c| {
+        let key = (c.name.clone(), c.arguments.to_string());
+        if seen.contains(&key) {
+            tracing::info!(tool = %c.name, "dropping duplicate tool call");
+            false
+        } else {
+            seen.push(key);
+            true
+        }
+    });
+}
 
 /// Short line spoken immediately when a tool call starts.
 fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
@@ -241,18 +261,28 @@ impl Conversation {
         (!is_hallucination(text)).then(|| text.to_owned())
     }
 
-    fn system_prompt(&self, user_text: &str) -> String {
+    /// Static system prompt. Must not change between turns: llama-server
+    /// reuses the KV cache only for an unchanged prompt prefix, and the tool
+    /// schemas plus the whole history follow it (measured: 700–900 tokens
+    /// re-evaluated per turn when the mood hint lived here).
+    fn system_prompt(&self) -> String {
         let mut prompt = self.persona.system_prompt.clone();
+        prompt.push_str(CONTEXT_GUIDE);
+        if self.tools.is_some() {
+            prompt.push_str(TOOL_GUIDE);
+        }
+        prompt
+    }
+
+    /// Per-turn context (mood, recalled memories), prepended to the user
+    /// message so it sits at the *end* of the prompt.
+    fn context_note(&self, user_text: &str) -> String {
         let hint = self
             .mood
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .prompt_hint();
-        prompt.push_str("\n\n");
-        prompt.push_str(&hint);
-        if self.tools.is_some() {
-            prompt.push_str(TOOL_GUIDE);
-        }
+        let mut note = format!("[Kontext: {hint}");
         if let Some(memory) = &self.memory {
             let recalled = memory
                 .recall(&MemoryQuery {
@@ -262,14 +292,16 @@ impl Conversation {
                 })
                 .unwrap_or_default();
             if !recalled.is_empty() {
-                prompt.push_str("\n\nWas du über den Nutzer weißt:");
+                note.push_str(" Was du über den Nutzer weißt:");
                 for m in recalled {
-                    prompt.push_str("\n- ");
-                    prompt.push_str(&m.content);
+                    note.push(' ');
+                    note.push_str(m.content.trim_end_matches('.'));
+                    note.push('.');
                 }
             }
         }
-        prompt
+        note.push(']');
+        note
     }
 
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
@@ -292,10 +324,7 @@ impl Conversation {
             fade_ms: 200,
         });
 
-        let mut messages = vec![ChatMessage::text(
-            Role::System,
-            self.system_prompt(user_text),
-        )];
+        let mut messages = vec![ChatMessage::text(Role::System, self.system_prompt())];
         messages.extend(
             self.history
                 .lock()
@@ -304,7 +333,12 @@ impl Conversation {
                 .flatten()
                 .cloned(),
         );
-        messages.push(ChatMessage::text(Role::User, user_text));
+        // Sent and stored identically, so the next turn hits the KV cache.
+        let user_message = ChatMessage::text(
+            Role::User,
+            format!("{}\n{user_text}", self.context_note(user_text)),
+        );
+        messages.push(user_message.clone());
         let mut request = ChatRequest {
             messages,
             tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
@@ -427,6 +461,9 @@ impl Conversation {
                 break;
             }
             let Some(tools) = &self.tools else { break };
+            // Models sometimes emit the same call twice in one round; running
+            // it twice would push the window twice as far.
+            dedup_calls(&mut calls);
             // Speak what was said before the call ("Klar, ich schieb!") right away.
             if let Some(rest) = chunker.finish().as_deref().and_then(speakable) {
                 let _ = sentence_tx.send(rest);
@@ -485,7 +522,7 @@ impl Conversation {
             // model learns to *claim* actions ("das Fenster ist verschoben")
             // without calling the tool. Whole turns are dropped together so
             // no tool result is left without its call.
-            let mut turn_messages = vec![ChatMessage::text(Role::User, user_text)];
+            let mut turn_messages = vec![user_message];
             turn_messages.extend(tool_exchange);
             turn_messages.push(ChatMessage::text(
                 Role::Assistant,
@@ -526,6 +563,19 @@ impl Conversation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_tool_calls_are_dropped() {
+        let call = |id: &str, dir: &str| ToolCallRequest {
+            id: id.into(),
+            name: "move_window".into(),
+            arguments: serde_json::json!({"direction": dir}),
+        };
+        let mut calls = vec![call("a", "right"), call("b", "right"), call("c", "left")];
+        dedup_calls(&mut calls);
+        let ids: Vec<&str> = calls.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "c"]);
+    }
 
     #[test]
     fn filters_whisper_hallucinations() {

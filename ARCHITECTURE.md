@@ -258,9 +258,20 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   `voice-test --test-window` restricts the tools to a daemon-owned window (`RestrictedDesktop`).
   Verified: "schieb das Testfenster ein ordentliches Stück nach rechts" → +350 px, "ein kleines
   Stück nach links" → −150 px, "ich heiße Alex und liebe Monstera … merk dir das" → stored.
-* **Latency with tools** is 6–10 s to first audio while a game kept the GPU at ~75 %: the tool call
-  only completes at the end of generation and needs a second LLM round. Levers: tool-call
-  early-start on the first complete arguments object, smaller tool schemas, the GPU to ourselves.
+* **KV-cache-friendly prompt**: the system prompt is static (persona, context and tool rules);
+  mood hint and recalled memories go into a `[Kontext: …]` block at the start of each user
+  message and are stored in the history exactly as sent, so every turn only appends to an
+  unchanged prefix. llama-server timings are logged per request (`llm timings`: `cache_n`,
+  `prompt_n`, speeds). Measured with a game holding the GPU at 48–64 %:
+
+  | | dynamic system prompt | static prefix |
+  |---|---|---|
+  | tokens re-evaluated per turn | 700–900 (`cache_n` 115) | 58–127 (`cache_n` 870–1340) |
+  | first audio, tool turn | 8.2–10.3 s | **2.2–3.4 s** |
+  | first token, plain turn | 2.1 s | **0.8 s** |
+
+  The first turn after start still evaluates the full prompt once (~3.9 s). Identical tool calls
+  within one round are deduplicated (the model occasionally emitted `move_window` twice).
 
 ### Memory (`nudgeling-brain::memory`) ✅
 

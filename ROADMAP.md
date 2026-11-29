@@ -45,8 +45,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Barge-in verified live with a headset
 - ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
 - ✅ Voice tool calls: move_window, list_windows, remember (memory written from conversation)
-- Silero VAD; check echo behaviour on laptop speakers; cut tool-turn latency (6–10 s under
-  GPU load)
+- ✅ Tool-turn latency 8–10 s → 2.2–3.4 s (static, KV-cacheable prompt prefix; timings logged)
+- Silero VAD; check echo behaviour on laptop speakers; warm the prompt cache at startup so the
+  first turn is fast too
 - **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)

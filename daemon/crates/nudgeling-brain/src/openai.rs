@@ -156,6 +156,33 @@ fn message_json(message: &ChatMessage) -> Value {
     value
 }
 
+/// Logs llama-server's per-request timings: how much of the prompt came from
+/// the KV cache (`cache_n`) vs. was evaluated (`prompt_n`), and the speeds.
+/// Returns (prompt tokens, completion tokens).
+fn log_timings(timings: Option<&Value>) -> (Option<u32>, Option<u32>) {
+    let Some(t) = timings else {
+        return (None, None);
+    };
+    let int = |key: &str| {
+        t.get(key)
+            .and_then(Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+    };
+    let float = |key: &str| t.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let prompt_n = int("prompt_n");
+    let predicted_n = int("predicted_n");
+    tracing::info!(
+        cache_n = int("cache_n").unwrap_or(0),
+        prompt_n = prompt_n.unwrap_or(0),
+        prompt_ms = float("prompt_ms").round(),
+        prompt_tps = float("prompt_per_second").round(),
+        predicted_n = predicted_n.unwrap_or(0),
+        predicted_tps = float("predicted_per_second").round(),
+        "llm timings"
+    );
+    (prompt_n, predicted_n)
+}
+
 /// Standard base64 (RFC 4648) without a dependency.
 fn base64(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -260,9 +287,11 @@ impl LlmProvider for OpenAiCompatibleProvider {
                                             name: c.name,
                                         }
                                     }));
+                                    let (prompt_tokens, completion_tokens) =
+                                        log_timings(decoder.timings());
                                     queue.push(LlmChunk::Done {
-                                        prompt_tokens: None,
-                                        completion_tokens: None,
+                                        prompt_tokens,
+                                        completion_tokens,
                                     });
                                     return Some((
                                         Ok(queue.remove(0)),

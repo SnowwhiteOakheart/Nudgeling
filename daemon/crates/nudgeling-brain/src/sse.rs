@@ -47,6 +47,7 @@ struct ParsedDelta {
     text: Option<String>,
     thought: Option<String>,
     tool_calls: Vec<ToolCallDelta>,
+    timings: Option<serde_json::Value>,
     is_done: bool,
 }
 
@@ -133,6 +134,7 @@ fn parse_openai(value: &serde_json::Value) -> ParsedDelta {
                 .collect();
         }
     }
+    parsed.timings = value.get("timings").cloned();
     parsed.is_done = first
         .get("finish_reason")
         .and_then(|f| f.as_str())
@@ -227,6 +229,8 @@ pub struct StreamDecoder {
     done: bool,
     /// Tool calls being streamed, by index.
     tool_calls: std::collections::BTreeMap<u64, StreamedToolCall>,
+    /// Server timings (llama-server sends them with the last chunk).
+    timings: Option<serde_json::Value>,
     finished: bool,
 }
 
@@ -241,6 +245,7 @@ impl StreamDecoder {
             done: false,
             finished: false,
             tool_calls: std::collections::BTreeMap::new(),
+            timings: None,
         }
     }
 
@@ -285,7 +290,16 @@ impl StreamDecoder {
                 call.arguments.push_str(&args);
             }
         }
+        if delta.timings.is_some() {
+            self.timings = delta.timings;
+        }
         self.done = delta.is_done;
+    }
+
+    /// Server-reported timings of the finished request (llama-server), if any.
+    #[must_use]
+    pub const fn timings(&self) -> Option<&serde_json::Value> {
+        self.timings.as_ref()
     }
 
     /// Tool calls collected so far (complete once the stream ended).
