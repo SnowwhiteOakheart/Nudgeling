@@ -17,6 +17,21 @@ func _init(p_camera: Camera3D, p_overlay_rect: Rect2i, p_floor_y: int) -> void:
 	floor_y = p_floor_y
 
 
+## Origin of the daemon's desktop coordinates in Godot's screen coordinates.
+## Godot counts from the top-left corner of all monitors together, Win32 from
+## the primary monitor. They differ as soon as a monitor sits left of or above
+## the primary one.
+static func desktop_origin() -> Vector2i:
+	if OS.get_name() != "Windows":
+		return Vector2i.ZERO
+	return DisplayServer.screen_get_position(DisplayServer.get_primary_screen())
+
+
+## Mouse position in desktop pixels.
+static func mouse_px() -> Vector2:
+	return Vector2(DisplayServer.mouse_get_position() - desktop_origin())
+
+
 ## Desktop pixel -> overlay-local pixel.
 func to_local_px(screen: Vector2) -> Vector2:
 	return screen - Vector2(overlay_rect.position)

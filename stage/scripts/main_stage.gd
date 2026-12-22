@@ -38,7 +38,7 @@ func _ready() -> void:
 
 	var screen: int = _screen()
 	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen)
-	space = StageSpace.new(camera, _overlay_rect, usable.end.y)
+	space = StageSpace.new(camera, _overlay_rect, usable.end.y - StageSpace.desktop_origin().y)
 
 	avatar.setup(space)
 	interaction.setup(avatar, ipc, space)
@@ -89,7 +89,7 @@ func _setup_overlay_window() -> void:
 	# overlay as exclusive fullscreen (which breaks transparency and makes
 	# the daemon's fullscreen protection fire).
 	size.y -= 1
-	_overlay_rect = Rect2i(pos, size)
+	_overlay_rect = Rect2i(pos - StageSpace.desktop_origin(), size)
 
 	var win: Window = get_window()
 	win.borderless = true

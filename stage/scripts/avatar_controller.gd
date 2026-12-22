@@ -172,7 +172,7 @@ func _update_look() -> void:
 		"cursor":
 			# Global desktop position (works on Windows/X11; on Wayland only
 			# while the cursor is over the overlay).
-			var mouse: Vector2 = Vector2(DisplayServer.mouse_get_position())
+			var mouse: Vector2 = StageSpace.mouse_px()
 			rig.set_look_target(space.screen_to_world(mouse, 0.6), 1.0)
 		"screen":
 			rig.set_look_target(space.screen_to_world(_look_point_px, 0.6), 1.0)

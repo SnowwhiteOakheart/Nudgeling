@@ -75,6 +75,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   `nudgeling-protocol/tests/golden.rs` pin every variant's JSON shape.
 * Coordinates: **physical desktop pixels** (virtual desktop space). Window rects are the
   *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
+* Godot counts screen pixels from the top-left of *all* monitors, Win32 from the primary one;
+  the stage converts at its edge (`StageSpace.desktop_origin()`, `mouse_px()`).
 * GDScript caveat: Godot's JSON parser yields floats; the stage casts all integer fields
   with `int()` before sending (serde rejects `7.0` for `u64`).
 
