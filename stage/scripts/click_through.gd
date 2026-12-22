@@ -8,18 +8,32 @@ extends Node
 ## that ACCEPTS input. An empty polygon would make the WHOLE window
 ## clickable, so when nothing is clickable we pass a degenerate 1px region.
 ##
+## On Windows the region also clips the picture, and every change of it makes
+## the avatar vanish for a moment. So it is a bit larger than needed and only
+## changes when the avatar reaches beyond it or needs far less for a while.
+##
 ## Platform notes: works on Windows, X11 and macOS. On Wayland support
 ## depends on Godot version/compositor (input region); see ARCHITECTURE.md
 ## for the fallback (shrink the overlay window to the avatar bounds).
 
 @export var update_hz: float = 30.0
 @export var margin_px: float = 8.0
+## Additional room for movements that need no new region.
+@export var slack_px: float = 26.0
+
+## How often to check whether a smaller region would do (s).
+const SHRINK_CHECK_S := 8.0
+## Only shrink if the region is this much larger than needed.
+const SHRINK_RATIO := 1.5
 
 var _avatar: AvatarController
 var _space: StageSpace
 var _extra_controls: Array[Control] = []
 var _accum: float = 0.0
-var _last_polygon := PackedVector2Array()
+var _region := PackedVector2Array()
+## Everything the avatar covered since the last check.
+var _used := PackedVector2Array()
+var _used_time: float = 0.0
 
 
 func setup(avatar: AvatarController, space: StageSpace, extra_controls: Array[Control]) -> void:
@@ -34,8 +48,9 @@ func _process(delta: float) -> void:
 	_accum += delta
 	if _accum < 1.0 / update_hz:
 		return
+	_used_time += _accum
 	_accum = 0.0
-	_apply(_compute_polygon())
+	_update(_compute_polygon())
 
 
 func _compute_polygon() -> PackedVector2Array:
@@ -55,20 +70,54 @@ func _compute_polygon() -> PackedVector2Array:
 	return grown[0] if not grown.is_empty() else hull
 
 
-func _apply(polygon: PackedVector2Array) -> void:
-	if polygon.size() < 3:
+func _update(needed: PackedVector2Array) -> void:
+	if needed.size() < 3:
 		# Nothing clickable: tiny region in the corner keeps passthrough on.
-		polygon = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)])
-	if _nearly_equal(polygon, _last_polygon):
+		_apply(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)]))
 		return
-	_last_polygon = polygon
+	_used = _hull_of(_used, needed)
+	if not covers(_region, needed):
+		_apply(_grow(_used))
+	elif _used_time >= SHRINK_CHECK_S:
+		var smaller: PackedVector2Array = _grow(_used)
+		if area(_region) > area(smaller) * SHRINK_RATIO:
+			_apply(smaller)
+		_used = needed
+		_used_time = 0.0
+
+
+func _apply(polygon: PackedVector2Array) -> void:
+	if polygon == _region:
+		return
+	_region = polygon
 	DisplayServer.window_set_mouse_passthrough(polygon)
 
 
-func _nearly_equal(a: PackedVector2Array, b: PackedVector2Array) -> bool:
-	if a.size() != b.size():
+func _grow(hull: PackedVector2Array) -> PackedVector2Array:
+	var grown: Array[PackedVector2Array] = Geometry2D.offset_polygon(hull, slack_px)
+	return grown[0] if not grown.is_empty() else hull
+
+
+static func _hull_of(a: PackedVector2Array, b: PackedVector2Array) -> PackedVector2Array:
+	var hull: PackedVector2Array = Geometry2D.convex_hull(a + b)
+	# Godot repeats the first point at the end.
+	if hull.size() > 1 and hull[0] == hull[-1]:
+		hull.remove_at(hull.size() - 1)
+	return hull
+
+
+## Does the convex `region` contain all of `needed`?
+static func covers(region: PackedVector2Array, needed: PackedVector2Array) -> bool:
+	if region.size() < 3:
 		return false
-	for i: int in a.size():
-		if a[i].distance_squared_to(b[i]) > 1.0:
+	for p: Vector2 in needed:
+		if not Geometry2D.is_point_in_polygon(p, region):
 			return false
 	return true
+
+
+static func area(polygon: PackedVector2Array) -> float:
+	var sum: float = 0.0
+	for i: int in polygon.size():
+		sum += polygon[i].cross(polygon[(i + 1) % polygon.size()])
+	return absf(sum) * 0.5

@@ -1,11 +1,11 @@
 extends Node3D
-## Root of the overlay: sets up the transparent window over all monitors,
+## Root of the overlay: sets up the transparent window around the avatar,
 ## wires IPC <-> avatar <-> window interaction rig, routes daemon messages
 ## and reports avatar state/clicks back.
 
 const STAGE_VERSION := "0.1.0"
-## Largest window side the GPU can render to.
-const MAX_OVERLAY_PX := 16384
+## Room in the window beside the avatar and above its head for bubble and chat.
+const UI_ROOM := Vector2(340.0, 270.0)
 ## How often to look for plugged or rearranged monitors (s).
 const LAYOUT_CHECK_S := 2.0
 ## Avatar scale: how many screen pixels one meter covers on the avatar plane.
@@ -33,6 +33,7 @@ var _state_accum: float = 0.0
 ##   --capture-every=1.0              seconds between captures (default 1)
 ##   --gesture=wave                   repeat a gesture (or "fall") for captures
 ##   --screen=0                       stay on one monitor (default: all)
+##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
@@ -46,9 +47,14 @@ func _ready() -> void:
 	_parse_user_args()
 	space = StageSpace.new(camera, pixels_per_meter, camera_fov)
 	var layout: DesktopLayout = _read_layout()
-	space.set_layout(layout, _setup_overlay_window(layout))
+	space.set_layout(layout, _covered_area(layout))
+	_setup_window()
+	if screen_index < 0 and DisplayServer.get_screen_count() > 1 and not _sees_real_pixels():
+		push_warning("staying on the primary monitor; start with stage/run.cmd to use all monitors")
 
 	avatar.setup(space)
+	if _can_move_window():
+		_shrink_window()
 	interaction.setup(avatar, ipc, space)
 	var clickable_ui: Array[Control] = [chat_input, bubble]
 	click_through.setup(avatar, space, clickable_ui)
@@ -112,8 +118,7 @@ func _read_layout() -> DesktopLayout:
 	if screen_index >= 0 and screen_index < count:
 		home = screen_index
 	var indices: Array[int] = [home]
-	# Wayland and macOS do not let one window span several monitors.
-	if screen_index < 0 and DisplayServer.get_name() in ["Windows", "X11"]:
+	if screen_index < 0 and _can_move_window() and _sees_real_pixels():
 		for i: int in count:
 			if i != home:
 				indices.append(i)
@@ -121,15 +126,20 @@ func _read_layout() -> DesktopLayout:
 	var origin: Vector2i = StageSpace.desktop_origin()
 	for i: int in indices:
 		var rect := Rect2i(DisplayServer.screen_get_position(i) - origin, DisplayServer.screen_get_size(i))
-		if layout.screens.is_empty() or _fits_texture(layout.bounds().merge(rect).size):
-			layout.add_screen(rect, float(DisplayServer.screen_get_usable_rect(i).end.y - origin.y))
-		else:
-			push_warning("monitor %d left out: the desktop is too large for one overlay" % i)
+		layout.add_screen(rect, float(DisplayServer.screen_get_usable_rect(i).end.y - origin.y))
 	return layout
 
 
-func _fits_texture(size: Vector2i) -> bool:
-	return maxi(size.x, size.y) <= MAX_OVERLAY_PX
+## Godot is only system-DPI aware: on a monitor with another scale than the
+## primary one Windows gives it converted pixels, which do not match those of
+## the daemon. `run.cmd` starts it with real pixels and says so.
+func _sees_real_pixels() -> bool:
+	return OS.get_name() != "Windows" or "--real-pixels" in OS.get_cmdline_user_args()
+
+
+## Wayland does not let a window choose its place.
+func _can_move_window() -> bool:
+	return DisplayServer.get_name() in ["Windows", "X11"]
 
 
 func _watch_layout(delta: float) -> void:
@@ -142,30 +152,48 @@ func _watch_layout(delta: float) -> void:
 		return
 	print("[stage] monitors changed: ", layout.screens)
 	interaction.on_avatar_clicked()
-	space.set_layout(layout, _setup_overlay_window(layout))
+	space.set_layout(layout, _covered_area(layout))
+	if not _can_move_window():
+		_setup_window()
 	avatar.on_layout_changed()
 	_last_state = {}
 	if ipc.is_ready():
 		ipc.send_hello()
 
 
-## Covers the monitors of `layout`; returns the covered desktop area.
-func _setup_overlay_window(layout: DesktopLayout) -> Rect2i:
+## Desktop area of the monitors of `layout`.
+func _covered_area(layout: DesktopLayout) -> Rect2i:
 	var rect: Rect2i = layout.bounds()
 	# One pixel smaller than the monitor: prevents Windows from treating the
 	# overlay as exclusive fullscreen (which breaks transparency and makes
 	# the daemon's fullscreen protection fire).
 	rect.size.y -= 1
+	return rect
 
+
+func _setup_window() -> void:
 	var win: Window = get_window()
 	win.borderless = true
 	win.transparent = true
 	win.always_on_top = true
 	win.unresizable = true
-	win.position = rect.position + StageSpace.desktop_origin()
-	win.size = rect.size
 	get_viewport().transparent_bg = true
-	return rect
+	if not _can_move_window():
+		win.position = space.overlay_rect.position + StageSpace.desktop_origin()
+		win.size = space.overlay_rect.size
+
+
+## Makes the window just large enough for every pose, bubble and chat input.
+## It then moves with the avatar: a window over all monitors would need a new
+## input region with every step, and each one makes the avatar flicker.
+func _shrink_window() -> void:
+	var body: float = avatar.rig.get_height() * space.pixels_per_meter()
+	var side: float = body * 0.35 + UI_ROOM.x
+	var above: float = body * 1.15 + UI_ROOM.y
+	var win: Window = get_window()
+	win.size = Vector2i(ceili(side * 2.0), ceili(above + body * 0.5))
+	space.follow_with(win, Vector2(side, above))
+	space.aim_camera(avatar.anchor_px)
 
 
 func _hello() -> Dictionary:
@@ -245,9 +273,8 @@ func _toggle_chat() -> void:
 	if chat_input.visible:
 		var bounds: Rect2i = avatar.screen_bounds()
 		var local: Vector2 = space.to_local_px(Vector2(bounds.position))
-		var screen: Rect2 = space.layout.screen_at(avatar.anchor_px)
 		chat_input.position = SpeechBubble.place(
-			chat_input.size, Rect2(local, Vector2(bounds.size)), Rect2(space.to_local_px(screen.position), screen.size))
+			chat_input.size, Rect2(local, Vector2(bounds.size)), space.visible_area(avatar.anchor_px))
 		chat_input.grab_focus()
 
 

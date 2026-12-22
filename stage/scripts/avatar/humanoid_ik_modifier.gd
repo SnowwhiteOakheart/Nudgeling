@@ -20,9 +20,6 @@ const BREATH_CHEST := 0.018
 const BREATH_SHOULDER := 0.022
 ## Elbow pole for gestures with the elbows out to the sides (left arm).
 const ELBOW_POLE_OUT := Vector3(1.0, 0.0, -0.2)
-const OUTLINE_BONES: Array[StringName] = [
-	&"Head", &"LeftHand", &"RightHand", &"LeftLowerArm", &"RightLowerArm", &"LeftFoot", &"RightFoot",
-]
 
 var left_hand_target: Vector3
 var right_hand_target: Vector3
@@ -37,7 +34,7 @@ var gesture: StringName = &""
 var gesture_time: float = 0.0
 ## Body height in skeleton units (gesture distances scale with it).
 var body_height: float = 1.6
-## Box around head, arms and feet as posed this frame (skeleton space). Read
+## Box around all bones as posed this frame (skeleton space). Read
 ## these instead of the skeleton: Godot restores the bones after modifiers ran.
 var outline: AABB
 var head_position: Vector3
@@ -65,17 +62,14 @@ func _process_modification() -> void:
 
 
 func _measure_outline(skel: Skeleton3D) -> void:
-	var points := PackedVector3Array()
-	for bone_name: StringName in OUTLINE_BONES:
-		var bone: int = skel.find_bone(bone_name)
-		if bone >= 0:
-			points.append(skel.get_bone_global_pose(bone).origin)
-	if points.is_empty():
+	var head: int = skel.find_bone(&"Head")
+	if head < 0:
 		return
-	head_position = points[0]
-	outline = AABB(points[0], Vector3.ZERO)
-	for point: Vector3 in points:
-		outline = outline.expand(point)
+	head_position = skel.get_bone_global_pose(head).origin
+	outline = AABB(head_position, Vector3.ZERO)
+	# All bones: hair, tails or a backpack may reach further than the limbs.
+	for bone: int in skel.get_bone_count():
+		outline = outline.expand(skel.get_bone_global_pose(bone).origin)
 
 
 ## Axis for nodding/leaning forward (positive angle = forward).

@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_bubble_place()
 	_test_layout()
 	_test_space()
+	_test_region()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
 	_test_avatar_on_two_screens()
@@ -276,3 +277,15 @@ func _test_avatar_on_two_screens() -> void:
 func _run(avatar: AvatarController, seconds: float) -> void:
 	for _i: int in int(seconds * 60.0):
 		avatar._process(1.0 / 60.0)
+
+
+func _test_region() -> void:
+	var box := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 200), Vector2(0, 200)])
+	var hand := PackedVector2Array([Vector2(50, 50), Vector2(110, 60), Vector2(50, 90)])
+	_check(is_equal_approx(ClickThrough.area(box), 20000.0), "measures a region")
+	_check(not ClickThrough.covers(PackedVector2Array(), box), "no region covers nothing")
+	_check(not ClickThrough.covers(box, hand), "notices a hand reaching out")
+	var hull: PackedVector2Array = ClickThrough._hull_of(box, hand)
+	_check(hull[0] != hull[-1] and ClickThrough.area(hull) > 20000.0, "grows by what reached out")
+	var grown: PackedVector2Array = Geometry2D.offset_polygon(hull, 26.0)[0]
+	_check(ClickThrough.covers(grown, box) and ClickThrough.covers(grown, hand), "then covers both without another change")

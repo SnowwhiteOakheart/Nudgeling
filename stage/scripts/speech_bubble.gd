@@ -53,7 +53,7 @@ func show_text(text: String, duration_ms: int) -> void:
 
 
 ## Top-left corner for a bubble of `bubble` size next to `avatar` that stays
-## inside `area` (the monitor, all in overlay pixels): above the head, else beside it.
+## inside `area` (all in overlay pixels): above the head, else beside it.
 static func place(bubble: Vector2, avatar: Rect2, area: Rect2) -> Vector2:
 	var at := Vector2(avatar.get_center().x - bubble.x * 0.5, avatar.position.y - bubble.y - GAP_PX)
 	if at.y < area.position.y:
@@ -89,5 +89,4 @@ func _follow() -> void:
 	reset_size()
 	var bounds: Rect2i = _avatar.screen_bounds()
 	var local := Rect2(_space.to_local_px(Vector2(bounds.position)), Vector2(bounds.size))
-	var screen: Rect2 = _space.layout.screen_at(_avatar.anchor_px)
-	position = place(size, local, Rect2(_space.to_local_px(screen.position), screen.size))
+	position = place(size, local, _space.visible_area(_avatar.anchor_px))

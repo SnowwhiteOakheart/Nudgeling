@@ -25,10 +25,12 @@ cargo run -p nudgeling-daemon -- demo-push --wait-stage 20
 …then start the stage in a second terminal:
 
 ```powershell
-godot --path stage
+stage\run.cmd        # needs godot in the PATH, or set GODOT to its exe
 ```
 
-The avatar uses all monitors; add `-- --screen=0` to keep it on one.
+The avatar uses all monitors; add `--screen=0` to keep it on one. Started directly with
+`godot --path stage`, it stays on the primary monitor on Windows (Godot does not see the real
+pixels of monitors with another scale; `run.cmd` fixes that).
 
 Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
 `bond`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):

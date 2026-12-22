@@ -2,7 +2,11 @@ class_name StageSpace
 extends RefCounted
 ## Converts between physical desktop pixels (daemon coordinates) and the 3D
 ## world of the stage. The avatar lives on the plane z = 0; the camera looks
-## down -Z. One overlay window covers all monitors the avatar can use.
+## down -Z.
+##
+## The overlay window is only as large as the avatar needs and moves along with
+## it, so the avatar keeps its place inside the window. Without a window to
+## move (Wayland) the window covers the whole area.
 ##
 ## On the avatar plane a pixel always belongs to the same world point, no
 ## matter where the camera is: when it follows the avatar sideways, its
@@ -13,12 +17,18 @@ extends RefCounted
 const CAMERA_FOLLOW := 6.0
 
 var camera: Camera3D
-## Overlay window rect in physical desktop pixels.
+## Area the avatar can use in physical desktop pixels: all its monitors.
 var overlay_rect: Rect2i
+## Part of it the window shows. Not rounded, unlike the real window: so the
+## picture does not tremble inside the window while the avatar moves.
+var window_rect: Rect2
 var layout: DesktopLayout
 
 var _pixels_per_meter: float
 var _fov: float
+var _window: Window
+## Where the feet are inside the window.
+var _feet_in_window: Vector2
 
 
 func _init(p_camera: Camera3D, pixels_per_meter: float, fov: float) -> void:
@@ -27,17 +37,28 @@ func _init(p_camera: Camera3D, pixels_per_meter: float, fov: float) -> void:
 	_fov = fov
 
 
-## Uses a new monitor layout; `p_overlay_rect` is what the window covers.
+## Uses a new monitor layout; `p_overlay_rect` is the area it covers.
 func set_layout(p_layout: DesktopLayout, p_overlay_rect: Rect2i) -> void:
 	layout = p_layout
 	overlay_rect = p_overlay_rect
+	if _window == null:
+		window_rect = Rect2(overlay_rect)
 
 
-## Moves the camera in front of `focus` (desktop pixels), at the middle height
-## of its monitor. `delta` < 0 jumps there.
+## From now on `window` follows the avatar, whose feet stay at `feet` in it.
+func follow_with(window: Window, feet: Vector2) -> void:
+	_window = window
+	_feet_in_window = feet
+	window_rect.size = Vector2(window.size)
+
+
+## Moves window and camera to `focus` (the feet, desktop pixels). The camera
+## stays at the middle height of the monitor. `delta` < 0 jumps there.
 func aim_camera(focus: Vector2, delta: float = -1.0) -> void:
+	if _window != null:
+		_move_window(focus)
 	var screen: Rect2 = layout.screen_at(focus)
-	var goal: Vector2 = _plane_point(to_local_px(Vector2(focus.x, screen.get_center().y)))
+	var goal: Vector2 = _plane_point(Vector2(focus.x, screen.get_center().y))
 	# Same view on every monitor: `_fov` spans its height.
 	var distance: float = screen.size.y / (2.0 * _pixels_per_meter * tan(deg_to_rad(_fov) * 0.5))
 	var to := Vector3(goal.x, goal.y, distance)
@@ -46,13 +67,23 @@ func aim_camera(focus: Vector2, delta: float = -1.0) -> void:
 		at = camera.position.lerp(to, 1.0 - exp(-CAMERA_FOLLOW * delta))
 		if at.distance_squared_to(to) < 0.000001:
 			at = to
-	if at == camera.position and camera.projection == Camera3D.PROJECTION_FRUSTUM:
-		return
 	camera.position = at
 	var near: float = 0.05
 	var scale: float = near / at.z
-	var height: float = overlay_rect.size.y / _pixels_per_meter
-	camera.set_frustum(height * scale, Vector2(-at.x, -at.y) * scale, near, at.z * 4.0)
+	var height: float = window_rect.size.y / _pixels_per_meter
+	var center: Vector2 = _plane_point(window_rect.get_center())
+	camera.set_frustum(height * scale, (center - Vector2(at.x, at.y)) * scale, near, at.z * 4.0)
+
+
+func _move_window(focus: Vector2) -> void:
+	window_rect.position = focus - _feet_in_window
+	var at: Vector2i = Vector2i(window_rect.position.round()) + desktop_origin()
+	if _window.position != at:
+		_window.position = at
+	# Windows resizes it on a monitor with another scale; it must not change.
+	var size := Vector2i(window_rect.size)
+	if _window.size != size:
+		_window.size = size
 
 
 ## Origin of the daemon's desktop coordinates in Godot's screen coordinates.
@@ -72,37 +103,43 @@ static func mouse_px() -> Vector2:
 
 ## Desktop pixel -> overlay-local pixel.
 func to_local_px(screen: Vector2) -> Vector2:
-	return screen - Vector2(overlay_rect.position)
+	return screen - window_rect.position
+
+
+## Part of the window on the monitor at `at` (desktop pixels), overlay-local.
+func visible_area(at: Vector2) -> Rect2:
+	var area: Rect2 = window_rect.intersection(layout.screen_at(at))
+	return Rect2(to_local_px(area.position), area.size)
 
 
 ## Overlay-local pixel -> desktop pixel.
 func to_screen_px(local_px: Vector2) -> Vector2:
-	return local_px + Vector2(overlay_rect.position)
+	return local_px + window_rect.position
 
 
-## Overlay-local pixel -> point on the avatar plane.
-func _plane_point(local_px: Vector2) -> Vector2:
-	var from_center: Vector2 = local_px - Vector2(overlay_rect.size) * 0.5
+## Desktop pixel -> point on the avatar plane.
+func _plane_point(screen: Vector2) -> Vector2:
+	var from_center: Vector2 = screen - Rect2(overlay_rect).get_center()
 	return Vector2(from_center.x, -from_center.y) / _pixels_per_meter
 
 
 ## Desktop pixel -> world point on the plane z = `plane_z`.
 func screen_to_world(screen: Vector2, plane_z: float = 0.0) -> Vector3:
-	var on_plane: Vector2 = _plane_point(to_local_px(screen))
+	var on_plane: Vector2 = _plane_point(screen)
 	var eye: Vector3 = camera.position
 	return eye.lerp(Vector3(on_plane.x, on_plane.y, 0.0), (eye.z - plane_z) / eye.z)
 
 
 ## World point -> overlay-local pixel.
 func world_to_local(world: Vector3) -> Vector2:
-	var eye: Vector3 = camera.position
-	var on_plane: Vector3 = eye + (world - eye) * (eye.z / maxf(eye.z - world.z, 0.001))
-	return Vector2(on_plane.x, -on_plane.y) * _pixels_per_meter + Vector2(overlay_rect.size) * 0.5
+	return to_local_px(world_to_screen(world))
 
 
 ## World point -> desktop pixel.
 func world_to_screen(world: Vector3) -> Vector2:
-	return to_screen_px(world_to_local(world))
+	var eye: Vector3 = camera.position
+	var on_plane: Vector3 = eye + (world - eye) * (eye.z / maxf(eye.z - world.z, 0.001))
+	return Vector2(on_plane.x, -on_plane.y) * _pixels_per_meter + Rect2(overlay_rect).get_center()
 
 
 ## Pixels per world meter on the avatar plane.

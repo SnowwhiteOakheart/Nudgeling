@@ -150,7 +150,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 ### Win32 specifics (`nudgeling-desktop/src/windows`)
 
-* Per-monitor DPI awareness v2 at startup → physical pixels match Godot.
+* Per-monitor DPI awareness v2 at startup → physical pixels match Godot started by `run.cmd`.
 * Visible frame via `DWMWA_EXTENDED_FRAME_BOUNDS`; moves compensate the invisible
   resize border (verified: frame x=249 vs outer x=240).
 * `SetWindowPos(… SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER)` → a hung target
@@ -186,13 +186,21 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   gets a track (rest pose if the clip lacks it), otherwise cross-fades leave bones in the
   previous clip's pose. Per-bone `weights` blend parts of a clip towards the rest pose
   (`VrmAvatar.calm_roles`: legs 0.15, hips 0.3, fingers 0.35 for idle/talk/float).
-* One overlay spans all monitors (`--screen=N` keeps it on one; Wayland and macOS always use
-  one), **minus 1 px in height** — prevents Windows from
-  promoting it to exclusive fullscreen (would break transparency and trigger the
-  daemon's fullscreen protection).
-* The default clear colour must stay `(0, 0, 0, 0)`: with a window across several monitors,
-  Windows adds it on top of the desktop, a grey haze around the avatar. Viewport captures do
-  not show this, only the composited screen does.
+* **Overlay window:** just large enough for every pose, bubble and chat input; it moves with the
+  avatar across all monitors (`--screen=N` keeps it on one). Reason: on Windows the mouse
+  passthrough region also clips the picture, and **every region change makes the avatar vanish
+  for a frame or more**. In a moving window the region stays the same while walking;
+  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it.
+  `WINDOW_FLAG_MOUSE_PASSTHROUGH` is no alternative: clicks do not reach other programs.
+* Godot is only *system*-DPI aware. On a monitor with another scale Windows reports and draws
+  converted pixels, which do not match the daemon's. `stage/run.cmd` sets
+  `__COMPAT_LAYER=HIGHDPIAWARE` and passes `--real-pixels`; without it the stage stays on the
+  primary monitor.
+* Wayland lets no window choose its place, so there the overlay covers one monitor **minus 1 px
+  in height** (avoids exclusive fullscreen, which would break transparency).
+* The default clear colour must stay `(0, 0, 0, 0)`, otherwise Windows can add it on top of the
+  desktop as a grey haze around the avatar. Viewport captures show neither haze nor flicker,
+  only the composited screen does.
 * **Monitors:** `DesktopLayout` knows each monitor's rect and floor line (top of the taskbar).
   Monitors that touch side by side form a walkway; where their floors differ the avatar floats
   along a short ramp on the monitor with the deeper floor, never through the invisible corner.
@@ -356,7 +364,7 @@ threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heu
 
 | Component | VRAM | RAM | Notes |
 |---|---|---|---|
-| Godot stage (VRM, MToon, overlay up to 4960×1600) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
+| Godot stage (VRM, MToon, small overlay window) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
 | LLM, e.g. 24–32B dense Q4_K_M | 15–19 GB | — | or MoE (e.g. 30B-A3B) with experts offloaded via `--n-cpu-moe` |
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |
