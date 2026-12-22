@@ -7,12 +7,14 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
+use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
+use nudgeling_daemon::life::{self, SharedCompanion};
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
 use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop, VoiceTools};
@@ -46,6 +48,9 @@ enum Command {
         /// Do not start the voice loop (LLM/TTS/STT servers, microphone).
         #[arg(long)]
         no_voice: bool,
+        /// Nature of its idle life.
+        #[arg(long, value_enum, default_value_t = TemperamentArg::Curious)]
+        temperament: TemperamentArg,
     },
     /// Print all visible windows seen by the desktop adapter.
     ListWindows,
@@ -96,6 +101,32 @@ enum Command {
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
+enum TemperamentArg {
+    /// Wanders about a lot.
+    Curious,
+    /// Rests a lot.
+    Lazy,
+    /// Always up for something.
+    Playful,
+    /// Wants to be near you.
+    Cuddly,
+    /// Quiet and patient.
+    Shy,
+}
+
+impl From<TemperamentArg> for Temperament {
+    fn from(arg: TemperamentArg) -> Self {
+        match arg {
+            TemperamentArg::Curious => Self::Curious,
+            TemperamentArg::Lazy => Self::Lazy,
+            TemperamentArg::Playful => Self::Playful,
+            TemperamentArg::Cuddly => Self::Cuddly,
+            TemperamentArg::Shy => Self::Shy,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
 enum KindArg {
     Push,
     Pull,
@@ -116,7 +147,7 @@ type TestTools = (
 
 /// Tools for `voice-test --test-window`: a daemon-owned window is the only
 /// one the buddy can see or move; memory lives in RAM.
-fn test_tools(hub: &StageHub) -> anyhow::Result<TestTools> {
+fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
     #[cfg(windows)]
     {
@@ -133,16 +164,15 @@ fn test_tools(hub: &StageHub) -> anyhow::Result<TestTools> {
             hub.clone(),
             ActionConfig::default(),
         ));
-        let tools: Arc<dyn VoiceTools> = Arc::new(DesktopTools::new(
-            desktop,
-            runner,
-            Some(Arc::clone(&memory)),
-        ));
+        let tools: Arc<dyn VoiceTools> = Arc::new(
+            DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
+                .with_companion(Arc::clone(companion), hub.clone()),
+        );
         Ok((Some(tools), Some(memory), Some(Box::new(window)), Some(id)))
     }
     #[cfg(not(windows))]
     {
-        let _ = hub;
+        let _ = (hub, companion);
         Ok((None, Some(memory), None, None))
     }
 }
@@ -163,17 +193,20 @@ async fn main() -> anyhow::Result<()> {
         data_dir: None,
         no_console: false,
         no_voice: false,
+        temperament: TemperamentArg::Curious,
     }) {
         Command::Run {
             data_dir,
             no_console,
             no_voice,
+            temperament,
         } => {
             app::run(DaemonConfig {
                 ipc_addr,
                 data_dir: data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir),
                 console: !no_console,
                 personality: Personality::default(),
+                temperament: temperament.into(),
                 voice: !no_voice,
             })
             .await
@@ -195,8 +228,9 @@ async fn main() -> anyhow::Result<()> {
                 }
                 Err(e) => tracing::warn!("stage IPC not available: {e:#}"),
             }
+            let companion = life::load_companion(None, Temperament::default(), 1);
             let (tools, memory, _window, window_id) = if test_window {
-                test_tools(&hub)?
+                test_tools(&hub, &companion)?
             } else {
                 (None, None, None, None)
             };
@@ -208,6 +242,7 @@ async fn main() -> anyhow::Result<()> {
                 ))),
                 memory: memory.clone(),
                 tools,
+                companion: Some(companion),
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());
             let result = voice::self_test(

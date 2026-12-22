@@ -60,6 +60,10 @@ func begin(kind: String, msg: Dictionary) -> void:
 	_action_id = int(msg.get("action_id", 0))
 	_window_id = int(msg.get("window", 0))
 	_is_pull = kind == "pull"
+	if _avatar.is_carried():
+		_ipc.send("action_interrupted", {"action_id": _action_id, "reason": "user_interaction"})
+		return
+	_avatar.stop_gesture()
 	_direction = -1.0 if str(msg.get("direction", "right")) == "left" else 1.0
 	_effort = clampf(float(msg.get("effort", 0.5)), 0.0, 1.0)
 	_rect = StageSpace.rect_from_dict(msg.get("window_rect", {}))
@@ -157,6 +161,7 @@ func _enter(next: Phase) -> void:
 			_avatar.busy = false
 			# Turn back towards the user.
 			_avatar.rig.set_facing(0.0)
+			_avatar.fall_to_floor()
 	_avatar.state_changed.emit()
 
 

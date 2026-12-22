@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 
 func _compute_polygon() -> PackedVector2Array:
 	var points := PackedVector2Array()
-	var aabb: AABB = _avatar.rig.get_world_aabb()
+	var aabb: AABB = _avatar.rig.get_visible_aabb()
 	for i: int in 8:
 		points.append(_space.camera.unproject_position(aabb.get_endpoint(i)))
 	for control: Control in _extra_controls:

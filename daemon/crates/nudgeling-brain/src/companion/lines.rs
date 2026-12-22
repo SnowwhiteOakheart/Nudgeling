@@ -1,0 +1,90 @@
+//! Fixed German lines, spoken without the language model.
+
+use super::presence::Greeting;
+use super::touch::TouchReaction;
+use crate::mood::XorShift;
+
+/// The bond rose.
+pub const LEVEL_UP: &str = "Weißt du was? Ich mag dich noch ein bisschen mehr!";
+/// Break suggestion.
+pub const BREAK_HINT: &str =
+    "Du sitzt schon ewig dran. Kurze Pause? Strecken, trinken, Augen zu. Ich pass auf!";
+/// A work phase ended.
+pub const POMODORO_BREAK: &str = "Geschafft! Zeit für eine kurze Pause.";
+/// A break ended.
+pub const POMODORO_WORK: &str = "Pause vorbei, weiter geht's!";
+
+fn pick(rng: &mut XorShift, lines: &[&str]) -> String {
+    lines[rng.next_index(lines.len())].to_owned()
+}
+
+/// Words for a greeting on day number `days`.
+pub(super) fn greeting(
+    greeting: Greeting,
+    punctual: bool,
+    days: u32,
+    rng: &mut XorShift,
+) -> String {
+    match greeting {
+        Greeting::First => "Hallo! Schön, dich kennenzulernen.".to_owned(),
+        Greeting::LongAway { days } => {
+            format!("Da bist du ja! {days} Tage, ich hab dich vermisst!")
+        }
+        Greeting::Morning | Greeting::NewDay if punctual => pick(
+            rng,
+            &[
+                "Pünktlich wie immer! Ich hab schon gewartet.",
+                "Da bist du ja, genau deine Zeit!",
+            ],
+        ),
+        Greeting::Morning => pick(
+            rng,
+            &[
+                "Guten Morgen! Schön, dass du da bist.",
+                "Morgen! Erst mal Kaffee für dich?",
+            ],
+        ),
+        Greeting::NewDay => format!("Hallo! Tag {days} mit dir."),
+        Greeting::Back => pick(
+            rng,
+            &["Wo warst du? Ich hab gewartet!", "Willkommen zurück!"],
+        ),
+    }
+}
+
+/// Words for a touch.
+pub(super) fn touch(reaction: TouchReaction, rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        match reaction {
+            TouchReaction::Blush => &["Mmh, das mag ich.", "Hehe, mach ruhig weiter."],
+            TouchReaction::Melt => &["Mmmh, nicht aufhören.", "Hach, das tut gut."],
+            TouchReaction::Startle => &["Hey! Das kitzelt!", "Huch! Was gibt's?"],
+            TouchReaction::Annoyed => &["Hey! Lass das!", "Das reicht jetzt aber, ja?"],
+            TouchReaction::Sulk => &[
+                "Hmpf. Ich rede nicht mehr mit dir.",
+                "Pff. Stups doch jemand anderen.",
+            ],
+            TouchReaction::Woken => &[
+                "Mh? Ich hab nur kurz die Augen zugemacht.",
+                "Bin wach. Fast.",
+            ],
+        },
+    )
+}
+
+/// Words for being lifted.
+pub(super) fn picked_up(rng: &mut XorShift) -> String {
+    pick(rng, &["Hui, wohin geht's?", "Lass mich runter!"])
+}
+
+/// Words after a hard landing.
+pub(super) fn dizzy(rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        &[
+            "Ui, alles dreht sich.",
+            "Aua! Wer hat den Boden so hart gemacht?",
+        ],
+    )
+}

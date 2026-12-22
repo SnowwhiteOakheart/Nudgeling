@@ -14,6 +14,10 @@ const STATE_IDLE := &"idle"
 const STATE_WALK := &"walk"
 const STATE_FLOAT := &"float"
 const STATE_STRAIN := &"strain"
+## Carried by the user, falling after being let go, just landed.
+const STATE_HELD := &"held"
+const STATE_FALL := &"fall"
+const STATE_LAND := &"land"
 
 
 ## Standing height in meters.
@@ -35,6 +39,18 @@ func get_reach() -> float:
 func get_world_aabb() -> AABB:
 	var h: float = get_height()
 	return AABB(global_position + Vector3(-h * 0.2, 0.0, -h * 0.1), Vector3(h * 0.4, h, h * 0.2))
+
+
+## World-space box around everything drawn, raised or stretched hands included.
+## The OS clips the overlay to the input region on Windows, so the region must
+## never be smaller than the avatar.
+func get_visible_aabb() -> AABB:
+	return get_world_aabb()
+
+
+## Eye position in world space.
+func get_eye_position() -> Vector3:
+	return global_position + Vector3(0.0, get_height() * 0.9, 0.0)
 
 
 ## -1 = face screen-left, +1 = face screen-right, 0 = face the user.
@@ -67,8 +83,23 @@ func set_effort_pose(_lean: float, _strain: float) -> void:
 	pass
 
 
-## Switch the locomotion/body state (idle, walk, float, strain).
+## Switch the locomotion/body state (one of the STATE_* names).
 func set_body_state(_state: StringName) -> void:
+	pass
+
+
+## Current breath, about -1 (out) .. 1 (in).
+func set_breath(_breath: float) -> void:
+	pass
+
+
+## Running gesture (see `GesturePose`) and its time in seconds; empty = none.
+func set_gesture(_gesture: StringName, _time: float) -> void:
+	pass
+
+
+## Pendulum angle in radians while carried (positive = feet to screen-right).
+func set_swing(_angle: float) -> void:
 	pass
 
 

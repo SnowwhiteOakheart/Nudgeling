@@ -30,6 +30,10 @@ var _strain: float = 0.0
 var _state: StringName = STATE_IDLE
 var _energy: float = 0.6
 var _time: float = 0.0
+var _breath: float = 0.0
+var _gesture: StringName = &""
+var _gesture_time: float = 0.0
+var _swing: float = 0.0
 
 
 func _ready() -> void:
@@ -157,6 +161,25 @@ func set_mood_style(_label: StringName, energy: float) -> void:
 	_energy = energy
 
 
+func set_breath(breath: float) -> void:
+	_breath = breath
+
+
+func set_gesture(gesture: StringName, time: float) -> void:
+	_gesture = gesture
+	_gesture_time = time
+
+
+func set_swing(angle: float) -> void:
+	_swing = angle
+
+
+func get_visible_aabb() -> AABB:
+	var box: AABB = get_world_aabb()
+	# Arms raised above the head and stretched to the sides.
+	return box.grow(0.35) if _gesture != &"" or _hand_weight > 0.0 else box
+
+
 func _process(delta: float) -> void:
 	_time += delta
 	# Facing: rotate around Y (0 = towards camera).
@@ -172,10 +195,14 @@ func _process(delta: float) -> void:
 		STATE_STRAIN:
 			bob = sin(_time * 14.0) * 0.008 * _strain
 		_:
-			bob = sin(_time * (1.2 + _energy)) * 0.01
-	_body.position.y = bob
+			bob = _breath * 0.008
+			if _gesture == &"dance":
+				bob = absf(sin(_time * 6.0)) * 0.06
+	_body.rotation.z = _swing
+	# Hangs from the head: the feet swing, the head stays.
+	_body.position = Vector3(HEIGHT * sin(_swing), bob + HEIGHT * (1.0 - cos(_swing)), 0.0)
 	# Lean into the push: rotate around the facing-local X axis.
-	_body.rotation.x = lerpf(_body.rotation.x, _lean * 0.35, minf(delta * 6.0, 1.0))
+	_body.rotation.x = lerpf(_body.rotation.x, _lean * 0.35 + GesturePose.spine_bend(_gesture, _gesture_time), minf(delta * 6.0, 1.0))
 
 	_update_face()
 	_update_head(delta)
@@ -201,30 +228,39 @@ func _update_face() -> void:
 
 
 func _update_head(delta: float) -> void:
+	var tilt: Vector3 = GesturePose.head_tilt(_gesture, _gesture_time)
 	if _look_weight <= 0.0:
-		_head.rotation = _head.rotation.lerp(Vector3.ZERO, minf(delta * 5.0, 1.0))
+		_head.rotation = _head.rotation.lerp(tilt, minf(delta * 5.0, 1.0))
 		return
 	var local_target: Vector3 = _body.global_transform.affine_inverse() * _look_target
 	var dir: Vector3 = (local_target - _head.position).normalized()
 	var yaw: float = clampf(atan2(dir.x, dir.z), -0.9, 0.9) * _look_weight
 	var pitch: float = clampf(-asin(clampf(dir.y, -1.0, 1.0)), -0.5, 0.5) * _look_weight
-	_head.rotation = _head.rotation.lerp(Vector3(pitch, yaw, 0.0), minf(delta * 8.0, 1.0))
+	_head.rotation = _head.rotation.lerp(Vector3(pitch + tilt.x, yaw, tilt.z), minf(delta * 8.0, 1.0))
 
 
 func _update_arms(delta: float) -> void:
-	var targets: Array[Transform3D] = [_hand_left, _hand_right]
+	# Pivot 0 is on screen-left = the figure's right side.
+	var targets: Array[Vector3] = [_hand_left.origin, _hand_right.origin]
+	var weight: float = _hand_weight
+	var gesturing: bool = weight <= 0.0 and _gesture != &""
+	if gesturing:
+		weight = GesturePose.weight(_gesture, _gesture_time)
+		for i: int in 2:
+			targets[i] = _body.global_transform * GesturePose.hand_target(
+				_gesture, i == 1, _gesture_time, _head.position, Vector3(0.0, 0.85, 0.0), HEIGHT)
 	for i: int in 2:
 		var pivot: Node3D = _arms[i]
 		var hang := Basis.IDENTITY
 		var idle_swing: float = sin(_time * 9.0 + PI * i) * 0.5 if _state == STATE_WALK else 0.0
 		hang = Basis(Vector3.RIGHT, idle_swing)
 		var goal: Basis = hang
-		if _hand_weight > 0.0:
+		if weight > 0.0 and (not gesturing or GesturePose.uses_hand(_gesture, i == 1)):
 			# Point the arm (-Y axis) from the shoulder to the hand target.
 			var shoulder_world: Vector3 = _body.global_transform * _shoulders[i]
-			var to_target: Vector3 = targets[i].origin - shoulder_world
+			var to_target: Vector3 = targets[i] - shoulder_world
 			if to_target.length() > 0.001:
 				var local_dir: Vector3 = (_body.global_transform.basis.inverse() * to_target).normalized()
 				var reach := Basis(Quaternion(Vector3.DOWN, local_dir))
-				goal = hang.slerp(reach, _hand_weight)
+				goal = hang.slerp(reach, weight)
 		pivot.basis = pivot.basis.slerp(goal, minf(delta * 12.0, 1.0)).orthonormalized()

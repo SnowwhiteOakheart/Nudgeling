@@ -34,6 +34,7 @@ Stage (Godot 4.8, currently 4.8-rc1; move to 4.8 stable once released):
 
 ```powershell
 godot --headless --path stage --import
+godot --headless --path stage --script res://tools/behaviour_test.gd
 godot --headless --path stage --check-only --script res://scripts/<file>.gd
 ```
 

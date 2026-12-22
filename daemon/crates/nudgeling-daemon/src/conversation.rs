@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use chrono::Local;
 use futures_util::StreamExt;
+use nudgeling_brain::companion::Now;
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role, ToolCallRequest,
 };
@@ -22,10 +24,12 @@ use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::TtsClient;
 use nudgeling_voice::visemes;
+use nudgeling_voice::wav::Pcm;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::ipc::StageHub;
+use crate::life::{self, SharedCompanion};
 use crate::voice_config::PersonaConfig;
 use crate::voice_tools::VoiceTools;
 
@@ -63,6 +67,10 @@ pub struct Conversation {
     temperature: f32,
     max_tokens: u32,
     tools: Option<Arc<dyn VoiceTools>>,
+    companion: Option<SharedCompanion>,
+    /// Last fixed line, told to the model once so it knows what an answer
+    /// like "danke" refers to.
+    last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
     next_turn: AtomicU64,
@@ -97,6 +105,8 @@ pub struct ConversationParts {
     pub max_tokens: u32,
     /// Tools the model may call.
     pub tools: Option<Arc<dyn VoiceTools>>,
+    /// Bond, needs and alarms, for the context note.
+    pub companion: Option<SharedCompanion>,
 }
 
 fn tts_style(label: MoodLabel) -> &'static str {
@@ -113,7 +123,7 @@ fn tts_style(label: MoodLabel) -> &'static str {
 
 /// Explains the per-turn context block in user messages.
 const CONTEXT_GUIDE: &str = "\n\nJede Nutzernachricht beginnt mit einem [Kontext: …]-Block \
-    (deine aktuelle Stimmung, was du über den Nutzer weißt). Er stammt nicht vom Nutzer: \
+    (Uhrzeit, deine aktuelle Stimmung, was du über den Nutzer weißt). Er stammt nicht vom Nutzer: \
     lass ihn deinen Ton färben, zitiere ihn aber nie und erwähne ihn nicht.";
 
 /// Appended to the system prompt when tools are available.
@@ -122,7 +132,10 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     sonst ein Teil des Fenstertitels). Wenn der Nutzer dir etwas Persönliches erzählt (Name, \
     Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
-    Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \n    Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
+    Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
+    Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist kein Wecker gestellt. Wenn der Nutzer \
+    dich bittet zu tanzen, zu winken oder dich zu strecken, rufe play_gesture auf. \
+    Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
 /// Drops calls identical (name + arguments) to an earlier one in the list.
 fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
@@ -147,6 +160,7 @@ fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
     match tool {
         "move_window" => Some("Okay, mach ich!"),
         "remember" => Some("Merk ich mir!"),
+        "set_alarm" | "play_gesture" => Some("Alles klar!"),
         _ => None,
     }
 }
@@ -187,6 +201,8 @@ impl Conversation {
             temperature: parts.temperature,
             max_tokens: parts.max_tokens,
             tools: parts.tools,
+            companion: parts.companion,
+            last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
@@ -236,6 +252,82 @@ impl Conversation {
         !self.speaker.is_idle()
     }
 
+    /// `true` while a turn or a fixed line is prepared or spoken.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.is_speaking()
+            || self
+                .current
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_some()
+    }
+
+    /// TTS style for the current mood.
+    fn style(&self) -> &'static str {
+        tts_style(
+            self.mood
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .snapshot()
+                .label,
+        )
+    }
+
+    /// Queues synthesized speech; returns its clip id.
+    fn enqueue(&self, pcm: &Pcm, text: &str) -> u64 {
+        let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
+        self.lock_visemes()
+            .insert(id, visemes::from_audio(pcm, text));
+        self.speaker.enqueue(id, pcm);
+        id
+    }
+
+    /// Forgets the current turn if it is still `turn`.
+    fn clear_current(&self, turn: u64) {
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().is_some_and(|(id, _)| *id == turn) {
+            *current = None;
+        }
+    }
+
+    /// Speaks a fixed line without the language model. Never cuts into a
+    /// conversation: returns `false` if one is going on or starts before the
+    /// line is ready.
+    ///
+    /// # Errors
+    /// TTS failure.
+    pub async fn say(&self, text: &str) -> anyhow::Result<bool> {
+        let cancel = CancellationToken::new();
+        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+            if current.is_some() || self.is_speaking() {
+                return Ok(false);
+            }
+            *current = Some((turn, cancel.clone()));
+        }
+        let pcm = tokio::select! {
+            () = cancel.cancelled() => return Ok(false),
+            pcm = self.tts.synthesize(text, Some(self.style())) => pcm,
+        };
+        let spoken = match pcm {
+            Ok(_) if cancel.is_cancelled() => Ok(false),
+            Ok(pcm) => {
+                let clip = self.enqueue(&pcm, text);
+                tracing::debug!(clip, "fixed line queued");
+                *self
+                    .last_line
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(text.to_owned());
+                Ok(true)
+            }
+            Err(e) => Err(e.into()),
+        };
+        self.clear_current(turn);
+        spoken
+    }
+
     /// Barge-in: stops the current turn, audio and lip-sync immediately.
     pub fn interrupt(&self) {
         if let Some((_, token)) = self
@@ -282,7 +374,20 @@ impl Conversation {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .prompt_hint();
-        let mut note = format!("[Kontext: {hint}");
+        let mut note = String::from("[Kontext: ");
+        if let Some(companion) = &self.companion {
+            note.push_str(&life::lock(companion).prompt_note(&Local::now()));
+            note.push(' ');
+        }
+        note.push_str(&hint);
+        let last_line = self
+            .last_line
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(line) = last_line {
+            note.push_str(&format!(" Zuletzt hast du von dir aus gesagt: „{line}“"));
+        }
         if let Some(memory) = &self.memory {
             let recalled = memory
                 .recall(&MemoryQuery {
@@ -345,6 +450,9 @@ impl Conversation {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .apply(Stimulus::ConversationTurn);
+        if let Some(companion) = &self.companion {
+            life::lock(companion).talked(Now::at(&Local::now()));
+        }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
             weight: 0.4,
@@ -379,13 +487,7 @@ impl Conversation {
             let this = Arc::clone(self);
             let cancel = cancel.clone();
             tokio::spawn(async move {
-                let style = tts_style(
-                    this.mood
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .snapshot()
-                        .label,
-                );
+                let style = this.style();
                 let mut spoken: Vec<(u64, String)> = Vec::new();
                 while let Some(sentence) = sentence_rx.recv().await {
                     if cancel.is_cancelled() {
@@ -397,14 +499,10 @@ impl Conversation {
                     };
                     match pcm {
                         Ok(pcm) => {
-                            let id = this.next_clip.fetch_add(1, Ordering::Relaxed);
-                            this.lock_visemes()
-                                .insert(id, visemes::from_audio(&pcm, &sentence));
                             if cancel.is_cancelled() {
                                 break;
                             }
-                            this.speaker.enqueue(id, &pcm);
-                            spoken.push((id, sentence));
+                            spoken.push((this.enqueue(&pcm, &sentence), sentence));
                         }
                         Err(e) => tracing::warn!(%e, %sentence, "TTS failed, skipping sentence"),
                     }
@@ -426,6 +524,7 @@ impl Conversation {
                 Err(e) if round == 0 => {
                     drop(sentence_tx);
                     let _ = worker.await;
+                    self.clear_current(turn);
                     self.hub.send(DaemonToStage::SetExpression {
                         expression: Expression::Neutral,
                         weight: 1.0,
@@ -564,11 +663,7 @@ impl Conversation {
             let excess = history.len().saturating_sub(HISTORY_TURNS);
             history.drain(..excess);
         }
-        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        if current.as_ref().is_some_and(|(id, _)| *id == turn) {
-            *current = None;
-        }
-        drop(current);
+        self.clear_current(turn);
         let report = TurnReport {
             reply,
             chunks: spoken.len(),

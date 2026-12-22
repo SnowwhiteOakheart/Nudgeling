@@ -46,6 +46,8 @@ pub struct Capabilities {
     pub detect_fullscreen: bool,
     /// [`crate::DesktopAdapter::get_cursor_position`] works.
     pub cursor_position: bool,
+    /// [`crate::DesktopAdapter::idle_time`] works.
+    pub idle_time: bool,
 }
 
 impl Capabilities {
@@ -55,6 +57,7 @@ impl Capabilities {
         move_windows: true,
         detect_fullscreen: true,
         cursor_position: true,
+        idle_time: true,
     };
 
     /// Nothing supported.
@@ -63,6 +66,7 @@ impl Capabilities {
         move_windows: false,
         detect_fullscreen: false,
         cursor_position: false,
+        idle_time: false,
     };
 }
 

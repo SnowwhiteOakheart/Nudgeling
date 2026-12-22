@@ -28,13 +28,19 @@ cargo run -p nudgeling-daemon -- demo-push --wait-stage 20
 godot --path stage
 ```
 
-Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`):
+Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
+`bond`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 
 ```powershell
 cargo run -p nudgeling-daemon
 ```
 
 Right-click the avatar to open the chat input; `/push right 300 Editor` runs a console command.
+
+Wiggle the pointer over the avatar (or click its head) to pet it, drag it to carry it around. It
+greets you, suggests breaks, rings your alarms and has a life of its own; pick its nature with
+`run --temperament <curious|lazy|playful|cuddly|shy>`. For this it checks only *whether* there was
+keyboard or mouse input, never what; everything stays in the local database.
 
 ## Voice
 
@@ -54,6 +60,9 @@ speak. Without a headset set `barge_in = false` so the buddy does not hear itsel
 
 ## Credits
 
+* The companion behaviour (`nudgeling-brain::companion`, gaze, touch, gestures and carrying in the
+  stage) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)'s desktop pet by the same
+  author and relicensed under MIT for this project.
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
   by the same author and relicensed under MIT for this project.
 * godot-vrm and the MToon shader by V-Sekai (MIT), animations by Quaternius (CC0).

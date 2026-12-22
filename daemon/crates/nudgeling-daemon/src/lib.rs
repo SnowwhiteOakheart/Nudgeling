@@ -7,6 +7,7 @@
 //! * [`interpolator`] — time-based 60 Hz window mover.
 //! * [`actions`] — push/pull orchestration (stage handshake + interpolator).
 //! * [`console`] — developer console command parser.
+//! * [`life`] — presence, touch, alarms and idle behaviour.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
@@ -15,6 +16,7 @@ pub mod console;
 pub mod conversation;
 pub mod interpolator;
 pub mod ipc;
+pub mod life;
 pub mod paths;
 pub mod servers;
 pub mod voice;

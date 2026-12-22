@@ -33,6 +33,7 @@ pub mod macos;
 pub mod windows;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 pub use error::DesktopError;
 pub use mock::MockDesktop;
@@ -96,6 +97,19 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// [`DesktopError::Unsupported`] if the backend cannot query the cursor.
     fn get_cursor_position(&self) -> Result<ScreenPoint>;
+
+    /// Time since the last keyboard or mouse input anywhere in the session.
+    /// Only *that* there was input is known, never what it was.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn idle_time(&self) -> Result<Duration> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "idle_time",
+            hint: "presence is only noticed when the user touches or talks to the buddy",
+        })
+    }
 
     /// Excludes all windows of `process_id` from enumeration (used for the
     /// overlay stage process so the buddy never pushes itself).

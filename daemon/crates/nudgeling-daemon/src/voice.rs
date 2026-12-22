@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::conversation::{Conversation, ConversationParts};
 use crate::ipc::StageHub;
+use crate::life::SharedCompanion;
 use crate::servers::{self, ManagedServer};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::VoiceTools;
@@ -59,6 +60,8 @@ pub struct VoiceDeps {
     pub memory: Option<Arc<dyn MemoryStore>>,
     /// Tools the model may call (window actions, memory).
     pub tools: Option<Arc<dyn VoiceTools>>,
+    /// Bond, needs and alarms.
+    pub companion: Option<SharedCompanion>,
 }
 
 /// Starts servers (in parallel), the speaker and the conversation.
@@ -104,6 +107,7 @@ pub async fn start(
             mood: deps.mood,
             memory: deps.memory,
             tools: deps.tools,
+            companion: deps.companion,
             speaker: Arc::new(speaker),
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,

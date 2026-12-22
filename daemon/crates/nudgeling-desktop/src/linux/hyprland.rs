@@ -150,7 +150,10 @@ impl DesktopAdapter for HyprlandDesktop {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities::FULL
+        Capabilities {
+            idle_time: false,
+            ..Capabilities::FULL
+        }
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {

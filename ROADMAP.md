@@ -25,9 +25,11 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   half open for idle/talk/float; strain keeps the full lunge
 - ✅ Readable push: body turned ~30° towards the camera while docked (`PUSH_FACING`), spine lean
   up to 0.5 rad, faces the user again after release
-- Idle variants per mood (sleepy, bored, playful) and occasional gestures
+- ✅ Natural gaze, blinking and breathing; 13 procedural gestures; idle life driven by needs
+- ✅ Petting, poking, carrying with the mouse, falling and landing; speech bubble
+- Idle clip variants per mood (sleepy, bored, playful)
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
-- Drag the avatar with the mouse; "sit on window title bar" idle
+- "Sit on window title bar" idle
 - Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle
 - IPC session token; cursor streaming from daemon for Wayland
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
@@ -53,7 +55,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 3 — Tools & desktop actions (2–3 weeks)
 - Tool registry with JSON schemas, risk tiers, confirmation UI (speech bubble), audit log
 - ✅ push/pull window (by name/focused), list windows, remember (Phase 2, `safe` tier)
-- Tools: launch allowlisted apps, expressions/gestures, forget
+- ✅ Alarms, pomodoro and gestures as tools (`safe` tier)
+- Tools: launch allowlisted apps, forget
 - KWin script bridge (D-Bus via `zbus`); X11/EWMH adapter (`x11rb`)
 - **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
 
@@ -64,6 +67,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
 
 ## Phase 5 — Personality & initiative (2 weeks)
+- ✅ Bond, presence (greetings, break hint), habits, needs, temperament (`companion`)
 - Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits)
 - Memory consolidation (episode → reflection summaries), embedding-based hybrid recall
 - Mood-driven behaviours (boredom → pushes a window for attention, sleepy → yawns)
@@ -79,3 +83,11 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 7 — Expansion
 - macOS adapter (CoreGraphics + Accessibility), realistic PBR avatars (ARKit blend shapes),
   wlr-layer-shell GDExtension, plugin system for community tools, multiple characters.
+
+## Ported from OtakuSoul's desktop pet
+
+| | What |
+|---|---|
+| Taken over | gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | sitting on and climbing window edges, ragdoll, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
+| Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, third-party dance pack, Python tools: they do not fit the engine, the licence or the no-Python rule |

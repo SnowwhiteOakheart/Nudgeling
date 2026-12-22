@@ -7,9 +7,12 @@
 //!   capability-aware [`llm::LlmRouter`].
 //! * [`memory`] — the [`memory::MemoryStore`] trait and its SQLite
 //!   implementation with versioned schema migrations and FTS5 recall.
+//! * [`companion`] — the life with the user: bond, habits, needs, presence,
+//!   touch and alarms.
 //! * [`mood`] — the [`mood::MoodEngine`] trait and a default engine with
 //!   baseline decay, stimuli, random mood swings and label hysteresis.
 
+pub mod companion;
 pub mod llm;
 pub mod memory;
 pub mod mood;

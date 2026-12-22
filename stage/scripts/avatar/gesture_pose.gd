@@ -1,0 +1,142 @@
+class_name GesturePose
+extends RefCounted
+## Timeline and geometry of the avatar's gestures: how long each takes, how far
+## the hands are in the pose and where they go. Positions are in skeleton
+## space (model faces +Z, its left side is +X), distances in body heights.
+## Ported from OtakuSoul (`handTimeline.ts`, `VrmViewer.tsx`).
+
+## Gesture (protocol name) -> duration in seconds.
+const DURATIONS := {
+	&"wave": 2.3,
+	&"stretch": 2.8,
+	&"cheer": 1.3,
+	&"flinch": 0.9,
+	&"sulk": 3.4,
+	&"nuzzle": 3.0,
+	&"yawn": 2.1,
+	&"rub_eyes": 2.6,
+	&"bow": 2.8,
+	&"heart": 3.4,
+	&"think": 2.8,
+	&"sigh": 2.4,
+	&"dance": 6.0,
+}
+const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think"]
+const NO_HANDS: Array[StringName] = [&"nuzzle", &"sigh", &"dance"]
+## Poses with the elbows out to the sides instead of down and back.
+const ELBOWS_OUT: Array[StringName] = [&"stretch", &"heart"]
+
+
+static func is_known(kind: StringName) -> bool:
+	return DURATIONS.has(kind)
+
+
+static func duration(kind: StringName) -> float:
+	return float(DURATIONS.get(kind, 0.0))
+
+
+static func uses_hand(kind: StringName, is_left: bool) -> bool:
+	if NO_HANDS.has(kind) or not is_known(kind):
+		return false
+	return not (is_left and RIGHT_HAND_ONLY.has(kind))
+
+
+## How far the pose is taken at `t` (0 resting, 1 there): eased in and out.
+static func weight(kind: StringName, t: float) -> float:
+	var total: float = duration(kind)
+	if t <= 0.0 or t >= total:
+		return 0.0
+	var rise: float = 0.4
+	var fall: float = 0.4
+	match kind:
+		&"flinch":
+			rise = 0.1
+			fall = 0.5
+		&"cheer":
+			rise = 0.1
+		&"stretch", &"nuzzle":
+			rise = 0.7
+			fall = 0.6
+		&"rub_eyes":
+			rise = 0.7
+		&"yawn":
+			rise = 0.3
+	return minf(smoothstep(0.0, rise, t), smoothstep(0.0, fall, total - t))
+
+
+## Bow: down, held a moment, up again (0..1).
+static func bow_bend(t: float) -> float:
+	return smoothstep(0.25, 0.95, t) * (1.0 - smoothstep(1.75, 2.5, t))
+
+
+## Sigh: the chest rises breathing in (to 1), sinks breathing out (to -1).
+static func sigh_lift(t: float) -> float:
+	return smoothstep(0.0, 0.9, t) - 2.0 * smoothstep(1.0, 1.8, t) + smoothstep(1.9, 2.4, t)
+
+
+## Hand target in skeleton space; `height` = body height in skeleton units.
+static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3, hips: Vector3, height: float) -> Vector3:
+	var out: float = 1.0 if is_left else -1.0
+	match kind:
+		&"wave":
+			return head + Vector3(out * (0.2 + 0.04 * sin(t * TAU * 2.2)), 0.09, 0.06) * height
+		&"stretch":
+			return head + Vector3(out * 0.06, 0.24, 0.0) * height
+		&"heart":
+			return head + Vector3(out * 0.035, 0.17, 0.03) * height
+		&"cheer":
+			return hips + Vector3(out * 0.09, 0.27, 0.11) * height
+		&"flinch":
+			return hips + Vector3(out * 0.05, 0.19, 0.11) * height
+		&"sulk":
+			return hips + Vector3(-out * 0.04, 0.15 if is_left else 0.14, 0.1 if is_left else 0.125) * height
+		&"yawn":
+			return head + Vector3(0.0, -0.012, 0.08) * height
+		&"think":
+			return head + Vector3(out * 0.01, -0.065, 0.07) * height
+		&"rub_eyes":
+			var circle: float = t * 13.0
+			return head + Vector3(out * 0.035 + 0.007 * cos(circle), 0.022 + 0.006 * sin(circle), 0.075) * height
+		&"bow":
+			var bent: float = bow_bend(t)
+			return hips + Vector3(0.02, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent) * height
+	return hips
+
+
+## Extra head rotation (x = nod down, y = turn, z = tilt), radians.
+static func head_tilt(kind: StringName, t: float) -> Vector3:
+	var w: float = weight(kind, t)
+	match kind:
+		&"nuzzle":
+			return Vector3(-0.08, 0.0, 0.26) * w
+		&"yawn", &"rub_eyes":
+			return Vector3(0.14, 0.0, 0.0) * w
+		&"think":
+			return Vector3(0.1, 0.0, -0.08) * w
+		&"heart":
+			return Vector3(-0.04, 0.0, 0.12) * w
+		&"sulk":
+			return Vector3(-0.06, 0.0, 0.06) * w
+		&"bow":
+			return Vector3(0.3 * bow_bend(t) * w, 0.0, 0.0)
+		&"sigh":
+			var lift: float = sigh_lift(t)
+			return Vector3((-0.06 if lift > 0.0 else -0.16) * lift * w, 0.0, 0.0)
+	return Vector3.ZERO
+
+
+## Forward bend of the spine in radians (negative = leaning back).
+static func spine_bend(kind: StringName, t: float) -> float:
+	var w: float = weight(kind, t)
+	match kind:
+		&"stretch":
+			return -0.18 * w * smoothstep(0.5, 1.3, t)
+		&"flinch":
+			return -0.12 * w
+		&"sulk":
+			return -0.05 * w
+		&"bow":
+			return 0.55 * bow_bend(t) * w
+		&"sigh":
+			return -0.06 * sigh_lift(t) * w
+	return 0.0

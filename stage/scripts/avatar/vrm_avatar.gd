@@ -45,7 +45,7 @@ const COMPOSITES := {
 @export var height_override: float = 0.0
 ## Direction the model faces at rotation 0 (godot-vrm: +Z).
 @export var model_forward: Vector3 = Vector3(0, 0, 1)
-## Body motion role -> VRMA clip (.glb). Roles: idle, walk, float, strain, talk.
+## Body motion role -> VRMA clip (.glb). Roles: the AvatarRig states, talk, dance.
 @export var motion_clips: Dictionary = DEFAULT_MOTION_CLIPS
 ## Cross-fade between body motions in seconds.
 @export var motion_blend_time: float = 0.35
@@ -58,7 +58,15 @@ const DEFAULT_MOTION_CLIPS := {
 	# Floating and straining reuse idle: the IK owns the arms while pushing.
 	&"float": MOTION_DIR + "ual_idle.glb",
 	&"strain": MOTION_DIR + "ual_idle.glb",
+	&"held": MOTION_DIR + "ual_fall.glb",
+	&"fall": MOTION_DIR + "ual_fall.glb",
+	&"land": MOTION_DIR + "ual_land.glb",
+	&"dance": MOTION_DIR + "ual_dance.glb",
 }
+## Roles that play once and hold their last pose.
+const ONE_SHOT_ROLES: Array[StringName] = [&"land"]
+## Height the body hangs from while carried (share of the body height).
+const GRIP_HEIGHT := 0.85
 ## Roles played with the CALM profile (see `_calm_weights`). The UAL idle is a
 ## wide-legged, fists-clenched game stance; for a desktop companion the legs
 ## and hips stay close to a relaxed standing pose and the hands half open.
@@ -80,8 +88,12 @@ var skeleton: Skeleton3D
 var body_player: AnimationPlayer
 var _body_state: StringName = STATE_IDLE
 var _talking: bool = false
+var _gesture: StringName = &""
 var ik: HumanoidIkModifier
 var _model: Node3D
+## Pivot at the grip point; the model hangs below it.
+var _hanger: Node3D
+var _swing: float = 0.0
 ## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
 var _bindings: Dictionary = {}
 ## protocol name -> requested weight 0..1 (expressions and visemes)
@@ -97,14 +109,20 @@ var _lean: float = 0.0
 ## Wraps an instantiated model scene (from `load("res://avatars/x.vrm")`).
 func setup(model: Node3D) -> void:
 	_model = model
-	add_child(model)
+	_hanger = Node3D.new()
+	_hanger.name = "Hanger"
+	add_child(_hanger)
+	_hanger.add_child(model)
 	skeleton = _find_skeleton(model)
 	if skeleton == null:
 		push_error("VrmAvatar: model has no Skeleton3D")
 		return
 	_height = height_override if height_override > 0.0 else _measure_height()
+	_hanger.position.y = _height * GRIP_HEIGHT
+	model.position.y -= _height * GRIP_HEIGHT
 	ik = HumanoidIkModifier.new()
 	ik.model_forward = model_forward
+	ik.body_height = _measure_height()
 	skeleton.add_child(ik)
 	_bind_blend_shapes()
 	_setup_body_motions()
@@ -130,6 +148,8 @@ func _setup_body_motions() -> void:
 				calm if is_calm else {})
 		var anim: Animation = built[cache_key]
 		if anim != null:
+			if ONE_SHOT_ROLES.has(StringName(str(role))):
+				anim.loop_mode = Animation.LOOP_NONE
 			library.add_animation(StringName(str(role)), anim)
 	body_player.add_animation_library(&"body", library)
 	_play_body_motion()
@@ -171,8 +191,11 @@ func _play_body_motion() -> void:
 	if body_player == null:
 		return
 	var role: StringName = _body_state
-	if _talking and _body_state == STATE_IDLE:
-		role = &"talk"
+	if _body_state == STATE_IDLE:
+		if _gesture == &"dance":
+			role = &"dance"
+		elif _talking:
+			role = &"talk"
 	var anim_name := StringName("body/" + String(role))
 	if not body_player.has_animation(anim_name):
 		anim_name = &"body/idle"
@@ -334,6 +357,19 @@ func get_height() -> float:
 	return _height
 
 
+func get_visible_aabb() -> AABB:
+	var box: AABB = get_world_aabb()
+	if ik == null or not ik.outline.has_volume():
+		return box
+	return box.merge((skeleton.global_transform * ik.outline).grow(_height * 0.09))
+
+
+func get_eye_position() -> Vector3:
+	if ik == null or not ik.outline.has_volume():
+		return super.get_eye_position()
+	return skeleton.global_transform * ik.head_position + Vector3(0.0, _height * 0.04, 0.0)
+
+
 func set_facing(direction: float) -> void:
 	_facing = clampf(direction, -1.0, 1.0)
 
@@ -371,6 +407,24 @@ func set_body_state(state: StringName) -> void:
 	_play_body_motion()
 
 
+func set_breath(breath: float) -> void:
+	if ik != null:
+		ik.breath = breath
+
+
+func set_gesture(gesture: StringName, time: float) -> void:
+	if ik != null:
+		ik.gesture = gesture
+		ik.gesture_time = time
+	if gesture != _gesture:
+		_gesture = gesture
+		_play_body_motion()
+
+
+func set_swing(angle: float) -> void:
+	_swing = angle
+
+
 func set_talking(talking: bool) -> void:
 	_talking = talking
 	_play_body_motion()
@@ -380,4 +434,5 @@ func _process(delta: float) -> void:
 	if _weights_dirty:
 		_flush_blend_shapes()
 	if _model != null:
+		_hanger.rotation.z = _swing
 		_model.rotation.y = lerp_angle(_model.rotation.y, _facing * PI * 0.5, minf(delta * 8.0, 1.0))

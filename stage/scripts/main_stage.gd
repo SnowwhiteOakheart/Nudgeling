@@ -15,6 +15,8 @@ const STAGE_VERSION := "0.1.0"
 @onready var avatar: AvatarController = $AvatarController
 @onready var interaction: WindowInteractionRig = $WindowInteractionRig
 @onready var click_through: ClickThrough = $ClickThrough
+@onready var touch: AvatarTouch = $AvatarTouch
+@onready var bubble: SpeechBubble = $UI/SpeechBubble
 @onready var chat_input: LineEdit = $UI/ChatInput
 
 var space: StageSpace
@@ -25,10 +27,14 @@ var _state_accum: float = 0.0
 ##   --model=res://avatars/x.vrm      override AvatarController.model_path
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
+##   --gesture=wave                   repeat a gesture (or "fall") for captures
+##   --bubble=Text                    show a speech bubble
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
 var _capture_accum: float = 0.0
 var _capture_index: int = 0
+var _demo_gesture: StringName = &""
+var _demo_bubble: String = ""
 
 
 func _ready() -> void:
@@ -42,13 +48,18 @@ func _ready() -> void:
 
 	avatar.setup(space)
 	interaction.setup(avatar, ipc, space)
-	var clickable_ui: Array[Control] = [chat_input]
+	var clickable_ui: Array[Control] = [chat_input, bubble]
 	click_through.setup(avatar, space, clickable_ui)
+	touch.setup(avatar, interaction, ipc, space)
+	bubble.setup(avatar, space)
 
 	ipc.hello_provider = _hello
 	ipc.message_received.connect(_on_message)
 	ipc.connected.connect(func() -> void: print("[stage] connected to daemon"))
 	ipc.disconnected.connect(func() -> void: print("[stage] daemon disconnected, retrying ..."))
+
+	if _demo_bubble != "":
+		bubble.show_text(_demo_bubble, 60_000)
 
 	chat_input.visible = false
 	chat_input.text_submitted.connect(_on_chat_submitted)
@@ -63,6 +74,19 @@ func _parse_user_args() -> void:
 			DirAccess.make_dir_recursive_absolute(_capture_dir)
 		elif arg.begins_with("--capture-every="):
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
+		elif arg.begins_with("--gesture="):
+			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg.begins_with("--bubble="):
+			_demo_bubble = arg.trim_prefix("--bubble=")
+
+
+func _play_demo_gesture() -> void:
+	if _demo_gesture == &"fall":
+		if not avatar.is_carried():
+			avatar.teleport(Vector2(avatar.anchor_px.x, space.floor_y - 500.0))
+			avatar.fall_to_floor()
+	elif not avatar.is_gesturing():
+		avatar.play_gesture(_demo_gesture)
 
 
 func _capture(delta: float) -> void:
@@ -123,9 +147,14 @@ func _hello() -> Dictionary:
 func _on_message(type: String, msg: Dictionary) -> void:
 	match type:
 		"move_avatar":
+			var target: Vector2 = StageSpace.point_from_dict(msg.get("target", {}))
+			var locomotion: String = str(msg.get("locomotion", "walk"))
+			if locomotion == "walk":
+				# Walking happens on the floor line, which only the stage knows.
+				target.y = space.floor_y
 			avatar.move_to(
-				StageSpace.point_from_dict(msg.get("target", {})),
-				str(msg.get("locomotion", "walk")),
+				target,
+				locomotion,
 				float(msg.get("speed_px_per_s", 0.0)))
 		"push_window":
 			interaction.begin("push", msg)
@@ -144,6 +173,10 @@ func _on_message(type: String, msg: Dictionary) -> void:
 				int(msg.get("fade_ms", 200)))
 		"look_at":
 			avatar.set_look_target(msg.get("target", {}))
+		"play_gesture":
+			avatar.play_gesture(StringName(str(msg.get("gesture", ""))))
+		"show_bubble":
+			bubble.show_text(str(msg.get("text", "")), int(msg.get("duration_ms", 4000)))
 		"speak_viseme":
 			avatar.queue_visemes(int(msg.get("utterance_id", 0)), msg.get("frames", []))
 		"stop_speaking":
@@ -154,6 +187,7 @@ func _on_message(type: String, msg: Dictionary) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Mouse events only arrive inside the passthrough region = the avatar.
+	touch.handle(event)
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
@@ -192,6 +226,8 @@ func _on_chat_submitted(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _demo_gesture != &"":
+		_play_demo_gesture()
 	if _capture_dir != "":
 		_capture(delta)
 	# avatar_state at max 10 Hz, only on change.
@@ -202,7 +238,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = {
 		"anchor": StageSpace.point_to_dict(avatar.anchor_px),
 		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
-		"busy": avatar.busy,
+		"busy": avatar.busy or avatar.is_carried(),
 	}
 	if state != _last_state:
 		_last_state = state

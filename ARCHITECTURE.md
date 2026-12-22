@@ -91,7 +91,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
-| `look_at` | `cursor` / `screen{point}` / `user` / `forward` |
+| `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance |
+| `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
 | Stage → Daemon | Purpose |
@@ -101,6 +103,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `avatar_state` | anchor + screen bounds + busy (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
+| `avatar_touched` | `tap` / `stroke` on `head` / `body` |
+| `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
 
 ---
@@ -197,6 +201,12 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   `DisplayServer.window_set_mouse_passthrough()` at 30 Hz. Everything outside the hull
   passes through to the desktop. An empty polygon would make the *whole* window clickable,
   so "nothing clickable" is encoded as a 1-px triangle.
+* **Natural behaviour** (pure modules in `scripts/avatar/`, checked by `tools/behaviour_test.gd`):
+  `GazeAttention` (pointer / user / away), `Blinker`, `Breathing`, `GesturePose` (procedural
+  poses on top of the running clip, so they work on any humanoid), `StrokeDetector` and
+  `CarryPhysics` (swinging while carried, falling, landing on the floor line).
+* **Touch** (`AvatarTouch`): click = tap, wiggling the pointer over the avatar = stroke, dragging =
+  carry. `-- --gesture=<name|fall>` and `--bubble=<text>` show things without a daemon.
 
 ---
 
@@ -252,7 +262,8 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   four right at 280–360 ms per sentence once warm.
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
-  talks while walking over), `list_windows`, `remember` (long-term memory). llama-server streams
+  talks while walking over), `list_windows`, `remember` (long-term memory), `set_alarm`, `list_alarms`,
+  `cancel_alarm`, `pomodoro`, `play_gesture`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
   arrives. Tool calls and results stay in the history, trimmed by whole turns: with only the spoken
@@ -298,9 +309,31 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * Outputs: `set_mood` to the stage (idle style + default expression), `prompt_hint()` for the
   system prompt, `initiative_drive()` for the initiative engine.
 
-### Initiative engine ⏳
+### Companion (`nudgeling-brain::companion`, run by `nudgeling-daemon::life`) ✅
 
-Proactive actions only when *all* gates pass: enabled in config; `initiative_drive` above
+Pure state (time and randomness are passed in), stored as JSON in the `facts` table
+(`companion_state`). Works without a language model or voice.
+
+* **Bond**: +10 per day together, care (petting, talking, doing things) up to 60 points a day,
+  six levels, never drops. A day together starts at 4 a.m.
+* **Presence**: from `DesktopAdapter::idle_time` (*that* there was input, never what). Greets on
+  arrival (new day, days away, back after 20 min), suggests a break after 90 min of work.
+  Without idle detection only touching or talking counts as an arrival.
+* **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
+* **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
+  (gesture or stroll), paced by `initiative_drive`; `--temperament` shifts them.
+* **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
+* **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
+  notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
+* Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
+  bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache).
+
+Greetings, hints and idle actions pause for fullscreen apps, conversations, running actions and
+when the user is away. Alarms and pomodoro always ring.
+
+### Initiative engine 🟡
+
+Done: idle life (see Companion). Still open: acting on windows by itself. Proactive actions only when *all* gates pass: enabled in config; `initiative_drive` above
 threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heuristics
 (no typing in the last N s via `GetLastInputInfo` / compositor idle); quiet hours; rate limit
 (e.g. ≤ 2/h); never targets the focused window while the user types.
@@ -368,7 +401,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    malformed messages are dropped individually. ⏳ per-session token file (user-only ACL)
    that the stage must present.
 2. **Tool registry** ⏳: every tool declares a JSON schema and a risk tier:
-   * `safe` — run directly (expressions, look-at, reading the window list, memory recall).
+   * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
+     the user's alarms, which only make the buddy say something).
    * `confirm` — require explicit user confirmation via voice/bubble (launch app, take a
      screenshot, webcam capture, move a window the user didn't name, write a long-term memory
      about a third person).

@@ -36,6 +36,9 @@ bytes = "1"
 # Audio
 cpal = "0.18"
 
+# Local time (alarms, days together)
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+
 # Config
 toml = "0.9"
 

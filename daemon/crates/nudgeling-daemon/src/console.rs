@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use nudgeling_protocol::{Expression, HorizontalDirection, LookTarget};
+use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
+use nudgeling_protocol::{Expression, Gesture, HorizontalDirection, LookTarget};
 
 use crate::actions::InteractionKind;
 
@@ -15,7 +16,14 @@ commands:
   pull <left|right> <px> [ms] <title...>    pull window whose title contains <title>
   expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
   look <cursor|user|forward>
+  gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance>
   mood                                      print current mood
+  bond                                      print bond, habits and needs
+  alarm <minutes> [text...]                 timer, e.g. alarm 25 Tee
+  alarm [daily] <HH:MM> [text...]           alarm at a time of day
+  alarms                                    list alarms
+  alarm cancel <number>                     remove an alarm
+  pomodoro <start|stop>                     25 min work, 5 min break, ...
   say <text>                                talk to the buddy (voice loop)
   quit                                      shut down";
 
@@ -50,6 +58,23 @@ pub enum ConsoleCommand {
     Look(LookTarget),
     /// Talk to the buddy.
     Say(String),
+    /// Play a gesture.
+    Gesture(Gesture),
+    /// Set an alarm.
+    Alarm {
+        /// When.
+        wish: AlarmWish,
+        /// What to say.
+        text: String,
+    },
+    /// List alarms.
+    Alarms,
+    /// Remove an alarm by number.
+    CancelAlarm(u32),
+    /// Start (`true`) or stop the pomodoro.
+    Pomodoro(bool),
+    /// Print bond, habits and needs.
+    Bond,
     /// Print mood.
     Mood,
     /// Exit.
@@ -88,6 +113,39 @@ fn parse_expression(s: &str) -> Result<Expression, ParseError> {
     })
 }
 
+/// Reads a gesture by its wire name.
+#[must_use]
+pub fn parse_gesture(name: &str) -> Option<Gesture> {
+    serde_json::from_value(name.to_ascii_lowercase().into()).ok()
+}
+
+fn parse_alarm(words: &[&str]) -> Result<ConsoleCommand, ParseError> {
+    const USAGE: &str = "usage: alarm <minutes>|[daily] <HH:MM> [text...] | alarm cancel <number>";
+    let (daily, words) = match words {
+        ["cancel", id] => {
+            return id
+                .parse()
+                .map(ConsoleCommand::CancelAlarm)
+                .map_err(|_| ParseError(format!("invalid alarm number '{id}'")));
+        }
+        ["daily", rest @ ..] => (true, rest),
+        _ => (false, words),
+    };
+    let [time, text @ ..] = words else {
+        return err(USAGE);
+    };
+    let clock = time.contains(':').then(|| ClockTime::parse(time)).flatten();
+    let wish = match (clock, parse_minutes(time)) {
+        (Some(clock), _) => AlarmWish::At { clock, daily },
+        (None, Some(minutes)) if !daily && !time.contains(':') => AlarmWish::In { minutes },
+        _ => return err(USAGE),
+    };
+    Ok(ConsoleCommand::Alarm {
+        wish,
+        text: text.join(" "),
+    })
+}
+
 /// Parses one console line. Empty lines yield `Ok(None)`.
 ///
 /// # Errors
@@ -102,6 +160,18 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "help" | "?" => ConsoleCommand::Help,
         "windows" | "ls" => ConsoleCommand::Windows,
         "mood" => ConsoleCommand::Mood,
+        "bond" => ConsoleCommand::Bond,
+        "alarms" => ConsoleCommand::Alarms,
+        "alarm" => parse_alarm(&rest)?,
+        "pomodoro" => match rest.as_slice() {
+            ["start"] => ConsoleCommand::Pomodoro(true),
+            ["stop"] => ConsoleCommand::Pomodoro(false),
+            _ => return err("usage: pomodoro <start|stop>"),
+        },
+        "gesture" => match rest.first().and_then(|name| parse_gesture(name)) {
+            Some(gesture) => ConsoleCommand::Gesture(gesture),
+            None => return err("usage: gesture <name> (see 'help')"),
+        },
         "say" => {
             if rest.is_empty() {
                 return err("usage: say <text>");
@@ -217,6 +287,46 @@ mod tests {
         assert!(parse("push right 10").is_err());
         assert!(parse("dance").is_err());
         assert_eq!(parse("   ").expect("ok"), None);
+    }
+
+    #[test]
+    fn parses_alarms_and_gestures() {
+        assert_eq!(
+            parse("alarm 25 Tee holen").expect("ok"),
+            Some(ConsoleCommand::Alarm {
+                wish: AlarmWish::In { minutes: 25 },
+                text: "Tee holen".into(),
+            })
+        );
+        assert_eq!(
+            parse("alarm daily 7:30").expect("ok"),
+            Some(ConsoleCommand::Alarm {
+                wish: AlarmWish::At {
+                    clock: ClockTime {
+                        hour: 7,
+                        minute: 30
+                    },
+                    daily: true
+                },
+                text: String::new(),
+            })
+        );
+        assert_eq!(
+            parse("alarm cancel 2").expect("ok"),
+            Some(ConsoleCommand::CancelAlarm(2))
+        );
+        for bad in ["alarm", "alarm 25:00", "alarm daily 25", "alarm cancel x"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            parse("gesture rub_eyes").expect("ok"),
+            Some(ConsoleCommand::Gesture(Gesture::RubEyes))
+        );
+        assert!(parse("gesture backflip").is_err());
+        assert_eq!(
+            parse("pomodoro start").expect("ok"),
+            Some(ConsoleCommand::Pomodoro(true))
+        );
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use nudgeling_protocol::{ScreenPoint, WindowId};
 
@@ -12,6 +13,7 @@ struct MockState {
     windows: Vec<WindowInfo>,
     cursor: ScreenPoint,
     fullscreen: bool,
+    idle: Duration,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
 }
@@ -50,6 +52,11 @@ impl MockDesktop {
     /// Sets the reported fullscreen flag.
     pub fn set_fullscreen(&self, fullscreen: bool) {
         self.lock().fullscreen = fullscreen;
+    }
+
+    /// Sets the reported time since the last input.
+    pub fn set_idle_time(&self, idle: Duration) {
+        self.lock().idle = idle;
     }
 
     /// All positions passed to [`DesktopAdapter::set_window_position`].
@@ -102,6 +109,10 @@ impl DesktopAdapter for MockDesktop {
 
     fn get_cursor_position(&self) -> Result<ScreenPoint> {
         Ok(self.lock().cursor)
+    }
+
+    fn idle_time(&self) -> Result<Duration> {
+        Ok(self.lock().idle)
     }
 
     fn exclude_process(&self, process_id: u32) {

@@ -3,19 +3,26 @@
 //! Security tier (ARCHITECTURE.md §9): all tools here are `safe` — they only
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
-//! titles, or store a memory about the user. Nothing closes, types, launches
-//! or reads files.
+//! titles, store a memory about the user, keep the user's alarms (which only
+//! make the buddy say something) or play a gesture. Nothing closes, types,
+//! launches or reads files.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use chrono::Local;
+use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryStore, NewMemory};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
-use nudgeling_protocol::HorizontalDirection;
+use nudgeling_protocol::{ActionOutcome, DaemonToStage, Gesture, HorizontalDirection};
 use serde_json::{Value, json};
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+use crate::console::parse_gesture;
+use crate::ipc::StageHub;
+use crate::life::{self, SharedCompanion};
 
 /// Tool interface used by the conversation.
 #[async_trait]
@@ -32,6 +39,7 @@ pub struct DesktopTools {
     desktop: Arc<dyn DesktopAdapter>,
     runner: Arc<ActionRunner>,
     memory: Option<Arc<dyn MemoryStore>>,
+    companion: Option<(SharedCompanion, StageHub)>,
 }
 
 impl DesktopTools {
@@ -46,7 +54,152 @@ impl DesktopTools {
             desktop,
             runner,
             memory,
+            companion: None,
         }
+    }
+
+    /// Adds the tools around the buddy itself: alarms, pomodoro, gestures.
+    #[must_use]
+    pub fn with_companion(mut self, companion: SharedCompanion, hub: StageHub) -> Self {
+        self.companion = Some((companion, hub));
+        self
+    }
+
+    fn set_alarm(companion: &SharedCompanion, args: &Value) -> String {
+        let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+        let time = args
+            .get("time")
+            .and_then(Value::as_str)
+            .filter(|t| !t.trim().is_empty());
+        let wish = if let Some(time) = time {
+            let Some(clock) = ClockTime::parse(time) else {
+                return format!("error: 'time' must be HH:MM, got '{time}'");
+            };
+            let daily = args.get("daily").and_then(Value::as_bool).unwrap_or(false);
+            AlarmWish::At { clock, daily }
+        } else {
+            let minutes = args
+                .get("minutes")
+                .and_then(Value::as_f64)
+                .filter(|m| (0.0..=100_000.0).contains(m));
+            let Some(minutes) = minutes else {
+                return "error: give either 'minutes' or 'time'".into();
+            };
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let minutes = minutes.ceil() as u32;
+            AlarmWish::In { minutes }
+        };
+        let now = Local::now();
+        match life::lock(companion).add_alarm(wish, text, &now) {
+            Ok(alarm) => format!("alarm set: {}", alarm.describe(&now)),
+            Err(e) => format!("error: {e}"),
+        }
+    }
+
+    fn list_alarms(companion: &SharedCompanion) -> String {
+        let now = Local::now();
+        let list: Vec<String> = life::lock(companion)
+            .state()
+            .alarms
+            .iter()
+            .map(|a| a.describe(&now))
+            .collect();
+        if list.is_empty() {
+            "no alarms set".into()
+        } else {
+            list.join("\n")
+        }
+    }
+
+    fn cancel_alarm(companion: &SharedCompanion, args: &Value) -> String {
+        let id = args
+            .get("number")
+            .and_then(Value::as_u64)
+            .and_then(|id| u32::try_from(id).ok());
+        match id {
+            Some(id) if life::lock(companion).cancel_alarm(id) => format!("alarm {id} removed"),
+            _ => format!(
+                "error: no such alarm. Alarms:\n{}",
+                Self::list_alarms(companion)
+            ),
+        }
+    }
+
+    fn pomodoro(companion: &SharedCompanion, args: &Value) -> String {
+        let mut companion = life::lock(companion);
+        match args.get("action").and_then(Value::as_str) {
+            Some("start") => {
+                companion.start_pomodoro(Now::at(&Local::now()));
+                "started: 25 minutes of work, then 5 minutes of break, repeating".into()
+            }
+            Some("stop") if companion.stop_pomodoro() => "stopped".into(),
+            Some("stop") => "error: no pomodoro is running".into(),
+            _ => "error: action must be 'start' or 'stop'".into(),
+        }
+    }
+
+    fn play_gesture(companion: &SharedCompanion, hub: &StageHub, args: &Value) -> String {
+        let name = args.get("gesture").and_then(Value::as_str).unwrap_or("");
+        let Some(gesture) = parse_gesture(name) else {
+            return format!("error: unknown gesture '{name}'");
+        };
+        hub.send(DaemonToStage::PlayGesture { gesture });
+        if gesture == Gesture::Dance {
+            life::lock(companion).played(Now::at(&Local::now()));
+        }
+        format!("you now do it: {name}")
+    }
+
+    fn companion_specs() -> Vec<ToolSpec> {
+        vec![
+            ToolSpec {
+                name: "set_alarm".into(),
+                description: "Set a timer, alarm or reminder for the user. You will tell them \
+                    when it is time. Give either 'minutes' or 'time'."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Minutes from now"},
+                        "time": {"type": "string", "description": "Local time of day, 24 h, 'HH:MM'"},
+                        "daily": {"type": "boolean", "description": "Every day at 'time'"},
+                        "text": {"type": "string", "description": "What you will say then, one short German sentence to the user"}
+                    }
+                }),
+            },
+            ToolSpec {
+                name: "list_alarms".into(),
+                description: "List the user's alarms with their numbers.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            },
+            ToolSpec {
+                name: "cancel_alarm".into(),
+                description: "Remove one of the user's alarms.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"number": {"type": "integer", "description": "Number from list_alarms"}},
+                    "required": ["number"]
+                }),
+            },
+            ToolSpec {
+                name: "pomodoro".into(),
+                description: "Start or stop a pomodoro (25 min work, 5 min break).".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"action": {"type": "string", "enum": ["start", "stop"]}},
+                    "required": ["action"]
+                }),
+            },
+            ToolSpec {
+                name: "play_gesture".into(),
+                description: "Do something with your body.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"gesture": {"type": "string", "enum": ["dance", "wave", "stretch", "cheer", "bow", "heart", "think", "sigh", "yawn"]}},
+                    "required": ["gesture"]
+                }),
+            },
+        ]
     }
 
     fn find_window(&self, target: &str) -> Result<WindowInfo, String> {
@@ -121,10 +274,16 @@ impl DesktopTools {
         };
         let runner = Arc::clone(&self.runner);
         let title = window.title.clone();
+        let companion = self.companion.as_ref().map(|(c, _)| Arc::clone(c));
         tokio::spawn(async move {
             match runner.execute(action).await {
                 Ok(report) => {
-                    tracing::info!(%title, outcome = ?report.outcome, "voice window action done")
+                    tracing::info!(%title, outcome = ?report.outcome, "voice window action done");
+                    if let (ActionOutcome::Completed, Some(companion)) =
+                        (report.outcome, &companion)
+                    {
+                        life::lock(companion).played(Now::at(&Local::now()));
+                    }
                 }
                 Err(e) => tracing::warn!(%title, "voice window action failed: {e}"),
             }
@@ -200,7 +359,7 @@ impl DesktopTools {
 #[async_trait]
 impl VoiceTools for DesktopTools {
     fn specs(&self) -> Vec<ToolSpec> {
-        vec![
+        let mut specs = vec![
             ToolSpec {
                 name: "move_window".into(),
                 description: "Physically push or pull a desktop window sideways with your body. \
@@ -238,15 +397,24 @@ impl VoiceTools for DesktopTools {
                     "required": ["fact"]
                 }),
             },
-        ]
+        ];
+        if self.companion.is_some() {
+            specs.extend(Self::companion_specs());
+        }
+        specs
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {
-        let result = match name {
-            "move_window" => self.move_window(args),
-            "list_windows" => self.list_windows(),
-            "remember" => self.remember(args),
-            other => format!("error: unknown tool '{other}'"),
+        let result = match (name, &self.companion) {
+            ("move_window", _) => self.move_window(args),
+            ("list_windows", _) => self.list_windows(),
+            ("remember", _) => self.remember(args),
+            ("set_alarm", Some((companion, _))) => Self::set_alarm(companion, args),
+            ("list_alarms", Some((companion, _))) => Self::list_alarms(companion),
+            ("cancel_alarm", Some((companion, _))) => Self::cancel_alarm(companion, args),
+            ("pomodoro", Some((companion, _))) => Self::pomodoro(companion, args),
+            ("play_gesture", Some((companion, hub))) => Self::play_gesture(companion, hub, args),
+            (other, _) => format!("error: unknown tool '{other}'"),
         };
         tracing::info!(tool = name, %args, %result, "tool call");
         result
@@ -319,6 +487,10 @@ impl DesktopAdapter for RestrictedDesktop {
         self.inner.get_cursor_position()
     }
 
+    fn idle_time(&self) -> nudgeling_desktop::Result<std::time::Duration> {
+        self.inner.idle_time()
+    }
+
     fn exclude_process(&self, process_id: u32) {
         self.inner.exclude_process(process_id);
     }
@@ -328,7 +500,7 @@ impl DesktopAdapter for RestrictedDesktop {
 mod tests {
     use super::*;
     use crate::actions::ActionConfig;
-    use crate::ipc::StageHub;
+    use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::memory::{MemoryQuery, SqliteMemoryStore};
     use nudgeling_desktop::MockDesktop;
     use nudgeling_protocol::{ScreenRect, WindowId};
@@ -414,6 +586,44 @@ mod tests {
             .expect("recall");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].kind, MemoryKind::Preference);
+    }
+
+    #[tokio::test]
+    async fn alarm_tools() {
+        let (tools, _, _) = tools();
+        assert!(!tools.specs().iter().any(|s| s.name == "set_alarm"));
+        let companion = life::load_companion(None, Temperament::Curious, 1);
+        let tools = tools.with_companion(companion, StageHub::new());
+        assert!(tools.specs().iter().any(|s| s.name == "set_alarm"));
+
+        let r = tools
+            .call("set_alarm", &json!({"minutes": 10, "text": "Tee!"}))
+            .await;
+        assert!(r.starts_with("alarm set: Nr. 1"), "{r}");
+        let r = tools
+            .call("set_alarm", &json!({"time": "07:30", "daily": true}))
+            .await;
+        assert!(r.contains("07:30, täglich"), "{r}");
+        for bad in [
+            json!({}),
+            json!({"time": "halb acht"}),
+            json!({"minutes": 5000}),
+            json!({"minutes": -3}),
+        ] {
+            let r = tools.call("set_alarm", &bad).await;
+            assert!(r.starts_with("error"), "{r}");
+        }
+        let r = tools.call("cancel_alarm", &json!({"number": 9})).await;
+        assert!(r.starts_with("error") && r.contains("Tee!"), "{r}");
+        tools.call("cancel_alarm", &json!({"number": 1})).await;
+        let r = tools.call("list_alarms", &json!({})).await;
+        assert!(!r.contains("Tee!") && r.contains("Nr. 2"), "{r}");
+        let r = tools.call("pomodoro", &json!({"action": "stop"})).await;
+        assert!(r.starts_with("error"), "{r}");
+        let r = tools
+            .call("play_gesture", &json!({"gesture": "dance"}))
+            .await;
+        assert!(r.contains("dance"), "{r}");
     }
 
     #[tokio::test]

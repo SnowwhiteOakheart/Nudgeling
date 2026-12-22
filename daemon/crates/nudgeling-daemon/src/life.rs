@@ -1,0 +1,614 @@
+//! Runs the buddy's inner life ([`nudgeling_brain::companion`]): feeds it with
+//! touches and the user's presence, shows its reactions on the stage, speaks
+//! its fixed lines, lets it act by itself and rings the user's alarms.
+//!
+//! Proactive things (greetings, break hints, strolls) stay silent while a
+//! fullscreen application is active or a conversation is going on. Alarms are
+//! the user's own wish and always ring.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
+
+use chrono::Local;
+use nudgeling_brain::companion::alarms::Alarm;
+use nudgeling_brain::companion::needs::{IdleAction, Temperament};
+use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction};
+use nudgeling_brain::memory::MemoryStore;
+use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
+use nudgeling_desktop::DesktopAdapter;
+use nudgeling_protocol::{
+    CarryState, DaemonToStage, Expression, Gesture, Locomotion, MoodLabel, ScreenPoint, ScreenRect,
+    TouchKind, TouchZone,
+};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+use crate::conversation::Conversation;
+use crate::ipc::StageHub;
+
+/// Shared handle to the companion's state.
+pub type SharedCompanion = Arc<Mutex<Companion>>;
+
+/// Key of the stored state in the memory's fact table.
+const STATE_KEY: &str = "companion_state";
+const TICK: Duration = Duration::from_secs(1);
+/// Input at most this long ago counts as "the user is active".
+const ACTIVE_WITHIN: Duration = Duration::from_secs(3);
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// Wait after a failed save or an alarm nobody could hear.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+/// How long an alarm waits for a running conversation before it is only shown.
+const ALARM_PATIENCE: Duration = Duration::from_secs(30);
+const ALARM_BUBBLE_MS: u32 = 20_000;
+/// Longest wait for the voice to load before things are only shown.
+const VOICE_PATIENCE: Duration = Duration::from_secs(120);
+const STROLL_SPEED_PX: f32 = 160.0;
+
+/// Locks the companion; a poisoned lock is still usable.
+pub fn lock(companion: &SharedCompanion) -> MutexGuard<'_, Companion> {
+    companion.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Loads the stored state; a missing or unreadable one starts afresh.
+#[must_use]
+pub fn load_companion(
+    memory: Option<&dyn MemoryStore>,
+    temperament: Temperament,
+    seed: u64,
+) -> SharedCompanion {
+    let stored = memory.and_then(|m| match m.get_fact(STATE_KEY) {
+        Ok(json) => json,
+        Err(err) => {
+            tracing::warn!(%err, "cannot load the companion state");
+            None
+        }
+    });
+    let state = stored
+        .and_then(|json| match serde_json::from_str(&json) {
+            Ok(state) => Some(state),
+            Err(err) => {
+                tracing::warn!(%err, "unreadable companion state, starting afresh");
+                None
+            }
+        })
+        .unwrap_or_default();
+    Arc::new(Mutex::new(Companion::new(
+        state,
+        temperament,
+        seed,
+        Now::at(&Local::now()),
+    )))
+}
+
+/// Where the avatar is, as last reported by the stage.
+#[derive(Debug, Clone, Copy, Default)]
+struct StageView {
+    overlay: Option<ScreenRect>,
+    anchor_x: Option<i32>,
+    busy: bool,
+}
+
+impl StageView {
+    /// Position on the floor, 0 left .. 1 right.
+    #[allow(clippy::cast_precision_loss)]
+    fn spot(&self) -> Option<f32> {
+        let rect = self.overlay.filter(|r| r.width > 0)?;
+        let share = (self.anchor_x? - rect.x) as f32 / rect.width as f32;
+        Some(share.clamp(0.0, 1.0))
+    }
+
+    /// Screen point for a position on the floor. The stage puts walks onto
+    /// its floor line itself, so the height is only a hint.
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn point(&self, share: f32) -> Option<ScreenPoint> {
+        let rect = self.overlay?;
+        Some(ScreenPoint::new(
+            rect.x + (share * rect.width as f32) as i32,
+            rect.y + rect.height,
+        ))
+    }
+}
+
+/// State of ringing alarms.
+#[derive(Debug)]
+struct Bell {
+    /// Not before this.
+    next: Instant,
+    /// Taken from the list, but the user was not told yet.
+    ringing: Option<Alarm>,
+}
+
+impl Bell {
+    fn new() -> Self {
+        Self {
+            next: Instant::now(),
+            ringing: None,
+        }
+    }
+}
+
+/// How long a line stays readable.
+fn bubble_ms(text: &str) -> u32 {
+    let chars = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+    chars.saturating_mul(70).clamp(2500, 12_000)
+}
+
+/// Handles needed to live. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Life {
+    desktop: Arc<dyn DesktopAdapter>,
+    hub: StageHub,
+    mood: Arc<Mutex<DefaultMoodEngine>>,
+    memory: Option<Arc<dyn MemoryStore>>,
+    conversation: Arc<OnceLock<Arc<Conversation>>>,
+    companion: SharedCompanion,
+    stage: Arc<Mutex<StageView>>,
+    /// Counts faces, so an old timer does not wipe a newer face.
+    faces: Arc<AtomicU64>,
+    /// The voice is still loading; greetings and alarms wait until then.
+    voice_wait: Arc<Mutex<Option<Instant>>>,
+}
+
+impl Life {
+    /// Creates the runner; `conversation` may be filled later.
+    #[must_use]
+    pub fn new(
+        desktop: Arc<dyn DesktopAdapter>,
+        hub: StageHub,
+        mood: Arc<Mutex<DefaultMoodEngine>>,
+        memory: Option<Arc<dyn MemoryStore>>,
+        conversation: Arc<OnceLock<Arc<Conversation>>>,
+        companion: SharedCompanion,
+    ) -> Self {
+        Self {
+            desktop,
+            hub,
+            mood,
+            memory,
+            conversation,
+            companion,
+            stage: Arc::default(),
+            faces: Arc::default(),
+            voice_wait: Arc::default(),
+        }
+    }
+
+    /// The voice starts loading: hold greetings and alarms for a while, so
+    /// they are spoken and not only shown.
+    pub fn voice_loading(&self) {
+        *self.lock_voice_wait() = Some(Instant::now() + VOICE_PATIENCE);
+    }
+
+    /// The voice is ready or will not come.
+    pub fn voice_settled(&self) {
+        *self.lock_voice_wait() = None;
+    }
+
+    fn lock_voice_wait(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.voice_wait
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn waits_for_voice(&self) -> bool {
+        self.lock_voice_wait()
+            .is_some_and(|until| Instant::now() < until)
+    }
+
+    /// The shared companion.
+    #[must_use]
+    pub const fn companion(&self) -> &SharedCompanion {
+        &self.companion
+    }
+
+    fn lock_stage(&self) -> MutexGuard<'_, StageView> {
+        self.stage.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_mood(&self) -> MutexGuard<'_, DefaultMoodEngine> {
+        self.mood.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Applies a stimulus and tells the stage if the mood changed.
+    pub fn apply_mood(&self, stimulus: Stimulus) {
+        let changed = self.lock_mood().apply(stimulus);
+        if let Some(snapshot) = changed {
+            tracing::info!(label = ?snapshot.label, "mood changed");
+            self.hub.send(DaemonToStage::SetMood(snapshot));
+        }
+    }
+
+    /// A stage connected.
+    pub fn stage_connected(&self, overlay: ScreenRect) {
+        *self.lock_stage() = StageView {
+            overlay: Some(overlay),
+            ..StageView::default()
+        };
+    }
+
+    /// The avatar moved or became busy/free.
+    pub fn avatar_state(&self, anchor: ScreenPoint, busy: bool) {
+        let mut stage = self.lock_stage();
+        stage.anchor_x = Some(anchor.x);
+        stage.busy = busy;
+    }
+
+    /// The user petted or poked the avatar.
+    pub fn touched(&self, touch: TouchKind, zone: TouchZone) {
+        let petted = touch == TouchKind::Stroke || zone == TouchZone::Head;
+        let sleepy = self.lock_mood().snapshot().label == MoodLabel::Sleepy;
+        let spot = self.lock_stage().spot();
+        let now = Now::at(&Local::now());
+        let reaction = lock(&self.companion).touched(now, petted, sleepy, spot);
+        self.react(reaction);
+    }
+
+    /// The user carries the avatar around or let go of it.
+    pub fn carried(&self, state: CarryState, drop_px: u32) {
+        let spot = self.lock_stage().spot();
+        let now = Now::at(&Local::now());
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            match state {
+                CarryState::PickedUp => companion.picked_up(now),
+                CarryState::Landed => companion.landed(now, drop_px, spot),
+            }
+        };
+        self.react(reaction);
+    }
+
+    /// `true` while a turn or a fixed line is being prepared or spoken.
+    fn is_talking(&self) -> bool {
+        self.conversation.get().is_some_and(|c| c.is_busy())
+    }
+
+    /// Shows a reaction; its line is dropped if a conversation is going on.
+    pub fn react(&self, reaction: Reaction) {
+        self.show(&reaction);
+        let Some(line) = reaction.line else { return };
+        if self.is_talking() {
+            return;
+        }
+        self.bubble(&line, bubble_ms(&line));
+        if let Some(conversation) = self.conversation.get().cloned() {
+            tokio::spawn(async move {
+                if let Err(err) = conversation.say(&line).await {
+                    tracing::warn!("cannot speak a fixed line: {err:#}");
+                }
+            });
+        }
+    }
+
+    /// Mood, face and gesture of a reaction.
+    fn show(&self, reaction: &Reaction) {
+        if let Some(stimulus) = reaction.stimulus {
+            self.apply_mood(stimulus);
+        }
+        if let Some((expression, hold_ms)) = reaction.face {
+            self.face(expression, hold_ms);
+        }
+        if let Some(gesture) = reaction.gesture {
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+    }
+
+    fn face(&self, expression: Expression, hold_ms: u32) {
+        let mine = self.faces.fetch_add(1, Ordering::Relaxed) + 1;
+        self.hub.send(DaemonToStage::SetExpression {
+            expression,
+            weight: 1.0,
+            fade_ms: 150,
+        });
+        let faces = Arc::clone(&self.faces);
+        let hub = self.hub.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(u64::from(hold_ms))).await;
+            if faces.load(Ordering::Relaxed) == mine {
+                hub.send(DaemonToStage::SetExpression {
+                    expression: Expression::Neutral,
+                    weight: 1.0,
+                    fade_ms: 400,
+                });
+            }
+        });
+    }
+
+    fn bubble(&self, text: &str, duration_ms: u32) {
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: text.to_owned(),
+            duration_ms,
+        });
+    }
+
+    /// Speaks as soon as the conversation is free; `false` if it never was
+    /// or there is no voice.
+    async fn speak_when_free(&self, text: &str) -> bool {
+        let Some(conversation) = self.conversation.get() else {
+            return false;
+        };
+        let deadline = Instant::now() + ALARM_PATIENCE;
+        loop {
+            match conversation.say(text).await {
+                Ok(true) => return true,
+                Ok(false) if Instant::now() < deadline => tokio::time::sleep(TICK).await,
+                Ok(false) => return false,
+                Err(err) => {
+                    tracing::warn!("cannot speak: {err:#}");
+                    return false;
+                }
+            }
+        }
+    }
+
+    /// Tells the user something they asked to be told. `false` if there was
+    /// neither a stage nor a voice.
+    async fn announce(&self, reaction: &Reaction) -> bool {
+        self.show(reaction);
+        let line = reaction.line.as_deref().unwrap_or_default();
+        self.bubble(line, ALARM_BUBBLE_MS);
+        let shown = self.hub.connected_stages() > 0;
+        self.speak_when_free(line).await || shown
+    }
+
+    async fn ring(&self, alarm: Alarm) -> bool {
+        tracing::info!(id = alarm.id, "alarm rings");
+        let told = self
+            .announce(&Reaction {
+                stimulus: None,
+                face: Some((Expression::Happy, 3000)),
+                gesture: Some(Gesture::Wave),
+                line: Some(alarm.words(&Local::now())),
+            })
+            .await;
+        if !told {
+            tracing::warn!(
+                id = alarm.id,
+                "nobody there to hear the alarm, trying again"
+            );
+            lock(&self.companion).put_back_alarm(alarm);
+        }
+        told
+    }
+
+    /// Lives until `shutdown`.
+    pub async fn run(self, shutdown: CancellationToken) {
+        let mut interval = tokio::time::interval(TICK);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut next_save = Instant::now();
+        let mut bell = Bell::new();
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => break,
+                _ = interval.tick() => {}
+            }
+            tokio::select! {
+                () = shutdown.cancelled() => break,
+                () = self.tick(&mut bell) => {}
+            }
+            if Instant::now() >= next_save {
+                let wait = if self.save().await {
+                    SAVE_EVERY
+                } else {
+                    RETRY_AFTER
+                };
+                next_save = Instant::now() + wait;
+            }
+        }
+        // Shut down before the user was told: it rings after the restart.
+        if let Some(alarm) = bell.ringing.take() {
+            lock(&self.companion).put_back_alarm(alarm);
+        }
+        self.save().await;
+    }
+
+    async fn tick(&self, bell: &mut Bell) {
+        let now = Now::at(&Local::now());
+        // Without idle detection the user counts as there; only touching or
+        // talking then counts as an arrival.
+        let idle = self.desktop.idle_time().ok();
+        {
+            let mut companion = lock(&self.companion);
+            companion.drift(now);
+            if idle.is_some_and(|idle| idle <= ACTIVE_WITHIN) {
+                companion.user_active(now);
+            }
+        }
+
+        if self.waits_for_voice() {
+            return;
+        }
+        let has_stage = self.hub.connected_stages() > 0;
+        if !has_stage && self.conversation.get().is_none() {
+            return; // Nobody could notice anything; alarms wait.
+        }
+        if Instant::now() >= bell.next {
+            let due = lock(&self.companion).take_due_alarm(&Local::now());
+            if let Some(alarm) = due {
+                bell.ringing = Some(alarm.clone());
+                if !self.ring(alarm).await {
+                    bell.next = Instant::now() + RETRY_AFTER;
+                }
+                bell.ringing = None;
+                return;
+            }
+            let phase = lock(&self.companion).take_pomodoro(now);
+            if let Some(reaction) = phase {
+                self.announce(&reaction).await;
+                return;
+            }
+        }
+
+        let stage = *self.lock_stage();
+        if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
+            return;
+        }
+        let drive = self.lock_mood().initiative_drive();
+        let (reaction, idle_action) = {
+            let mut companion = lock(&self.companion);
+            if idle.is_some() && !companion.user_present(now) {
+                return;
+            }
+            let reaction = companion
+                .take_greeting(now)
+                .or_else(|| companion.take_level_up())
+                .or_else(|| companion.take_break_hint(now));
+            let idle_action = if reaction.is_none() && has_stage {
+                companion.take_idle(now, drive)
+            } else {
+                None
+            };
+            (reaction, idle_action)
+        };
+        if let Some(reaction) = reaction {
+            self.react(reaction);
+        }
+        match idle_action {
+            Some(IdleAction::Gesture(gesture)) => {
+                self.hub.send(DaemonToStage::PlayGesture { gesture });
+            }
+            Some(IdleAction::Stroll { share }) => {
+                if let Some(target) = stage.point(share) {
+                    self.hub.send(DaemonToStage::MoveAvatar {
+                        action_id: 0,
+                        target,
+                        locomotion: Locomotion::Walk,
+                        speed_px_per_s: STROLL_SPEED_PX,
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Stores the state if it changed; `false` on failure.
+    async fn save(&self) -> bool {
+        let Some(memory) = self.memory.clone() else {
+            return true;
+        };
+        let Some(state) = lock(&self.companion).take_unsaved() else {
+            return true;
+        };
+        let stored = tokio::task::spawn_blocking(move || store(memory.as_ref(), &state)).await;
+        let error = match stored {
+            Ok(Ok(())) => return true,
+            Ok(Err(err)) => format!("{err:#}"),
+            Err(err) => err.to_string(),
+        };
+        tracing::warn!(%error, "cannot store the companion state");
+        lock(&self.companion).mark_unsaved();
+        false
+    }
+}
+
+fn store(memory: &dyn MemoryStore, state: &CompanionState) -> anyhow::Result<()> {
+    memory.set_fact(STATE_KEY, &serde_json::to_string(state)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nudgeling_brain::companion::alarms::AlarmWish;
+    use nudgeling_brain::memory::SqliteMemoryStore;
+    use nudgeling_brain::mood::Personality;
+    use nudgeling_desktop::MockDesktop;
+
+    fn life(desktop: Arc<MockDesktop>, memory: Arc<dyn MemoryStore>) -> Life {
+        let companion = load_companion(Some(memory.as_ref()), Temperament::Curious, 3);
+        Life::new(
+            desktop,
+            StageHub::new(),
+            Arc::new(Mutex::new(DefaultMoodEngine::new(
+                Personality::default(),
+                1,
+            ))),
+            Some(memory),
+            Arc::default(),
+            companion,
+        )
+    }
+
+    fn memory() -> Arc<dyn MemoryStore> {
+        Arc::new(SqliteMemoryStore::open_in_memory().expect("memory"))
+    }
+
+    #[tokio::test]
+    async fn state_survives_a_restart() {
+        let memory = memory();
+        let first = life(Arc::new(MockDesktop::new()), Arc::clone(&memory));
+        first.touched(TouchKind::Tap, TouchZone::Head);
+        lock(first.companion())
+            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &Local::now())
+            .expect("alarm");
+        let before = lock(first.companion()).state().clone();
+        assert!(first.save().await);
+
+        let second = life(Arc::new(MockDesktop::new()), memory);
+        assert_eq!(*lock(second.companion()).state(), before);
+        assert!(before.bond.points > 0);
+    }
+
+    #[tokio::test]
+    async fn unreadable_state_starts_afresh() {
+        let memory = memory();
+        memory.set_fact(STATE_KEY, "{broken").expect("set");
+        let life = life(Arc::new(MockDesktop::new()), memory);
+        assert_eq!(*lock(life.companion()).state(), CompanionState::default());
+    }
+
+    #[tokio::test]
+    async fn alarms_wait_until_somebody_can_notice() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        lock(life.companion())
+            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .expect("alarm");
+        // No stage, no voice: it stays in the list.
+        life.tick(&mut Bell::new()).await;
+        assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
+        // Even if it was already taken.
+        let alarm = lock(life.companion())
+            .take_due_alarm(&Local::now())
+            .expect("due");
+        assert!(!life.ring(alarm).await);
+        assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn input_counts_as_presence_and_idleness_does_not() {
+        let desktop = Arc::new(MockDesktop::new());
+        let life = life(Arc::clone(&desktop), memory());
+        desktop.set_idle_time(Duration::from_secs(600));
+        life.tick(&mut Bell::new()).await;
+        assert_eq!(lock(life.companion()).state().bond.days, 0);
+        desktop.set_idle_time(Duration::ZERO);
+        life.tick(&mut Bell::new()).await;
+        assert_eq!(lock(life.companion()).state().bond.days, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waits_for_the_voice_but_not_forever() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        assert!(!life.waits_for_voice());
+        life.voice_loading();
+        assert!(life.waits_for_voice());
+        tokio::time::advance(VOICE_PATIENCE).await;
+        assert!(!life.waits_for_voice());
+        life.voice_loading();
+        life.voice_settled();
+        assert!(!life.waits_for_voice());
+    }
+
+    #[test]
+    fn spots_map_to_the_overlay() {
+        let view = StageView {
+            overlay: Some(ScreenRect::new(-1000, 0, 1000, 800)),
+            anchor_x: Some(-250),
+            busy: false,
+        };
+        assert_eq!(view.spot(), Some(0.75));
+        assert_eq!(view.point(0.5), Some(ScreenPoint::new(-500, 800)));
+        assert_eq!(StageView::default().spot(), None);
+    }
+}

@@ -118,6 +118,12 @@ pub enum Stimulus {
         /// Minutes without interaction.
         minutes: f32,
     },
+    /// User petted the buddy.
+    Petted,
+    /// Poked, woken or dropped.
+    Startled,
+    /// Poked again and again.
+    Annoyed,
     /// One conversation exchange.
     ConversationTurn,
     /// An action (e.g. window push) succeeded.
@@ -150,6 +156,9 @@ impl Stimulus {
                 let m = (minutes / 30.0).clamp(0.0, 1.0);
                 v(-0.10 * m, -0.15 * m, -0.20 * m)
             }
+            Self::Petted => v(0.0, 0.08, 0.04),
+            Self::Startled => v(0.06, -0.04, 0.0),
+            Self::Annoyed => v(0.03, -0.15, -0.08),
             Self::ConversationTurn => v(0.02, 0.03, 0.03),
             Self::TaskSucceeded => v(0.0, 0.15, 0.05),
             Self::TaskFailed => v(-0.05, -0.15, -0.05),
@@ -184,10 +193,26 @@ pub trait MoodEngine: Send + std::fmt::Debug {
 
 /// Small deterministic PRNG (xorshift64*), avoids a `rand` dependency.
 #[derive(Debug, Clone)]
-struct XorShift(u64);
+pub(crate) struct XorShift(u64);
 
 impl XorShift {
-    fn next_f32(&mut self) -> f32 {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(seed.max(1))
+    }
+
+    /// Uniform index below `len` (0 if `len` is 0).
+    pub(crate) fn next_index(&mut self, len: usize) -> usize {
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss
+        )]
+        let index = (self.next_f32() * len as f32) as usize;
+        index.min(len.saturating_sub(1))
+    }
+
+    /// Uniform in `0..1`.
+    pub(crate) fn next_f32(&mut self) -> f32 {
         let mut x = self.0;
         x ^= x >> 12;
         x ^= x << 25;
@@ -228,7 +253,7 @@ impl DefaultMoodEngine {
             label: nearest_label(mood),
             personality,
             mood,
-            rng: XorShift(seed.max(1)),
+            rng: XorShift::new(seed),
         }
     }
 

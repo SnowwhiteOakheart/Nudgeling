@@ -13,6 +13,7 @@ mod test_window;
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 use windows::Win32::Foundation::{
@@ -24,9 +25,11 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
@@ -370,6 +373,23 @@ impl DesktopAdapter for Win32Desktop {
         Ok(ScreenPoint::new(point.x, point.y))
     }
 
+    fn idle_time(&self) -> Result<Duration> {
+        let mut info = LASTINPUTINFO {
+            cbSize: size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
+        // SAFETY: `info` is a valid, size-initialised out struct.
+        if !unsafe { GetLastInputInfo(&raw mut info) }.as_bool() {
+            return Err(os_error(&windows::core::Error::from_thread()));
+        }
+        // SAFETY: plain query without arguments.
+        let now = unsafe { GetTickCount() };
+        // Both tick counters wrap after 49.7 days.
+        Ok(Duration::from_millis(u64::from(
+            now.wrapping_sub(info.dwTime),
+        )))
+    }
+
     fn exclude_process(&self, process_id: u32) {
         self.excluded_pids
             .lock()
@@ -388,6 +408,7 @@ mod tests {
         assert!(desk.get_visible_windows().is_ok());
         assert!(desk.get_cursor_position().is_ok());
         assert!(desk.is_fullscreen_active().is_ok());
+        assert!(desk.idle_time().is_ok());
     }
 
     #[test]

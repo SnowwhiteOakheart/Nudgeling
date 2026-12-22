@@ -7,12 +7,14 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
+use chrono::Local;
+use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, Expression, HorizontalDirection, LookTarget, StageToDaemon,
-    WindowId,
+    ActionOutcome, DaemonToStage, HorizontalDirection, LookTarget, StageToDaemon, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
@@ -21,6 +23,7 @@ use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::console::{self, ConsoleCommand};
 use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
+use crate::life::{self, Life};
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::DesktopTools;
@@ -39,6 +42,8 @@ pub struct DaemonConfig {
     pub console: bool,
     /// Character traits.
     pub personality: Personality,
+    /// Nature of its idle life.
+    pub temperament: Temperament,
     /// Start the voice loop (servers, speaker, microphone) from `voice.toml`.
     pub voice: bool,
 }
@@ -51,6 +56,7 @@ struct Ctx {
     runner: Arc<ActionRunner>,
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
+    life: Life,
     shutdown: CancellationToken,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
@@ -90,11 +96,15 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         hub: ctx.hub.clone(),
         mood: Arc::clone(&ctx.mood),
         memory: ctx.memory.clone(),
-        tools: Some(Arc::new(DesktopTools::new(
-            Arc::clone(&ctx.desktop),
-            Arc::clone(&ctx.runner),
-            ctx.memory.clone(),
-        ))),
+        tools: Some(Arc::new(
+            DesktopTools::new(
+                Arc::clone(&ctx.desktop),
+                Arc::clone(&ctx.runner),
+                ctx.memory.clone(),
+            )
+            .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone()),
+        )),
+        companion: Some(Arc::clone(ctx.life.companion())),
     };
     let stack = tokio::select! {
         () = ctx.shutdown.cancelled() => return,
@@ -111,6 +121,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         }
     };
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
+    ctx.life.voice_settled();
     let _mic = match (&stack.stt, config.microphone) {
         (Some(stt), true) => match voice::spawn_microphone(
             Arc::clone(&stack.conversation),
@@ -133,15 +144,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
 
 impl Ctx {
     fn apply_mood(&self, stimulus: Stimulus) {
-        let changed = self
-            .mood
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .apply(stimulus);
-        if let Some(snapshot) = changed {
-            tracing::info!(label = ?snapshot.label, "mood changed");
-            self.hub.send(DaemonToStage::SetMood(snapshot));
-        }
+        self.life.apply_mood(stimulus);
     }
 
     fn mood_snapshot(&self) -> nudgeling_protocol::MoodSnapshot {
@@ -172,6 +175,16 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.as_secs());
+    let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(config.personality, seed)));
+    let conversation = Arc::new(OnceLock::new());
+    let life = Life::new(
+        Arc::clone(&desktop),
+        hub.clone(),
+        Arc::clone(&mood),
+        memory.clone(),
+        Arc::clone(&conversation),
+        life::load_companion(memory.as_deref(), config.temperament, seed),
+    );
     let ctx = Ctx {
         runner: Arc::new(ActionRunner::new(
             Arc::clone(&desktop),
@@ -180,18 +193,27 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         )),
         desktop,
         hub,
-        mood: Arc::new(Mutex::new(DefaultMoodEngine::new(config.personality, seed))),
+        mood,
         memory,
+        life,
         shutdown: shutdown.clone(),
-        conversation: Arc::new(OnceLock::new()),
+        conversation,
     };
 
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    tasks.spawn(ctx.life.clone().run(shutdown.clone()));
     if config.voice {
-        tasks.spawn(voice_task(ctx.clone(), config.data_dir.clone()));
+        ctx.life.voice_loading();
+        let ctx = ctx.clone();
+        let data_dir = config.data_dir.clone();
+        tasks.spawn(async move {
+            let life = ctx.life.clone();
+            voice_task(ctx, data_dir).await;
+            life.voice_settled();
+        });
     }
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
@@ -253,28 +275,14 @@ async fn stage_event_loop(ctx: Ctx) {
             } => {
                 ctx.desktop.exclude_process(process_id);
                 ctx.runner.set_screen_bounds(Some(overlay_rect));
+                ctx.life.stage_connected(overlay_rect);
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
                     target: LookTarget::Cursor,
                 });
             }
-            StageToDaemon::AvatarClicked { .. } => {
-                ctx.apply_mood(Stimulus::UserGreeted);
-                ctx.hub.send(DaemonToStage::SetExpression {
-                    expression: Expression::Happy,
-                    weight: 1.0,
-                    fade_ms: 150,
-                });
-                let hub = ctx.hub.clone();
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(1500)).await;
-                    hub.send(DaemonToStage::SetExpression {
-                        expression: Expression::Neutral,
-                        weight: 1.0,
-                        fade_ms: 400,
-                    });
-                });
-            }
+            StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
+            StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::UserText { text } => {
                 ctx.apply_mood(Stimulus::ConversationTurn);
                 // Until the LLM pipeline lands, "/cmd" runs console commands.
@@ -295,11 +303,14 @@ async fn stage_event_loop(ctx: Ctx) {
                 }
             }
             StageToDaemon::AvatarState { anchor, busy, .. } => {
-                tracing::trace!(?anchor, busy, "avatar state");
+                ctx.life.avatar_state(anchor, busy);
             }
-            StageToDaemon::WindowContactReached { .. }
+            StageToDaemon::AvatarClicked { .. }
+            | StageToDaemon::WindowContactReached { .. }
             | StageToDaemon::ActionInterrupted { .. } => {
-                // Owned by the ActionRunner.
+                // Clicks: the stage interrupts its action itself and reports
+                // the reaction-worthy part as AvatarTouched. The others are
+                // owned by the ActionRunner.
             }
         }
     }
@@ -380,6 +391,22 @@ fn find_window(desktop: &dyn DesktopAdapter, needle: &str) -> anyhow::Result<Win
         .with_context(|| format!("no visible window title contains '{needle}'"))
 }
 
+fn describe_alarms(life: &Life) -> String {
+    let now = Local::now();
+    let companion = life::lock(life.companion());
+    let list: Vec<String> = companion
+        .state()
+        .alarms
+        .iter()
+        .map(|a| a.describe(&now))
+        .collect();
+    if list.is_empty() {
+        "no alarms".to_owned()
+    } else {
+        list.join("\n")
+    }
+}
+
 /// Executes a console command and returns printable output.
 async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
     match cmd {
@@ -391,6 +418,59 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
         ConsoleCommand::Say(text) => {
             ctx.talk(text.clone());
             format!("> {text}")
+        }
+        ConsoleCommand::Gesture(gesture) => {
+            ctx.hub.send(DaemonToStage::PlayGesture { gesture });
+            format!("gesture {gesture:?}")
+        }
+        ConsoleCommand::Alarm { wish, text } => {
+            let now = Local::now();
+            match life::lock(ctx.life.companion()).add_alarm(wish, &text, &now) {
+                Ok(alarm) => alarm.describe(&now),
+                Err(err) => format!("error: {err}"),
+            }
+        }
+        ConsoleCommand::Alarms => describe_alarms(&ctx.life),
+        ConsoleCommand::CancelAlarm(id) => {
+            if life::lock(ctx.life.companion()).cancel_alarm(id) {
+                format!("alarm {id} removed")
+            } else {
+                format!("error: no alarm {id}")
+            }
+        }
+        ConsoleCommand::Pomodoro(start) => {
+            let mut companion = life::lock(ctx.life.companion());
+            if start {
+                companion.start_pomodoro(Now::at(&Local::now()));
+                "pomodoro started".to_owned()
+            } else if companion.stop_pomodoro() {
+                "pomodoro stopped".to_owned()
+            } else {
+                "no pomodoro running".to_owned()
+            }
+        }
+        ConsoleCommand::Bond => {
+            let companion = life::lock(ctx.life.companion());
+            let state = companion.state();
+            let next = state
+                .bond
+                .next_level_at()
+                .map_or_else(|| "top".to_owned(), |p| p.to_string());
+            format!(
+                "level {} ({}), {} points (next level: {next}), {} days\n\
+                 usual arrival: {}\nfavourite: spot {:?}, thing {:?}\nneeds: {:?}",
+                state.bond.level(),
+                state.bond.title(),
+                state.bond.points,
+                state.bond.days,
+                state.habits.usual_arrival().map_or_else(
+                    || "unknown".to_owned(),
+                    |m| format!("{:02}:{:02}", m / 60, m % 60)
+                ),
+                state.habits.favorite_spot(),
+                state.habits.favorite_thing(),
+                state.needs.levels,
+            )
         }
         ConsoleCommand::Mood => {
             let engine = ctx.mood.lock().unwrap_or_else(PoisonError::into_inner);

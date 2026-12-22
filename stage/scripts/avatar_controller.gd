@@ -1,16 +1,31 @@
 class_name AvatarController
 extends Node3D
 ## Model-agnostic avatar behaviour: locomotion in desktop pixel space,
-## expression fading, mood, look-at (cursor tracking), lip-sync scheduling
-## and hand IK pass-through. Talks only to the `AvatarRig` interface.
+## expression fading, mood, natural gaze, blinking, breathing, gestures, being
+## carried and dropped, lip-sync scheduling and hand IK pass-through. Talks only to the `AvatarRig` interface.
 
 signal arrived
 signal state_changed
+## Back on the floor after the user carried it; fall height in desktop pixels.
+signal landed(drop_px: float)
 
 ## Optional VRM/glTF model (e.g. "res://avatars/buddy.vrm", imported by
 ## godot-vrm). Empty or missing -> procedural placeholder figure.
 @export_file("*.vrm", "*.glb", "*.gltf", "*.tscn") var model_path: String = ""
 @export var default_walk_speed_px: float = 220.0
+
+enum Carry { NONE, HELD, FALLING, LANDING }
+
+## Seconds the landing pose holds before the avatar stands again.
+const LANDING_TIME := 0.7
+## How quickly the gaze moves to a new target (1/s).
+const GAZE_FOLLOW := 9.0
+## Gaze shifts beyond this angle (radians) may come with a blink.
+const BLINK_SHIFT := 0.3
+const BLINK_SHIFT_SHARE := 0.6
+## Carried speed (px/s) at which the body swings out fully.
+const SWING_SPEED := 1400.0
+const MAX_SWING := 0.55
 
 const MOOD_EXPRESSIONS := {
 	&"cheerful": [&"happy", 0.35],
@@ -44,7 +59,24 @@ var _look_point_px: Vector2
 var _viseme_frames: Array = []
 var _viseme_utterance: int = -1
 var _viseme_start_ms: int = 0
-var _blink_timer: float = 3.0
+
+var _time: float = 0.0
+var _attention := GazeAttention.new()
+var _blinker := Blinker.new()
+var _breathing := Breathing.new()
+var _gaze: Vector3 = Vector3(0, 0, 1)
+var _gaze_goal: Vector3 = Vector3(0, 0, 1)
+var _sleepiness: float = 0.0
+
+var _gesture: StringName = &""
+var _gesture_time: float = 0.0
+
+var _carry: Carry = Carry.NONE
+var _body := CarryPhysics.new()
+var _carry_target: Vector2
+var _carried_by_user: bool = false
+var _landing_time: float = 0.0
+var _swing: float = 0.0
 
 
 func setup(p_space: StageSpace) -> void:
@@ -76,6 +108,8 @@ func teleport(screen_px: Vector2) -> void:
 
 
 func move_to(screen_px: Vector2, locomotion: String, speed_px: float) -> void:
+	if is_carried():
+		return
 	if locomotion == "teleport":
 		teleport(screen_px)
 		arrived.emit()
@@ -117,6 +151,118 @@ func _sync_position() -> void:
 	state_changed.emit()
 
 
+# --- Carrying & falling -------------------------------------------------------
+
+## True while the avatar is held by the user, falls or gets up again.
+func is_carried() -> bool:
+	return _carry != Carry.NONE
+
+
+## The user picked the avatar up; `carry_to()` moves it from now on.
+func pick_up() -> void:
+	_moving = false
+	stop_gesture()
+	_body.feet = anchor_px
+	_body.velocity = Vector2.ZERO
+	_carry_target = anchor_px
+	_carried_by_user = true
+	_carry = Carry.HELD
+	rig.set_facing(0.0)
+	rig.set_body_state(AvatarRig.STATE_HELD)
+
+
+## Where the feet should be while carried (desktop pixels).
+func carry_to(feet_px: Vector2) -> void:
+	_carry_target = feet_px
+
+
+## The user let go: the avatar falls, thrown with the speed of the mouse.
+func let_go() -> void:
+	if _carry == Carry.HELD:
+		_start_falling()
+
+
+## Drops an avatar that floats (after pushing a high window) to the floor.
+func fall_to_floor() -> void:
+	if _carry != Carry.NONE or anchor_px.y >= float(space.floor_y) - 1.0:
+		return
+	_moving = false
+	_body.feet = anchor_px
+	_body.velocity = Vector2.ZERO
+	_body.drop_from = anchor_px.y
+	_carried_by_user = false
+	_start_falling()
+
+
+func _start_falling() -> void:
+	_carry = Carry.FALLING
+	rig.set_body_state(AvatarRig.STATE_FALL)
+
+
+func _update_carry(delta: float) -> void:
+	var swing_goal: float = 0.0
+	match _carry:
+		Carry.HELD:
+			_body.hold(_carry_target, Rect2(space.overlay_rect), float(space.floor_y), delta)
+			swing_goal = clampf(-_body.velocity.x / SWING_SPEED, -1.0, 1.0) * MAX_SWING
+		Carry.FALLING:
+			if _body.fall(Rect2(space.overlay_rect), float(space.floor_y), delta):
+				_carry = Carry.LANDING
+				_landing_time = 0.0
+				rig.set_body_state(AvatarRig.STATE_LAND)
+				if _carried_by_user:
+					landed.emit(_body.drop_height())
+		Carry.LANDING:
+			_landing_time += delta
+			if _landing_time >= LANDING_TIME:
+				_carry = Carry.NONE
+				rig.set_body_state(AvatarRig.STATE_IDLE)
+	_swing = lerpf(_swing, swing_goal, 1.0 - exp(-7.0 * delta))
+	rig.set_swing(_swing)
+	if _carry != Carry.NONE:
+		anchor_px = _body.feet
+		_sync_position()
+
+
+# --- Gestures -----------------------------------------------------------------
+
+func play_gesture(gesture: StringName) -> void:
+	if not GesturePose.is_known(gesture):
+		push_warning("AvatarController: unknown gesture '%s'" % gesture)
+		return
+	if busy or is_carried():
+		return
+	stop_gesture()
+	_gesture = gesture
+	if gesture == &"sulk":
+		# Turned away from the user.
+		rig.set_facing(-0.6)
+
+
+func is_gesturing() -> bool:
+	return _gesture != &""
+
+
+func stop_gesture() -> void:
+	if _gesture == &"":
+		return
+	if _gesture == &"sulk" and not _moving:
+		rig.set_facing(0.0)
+	_gesture = &""
+	_gesture_time = 0.0
+	rig.set_gesture(&"", 0.0)
+
+
+func _update_gesture(delta: float) -> void:
+	if _gesture == &"":
+		return
+	_gesture_time += delta
+	if busy or _moving or _gesture_time >= GesturePose.duration(_gesture):
+		stop_gesture()
+	else:
+		rig.set_gesture(_gesture, _gesture_time)
+
+
 # --- Expressions & mood -----------------------------------------------------
 
 func set_expression(expression: StringName, weight: float, fade_ms: int) -> void:
@@ -137,6 +283,7 @@ func _fade(expression: StringName, target: float, fade_ms: int) -> void:
 func apply_mood(msg: Dictionary) -> void:
 	var label := StringName(str(msg.get("label", "calm")))
 	rig.set_mood_style(label, float(msg.get("energy", 0.5)))
+	_sleepiness = 1.0 if label == &"sleepy" else 0.0
 	if _mood_expression != &"neutral":
 		_fade(_mood_expression, 0.0, 600)
 	var mapping: Array = MOOD_EXPRESSIONS.get(label, [&"neutral", 0.0])
@@ -151,12 +298,18 @@ func _update_expressions(delta: float) -> void:
 		var current: float = move_toward(float(e["current"]), float(e["target"]), float(e["rate"]) * delta)
 		e["current"] = current
 		rig.set_expression_weight(key, current)
-	# Autonomous blinking.
-	_blink_timer -= delta
-	if _blink_timer <= 0.0:
-		_blink_timer = randf_range(2.5, 6.0)
-		_fade(&"blink", 1.0, 60)
-		get_tree().create_timer(0.12).timeout.connect(func() -> void: _fade(&"blink", 0.0, 80))
+	# Autonomous blinking on top of a requested `blink` weight.
+	var requested: float = float((_expressions.get(&"blink", {}) as Dictionary).get("current", 0.0))
+	rig.set_expression_weight(&"blink", maxf(requested, _blinker.update(_time)))
+
+
+func _update_breath(delta: float) -> void:
+	var effort: float = 0.0
+	if _carry == Carry.HELD or _carry == Carry.FALLING:
+		effort = clampf(_body.velocity.length() / SWING_SPEED, 0.0, 1.0)
+	elif _moving or busy:
+		effort = 0.45
+	rig.set_breath(_breathing.update(delta, effort, _sleepiness))
 
 
 # --- Look-at ------------------------------------------------------------------
@@ -167,19 +320,42 @@ func set_look_target(target: Dictionary) -> void:
 		_look_point_px = StageSpace.point_from_dict(target.get("point", {}))
 
 
-func _update_look() -> void:
+func _update_look(delta: float) -> void:
+	if _look_mode == "none" or _gesture == &"sulk":
+		rig.set_look_target(Vector3.ZERO, 0.0)
+		return
+	var eyes: Vector3 = rig.get_eye_position()
+	var at: Vector3 = space.camera.global_position
 	match _look_mode:
 		"cursor":
-			# Global desktop position (works on Windows/X11; on Wayland only
-			# while the cursor is over the overlay).
-			var mouse: Vector2 = StageSpace.mouse_px()
-			rig.set_look_target(space.screen_to_world(mouse, 0.6), 1.0)
+			at = _attention_point(eyes)
 		"screen":
-			rig.set_look_target(space.screen_to_world(_look_point_px, 0.6), 1.0)
-		"user":
-			rig.set_look_target(space.camera.global_position, 1.0)
-		_:
-			rig.set_look_target(Vector3.ZERO, 0.0)
+			at = space.screen_to_world(_look_point_px, 0.6)
+	var goal: Vector3 = (at - eyes).normalized()
+	if goal.is_zero_approx():
+		return
+	if goal.angle_to(_gaze_goal) > BLINK_SHIFT and randf() < BLINK_SHIFT_SHARE:
+		_blinker.soon(_time)
+	_gaze_goal = goal
+	_gaze = _gaze.lerp(goal, 1.0 - exp(-GAZE_FOLLOW * delta)).normalized()
+	if _gaze.is_zero_approx():
+		_gaze = goal
+	rig.set_look_target(eyes + _gaze, 1.0)
+
+
+## World point the relaxed avatar looks at: pointer, user or somewhere else.
+func _attention_point(eyes: Vector3) -> Vector3:
+	# Global desktop position (works on Windows/X11; on Wayland only while the
+	# cursor is over the overlay).
+	var mouse: Vector2 = StageSpace.mouse_px()
+	var body_px: float = rig.get_height() * space.pixels_per_meter()
+	_attention.see(_time, (mouse - space.world_to_screen(eyes)) / body_px, mouse / body_px)
+	match _attention.update(_time, not _viseme_frames.is_empty()):
+		GazeAttention.Target.POINTER:
+			return space.screen_to_world(mouse, 0.6)
+		GazeAttention.Target.AWAY:
+			return eyes + Vector3(_attention.away.x, _attention.away.y, 1.0)
+	return space.camera.global_position
 
 
 # --- Lip-sync -------------------------------------------------------------------
@@ -257,7 +433,11 @@ func screen_bounds() -> Rect2i:
 func _process(delta: float) -> void:
 	if rig == null or space == null:
 		return
+	_time += delta
 	_update_locomotion(delta)
+	_update_carry(delta)
+	_update_gesture(delta)
 	_update_expressions(delta)
-	_update_look()
+	_update_breath(delta)
+	_update_look(delta)
 	_update_visemes()

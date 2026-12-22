@@ -6,9 +6,10 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, Expression, HorizontalDirection, InterruptReason, Locomotion,
-    LookTarget, MoodLabel, MoodSnapshot, MouseButton, ScreenPoint, ScreenRect, StageToDaemon,
-    Viseme, VisemeFrame, WindowId, WindowInteraction,
+    ActionOutcome, CarryState, DaemonToStage, Expression, Gesture, HorizontalDirection,
+    InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot, MouseButton, ScreenPoint,
+    ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme, VisemeFrame, WindowId,
+    WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -269,6 +270,59 @@ fn user_text() {
         },
         json!({"type": "user_text", "text": "schieb das Fenster"}),
     );
+}
+
+#[test]
+fn play_gesture_and_bubble() {
+    for (gesture, name) in [
+        (Gesture::Wave, "wave"),
+        (Gesture::Stretch, "stretch"),
+        (Gesture::Cheer, "cheer"),
+        (Gesture::Flinch, "flinch"),
+        (Gesture::Sulk, "sulk"),
+        (Gesture::Nuzzle, "nuzzle"),
+        (Gesture::Yawn, "yawn"),
+        (Gesture::RubEyes, "rub_eyes"),
+        (Gesture::Bow, "bow"),
+        (Gesture::Heart, "heart"),
+        (Gesture::Think, "think"),
+        (Gesture::Sigh, "sigh"),
+        (Gesture::Dance, "dance"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::PlayGesture { gesture },
+            json!({"type": "play_gesture", "gesture": name}),
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::ShowBubble {
+            text: "Hallo!".into(),
+            duration_ms: 4000,
+        },
+        json!({"type": "show_bubble", "text": "Hallo!", "duration_ms": 4000}),
+    );
+}
+
+#[test]
+fn avatar_touched_and_carried() {
+    for (touch, zone, t, z) in [
+        (TouchKind::Stroke, TouchZone::Head, "stroke", "head"),
+        (TouchKind::Tap, TouchZone::Body, "tap", "body"),
+    ] {
+        assert_stage(
+            &StageToDaemon::AvatarTouched { touch, zone },
+            json!({"type": "avatar_touched", "touch": t, "zone": z}),
+        );
+    }
+    for (state, drop_px, s) in [
+        (CarryState::PickedUp, 0, "picked_up"),
+        (CarryState::Landed, 640, "landed"),
+    ] {
+        assert_stage(
+            &StageToDaemon::AvatarCarried { state, drop_px },
+            json!({"type": "avatar_carried", "state": s, "drop_px": drop_px}),
+        );
+    }
 }
 
 #[test]

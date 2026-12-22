@@ -1,0 +1,162 @@
+//! The bond: grows with days together and with care, never drops.
+
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+
+/// Points for a new day together.
+const NEW_DAY_POINTS: u32 = 10;
+/// Care counts at most this much per day.
+const DAILY_CARE_CAP: u32 = 60;
+/// Points at which each level starts.
+const LEVELS: [u32; 6] = [0, 40, 120, 280, 550, 1000];
+const TITLES: [&str; 6] = [
+    "neu miteinander",
+    "Bekannte",
+    "Freunde",
+    "gute Freunde",
+    "beste Freunde",
+    "unzertrennlich",
+];
+
+/// Something nice done with or for the buddy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Care {
+    /// Petted.
+    Pat,
+    /// Talked with it.
+    Talk,
+    /// Did something together.
+    Play,
+    /// Finished a pomodoro together.
+    Pomodoro,
+}
+
+impl Care {
+    const fn points(self) -> u32 {
+        match self {
+            Self::Pat => 2,
+            Self::Talk | Self::Play => 3,
+            Self::Pomodoro => 6,
+        }
+    }
+}
+
+/// Outcome of [`Bond::visit`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Visit {
+    /// First visit of that day.
+    pub new_day: bool,
+    /// Days since the last one (0 on the same or the very first day).
+    pub days_away: i64,
+    /// New level if it rose.
+    pub level_up: Option<usize>,
+}
+
+/// Bond with the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Bond {
+    /// Points so far.
+    pub points: u32,
+    /// Days together.
+    pub days: u32,
+    /// Last day counted.
+    pub last_day: Option<NaiveDate>,
+    /// Day the care points below belong to.
+    pub care_day: Option<NaiveDate>,
+    /// Care points of that day.
+    pub care_points: u32,
+}
+
+impl Bond {
+    /// Current level, `0..=5`.
+    #[must_use]
+    pub fn level(&self) -> usize {
+        LEVELS.iter().rposition(|p| self.points >= *p).unwrap_or(0)
+    }
+
+    /// German name of the level.
+    #[must_use]
+    pub fn title(&self) -> &'static str {
+        TITLES[self.level()]
+    }
+
+    /// Points at which the next level starts; `None` at the top.
+    #[must_use]
+    pub fn next_level_at(&self) -> Option<u32> {
+        LEVELS.get(self.level() + 1).copied()
+    }
+
+    fn add(&mut self, points: u32) -> Option<usize> {
+        let before = self.level();
+        self.points = self.points.saturating_add(points);
+        let after = self.level();
+        (after > before).then_some(after)
+    }
+
+    /// The user is here on `day`; a new day counts once.
+    pub fn visit(&mut self, day: NaiveDate) -> Visit {
+        // A clock set back must not count days twice.
+        if self.last_day.is_some_and(|last| day <= last) {
+            return Visit::default();
+        }
+        let days_away = self.last_day.map_or(0, |last| (day - last).num_days());
+        self.last_day = Some(day);
+        self.days = self.days.saturating_add(1);
+        Visit {
+            new_day: true,
+            days_away,
+            level_up: self.add(NEW_DAY_POINTS),
+        }
+    }
+
+    /// Care given on `day`; returns the new level if it rose.
+    pub fn care(&mut self, day: NaiveDate, care: Care) -> Option<usize> {
+        if self.care_day != Some(day) {
+            self.care_day = Some(day);
+            self.care_points = 0;
+        }
+        let points = care
+            .points()
+            .min(DAILY_CARE_CAP.saturating_sub(self.care_points));
+        self.care_points += points;
+        self.add(points)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 3, d).expect("date")
+    }
+
+    #[test]
+    fn days_count_once() {
+        let mut bond = Bond::default();
+        assert_eq!(bond.visit(day(1)).days_away, 0);
+        assert!(!bond.visit(day(1)).new_day);
+        let back = bond.visit(day(5));
+        assert!(back.new_day);
+        assert_eq!(back.days_away, 4);
+        assert!(!bond.visit(day(3)).new_day);
+        assert_eq!((bond.days, bond.points), (2, 20));
+    }
+
+    #[test]
+    fn care_is_capped_per_day_and_levels_rise() {
+        let mut bond = Bond::default();
+        let ups: Vec<usize> = (0..50)
+            .filter_map(|_| bond.care(day(1), Care::Pomodoro))
+            .collect();
+        assert_eq!(ups, vec![1]);
+        assert_eq!(bond.points, 60);
+        bond.care(day(2), Care::Pat);
+        assert_eq!(bond.points, 62);
+        assert_eq!(bond.next_level_at(), Some(120));
+        bond.points = 5000;
+        assert_eq!((bond.level(), bond.next_level_at()), (5, None));
+    }
+}

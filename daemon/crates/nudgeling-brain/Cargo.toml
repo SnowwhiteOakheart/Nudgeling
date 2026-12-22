@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 nudgeling-protocol.workspace = true
 async-trait.workspace = true
+chrono.workspace = true
 futures-core.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true

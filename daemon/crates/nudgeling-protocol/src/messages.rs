@@ -82,6 +82,20 @@ pub enum DaemonToStage {
         fade_ms: u32,
     },
 
+    /// Play a short body gesture. Ignored while the avatar is busy or carried.
+    PlayGesture {
+        /// Gesture.
+        gesture: Gesture,
+    },
+
+    /// Show text in a speech bubble above the avatar.
+    ShowBubble {
+        /// Plain text, one or two sentences.
+        text: String,
+        /// How long it stays, in milliseconds.
+        duration_ms: u32,
+    },
+
     /// Change the look-at target of head and eyes.
     LookAt {
         /// Target to track.
@@ -206,11 +220,44 @@ pub enum Expression {
     Blink,
 }
 
+/// Short body gestures. The stage knows how each one looks and how long it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Gesture {
+    /// Waves at the user.
+    Wave,
+    /// Stretches with both arms up.
+    Stretch,
+    /// Fists up, delighted.
+    Cheer,
+    /// Startled, hands before the chest.
+    Flinch,
+    /// Turns away with crossed arms.
+    Sulk,
+    /// Leans its head into a petting hand.
+    Nuzzle,
+    /// Yawns behind a hand.
+    Yawn,
+    /// Rubs its eyes.
+    RubEyes,
+    /// Bows with a hand on the chest.
+    Bow,
+    /// Forms a heart with both arms.
+    Heart,
+    /// Hand at the chin.
+    Think,
+    /// Breathes in and out deeply.
+    Sigh,
+    /// Dances for a few seconds.
+    Dance,
+}
+
 /// Where head and eyes should look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LookTarget {
-    /// Follow the mouse cursor (stage-side tracking, no daemon round-trip).
+    /// Relaxed attention around the mouse cursor: follows it when it moves or
+    /// is near, otherwise looks at the user or around (stage-side).
     Cursor,
     /// Look at a fixed screen point.
     Screen {
@@ -310,6 +357,23 @@ pub enum StageToDaemon {
         position: ScreenPoint,
     },
 
+    /// The user petted or tapped the avatar (left button without dragging, or
+    /// wiggling the pointer over it).
+    AvatarTouched {
+        /// Kind of touch.
+        touch: TouchKind,
+        /// Where.
+        zone: TouchZone,
+    },
+
+    /// The user picked the avatar up with the mouse, or it is back on the floor.
+    AvatarCarried {
+        /// What happened.
+        state: CarryState,
+        /// Height of the fall in pixels (`landed`), otherwise 0.
+        drop_px: u32,
+    },
+
     /// Free-text input typed into the stage's chat bubble.
     UserText {
         /// Raw text.
@@ -329,6 +393,36 @@ pub enum InterruptReason {
     AnimationFailed,
     /// The stage is shutting down.
     Shutdown,
+}
+
+/// How the avatar was touched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TouchKind {
+    /// Pointer wiggled over the avatar without a button.
+    Stroke,
+    /// Short click.
+    Tap,
+}
+
+/// Part of the avatar that was touched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TouchZone {
+    /// Head.
+    Head,
+    /// Everything below.
+    Body,
+}
+
+/// Carrying the avatar with the mouse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CarryState {
+    /// Lifted off the floor.
+    PickedUp,
+    /// Let go and landed.
+    Landed,
 }
 
 /// Mouse buttons relevant for avatar interaction.

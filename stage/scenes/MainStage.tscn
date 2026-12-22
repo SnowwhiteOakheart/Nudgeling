@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_stage.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/ipc_client.gd" id="2_ipc"]
 [ext_resource type="Script" path="res://scripts/avatar_controller.gd" id="3_avatar"]
 [ext_resource type="Script" path="res://scripts/window_interaction_rig.gd" id="4_rig"]
 [ext_resource type="Script" path="res://scripts/click_through.gd" id="5_click"]
+[ext_resource type="Script" path="res://scripts/avatar_touch.gd" id="6_touch"]
+[ext_resource type="Script" path="res://scripts/speech_bubble.gd" id="7_bubble"]
 
 [node name="MainStage" type="Node3D"]
 script = ExtResource("1_main")
@@ -33,7 +35,13 @@ script = ExtResource("4_rig")
 [node name="ClickThrough" type="Node" parent="."]
 script = ExtResource("5_click")
 
+[node name="AvatarTouch" type="Node" parent="."]
+script = ExtResource("6_touch")
+
 [node name="UI" type="CanvasLayer" parent="."]
+
+[node name="SpeechBubble" type="PanelContainer" parent="UI"]
+script = ExtResource("7_bubble")
 
 [node name="ChatInput" type="LineEdit" parent="UI"]
 offset_right = 320.0
