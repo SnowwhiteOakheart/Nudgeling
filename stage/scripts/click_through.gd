@@ -42,7 +42,7 @@ func _compute_polygon() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	var aabb: AABB = _avatar.rig.get_visible_aabb()
 	for i: int in 8:
-		points.append(_space.camera.unproject_position(aabb.get_endpoint(i)))
+		points.append(_space.world_to_local(aabb.get_endpoint(i)))
 	for control: Control in _extra_controls:
 		if control.is_visible_in_tree():
 			var r: Rect2 = control.get_global_rect()

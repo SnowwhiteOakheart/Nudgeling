@@ -15,6 +15,11 @@ func _initialize() -> void:
 	_test_gestures()
 	_test_falling()
 	_test_bubble_place()
+	_test_layout()
+	_test_space()
+	# Nodes are only inside the tree once the main loop runs.
+	await process_frame
+	_test_avatar_on_two_screens()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -161,3 +166,113 @@ func _test_bubble_place() -> void:
 	for avatar: Rect2 in [Rect2(-20, 400, 100, 300), Rect2(950, 400, 100, 300), Rect2(900, 10, 100, 300), Rect2(0, -50, 100, 300)]:
 		var rect := Rect2(SpeechBubble.place(bubble, avatar, area), bubble)
 		_check(area.encloses(rect), "bubble stays on the screen for %s" % avatar)
+
+
+## A lower-floored primary monitor with a smaller one on its left.
+func _two_screens() -> DesktopLayout:
+	var layout := DesktopLayout.new()
+	layout.add_screen(Rect2i(0, 0, 2560, 1600), 1540.0)
+	layout.add_screen(Rect2i(-2400, 0, 2400, 1350), 1290.0)
+	return layout
+
+
+func _test_layout() -> void:
+	var two: DesktopLayout = _two_screens()
+	_check(two.bounds() == Rect2i(-2400, 0, 4960, 1600), "bounds span both monitors")
+	_check(two.walkway(0) == [1, 0] and two.walkway(1) == [1, 0], "side by side monitors are connected")
+	_check(two.floor_at(Vector2(-100, 1200)) == 1290.0 and two.floor_at(Vector2(100, 1200)) == 1540.0, "each has its floor")
+	_check(two.walk_height(0, -1.0) == 1290.0 and two.walk_height(1, 1000.0) == 1540.0, "walks on the floors")
+	var last: float = 1290.0
+	var jump: float = 0.0
+	for x: int in range(-300, 600):
+		var y: float = two.walk_height(0, x)
+		_check(y <= two.floor_at(Vector2(x, y)) + 0.01, "ramp stays above the floor at %d" % x)
+		jump = maxf(jump, absf(y - last))
+		last = y
+	_check(jump < 6.0, "the step is a ramp, not a jump (%.1f)" % jump)
+	_check(two.walkable_x(Vector2(100, 1540), -9000.0, 40.0) == -2360.0, "walks to the far end")
+	_check(two.free_area(Vector2(100, 500)) == Rect2(-2400, 0, 4960, 1600), "free to cross where both are visible")
+	_check(two.free_area(Vector2(100, 1500)).position.x == 0.0, "no way below the smaller monitor")
+
+	var apart := DesktopLayout.new()
+	apart.add_screen(Rect2i(0, 0, 1000, 800), 760.0)
+	apart.add_screen(Rect2i(0, 800, 1000, 800), 1560.0)
+	apart.add_screen(Rect2i(1000, 900, 1000, 800), 1660.0)
+	_check(apart.walkway(0) == [0], "stacked monitors are no walkway")
+	_check(apart.walkway(1) == [1, 2], "the lower ones are")
+	_check(not apart.can_walk(Vector2(500, 760), Vector2(500, 1560)), "cannot walk downstairs")
+	_check(apart.index_at(Vector2(1500, 300)) == 0 or apart.index_at(Vector2(1500, 300)) == 2, "gaps belong to a neighbour")
+
+
+func _test_space() -> void:
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	var foot := Vector2(-2000, 1290)
+	space.aim_camera(Vector2(2000, 1540))
+	var before: Vector3 = space.screen_to_world(foot)
+	space.aim_camera(foot)
+	_check(before.is_equal_approx(space.screen_to_world(foot)), "a pixel keeps its place when the camera moves")
+	_check(is_equal_approx(camera.position.x, before.x), "the camera stands in front of the avatar")
+	for z: float in [-0.3, 0.0, 0.6]:
+		var back: Vector2 = space.world_to_screen(space.screen_to_world(Vector2(-1500, 400), z))
+		_check(back.distance_to(Vector2(-1500, 400)) < 0.1, "round trip at z = %.1f" % z)
+	camera.free()
+
+
+func _test_avatar_on_two_screens() -> void:
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	var avatar := AvatarController.new()
+	root.add_child(camera)
+	root.add_child(avatar)
+	avatar.setup(space)
+	_check(avatar.anchor_px == Vector2(2048, 1540), "starts on the primary monitor")
+
+	avatar.move_to(Vector2(-600, 0), "walk", 400.0)
+	_run(avatar, 9.0)
+	_check(avatar.anchor_px == Vector2(-600, 1290), "walks over to the other monitor's floor")
+
+	avatar.pick_up()
+	avatar.carry_to(Vector2(-60, 1500), Vector2(-60, 1300))
+	_run(avatar, 0.1)
+	_check(avatar.anchor_px == Vector2(-60, 1290), "feet stay above the invisible corner")
+	avatar.carry_to(Vector2(30, 1700), Vector2(30, 1500))
+	_run(avatar, 0.1)
+	_check(avatar.anchor_px == Vector2(CarryPhysics.SIDE_MARGIN, 1540), "carried over to the primary monitor")
+	avatar.carry_to(Vector2(-900, 600), Vector2(-900, 500))
+	_run(avatar, 0.1)
+	avatar.let_go()
+	_run(avatar, 3.0)
+	_check(avatar.anchor_px.y == space.layout.floor_at(avatar.anchor_px) and not avatar.is_carried(), "falls onto the floor below it")
+
+	# A low window at the border: the avatar stands on the monitor next to it.
+	var ipc := IpcClient.new()
+	var interaction := WindowInteractionRig.new()
+	interaction.setup(avatar, ipc, space)
+	interaction._direction = 1.0
+	var last: float = -1.0
+	for x: int in range(10, 500):
+		var feet: Vector2 = interaction._anchor_for(Rect2i(x, 1000, 624, 392))
+		if feet.x < 0.0:
+			_check(feet.y <= 1290.0, "stays visible beside a window at %d" % x)
+		_check(last < 0.0 or absf(feet.y - last) < 6.0, "no jump beside a window at %d" % x)
+		last = feet.y
+	interaction.free()
+	ipc.free()
+
+	avatar.teleport(Vector2(-900, 1290))
+	var one := DesktopLayout.new()
+	one.add_screen(Rect2i(0, 0, 2560, 1600), 1540.0)
+	space.set_layout(one, Rect2i(0, 0, 2560, 1599))
+	avatar.on_layout_changed()
+	_run(avatar, 3.0)
+	_check(avatar.anchor_px == Vector2(CarryPhysics.SIDE_MARGIN, 1540), "comes back when its monitor is unplugged")
+	avatar.free()
+	camera.free()
+
+
+func _run(avatar: AvatarController, seconds: float) -> void:
+	for _i: int in int(seconds * 60.0):
+		avatar._process(1.0 / 60.0)

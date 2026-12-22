@@ -52,6 +52,13 @@ func send(type: String, fields: Dictionary = {}) -> void:
 			push_warning("IPC send failed: %s" % error_string(err))
 
 
+## Introduces the stage; again whenever the monitors changed.
+func send_hello() -> void:
+	var hello: Dictionary = hello_provider.call()
+	hello["protocol_version"] = PROTOCOL_VERSION
+	send("hello", hello)
+
+
 func _connect() -> void:
 	_peer = WebSocketPeer.new()
 	_handshake_done = false
@@ -78,9 +85,7 @@ func _process(delta: float) -> void:
 			if not _was_open:
 				_was_open = true
 				_backoff = MIN_BACKOFF
-				var hello: Dictionary = hello_provider.call()
-				hello["protocol_version"] = PROTOCOL_VERSION
-				send("hello", hello)
+				send_hello()
 			while _peer.get_available_packet_count() > 0:
 				_handle_packet(_peer.get_packet().get_string_from_utf8())
 		WebSocketPeer.STATE_CLOSED:

@@ -28,6 +28,8 @@ cargo run -p nudgeling-daemon -- demo-push --wait-stage 20
 godot --path stage
 ```
 
+The avatar uses all monitors; add `-- --screen=0` to keep it on one.
+
 Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
 `bond`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 

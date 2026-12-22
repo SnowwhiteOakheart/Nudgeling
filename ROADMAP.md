@@ -30,7 +30,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - Idle clip variants per mood (sleepy, bored, playful)
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
 - "Sit on window title bar" idle
-- Overlay polish: no taskbar entry, multi-monitor (one overlay per screen or spanning), low-power idle
+- ✅ Multi-monitor: one overlay across all monitors, walking and pushing windows between them
+- Overlay polish: no taskbar entry, low-power idle
 - IPC session token; cursor streaming from daemon for Wayland
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
 

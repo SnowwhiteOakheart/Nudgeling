@@ -271,10 +271,11 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Hello {
                 process_id,
                 overlay_rect,
+                screens,
                 ..
             } => {
                 ctx.desktop.exclude_process(process_id);
-                ctx.runner.set_screen_bounds(Some(overlay_rect));
+                ctx.runner.set_screens(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
@@ -611,11 +612,12 @@ pub async fn demo_push(opts: DemoOptions) -> anyhow::Result<()> {
                 if let StageToDaemon::Hello {
                     process_id,
                     overlay_rect,
+                    screens,
                     ..
                 } = event.message
                 {
                     desktop.exclude_process(process_id);
-                    runner.set_screen_bounds(Some(overlay_rect));
+                    runner.set_screens(overlay_rect, screens);
                 }
             }
         });

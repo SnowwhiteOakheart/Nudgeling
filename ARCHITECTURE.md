@@ -77,6 +77,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
 * Godot counts screen pixels from the top-left of *all* monitors, Win32 from the primary one;
   the stage converts at its edge (`StageSpace.desktop_origin()`, `mouse_px()`).
+* Pushed windows may cross to a neighbouring monitor only if it shows their title bar at the
+  same height (`horizontal_range` in `actions.rs`); otherwise they stay on their own.
 * GDScript caveat: Godot's JSON parser yields floats; the stage casts all integer fields
   with `int()` before sending (serde rejects `7.0` for `u64`).
 
@@ -98,7 +100,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 | Stage → Daemon | Purpose |
 |---|---|
-| `hello` | stage version, pid (excluded from window lists), overlay rect (screen bounds for clamping) |
+| `hello` | stage version, pid (excluded from window lists), overlay rect, list of monitors (home first; keeps pushed windows reachable). Sent again when the monitors change |
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `avatar_state` | anchor + screen bounds + busy (≤10 Hz, on change) |
@@ -184,12 +186,22 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   gets a track (rest pose if the clip lacks it), otherwise cross-fades leave bones in the
   previous clip's pose. Per-bone `weights` blend parts of a clip towards the rest pose
   (`VrmAvatar.calm_roles`: legs 0.15, hips 0.3, fingers 0.35 for idle/talk/float).
-* The overlay covers one monitor **minus 1 px in height** — prevents Windows from
+* One overlay spans all monitors (`--screen=N` keeps it on one; Wayland and macOS always use
+  one), **minus 1 px in height** — prevents Windows from
   promoting it to exclusive fullscreen (would break transparency and trigger the
   daemon's fullscreen protection).
-* **Screen ↔ world:** perspective camera on +Z looking at the avatar plane `z = 0`; the
-  camera distance is derived from `pixels_per_meter`, conversions via
-  `Camera3D.project_position / unproject_position` (`StageSpace`).
+* The default clear colour must stay `(0, 0, 0, 0)`: with a window across several monitors,
+  Windows adds it on top of the desktop, a grey haze around the avatar. Viewport captures do
+  not show this, only the composited screen does.
+* **Monitors:** `DesktopLayout` knows each monitor's rect and floor line (top of the taskbar).
+  Monitors that touch side by side form a walkway; where their floors differ the avatar floats
+  along a short ramp on the monitor with the deeper floor, never through the invisible corner.
+  Stacked monitors are reached by floating, teleporting or being carried. The layout is checked
+  every 2 s, so plugging or rearranging monitors needs no restart.
+* **Screen ↔ world:** perspective camera on +Z looking at the avatar plane `z = 0`, where a
+  pixel always maps to the same world point (`pixels_per_meter`). The camera follows the avatar
+  and its frustum is shifted the other way, so the avatar is seen from the front everywhere
+  instead of being distorted at the edges of a wide desktop. Conversions: `StageSpace`.
 * **Avatar abstraction:** `AvatarRig` (interface) ← `PlaceholderAvatar` (procedural, no assets) /
   `VrmAvatar` (godot-vrm models; works for humanoid PBR glTF too). Expressions are mapped by
   protocol name → blend-shape candidates (VRM 1.0 presets, VRM 0.x/VRoid names, overridable
@@ -344,7 +356,7 @@ threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heu
 
 | Component | VRAM | RAM | Notes |
 |---|---|---|---|
-| Godot stage (VRM, MToon, 1440p overlay) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
+| Godot stage (VRM, MToon, overlay up to 4960×1600) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
 | LLM, e.g. 24–32B dense Q4_K_M | 15–19 GB | — | or MoE (e.g. 30B-A3B) with experts offloaded via `--n-cpu-moe` |
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |

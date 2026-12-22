@@ -206,10 +206,31 @@ fn stage_hello() {
             stage_version: "0.1.0".into(),
             process_id: 1234,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
+            screens: vec![],
         },
         json!({
             "type": "hello", "protocol_version": 1, "stage_version": "0.1.0", "process_id": 1234,
             "overlay_rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::Hello {
+            protocol_version: 1,
+            stage_version: "0.1.0".into(),
+            process_id: 1234,
+            overlay_rect: ScreenRect::new(-800, 0, 2720, 1080),
+            screens: vec![
+                ScreenRect::new(0, 0, 1920, 1080),
+                ScreenRect::new(-800, 0, 800, 600),
+            ],
+        },
+        json!({
+            "type": "hello", "protocol_version": 1, "stage_version": "0.1.0", "process_id": 1234,
+            "overlay_rect": {"x": -800, "y": 0, "width": 2720, "height": 1080},
+            "screens": [
+                {"x": 0, "y": 0, "width": 1920, "height": 1080},
+                {"x": -800, "y": 0, "width": 800, "height": 600}
+            ]
         }),
     );
 }

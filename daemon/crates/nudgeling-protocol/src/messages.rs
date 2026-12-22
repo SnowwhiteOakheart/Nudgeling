@@ -318,8 +318,13 @@ pub enum StageToDaemon {
         /// OS process id of the stage; the daemon excludes the overlay
         /// window(s) of this process from window enumeration.
         process_id: u32,
-        /// Overlay window geometry in physical desktop pixels.
+        /// Overlay window geometry in physical desktop pixels. Covers all
+        /// monitors the avatar can use.
         overlay_rect: ScreenRect,
+        /// The monitors below the overlay, the avatar's home first. Empty if
+        /// the stage does not report them. Sent again when they change.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        screens: Vec<ScreenRect>,
     },
 
     /// Both hands touch the window edge; the daemon may start moving it.

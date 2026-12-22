@@ -1,13 +1,17 @@
 extends Node3D
-## Root of the overlay: sets up the transparent window over one monitor,
+## Root of the overlay: sets up the transparent window over all monitors,
 ## wires IPC <-> avatar <-> window interaction rig, routes daemon messages
 ## and reports avatar state/clicks back.
 
 const STAGE_VERSION := "0.1.0"
+## Largest window side the GPU can render to.
+const MAX_OVERLAY_PX := 16384
+## How often to look for plugged or rearranged monitors (s).
+const LAYOUT_CHECK_S := 2.0
 ## Avatar scale: how many screen pixels one meter covers on the avatar plane.
 @export var pixels_per_meter: float = 190.0
 @export var camera_fov: float = 30.0
-## Monitor index to cover (-1 = primary).
+## Monitor index to stay on (-1 = all monitors).
 @export var screen_index: int = -1
 
 @onready var camera: Camera3D = $Camera3D
@@ -20,7 +24,7 @@ const STAGE_VERSION := "0.1.0"
 @onready var chat_input: LineEdit = $UI/ChatInput
 
 var space: StageSpace
-var _overlay_rect: Rect2i
+var _layout_accum: float = 0.0
 var _last_state: Dictionary = {}
 var _state_accum: float = 0.0
 ## Developer options from user args (after `--`):
@@ -28,6 +32,7 @@ var _state_accum: float = 0.0
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
 ##   --gesture=wave                   repeat a gesture (or "fall") for captures
+##   --screen=0                       stay on one monitor (default: all)
 ##   --bubble=Text                    show a speech bubble
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
@@ -39,12 +44,9 @@ var _demo_bubble: String = ""
 
 func _ready() -> void:
 	_parse_user_args()
-	_setup_overlay_window()
-	_setup_camera()
-
-	var screen: int = _screen()
-	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen)
-	space = StageSpace.new(camera, _overlay_rect, usable.end.y - StageSpace.desktop_origin().y)
+	space = StageSpace.new(camera, pixels_per_meter, camera_fov)
+	var layout: DesktopLayout = _read_layout()
+	space.set_layout(layout, _setup_overlay_window(layout))
 
 	avatar.setup(space)
 	interaction.setup(avatar, ipc, space)
@@ -76,6 +78,8 @@ func _parse_user_args() -> void:
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
 		elif arg.begins_with("--gesture="):
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg.begins_with("--screen="):
+			screen_index = arg.trim_prefix("--screen=").to_int()
 		elif arg.begins_with("--bubble="):
 			_demo_bubble = arg.trim_prefix("--bubble=")
 
@@ -83,7 +87,7 @@ func _parse_user_args() -> void:
 func _play_demo_gesture() -> void:
 	if _demo_gesture == &"fall":
 		if not avatar.is_carried():
-			avatar.teleport(Vector2(avatar.anchor_px.x, space.floor_y - 500.0))
+			avatar.teleport(avatar.anchor_px - Vector2(0.0, 500.0))
 			avatar.fall_to_floor()
 	elif not avatar.is_gesturing():
 		avatar.play_gesture(_demo_gesture)
@@ -101,60 +105,87 @@ func _capture(delta: float) -> void:
 		push_warning("capture failed: %s" % path)
 
 
-func _screen() -> int:
-	return DisplayServer.get_primary_screen() if screen_index < 0 else screen_index
+## Monitors the avatar may use, its home (primary) first.
+func _read_layout() -> DesktopLayout:
+	var home: int = DisplayServer.get_primary_screen()
+	var count: int = DisplayServer.get_screen_count()
+	if screen_index >= 0 and screen_index < count:
+		home = screen_index
+	var indices: Array[int] = [home]
+	# Wayland and macOS do not let one window span several monitors.
+	if screen_index < 0 and DisplayServer.get_name() in ["Windows", "X11"]:
+		for i: int in count:
+			if i != home:
+				indices.append(i)
+	var layout := DesktopLayout.new()
+	var origin: Vector2i = StageSpace.desktop_origin()
+	for i: int in indices:
+		var rect := Rect2i(DisplayServer.screen_get_position(i) - origin, DisplayServer.screen_get_size(i))
+		if layout.screens.is_empty() or _fits_texture(layout.bounds().merge(rect).size):
+			layout.add_screen(rect, float(DisplayServer.screen_get_usable_rect(i).end.y - origin.y))
+		else:
+			push_warning("monitor %d left out: the desktop is too large for one overlay" % i)
+	return layout
 
 
-func _setup_overlay_window() -> void:
-	var screen: int = _screen()
-	var pos: Vector2i = DisplayServer.screen_get_position(screen)
-	var size: Vector2i = DisplayServer.screen_get_size(screen)
+func _fits_texture(size: Vector2i) -> bool:
+	return maxi(size.x, size.y) <= MAX_OVERLAY_PX
+
+
+func _watch_layout(delta: float) -> void:
+	_layout_accum += delta
+	if _layout_accum < LAYOUT_CHECK_S:
+		return
+	_layout_accum = 0.0
+	var layout: DesktopLayout = _read_layout()
+	if layout.equals(space.layout):
+		return
+	print("[stage] monitors changed: ", layout.screens)
+	interaction.on_avatar_clicked()
+	space.set_layout(layout, _setup_overlay_window(layout))
+	avatar.on_layout_changed()
+	_last_state = {}
+	if ipc.is_ready():
+		ipc.send_hello()
+
+
+## Covers the monitors of `layout`; returns the covered desktop area.
+func _setup_overlay_window(layout: DesktopLayout) -> Rect2i:
+	var rect: Rect2i = layout.bounds()
 	# One pixel smaller than the monitor: prevents Windows from treating the
 	# overlay as exclusive fullscreen (which breaks transparency and makes
 	# the daemon's fullscreen protection fire).
-	size.y -= 1
-	_overlay_rect = Rect2i(pos - StageSpace.desktop_origin(), size)
+	rect.size.y -= 1
 
 	var win: Window = get_window()
 	win.borderless = true
 	win.transparent = true
 	win.always_on_top = true
 	win.unresizable = true
-	win.position = pos
-	win.size = size
+	win.position = rect.position + StageSpace.desktop_origin()
+	win.size = rect.size
 	get_viewport().transparent_bg = true
-
-
-func _setup_camera() -> void:
-	# Distance so that `pixels_per_meter` holds on the z = 0 plane.
-	var height_px: float = float(_overlay_rect.size.y)
-	var half_fov: float = deg_to_rad(camera_fov) * 0.5
-	var distance: float = height_px / (2.0 * pixels_per_meter * tan(half_fov))
-	camera.fov = camera_fov
-	camera.position = Vector3(0.0, 0.0, distance)
-	camera.near = 0.05
-	camera.far = distance * 4.0
+	return rect
 
 
 func _hello() -> Dictionary:
+	var screens: Array[Dictionary] = []
+	for screen: Rect2i in space.layout.screens:
+		screens.append(StageSpace.rect_to_dict(screen))
 	return {
 		"stage_version": STAGE_VERSION,
 		"process_id": OS.get_process_id(),
-		"overlay_rect": StageSpace.rect_to_dict(_overlay_rect),
+		"overlay_rect": StageSpace.rect_to_dict(space.overlay_rect),
+		"screens": screens,
 	}
 
 
 func _on_message(type: String, msg: Dictionary) -> void:
 	match type:
 		"move_avatar":
-			var target: Vector2 = StageSpace.point_from_dict(msg.get("target", {}))
-			var locomotion: String = str(msg.get("locomotion", "walk"))
-			if locomotion == "walk":
-				# Walking happens on the floor line, which only the stage knows.
-				target.y = space.floor_y
 			avatar.move_to(
-				target,
-				locomotion,
+				StageSpace.point_from_dict(msg.get("target", {})),
+				str(msg.get("locomotion", "walk")),
 				float(msg.get("speed_px_per_s", 0.0)))
 		"push_window":
 			interaction.begin("push", msg)
@@ -214,7 +245,9 @@ func _toggle_chat() -> void:
 	if chat_input.visible:
 		var bounds: Rect2i = avatar.screen_bounds()
 		var local: Vector2 = space.to_local_px(Vector2(bounds.position))
-		chat_input.position = local + Vector2(-chat_input.size.x * 0.5 + bounds.size.x * 0.5, -chat_input.size.y - 12.0)
+		var screen: Rect2 = space.layout.screen_at(avatar.anchor_px)
+		chat_input.position = SpeechBubble.place(
+			chat_input.size, Rect2(local, Vector2(bounds.size)), Rect2(space.to_local_px(screen.position), screen.size))
 		chat_input.grab_focus()
 
 
@@ -226,6 +259,7 @@ func _on_chat_submitted(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_watch_layout(delta)
 	if _demo_gesture != &"":
 		_play_demo_gesture()
 	if _capture_dir != "":

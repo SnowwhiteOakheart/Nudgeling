@@ -26,6 +26,8 @@ const BLINK_SHIFT_SHARE := 0.6
 ## Carried speed (px/s) at which the body swings out fully.
 const SWING_SPEED := 1400.0
 const MAX_SWING := 0.55
+## Fastest way up or down between two floors (px/s).
+const CLIMB_SPEED := 420.0
 
 const MOOD_EXPRESSIONS := {
 	&"cheerful": [&"happy", 0.35],
@@ -74,6 +76,8 @@ var _gesture_time: float = 0.0
 var _carry: Carry = Carry.NONE
 var _body := CarryPhysics.new()
 var _carry_target: Vector2
+## Where the pointer holds the avatar; decides which monitor it is on.
+var _carry_pointer: Vector2
 var _carried_by_user: bool = false
 var _landing_time: float = 0.0
 var _swing: float = 0.0
@@ -84,8 +88,24 @@ func setup(p_space: StageSpace) -> void:
 	rig = _load_rig()
 	add_child(rig)
 	# Start standing on the desktop floor, bottom-right area.
-	var r: Rect2i = space.overlay_rect
-	teleport(Vector2(r.position.x + r.size.x * 0.8, space.floor_y))
+	var home: Rect2i = space.layout.screens[0]
+	teleport(Vector2(home.position.x + home.size.x * 0.8, space.layout.floors[0]))
+	space.aim_camera(anchor_px)
+	_sync_position()
+
+
+## The monitors changed: back onto a visible place if necessary.
+func on_layout_changed() -> void:
+	var layout: DesktopLayout = space.layout
+	var screen: Rect2 = layout.screen_at(anchor_px).grow_individual(-CarryPhysics.SIDE_MARGIN, 0.0, -CarryPhysics.SIDE_MARGIN, 0.0)
+	var at: Vector2 = anchor_px.clamp(screen.position, screen.end)
+	at.y = minf(at.y, layout.floor_at(at))
+	_moving = false
+	space.aim_camera(at)
+	teleport(at)
+	if not busy and not is_carried():
+		rig.set_body_state(AvatarRig.STATE_IDLE)
+		fall_to_floor()
 
 
 func _load_rig() -> AvatarRig:
@@ -110,6 +130,12 @@ func teleport(screen_px: Vector2) -> void:
 func move_to(screen_px: Vector2, locomotion: String, speed_px: float) -> void:
 	if is_carried():
 		return
+	var walking: bool = locomotion == "walk"
+	if walking:
+		# Only as far as the monitors are connected, on their floor line.
+		var way: int = space.layout.index_at(anchor_px)
+		screen_px.x = space.layout.walkable_x(anchor_px, screen_px.x, CarryPhysics.SIDE_MARGIN)
+		screen_px.y = space.layout.walk_height(way, screen_px.x)
 	if locomotion == "teleport":
 		teleport(screen_px)
 		arrived.emit()
@@ -132,6 +158,9 @@ func stop_moving() -> void:
 func _update_locomotion(delta: float) -> void:
 	if not _moving:
 		return
+	if _move_state == AvatarRig.STATE_WALK and _is_on_walkway():
+		_walk(delta)
+		return
 	var to_target: Vector2 = _move_target - anchor_px
 	var step: float = _move_speed * delta
 	if to_target.length() <= step:
@@ -143,6 +172,33 @@ func _update_locomotion(delta: float) -> void:
 		return
 	anchor_px += to_target.normalized() * step
 	_sync_position()
+
+
+## Standing on the floor or on a ramp between two floors.
+func _is_on_walkway() -> bool:
+	var way: int = space.layout.index_at(anchor_px)
+	return absf(anchor_px.y - space.layout.walk_height(way, anchor_px.x)) < 2.0
+
+
+## One step along the floor line; hovers up or down where two floors meet.
+func _walk(delta: float) -> void:
+	var way: int = space.layout.index_at(anchor_px)
+	var x: float = move_toward(anchor_px.x, _move_target.x, _move_speed * delta)
+	var y: float = space.layout.walk_height(way, x)
+	# On a steep ramp the way gets longer: slow down so it does not shoot up.
+	var climb: float = absf(y - anchor_px.y)
+	var most: float = maxf(_move_speed, CLIMB_SPEED) * delta
+	if climb > most:
+		x = lerpf(anchor_px.x, x, most / climb)
+		y = space.layout.walk_height(way, x)
+	var on_ramp: bool = absf(y - space.layout.floor_at(Vector2(x, y))) > 2.0
+	rig.set_body_state(AvatarRig.STATE_FLOAT if on_ramp else AvatarRig.STATE_WALK)
+	anchor_px = Vector2(x, y)
+	_sync_position()
+	if is_equal_approx(x, _move_target.x):
+		_moving = false
+		rig.set_body_state(AvatarRig.STATE_IDLE)
+		arrived.emit()
 
 
 func _sync_position() -> void:
@@ -165,15 +221,17 @@ func pick_up() -> void:
 	_body.feet = anchor_px
 	_body.velocity = Vector2.ZERO
 	_carry_target = anchor_px
+	_carry_pointer = anchor_px
 	_carried_by_user = true
 	_carry = Carry.HELD
 	rig.set_facing(0.0)
 	rig.set_body_state(AvatarRig.STATE_HELD)
 
 
-## Where the feet should be while carried (desktop pixels).
-func carry_to(feet_px: Vector2) -> void:
+## Where the feet should be while the pointer carries it (desktop pixels).
+func carry_to(feet_px: Vector2, pointer_px: Vector2) -> void:
 	_carry_target = feet_px
+	_carry_pointer = pointer_px
 
 
 ## The user let go: the avatar falls, thrown with the speed of the mouse.
@@ -184,7 +242,7 @@ func let_go() -> void:
 
 ## Drops an avatar that floats (after pushing a high window) to the floor.
 func fall_to_floor() -> void:
-	if _carry != Carry.NONE or anchor_px.y >= float(space.floor_y) - 1.0:
+	if _carry != Carry.NONE or anchor_px.y >= space.layout.floor_at(anchor_px) - 1.0:
 		return
 	_moving = false
 	_body.feet = anchor_px
@@ -203,10 +261,12 @@ func _update_carry(delta: float) -> void:
 	var swing_goal: float = 0.0
 	match _carry:
 		Carry.HELD:
-			_body.hold(_carry_target, Rect2(space.overlay_rect), float(space.floor_y), delta)
+			# The feet may point below a small monitor, the pointer never does.
+			var held_at := Vector2(_carry_target.x, _carry_pointer.y)
+			_body.hold(_carry_target, space.layout.free_area(held_at), space.layout.floor_at(held_at), delta)
 			swing_goal = clampf(-_body.velocity.x / SWING_SPEED, -1.0, 1.0) * MAX_SWING
 		Carry.FALLING:
-			if _body.fall(Rect2(space.overlay_rect), float(space.floor_y), delta):
+			if _body.fall(space.layout.free_area(_body.feet), space.layout.floor_at(_body.feet), delta):
 				_carry = Carry.LANDING
 				_landing_time = 0.0
 				rig.set_body_state(AvatarRig.STATE_LAND)
@@ -436,6 +496,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_locomotion(delta)
 	_update_carry(delta)
+	space.aim_camera(anchor_px, delta)
 	_update_gesture(delta)
 	_update_expressions(delta)
 	_update_breath(delta)

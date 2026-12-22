@@ -133,7 +133,7 @@ pub struct ActionRunner {
     config: ActionConfig,
     next_id: AtomicU64,
     busy: AtomicBool,
-    screen_bounds: std::sync::Mutex<Option<ScreenRect>>,
+    screens: std::sync::Mutex<Vec<ScreenRect>>,
 }
 
 /// Clears the busy flag on drop.
@@ -143,6 +143,39 @@ impl Drop for BusyGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
+}
+
+/// Height of the strip at the top of a window that must stay visible, so the
+/// user can always grab it.
+const TITLE_BAR_PX: i32 = 40;
+/// Monitors this close count as touching.
+const TOUCH_PX: i32 = 8;
+
+fn horizontal_range(screens: &[ScreenRect], window: &ScreenRect) -> Option<(i32, i32)> {
+    let overlap = |s: &ScreenRect| {
+        let w = s.right().min(window.right()) - s.x.max(window.x);
+        let h = s.bottom().min(window.bottom()) - s.y.max(window.y);
+        i64::from(w.max(0)) * i64::from(h.max(0))
+    };
+    // A window on none of the monitors is left alone.
+    let home = screens
+        .iter()
+        .max_by_key(|s| overlap(s))
+        .filter(|s| overlap(s) > 0)?;
+    let shows_title = |s: &ScreenRect| s.y <= window.y && window.y + TITLE_BAR_PX <= s.bottom();
+    let (mut left, mut right) = (home.x, home.right());
+    // Every pass adds at least one monitor or ends the search.
+    for _ in screens {
+        for s in screens.iter().filter(|s| shows_title(s)) {
+            if (s.right() - left).abs() <= TOUCH_PX {
+                left = s.x;
+            }
+            if (s.x - right).abs() <= TOUCH_PX {
+                right = s.right();
+            }
+        }
+    }
+    Some((left, right))
 }
 
 impl ActionRunner {
@@ -155,26 +188,32 @@ impl ActionRunner {
             config,
             next_id: AtomicU64::new(1),
             busy: AtomicBool::new(false),
-            screen_bounds: std::sync::Mutex::new(None),
+            screens: std::sync::Mutex::new(Vec::new()),
         }
     }
 
-    /// Sets the screen area windows must stay within (from the stage's
-    /// overlay rect). `None` — or an empty rect, as reported by a headless
-    /// stage — disables clamping.
-    pub fn set_screen_bounds(&self, bounds: Option<ScreenRect>) {
-        let bounds = bounds.filter(|b| !b.is_empty());
+    /// Sets the monitors windows must stay on, as reported by the stage.
+    /// Without a list the overlay counts as the only one. Empty rects, as
+    /// reported by a headless stage, disable clamping.
+    pub fn set_screens(&self, overlay: ScreenRect, mut screens: Vec<ScreenRect>) {
+        if screens.is_empty() {
+            screens.push(overlay);
+        }
+        screens.retain(|s| !s.is_empty());
         *self
-            .screen_bounds
+            .screens
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = bounds;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = screens;
     }
 
-    fn bounds(&self) -> Option<ScreenRect> {
-        *self
-            .screen_bounds
+    /// Horizontal range `window` may be moved in: its monitor and those next
+    /// to it that show its title bar at the same height.
+    fn range(&self, window: &ScreenRect) -> Option<(i32, i32)> {
+        let screens = self
+            .screens
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        horizontal_range(&screens, window)
     }
 
     /// Computes the clamped end position.
@@ -182,10 +221,10 @@ impl ActionRunner {
         let start = info.rect.origin();
         let dx = action.direction.sign() * action.distance_px.abs();
         let mut x = start.x.saturating_add(dx);
-        if let Some(bounds) = self.bounds() {
+        if let Some((left, right)) = self.range(&info.rect) {
             let keep = self.config.min_visible_px.min(info.rect.width);
-            let min_x = bounds.x - info.rect.width + keep;
-            let max_x = bounds.right() - keep;
+            let min_x = left - info.rect.width + keep;
+            let max_x = right - keep;
             if min_x <= max_x {
                 x = x.clamp(min_x, max_x);
             }
@@ -444,9 +483,36 @@ mod tests {
         let desk = Arc::new(MockDesktop::new());
         desk.insert_window(window(false));
         let r = runner(Arc::clone(&desk));
-        r.set_screen_bounds(Some(ScreenRect::new(0, 0, 1920, 1080)));
+        r.set_screens(ScreenRect::new(0, 0, 1920, 1080), vec![]);
         let report = r.execute(push(5000)).await.expect("push");
         assert_eq!(report.final_position.x, 1920 - 120);
+    }
+
+    #[test]
+    fn windows_cross_only_to_monitors_that_show_their_title() {
+        let screens = [
+            ScreenRect::new(0, 0, 2560, 1600),
+            ScreenRect::new(-2400, 0, 2400, 1350),
+        ];
+        let at = |x, y| horizontal_range(&screens, &ScreenRect::new(x, y, 600, 400));
+        assert_eq!(at(300, 200), Some((-2400, 2560)));
+        assert_eq!(at(-1000, 200), Some((-2400, 2560)));
+        // Too low for the smaller monitor on the left.
+        assert_eq!(at(300, 1330), Some((0, 2560)));
+        // Straddling: the monitor with the larger part decides.
+        assert_eq!(at(-100, 1340), Some((0, 2560)));
+        assert_eq!(at(9000, 200), None);
+        assert_eq!(horizontal_range(&[], &ScreenRect::new(0, 0, 10, 10)), None);
+    }
+
+    #[test]
+    fn stacked_monitors_are_no_way_out() {
+        let screens = [
+            ScreenRect::new(0, 0, 1920, 1080),
+            ScreenRect::new(0, 1080, 1920, 1080),
+        ];
+        let window = ScreenRect::new(100, 100, 600, 400);
+        assert_eq!(horizontal_range(&screens, &window), Some((0, 1920)));
     }
 
     #[tokio::test]
@@ -454,7 +520,7 @@ mod tests {
         let desk = Arc::new(MockDesktop::new());
         desk.insert_window(window(false));
         let r = runner(Arc::clone(&desk));
-        r.set_screen_bounds(Some(ScreenRect::new(0, 0, 0, -1)));
+        r.set_screens(ScreenRect::new(0, 0, 0, -1), vec![]);
         let report = r.execute(push(200)).await.expect("push");
         assert_eq!(report.final_position.x, 1200);
     }

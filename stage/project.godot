@@ -42,4 +42,5 @@ enabled=PackedStringArray("res://addons/vrm/plugin.cfg", "res://addons/Godot-MTo
 renderer/rendering_method="forward_plus"
 rendering_device/driver.windows="vulkan"
 viewport/transparent_background=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 0)
 anti_aliasing/quality/msaa_3d=2

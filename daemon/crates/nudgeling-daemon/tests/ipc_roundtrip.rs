@@ -79,6 +79,7 @@ async fn connect_stage(addr: SocketAddr, hub: &StageHub) -> Ws {
             stage_version: "test".into(),
             process_id: 999,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
+            screens: vec![],
         },
     )
     .await;

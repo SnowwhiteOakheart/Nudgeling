@@ -13,6 +13,8 @@ extends Node
 enum Phase { IDLE, APPROACH, DOCK, STRAIN, RELEASE }
 
 const APPROACH_TIMEOUT := 8.0
+## Hurries on long ways so that it arrives within this time.
+const APPROACH_TIME := 5.0
 const DOCK_TIME := 0.3
 const RELEASE_TIME := 0.35
 ## Vertical spacing of the two hands on the window edge (px, at 1:1 scale).
@@ -72,10 +74,12 @@ func begin(kind: String, msg: Dictionary) -> void:
 	_contact_sent = false
 
 	var anchor: Vector2 = _anchor_for(_rect)
-	var floating: bool = anchor.y < float(_space.floor_y) - 1.0
+	var on_floor: bool = anchor.y >= _ground_at(_rect, anchor.x) - 1.0
+	var walking: bool = on_floor and _space.layout.can_walk(_avatar.anchor_px, anchor)
+	var speed: float = maxf(260.0 + 200.0 * (1.0 - _effort), _avatar.anchor_px.distance_to(anchor) / APPROACH_TIME)
 	_avatar.busy = true
 	_enter(Phase.APPROACH)
-	_avatar.move_to(anchor, "float" if floating else "walk", 260.0 + 200.0 * (1.0 - _effort))
+	_avatar.move_to(anchor, "walk" if walking else "float", speed)
 
 
 ## Streamed window position during STRAIN.
@@ -125,10 +129,17 @@ func _anchor_for(rect: Rect2i) -> Vector2:
 	var bottom: float = float(rect.end.y) - EDGE_MARGIN_PX
 	var desired_contact: float = clampf(float(rect.position.y) + rect.size.y * 0.55, top, maxf(top, bottom))
 	# Stand on the floor if possible, float otherwise.
-	var feet_y: float = minf(float(_space.floor_y), desired_contact + hand_h)
-	_contact_y = clampf(feet_y - hand_h, top, maxf(top, bottom))
 	var x: float = _edge_x(rect) + _side() * _avatar.reach_px()
+	var feet_y: float = minf(_ground_at(rect, x), desired_contact + hand_h)
+	_contact_y = clampf(feet_y - hand_h, top, maxf(top, bottom))
 	return Vector2(x, feet_y)
+
+
+## Floor below the avatar at `x`. Next to a window at the border that is the
+## floor of the neighbouring monitor.
+func _ground_at(rect: Rect2i, x: float) -> float:
+	var layout: DesktopLayout = _space.layout
+	return layout.walk_height(layout.index_at(Vector2(x, rect.get_center().y)), x)
 
 
 func _update_hands() -> void:
