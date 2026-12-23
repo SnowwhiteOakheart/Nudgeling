@@ -79,6 +79,9 @@ processes — no cloud, no Python. On first start it writes `%LOCALAPPDATA%\Nudg
 fill in the model paths (LLM GGUF + optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model).
 If OtakuSoul is installed, the runtime paths are detected automatically.
 
+With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
+halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.
+
 Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation
 and what the buddy remembers go to that provider (pictures never do):
 

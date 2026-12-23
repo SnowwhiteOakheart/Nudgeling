@@ -9,6 +9,8 @@ const STAGE_VERSION := "0.1.0"
 const UI_ROOM := Vector2(StageMenu.WIDTH + 56.0, 330.0)
 ## How often to look for plugged or rearranged monitors (s).
 const LAYOUT_CHECK_S := 2.0
+## Stands in for the monitor if there is none.
+const NO_SCREEN := Rect2i(0, 0, 1920, 1080)
 ## Frames per second while something happens and while it only breathes.
 const LIVELY_FPS := 120
 const CALM_FPS := 30
@@ -298,7 +300,13 @@ func _read_layout() -> DesktopLayout:
 	var origin: Vector2i = StageSpace.desktop_origin()
 	for i: int in indices:
 		var rect := Rect2i(DisplayServer.screen_get_position(i) - origin, DisplayServer.screen_get_size(i))
-		layout.add_screen(rect, float(DisplayServer.screen_get_usable_rect(i).end.y - origin.y))
+		if rect.has_area():
+			layout.add_screen(rect, float(DisplayServer.screen_get_usable_rect(i).end.y - origin.y))
+	if layout.screens.is_empty():
+		# While monitors are switched, or without any (`--headless`).
+		if space.layout != null:
+			return space.layout
+		layout.add_screen(NO_SCREEN, NO_SCREEN.end.y)
 	return layout
 
 
