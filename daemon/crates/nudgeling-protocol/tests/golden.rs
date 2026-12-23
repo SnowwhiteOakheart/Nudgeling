@@ -6,8 +6,8 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
-    HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem, MoodLabel,
+    ActionOutcome, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture,
+    HideState, HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem, MoodLabel,
     MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind,
     TouchZone, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
 };
@@ -550,6 +550,20 @@ fn hide_and_seek() {
         assert_stage(
             &StageToDaemon::HideAndSeek { state },
             json!({"type": "hide_and_seek", "state": s}),
+        );
+    }
+}
+
+#[test]
+fn board_game() {
+    for (result, r) in [
+        (BoardResult::UserWon, "user_won"),
+        (BoardResult::AvatarWon, "avatar_won"),
+        (BoardResult::Draw, "draw"),
+    ] {
+        assert_stage(
+            &StageToDaemon::BoardGame { result },
+            json!({"type": "board_game", "result": r}),
         );
     }
 }

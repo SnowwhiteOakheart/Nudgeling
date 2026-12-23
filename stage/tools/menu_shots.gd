@@ -50,6 +50,7 @@ func _initialize() -> void:
 		{"id": 2, "text": "Hat eine Monstera, die viel Licht braucht, und einen Bruder namens Max."},
 	])
 	menu._figure_name.text = "Seed San"
+	menu._game.fields.assign([1, 0, 2, 0, 1, 0, 0, 0, 2])
 	for page: String in menu._pages:
 		menu._go(page)
 		menu._figure_name.text = "Seed San"

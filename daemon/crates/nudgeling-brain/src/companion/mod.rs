@@ -18,7 +18,7 @@ pub mod presence;
 pub mod touch;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
-use nudgeling_protocol::{Descent, Expression, Food, Gesture, HideState};
+use nudgeling_protocol::{BoardResult, Descent, Expression, Food, Gesture, HideState};
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
@@ -438,6 +438,27 @@ impl Companion {
         }
     }
 
+    /// A game on the board is over.
+    pub fn finished_board(&mut self, now: Now, result: BoardResult) -> Reaction {
+        self.user_active(now);
+        self.played(now);
+        let (stimulus, gesture, face) = match result {
+            BoardResult::UserWon => (None, Some(Gesture::Bow), Expression::Surprised),
+            BoardResult::AvatarWon => (
+                Some(Stimulus::UserPraised),
+                Some(Gesture::Cheer),
+                Expression::Happy,
+            ),
+            BoardResult::Draw => (None, None, Expression::Happy),
+        };
+        Reaction {
+            stimulus,
+            face: Some((face, 2500)),
+            gesture,
+            line: Some(lines::board(result, &mut self.rng)),
+        }
+    }
+
     /// Lets time pass for its needs.
     pub fn drift(&mut self, now: Now) {
         self.state.needs.drift(now, self.temperament);
@@ -705,6 +726,16 @@ mod tests {
         assert!(c.hid(now, HideState::Counting).line.is_some());
         assert_eq!(c.state().bond.care_points, 0);
         assert_eq!(c.hid(now, HideState::Found).gesture, Some(Gesture::Cheer));
+        assert_eq!(c.state().bond.care_points, 3);
+    }
+
+    #[test]
+    fn a_board_game_is_playing_together() {
+        let start = time(2, 14, 0);
+        let mut c = companion(&start);
+        let reaction = c.finished_board(Now::at(&start), BoardResult::AvatarWon);
+        assert_eq!(reaction.gesture, Some(Gesture::Cheer));
+        assert!(reaction.line.is_some());
         assert_eq!(c.state().bond.care_points, 3);
     }
 

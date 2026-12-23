@@ -4,7 +4,7 @@ use super::needs::Taste;
 use super::presence::Greeting;
 use super::touch::TouchReaction;
 use crate::mood::XorShift;
-use nudgeling_protocol::{Descent, HideState};
+use nudgeling_protocol::{BoardResult, Descent, HideState};
 
 /// The bond rose.
 pub const LEVEL_UP: &str = "Weißt du was? Ich mag dich noch ein bisschen mehr!";
@@ -109,6 +109,18 @@ pub(super) fn hiding(state: HideState, rng: &mut XorShift) -> String {
                 "Hier bin ich! Gewonnen!",
                 "Tadaa! Du hast mich nicht gefunden!",
             ],
+        },
+    )
+}
+
+/// Words at the end of a board game.
+pub(super) fn board(result: BoardResult, rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        match result {
+            BoardResult::UserWon => &["Oh! Gut gespielt!", "Na gut, die Runde geht an dich."],
+            BoardResult::AvatarWon => &["Drei in einer Reihe! Jaa!", "Gewonnen! Revanche?"],
+            BoardResult::Draw => &["Unentschieden. Noch eine?", "Keiner gewinnt. Wir sind gut!"],
         },
     )
 }

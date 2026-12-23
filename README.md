@@ -64,7 +64,7 @@ play hide and seek or let it dance. "Einstellungen" has four pages:
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
 * **System:** the leaner renderer and the data directory.
 
-By voice or text it also plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
+The first page also has hide and seek and tic-tac-toe. By voice or text it plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
 number ("Denk dir eine Zahl aus"). It tosses a coin ("Kopf oder Zahl?") and rolls up to six dice ("Wirf zwei Würfel").
 
 Wiggle the pointer over the avatar (or click its head) to pet it, drag it to carry it around. It

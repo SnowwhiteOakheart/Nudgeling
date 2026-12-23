@@ -19,8 +19,8 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState, HorizontalDirection,
-    Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
+    BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
+    HorizontalDirection, Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -407,6 +407,14 @@ impl Life {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).hid(now, state);
+        self.react(reaction);
+    }
+
+    /// A game on the board in the menu is over.
+    pub fn finished_board(&self, result: BoardResult) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        let reaction = lock(&self.companion).finished_board(now, result);
         self.react(reaction);
     }
 

@@ -118,6 +118,7 @@ func _ready() -> void:
 	add_child(game)
 	touch.game = game
 	menu.game_wanted.connect(game.start)
+	menu.board_played.connect(func(result: String) -> void: ipc.send("board_game", {"result": result}))
 	game.announced.connect(func(state: String) -> void: ipc.send("hide_and_seek", {"state": state}))
 	menu.figure_chosen.connect(_on_figure_chosen)
 	menu.dance_wanted.connect(avatar.play_gesture.bind(&"dance"))

@@ -692,6 +692,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
+            StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::AvatarLetGo { seat } => {
                 match ctx.life.percher().catch(seat, SIT_ON_COMMAND) {

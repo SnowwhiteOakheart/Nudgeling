@@ -125,6 +125,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.gd`), the daemon finds the words |
+| `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe in the menu (`tic_tac_toe.gd`) is over |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |

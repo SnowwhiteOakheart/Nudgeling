@@ -577,6 +577,12 @@ pub enum StageToDaemon {
         state: HideState,
     },
 
+    /// A game on the board in the menu is over.
+    BoardGame {
+        /// Who won.
+        result: BoardResult,
+    },
+
     /// The user picked the avatar up with the mouse, or it is back on the floor.
     AvatarCarried {
         /// What happened.
@@ -714,6 +720,18 @@ pub enum HideState {
     Found,
     /// Nobody found it, it came out by itself.
     NotFound,
+}
+
+/// End of a game on the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoardResult {
+    /// The user won.
+    UserWon,
+    /// The avatar won.
+    AvatarWon,
+    /// Nobody won.
+    Draw,
 }
 
 /// A snack for the avatar.

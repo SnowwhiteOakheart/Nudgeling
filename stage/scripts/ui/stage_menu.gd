@@ -14,6 +14,8 @@ signal food_chosen(food: String)
 signal figure_chosen(file: String)
 ## The user wants to play hide and seek.
 signal game_wanted
+## A game of tic-tac-toe is over: `user_won`, `avatar_won` or `draw`.
+signal board_played(result: String)
 ## The user wants to see it dance.
 signal dance_wanted
 ## The user wants the optional dances.
@@ -38,10 +40,20 @@ const SURE_S := 3.0
 const HOME := "home"
 const FIGURES := "figures"
 const MEMORIES := "memories"
+const BOARD := "board"
 ## Pages of the settings with their names.
 const TABS := {"figure": "Figur", "behaviour": "Verhalten", "voice": "Stimme", "system": "System"}
-## Lists below a page of the settings: the page and their names.
-const LISTS := {FIGURES: ["figure", "Figur wählen"], MEMORIES: ["behaviour", "Erinnerungen"]}
+## Pages below another one: that page and their names.
+const LISTS := {
+	FIGURES: ["figure", "Figur wählen"], MEMORIES: ["behaviour", "Erinnerungen"], BOARD: [HOME, "Tic-Tac-Toe"],
+}
+const RESULTS := {
+	TicTacToe.Result.USER_WON: ["user_won", "Du hast gewonnen!"],
+	TicTacToe.Result.AVATAR_WON: ["avatar_won", "Ich hab gewonnen!"],
+	TicTacToe.Result.DRAW: ["draw", "Unentschieden."],
+}
+## The avatar thinks this long about its move.
+const THINK_S := 0.7
 const MOODS := {
 	"cheerful": "gut gelaunt", "playful": "verspielt", "excited": "aufgeregt", "calm": "entspannt",
 	"sleepy": "müde", "bored": "gelangweilt", "grumpy": "mürrisch",
@@ -52,6 +64,14 @@ var _space: StageSpace
 var _scale: float = 1.0
 var _page: String = HOME
 var _left: float = 0.0
+
+# Tic-tac-toe.
+var _game := TicTacToe.new()
+var _user_starts: bool = true
+## Until the avatar's move; 0 = it is not its turn.
+var _thinking: float = 0.0
+var _fields: Array[Button] = []
+var _board_text: Label
 
 # What the daemon reported last.
 var _online: bool = false
@@ -210,6 +230,11 @@ func _process(delta: float) -> void:
 			_stop_asking()
 	if not visible:
 		return
+	if _thinking > 0.0:
+		_thinking -= delta
+		if _thinking <= 0.0:
+			_game.put(_game.choose(randf()), TicTacToe.AVATAR)
+			_after_move()
 	_left = FORGOTTEN_S if get_global_rect().has_point(get_global_mouse_position()) else _left - delta
 	if _left <= 0.0:
 		close()
@@ -260,6 +285,8 @@ func _go(page: String) -> void:
 		_show_figures()
 	elif page == MEMORIES:
 		memories_wanted.emit()
+	elif page == BOARD:
+		_show_board()
 	_show_state()
 
 
@@ -466,6 +493,7 @@ func _build() -> void:
 	_sliders.clear()
 	_rows.clear()
 	_hours.clear()
+	_fields.clear()
 	_online_parts.clear()
 	theme = UiStyle.theme(_scale)
 	var back: StyleBoxFlat = UiStyle.box(UiStyle.BACK, _px(16.0), _px(16.0), _px(14.0))
@@ -487,6 +515,7 @@ func _build() -> void:
 	_pages = {
 		HOME: _build_home(), "figure": _build_figure(), "behaviour": _build_behaviour(),
 		"voice": _build_voice(), "system": _build_system(), FIGURES: _stack(6.0), MEMORIES: _stack(6.0),
+		BOARD: _build_board(),
 	}
 	for key: String in _pages:
 		pages.add_child(_pages[key])
@@ -569,6 +598,7 @@ func _build_home() -> Control:
 	var games: HBoxContainer = _line(6.0)
 	online.add_child(games)
 	games.add_child(_tile("🙈", "Verstecken", func() -> void: game_wanted.emit()))
+	games.add_child(_tile("⭕", "Tic-Tac-Toe", _go.bind(BOARD), false))
 	games.add_child(_tile("💃", "Tanzen", func() -> void: dance_wanted.emit()))
 
 	var foot: HBoxContainer = _line(6.0)
@@ -584,6 +614,71 @@ func _build_home() -> Control:
 	quit.pressed.connect(_sure.bind(quit, "Wirklich beenden?", _on_quit))
 	foot.add_child(quit)
 	return page
+
+
+# --- Tic-tac-toe --------------------------------------------------------------
+
+
+func _build_board() -> Control:
+	var page: VBoxContainer = _stack(10.0)
+	_board_text = _text("")
+	_board_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.add_child(_board_text)
+	var board := GridContainer.new()
+	board.columns = 3
+	board.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for gap: StringName in [&"h_separation", &"v_separation"]:
+		board.add_theme_constant_override(gap, roundi(_px(6.0)))
+	page.add_child(board)
+	for i: int in 9:
+		var field: Button = _button("")
+		field.custom_minimum_size = Vector2.ONE * _px(76.0)
+		field.add_theme_font_size_override("font_size", roundi(_px(34.0)))
+		field.pressed.connect(_on_field.bind(i))
+		board.add_child(field)
+		_fields.append(field)
+	var again: Button = _button("Neue Runde")
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	again.pressed.connect(_new_round)
+	page.add_child(again)
+	return page
+
+
+## They take turns in starting.
+func _new_round() -> void:
+	_game = TicTacToe.new()
+	_user_starts = not _user_starts
+	_thinking = 0.0 if _user_starts else THINK_S
+	_show_board()
+
+
+func _on_field(field: int) -> void:
+	_left = FORGOTTEN_S
+	if _thinking <= 0.0 and _game.put(field, TicTacToe.USER):
+		_thinking = THINK_S
+		_after_move()
+
+
+func _after_move() -> void:
+	var result: TicTacToe.Result = _game.result()
+	if result != TicTacToe.Result.OPEN:
+		_thinking = 0.0
+		board_played.emit(RESULTS[result][0])
+	_show_board()
+
+
+func _show_board() -> void:
+	for i: int in _fields.size():
+		var owner_of: int = _game.fields[i]
+		_fields[i].text = ["", "×", "○"][owner_of]
+		var color: Color = UiStyle.ACCENT_HOVER if owner_of == TicTacToe.USER else UiStyle.HEART
+		for state: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color"]:
+			_fields[i].add_theme_color_override(state, color)
+	var result: TicTacToe.Result = _game.result()
+	if result != TicTacToe.Result.OPEN:
+		_board_text.text = RESULTS[result][1]
+	else:
+		_board_text.text = "Hm, lass mich überlegen …" if _thinking > 0.0 else "Du bist dran (×)"
 
 
 func _on_quit() -> void:
@@ -691,11 +786,11 @@ func _card(content: Control) -> PanelContainer:
 
 
 ## A picture with its name below; closes the menu and does `action`.
-func _tile(picture: String, caption: String, action: Callable) -> Button:
+func _tile(picture: String, caption: String, action: Callable, closes: bool = true) -> Button:
 	var tile: Button = _button("%s\n%s" % [picture, caption])
 	tile.add_theme_font_size_override("font_size", roundi(_px(13.0)))
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.pressed.connect(_close_and.bind(action))
+	tile.pressed.connect(_close_and.bind(action) if closes else action)
 	return tile
 
 

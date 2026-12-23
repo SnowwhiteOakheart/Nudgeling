@@ -26,6 +26,7 @@ func _initialize() -> void:
 	await process_frame
 	_test_fingers()
 	_test_menu()
+	_test_tic_tac_toe()
 	_test_hearts()
 	_test_eating()
 	_test_dance_length()
@@ -400,6 +401,7 @@ func _test_menu() -> void:
 		var open: Array = menu._pages.keys().filter(func(key: String) -> bool: return menu._pages[key].visible)
 		_check(open == [page] and menu._tab_bar.visible == StageMenu.TABS.has(page), "page %s" % page)
 		_check(menu.get_combined_minimum_size().x <= StageMenu.WIDTH + 40.0, "page %s is not too wide: %s" % [page, menu.get_combined_minimum_size()])
+	menu._go(StageMenu.MEMORIES)
 	menu._go_back()
 	_check(menu._page == "behaviour", "back from the memories to the settings")
 	menu._go_back()
@@ -420,6 +422,27 @@ func _test_menu() -> void:
 	menu.quit_wanted.connect(func() -> void: quits.append(true))
 	menu._on_quit()
 	_check(quits.size() == 1 and not menu.visible, "ends the program")
+	# Tic-tac-toe.
+	var played: Array[String] = []
+	menu.board_played.connect(func(result: String) -> void: played.append(result))
+	menu.toggle()
+	menu._go(StageMenu.BOARD)
+	menu._fields[0].pressed.emit()
+	menu._fields[1].pressed.emit()
+	_check(menu._fields[0].text == "×" and menu._fields[1].text == "", "one move at a time")
+	menu._process(StageMenu.THINK_S)
+	_check(menu._game.fields.count(TicTacToe.AVATAR) == 1, "the avatar moves too")
+	menu._game.fields.assign([1, 1, 0, 2, 2, 0, 0, 0, 0])
+	menu._fields[2].pressed.emit()
+	_check(played == ["user_won"] and menu._board_text.text == "Du hast gewonnen!", "says who won")
+	menu._process(StageMenu.THINK_S)
+	_check(menu._game.fields.count(TicTacToe.AVATAR) == 2 and played.size() == 1, "nobody moves after the end")
+	menu._new_round()
+	menu._process(StageMenu.THINK_S)
+	_check(menu._game.fields.count(TicTacToe.AVATAR) == 1, "takes turns in starting")
+	menu._go_back()
+	_check(menu._page == StageMenu.HOME, "back from the game")
+	menu.close()
 	# Hours and sliders are sent together once the user pauses.
 	menu._on_hour(1, "to")
 	menu._sliders["volume"].value = 55.0
@@ -444,6 +467,29 @@ func _test_menu() -> void:
 	for avatar: Rect2 in [Rect2(-20, 400, 100, 300), Rect2(900, 400, 100, 300), Rect2(450, 700, 100, 300)]:
 		var rect := Rect2(StageMenu.place(size, avatar, area), size)
 		_check(area.encloses(rect) and not rect.intersects(avatar), "menu beside the avatar for %s" % avatar)
+
+
+func _test_tic_tac_toe() -> void:
+	var game := TicTacToe.new()
+	game.fields.assign([2, 2, 0, 1, 1, 0, 0, 0, 0])
+	_check(game.choose(0.0) == 2, "rather wins than defends")
+	game.fields.assign([2, 0, 0, 1, 1, 0, 0, 0, 0])
+	_check(game.choose(0.9) == 5, "defends")
+	_check(game.choose(0.1) != 5, "overlooks it at times")
+	_check(not game.put(0, TicTacToe.USER), "fields are taken once")
+	var ends: Dictionary = {}
+	for i: int in 300:
+		game = TicTacToe.new()
+		var turn: int = 1 + i % 2
+		while game.result() == TicTacToe.Result.OPEN:
+			var free: Array = range(9).filter(func(f: int) -> bool: return game.fields[f] == 0)
+			var ok: bool = game.put(game.choose(randf()) if turn == TicTacToe.AVATAR else free.pick_random(), turn)
+			if not ok:
+				break
+			turn = 3 - turn
+		ends[game.result()] = ends.get(game.result(), 0) + 1
+	_check(not ends.has(TicTacToe.Result.OPEN), "every game ends: %s" % ends)
+	_check(ends.get(TicTacToe.Result.AVATAR_WON, 0) > ends.get(TicTacToe.Result.USER_WON, 0), "plays better than chance: %s" % ends)
 
 
 func _test_bubble_place() -> void:
