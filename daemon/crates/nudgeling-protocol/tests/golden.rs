@@ -6,10 +6,10 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture,
-    HideState, HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem, MoodLabel,
-    MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind,
-    TouchZone, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
+    ActionOutcome, BlossomColor, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food,
+    Gesture, HideState, HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem,
+    MoodLabel, MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon,
+    TouchKind, TouchZone, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -343,11 +343,13 @@ fn stage_settings() {
             barge_in: true,
             needs_name: false,
             blossom: Some(true),
+            blossom_color: Some(BlossomColor::White),
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
-            "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true
+            "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
+            "blossom_color": "white"
         }),
     );
     assert_stage(
@@ -363,10 +365,11 @@ fn stage_settings() {
             barge_in: None,
             needs_name: Some(true),
             blossom: None,
+            blossom_color: Some(BlossomColor::Blue),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
-            "volume": 40, "needs_name": true
+            "volume": 40, "needs_name": true, "blossom_color": "blue"
         }),
     );
 }

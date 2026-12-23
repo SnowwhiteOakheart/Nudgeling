@@ -77,7 +77,8 @@ var _demo_bubble: String = ""
 var _demo_question: String = ""
 ## The command line named the model; only a choice in the menu changes it.
 var _model_is_fixed: bool = false
-var _blossom: bool = false
+## Color of the blossom in its hair, empty without one.
+var _blossom: String = ""
 var _dance_files := PackedStringArray()
 var _demo_menu: bool = false
 var _demo_page: String = StageMenu.HOME
@@ -146,7 +147,7 @@ func _ready() -> void:
 	if "--hide" in OS.get_cmdline_user_args():
 		get_tree().create_timer(3.0).timeout.connect(game.start)
 	if _demo_blossom:
-		avatar.rig.set_blossom(true)
+		avatar.rig.set_blossom("pink")
 	if _demo_dances != "":
 		var files := PackedStringArray()
 		for file: String in DirAccess.get_files_at(_demo_dances):
@@ -456,7 +457,7 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))
 		"stage_settings":
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
-			_blossom = bool(msg.get("blossom", false))
+			_blossom = str(msg.get("blossom_color", "pink")) if bool(msg.get("blossom", false)) else ""
 			avatar.rig.set_blossom(_blossom)
 			_resize_figure(clampf(float(msg.get("figure_size", 100)), 30.0, 300.0) / 100.0)
 			menu.show_settings(msg)

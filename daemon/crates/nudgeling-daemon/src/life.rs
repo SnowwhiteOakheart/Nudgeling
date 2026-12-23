@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use chrono::Local;
 use nudgeling_brain::companion::alarms::Alarm;
+use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction};
 use nudgeling_brain::initiative::{Gate, Initiative, Situation};
@@ -370,10 +371,10 @@ impl Life {
         }
     }
 
-    /// Whether the bond is close enough for the blossom.
+    /// What the bond brought so far.
     #[must_use]
-    pub fn has_blossom(&self) -> bool {
-        lock(&self.companion).state().bond.has_blossom()
+    pub fn gifts(&self) -> Gifts {
+        lock(&self.companion).state().bond.gifts()
     }
 
     /// The avatar moved or became busy/free.

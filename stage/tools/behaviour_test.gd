@@ -382,7 +382,13 @@ func _test_menu() -> void:
 	_check(not menu._rows["blossom"].visible, "no blossom before the friendship")
 	reported["blossom"] = false
 	menu.show_settings(reported.duplicate(true))
-	_check(menu._rows["blossom"].visible, "offers the blossom")
+	_check(menu._rows["blossom"].visible and not menu._rows["blossom_color"].visible, "offers the blossom")
+	reported["blossom"] = true
+	reported["blossom_color"] = "pink"
+	menu.show_settings(reported.duplicate(true))
+	_check(menu._rows["blossom_color"].visible and menu._colors["pink"].text == "◉", "shows its color")
+	menu._colors["blue"].pressed.emit()
+	_check(changes.pop_back() == {"blossom_color": "blue"} and menu._colors["blue"].text == "◉", "changes its color")
 	_check(not menu._bond_row.visible, "no bond unless the daemon says so")
 	menu.show_bond({"title": "beste Freunde", "days": 1, "progress": 0.25})
 	_check(menu._bond_text.text == "♥  Beste Freunde · 1 Tag zusammen" and menu._bond_bar.value == 0.25, "shows the bond")

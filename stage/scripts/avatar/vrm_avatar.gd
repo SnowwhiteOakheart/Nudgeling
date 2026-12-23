@@ -105,6 +105,8 @@ var _swing: float = 0.0
 ## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
 var _bindings: Dictionary = {}
 var _blossom: BoneAttachment3D
+## Key of `Blossom.COLORS`; empty without one.
+var _blossom_color: String = ""
 var _shape: BodyShape
 ## Dances added later, and the current one (roles in the "body" library).
 var _dances: Array[StringName] = []
@@ -255,17 +257,18 @@ func _calm_weights() -> Dictionary:
 	return normalized
 
 
-func set_blossom(worn: bool) -> void:
-	if worn == (_blossom != null) or skeleton == null:
+func set_blossom(color: String) -> void:
+	if color == _blossom_color or skeleton == null:
 		return
-	if worn:
+	_blossom_color = color
+	if _blossom != null:
+		_blossom.queue_free()
+		_blossom = null
+	if color != "":
 		var meshes: Array[MeshInstance3D] = []
 		for node: Node in _model.find_children("*", "MeshInstance3D", true, false):
 			meshes.append(node as MeshInstance3D)
-		_blossom = Blossom.wear(skeleton, meshes, model_forward, _measure_height())
-	else:
-		_blossom.queue_free()
-		_blossom = null
+		_blossom = Blossom.wear(skeleton, meshes, model_forward, _measure_height(), color)
 
 
 func add_dances(files: PackedStringArray) -> void:

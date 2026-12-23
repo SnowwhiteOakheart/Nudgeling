@@ -129,8 +129,9 @@ func set_breath(_breath: float) -> void:
 	pass
 
 
-## Puts a blossom into the hair or takes it out.
-func set_blossom(_worn: bool) -> void:
+## Puts a blossom of this color (`Blossom.COLORS`) into the hair, or takes it
+## out if `_color` is empty.
+func set_blossom(_color: String) -> void:
 	pass
 
 

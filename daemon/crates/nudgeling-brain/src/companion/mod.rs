@@ -235,25 +235,29 @@ impl Companion {
         })
     }
 
-    /// Words for a bond level reached since the last call, or for the blossom if
-    /// the user does not know about it yet.
+    /// Words for a bond level reached since the last call, or for a gift the
+    /// user does not know about yet.
     pub fn take_level_up(&mut self) -> Option<Reaction> {
         let bond = &mut self.state.bond;
-        let blossom = bond.has_blossom() && !bond.told_of_blossom;
-        bond.told_of_blossom |= blossom;
-        self.dirty |= blossom;
-        if self.level_up.take().is_none() && !blossom {
+        let gifts = bond.gifts();
+        let gift = if gifts.blossom && !bond.told_of_blossom {
+            Some(lines::BLOSSOM)
+        } else if gifts.blossom_colors && !bond.told_of_colors {
+            Some(lines::COLORS)
+        } else {
+            None
+        };
+        bond.told_of_blossom = gifts.blossom;
+        bond.told_of_colors = gifts.blossom_colors;
+        self.dirty |= gift.is_some();
+        if self.level_up.take().is_none() && gift.is_none() {
             return None;
         }
         Some(Reaction {
             stimulus: Some(Stimulus::UserPraised),
             face: Some((Expression::Happy, 3500)),
             gesture: Some(Gesture::Heart),
-            line: Some(if blossom {
-                lines::BLOSSOM.to_owned()
-            } else {
-                lines::LEVEL_UP.to_owned()
-            }),
+            line: Some(gift.unwrap_or(lines::LEVEL_UP).to_owned()),
         })
     }
 
@@ -756,6 +760,11 @@ mod tests {
         c.state.bond.points = 300;
         let line = c.take_level_up().and_then(|r| r.line);
         assert_eq!(line.as_deref(), Some(lines::BLOSSOM), "already friends");
+        assert_eq!(c.take_level_up(), None);
+        // Saved by a version without colors.
+        c.state.bond.told_of_colors = false;
+        let line = c.take_level_up().and_then(|r| r.line);
+        assert_eq!(line.as_deref(), Some(lines::COLORS));
         assert_eq!(c.take_level_up(), None);
     }
 

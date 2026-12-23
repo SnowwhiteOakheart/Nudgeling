@@ -169,6 +169,10 @@ pub enum DaemonToStage {
         /// enough for one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom: Option<bool>,
+        /// Color of the blossom. Missing until the bond is close enough to
+        /// choose one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blossom_color: Option<BlossomColor>,
     },
 
     /// How the voice is doing, for the menu. Sent after connecting and on
@@ -634,6 +638,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blossom_color: Option<BlossomColor>,
     },
 
     /// The user chose a model in the menu. The daemon remembers it and answers
@@ -720,6 +727,21 @@ pub enum HideState {
     Found,
     /// Nobody found it, it came out by itself.
     NotFound,
+}
+
+/// Color of the blossom in the avatar's hair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlossomColor {
+    /// The first one.
+    #[default]
+    Pink,
+    /// White.
+    White,
+    /// Yellow.
+    Yellow,
+    /// Blue.
+    Blue,
 }
 
 /// End of a game on the board.

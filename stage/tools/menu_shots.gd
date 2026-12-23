@@ -37,7 +37,7 @@ func _initialize() -> void:
 	menu._build()
 	menu.show_settings({
 		"microphone": true, "barge_in": true, "remembers_talks": true, "volume": 80, "figure_size": 100,
-		"blossom": true, "quiet_hours": {"from": 1320, "to": 480},
+		"blossom": true, "blossom_color": "white", "quiet_hours": {"from": 1320, "to": 480},
 	})
 	menu.show_bond({"title": "gute Freunde", "days": 12, "progress": 0.6})
 	menu.show_voice({"state": "ready", "can_listen": true})

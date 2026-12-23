@@ -336,7 +336,7 @@ impl Ctx {
             change(&mut settings);
             *settings
         };
-        self.hub.send(settings.for_stage(self.life.has_blossom()));
+        self.hub.send(settings.for_stage(self.life.gifts()));
         self.listening.send_replace(listening(&settings));
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
@@ -611,8 +611,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
-                ctx.hub
-                    .send(ctx.settings().for_stage(ctx.life.has_blossom()));
+                ctx.hub.send(ctx.settings().for_stage(ctx.life.gifts()));
                 ctx.hub.send(ctx.life.bond());
                 ctx.send_voice();
                 ctx.send_dances();
@@ -636,6 +635,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 barge_in,
                 needs_name,
                 blossom,
+                blossom_color,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
@@ -651,6 +651,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.barge_in = barge_in.unwrap_or(s.barge_in);
                     s.needs_name = needs_name.unwrap_or(s.needs_name);
                     s.blossom = blossom.unwrap_or(s.blossom);
+                    s.blossom_color = blossom_color.unwrap_or(s.blossom_color);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {
@@ -793,7 +794,7 @@ async fn cursor_stream(
 }
 
 async fn mood_ticker(ctx: Ctx) {
-    let mut had_blossom = ctx.life.has_blossom();
+    let mut gifts = ctx.life.gifts();
     let mut bond = ctx.life.bond();
     let mut interval = tokio::time::interval(MOOD_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -808,9 +809,9 @@ async fn mood_ticker(ctx: Ctx) {
             ctx.hub.send(now.clone());
             bond = now;
         }
-        if !had_blossom && ctx.life.has_blossom() {
-            had_blossom = true;
-            ctx.hub.send(ctx.settings().for_stage(true));
+        if gifts != ctx.life.gifts() {
+            gifts = ctx.life.gifts();
+            ctx.hub.send(ctx.settings().for_stage(gifts));
         }
         let changed = ctx
             .mood

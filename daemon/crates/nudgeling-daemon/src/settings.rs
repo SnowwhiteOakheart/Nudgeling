@@ -1,7 +1,8 @@
 //! What the user can switch on and off, kept in the memory's fact table.
 
+use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::memory::MemoryStore;
-use nudgeling_protocol::{DaemonToStage, QuietHours};
+use nudgeling_protocol::{BlossomColor, DaemonToStage, QuietHours};
 use serde::{Deserialize, Serialize};
 
 use crate::voice_config::VoiceConfig;
@@ -38,6 +39,8 @@ pub struct Settings {
     pub needs_name: bool,
     /// It wears a blossom in its hair, once the bond brought one.
     pub blossom: bool,
+    /// Its color, once the bond lets the user choose.
+    pub blossom_color: BlossomColor,
 }
 
 impl Default for Settings {
@@ -57,6 +60,7 @@ impl Default for Settings {
             barge_in: true,
             needs_name: false,
             blossom: false,
+            blossom_color: BlossomColor::Pink,
         }
     }
 }
@@ -124,9 +128,9 @@ impl Settings {
         Ok(())
     }
 
-    /// As shown in the stage's menu; `has_blossom`: the bond brought one.
+    /// As shown in the stage's menu; `gifts`: what the bond brought.
     #[must_use]
-    pub const fn for_stage(&self, has_blossom: bool) -> DaemonToStage {
+    pub fn for_stage(&self, gifts: Gifts) -> DaemonToStage {
         DaemonToStage::StageSettings {
             ragdoll_falls: self.ragdoll_falls,
             nudges_windows: self.nudges_windows,
@@ -138,11 +142,8 @@ impl Settings {
             figure_size: self.figure_size,
             barge_in: self.barge_in,
             needs_name: self.needs_name,
-            blossom: if has_blossom {
-                Some(self.blossom)
-            } else {
-                None
-            },
+            blossom: gifts.blossom.then_some(self.blossom),
+            blossom_color: gifts.blossom_colors.then_some(self.blossom_color),
         }
     }
 }
@@ -176,6 +177,7 @@ mod tests {
             barge_in: true,
             needs_name: false,
             blossom: true,
+            blossom_color: BlossomColor::Blue,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

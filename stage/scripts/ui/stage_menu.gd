@@ -105,6 +105,7 @@ var _bond_row: Control
 var _bond_text: Label
 var _bond_bar: ProgressBar
 var _hours: Dictionary[String, Label] = {}
+var _colors: Dictionary[String, Button] = {}
 var _figure_name: Label
 var _voice_hint: Label
 var _online_parts: Array[Control] = []
@@ -321,6 +322,9 @@ func _show_state() -> void:
 		_show_hours(_settings.get("quiet_hours", {}))
 	# Comes with the friendship.
 	_rows["blossom"].visible = _settings.has("blossom")
+	_rows["blossom_color"].visible = _settings.has("blossom_color") and bool(_settings.get("blossom", false))
+	for color: String in _colors:
+		_colors[color].text = "◉" if color == str(_settings.get("blossom_color", "")) else "●"
 	_rows["dances"].visible = _offers_dances
 	# Without speech recognition there is nothing to switch.
 	var listens: bool = bool(_voice.get("can_listen", false))
@@ -369,6 +373,12 @@ static func _first_upper(text: String) -> String:
 func _on_toggled(on: bool, key: String) -> void:
 	_settings[key] = on
 	settings_changed.emit({key: on})
+	_show_state()
+
+
+func _on_blossom_color(color: String) -> void:
+	_settings["blossom_color"] = color
+	settings_changed.emit({"blossom_color": color})
 	_show_state()
 
 
@@ -493,6 +503,7 @@ func _build() -> void:
 	_sliders.clear()
 	_rows.clear()
 	_hours.clear()
+	_colors.clear()
 	_fields.clear()
 	_online_parts.clear()
 	theme = UiStyle.theme(_scale)
@@ -692,6 +703,17 @@ func _build_figure() -> Control:
 	page.add_child(_slider("figure_size", "Größe", 60.0, 160.0, 10.0))
 	page.add_child(_switch("ragdoll_falls", "Stoffpuppe", "Hängt und fällt schlaff, statt sich abzufangen."))
 	page.add_child(_switch("blossom", "Blüte im Haar", "Dein Freundschaftsgeschenk."))
+	var colors: HBoxContainer = _line(2.0)
+	for color: String in Blossom.COLORS:
+		var dot: Button = _button("", &"Flat")
+		dot.add_theme_font_size_override("font_size", roundi(_px(20.0)))
+		for state: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color"]:
+			dot.add_theme_color_override(state, Blossom.COLORS[color][0])
+		dot.pressed.connect(_on_blossom_color.bind(color))
+		colors.add_child(dot)
+		_colors[color] = dot
+	_rows["blossom_color"] = _row("Farbe der Blüte", "", colors)
+	page.add_child(_rows["blossom_color"])
 	var dances: Button = _button("Laden …", &"Inner")
 	dances.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dances.pressed.connect(func() -> void: _close_and(dances_wanted.emit))

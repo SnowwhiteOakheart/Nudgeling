@@ -11,6 +11,8 @@ const DAILY_CARE_CAP: u32 = 60;
 const LEVELS: [u32; 6] = [0, 40, 120, 280, 550, 1000];
 /// Level that brings the blossom.
 const BLOSSOM_LEVEL: usize = 2;
+/// Level that brings its colors.
+const COLORS_LEVEL: usize = 3;
 const TITLES: [&str; 6] = [
     "neu miteinander",
     "Bekannte",
@@ -60,6 +62,15 @@ pub struct Visit {
     pub level_up: Option<usize>,
 }
 
+/// What the bond brought so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Gifts {
+    /// Friends: it may wear a blossom in its hair.
+    pub blossom: bool,
+    /// Good friends: the user may choose the color.
+    pub blossom_colors: bool,
+}
+
 /// Bond with the user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -76,6 +87,8 @@ pub struct Bond {
     pub care_points: u32,
     /// The user has been told about the blossom.
     pub told_of_blossom: bool,
+    /// The user has been told about its colors.
+    pub told_of_colors: bool,
 }
 
 impl Bond {
@@ -85,10 +98,13 @@ impl Bond {
         LEVELS.iter().rposition(|p| self.points >= *p).unwrap_or(0)
     }
 
-    /// Friends: it may wear a blossom in its hair.
+    /// What it brought so far.
     #[must_use]
-    pub fn has_blossom(&self) -> bool {
-        self.level() >= BLOSSOM_LEVEL
+    pub fn gifts(&self) -> Gifts {
+        Gifts {
+            blossom: self.level() >= BLOSSOM_LEVEL,
+            blossom_colors: self.level() >= COLORS_LEVEL,
+        }
     }
 
     /// German name of the level.
@@ -180,12 +196,14 @@ mod tests {
         bond.care(day(2), Care::Pat);
         assert_eq!(bond.points, 62);
         assert_eq!(bond.next_level_at(), Some(120));
-        assert!(!bond.has_blossom());
+        assert!(!bond.gifts().blossom);
         bond.points = 120;
-        assert!(bond.has_blossom());
+        assert!(bond.gifts().blossom && !bond.gifts().blossom_colors);
         assert_eq!(bond.progress(), 0.0);
         bond.points = 200;
         assert_eq!(bond.progress(), 0.5);
+        bond.points = 280;
+        assert!(bond.gifts().blossom_colors);
         bond.points = 5000;
         assert_eq!((bond.level(), bond.next_level_at()), (5, None));
         assert_eq!(bond.progress(), 1.0);

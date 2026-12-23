@@ -117,6 +117,6 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 | | What |
 |---|---|
-| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, guess my number, hide and seek, a blossom for the hair among friends, snacks, dance pack (optional download), being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | more games and unlocks, radial menu, weather, blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, guess my number, hide and seek, tic-tac-toe, coin and dice, a blossom for the hair among friends (good friends choose its color), snacks, dance pack (optional download), being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | weather, blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, Python tools: they do not fit the engine, the licence or the no-Python rule |
