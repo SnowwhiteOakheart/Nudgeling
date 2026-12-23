@@ -433,6 +433,18 @@ fn play_gesture_and_bubble() {
 }
 
 #[test]
+fn bond() {
+    assert_daemon(
+        &DaemonToStage::Bond {
+            title: "Freunde".into(),
+            days: 12,
+            progress: 0.5,
+        },
+        json!({"type": "bond", "title": "Freunde", "days": 12, "progress": 0.5}),
+    );
+}
+
+#[test]
 fn choice_of_the_avatar() {
     assert_stage(
         &StageToDaemon::AvatarChosen {

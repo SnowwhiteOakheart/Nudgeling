@@ -145,6 +145,17 @@ pub enum DaemonToStage {
         files: Vec<String>,
     },
 
+    /// How close the buddy and the user are, for the menu. Sent after
+    /// connecting and when it changed.
+    Bond {
+        /// German name of the level.
+        title: String,
+        /// Days together.
+        days: u32,
+        /// Way to the next level, `0.0..=1.0`.
+        progress: f32,
+    },
+
     /// The model the user chose. Sent after connecting, if there is a choice,
     /// and after [`StageToDaemon::AvatarChosen`].
     Avatar {

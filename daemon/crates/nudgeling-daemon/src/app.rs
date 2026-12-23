@@ -504,6 +504,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.life.stage_connected(overlay_rect);
                 ctx.hub
                     .send(ctx.settings().for_stage(ctx.life.has_blossom()));
+                ctx.hub.send(ctx.life.bond());
                 ctx.send_dances();
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
@@ -651,6 +652,7 @@ async fn cursor_stream(
 
 async fn mood_ticker(ctx: Ctx) {
     let mut had_blossom = ctx.life.has_blossom();
+    let mut bond = ctx.life.bond();
     let mut interval = tokio::time::interval(MOOD_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     interval.tick().await;
@@ -658,6 +660,11 @@ async fn mood_ticker(ctx: Ctx) {
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             _ = interval.tick() => {}
+        }
+        let now = ctx.life.bond();
+        if now != bond {
+            ctx.hub.send(now.clone());
+            bond = now;
         }
         if !had_blossom && ctx.life.has_blossom() {
             had_blossom = true;

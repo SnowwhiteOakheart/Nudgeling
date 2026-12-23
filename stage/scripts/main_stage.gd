@@ -137,7 +137,9 @@ func _ready() -> void:
 	if _demo_question != "":
 		bubble.ask(1, _demo_question, 60_000)
 	if _demo_menu:
-		menu.show_settings({"microphone": true, "quiet_hours": {"from": 1320, "to": 480}})
+		menu.show_settings({"microphone": true, "blossom": _demo_blossom, "quiet_hours": {"from": 1320, "to": 480}})
+		menu.show_bond({"title": "gute Freunde", "days": 12, "progress": 0.6})
+		menu.offer_dances(true)
 		menu.toggle()
 		if "--figures" in OS.get_cmdline_user_args():
 			menu._figures.show_popup.call_deferred()
@@ -391,6 +393,8 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			_dance_files = PackedStringArray(msg.get("files", []))
 			menu.offer_dances(_dance_files.is_empty())
 			avatar.rig.add_dances(_dance_files)
+		"bond":
+			menu.show_bond(msg)
 		"avatar":
 			var path: String = Figures.find(str(msg.get("file", "")))
 			if path != "" and not _model_is_fixed:

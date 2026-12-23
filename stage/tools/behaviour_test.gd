@@ -316,6 +316,9 @@ func _test_menu() -> void:
 	_check(not menu._switches["blossom"].visible, "no blossom before the friendship")
 	menu.show_settings({"microphone": true, "blossom": false, "quiet_hours": {"from": 1320, "to": 480}})
 	_check(menu._switches["blossom"].visible, "offers the blossom")
+	_check(not menu._bond.visible, "no bond unless the daemon says so")
+	menu.show_bond({"title": "beste Freunde", "days": 1, "progress": 0.25})
+	_check(menu._bond.text == "♥ Beste Freunde · 1 Tag zusammen" and menu._bond_bar.value == 0.25, "shows the bond")
 	menu._switches["microphone"].button_pressed = false
 	_check(not menu._dances.visible, "no dances to load unless the daemon says so")
 	menu.offer_dances(true)

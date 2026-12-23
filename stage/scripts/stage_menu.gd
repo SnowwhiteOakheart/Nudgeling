@@ -37,6 +37,8 @@ var _quiet_to := SpinBox.new()
 var _settings := VBoxContainer.new()
 var _dances := Button.new()
 var _figures := OptionButton.new()
+var _bond := Label.new()
+var _bond_bar := ProgressBar.new()
 var _left: float = 0.0
 
 
@@ -68,6 +70,17 @@ func _ready() -> void:
 	top.add_child(close_button)
 
 	rows.add_child(_settings)
+	_bond.add_theme_font_size_override("font_size", 14)
+	_bond.add_theme_color_override("font_color", Color(1.0, 0.75, 0.85))
+	_settings.add_child(_bond)
+	_bond_bar.max_value = 1.0
+	_bond_bar.show_percentage = false
+	_bond_bar.custom_minimum_size = Vector2(0.0, 6.0)
+	_bond_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bond_bar.add_theme_stylebox_override("background", _bar_style(Color(1.0, 1.0, 1.0, 0.12)))
+	_bond_bar.add_theme_stylebox_override("fill", _bar_style(Color(1.0, 0.55, 0.72)))
+	_settings.add_child(_bond_bar)
+	show_bond({})
 	var snacks := HBoxContainer.new()
 	_settings.add_child(snacks)
 	snacks.add_child(_caption("Snack:"))
@@ -124,6 +137,26 @@ func _caption(text: String) -> Label:
 	label.text = text
 	label.add_theme_font_size_override("font_size", 14)
 	return label
+
+
+func _bar_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(3)
+	return style
+
+
+## Shows how close the two are (`bond`); hidden until the daemon says so.
+func show_bond(msg: Dictionary) -> void:
+	_bond.visible = msg.has("title")
+	_bond_bar.visible = _bond.visible
+	var days: int = int(msg.get("days", 1))
+	_bond.text = "♥ %s · %d %s zusammen" % [_first_upper(str(msg.get("title", ""))), days, "Tag" if days == 1 else "Tage"]
+	_bond_bar.value = float(msg.get("progress", 0.0))
+
+
+static func _first_upper(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1)
 
 
 func setup(avatar: AvatarController, space: StageSpace) -> void:

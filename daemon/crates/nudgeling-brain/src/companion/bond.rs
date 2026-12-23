@@ -103,6 +103,15 @@ impl Bond {
         LEVELS.get(self.level() + 1).copied()
     }
 
+    /// Way from this level to the next one, `0.0..=1.0`; full at the top.
+    #[must_use]
+    pub fn progress(&self) -> f32 {
+        let start = LEVELS[self.level()];
+        self.next_level_at().map_or(1.0, |next| {
+            (self.points - start) as f32 / (next - start) as f32
+        })
+    }
+
     fn add(&mut self, points: u32) -> Option<usize> {
         let before = self.level();
         self.points = self.points.saturating_add(points);
@@ -174,7 +183,11 @@ mod tests {
         assert!(!bond.has_blossom());
         bond.points = 120;
         assert!(bond.has_blossom());
+        assert_eq!(bond.progress(), 0.0);
+        bond.points = 200;
+        assert_eq!(bond.progress(), 0.5);
         bond.points = 5000;
         assert_eq!((bond.level(), bond.next_level_at()), (5, None));
+        assert_eq!(bond.progress(), 1.0);
     }
 }

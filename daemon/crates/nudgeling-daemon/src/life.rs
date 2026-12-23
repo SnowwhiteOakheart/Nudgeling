@@ -358,6 +358,18 @@ impl Life {
         };
     }
 
+    /// How close it is to the user, for the menu.
+    #[must_use]
+    pub fn bond(&self) -> DaemonToStage {
+        let companion = lock(&self.companion);
+        let bond = &companion.state().bond;
+        DaemonToStage::Bond {
+            title: bond.title().to_owned(),
+            days: bond.days.max(1),
+            progress: bond.progress(),
+        }
+    }
+
     /// Whether the bond is close enough for the blossom.
     #[must_use]
     pub fn has_blossom(&self) -> bool {
