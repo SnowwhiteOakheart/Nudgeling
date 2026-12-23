@@ -2,8 +2,8 @@
 //!
 //! The picture goes to the vision model in a request of its own without any
 //! tools and is dropped afterwards. The conversation only gets the answer, and
-//! the turn that got it cannot run further tools (`ToolRegistry`), because
-//! text in a window may try to give orders.
+//! the turn that got it cannot run further tools (`Conversation`), because text
+//! in a window may try to give orders. The diary never sees the answer.
 
 use std::io::Cursor;
 use std::sync::{Arc, OnceLock};

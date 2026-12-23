@@ -272,7 +272,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * 🟡 Remote model behind any OpenAI-compatible API (`[remote]` in `voice.toml`), `local_only` by default.
   `RoutedProvider` asks it if the local server does not start or answer. `https` only; the key comes from an
   environment variable, never from a config file, and is not logged. It gets the conversation, the recalled
-  memories and tool results (also what the buddy read in a window during that turn), but never a picture.
+  memories and tool results, but never a picture. The turn in which the buddy looks at a window is finished by
+  the local model; only what it said about the window is part of the conversation afterwards.
   Reading ahead and warming the cache stay local. Tested against a server in the test only, not yet against
   a real provider. ⏳ OS keyring, native Gemini/Anthropic APIs.
 
@@ -491,7 +492,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    user grabs the window ✅; never elevated windows ✅ (UIPI/drift); the model gets at most six moves a minute ✅.
 5. **Prompt-injection containment** ✅: a picture goes to the model in a request of its own without
    tools; only the answer comes back. After such a result (`Tool::outside`) every further tool call of
-   the turn is refused, and later turns only see that it looked, not the answer's raw text.
+   the turn is refused, and later turns only see that it looked and what it said about it. The diary (`recollection.rs`) gets neither.
 6. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
    says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).

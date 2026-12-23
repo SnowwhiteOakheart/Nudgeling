@@ -152,6 +152,16 @@ const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenst
     sollst du dir etwas ansehen, rufe IMMER zuerst look_at_window auf und erfinde nie einen \
     Inhalt.";
 
+/// What the diary gets to see of a reply: never the contents of a window, they
+/// would stay in the memory for good.
+const fn diary_line(reply: &str, outside: bool) -> &str {
+    if outside {
+        "(hat sich dafür ein Fenster angesehen)"
+    } else {
+        reply
+    }
+}
+
 /// Drops calls identical (name + arguments) to an earlier one in the list.
 fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
     let mut seen: Vec<(String, String)> = Vec::new();
@@ -498,6 +508,15 @@ impl Conversation {
         }
     }
 
+    /// What was read in a window stays on this machine if a model here can
+    /// answer; it is the one that did the reading.
+    fn model_for(&self, outside: bool) -> &Arc<dyn LlmProvider> {
+        self.local_llm
+            .as_ref()
+            .filter(|_| outside)
+            .unwrap_or(&self.llm)
+    }
+
     fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
         self.primed.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -599,7 +618,8 @@ impl Conversation {
         // Something others wrote is in this turn: no more tools.
         let mut outside = false;
         for round in 0..=MAX_TOOL_ROUNDS {
-            let mut stream = match self.llm.stream_chat(request.clone()).await {
+            let llm = self.model_for(outside);
+            let mut stream = match llm.stream_chat(request.clone()).await {
                 Ok(s) => s,
                 Err(e) if round == 0 => {
                     drop(sentence_tx);
@@ -764,7 +784,7 @@ impl Conversation {
             history.drain(..excess);
         }
         if !reply.is_empty() {
-            self.talk().add(user_text, &reply);
+            self.talk().add(user_text, diary_line(&reply, outside));
         }
         self.clear_current(turn);
         let report = TurnReport {
@@ -800,6 +820,12 @@ mod tests {
         dedup_calls(&mut calls);
         let ids: Vec<&str> = calls.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["a", "c"]);
+    }
+
+    #[test]
+    fn diary_never_sees_what_was_in_a_window() {
+        assert_eq!(diary_line("Hallo!", false), "Hallo!");
+        assert!(!diary_line("Da steht: Kontostand 12 Euro", true).contains("Kontostand"));
     }
 
     #[test]
