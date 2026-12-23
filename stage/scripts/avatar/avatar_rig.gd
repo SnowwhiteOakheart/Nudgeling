@@ -21,6 +21,8 @@ const STATE_LAND := &"land"
 ## Jumping up to a seat and sitting on it.
 const STATE_JUMP := &"jump"
 const STATE_SIT := &"sit"
+## Hangs from its hands; hands and feet are placed by the controller.
+const STATE_CLIMB := &"climb"
 
 
 ## Standing height in meters.
@@ -83,6 +85,17 @@ func set_look_target(_world_target: Vector3, _weight: float) -> void:
 
 ## Hand IK targets in world space (origin = palm contact point), weight 0..1.
 func set_hand_targets(_left: Transform3D, _right: Transform3D, _weight: float) -> void:
+	pass
+
+
+## Ankles in world space, weight 0..1.
+func set_sole_targets(_left: Vector3, _right: Vector3, _weight: float) -> void:
+	pass
+
+
+## Bends the knees with the feet where they are: 0 standing, 1 crouching,
+## 1.6 squatting deeply.
+func set_crouch(_amount: float) -> void:
 	pass
 
 

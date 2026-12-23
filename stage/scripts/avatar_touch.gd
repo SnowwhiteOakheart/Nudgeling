@@ -8,6 +8,8 @@ extends Node
 
 ## The pointer must travel this far with the button down to pick the avatar up.
 const DRAG_START_PX := 8.0
+## So far beside the avatar a click still counts.
+const EDGE_PX := 6.0
 ## Upper share of the body that counts as the head.
 const HEAD_SHARE := 0.24
 ## Petted at `at` (pixels in the window).
@@ -51,7 +53,7 @@ func handle(event: InputEvent) -> void:
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
 		if button.pressed and game != null and game.is_playing():
 			game.find()
-		elif button.pressed:
+		elif button.pressed and is_on_avatar():
 			_pressed = true
 			_press_px = _pointer()
 			_stroke.reset()
@@ -59,11 +61,16 @@ func handle(event: InputEvent) -> void:
 			_release()
 		return
 	var motion := event as InputEventMouseMotion
-	if motion == null or _pressed or (game != null and game.is_playing()):
+	if motion == null or not is_on_avatar() or _pressed or (game != null and game.is_playing()):
 		return
 	if _stroke.move(motion.position, Time.get_ticks_msec() / 1000.0):
 		_send_touch("stroke", _pointer())
 		petted.emit(motion.position)
+
+
+## The clickable region is a bit larger than the avatar.
+func is_on_avatar() -> bool:
+	return Rect2(_avatar.screen_bounds()).grow(EDGE_PX).has_point(_pointer())
 
 
 func _process(_delta: float) -> void:

@@ -506,6 +506,18 @@ func set_hand_targets(left: Transform3D, right: Transform3D, weight: float) -> v
 		ik.hand_weight = weight
 
 
+func set_sole_targets(left: Vector3, right: Vector3, weight: float) -> void:
+	if ik != null:
+		ik.left_sole_target = left
+		ik.right_sole_target = right
+		ik.sole_weight = weight
+
+
+func set_crouch(amount: float) -> void:
+	if ik != null:
+		ik.crouch = amount
+
+
 func set_effort_pose(lean: float, strain: float) -> void:
 	_lean = lean
 	if ik != null:

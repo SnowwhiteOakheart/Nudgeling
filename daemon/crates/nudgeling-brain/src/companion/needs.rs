@@ -1,7 +1,7 @@
 //! Needs that rise and fall with time and with what happens. What the buddy
 //! does when left alone follows from them.
 
-use nudgeling_protocol::{Food, Gesture};
+use nudgeling_protocol::{Descent, Food, Gesture};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
@@ -398,6 +398,24 @@ impl Needs {
         }
     }
 
+    /// Standing at the edge of a window: how it gets down, or not at all.
+    /// Tired it stays, curious it goes; the rope is for fun. `must`: it has sat
+    /// long enough.
+    pub(super) fn dares(&self, high: bool, must: bool, rng: &mut XorShift) -> Option<Descent> {
+        let l = self.levels;
+        let stays = (0.45 + 0.4 * l.rest - 0.35 * l.curiosity).clamp(0.1, 0.85);
+        if !must && rng.next_f32() < stays {
+            return None;
+        }
+        let roll = rng.next_f32();
+        let rope = 0.15 + 0.35 * l.play;
+        Some(match high {
+            true if roll < rope => Descent::Rope,
+            false if roll < 0.75 => Descent::Jump,
+            _ => Descent::Climb,
+        })
+    }
+
     /// The strongest need and today's events in German, for the language model.
     pub(super) fn prompt_note(&self, now: Now) -> Option<String> {
         let l = self.levels;
@@ -456,6 +474,35 @@ mod tests {
         let mut cuddly = Needs::default();
         work(&mut cuddly, Temperament::Cuddly, 180);
         assert!((cuddly.levels.closeness - 0.7).abs() < 0.01);
+    }
+
+    #[test]
+    fn comes_down_as_it_feels() {
+        let count = |rest: f32, play: f32, high: bool, must: bool| {
+            let mut needs = Needs::default();
+            needs.levels.rest = rest;
+            needs.levels.play = play;
+            let mut rng = XorShift::new(7);
+            let mut n = [0; 4];
+            for _ in 0..1000 {
+                n[match needs.dares(high, must, &mut rng) {
+                    None => 0,
+                    Some(Descent::Jump) => 1,
+                    Some(Descent::Climb) => 2,
+                    Some(Descent::Rope) => 3,
+                }] += 1;
+            }
+            n
+        };
+        let [stays, jumps, climbs, ropes] = count(0.2, 0.4, true, false);
+        assert!(stays > 200 && climbs > 200 && ropes > 50 && jumps == 0);
+        assert!(climbs > ropes, "the rope is something special");
+        let [tired, ..] = count(1.0, 0.4, true, false);
+        assert!(tired > stays);
+        let [_, _, _, playful] = count(0.2, 1.0, true, false);
+        assert!(playful > ropes);
+        let [stays, jumps, climbs, ropes] = count(1.0, 0.4, false, true);
+        assert!(stays == 0 && jumps > climbs && climbs > 0 && ropes == 0);
     }
 
     #[test]

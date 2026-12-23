@@ -15,8 +15,8 @@ use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, HorizontalDirection, LookTarget, QuietHours, StageToDaemon,
-    WindowId,
+    ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, QuietHours,
+    StageToDaemon, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, ProcessLauncher};
 use crate::confirm::{Confirmer, Decision};
-use crate::console::{self, ConsoleCommand};
+use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
 use crate::eyes::Eyes;
@@ -84,6 +84,8 @@ struct Ctx {
     settings: Arc<Mutex<Settings>>,
     /// Whether the microphone may be open.
     microphone: Arc<watch::Sender<bool>>,
+    /// Whether the stage uses the leaner renderer.
+    lean_graphics: Arc<watch::Sender<bool>>,
     shutdown: CancellationToken,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
@@ -270,6 +272,9 @@ impl Ctx {
         };
         self.hub.send(settings.for_stage(self.life.has_blossom()));
         self.microphone.send_replace(settings.microphone);
+        self.lean_graphics.send_if_modified(|lean| {
+            std::mem::replace(lean, settings.lean_graphics) != settings.lean_graphics
+        });
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
         }
@@ -384,6 +389,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .microphone;
+    let lean_graphics = settings
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .lean_graphics;
     let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
     let ctx = Ctx {
         confirmer: Confirmer::new(hub.clone()),
@@ -395,6 +404,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         mood,
         settings,
         microphone: Arc::new(watch::Sender::new(microphone)),
+        lean_graphics: Arc::new(watch::Sender::new(lean_graphics)),
         memory,
         life,
         shutdown: shutdown.clone(),
@@ -411,8 +421,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         });
         let command = command.with_avatars(&config.data_dir.join("avatars"), figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
+        let lean = ctx.lean_graphics.subscribe();
         tasks.spawn(async move {
-            stage_process::look_after(command, hub, Patience::default(), shutdown).await;
+            stage_process::look_after(command, hub, Patience::default(), lean, shutdown).await;
         });
     }
     tasks.spawn(stage_event_loop(ctx.clone()));
@@ -519,6 +530,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 nudges_windows,
                 microphone,
                 remembers_talks,
+                lean_graphics,
                 quiet_hours,
                 blossom,
             } => {
@@ -527,6 +539,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
                     s.microphone = microphone.unwrap_or(s.microphone);
                     s.remembers_talks = remembers_talks.unwrap_or(s.remembers_talks);
+                    s.lean_graphics = lean_graphics.unwrap_or(s.lean_graphics);
                     s.quiet_hours = quiet_hours
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
@@ -856,11 +869,27 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             Ok(()) => format!("microphone {}", if on { "on" } else { "off" }),
             Err(err) => format!("error: not stored: {err:#}"),
         },
+        ConsoleCommand::LeanGraphics(on) => {
+            match ctx.change_settings(|s| s.lean_graphics = on).await {
+                Ok(()) => format!("lean graphics {}", if on { "on" } else { "off" }),
+                Err(err) => format!("error: not stored: {err:#}"),
+            }
+        }
         ConsoleCommand::Quiet(from, to) => {
             let hours = QuietHours { from, to };
             match ctx.change_settings(|s| s.quiet_hours = hours).await {
                 Ok(()) => "quiet hours set".to_owned(),
                 Err(err) => format!("error: not stored: {err:#}"),
+            }
+        }
+        ConsoleCommand::Explore(wish) => {
+            let (must, wanted) = match wish {
+                ExploreWish::Any => (false, None),
+                ExploreWish::Down(wanted) => (true, wanted),
+            };
+            match ctx.life.explore(must, wanted) {
+                Ok(descent) => format!("walks around: {descent:?}"),
+                Err(err) => format!("error: {err}"),
             }
         }
         ConsoleCommand::Stand => {
@@ -1093,6 +1122,7 @@ pub async fn demo_sit(
     ipc_addr: SocketAddr,
     wait_for_stage: Duration,
     dropped: bool,
+    down: Option<Descent>,
 ) -> anyhow::Result<()> {
     let platform = platform_adapter();
     let (window, guard) = resolve_demo_window(platform.as_ref(), None)?;
@@ -1155,7 +1185,7 @@ pub async fn demo_sit(
 
     percher.sit(Some(window), 0.5, Duration::from_secs(60))?;
     let mut wait_until = async |what: &str, seated: bool, y: std::ops::Range<i32>| {
-        let found = tokio::time::timeout(Duration::from_secs(20), async {
+        let found = tokio::time::timeout(Duration::from_secs(45), async {
             loop {
                 if let StageToDaemon::AvatarState {
                     anchor: at,
@@ -1178,6 +1208,20 @@ pub async fn demo_sit(
         anyhow::Ok(())
     };
     wait_until("sits on the window", true, 500..700).await?;
+    if down.is_some() {
+        percher.explore((0.9, 0.5), |_| (down, "Hm …".to_owned()))?;
+        wait_until("stands on the window", true, 480..520).await?;
+        // The window it is on moves meanwhile.
+        for step in 1..=60 {
+            let to = nudgeling_protocol::ScreenPoint::new(500 + step, 500);
+            desktop.set_window_position(window, to)?;
+            tokio::time::sleep(Duration::from_millis(16)).await;
+        }
+        wait_until("got down by itself", false, 700..i32::MAX).await?;
+        shutdown.cancel();
+        println!("demo-sit OK");
+        return Ok(());
+    }
     for step in 1..=60 {
         let to = nudgeling_protocol::ScreenPoint::new(500 + step * 5, 500 - step * 2);
         desktop.set_window_position(window, to)?;

@@ -19,6 +19,8 @@ pub struct Settings {
     pub microphone: bool,
     /// It writes down what conversations were about (`recollection.rs`).
     pub remembers_talks: bool,
+    /// The stage uses the leaner renderer.
+    pub lean_graphics: bool,
     /// When it does nothing unasked.
     pub quiet_hours: QuietHours,
     /// It wears a blossom in its hair, once the bond brought one.
@@ -32,6 +34,7 @@ impl Default for Settings {
             nudges_windows: false,
             microphone: true,
             remembers_talks: true,
+            lean_graphics: false,
             quiet_hours: QuietHours {
                 from: 22 * 60,
                 to: 8 * 60,
@@ -78,6 +81,7 @@ impl Settings {
             nudges_windows: self.nudges_windows,
             microphone: self.microphone,
             remembers_talks: self.remembers_talks,
+            lean_graphics: self.lean_graphics,
             quiet_hours: self.quiet_hours,
             blossom: if has_blossom {
                 Some(self.blossom)
@@ -102,6 +106,7 @@ mod tests {
             nudges_windows: true,
             microphone: false,
             remembers_talks: false,
+            lean_graphics: true,
             quiet_hours: QuietHours { from: 0, to: 0 },
             blossom: true,
         };

@@ -92,9 +92,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `quiet_hours`, and `blossom` once the bond brought it), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, and `blossom` once the bond brought it), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -198,6 +199,15 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * It gets up when its time is over or the window is closed, minimized, maximized, covered at the seat or
   pushed against the top. If the stage leaves by itself (picked up, pushing, walking), it just stops
   reporting `seated_on`.
+* Instead of sitting all the time it walks around up there (`explore_window`): `Percher::explore`
+  picks a corner with free air beside it and room to stand, `Needs::dares` decides by mood
+  whether it stays (tired) or gets down (curious). Up to 420 px it jumps, or climbs now and then;
+  higher up it climbs down the side of the window or, rarely and rather when it is playful, hammers
+  in a peg and abseils. When its time is over it comes down this way too; it only hops if no
+  corner is free. `seated_on` stays set until it is down, so the daemon keeps following the window.
+  `LedgeTrip` is the timeline (pure), `Rope` the rope (Verlet), `AbseilKit` shows peg, hammer and
+  rope. Meanwhile the stage window is as tall as the rope is long. Console `explore [down|jump|climb|rope]`,
+  end-to-end `demo-sit --down <way>`, captures `--gesture=explore_rope`.
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
   end-to-end test `demo-sit` (`--dropped`: let go above it).
 
@@ -229,7 +239,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   avatar across all monitors (`--screen=N` keeps it on one). Reason: on Windows the mouse
   passthrough region also clips the picture, and **every region change makes the avatar vanish
   for a frame or more**. In a moving window the region stays the same while walking;
-  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it. While the
+  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it. Menus and
+  bubbles are added as outlines of their own, so that the space between stays free, and are taken out as soon
+  as they close; a click beside the avatar counts for nobody. While the
   user carries it, the region is the whole window: one change instead of one with every swing.
   `WINDOW_FLAG_MOUSE_PASSTHROUGH` is no alternative: clicks do not reach other programs.
 * Godot is only *system*-DPI aware. On a monitor with another scale Windows reports and draws

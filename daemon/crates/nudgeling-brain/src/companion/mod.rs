@@ -18,7 +18,7 @@ pub mod presence;
 pub mod touch;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
-use nudgeling_protocol::{Expression, Food, Gesture, HideState};
+use nudgeling_protocol::{Descent, Expression, Food, Gesture, HideState};
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
@@ -400,6 +400,23 @@ impl Companion {
     }
 
     // --- Its own life ---------------------------------------------------------
+
+    /// Two numbers in 0..1 for choices that need no reason.
+    pub fn rolls(&mut self) -> (f32, f32) {
+        (self.rng.next_f32(), self.rng.next_f32())
+    }
+
+    /// It looks down from the edge of a window: how it gets down (`None` = it
+    /// stays) and what it thinks. `must`: it has sat there long enough.
+    pub fn at_the_edge(
+        &mut self,
+        high: bool,
+        must: bool,
+        wanted: Option<Descent>,
+    ) -> (Option<Descent>, String) {
+        let descent = wanted.or_else(|| self.state.needs.dares(high, must, &mut self.rng));
+        (descent, lines::at_the_edge(descent, high, &mut self.rng))
+    }
 
     /// Hide and seek went on.
     pub fn hid(&mut self, now: Now, state: HideState) -> Reaction {

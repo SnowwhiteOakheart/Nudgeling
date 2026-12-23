@@ -1,6 +1,6 @@
 class_name HumanoidIkModifier
 extends SkeletonModifier3D
-## Analytic two-bone arm IK, head/eye look-at, spine lean, breathing and gesture
+## Analytic two-bone arm and leg IK, head/eye look-at, spine lean, breathing and gesture
 ## poses for skeletons that
 ## use Godot's SkeletonProfileHumanoid bone names (godot-vrm default).
 ## Runs after the AnimationTree as a SkeletonModifier3D (Godot 4.3+).
@@ -22,11 +22,19 @@ const BREATH_SHOULDER := 0.022
 const ELBOW_POLE_OUT := Vector3(1.0, 0.0, -0.2)
 ## How far the lower legs swing while sitting (radians).
 const DANGLE_SWING := 0.2
+## How far the hips go down and back when it crouches (body heights).
+const CROUCH := Vector2(0.21, 0.07)
 const FOOT_BONES: Array[StringName] = [&"LeftFoot", &"RightFoot", &"LeftToes", &"RightToes"]
 
 var left_hand_target: Vector3
 var right_hand_target: Vector3
 var hand_weight: float = 0.0
+## Ankles (world space) and how far the legs reach for them.
+var left_sole_target: Vector3
+var right_sole_target: Vector3
+var sole_weight: float = 0.0
+## Bent knees: 1 = a usual crouch, up to 1.6 = squatting deeply.
+var crouch: float = 0.0
 var look_target: Vector3
 var look_weight: float = 0.0
 var spine_lean: float = 0.0
@@ -73,6 +81,11 @@ func _process_modification() -> void:
 		_rotate_bone(skel, &"Spine", model_forward, posture.roll)
 	if dangle > 0.001:
 		_swing_legs(skel)
+	if crouch > 0.001:
+		_crouch(skel)
+	if sole_weight > 0.001:
+		_solve_leg(skel, true, to_skel * left_sole_target, sole_weight)
+		_solve_leg(skel, false, to_skel * right_sole_target, sole_weight)
 	_breathe(skel)
 	if look_weight > 0.001:
 		_look(skel, to_skel * look_target)
@@ -204,13 +217,39 @@ func _pose_hands(skel: Skeleton3D) -> void:
 			FingerPose.apply(skel, is_left, curls, weight)
 
 
+## Hips down, feet stay.
+func _crouch(skel: Skeleton3D) -> void:
+	var hips: int = skel.find_bone(&"Hips")
+	var feet: Array[int] = [skel.find_bone(&"LeftFoot"), skel.find_bone(&"RightFoot")]
+	if hips < 0 or feet[0] < 0 or feet[1] < 0:
+		return
+	var at: Array[Vector3] = [skel.get_bone_global_pose(feet[0]).origin, skel.get_bone_global_pose(feet[1]).origin]
+	var pose: Transform3D = skel.get_bone_global_pose(hips)
+	pose.origin -= (Vector3.UP * CROUCH.x + model_forward * CROUCH.y) * body_height * crouch
+	skel.set_bone_global_pose(hips, pose)
+	_solve_leg(skel, true, at[0], 1.0)
+	_solve_leg(skel, false, at[1], 1.0)
+
+
+## The knee points forward and the foot keeps its direction.
+func _solve_leg(skel: Skeleton3D, is_left: bool, target: Vector3, weight: float) -> void:
+	var foot: int = skel.find_bone(&"LeftFoot" if is_left else &"RightFoot")
+	if foot < 0:
+		return
+	var before: Basis = skel.get_bone_global_pose(foot).basis
+	_solve_limb(skel, &"LeftUpperLeg" if is_left else &"RightUpperLeg",
+		&"LeftLowerLeg" if is_left else &"RightLowerLeg", foot, target, weight, model_forward + Vector3.UP * 0.2)
+	skel.set_bone_global_pose(foot, Transform3D(before, skel.get_bone_global_pose(foot).origin))
+
+
 func _solve_arm(skel: Skeleton3D, is_left: bool, target: Vector3, weight: float, pole_hint: Vector3) -> void:
-	var upper_name: StringName = &"LeftUpperArm" if is_left else &"RightUpperArm"
-	var lower_name: StringName = &"LeftLowerArm" if is_left else &"RightLowerArm"
-	var hand_name: StringName = &"LeftHand" if is_left else &"RightHand"
+	_solve_limb(skel, &"LeftUpperArm" if is_left else &"RightUpperArm", &"LeftLowerArm" if is_left else &"RightLowerArm",
+		skel.find_bone(&"LeftHand" if is_left else &"RightHand"), target, weight, pole_hint)
+
+
+func _solve_limb(skel: Skeleton3D, upper_name: StringName, lower_name: StringName, hand: int, target: Vector3, weight: float, pole_hint: Vector3) -> void:
 	var upper: int = skel.find_bone(upper_name)
 	var lower: int = skel.find_bone(lower_name)
-	var hand: int = skel.find_bone(hand_name)
 	if upper < 0 or lower < 0 or hand < 0:
 		return
 	var up_pose: Transform3D = skel.get_bone_global_pose(upper)

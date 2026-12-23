@@ -21,7 +21,7 @@ use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
 use nudgeling_desktop::platform_adapter;
 use nudgeling_protocol::WindowId;
-use nudgeling_protocol::{DEFAULT_IPC_PORT, HorizontalDirection};
+use nudgeling_protocol::{DEFAULT_IPC_PORT, Descent, HorizontalDirection};
 use tracing_subscriber::EnvFilter;
 
 /// Nudgeling companion daemon.
@@ -101,6 +101,9 @@ enum Command {
         /// needs `--gesture=grab_head`.
         #[arg(long)]
         dropped: bool,
+        /// It gets up from the window and gets down this way.
+        #[arg(long, value_enum)]
+        down: Option<DownWay>,
     },
     /// End-to-end test: smoothly push a window and verify its position.
     DemoPush {
@@ -151,6 +154,23 @@ impl From<TemperamentArg> for Temperament {
             TemperamentArg::Playful => Self::Playful,
             TemperamentArg::Cuddly => Self::Cuddly,
             TemperamentArg::Shy => Self::Shy,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DownWay {
+    Jump,
+    Climb,
+    Rope,
+}
+
+impl From<DownWay> for Descent {
+    fn from(way: DownWay) -> Self {
+        match way {
+            DownWay::Jump => Self::Jump,
+            DownWay::Climb => Self::Climb,
+            DownWay::Rope => Self::Rope,
         }
     }
 }
@@ -375,7 +395,11 @@ async fn main() -> anyhow::Result<()> {
         Command::DemoSit {
             wait_stage,
             dropped,
-        } => app::demo_sit(ipc_addr, Duration::from_secs(wait_stage), dropped).await,
+            down,
+        } => {
+            let down = down.map(Into::into);
+            app::demo_sit(ipc_addr, Duration::from_secs(wait_stage), dropped, down).await
+        }
         Command::DemoPush {
             title,
             kind,

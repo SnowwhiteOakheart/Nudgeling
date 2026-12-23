@@ -19,7 +19,7 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, Expression, Food, Gesture, HideState, HorizontalDirection,
+    CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState, HorizontalDirection,
     Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
 };
 use tokio::time::Instant;
@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
-use crate::perch::Percher;
+use crate::perch::{PerchError, Percher};
 use crate::settings::Settings;
 
 /// Shared handle to the companion's state.
@@ -636,13 +636,25 @@ impl Life {
         if let Some(reaction) = reaction {
             self.react(reaction);
         }
+        if self.percher.take_time_over() {
+            if let Err(err) = self.explore(true, None) {
+                tracing::debug!(%err, "hops down instead");
+                self.percher.leave();
+            }
+            return;
+        }
         match idle_action {
             Some(IdleAction::Gesture(gesture)) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
             }
+            Some(IdleAction::Stroll { .. } | IdleAction::Sit { .. })
+                if self.percher.is_sitting() =>
+            {
+                if let Err(err) = self.explore(false, None) {
+                    tracing::debug!(%err, "comfortable where it is");
+                }
+            }
             Some(IdleAction::Sit { share, seconds }) => self.sit_down(share, seconds),
-            // Comfortable where it is.
-            Some(IdleAction::Stroll { .. }) if self.percher.is_sitting() => {}
             Some(IdleAction::Stroll { share }) => {
                 if let Some(target) = stage.point(share) {
                     self.hub.send(DaemonToStage::MoveAvatar {
@@ -655,6 +667,24 @@ impl Life {
             }
             None => {}
         }
+    }
+
+    /// Walks around on its window; how it gets down is up to its mood, or
+    /// `wanted`. `must`: it does not stay.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn explore(
+        &self,
+        must: bool,
+        wanted: Option<Descent>,
+    ) -> Result<Option<Descent>, PerchError> {
+        let rolls = lock(&self.companion).rolls();
+        let descent = self.percher.explore(rolls, |high| {
+            lock(&self.companion).at_the_edge(high, must, wanted)
+        })?;
+        tracing::info!(?descent, "walks around on the window");
+        Ok(descent)
     }
 
     /// Sits down on a window, or stretches if there is none to sit on.

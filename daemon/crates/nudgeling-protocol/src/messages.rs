@@ -78,6 +78,27 @@ pub enum DaemonToStage {
         seat: ScreenPoint,
     },
 
+    /// Get up and walk around on the window it sits on. The stage reports the
+    /// window as its seat until the avatar is back on the floor.
+    ExploreWindow {
+        /// Window it sits on.
+        window: WindowId,
+        /// Where it sits down again if it stays.
+        seat: ScreenPoint,
+        /// Upper corner of the window where it looks down first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge: Option<ScreenPoint>,
+        /// How far the side of the window goes down there (pixels).
+        #[serde(default)]
+        height: u32,
+        /// How it gets down there; missing = it stays.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        descent: Option<Descent>,
+        /// What it thinks while looking down.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thought: Option<String>,
+    },
+
     /// Get up from the window and return to the floor.
     LeaveSeat {
         /// Window it sits on.
@@ -130,6 +151,10 @@ pub enum DaemonToStage {
         microphone: bool,
         /// It writes down what conversations were about.
         remembers_talks: bool,
+        /// The stage draws with the leaner renderer (OpenGL): less memory,
+        /// slightly different look. Changing it restarts the stage.
+        #[serde(default)]
+        lean_graphics: bool,
         /// When it does nothing unasked.
         quiet_hours: QuietHours,
         /// It wears a blossom in its hair. Missing until the bond is close
@@ -536,6 +561,9 @@ pub enum StageToDaemon {
         remembers_talks: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        lean_graphics: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         quiet_hours: Option<QuietHours>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -590,6 +618,18 @@ pub enum TouchKind {
     Stroke,
     /// Short click.
     Tap,
+}
+
+/// How the avatar gets down from a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Descent {
+    /// Jumps.
+    Jump,
+    /// Climbs down the side of the window.
+    Climb,
+    /// Hammers in a peg and abseils.
+    Rope,
 }
 
 /// Course of a game of hide and seek.

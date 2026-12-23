@@ -33,6 +33,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   the walk clip plays at the speed the avatar moves (foot slide about a quarter of the way, was more than half)
 - ✅ Can be lifted by hand, foot, head or body and dangles from there; optional ragdoll falls (`ragdoll on`)
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
+- ✅ Walks around on windows, looks down from the corner and jumps, climbs down or abseils from a peg, as it feels
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
 - ✅ Overlay polish: no taskbar entry (Windows, done by the daemon), 30 fps while nothing happens
 - ✅ IPC session token; cursor streaming from daemon for Wayland (not yet seen on a live compositor)
@@ -92,9 +93,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   with a real provider
 - Native Gemini and Anthropic providers; cost/latency-aware routing
 - ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
-- Leaner stage: with `--rendering-method gl_compatibility` it takes 547 instead of 1200 MB of memory and about 240 MB
-  less video memory and looks nearly the same in captures. **Open:** whether the overlay stays transparent on a real
-  desktop (Windows and Linux); only then change the default. No leak in 8 minutes with 40 changes of the figure
+- ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): with OpenGL it takes 547 instead of 1200 MB of memory and about 240 MB
+  less video memory and looks slightly different; the overlay stays transparent on Windows. **Open:** Linux. No leak in 8 minutes with 40 changes of the figure
 - MessagePack codec option
 - Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.

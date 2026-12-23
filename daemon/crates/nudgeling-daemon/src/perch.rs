@@ -4,6 +4,10 @@
 //! while the user moves it. The stage floats there, sits down and reports the
 //! window in `avatar_state.seated_on`. The window itself is never touched.
 //!
+//! Now and then it gets up, walks to a corner of the window, looks down and
+//! comes back or gets down there ([`Percher::explore`]); how is not decided
+//! here.
+//!
 //! The buddy gets up when its time is over, when the window is closed,
 //! minimized, maximized or covered at the seat, or when there is no room above
 //! it. The stage gets up by itself if the user picks the avatar up or another
@@ -13,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError, WindowInfo};
-use nudgeling_protocol::{DaemonToStage, ScreenPoint, ScreenRect, WindowId};
+use nudgeling_protocol::{DaemonToStage, Descent, ScreenPoint, ScreenRect, WindowId};
 use tokio::time::Instant;
 
 use crate::ipc::StageHub;
@@ -33,6 +37,14 @@ const LEGROOM_PX: i32 = 190;
 const HALF_WIDTH_PX: i32 = 60;
 /// Height of the strip below the edge that must not be covered.
 const STRIP_PX: i32 = 24;
+/// Room above the edge to stand there.
+const STAND_ROOM_PX: i32 = 320;
+/// Free air it needs beside the window to get down there.
+const SIDE_ROOM_PX: i32 = 150;
+/// Up to this height above the monitor's lower edge it jumps.
+const JUMP_PX: i32 = 420;
+/// It stays at least this long after it started to walk around.
+const TRIP: Duration = Duration::from_secs(60);
 /// Let go this far below an edge it still gets onto it.
 const CATCH_BELOW_PX: i32 = 90;
 /// Minimize, maximize and close stay free if the edge is long enough.
@@ -50,6 +62,15 @@ pub enum PerchError {
     /// No window with a free edge.
     #[error("no window with a free upper edge and enough room above it")]
     NoSeat,
+    /// It does not sit on a window.
+    #[error("it is not sitting on a window")]
+    NotSitting,
+    /// It walks around already.
+    #[error("it is already walking around")]
+    OnItsWay,
+    /// Other windows or the monitor's border are in the way.
+    #[error("no free corner of the window")]
+    NoCorner,
 }
 
 /// A free stretch of a window's upper edge.
@@ -160,6 +181,44 @@ fn find_seat(
     Some((index, ledge.from + along as i32))
 }
 
+/// A corner of the window where one can look and get down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Corner {
+    at: ScreenPoint,
+    /// Too high to jump.
+    high: bool,
+}
+
+/// Corners that can be reached from `seat` and have free air beside them.
+fn corners(
+    windows: &[WindowInfo],
+    index: usize,
+    screens: &[ScreenRect],
+    seat: ScreenPoint,
+) -> Vec<Corner> {
+    let edge = windows[index].rect;
+    [(edge.x, -1), (edge.right(), 1)]
+        .into_iter()
+        .filter_map(|(x, side)| {
+            let outside = x + side * SIDE_ROOM_PX;
+            let screen = screens.iter().find(|s| {
+                s.x <= outside.min(seat.x)
+                    && outside.max(seat.x) < s.right()
+                    && s.y + STAND_ROOM_PX <= edge.y
+                    && edge.y < s.bottom()
+            })?;
+            let (from, to) = (seat.x.min(x), seat.x.max(x));
+            let covered = windows[..index].iter().map(|w| w.rect).any(|w| {
+                w.x < to && from < w.right() && w.y < edge.y + STRIP_PX && w.bottom() > edge.y
+            });
+            (!covered).then_some(Corner {
+                at: ScreenPoint::new(x, edge.y),
+                high: screen.bottom() - edge.y > JUMP_PX,
+            })
+        })
+        .collect()
+}
+
 /// The first edge below `at`, where the user let go of the buddy, and the seat
 /// on it. Here less headroom will do: they put it there.
 fn find_landing(
@@ -197,6 +256,14 @@ struct Sitting {
     until: Instant,
     arrive_by: Instant,
     arrived: bool,
+    /// It wants to get down; somebody should decide how.
+    time_over: bool,
+    /// Somebody was told so.
+    asked: bool,
+    /// It walks around until then at the latest.
+    trip_until: Option<Instant>,
+    /// Width of the window when it started to walk around on it.
+    width: Option<i32>,
 }
 
 #[derive(Debug, Default)]
@@ -308,6 +375,10 @@ impl Percher {
             until: now + stay,
             arrive_by: now + ARRIVE_WITHIN,
             arrived: false,
+            time_over: false,
+            asked: false,
+            trip_until: None,
+            width: None,
         };
         state.sitting = Some(sitting);
         self.hub.send(DaemonToStage::SitOnWindow {
@@ -317,6 +388,81 @@ impl Percher {
         drop(state);
         tokio::spawn(self.clone().follow(sitting.turn));
         Ok(window)
+    }
+
+    /// It has sat long enough and wants to get down. Says so once.
+    #[must_use]
+    pub fn take_time_over(&self) -> bool {
+        let mut state = self.lock();
+        state
+            .sitting
+            .as_mut()
+            .is_some_and(|s| std::mem::take(&mut s.time_over))
+    }
+
+    /// Gets up and walks to a corner to look down; `decide` hears whether it
+    /// is too high to jump and says how it gets down (`None` = it stays) and
+    /// what it thinks. `rolls` (0..1) pick the corner and the next seat.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    pub fn explore(
+        &self,
+        rolls: (f32, f32),
+        decide: impl FnOnce(bool) -> (Option<Descent>, String),
+    ) -> Result<Option<Descent>, PerchError> {
+        let windows = self.desktop.get_visible_windows()?;
+        let mut state = self.lock();
+        let State {
+            screens, sitting, ..
+        } = &mut *state;
+        let sitting = sitting
+            .as_mut()
+            .filter(|s| s.arrived)
+            .ok_or(PerchError::NotSitting)?;
+        let now = Instant::now();
+        if sitting.trip_until.is_some_and(|until| now < until) {
+            return Err(PerchError::OnItsWay);
+        }
+        let index = windows
+            .iter()
+            .position(|w| w.id == sitting.window)
+            .ok_or(PerchError::NotSitting)?;
+        let corners = corners(&windows, index, screens, sitting.seat);
+        let pick = (rolls.0 * corners.len() as f32) as usize;
+        let corner = corners
+            .get(pick.min(corners.len().saturating_sub(1)))
+            .ok_or(PerchError::NoCorner)?;
+        let (descent, thought) = decide(corner.high);
+        let rect = windows[index].rect;
+        if descent.is_none() {
+            // Back to some place on the stretch it sits on.
+            let here = ledges(&windows, index, screens, LEAST_HEADROOM_PX)
+                .into_iter()
+                .find(|l| l.from <= sitting.seat.x && sitting.seat.x <= l.to);
+            if let Some(ledge) = here {
+                let along = (ledge.to - ledge.from) as f32 * rolls.1.clamp(0.0, 1.0);
+                sitting.seat.x = ledge.from + along as i32;
+                sitting.offset = sitting.seat.x - rect.x;
+            }
+        }
+        sitting.width = Some(rect.width);
+        sitting.trip_until = Some(now + TRIP);
+        sitting.until = sitting.until.max(now + TRIP);
+        self.hub.send(DaemonToStage::ExploreWindow {
+            window: sitting.window,
+            seat: sitting.seat,
+            height: rect.height.unsigned_abs(),
+            edge: Some(corner.at),
+            descent,
+            thought: Some(thought),
+        });
+        Ok(descent)
     }
 
     /// Gets up; `false` if it was not sitting.
@@ -356,7 +502,16 @@ impl Percher {
         };
         let now = Instant::now();
         if now >= sitting.until {
-            return Keep::Leave("sat long enough");
+            if !sitting.arrived || sitting.asked {
+                return Keep::Leave("sat long enough");
+            }
+            // Nobody decides how it gets down? Then it hops.
+            if let Some(current) = self.lock().sitting.as_mut().filter(|s| s.turn == turn) {
+                current.time_over = true;
+                current.asked = true;
+                current.until = now + TRIP;
+            }
+            return Keep::Stay;
         }
         if !sitting.arrived && now >= sitting.arrive_by {
             return Keep::Leave("did not get there");
@@ -364,6 +519,9 @@ impl Percher {
         let Ok(window) = self.desktop.window_info(sitting.window) else {
             return Keep::Leave("window closed");
         };
+        if sitting.width.is_some_and(|w| w != window.rect.width) {
+            return Keep::Leave("window resized");
+        }
         let most = (window.rect.width - HALF_WIDTH_PX).max(HALF_WIDTH_PX);
         let seat = ScreenPoint::new(
             window.rect.x + sitting.offset.clamp(HALF_WIDTH_PX, most),
@@ -512,6 +670,10 @@ mod tests {
             until: now + Duration::from_secs(60),
             arrive_by: now + ARRIVE_WITHIN,
             arrived: false,
+            time_over: false,
+            asked: false,
+            trip_until: None,
+            width: None,
         });
     }
 
@@ -534,7 +696,67 @@ mod tests {
         assert_eq!(at, Some(ScreenPoint::new(600, 450)));
         assert_eq!(percher.keep_seat(2, true), Keep::Gone);
         tokio::time::advance(Duration::from_secs(61)).await;
+        assert_eq!(percher.keep_seat(1, false), Keep::Stay);
+        assert!(percher.take_time_over(), "wants to get down");
+        assert!(!percher.take_time_over(), "says so once");
+        assert_eq!(
+            percher
+                .explore((0.0, 0.0), |_| (Some(Descent::Climb), String::new()))
+                .ok(),
+            Some(Some(Descent::Climb))
+        );
+        assert_eq!(percher.keep_seat(1, true), Keep::Stay);
+        tokio::time::advance(Duration::from_secs(61)).await;
         assert!(matches!(percher.keep_seat(1, false), Keep::Leave(_)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn walks_around_on_the_window() {
+        let (percher, desktop) = percher();
+        let look = |rolls| percher.explore(rolls, |_| (None, "Hm".into()));
+        assert!(matches!(look((0.0, 0.0)), Err(PerchError::NotSitting)));
+        seat(&percher);
+        percher.stage_seated(Some(WindowId(1)));
+        assert_eq!(look((0.9, 0.0)).ok(), Some(None));
+        let at = percher.lock().sitting.map(|s| s.seat);
+        assert_eq!(
+            at,
+            Some(ScreenPoint::new(200 + HALF_WIDTH_PX, 400)),
+            "a new seat"
+        );
+        assert_eq!(percher.keep_seat(1, true), Keep::Stay);
+        assert!(matches!(look((0.0, 0.0)), Err(PerchError::OnItsWay)));
+        // At the monitor's border and behind another window there is no way down.
+        desktop.insert_window(window(1, ScreenRect::new(0, 400, 1920, 500)));
+        assert!(matches!(
+            percher.keep_seat(1, true),
+            Keep::Leave("window resized")
+        ));
+        tokio::time::advance(TRIP).await;
+        assert!(matches!(look((0.0, 0.0)), Err(PerchError::NoCorner)));
+    }
+
+    #[test]
+    fn knows_corners_and_how_high_they_are() {
+        let seat = ScreenPoint::new(600, 400);
+        let high = window(2, ScreenRect::new(200, 400, 1000, 500));
+        let found = corners(std::slice::from_ref(&high), 0, &[SCREEN], seat);
+        let at = |x, y, high| Corner {
+            at: ScreenPoint::new(x, y),
+            high,
+        };
+        assert_eq!(found, [at(200, 400, true), at(1200, 400, true)]);
+        let top = window(4, ScreenRect::new(200, 200, 1000, 500));
+        let below = ScreenPoint::new(600, 200);
+        assert_eq!(corners(&[top], 0, &[SCREEN], below), [], "cannot stand");
+        let front = window(1, ScreenRect::new(900, 300, 200, 400));
+        assert_eq!(
+            corners(&[front, high], 1, &[SCREEN], seat),
+            [at(200, 400, true)]
+        );
+        let low = window(3, ScreenRect::new(100, 800, 1000, 200));
+        let seat = ScreenPoint::new(600, 800);
+        assert_eq!(corners(&[low], 0, &[SCREEN], seat), [at(1100, 800, false)]);
     }
 
     #[tokio::test(start_paused = true)]

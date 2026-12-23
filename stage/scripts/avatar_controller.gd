@@ -11,6 +11,8 @@ signal landed(drop_px: float)
 ## Stopped eating; `finished` = to the last bite.
 signal model_changed
 signal meal_over(finished: bool)
+## Something it says to itself.
+signal thought(text: String)
 
 ## Optional VRM/glTF model (e.g. "res://avatars/buddy.vrm", imported by
 ## godot-vrm). Empty or missing -> procedural placeholder figure.
@@ -20,7 +22,13 @@ signal meal_over(finished: bool)
 enum Carry { NONE, HELD, FALLING, LANDING, TUMBLING }
 ## On the way below a window, jumping up to it, hanging from its edge, pulling
 ## itself up, sitting on it. DROP: let go by the user, it falls onto the window.
-enum Perch { NONE, APPROACH, JUMP, HANG, PULL_UP, SEATED, DROP }
+## EXPLORE: walks around on it or gets down (`LedgeTrip`).
+enum Perch { NONE, APPROACH, JUMP, HANG, PULL_UP, SEATED, DROP, EXPLORE }
+
+## Jumping off a window (px/s) to the side and up.
+const LEAP := Vector2(230.0, -520.0)
+## Room beside the rope that shows and can be clicked (px).
+const ROPE_ROOM_PX := 16.0
 
 ## Let go above a window it lands this close to its seat, or hops there.
 const SEAT_NEAR_PX := 4.0
@@ -143,6 +151,10 @@ var ragdoll_falls: bool = false
 var _doll: Ragdoll
 var _doll_weight: float = 0.0
 var _tumble_time: float = 0.0
+## What it does on the window while it explores it.
+var _trip: LedgeTrip
+var _trip_thought: String = ""
+var _kit := AbseilKit.new()
 ## When the window it sits on last moved.
 var _seat_moved_at: float = -INF
 ## World position of the root when the ragdoll was last updated.
@@ -153,6 +165,8 @@ func setup(p_space: StageSpace) -> void:
 	space = p_space
 	rig = _load_rig()
 	add_child(rig)
+	add_child(_kit)
+	_kit.setup(space)
 	# Start standing on the desktop floor, bottom-right area.
 	var home: Rect2i = space.layout.screens[0]
 	teleport(Vector2(home.position.x + home.size.x * 0.8, space.layout.floors[0]))
@@ -405,9 +419,112 @@ func leave_seat() -> void:
 		fall_to_floor()
 
 
-## Id of the window it sits on, 0 = none.
+## Id of the window it sits on or walks around on, 0 = none.
 func seated_on() -> int:
-	return _perch_window if _perch == Perch.SEATED else 0
+	return _perch_window if _perch == Perch.SEATED or _perch == Perch.EXPLORE else 0
+
+
+## Gets up from its seat, walks to the corner at `edge`, looks down there and
+## thinks `text`. Then it gets down (`descent`: jump, climb, rope) or, if that
+## is empty, sits down at `seat`. `depth`: length of the window's side.
+func explore(window: int, seat: Vector2, edge: Vector2, depth: float, descent: StringName, text: String) -> void:
+	if _perch != Perch.SEATED or window != _perch_window or busy:
+		return
+	stop_gesture()
+	var ppm: float = space.pixels_per_meter()
+	_trip = LedgeTrip.new(_seat.x - seat.x, rig.get_seat_height() * ppm, rig.get_height() * ppm, edge.x - seat.x, depth, descent)
+	_trip_thought = text
+	_seat = seat
+	_perch = Perch.EXPLORE
+
+
+func _update_trip(delta: float) -> void:
+	if _trip == null:
+		return
+	if _perch != Perch.EXPLORE:
+		_end_trip()
+		return
+	var before: LedgeTrip.Step = _trip.step
+	# The floor on the side where it gets down.
+	var floor_y: float = space.layout.floor_at(Vector2(_seat.x + _trip.edge_x + _trip.side * 60.0, _seat.y))
+	_trip.update(delta, floor_y - _seat.y)
+	anchor_px = _seat + _trip.feet
+	_sync_position()
+	if _trip.is_walking():
+		rig.set_walk_speed(_trip.walk_speed / space.pixels_per_meter())
+	if _trip.step == LedgeTrip.Step.LOOK and before != _trip.step and _trip_thought != "":
+		thought.emit(_trip_thought)
+	if _trip.step == LedgeTrip.Step.THROW and before != _trip.step:
+		var long: float = floor_y - _seat.y + rig.get_height() * 0.2 * space.pixels_per_meter()
+		space.make_room(long, long)
+	_pose_for(_trip)
+	_kit.follow(_trip, _seat, floor_y, joint_px(Ragdoll.Joint.R_HAND), delta)
+	if not _trip.is_over():
+		return
+	var last: LedgeTrip.Step = _trip.step
+	var side: float = _trip.side
+	_end_trip()
+	match last:
+		LedgeTrip.Step.SEATED:
+			_jump_from = anchor_px
+			_sit()
+		LedgeTrip.Step.DOWN:
+			_perch = Perch.NONE
+			rig.set_facing(0.0)
+		_:
+			_perch = Perch.NONE
+			fall_to_floor()
+			if last == LedgeTrip.Step.JUMPED:
+				_body.velocity = Vector2(side * LEAP.x, LEAP.y)
+				rig.set_facing(side * 0.5)
+
+
+func _pose_for(trip: LedgeTrip) -> void:
+	rig.set_body_state(trip.state)
+	rig.set_facing(trip.facing)
+	rig.set_effort_pose(trip.lean, 1.0)
+	rig.set_crouch(trip.crouch)
+	var at: Array[Vector3] = []
+	for p: Vector3 in trip.hands + trip.soles:
+		at.append(space.screen_to_world(_seat + Vector2(p.x, p.y), p.z * rig.get_height()))
+	rig.set_hand_targets(Transform3D(Basis.IDENTITY, at[0]), Transform3D(Basis.IDENTITY, at[1]), trip.hand_weight)
+	rig.set_sole_targets(at[2], at[3], trip.sole_weight)
+
+
+## It is over, or something came in between: hands and props away.
+func _end_trip() -> void:
+	_trip = null
+	_kit.put_away()
+	space.make_room(0.0, 0.0)
+	rig.set_effort_pose(0.0, 0.0)
+	rig.set_crouch(0.0)
+	rig.set_hand_targets(Transform3D.IDENTITY, Transform3D.IDENTITY, 0.0)
+	rig.set_sole_targets(Vector3.ZERO, Vector3.ZERO, 0.0)
+	if not is_carried() and not busy and not _moving and _perch != Perch.JUMP:
+		rig.set_body_state(AvatarRig.STATE_IDLE)
+
+
+## Where the props are inside the stage window. They stay the same while the
+## avatar moves: every change of the clickable region makes it flicker.
+func prop_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	if _trip == null or not _trip.has_kit():
+		return rects
+	var feet: Vector2 = space.to_local_px(anchor_px)
+	if _trip.step < LedgeTrip.Step.THROW:
+		var peg := Vector2(feet.x + _trip.edge_x - _trip.feet.x, feet.y)
+		rects.append(Rect2(peg, Vector2.ZERO).grow_individual(_trip.height * 0.12, _trip.height * 0.4, _trip.height * 0.12, 6.0))
+		return rects
+	# The rope as seen from where it stands and from where it will hang.
+	var hangs: float = feet.x + _trip.edge_x - _trip.rope_x()
+	var band := Rect2(hangs, 0.0, 0.0, space.window_rect.size.y)
+	band = band.expand(Vector2(hangs + _trip.side * 0.14 * _trip.height, 0.0))
+	band = band.expand(Vector2(hangs - _trip.side * LedgeTrip.PEG_DISTANCE * _trip.height, 0.0))
+	if _trip.step < LedgeTrip.Step.ABSEIL:
+		band = band.expand(Vector2(feet.x + _trip.edge_x - _trip.work_x() - _trip.side * LedgeTrip.PEG_DISTANCE * _trip.height, 0.0))
+		band = band.expand(Vector2(feet.x + _trip.edge_x - _trip.work_x() + _trip.side * 0.3 * _trip.height, 0.0))
+	rects.append(band.grow_individual(ROPE_ROOM_PX, 0.0, ROPE_ROOM_PX, 0.0))
+	return rects
 
 
 ## Sits or is on the way to a seat.
@@ -445,6 +562,7 @@ func _jump() -> void:
 
 
 func _update_perch(delta: float) -> void:
+	_update_trip(delta)
 	if _hands_on_edge and (_perch < Perch.JUMP or _perch > Perch.PULL_UP):
 		_hands_on_edge = false
 		set_hand_targets_px(anchor_px, anchor_px, 0.0)
@@ -686,7 +804,7 @@ func _update_carry(delta: float) -> void:
 					_start_moving(Vector2(_walk_after, anchor_px.y), "walk", _move_speed)
 					_walk_after = NAN
 	_swing = lerpf(_swing, swing_goal, 1.0 - exp(-7.0 * delta))
-	rig.set_swing(_swing)
+	rig.set_swing(_swing + (_trip.swing if _trip != null else 0.0))
 	if _carry != Carry.NONE:
 		anchor_px = _body.feet
 		_sync_position()
@@ -698,7 +816,7 @@ func play_gesture(gesture: StringName) -> void:
 	if not GesturePose.is_known(gesture):
 		push_warning("AvatarController: unknown gesture '%s'" % gesture)
 		return
-	if busy or is_carried():
+	if busy or is_carried() or _perch == Perch.EXPLORE:
 		return
 	stop_gesture()
 	if _perch == Perch.NONE and _moving:
@@ -828,6 +946,8 @@ func _update_look(delta: float) -> void:
 	var eyes: Vector3 = rig.get_eye_position()
 	var at: Vector3 = space.camera.global_position
 	match _look_mode:
+		_ when _trip != null and _trip.look.is_finite():
+			at = space.screen_to_world(_seat + _trip.look, 0.1)
 		"cursor":
 			at = _attention_point(eyes)
 		"screen":
@@ -920,7 +1040,7 @@ func reach_px() -> float:
 ## Does it move so much that every frame counts?
 func is_lively() -> bool:
 	return _moving or busy or is_carried() or is_gesturing() or _time - _seat_moved_at < SEAT_RIDE_S \
-		or (_perch > Perch.APPROACH and _perch < Perch.SEATED) or not _viseme_frames.is_empty()
+		or (_perch > Perch.APPROACH and _perch != Perch.SEATED) or not _viseme_frames.is_empty()
 
 
 ## Screen-space bounding box of the avatar (desktop pixels).

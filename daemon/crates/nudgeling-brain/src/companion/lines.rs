@@ -4,7 +4,7 @@ use super::needs::Taste;
 use super::presence::Greeting;
 use super::touch::TouchReaction;
 use crate::mood::XorShift;
-use nudgeling_protocol::HideState;
+use nudgeling_protocol::{Descent, HideState};
 
 /// The bond rose.
 pub const LEVEL_UP: &str = "Weißt du was? Ich mag dich noch ein bisschen mehr!";
@@ -108,6 +108,29 @@ pub(super) fn hiding(state: HideState, rng: &mut XorShift) -> String {
             HideState::NotFound => &[
                 "Hier bin ich! Gewonnen!",
                 "Tadaa! Du hast mich nicht gefunden!",
+            ],
+        },
+    )
+}
+
+/// What it thinks at the edge of a window.
+pub(super) fn at_the_edge(descent: Option<Descent>, high: bool, rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        match (descent, high) {
+            (None, true) => &[
+                "Puh, ganz schön hoch … lieber nicht.",
+                "Nee. Hier oben ist es auch schön.",
+            ],
+            (None, false) => &["Hm … ach, ich bleib noch.", "Später vielleicht."],
+            (Some(Descent::Jump), _) => &["Das schaff ich! Hopp!", "Achtung, ich komme!"],
+            (Some(Descent::Climb), _) => &[
+                "Hm, da klettere ich lieber runter.",
+                "Schön langsam, Hand für Hand …",
+            ],
+            (Some(Descent::Rope), _) => &[
+                "Zum Springen zu hoch. Wo ist mein Seil?",
+                "Heute wird abgeseilt!",
             ],
         },
     )

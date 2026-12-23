@@ -27,6 +27,7 @@ const SWITCHES := {
 	"nudges_windows": "Darf aus Langeweile Fenster anstupsen",
 	"microphone": "Mikrofon an",
 	"remembers_talks": "Merkt sich, worüber ihr redet",
+	"lean_graphics": "Sparsame Grafik (startet die Figur neu)",
 	"blossom": "Blüte im Haar",
 }
 

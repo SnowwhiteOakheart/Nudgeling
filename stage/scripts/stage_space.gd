@@ -29,6 +29,9 @@ var _fov: float
 var _window: Window
 ## Where the feet are inside the window.
 var _feet_in_window: Vector2
+var _window_size: Vector2
+## Additional room above and below, for something longer than the avatar.
+var _more_room := Vector2.ZERO
 
 
 func _init(p_camera: Camera3D, pixels_per_meter: float, fov: float) -> void:
@@ -50,8 +53,20 @@ func set_layout(p_layout: DesktopLayout, p_overlay_rect: Rect2i) -> void:
 func follow_with(window: Window, feet: Vector2) -> void:
 	_window = window
 	_feet_in_window = feet
+	_more_room = Vector2.ZERO
 	if window != null:
-		window_rect.size = Vector2(window.size)
+		_window_size = Vector2(window.size)
+		window_rect.size = _window_size
+
+
+## The window shows at least this much above and below the feet (pixels);
+## 0 = the usual size.
+func make_room(above: float, below: float) -> void:
+	if _window == null:
+		return
+	_more_room = Vector2(maxf(above - _feet_in_window.y, 0.0),
+		maxf(below - (_window_size.y - _feet_in_window.y), 0.0)).ceil()
+	window_rect.size = _window_size + Vector2(0.0, _more_room.x + _more_room.y)
 
 
 ## Moves window and camera to `focus` (the feet, desktop pixels). The camera
@@ -78,7 +93,7 @@ func aim_camera(focus: Vector2, delta: float = -1.0) -> void:
 
 
 func _move_window(focus: Vector2) -> void:
-	window_rect.position = focus - _feet_in_window
+	window_rect.position = focus - _feet_in_window - Vector2(0.0, _more_room.x)
 	var at: Vector2i = Vector2i(window_rect.position.round()) + desktop_origin()
 	if _window.position != at:
 		_window.position = at

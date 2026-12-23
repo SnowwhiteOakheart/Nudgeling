@@ -6,7 +6,7 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, CarryState, DaemonToStage, Expression, Food, Gesture, HideState,
+    ActionOutcome, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
     HorizontalDirection, InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot,
     MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme,
     VisemeFrame, WindowId, WindowInteraction,
@@ -333,6 +333,7 @@ fn stage_settings() {
             nudges_windows: false,
             microphone: true,
             remembers_talks: true,
+            lean_graphics: true,
             quiet_hours: QuietHours {
                 from: 1320,
                 to: 480,
@@ -341,7 +342,7 @@ fn stage_settings() {
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
-            "microphone": true, "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480},
+            "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "blossom": true
         }),
     );
@@ -351,6 +352,7 @@ fn stage_settings() {
             nudges_windows: None,
             microphone: Some(false),
             remembers_talks: None,
+            lean_graphics: None,
             quiet_hours: Some(QuietHours { from: 0, to: 0 }),
             blossom: None,
         },
@@ -442,6 +444,42 @@ fn bond() {
         },
         json!({"type": "bond", "title": "Freunde", "days": 12, "progress": 0.5}),
     );
+}
+
+#[test]
+fn exploring_a_window() {
+    let (window, seat) = (WindowId(7), ScreenPoint::new(640, 300));
+    assert_daemon(
+        &DaemonToStage::ExploreWindow {
+            window,
+            seat,
+            height: 0,
+            edge: None,
+            descent: None,
+            thought: None,
+        },
+        json!({"type": "explore_window", "window": 7, "seat": {"x": 640, "y": 300}, "height": 0}),
+    );
+    for (descent, name) in [
+        (Descent::Jump, "jump"),
+        (Descent::Climb, "climb"),
+        (Descent::Rope, "rope"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::ExploreWindow {
+                window,
+                seat,
+                height: 500,
+                edge: Some(ScreenPoint::new(900, 300)),
+                descent: Some(descent),
+                thought: Some("Hm …".into()),
+            },
+            json!({
+                "type": "explore_window", "window": 7, "seat": {"x": 640, "y": 300},
+                "edge": {"x": 900, "y": 300}, "height": 500, "descent": name, "thought": "Hm …"
+            }),
+        );
+    }
 }
 
 #[test]

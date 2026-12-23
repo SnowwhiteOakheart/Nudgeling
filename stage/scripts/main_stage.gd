@@ -13,6 +13,8 @@ const LIVELY_FPS := 120
 const CALM_FPS := 30
 ## Stays lively this long afterwards (s).
 const CALM_AFTER := 0.6
+## How long a thought is shown.
+const THOUGHT_MS := 3200
 const DEMO_GRIPS := {
 	&"grab_hand": Ragdoll.Joint.R_HAND,
 	&"grab_foot": Ragdoll.Joint.L_FOOT,
@@ -49,7 +51,7 @@ var _state_accum: float = 0.0
 ##   --blossom                        with the blossom in its hair
 ##   --dances=<folder>                more dances for captures (.vrma files)
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
-##                                    or "pet" for the hearts
+##                                    or "pet" for the hearts, "explore_rope" (jump, climb)
 ##                                    or lift it: grab_hand, grab_foot, grab_head, grab_body
 ##   --ragdoll                        hangs and falls as a ragdoll
 ##   --mood=sleepy                    start in this mood
@@ -92,6 +94,7 @@ func _ready() -> void:
 
 	avatar.setup(space)
 	avatar.model_changed.connect(_on_model_changed)
+	avatar.thought.connect(func(text: String) -> void: bubble.show_text(text, THOUGHT_MS))
 	if _can_move_window():
 		_shrink_window()
 	interaction.setup(avatar, ipc, space)
@@ -211,8 +214,22 @@ func _play_demo_gesture() -> void:
 		if avatar.seated_on() == 0:
 			if not avatar.is_seat_bound():
 				avatar.sit_on(1, avatar.anchor_px - Vector2(0.0, 500.0))
+	elif String(_demo_gesture).begins_with("explore"):
+		_play_demo_trip()
 	elif not avatar.is_gesturing():
 		avatar.play_gesture(_demo_gesture)
+
+
+## Sits down on a window that is not there and gets up again: explore,
+## explore_jump, explore_climb or explore_rope.
+func _play_demo_trip() -> void:
+	if not avatar.is_seat_bound():
+		if avatar.is_free():
+			avatar.sit_on(1, avatar.anchor_px - Vector2(0.0, 700.0))
+	elif avatar._perch == AvatarController.Perch.SEATED:
+		var seat: Vector2 = avatar.seat_px()
+		avatar.explore(1, seat, seat + Vector2(160.0, 0.0), 450.0,
+			StringName(String(_demo_gesture).trim_prefix("explore").trim_prefix("_")), "Hm …")
 
 
 ## Lifts it by a part of its body, swings it around and lets go.
@@ -383,6 +400,11 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			avatar.sit_on(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
 		"seat_moved":
 			avatar.move_seat(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
+		"explore_window":
+			var seat: Vector2 = StageSpace.point_from_dict(msg.get("seat", {}))
+			var edge: Vector2 = StageSpace.point_from_dict(msg.get("edge", msg.get("seat", {})))
+			avatar.explore(int(msg.get("window", 0)), seat, edge, float(msg.get("height", 0)),
+				StringName(str(msg.get("descent", ""))), str(msg.get("thought", "")))
 		"leave_seat":
 			avatar.leave_seat()
 		"cursor":
@@ -432,7 +454,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Mouse events only arrive inside the passthrough region = the avatar.
 	touch.handle(event)
 	var mb := event as InputEventMouseButton
-	if mb == null or not mb.pressed:
+	if mb == null or not mb.pressed or not touch.is_on_avatar():
 		return
 	var button: String = "left"
 	match mb.button_index:

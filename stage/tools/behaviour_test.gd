@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_test_region()
 	_test_posture()
 	_test_ragdoll()
+	_test_rope()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
 	_test_fingers()
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	_test_hide_and_seek()
 	_test_avatar_on_two_screens()
 	_test_sitting()
+	_test_window_trips()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -461,9 +463,17 @@ func _test_avatar_on_two_screens() -> void:
 	clicks.setup(avatar, space, [] as Array[Control])
 	clicks.popups = [list]
 	var corners := PackedVector2Array([Vector2(list.position), Vector2(list.position + list.size)])
-	_check(ClickThrough.covers(clicks._compute_polygon(), corners), "the opened list can be clicked")
+	clicks._process(0.1)
+	_check(ClickThrough.covers(clicks._applied, corners), "the opened list can be clicked")
 	list.hide()
-	_check(not ClickThrough.covers(clicks._compute_polygon(), corners), "the closed one is no obstacle")
+	clicks._process(0.1)
+	_check(not ClickThrough.covers(clicks._applied, corners), "the closed one is no obstacle")
+	var body := PackedVector2Array([Vector2(300, 100), Vector2(400, 100), Vector2(400, 400), Vector2(300, 400)])
+	var with_menu: PackedVector2Array = ClickThrough.with_panels(body, [Rect2(500, 50, 200, 150), Rect2(250, 20, 220, 50)] as Array[Rect2])
+	for inside: Vector2 in [Vector2(350, 380), Vector2(690, 190), Vector2(260, 30)]:
+		_check(Geometry2D.is_point_in_polygon(inside, with_menu), "clickable at %s" % inside)
+	for outside: Vector2 in [Vector2(450, 380), Vector2(450, 90), Vector2(260, 200), Vector2(600, 260)]:
+		_check(not Geometry2D.is_point_in_polygon(outside, with_menu), "free for others at %s" % outside)
 	clicks.popups = []
 	list.free()
 	# Every change of the region makes the avatar vanish for a moment.
@@ -636,6 +646,127 @@ func _test_sitting() -> void:
 	_check(not avatar.is_seat_bound() and avatar.anchor_px.y == 1290.0, "changes its mind on the way")
 	avatar.free()
 	camera.free()
+
+
+## Gets up on a window, walks to its corner and comes down in every way.
+func _test_window_trips() -> void:
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	var avatar := AvatarController.new()
+	root.add_child(camera)
+	root.add_child(avatar)
+	avatar.setup(space)
+	var thoughts: Array[String] = []
+	avatar.thought.connect(func(text: String) -> void: thoughts.append(text))
+	var seat := Vector2(1500, 700)
+	avatar.explore(7, seat, Vector2(1800, 700), 400.0, &"rope", "")
+	_check(avatar._trip == null, "only from its seat")
+	for side: float in [-1.0, 1.0]:
+		var edge := Vector2(1500.0 + side * 300.0, 700.0)
+		for way: StringName in [&"", &"jump", &"climb", &"rope"] as Array[StringName]:
+			for depth: float in [400.0, 2000.0]:
+				var what: String = "%s %s %s" % [way, side, depth]
+				_seat_at(avatar, seat)
+				thoughts.clear()
+				var here := Vector2(1450, 700)
+				avatar.explore(7, here, edge, depth, way, "Hm")
+				var stood: bool = false
+				var furthest: float = 0.0
+				var jumped: float = 0.0
+				var last: Vector2 = avatar.anchor_px
+				for i: int in 60 * 60:
+					avatar._process(1.0 / 60.0)
+					jumped = maxf(jumped, last.distance_to(avatar.anchor_px))
+					last = avatar.anchor_px
+					if avatar.seated_on() == 7 and avatar._trip != null:
+						stood = stood or absf(avatar.anchor_px.y - 700.0) < 0.5
+						furthest = maxf(furthest, (avatar.anchor_px.x - 1500.0) * side)
+					elif avatar._trip == null and not avatar.is_carried():
+						break
+				_check(stood and furthest > 200.0, "walks to the corner: %s" % what)
+				_check(thoughts == (["Hm"] as Array[String]), "thinks about it once: %s" % what)
+				_check(jumped < 45.0, "moves smoothly (%.0f px): %s" % [jumped, what])
+				if way == &"":
+					_check(avatar.seated_on() == 7 and is_equal_approx(avatar.seat_px().x, 1450.0), "sits down again: %s" % what)
+				else:
+					_check(avatar.seated_on() == 0 and avatar.anchor_px.y == 1540.0 and (avatar.anchor_px.x - edge.x) * side > 0.0, "gets down beside the window: %s" % what)
+				_check(not avatar._kit.visible and avatar.prop_rects().is_empty(), "leaves nothing behind: %s" % what)
+	# Grabbed, or the window closes, at any moment.
+	for step: LedgeTrip.Step in [LedgeTrip.Step.STAND_UP, LedgeTrip.Step.WALK_OUT, LedgeTrip.Step.HAMMER, LedgeTrip.Step.THROW, LedgeTrip.Step.ABSEIL, LedgeTrip.Step.TUG]:
+		for grabbed: bool in [false, true]:
+			_seat_at(avatar, seat)
+			avatar.explore(7, seat, Vector2(1800, 700), 400.0, &"rope", "")
+			for i: int in 60 * 60:
+				avatar._process(1.0 / 60.0)
+				if avatar._trip != null and avatar._trip.step == step:
+					break
+			_run(avatar, 0.1)
+			_check(avatar._trip != null and avatar._trip.step == step and avatar.is_lively(), "gets to step %d" % step)
+			avatar.play_gesture(&"wave")
+			_check(not avatar.is_gesturing(), "has its hands full")
+			if grabbed:
+				avatar.pick_up()
+				_run(avatar, 0.1)
+				_check(avatar.seated_on() == 0 and not avatar._kit.visible, "drops everything when grabbed")
+				avatar.let_go()
+			else:
+				avatar.leave_seat()
+			_run(avatar, 4.0)
+			_check(avatar.is_free() and avatar.anchor_px.y == 1540.0 and not avatar._kit.visible, "back on the floor from step %d" % step)
+	# Follows the window while it climbs.
+	_seat_at(avatar, seat)
+	avatar.explore(7, seat, Vector2(1800, 700), 1000.0, &"climb", "")
+	for i: int in 60 * 60:
+		avatar._process(1.0 / 60.0)
+		if avatar._trip.step == LedgeTrip.Step.CLIMB:
+			break
+	var before: Vector2 = avatar.anchor_px
+	avatar.move_seat(7, seat + Vector2(-50, 0))
+	_run(avatar, 1.0 / 30.0)
+	_check(absf(avatar.anchor_px.x - before.x + 50.0) < 1.0, "rides along while it climbs")
+	avatar.free()
+	camera.free()
+
+
+func _seat_at(avatar: AvatarController, seat: Vector2) -> void:
+	avatar.sit_on(7, seat)
+	for i: int in 60 * 20:
+		avatar._process(1.0 / 60.0)
+		if avatar.seated_on() == 7:
+			break
+	_check(avatar.seated_on() == 7, "sits first")
+
+
+func _test_rope() -> void:
+	var rope := Rope.new(Vector2(100, 200), 800.0)
+	rope.corner = Vector2(110, 210)
+	rope.floor_y = 900.0
+	rope.held = Vector2(80, 150)
+	for i: int in 30:
+		rope.step(1.0 / 60.0)
+	_check(rope.points[Rope.POINTS - 1].distance_to(rope.held) < 40.0, "is a bundle in the hand")
+	rope.throw(Vector2(420, -420))
+	for i: int in 240:
+		rope.step(1.0 / 60.0)
+	var end: Vector2 = rope.points[Rope.POINTS - 1]
+	_check(end.y > 880.0 and end.x > 110.0, "hangs down to the floor, ends at %s" % end)
+	var longest: float = 0.0
+	var inside: int = 0
+	for i: int in Rope.POINTS - 1:
+		longest = maxf(longest, rope.points[i].distance_to(rope.points[i + 1]))
+		if rope.points[i].y > 225.0 and rope.points[i].x < 110.0:
+			inside += 1
+	_check(longest < 800.0 / (Rope.POINTS - 1) * 1.3, "hardly stretches (%.1f)" % longest)
+	_check(inside == 0, "not through the window")
+	rope.held = Vector2(150, 500)
+	rope.step(1.0 / 60.0)
+	_check(rope.points[0] == Vector2(100, 200) and rope.points.has(rope.held), "taut to the hands")
+	rope.held = Vector2.INF
+	rope.top = Vector2.INF
+	for i: int in 180:
+		rope.step(1.0 / 60.0)
+	_check(rope.points[0].y > 880.0, "falls down once it is loose")
 
 
 ## A standing figure of 1.6 m.

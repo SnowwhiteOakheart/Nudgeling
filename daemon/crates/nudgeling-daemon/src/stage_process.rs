@@ -10,6 +10,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use tokio::process::Command;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -94,6 +95,17 @@ impl StageCommand {
         self
     }
 
+    /// Chooses Godot's leaner renderer. An engine option: before the `--`.
+    #[must_use]
+    fn with_lean_graphics(&self, lean: bool) -> Self {
+        let mut command = self.clone();
+        if let (true, Some(user)) = (lean, command.args.iter().position(|a| a == "--")) {
+            let option = ["--rendering-method", "gl_compatibility"].map(str::to_owned);
+            command.args.splice(user..user, option);
+        }
+        command
+    }
+
     fn spawn(&self) -> std::io::Result<tokio::process::Child> {
         if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir)?;
@@ -119,11 +131,13 @@ impl StageCommand {
     }
 }
 
-/// Keeps a stage running until `shutdown`.
+/// Keeps a stage running until `shutdown`. When `lean` changes it starts again
+/// with the other renderer.
 pub async fn look_after(
     command: StageCommand,
     hub: StageHub,
     patience: Patience,
+    mut lean: watch::Receiver<bool>,
     shutdown: CancellationToken,
 ) -> End {
     let work = async {
@@ -134,10 +148,21 @@ pub async fn look_after(
             while hub.connected_stages() > 0 {
                 tokio::time::sleep(LOOK_EVERY).await;
             }
-            let outcome = match command.spawn() {
+            let is_lean = *lean.borrow_and_update();
+            let outcome = match command.with_lean_graphics(is_lean).spawn() {
                 Ok(mut child) => {
-                    tracing::info!(pid = child.id(), "stage started");
-                    child.wait().await
+                    tracing::info!(pid = child.id(), is_lean, "stage started");
+                    tokio::select! {
+                        outcome = child.wait() => outcome,
+                        Ok(()) = lean.changed() => {
+                            tracing::info!("stage starts again with the other renderer");
+                            if let Err(err) = child.kill().await {
+                                tracing::warn!(%err, "cannot end the stage");
+                            }
+                            // Until its connection is gone it counts as a foreign stage.
+                            continue;
+                        }
+                    }
                 }
                 Err(err) => Err(err),
             };
@@ -205,7 +230,15 @@ mod tests {
 
     async fn run(command: &StageCommand) -> (End, usize) {
         let shutdown = CancellationToken::new();
-        let end = look_after(command.clone(), StageHub::new(), quick(), shutdown).await;
+        let lean = watch::Sender::new(false);
+        let end = look_after(
+            command.clone(),
+            StageHub::new(),
+            quick(),
+            lean.subscribe(),
+            shutdown,
+        )
+        .await;
         let starts = std::fs::read_to_string(&command.log)
             .unwrap_or_default()
             .matches("start")
@@ -235,7 +268,8 @@ mod tests {
         let shutdown = CancellationToken::new();
         shutdown.cancel();
         let command = shell("never", "echo start");
-        let end = look_after(command.clone(), StageHub::new(), quick(), shutdown).await;
+        let lean = watch::Sender::new(false).subscribe();
+        let end = look_after(command.clone(), StageHub::new(), quick(), lean, shutdown).await;
         assert_eq!(end, End::Shutdown);
         assert!(!command.log.exists());
     }
@@ -247,6 +281,13 @@ mod tests {
         let user = c.args.iter().position(|a| a == "--").expect("separator");
         assert_eq!(c.args[user + 1], "--port=4711");
         assert_eq!(c.log, Path::new("logs").join("stage.log"));
+        assert_eq!(c.with_lean_graphics(false), c);
+        let lean = c.with_lean_graphics(true).args;
+        let user = lean.iter().position(|a| a == "--").expect("separator");
+        assert_eq!(
+            lean[user - 2..user],
+            ["--rendering-method", "gl_compatibility"]
+        );
         let plain = c.args.len();
         let c = c.with_avatars(Path::new("own"), Some("mira.vrm"));
         assert_eq!(c.args[plain..], ["--avatars=own", "--figure=mira.vrm"]);

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use chrono::Timelike as _;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
-use nudgeling_protocol::{Expression, Gesture, HorizontalDirection, LookTarget};
+use nudgeling_protocol::{Descent, Expression, Gesture, HorizontalDirection, LookTarget};
 
 use crate::actions::InteractionKind;
 
@@ -21,6 +21,8 @@ commands:
   sit [title...]                            sit down on a window
   stand                                     get up from it
   ragdoll <on|off>                          tumble physically when dropped
+  explore [down|jump|climb|rope]            walk around on the window it sits on
+  lean <on|off>                             leaner renderer, restarts the stage
   nudges [on|off]                           may push a window when bored; alone: what holds it back
   mic <on|off>                              open or close the microphone
   quiet <HH:MM> <HH:MM>                     from when to when it does nothing unasked
@@ -36,6 +38,15 @@ commands:
   pomodoro <start|stop>                     25 min work, 5 min break, ...
   say <text>                                talk to the buddy (voice loop)
   quit                                      shut down";
+
+/// What it should do on the window it sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExploreWish {
+    /// As it feels.
+    Any,
+    /// Get down, in this way or as it feels.
+    Down(Option<Descent>),
+}
 
 /// A parsed console command.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +83,8 @@ pub enum ConsoleCommand {
     Gesture(Gesture),
     /// Sit down on the window with this title, or on any.
     Sit(Option<String>),
+    /// Walk around on the window it sits on.
+    Explore(ExploreWish),
     /// Get up from the window.
     Stand,
     /// Show the latest tool calls.
@@ -86,6 +99,8 @@ pub enum ConsoleCommand {
     Nudges(Option<bool>),
     /// Open or close the microphone.
     Microphone(bool),
+    /// Switch the leaner renderer on or off; restarts the stage.
+    LeanGraphics(bool),
     /// Quiet hours in minutes of the day.
     Quiet(u16, u16),
     /// Set an alarm.
@@ -190,6 +205,14 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "mood" => ConsoleCommand::Mood,
         "bond" => ConsoleCommand::Bond,
         "sit" => ConsoleCommand::Sit((!rest.is_empty()).then(|| rest.join(" "))),
+        "explore" => ConsoleCommand::Explore(match rest.as_slice() {
+            [] => ExploreWish::Any,
+            ["down"] => ExploreWish::Down(None),
+            ["jump"] => ExploreWish::Down(Some(Descent::Jump)),
+            ["climb"] => ExploreWish::Down(Some(Descent::Climb)),
+            ["rope"] => ExploreWish::Down(Some(Descent::Rope)),
+            _ => return err("usage: explore [down|jump|climb|rope]"),
+        }),
         "stand" => ConsoleCommand::Stand,
         "audit" => ConsoleCommand::Audit,
         "memories" => ConsoleCommand::Memories,
@@ -215,6 +238,11 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["on"] => ConsoleCommand::Microphone(true),
             ["off"] => ConsoleCommand::Microphone(false),
             _ => return err("usage: mic <on|off>"),
+        },
+        "lean" => match rest.as_slice() {
+            ["on"] => ConsoleCommand::LeanGraphics(true),
+            ["off"] => ConsoleCommand::LeanGraphics(false),
+            _ => return err("usage: lean <on|off>"),
         },
         "quiet" => match rest.as_slice() {
             [from, to] => match (minute_of_day(from), minute_of_day(to)) {
@@ -399,7 +427,18 @@ mod tests {
             parse("ragdoll on").expect("ok"),
             Some(ConsoleCommand::Ragdoll(true))
         );
+        assert_eq!(
+            parse("explore rope").expect("ok"),
+            Some(ConsoleCommand::Explore(ExploreWish::Down(Some(
+                Descent::Rope
+            ))))
+        );
+        assert!(parse("explore up").is_err());
         assert!(parse("ragdoll").is_err());
+        assert_eq!(
+            parse("lean on").expect("ok"),
+            Some(ConsoleCommand::LeanGraphics(true))
+        );
         assert_eq!(
             parse("forget 12").expect("ok"),
             Some(ConsoleCommand::Forget(12))
