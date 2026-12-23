@@ -7,11 +7,13 @@ use nudgeling_protocol::MoodSnapshot;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{
-    Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore, NewMemory, migrations,
-    now_ms,
+    AuditEntry, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore, NewMemory,
+    migrations, now_ms,
 };
 
 const DEFAULT_LIMIT: usize = 8;
+/// Tool calls kept in the audit log.
+const AUDIT_ROWS: i64 = 5000;
 
 /// SQLite memory store (WAL mode, FTS5 recall).
 #[derive(Debug)]
@@ -219,6 +221,46 @@ impl MemoryStore for SqliteMemoryStore {
             ],
         )?;
         Ok(())
+    }
+
+    fn log_tool_call(&self, entry: &AuditEntry) -> Result<(), MemoryError> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO tool_calls (ts_ms, tool, args, tier, decision, result)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                now_ms(),
+                entry.tool,
+                entry.args,
+                entry.tier,
+                entry.decision,
+                entry.result
+            ],
+        )?;
+        conn.execute(
+            "DELETE FROM tool_calls WHERE id <= ?1",
+            params![conn.last_insert_rowid() - AUDIT_ROWS],
+        )?;
+        Ok(())
+    }
+
+    fn tool_calls(&self, limit: usize) -> Result<Vec<AuditEntry>, MemoryError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT ts_ms, tool, args, tier, decision, result FROM tool_calls
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+            Ok(AuditEntry {
+                ts_ms: row.get(0)?,
+                tool: row.get(1)?,
+                args: row.get(2)?,
+                tier: row.get(3)?,
+                decision: row.get(4)?,
+                result: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }
 

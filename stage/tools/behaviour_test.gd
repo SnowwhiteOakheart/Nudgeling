@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_gestures()
 	_test_falling()
 	_test_bubble_place()
+	_test_bubble_question()
 	_test_layout()
 	_test_space()
 	_test_region()
@@ -160,6 +161,33 @@ func _test_falling() -> void:
 	_check(body.drop_height() >= 540.0, "measures the fall")
 	body.hold(Vector2(-500, 3000), area, 1040.0, 1.0 / 60.0)
 	_check(body.feet == Vector2(CarryPhysics.SIDE_MARGIN, 1040.0), "cannot be dragged off the screen")
+
+
+func _test_bubble_question() -> void:
+	var bubble := SpeechBubble.new()
+	bubble._ready()
+	var answers: Array = []
+	bubble.answered.connect(func(id: int, accepted: bool) -> void: answers.append([id, accepted]))
+	bubble.ask(3, "Darf ich?", 10_000)
+	bubble.show_text("etwas anderes", 1000)
+	_check(bubble._label.text == "Darf ich?", "other texts do not replace a question")
+	bubble._answer(true)
+	_check(answers.is_empty() and bubble.is_asking(), "a click right after popping up does not count")
+	bubble._process(1.0)
+	bubble._answer(true)
+	bubble._answer(true)
+	_check(answers == [[3, true]], "one answer per question")
+	bubble.ask(4, "Und das?", 10_000)
+	bubble.close_question(3)
+	_check(bubble.is_asking(), "only its own question is closed")
+	bubble.close_question(4)
+	bubble._process(1.0)
+	bubble._answer(true)
+	_check(not bubble.visible and answers.size() == 1, "a closed question cannot be answered")
+	bubble.ask(5, "Noch da?", 1000)
+	bubble._process(1.5)
+	_check(not bubble.is_asking() and answers.size() == 1, "no answer in time is no yes")
+	bubble.free()
 
 
 func _test_bubble_place() -> void:

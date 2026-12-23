@@ -1,11 +1,12 @@
 //! Tools the LLM may call during a spoken conversation.
 //!
-//! Security tier (ARCHITECTURE.md §9): all tools here are `safe` — they only
+//! Security tiers (ARCHITECTURE.md §9): starting one of the user's allowed
+//! programs and deleting a memory need the user's click. The others are `safe` — they only
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, store a memory about the user, keep the user's alarms (which only
-//! make the buddy say something) or play a gesture. Nothing closes, types,
-//! launches or reads files.
+//! make the buddy say something) or play a gesture. Nothing closes windows,
+//! types or reads files.
 
 use std::sync::Arc;
 
@@ -14,28 +15,21 @@ use chrono::Local;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
-use nudgeling_brain::memory::{MemoryKind, MemoryStore, NewMemory};
+use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, Gesture, HorizontalDirection};
 use serde_json::{Value, json};
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+use crate::apps::{AppList, Launcher};
 use crate::console::parse_gesture;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
+use crate::tools::{Prepared, Tool, ToolBox};
 
 /// How long it sits on a window when asked to.
 const SIT_WHEN_ASKED: std::time::Duration = std::time::Duration::from_secs(300);
-
-/// Tool interface used by the conversation.
-#[async_trait]
-pub trait VoiceTools: Send + Sync + std::fmt::Debug {
-    /// Tool definitions offered to the model.
-    fn specs(&self) -> Vec<ToolSpec>;
-    /// Executes a call; returns a short result text for the model.
-    async fn call(&self, name: &str, args: &Value) -> String;
-}
 
 /// Desktop and memory tools.
 #[derive(Debug)]
@@ -45,6 +39,7 @@ pub struct DesktopTools {
     memory: Option<Arc<dyn MemoryStore>>,
     companion: Option<(SharedCompanion, StageHub)>,
     percher: Option<Percher>,
+    apps: Option<(AppList, Arc<dyn Launcher>)>,
 }
 
 impl DesktopTools {
@@ -61,6 +56,7 @@ impl DesktopTools {
             memory,
             companion: None,
             percher: None,
+            apps: None,
         }
     }
 
@@ -76,6 +72,91 @@ impl DesktopTools {
     pub fn with_percher(mut self, percher: Percher) -> Self {
         self.percher = Some(percher);
         self
+    }
+
+    /// Adds starting the programs in `apps` (none: no such tool).
+    #[must_use]
+    pub fn with_apps(mut self, apps: AppList, launcher: Arc<dyn Launcher>) -> Self {
+        self.apps = (!apps.names().is_empty()).then_some((apps, launcher));
+        self
+    }
+
+    fn prepare_launch(&self, args: &Value) -> Result<Prepared, String> {
+        let (apps, launcher) = self.apps.as_ref().ok_or("no programs are allowed")?;
+        let wanted = args.get("app").and_then(Value::as_str).unwrap_or_default();
+        let (name, app) = apps
+            .find(wanted)
+            .ok_or_else(|| format!("only these can be started: {}", apps.names().join(", ")))?;
+        let (name, app, launcher) = (name.to_owned(), app.clone(), Arc::clone(launcher));
+        Ok(Prepared {
+            question: format!("Soll ich „{name}“ starten?"),
+            run: Box::new(move || match launcher.launch(&app) {
+                Ok(()) => format!("started {name}"),
+                Err(err) => {
+                    tracing::warn!(app = %name, %err, "cannot start program");
+                    format!("error: {name} could not be started")
+                }
+            }),
+        })
+    }
+
+    fn prepare_forget(&self, args: &Value) -> Result<Prepared, String> {
+        let memory = self.memory.clone().ok_or("memory is not available")?;
+        let about = args
+            .get("about")
+            .and_then(Value::as_str)
+            .filter(|s| s.chars().filter(|c| c.is_alphanumeric()).count() >= 2)
+            .ok_or("'about' is required")?;
+        let found = memory
+            .recall(&MemoryQuery {
+                text: Some(about.to_owned()),
+                kinds: vec![],
+                limit: 1,
+            })
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .ok_or("you remember nothing about that")?;
+        Ok(Prepared {
+            question: format!("Soll ich das für immer vergessen?\n„{}“", found.content),
+            run: Box::new(move || match memory.forget(found.id) {
+                Ok(true) => format!("forgotten: {}", found.content),
+                Ok(false) => "it was already forgotten".into(),
+                Err(e) => format!("error: {e}"),
+            }),
+        })
+    }
+
+    fn confirm_tools(&self) -> Vec<Tool> {
+        let mut tools = Vec::new();
+        if self.memory.is_some() {
+            tools.push(
+                Tool::confirm(ToolSpec {
+                    name: "forget".into(),
+                    description: "Delete one of your memories about the user. The user is shown \
+                        which one and has to agree."
+                        .into(),
+                    parameters: json!({
+                        "type": "object",
+                        "properties": {"about": {"type": "string", "description": "Words from the memory"}},
+                        "required": ["about"]
+                    }),
+                })
+                .private(),
+            );
+        }
+        if let Some((apps, _)) = &self.apps {
+            tools.push(Tool::confirm(ToolSpec {
+                name: "launch_app".into(),
+                description: "Start a program for the user, who has to agree first.".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"app": {"type": "string", "enum": apps.names()}},
+                    "required": ["app"]
+                }),
+            }));
+        }
+        tools
     }
 
     fn sit(&self, percher: &Percher, args: &Value) -> String {
@@ -408,10 +489,10 @@ impl DesktopTools {
 }
 
 #[async_trait]
-impl VoiceTools for DesktopTools {
-    fn specs(&self) -> Vec<ToolSpec> {
-        let mut specs = vec![
-            ToolSpec {
+impl ToolBox for DesktopTools {
+    fn tools(&self) -> Vec<Tool> {
+        let mut tools = vec![
+            Tool::safe(ToolSpec {
                 name: "move_window".into(),
                 description: "Physically push or pull a desktop window sideways with your body. \
                     Use when the user asks you to move, push, shove or drag a window."
@@ -426,13 +507,14 @@ impl VoiceTools for DesktopTools {
                     },
                     "required": ["target", "direction"]
                 }),
-            },
-            ToolSpec {
+            }),
+            Tool::safe(ToolSpec {
                 name: "list_windows".into(),
                 description: "List the titles of the visible windows on the desktop.".into(),
                 parameters: json!({"type": "object", "properties": {}}),
-            },
-            ToolSpec {
+            })
+            .private(),
+            Tool::safe(ToolSpec {
                 name: "remember".into(),
                 description: "Store something worth remembering about the user long-term \
                     (facts, preferences, shared moments). Use it when the user tells you \
@@ -447,19 +529,29 @@ impl VoiceTools for DesktopTools {
                     },
                     "required": ["fact"]
                 }),
-            },
+            })
+            .private(),
         ];
         if self.companion.is_some() {
-            specs.extend(Self::companion_specs());
+            tools.extend(Self::companion_specs().into_iter().map(Tool::safe));
         }
         if self.percher.is_some() {
-            specs.push(Self::sit_spec());
+            tools.push(Tool::safe(Self::sit_spec()));
         }
-        specs
+        tools.extend(self.confirm_tools());
+        tools
+    }
+
+    fn prepare(&self, name: &str, args: &Value) -> Result<Prepared, String> {
+        match name {
+            "launch_app" => self.prepare_launch(args),
+            "forget" => self.prepare_forget(args),
+            other => Err(format!("unknown tool '{other}'")),
+        }
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {
-        let result = match (name, &self.companion) {
+        match (name, &self.companion) {
             ("sit", _) => match &self.percher {
                 Some(percher) => self.sit(percher, args),
                 None => "error: sitting is not available".into(),
@@ -473,9 +565,7 @@ impl VoiceTools for DesktopTools {
             ("pomodoro", Some((companion, _))) => Self::pomodoro(companion, args),
             ("play_gesture", Some((companion, hub))) => Self::play_gesture(companion, hub, args),
             (other, _) => format!("error: unknown tool '{other}'"),
-        };
-        tracing::info!(tool = name, %args, %result, "tool call");
-        result
+        }
     }
 }
 
@@ -563,7 +653,7 @@ mod tests {
     use super::*;
     use crate::actions::ActionConfig;
     use nudgeling_brain::companion::needs::Temperament;
-    use nudgeling_brain::memory::{MemoryQuery, SqliteMemoryStore};
+    use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_desktop::MockDesktop;
     use nudgeling_protocol::{ScreenRect, WindowId};
 
@@ -653,10 +743,10 @@ mod tests {
     #[tokio::test]
     async fn alarm_tools() {
         let (tools, _, _) = tools();
-        assert!(!tools.specs().iter().any(|s| s.name == "set_alarm"));
+        assert!(!tools.tools().iter().any(|t| t.spec.name == "set_alarm"));
         let companion = life::load_companion(None, Temperament::Curious, 1);
         let tools = tools.with_companion(companion, StageHub::new());
-        assert!(tools.specs().iter().any(|s| s.name == "set_alarm"));
+        assert!(tools.tools().iter().any(|t| t.spec.name == "set_alarm"));
 
         let r = tools
             .call("set_alarm", &json!({"minutes": 10, "text": "Tee!"}))

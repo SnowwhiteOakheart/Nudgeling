@@ -13,11 +13,13 @@ use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
+use nudgeling_daemon::confirm::Confirmer;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
+use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
-use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop, VoiceTools};
+use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop};
 use nudgeling_desktop::platform_adapter;
 use nudgeling_protocol::WindowId;
 use nudgeling_protocol::{DEFAULT_IPC_PORT, HorizontalDirection};
@@ -171,10 +173,13 @@ fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<Tes
             hub.clone(),
             ActionConfig::default(),
         ));
-        let tools: Arc<dyn VoiceTools> = Arc::new(
-            DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
-                .with_companion(Arc::clone(companion), hub.clone()),
-        );
+        let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
+            .with_companion(Arc::clone(companion), hub.clone());
+        let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
+            Arc::new(toolbox),
+            Confirmer::new(hub.clone()),
+            Some(Arc::clone(&memory)),
+        ));
         Ok((Some(tools), Some(memory), Some(Box::new(window)), Some(id)))
     }
     #[cfg(not(windows))]

@@ -1,16 +1,27 @@
 class_name SpeechBubble
 extends PanelContainer
 ## Speech bubble next to the avatar's head. Shows one text for a while and
-## follows the avatar; a click closes it.
+## follows the avatar; a click closes it. Can also ask a question with a yes
+## and a no button.
+
+## The user pressed a button.
+signal answered(id: int, accepted: bool)
 
 const GAP_PX := 10.0
 const TEXT_WIDTH_PX := 260.0
 const FADE_S := 0.2
+## Buttons only work after this time, so that a click meant for the window
+## below does not hit a bubble that just popped up.
+const GUARD_S := 0.7
+const NO_QUESTION := -1
 
 var _avatar: AvatarController
 var _space: StageSpace
 var _label := Label.new()
+var _buttons := HBoxContainer.new()
 var _left: float = 0.0
+var _question: int = NO_QUESTION
+var _guard: float = 0.0
 
 
 func _ready() -> void:
@@ -26,7 +37,26 @@ func _ready() -> void:
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_color_override("font_color", Color(0.15, 0.14, 0.2))
 	_label.add_theme_font_size_override("font_size", 17)
-	add_child(_label)
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 10)
+	add_child(rows)
+	rows.add_child(_label)
+	_buttons.alignment = BoxContainer.ALIGNMENT_END
+	_buttons.visible = false
+	rows.add_child(_buttons)
+	_add_button("Nein", false)
+	_add_button("Ja", true)
+
+
+func _add_button(text: String, accepts: bool) -> void:
+	var button := Button.new()
+	button.text = text
+	# Only the mouse: a key meant for something else must not answer.
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(72.0, 34.0)
+	button.pressed.connect(_answer.bind(accepts))
+	_buttons.add_child(button)
 
 
 func setup(avatar: AvatarController, space: StageSpace) -> void:
@@ -34,7 +64,54 @@ func setup(avatar: AvatarController, space: StageSpace) -> void:
 	_space = space
 
 
+## Asks for permission. Nothing else is shown until it is answered or void.
+func ask(id: int, text: String, timeout_ms: int) -> void:
+	close_any_question()
+	show_text(text, timeout_ms)
+	if not visible:
+		return
+	_question = id
+	_guard = GUARD_S
+	_set_buttons_disabled(true)
+	_buttons.visible = true
+	_follow()
+
+
+## Takes the question `id` off the screen.
+func close_question(id: int) -> void:
+	if id == _question:
+		close_any_question()
+
+
+func is_asking() -> bool:
+	return _question != NO_QUESTION
+
+
+## Takes back whatever is asked.
+func close_any_question() -> void:
+	if not is_asking():
+		return
+	_question = NO_QUESTION
+	_buttons.visible = false
+	visible = false
+
+
+func _answer(accepted: bool) -> void:
+	var id: int = _question
+	if id == NO_QUESTION or _guard > 0.0:
+		return
+	close_any_question()
+	answered.emit(id, accepted)
+
+
+func _set_buttons_disabled(disabled: bool) -> void:
+	for button: Button in _buttons.get_children():
+		button.disabled = disabled
+
+
 func show_text(text: String, duration_ms: int) -> void:
+	if is_asking():
+		return
 	if text.strip_edges() == "" or duration_ms <= 0:
 		visible = false
 		return
@@ -67,7 +144,8 @@ static func place(bubble: Vector2, avatar: Rect2, area: Rect2) -> Vector2:
 func _gui_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed:
-		visible = false
+		if not is_asking():
+			visible = false
 		accept_event()
 
 
@@ -75,7 +153,12 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_left -= delta
+	if _guard > 0.0:
+		_guard -= delta
+		if _guard <= 0.0:
+			_set_buttons_disabled(false)
 	if _left <= 0.0:
+		close_any_question()
 		visible = false
 		return
 	modulate.a = clampf(_left / FADE_S, 0.0, 1.0)

@@ -23,6 +23,8 @@ const LANDING_TIME := 0.7
 ## How quickly the gaze moves to a new target (1/s).
 const GAZE_FOLLOW := 9.0
 ## Gaze shifts beyond this angle (radians) may come with a blink.
+## Counts as moving this long after the window below it moved (s).
+const SEAT_RIDE_S := 0.5
 const BLINK_SHIFT := 0.3
 const BLINK_SHIFT_SHARE := 0.6
 ## Carried speed (px/s) at which the body swings out fully.
@@ -112,6 +114,8 @@ var ragdoll_falls: bool = false
 var _doll: Ragdoll
 var _doll_weight: float = 0.0
 var _tumble_time: float = 0.0
+## When the window it sits on last moved.
+var _seat_moved_at: float = -INF
 ## World position of the root when the ragdoll was last updated.
 var _doll_root: Vector3
 
@@ -283,6 +287,7 @@ func move_seat(window: int, seat: Vector2) -> void:
 	if _perch == Perch.NONE or window != _perch_window:
 		return
 	_seat = seat
+	_seat_moved_at = _time
 	if _perch == Perch.APPROACH and _moving:
 		_move_target.x = space.layout.walkable_x(anchor_px, seat.x, CarryPhysics.SIDE_MARGIN)
 
@@ -720,7 +725,7 @@ func reach_px() -> float:
 
 ## Does it move so much that every frame counts?
 func is_lively() -> bool:
-	return _moving or busy or is_carried() or is_gesturing() \
+	return _moving or busy or is_carried() or is_gesturing() or _time - _seat_moved_at < SEAT_RIDE_S \
 		or _perch == Perch.JUMP or not _viseme_frames.is_empty()
 
 

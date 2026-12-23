@@ -63,6 +63,17 @@ const MIGRATIONS: &[&str] = &[
         summary       TEXT
     );
     ",
+    r"
+    CREATE TABLE tool_calls (
+        id       INTEGER PRIMARY KEY,
+        ts_ms    INTEGER NOT NULL,
+        tool     TEXT NOT NULL,
+        args     TEXT NOT NULL,
+        tier     TEXT NOT NULL,
+        decision TEXT NOT NULL,
+        result   TEXT NOT NULL
+    );
+    ",
 ];
 
 /// Highest schema version known to this build.

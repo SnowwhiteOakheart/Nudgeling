@@ -50,12 +50,14 @@ var _state_accum: float = 0.0
 ##   --screen=0                       stay on one monitor (default: all)
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
+##   --question=Text                  ask with a yes and a no button
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
 var _capture_accum: float = 0.0
 var _capture_index: int = 0
 var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
+var _demo_question: String = ""
 var _demo_mood: String = ""
 var _demo_grip := Vector2.INF
 
@@ -77,6 +79,9 @@ func _ready() -> void:
 	click_through.setup(avatar, space, clickable_ui)
 	touch.setup(avatar, interaction, ipc, space)
 	bubble.setup(avatar, space)
+	bubble.answered.connect(func(id: int, accepted: bool) -> void:
+		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
+	ipc.disconnected.connect(bubble.close_any_question)
 
 	ipc.hello_provider = _hello
 	ipc.message_received.connect(_on_message)
@@ -90,6 +95,8 @@ func _ready() -> void:
 		avatar.apply_mood({"label": _demo_mood})
 	if _demo_bubble != "":
 		bubble.show_text(_demo_bubble, 60_000)
+	if _demo_question != "":
+		bubble.ask(1, _demo_question, 60_000)
 
 	chat_input.visible = false
 	chat_input.text_submitted.connect(_on_chat_submitted)
@@ -112,6 +119,8 @@ func _parse_user_args() -> void:
 			_demo_mood = arg.trim_prefix("--mood=")
 		elif arg.begins_with("--screen="):
 			screen_index = arg.trim_prefix("--screen=").to_int()
+		elif arg.begins_with("--question="):
+			_demo_question = arg.trim_prefix("--question=")
 		elif arg.begins_with("--bubble="):
 			_demo_bubble = arg.trim_prefix("--bubble=")
 
@@ -301,6 +310,10 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			avatar.set_look_target(msg.get("target", {}))
 		"play_gesture":
 			avatar.play_gesture(StringName(str(msg.get("gesture", ""))))
+		"ask_confirmation":
+			bubble.ask(int(msg.get("id", 0)), str(msg.get("text", "")), int(msg.get("timeout_ms", 0)))
+		"close_confirmation":
+			bubble.close_question(int(msg.get("id", 0)))
 		"show_bubble":
 			bubble.show_text(str(msg.get("text", "")), int(msg.get("duration_ms", 4000)))
 		"speak_viseme":

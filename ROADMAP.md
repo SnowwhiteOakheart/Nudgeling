@@ -59,10 +59,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)
-- Tool registry with JSON schemas, risk tiers, confirmation UI (speech bubble), audit log
+- ✅ Tool registry with JSON schemas, risk tiers, confirmation by speech bubble, audit log (`audit`)
 - ✅ push/pull window (by name/focused), list windows, remember (Phase 2, `safe` tier)
 - ✅ Alarms, pomodoro and gestures as tools (`safe` tier)
-- Tools: launch allowlisted apps, forget
+- ✅ Tools: launch allowlisted apps (`apps.toml`), forget
 - KWin script bridge (D-Bus via `zbus`); X11/EWMH adapter (`x11rb`)
 - **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
 

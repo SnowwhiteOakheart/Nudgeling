@@ -30,8 +30,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
+use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
-use crate::voice_tools::VoiceTools;
 
 /// Messages of history kept in the prompt.
 /// Past turns kept in the prompt (a turn = user message, tool exchange, reply).
@@ -135,6 +135,7 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
     Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist kein Wecker gestellt. Wenn der Nutzer \
     dich bittet zu tanzen, zu winken oder dich zu strecken, rufe play_gesture auf. \
+    Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
 /// Drops calls identical (name + arguments) to an earlier one in the list.
@@ -161,6 +162,7 @@ fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
         "move_window" => Some("Okay, mach ich!"),
         "remember" => Some("Merk ich mir!"),
         "set_alarm" | "play_gesture" => Some("Alles klar!"),
+        "launch_app" | "forget" => Some("Drück dafür bitte auf Ja, in meiner Sprechblase."),
         _ => None,
     }
 }
@@ -598,7 +600,12 @@ impl Conversation {
             tool_exchange.push(call_message.clone());
             request.messages.push(call_message);
             for call in calls {
-                let result = tools.call(&call.name, &call.arguments).await;
+                // Talking over it also takes back a question to the user.
+                let result = tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => "not done: the user interrupted you".into(),
+                    result = tools.call(&call.name, &call.arguments) => result,
+                };
                 let result_message = ChatMessage::tool_result(call.id, result);
                 tool_exchange.push(result_message.clone());
                 request.messages.push(result_message);

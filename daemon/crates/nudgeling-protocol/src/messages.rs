@@ -126,6 +126,23 @@ pub enum DaemonToStage {
         ragdoll_falls: bool,
     },
 
+    /// Ask the user for permission with two buttons in the speech bubble. The
+    /// stage answers with [`StageToDaemon::ConfirmationAnswered`].
+    AskConfirmation {
+        /// Never used twice.
+        id: u64,
+        /// What the buddy wants to do.
+        text: String,
+        /// The question is void after this time.
+        timeout_ms: u32,
+    },
+
+    /// The question is answered or void: take it off the screen.
+    CloseConfirmation {
+        /// From [`Self::AskConfirmation`].
+        id: u64,
+    },
+
     /// Where the mouse pointer is. Only sent where the stage cannot see it
     /// itself (Wayland), and only while it moves.
     Cursor {
@@ -421,6 +438,14 @@ pub enum StageToDaemon {
         state: CarryState,
         /// Height of the fall in pixels (`landed`), otherwise 0.
         drop_px: u32,
+    },
+
+    /// The user pressed a button of a [`DaemonToStage::AskConfirmation`].
+    ConfirmationAnswered {
+        /// The question.
+        id: u64,
+        /// Yes or no.
+        accepted: bool,
     },
 
     /// Free-text input typed into the stage's chat bubble.

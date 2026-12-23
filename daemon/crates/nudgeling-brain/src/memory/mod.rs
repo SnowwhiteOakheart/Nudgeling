@@ -122,6 +122,24 @@ pub struct MemoryQuery {
     pub limit: usize,
 }
 
+/// One tool call of the model, for the audit log.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AuditEntry {
+    /// When (unix ms); set by the store.
+    pub ts_ms: i64,
+    /// Tool name as the model wrote it.
+    pub tool: String,
+    /// Arguments as JSON, or a placeholder for private ones.
+    pub args: String,
+    /// `safe`, `confirm` or `unknown`.
+    pub tier: String,
+    /// `allowed`, `accepted`, `declined`, `timed_out`, `no_stage`,
+    /// `refused` or `cancelled`.
+    pub decision: String,
+    /// What the model was told.
+    pub result: String,
+}
+
 /// Long-term memory storage.
 pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// Stores a memory.
@@ -159,6 +177,18 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn log_mood(&self, mood: &nudgeling_protocol::MoodSnapshot) -> Result<(), MemoryError>;
+
+    /// Appends to the audit log of tool calls; the oldest ones drop out.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn log_tool_call(&self, entry: &AuditEntry) -> Result<(), MemoryError>;
+
+    /// The latest tool calls, newest first.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn tool_calls(&self, limit: usize) -> Result<Vec<AuditEntry>, MemoryError>;
 }
 
 /// Current unix time in milliseconds.

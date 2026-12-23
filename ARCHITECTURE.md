@@ -92,6 +92,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `stage_settings` | the user's switches for the stage (`ragdoll_falls`), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
@@ -110,6 +111,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
+| `confirmation_answered` | yes or no to `ask_confirmation` |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
 
 ---
@@ -446,16 +448,20 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    header are rejected (blocks browser pages / DNS rebinding); strict hello + version check;
    malformed messages are dropped individually. Every run draws a random token into
    `<data dir>/session-<port>.token` (readable by the user only) that the stage must present.
-2. **Tool registry** ⏳: every tool declares a JSON schema and a risk tier:
+2. **Tool registry** ✅ (`tools.rs`): the conversation only knows `ToolRegistry`; every tool declares a JSON
+   schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something).
-   * `confirm` — require explicit user confirmation via voice/bubble (launch app, take a
+   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`; planned: take a
      screenshot, webcam capture, move a window the user didn't name, write a long-term memory
      about a third person).
+     A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
+     30 s, no stage, or talking over it means no. The question is built from checked data, not from the
+     model's words; the buttons ignore clicks in the first 0.7 s.
    * `forbidden` — never exposed (shell, arbitrary file access, closing/killing windows,
      keyboard/mouse injection, network requests to arbitrary URLs).
-3. **App launch** ⏳: only allowlisted entries from config (`name → absolute path + fixed
-   args`); no shell, no argument interpolation from model output.
+3. **App launch** ✅: only allowlisted entries from `<data dir>/apps.toml` (`name → absolute path + fixed
+   args`); no scripts, no shell, no argument interpolation from model output.
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
    windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the
    user grabs the window ✅; never elevated windows ✅ (UIPI/drift); rate limits ⏳.
@@ -464,7 +470,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 6. **Privacy** ⏳: webcam/screenshot only on explicit request with visible indicator on the
    stage; images are not persisted by default; `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable.
-7. **Audit log** ⏳: every tool invocation (args, decision, result) in SQLite.
+7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
+   5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
 8. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.
 
 ---

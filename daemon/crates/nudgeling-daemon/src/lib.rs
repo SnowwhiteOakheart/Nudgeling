@@ -9,12 +9,17 @@
 //! * [`console`] — developer console command parser.
 //! * [`life`] — presence, touch, alarms and idle behaviour.
 //! * [`perch`] — sitting on the title bars of windows.
+//! * [`tools`] — gate in front of everything the model can do.
+//! * [`confirm`] — asks the user for permission.
+//! * [`apps`] — programs the user allows to be started.
 //! * [`session_token`] — secret a stage must present.
 //! * [`settings`] — switches of the user.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
 pub mod app;
+pub mod apps;
+pub mod confirm;
 pub mod console;
 pub mod conversation;
 pub mod interpolator;
@@ -25,6 +30,7 @@ pub mod perch;
 pub mod servers;
 pub mod session_token;
 pub mod settings;
+pub mod tools;
 pub mod voice;
 pub mod voice_config;
 pub mod voice_tools;

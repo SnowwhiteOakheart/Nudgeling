@@ -23,8 +23,8 @@ use crate::conversation::{Conversation, ConversationParts};
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::servers::{self, ManagedServer};
+use crate::tools::VoiceTools;
 use crate::voice_config::VoiceConfig;
-use crate::voice_tools::VoiceTools;
 
 /// Running voice stack. Dropping it stops servers and audio.
 #[derive(Debug)]

@@ -20,6 +20,7 @@ commands:
   sit [title...]                            sit down on a window
   stand                                     get up from it
   ragdoll <on|off>                          tumble physically when dropped
+  audit                                     what the model did lately
   mood                                      print current mood
   bond                                      print bond, habits and needs
   alarm <minutes> [text...]                 timer, e.g. alarm 25 Tee
@@ -67,6 +68,8 @@ pub enum ConsoleCommand {
     Sit(Option<String>),
     /// Get up from the window.
     Stand,
+    /// Show the latest tool calls.
+    Audit,
     /// Switch ragdoll falls on or off.
     Ragdoll(bool),
     /// Set an alarm.
@@ -172,6 +175,7 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "bond" => ConsoleCommand::Bond,
         "sit" => ConsoleCommand::Sit((!rest.is_empty()).then(|| rest.join(" "))),
         "stand" => ConsoleCommand::Stand,
+        "audit" => ConsoleCommand::Audit,
         "ragdoll" => match rest.as_slice() {
             ["on"] => ConsoleCommand::Ragdoll(true),
             ["off"] => ConsoleCommand::Ragdoll(false),

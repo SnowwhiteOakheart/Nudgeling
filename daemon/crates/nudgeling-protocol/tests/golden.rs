@@ -290,6 +290,32 @@ fn avatar_state() {
 }
 
 #[test]
+fn confirmation() {
+    assert_daemon(
+        &DaemonToStage::AskConfirmation {
+            id: 7,
+            text: "Soll ich Musik starten?".into(),
+            timeout_ms: 30_000,
+        },
+        json!({
+            "type": "ask_confirmation", "id": 7, "text": "Soll ich Musik starten?",
+            "timeout_ms": 30000
+        }),
+    );
+    assert_daemon(
+        &DaemonToStage::CloseConfirmation { id: 7 },
+        json!({"type": "close_confirmation", "id": 7}),
+    );
+    assert_stage(
+        &StageToDaemon::ConfirmationAnswered {
+            id: 7,
+            accepted: true,
+        },
+        json!({"type": "confirmation_answered", "id": 7, "accepted": true}),
+    );
+}
+
+#[test]
 fn cursor() {
     assert_daemon(
         &DaemonToStage::Cursor {

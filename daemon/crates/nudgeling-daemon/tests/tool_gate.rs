@@ -1,0 +1,282 @@
+//! The gate in front of the tools, with a WebSocket client that plays the
+//! stage and presses the buttons. Nothing real is started.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory, SqliteMemoryStore};
+use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
+use nudgeling_daemon::apps::{App, AppList, Launcher};
+use nudgeling_daemon::confirm::Confirmer;
+use nudgeling_daemon::ipc::{IpcServer, StageHub};
+use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
+use nudgeling_daemon::voice_tools::DesktopTools;
+use nudgeling_desktop::MockDesktop;
+use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, ScreenRect, StageToDaemon};
+use serde_json::json;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
+use tokio_util::sync::CancellationToken;
+
+type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
+
+#[derive(Debug, Default)]
+struct FakeLauncher(Mutex<Vec<App>>);
+
+impl Launcher for FakeLauncher {
+    fn launch(&self, app: &App) -> std::io::Result<()> {
+        self.0.lock().expect("lock").push(app.clone());
+        Ok(())
+    }
+}
+
+struct Setup {
+    registry: Arc<ToolRegistry>,
+    launcher: Arc<FakeLauncher>,
+    memory: Arc<SqliteMemoryStore>,
+    addr: SocketAddr,
+    token: String,
+    hub: StageHub,
+}
+
+impl Setup {
+    async fn new(patience: Duration) -> Self {
+        let hub = StageHub::new();
+        let server = IpcServer::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), hub.clone())
+            .await
+            .expect("bind");
+        let (addr, token) = (
+            server.local_addr().expect("addr"),
+            server.token().as_str().to_owned(),
+        );
+        tokio::spawn(server.run(CancellationToken::new()));
+        let desktop = Arc::new(MockDesktop::new());
+        let memory = Arc::new(SqliteMemoryStore::open_in_memory().expect("memory"));
+        let store: Arc<dyn MemoryStore> = memory.clone();
+        let runner = Arc::new(ActionRunner::new(
+            desktop.clone(),
+            hub.clone(),
+            ActionConfig::default(),
+        ));
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        let apps: AppList = serde_json::from_value(json!({
+            "apps": {"Musik": {"path": format!("{root}music"), "args": ["--quiet"]}}
+        }))
+        .expect("apps");
+        let launcher = Arc::new(FakeLauncher::default());
+        let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&store)))
+            .with_apps(apps, launcher.clone());
+        Self {
+            registry: Arc::new(ToolRegistry::new(
+                Arc::new(toolbox),
+                Confirmer::new(hub.clone()).with_patience(patience),
+                Some(store),
+            )),
+            launcher,
+            memory,
+            addr,
+            token,
+            hub,
+        }
+    }
+
+    async fn stage(&self) -> Ws {
+        let (mut ws, _) = connect_async(format!("ws://{}", self.addr))
+            .await
+            .expect("connect");
+        send(
+            &mut ws,
+            &StageToDaemon::Hello {
+                protocol_version: PROTOCOL_VERSION,
+                token: self.token.clone(),
+                stage_version: "test".into(),
+                process_id: 1,
+                overlay_rect: ScreenRect::new(0, 0, 800, 600),
+                screens: vec![],
+            },
+        )
+        .await;
+        while self.hub.connected_stages() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        ws
+    }
+
+    fn call(&self, name: &'static str, args: serde_json::Value) -> tokio::task::JoinHandle<String> {
+        let registry = Arc::clone(&self.registry);
+        tokio::spawn(async move { registry.call(name, &args).await })
+    }
+
+    fn launched(&self) -> usize {
+        self.launcher.0.lock().expect("lock").len()
+    }
+
+    /// Waits for `count` rows; newest first as (tool, decision).
+    async fn audit(&self, count: usize) -> Vec<(String, String)> {
+        for _ in 0..200 {
+            let rows = self.memory.tool_calls(50).expect("audit");
+            if rows.len() >= count {
+                return rows.into_iter().map(|r| (r.tool, r.decision)).collect();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("audit row missing");
+    }
+}
+
+async fn send(ws: &mut Ws, message: &StageToDaemon) {
+    let text = serde_json::to_string(message).expect("encode");
+    ws.send(Message::Text(text.into())).await.expect("send");
+}
+
+async fn next(ws: &mut Ws) -> DaemonToStage {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("timeout")
+            .expect("open")
+            .expect("message");
+        if let Message::Text(text) = message {
+            return serde_json::from_str(text.as_str()).expect("decode");
+        }
+    }
+}
+
+async fn question(ws: &mut Ws) -> (u64, String) {
+    loop {
+        if let DaemonToStage::AskConfirmation { id, text, .. } = next(ws).await {
+            return (id, text);
+        }
+    }
+}
+
+async fn answer(ws: &mut Ws, id: u64, accepted: bool) {
+    send(ws, &StageToDaemon::ConfirmationAnswered { id, accepted }).await;
+}
+
+#[tokio::test]
+async fn yes_starts_exactly_the_listed_program() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    let mut ws = setup.stage().await;
+    let call = setup.call("launch_app", json!({"app": "musik", "args": ["--evil"]}));
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("Musik") && !text.contains("evil"), "{text}");
+    assert_eq!(setup.launched(), 0, "nothing happens before the click");
+    // Text and answers to other questions change nothing.
+    send(&mut ws, &StageToDaemon::UserText { text: "ja".into() }).await;
+    answer(&mut ws, id + 1, true).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(setup.launched(), 0);
+    answer(&mut ws, id, true).await;
+    assert_eq!(call.await.expect("call"), "started Musik");
+    assert_eq!(
+        setup.launcher.0.lock().expect("lock")[0].args,
+        ["--quiet"],
+        "only the fixed arguments"
+    );
+    assert!(
+        matches!(next(&mut ws).await, DaemonToStage::CloseConfirmation { id: closed } if closed == id)
+    );
+    assert_eq!(
+        setup.audit(1).await,
+        [("launch_app".to_owned(), "accepted".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn everything_else_means_no() {
+    let setup = Setup::new(Duration::from_millis(700)).await;
+    let launch = json!({"app": "Musik"});
+    // Nobody to ask.
+    let result = setup
+        .call("launch_app", launch.clone())
+        .await
+        .expect("call");
+    assert!(result.starts_with("not done"), "{result}");
+
+    let mut ws = setup.stage().await;
+    let call = setup.call("launch_app", launch.clone());
+    let (first, _) = question(&mut ws).await;
+    answer(&mut ws, first, false).await;
+    assert!(call.await.expect("call").starts_with("not done"));
+
+    // No answer; a late or repeated click does not count for the next one.
+    let call = setup.call("launch_app", launch.clone());
+    let (second, _) = question(&mut ws).await;
+    assert_ne!(first, second);
+    answer(&mut ws, first, true).await;
+    assert!(call.await.expect("call").starts_with("not done"));
+    answer(&mut ws, second, true).await;
+
+    // The user talks over it: the waiting is given up.
+    let call = setup.call("launch_app", launch.clone());
+    let (third, _) = question(&mut ws).await;
+    call.abort();
+    let _ = call.await;
+    loop {
+        if matches!(next(&mut ws).await, DaemonToStage::CloseConfirmation { id } if id == third) {
+            break;
+        }
+    }
+
+    // Not on the list, unknown tool.
+    let result = setup.call("launch_app", json!({"app": "cmd.exe"})).await;
+    assert!(result.expect("call").starts_with("error"));
+    let result = setup.call("run_shell", json!({"command": "x"})).await;
+    assert!(result.expect("call").starts_with("error: unknown tool"));
+
+    // The stage goes away.
+    let call = setup.call("launch_app", launch);
+    question(&mut ws).await;
+    drop(ws);
+    assert!(call.await.expect("call").starts_with("not done"));
+
+    assert_eq!(setup.launched(), 0);
+    let decisions: Vec<String> = setup.audit(7).await.into_iter().map(|(_, d)| d).collect();
+    for wanted in ["no_stage", "declined", "timed_out", "cancelled", "refused"] {
+        assert!(
+            decisions.iter().any(|d| d == wanted),
+            "{wanted}: {decisions:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn forget_shows_and_deletes_one_memory() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    for content in ["Der Nutzer mag Kaffee.", "Der Nutzer hat eine Katze."] {
+        setup
+            .memory
+            .remember(&NewMemory {
+                kind: MemoryKind::Fact,
+                content: content.into(),
+                importance: 0.5,
+                tags: vec![],
+            })
+            .expect("remember");
+    }
+    setup.memory.set_fact("settings", "{}").expect("fact");
+    let mut ws = setup.stage().await;
+    let call = setup.call("forget", json!({"about": "Katze"}));
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("Der Nutzer hat eine Katze."), "{text}");
+    answer(&mut ws, id, true).await;
+    assert!(call.await.expect("call").starts_with("forgotten"));
+    let left = setup
+        .memory
+        .recall(&MemoryQuery::default())
+        .expect("recall");
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].content, "Der Nutzer mag Kaffee.");
+    assert!(setup.memory.get_fact("settings").expect("fact").is_some());
+
+    // What was forgotten does not live on in the audit log.
+    setup.audit(1).await;
+    let row = &setup.memory.tool_calls(1).expect("audit")[0];
+    assert!(!format!("{row:?}").contains("Katze"), "{row:?}");
+
+    let result = setup.call("forget", json!({"about": "Weltraum"})).await;
+    assert!(result.expect("call").starts_with("error"));
+}

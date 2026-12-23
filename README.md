@@ -54,6 +54,9 @@ processes — no cloud, no Python. On first start it writes `%LOCALAPPDATA%\Nudg
 fill in the model paths (LLM GGUF + optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model).
 If OtakuSoul is installed, the runtime paths are detected automatically.
 
+Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
+It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.
+
 Check the setup without a microphone (plays audio on your speakers):
 
 ```powershell
