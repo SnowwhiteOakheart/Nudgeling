@@ -85,7 +85,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 
 ## Phase 6 — Remote providers & hardening (2 weeks)
-- OpenAI-compatible, Gemini, Anthropic providers (keys via OS keyring); cost/latency-aware routing
+- ✅ OpenAI-compatible remote model as a fallback, off by default (key from an environment variable); not yet tried
+  with a real provider
+- Native Gemini and Anthropic providers, keys in the OS keyring; cost/latency-aware routing
 - ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
 - MessagePack codec option
 - Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
@@ -102,5 +104,5 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 | | What |
 |---|---|
 | Taken over | sitting on windows, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | third-party dance pack as an optional download (see Phase 7), climbing window edges, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
+| Later | third-party dance pack as an optional download (see Phase 7), climbing window edges, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush; webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, Python tools: they do not fit the engine, the licence or the no-Python rule |

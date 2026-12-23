@@ -10,6 +10,9 @@ extends Node
 const DRAG_START_PX := 8.0
 ## Upper share of the body that counts as the head.
 const HEAD_SHARE := 0.24
+## Petted at `at` (pixels in the window).
+signal petted(at: Vector2)
+
 ## Smallest petting swing, as a share of the body height.
 const STROKE_SWING_SHARE := 0.09
 
@@ -51,6 +54,7 @@ func handle(event: InputEvent) -> void:
 		return
 	if _stroke.move(motion.position, Time.get_ticks_msec() / 1000.0):
 		_send_touch("stroke", _pointer())
+		petted.emit(motion.position)
 
 
 func _process(_delta: float) -> void:

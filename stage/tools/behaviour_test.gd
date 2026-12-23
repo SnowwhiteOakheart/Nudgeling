@@ -24,6 +24,7 @@ func _initialize() -> void:
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
 	_test_menu()
+	_test_hearts()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -189,6 +190,22 @@ func _test_bubble_question() -> void:
 	bubble._process(1.5)
 	_check(not bubble.is_asking() and answers.size() == 1, "no answer in time is no yes")
 	bubble.free()
+
+
+func _test_hearts() -> void:
+	var hearts := Hearts.new()
+	root.add_child(hearts)
+	_check(not hearts.is_processing(), "no work without hearts")
+	for i: int in 10:
+		hearts.burst(Vector2(100.0, 100.0))
+	_check(hearts.count() == Hearts.MAX_HEARTS, "limited number of hearts")
+	_check(hearts.mouse_filter == Control.MOUSE_FILTER_IGNORE, "hearts are not clickable")
+	for i: int in 60:
+		hearts._process(0.05)
+	_check(hearts.count() == 0 and not hearts.is_processing(), "hearts go away")
+	_check(Hearts.shape(Vector2.ZERO, 0.1).is_empty(), "nothing to draw at the start")
+	_check(Geometry2D.triangulate_polygon(Hearts.shape(Vector2.ZERO, 12.0)).size() > 0, "a drawable heart")
+	hearts.free()
 
 
 func _test_menu() -> void:

@@ -34,6 +34,7 @@ const DEMO_GRIPS := {
 @onready var bubble: SpeechBubble = $UI/SpeechBubble
 @onready var menu: StageMenu = $UI/StageMenu
 
+var hearts := Hearts.new()
 var space: StageSpace
 var _layout_accum: float = 0.0
 var _calm_time: float = 0.0
@@ -44,6 +45,7 @@ var _state_accum: float = 0.0
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
+##                                    or "pet" for the hearts
 ##                                    or lift it: grab_hand, grab_foot, grab_head, grab_body
 ##   --ragdoll                        falls as a ragdoll
 ##   --mood=sleepy                    start in this mood
@@ -81,6 +83,9 @@ func _ready() -> void:
 	var clickable_ui: Array[Control] = [menu, bubble]
 	click_through.setup(avatar, space, clickable_ui)
 	touch.setup(avatar, interaction, ipc, space)
+	hearts.set_anchors_preset(Control.PRESET_FULL_RECT)
+	$UI.add_child(hearts)
+	touch.petted.connect(func(at: Vector2) -> void: hearts.burst(at))
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
 		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
@@ -141,6 +146,9 @@ func _play_demo_gesture() -> void:
 		if not avatar.is_carried():
 			avatar.teleport(avatar.anchor_px - Vector2(0.0, 500.0))
 			avatar.fall_to_floor()
+	elif _demo_gesture == &"pet":
+		if hearts.count() == 0:
+			hearts.burst(space.to_local_px(avatar.joint_px(DEMO_GRIPS[&"grab_head"])), 6)
 	elif DEMO_GRIPS.has(_demo_gesture):
 		_play_demo_grip()
 	elif _demo_gesture == &"sit":
