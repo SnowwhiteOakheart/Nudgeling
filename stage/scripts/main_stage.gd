@@ -8,6 +8,11 @@ const STAGE_VERSION := "0.1.0"
 const UI_ROOM := Vector2(340.0, 270.0)
 ## How often to look for plugged or rearranged monitors (s).
 const LAYOUT_CHECK_S := 2.0
+## Frames per second while something happens and while it only breathes.
+const LIVELY_FPS := 120
+const CALM_FPS := 30
+## Stays lively this long afterwards (s).
+const CALM_AFTER := 0.6
 const DEMO_GRIPS := {
 	&"grab_hand": Ragdoll.Joint.R_HAND,
 	&"grab_foot": Ragdoll.Joint.L_FOOT,
@@ -31,6 +36,7 @@ const DEMO_GRIPS := {
 
 var space: StageSpace
 var _layout_accum: float = 0.0
+var _calm_time: float = 0.0
 var _last_state: Dictionary = {}
 var _state_accum: float = 0.0
 ## Developer options from user args (after `--`):
@@ -183,6 +189,12 @@ func _sees_real_pixels() -> bool:
 ## Wayland does not let a window choose its place.
 func _can_move_window() -> bool:
 	return DisplayServer.get_name() in ["Windows", "X11"]
+
+
+## Saves energy: the avatar mostly just stands there, all day long.
+func _limit_frames(delta: float) -> void:
+	_calm_time = 0.0 if avatar.is_lively() or chat_input.visible else _calm_time + delta
+	Engine.max_fps = CALM_FPS if _calm_time > CALM_AFTER else LIVELY_FPS
 
 
 func _watch_layout(delta: float) -> void:
@@ -338,6 +350,7 @@ func _on_chat_submitted(text: String) -> void:
 
 func _process(delta: float) -> void:
 	_watch_layout(delta)
+	_limit_frames(delta)
 	if _demo_gesture != &"":
 		_play_demo_gesture()
 	if _capture_dir != "":

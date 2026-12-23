@@ -33,8 +33,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SWP_ASYNCWINDOWPOS,
-    SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WS_EX_NOACTIVATE,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SW_HIDE, SW_SHOWNA,
+    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
@@ -51,6 +52,10 @@ const SHELL_CLASSES: &[&str] = &[
     "Shell_SecondaryTrayWnd",
     "Windows.UI.Core.CoreWindow",
 ];
+
+/// Window class of Godot programs. Only such windows are taken off the taskbar,
+/// whatever process id a client claims to have.
+const OVERLAY_CLASS: &str = "Engine";
 
 /// Win32 desktop adapter.
 #[derive(Debug)]
@@ -395,6 +400,30 @@ impl DesktopAdapter for Win32Desktop {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(process_id);
+    }
+
+    fn hide_overlay_from_taskbar(&self, process_id: u32) -> Result<()> {
+        for hwnd in top_level_windows()? {
+            // SAFETY: plain query on a handle.
+            let visible = unsafe { IsWindowVisible(hwnd) }.as_bool();
+            if !visible || window_pid(hwnd) != process_id || window_class(hwnd) != OVERLAY_CLASS {
+                continue;
+            }
+            let style = ex_style(hwnd);
+            let wanted = (style | WS_EX_TOOLWINDOW.0) & !WS_EX_APPWINDOW.0;
+            if style == wanted {
+                continue;
+            }
+            // SAFETY: valid handles, no pointers. The taskbar only notices the
+            // new style when the window is shown again; asynchronous, so a
+            // busy stage cannot block the daemon.
+            unsafe {
+                let _ = ShowWindowAsync(hwnd, SW_HIDE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted as isize);
+                let _ = ShowWindowAsync(hwnd, SW_SHOWNA);
+            }
+        }
+        Ok(())
     }
 }
 

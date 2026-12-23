@@ -114,6 +114,20 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
     /// Excludes all windows of `process_id` from enumeration (used for the
     /// overlay stage process so the buddy never pushes itself).
     fn exclude_process(&self, process_id: u32);
+
+    /// Takes the stage's overlay windows (those of `process_id`) off the
+    /// taskbar and the window switcher. Other programs are left alone.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn hide_overlay_from_taskbar(&self, process_id: u32) -> Result<()> {
+        let _ = process_id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "hide_overlay_from_taskbar",
+            hint: "add a window rule for the overlay (skip taskbar)",
+        })
+    }
 }
 
 /// Returns the best available adapter for the current platform.

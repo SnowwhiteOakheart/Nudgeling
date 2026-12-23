@@ -719,6 +719,12 @@ func reach_px() -> float:
 	return rig.get_reach() * space.pixels_per_meter()
 
 
+## Does it move so much that every frame counts?
+func is_lively() -> bool:
+	return _moving or busy or is_carried() or is_gesturing() \
+		or _perch == Perch.JUMP or not _viseme_frames.is_empty()
+
+
 ## Screen-space bounding box of the avatar (desktop pixels).
 func screen_bounds() -> Rect2i:
 	var aabb: AABB = rig.get_world_aabb()

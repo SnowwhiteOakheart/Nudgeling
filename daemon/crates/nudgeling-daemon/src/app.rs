@@ -300,6 +300,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 ..
             } => {
                 ctx.desktop.exclude_process(process_id);
+                if let Err(err) = ctx.desktop.hide_overlay_from_taskbar(process_id) {
+                    tracing::debug!(%err, "overlay stays on the taskbar");
+                }
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);

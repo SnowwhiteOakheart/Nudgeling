@@ -33,7 +33,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Can be lifted by hand, foot, head or body and dangles from there; optional ragdoll falls (`ragdoll on`)
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
-- Overlay polish: no taskbar entry, low-power idle
+- ✅ Overlay polish: no taskbar entry (Windows, done by the daemon), 30 fps while nothing happens
 - IPC session token; cursor streaming from daemon for Wayland
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
 
