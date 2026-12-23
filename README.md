@@ -84,16 +84,27 @@ and what the buddy remembers go to that provider (pictures never do):
 
 ```toml
 [remote]
-policy = "prefer_local"              # local_only (default), prefer_local, prefer_remote
+policy = "prefer_local"              # local_only (default), prefer_local, prefer_remote, fastest, cheapest
+patience_secs = 15                   # a model that takes longer to begin is skipped
 url = "https://api.openai.com/v1"    # any OpenAI-compatible API, with version
 model = "<model name>"
+
+[[remote.more]]                      # as many as you like
+api = "anthropic"                    # openai (default), anthropic, gemini; the last two need no url
+model = "claude-opus-5-6"
+effort = "low"                       # how long it thinks; "none" for older models without this setting
+price_in = 4.0                       # dollars per million tokens, only for "cheapest"
+price_out = 20.0
 ```
 
 The key goes into the system's password store (it asks for it without showing it), or into the environment
 variable `NUDGELING_API_KEY`:
 
 ```powershell
-cargo run -p nudgeling-daemon -- set-key
+cargo run -p nudgeling-daemon -- set-key                            # for the model under [remote]
+```
+```powershell
+cargo run -p nudgeling-daemon -- set-key --host api.anthropic.com   # for one under [[remote.more]]
 ```
 
 Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).

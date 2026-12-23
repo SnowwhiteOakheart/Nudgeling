@@ -5,12 +5,15 @@
 //! (`llama-server` OpenAI-compatible endpoint, Gemini, Anthropic) live
 //! behind this trait; the daemon only ever talks to [`LlmRouter`].
 
+use std::collections::HashMap;
 use std::fmt::Debug;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use futures_core::Stream;
+use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 
 /// Boxed stream of response chunks.
@@ -111,6 +114,9 @@ pub struct ToolCallRequest {
     pub name: String,
     /// Arguments object.
     pub arguments: serde_json::Value,
+    /// Goes back to the provider unchanged (Gemini signs its calls).
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 impl ChatMessage {
@@ -141,6 +147,18 @@ impl ChatMessage {
             tool_call_id: Some(call_id.into()),
             ..Self::text(Role::Tool, result)
         }
+    }
+
+    /// The text parts, one after the other.
+    #[must_use]
+    pub fn plain_text(&self) -> String {
+        self.content
+            .iter()
+            .filter_map(|p| match p {
+                ContentPart::Text { text } => Some(text.as_str()),
+                ContentPart::Image { .. } => None,
+            })
+            .collect()
     }
 
     /// `true` if the message carries an image.
@@ -213,6 +231,9 @@ pub enum LlmChunk {
         name: String,
         /// Arguments object.
         arguments: serde_json::Value,
+        /// See [`ToolCallRequest::signature`].
+        #[serde(default)]
+        signature: Option<String>,
     },
     /// End of response.
     Done {
@@ -279,13 +300,61 @@ pub enum RoutingPolicy {
     PreferLocal,
     /// Remote first, local as fallback.
     PreferRemote,
+    /// What answered fastest lately.
+    Fastest,
+    /// What costs least; the model on this machine costs nothing.
+    Cheapest,
 }
+
+/// Price in thousandths of a dollar per million tokens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Price {
+    /// Prompt tokens.
+    pub input: u32,
+    /// Tokens of the answer.
+    pub output: u32,
+}
+
+impl Price {
+    /// Weight of a usual turn: a long prompt, a short answer.
+    const fn of_a_turn(self) -> u64 {
+        self.input as u64 * 20 + self.output as u64
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Registered {
+    provider: Arc<dyn LlmProvider>,
+    price: Option<Price>,
+}
+
+impl Registered {
+    fn is_local(&self) -> bool {
+        self.provider.descriptor().locality == Locality::Local
+    }
+
+    fn cost(&self) -> u64 {
+        if self.is_local() {
+            0
+        } else {
+            self.price.map_or(u64::MAX, Price::of_a_turn)
+        }
+    }
+}
+
+/// Smoothed time to the first piece of an answer, in milliseconds, by
+/// provider.
+type Latencies = Arc<Mutex<HashMap<String, f32>>>;
 
 /// Selects providers by capability and policy, with automatic fallback.
 #[derive(Debug, Clone, Default)]
 pub struct LlmRouter {
-    providers: Vec<Arc<dyn LlmProvider>>,
+    providers: Vec<Registered>,
     policy: RoutingPolicy,
+    /// How long a provider may take for the first piece while there is
+    /// another one.
+    patience: Option<Duration>,
+    latencies: Latencies,
 }
 
 impl LlmRouter {
@@ -293,14 +362,27 @@ impl LlmRouter {
     #[must_use]
     pub fn new(policy: RoutingPolicy) -> Self {
         Self {
-            providers: Vec::new(),
             policy,
+            ..Self::default()
         }
+    }
+
+    /// Asks the next provider if one takes longer than this to begin.
+    #[must_use]
+    pub const fn with_patience(mut self, patience: Duration) -> Self {
+        self.patience = Some(patience);
+        self
     }
 
     /// Registers a provider. Registration order is the tie-breaker.
     pub fn register(&mut self, provider: Arc<dyn LlmProvider>) {
-        self.providers.push(provider);
+        self.register_priced(provider, None);
+    }
+
+    /// Like [`Self::register`], with what it costs. Without a price a remote
+    /// provider counts as the most expensive one.
+    pub fn register_priced(&mut self, provider: Arc<dyn LlmProvider>, price: Option<Price>) {
+        self.providers.push(Registered { provider, price });
     }
 
     /// Active policy.
@@ -315,23 +397,71 @@ impl LlmRouter {
         let mut list: Vec<_> = self
             .providers
             .iter()
-            .filter(|p| p.descriptor().satisfies(req))
-            .filter(|p| {
-                self.policy != RoutingPolicy::LocalOnly
-                    || p.descriptor().locality == Locality::Local
-            })
-            .cloned()
+            .filter(|p| p.provider.descriptor().satisfies(req))
+            .filter(|p| self.policy != RoutingPolicy::LocalOnly || p.is_local())
             .collect();
-        let preferred = match self.policy {
-            RoutingPolicy::LocalOnly | RoutingPolicy::PreferLocal => Locality::Local,
-            RoutingPolicy::PreferRemote => Locality::Remote,
-        };
-        // Stable sort keeps registration order within a locality.
-        list.sort_by_key(|p| p.descriptor().locality != preferred);
-        list
+        // Stable sorts keep the order of registration among equals.
+        match self.policy {
+            RoutingPolicy::LocalOnly | RoutingPolicy::PreferLocal => {
+                list.sort_by_key(|p| !p.is_local());
+            }
+            RoutingPolicy::PreferRemote => list.sort_by_key(|p| p.is_local()),
+            RoutingPolicy::Cheapest => list.sort_by_key(|p| p.cost()),
+            RoutingPolicy::Fastest => {
+                let known = self.latencies();
+                // Unknown ones go first, to get to know them.
+                let latency = |p: &Registered| {
+                    let id = &p.provider.descriptor().id;
+                    known.get(id).copied().unwrap_or(0.0)
+                };
+                list.sort_by(|a, b| latency(a).total_cmp(&latency(b)));
+            }
+        }
+        list.into_iter().map(|p| Arc::clone(&p.provider)).collect()
     }
 
-    /// Streams from the first provider that accepts the request.
+    fn latencies(&self) -> MutexGuard<'_, HashMap<String, f32>> {
+        self.latencies
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Remembers how long `id` took. The others slowly get another chance.
+    fn took(&self, id: &str, time: Duration) {
+        let ms = time.as_secs_f32() * 1000.0;
+        let mut known = self.latencies();
+        for (other, latency) in known.iter_mut() {
+            if other != id {
+                *latency *= 0.97;
+            }
+        }
+        known
+            .entry(id.to_owned())
+            .and_modify(|latency| *latency += (ms - *latency) * 0.3)
+            .or_insert(ms);
+    }
+
+    /// Asks `provider` and waits for the first piece of its answer.
+    async fn begin(
+        provider: &dyn LlmProvider,
+        request: ChatRequest,
+    ) -> Result<LlmStream, LlmError> {
+        let mut stream = provider.stream_chat(request).await?;
+        match stream.next().await {
+            // Nothing was said yet, so another one can still answer.
+            Some(Err(err)) => Err(LlmError::Unavailable {
+                provider: provider.descriptor().id.clone(),
+                reason: err.to_string(),
+            }),
+            Some(Ok(first)) => {
+                let first = futures_util::stream::iter([Ok(first)]);
+                Ok(Box::pin(first.chain(stream)))
+            }
+            None => Ok(stream),
+        }
+    }
+
+    /// Streams from the first provider that begins to answer.
     ///
     /// # Errors
     /// [`LlmError::NoSuitableProvider`] if nothing matches, or the last
@@ -343,11 +473,31 @@ impl LlmRouter {
             vision: req.vision,
             tools: req.tools,
         };
-        for provider in candidates {
-            match provider.stream_chat(request.clone()).await {
-                Ok(stream) => return Ok(stream),
+        let last = candidates.len().saturating_sub(1);
+        for (i, provider) in candidates.iter().enumerate() {
+            let id = &provider.descriptor().id;
+            let started = Instant::now();
+            let answer = Self::begin(provider.as_ref(), request.clone());
+            let answer = match self.patience.filter(|_| i < last) {
+                Some(patience) => {
+                    let slow = |_| LlmError::Unavailable {
+                        provider: id.clone(),
+                        reason: "took too long to begin".into(),
+                    };
+                    tokio::time::timeout(patience, answer)
+                        .await
+                        .unwrap_or_else(|elapsed| Err(slow(elapsed)))
+                }
+                None => answer.await,
+            };
+            self.took(id, started.elapsed());
+            match answer {
+                Ok(stream) => {
+                    tracing::debug!(provider = %id, "answers");
+                    return Ok(stream);
+                }
                 Err(err) if err.is_fallback_eligible() => {
-                    tracing::warn!(provider = %provider.descriptor().id, %err, "falling back");
+                    tracing::warn!(provider = %id, %err, "falling back");
                     last_error = err;
                 }
                 Err(err) => return Err(err),
@@ -448,7 +598,6 @@ impl LlmProvider for ScriptedProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use futures_util::StreamExt;
 
     fn provider(id: &str, locality: Locality, vision: bool) -> ScriptedProvider {
         ScriptedProvider::new(
@@ -494,6 +643,63 @@ mod tests {
             provider("local", Locality::Local, false).unavailable(),
         ));
         assert_eq!(first_text(&router, request(false)).await, "remote");
+    }
+
+    /// Takes its time before it answers.
+    #[derive(Debug)]
+    struct Slow(ScriptedProvider, Duration);
+
+    #[async_trait]
+    impl LlmProvider for Slow {
+        fn descriptor(&self) -> &ProviderDescriptor {
+            self.0.descriptor()
+        }
+
+        async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
+            tokio::time::sleep(self.1).await;
+            self.0.stream_chat(request).await
+        }
+    }
+
+    fn slow(id: &str, ms: u64) -> Arc<Slow> {
+        let scripted = provider(id, Locality::Remote, false);
+        Arc::new(Slow(scripted, Duration::from_millis(ms)))
+    }
+
+    #[tokio::test]
+    async fn does_not_wait_forever_while_there_is_another() {
+        let mut router =
+            LlmRouter::new(RoutingPolicy::PreferLocal).with_patience(Duration::from_millis(30));
+        router.register(slow("stuck", 60_000));
+        router.register(slow("other", 60));
+        assert_eq!(first_text(&router, request(false)).await, "other");
+    }
+
+    #[tokio::test]
+    async fn fastest_learns_from_what_it_measured() {
+        let mut router = LlmRouter::new(RoutingPolicy::Fastest);
+        router.register(slow("slow", 60));
+        router.register(slow("fast", 1));
+        assert_eq!(first_text(&router, request(false)).await, "slow");
+        assert_eq!(first_text(&router, request(false)).await, "fast");
+        assert_eq!(first_text(&router, request(false)).await, "fast");
+    }
+
+    #[test]
+    fn cheapest_goes_by_price() {
+        let price = |input, output| Some(Price { input, output });
+        let mut router = LlmRouter::new(RoutingPolicy::Cheapest);
+        let remote = |id| Arc::new(provider(id, Locality::Remote, false));
+        router.register(remote("unknown"));
+        router.register_priced(remote("dear"), price(4000, 20_000));
+        router.register_priced(remote("cheap"), price(100, 500));
+        router.register(Arc::new(provider("local", Locality::Local, false)));
+        let order: Vec<String> = router
+            .candidates(Requirements::default())
+            .iter()
+            .map(|p| p.descriptor().id.clone())
+            .collect();
+        assert_eq!(order, ["local", "cheap", "dear", "unknown"]);
     }
 
     #[tokio::test]

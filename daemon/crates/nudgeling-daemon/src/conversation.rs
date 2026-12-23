@@ -845,7 +845,11 @@ impl Conversation {
         let mut outside = false;
         for round in 0..=MAX_TOOL_ROUNDS {
             let llm = self.model_for(outside);
-            let mut stream = match llm.stream_chat(request.clone()).await {
+            let asked = tokio::select! {
+                () = cancel.cancelled() => break,
+                asked = llm.stream_chat(request.clone()) => asked,
+            };
+            let mut stream = match asked {
                 Ok(s) => s,
                 Err(e) if round == 0 => {
                     drop(sentence_tx);
@@ -886,6 +890,7 @@ impl Conversation {
                         id,
                         name,
                         arguments,
+                        signature,
                     })) => {
                         first_token.get_or_insert_with(|| started.elapsed());
                         // Say something right away; the follow-up round
@@ -898,6 +903,7 @@ impl Conversation {
                             id,
                             name,
                             arguments,
+                            signature,
                         });
                     }
                     Some(Ok(LlmChunk::Done { .. })) | None => break,
@@ -1046,6 +1052,7 @@ mod tests {
             id: id.into(),
             name: "move_window".into(),
             arguments: serde_json::json!({"direction": dir}),
+            signature: None,
         };
         let mut calls = vec![call("a", "right"), call("b", "right"), call("c", "left")];
         dedup_calls(&mut calls);

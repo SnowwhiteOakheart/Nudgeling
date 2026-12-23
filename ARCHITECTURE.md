@@ -303,20 +303,30 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 * `LlmProvider` (async-trait, object-safe) streams `LlmChunk`s (`text_delta`, `tool_call`, `done`).
 * `LlmRouter` filters by requirements derived from the request (vision → image parts,
-  tools → tool specs) and orders by `RoutingPolicy` (`local_only` / `prefer_local` /
-  `prefer_remote`). `Unavailable` errors fall through to the next provider; other errors don't.
+  tools → tool specs) and orders by `RoutingPolicy`: `local_only`, `prefer_local`, `prefer_remote`, `fastest`
+  (smoothed time to the first piece of an answer; whoever was not asked slowly gets another chance) or `cheapest`
+  (configured prices, the local model costs nothing). It waits for the first piece: a provider that is
+  `Unavailable` (gone, 429, 5xx), breaks off before it said anything or takes longer than `patience_secs` makes way
+  for the next one. A refused request (wrong key, bad input) does not.
 * ✅ `OpenAiCompatibleProvider` (`nudgeling-brain::openai`): streaming `/v1/chat/completions`
   via `reqwest`, images as data-URL parts, decoded by `sse::StreamDecoder` (ported from
   OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
   reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer.
-* 🟡 Remote model behind any OpenAI-compatible API (`[remote]` in `voice.toml`), `local_only` by default.
+* 🟡 `AnthropicProvider` (Messages API) and `GeminiProvider` (`streamGenerateContent`), both over plain HTTP
+  (Anthropic's Rust SDK is in beta and needs a newer Rust than our minimum) and only tested against servers in the
+  test. No temperature (both
+  refuse or ignore it by now); reasoning counts towards the token limit, hence 4096 tokens on top of the answer's.
+  Reasoning blocks are not sent back; Gemini's `thoughtSignature` is, as `ToolCallRequest::signature`, because it
+  refuses the tool result otherwise. Answers cut off at the limit run no tools. No redirects: the key would go along.
+* 🟡 Remote models (`[remote]` and `[[remote.more]]` in `voice.toml`), `local_only` by default. Every further model
+  has a key of its own by the name of its server, so no provider gets the key of another.
   `RoutedProvider` asks it if the local server does not start or answer. `https` only; the key comes from the
   system's password store (`set-key`, `api_key.rs`) or an environment variable, never from a config file, and is
   not logged. It gets the conversation, the recalled
   memories and tool results, but never a picture. The turn in which the buddy looks at a window is finished by
   the local model; only what it said about the window is part of the conversation afterwards.
   Reading ahead and warming the cache stay local. Tested against a server in the test only, not yet against
-  a real provider. ⏳ Native Gemini/Anthropic APIs.
+  a real provider.
 
 ### Conversation pipeline ✅ (Windows, verified)
 

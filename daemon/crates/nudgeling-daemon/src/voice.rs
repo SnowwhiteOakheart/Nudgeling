@@ -9,10 +9,12 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::api_key;
 use anyhow::{Context, bail};
+use nudgeling_brain::anthropic::AnthropicProvider;
+use nudgeling_brain::gemini::GeminiProvider;
 use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
@@ -30,7 +32,7 @@ use crate::life::SharedCompanion;
 use crate::recollection;
 use crate::servers::{self, ManagedServer};
 use crate::tools::VoiceTools;
-use crate::voice_config::VoiceConfig;
+use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
 use crate::wake_word::WakeWord;
 
 /// Running voice stack. Dropping it stops servers and audio.
@@ -173,20 +175,47 @@ fn route(
     if !remote.is_allowed() {
         return local.context("no local language model");
     }
-    let key = api_key::find(&remote.key_env);
-    if key.is_none() {
-        tracing::warn!(variable = %remote.key_env, "no key for the remote model");
-    }
-    let mut router = LlmRouter::new(remote.policy);
+    let patience = Duration::from_secs(u64::from(remote.patience_secs.max(1)));
+    let mut router = LlmRouter::new(remote.policy).with_patience(patience);
     if let Some(local) = local {
         router.register(local);
     }
-    router.register(Arc::new(OpenAiCompatibleProvider::remote(
-        &remote.url,
-        remote.model.clone(),
-        key,
-    )?));
+    for (i, model) in std::iter::once(&remote.first)
+        .chain(&remote.more)
+        .enumerate()
+    {
+        // No other model gets the key of the first one.
+        let key = if i == 0 {
+            api_key::find(remote.first_key_env(), None)
+        } else {
+            api_key::find(&model.key_env, Some(model.host()))
+        };
+        if key.is_none() {
+            tracing::warn!(host = model.host(), "no key for the remote model");
+        }
+        let id = format!("remote-{}", i + 1);
+        router.register_priced(remote_provider(id, model, key)?, model.price());
+    }
     Ok(Arc::new(RoutedProvider::new(router)))
+}
+
+fn remote_provider(
+    id: String,
+    model: &RemoteModel,
+    key: Option<String>,
+) -> anyhow::Result<Arc<dyn LlmProvider>> {
+    let (url, name) = (model.address(), model.model.as_str());
+    Ok(match model.api {
+        RemoteApi::Openai => Arc::new(OpenAiCompatibleProvider::remote(id, url, name, key)?),
+        RemoteApi::Anthropic => Arc::new(AnthropicProvider::new(
+            id,
+            url,
+            name,
+            model.thinking(),
+            key,
+        )?),
+        RemoteApi::Gemini => Arc::new(GeminiProvider::new(id, url, name, model.thinking(), key)?),
+    })
 }
 
 /// Options for [`self_test`].

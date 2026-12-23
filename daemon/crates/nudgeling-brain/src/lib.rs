@@ -13,7 +13,10 @@
 //! * [`mood`] — the [`mood::MoodEngine`] trait and a default engine with
 //!   baseline decay, stimuli, random mood swings and label hysteresis.
 
+pub mod anthropic;
 pub mod companion;
+pub mod gemini;
+mod http;
 pub mod initiative;
 pub mod llm;
 pub mod memory;

@@ -4,6 +4,8 @@
 use std::sync::Arc;
 
 use futures_util::StreamExt;
+use nudgeling_brain::anthropic::AnthropicProvider;
+use nudgeling_brain::gemini::GeminiProvider;
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, LlmRouter, Role, RoutedProvider,
     RoutingPolicy,
@@ -14,6 +16,11 @@ use tokio::net::TcpListener;
 
 /// Answers one request with "Hallo" and returns what it was sent.
 async fn third_party() -> (String, tokio::task::JoinHandle<String>) {
+    answering("data: {\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: [DONE]\n\n").await
+}
+
+/// Answers one request with `body` and returns what it was sent.
+async fn answering(body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let url = format!("http://{}/v1", listener.local_addr().expect("addr"));
     let served = tokio::spawn(async move {
@@ -25,7 +32,7 @@ async fn third_party() -> (String, tokio::task::JoinHandle<String>) {
             assert_ne!(n, 0, "closed early");
             request.extend_from_slice(&buffer[..n]);
         }
-        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Hallo\"}}]}\n\ndata: [DONE]\n\n";
+
         let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n";
         let answer = format!("{head}content-length: {}\r\n\r\n{body}", body.len());
         socket.write_all(answer.as_bytes()).await.expect("write");
@@ -55,7 +62,7 @@ async fn routed(policy: RoutingPolicy, url: &str) -> RoutedProvider {
     let mut router = LlmRouter::new(policy);
     router.register(gone().await);
     router.register(Arc::new(
-        OpenAiCompatibleProvider::remote(url, "big-model", Some("test-key".into()))
+        OpenAiCompatibleProvider::remote("remote", url, "big-model", Some("test-key".into()))
             .expect("remote"),
     ));
     RoutedProvider::new(router)
@@ -77,6 +84,42 @@ async fn remote_answers_when_the_local_server_is_gone() {
     assert!(sent.starts_with("POST /v1/chat/completions "), "{sent}");
     assert!(sent.contains("Bearer test-key"));
     assert!(sent.contains("big-model"));
+}
+
+async fn text_of(provider: &dyn LlmProvider) -> String {
+    let mut stream = provider.stream_chat(request()).await.expect("stream");
+    let mut text = String::new();
+    while let Some(chunk) = stream.next().await {
+        if let LlmChunk::TextDelta { text: delta } = chunk.expect("chunk") {
+            text.push_str(&delta);
+        }
+    }
+    text
+}
+
+#[tokio::test]
+async fn talks_to_anthropic_and_gemini_in_their_own_way() {
+    let (url, served) = answering(
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Hallo\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n",
+    )
+    .await;
+    let provider = AnthropicProvider::new("a", &url, "m", None, Some("test-key".into()));
+    assert_eq!(text_of(&provider.expect("new")).await, "Hallo");
+    let sent = served.await.expect("served");
+    assert!(sent.starts_with("POST /v1/messages "), "{sent}");
+    assert!(sent.contains("x-api-key: test-key"));
+    assert!(sent.contains("anthropic-version: "));
+
+    let (url, served) = answering(
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hallo\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+    )
+    .await;
+    let provider = GeminiProvider::new("g", &url, "m", None, Some("test-key".into()));
+    assert_eq!(text_of(&provider.expect("new")).await, "Hallo");
+    let sent = served.await.expect("served");
+    let path = "POST /v1/models/m:streamGenerateContent?alt=sse ";
+    assert!(sent.starts_with(path), "{sent}");
+    assert!(sent.contains("x-goog-api-key: test-key"));
 }
 
 #[tokio::test]

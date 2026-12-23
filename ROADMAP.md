@@ -92,7 +92,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 6 — Remote providers & hardening (2 weeks)
 - ✅ OpenAI-compatible remote model as a fallback, off by default (key in the OS keyring, `set-key`); not yet tried
   with a real provider
-- Native Gemini and Anthropic providers; cost/latency-aware routing
+- ✅ Native Gemini and Anthropic providers; routing by cost or measured latency, with a limit on the wait for the first
+  word. Tested against servers in the test, **not yet with a real key**
 - ✅ Crash recovery: the daemon starts the stage and brings it back after a crash
 - ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): with OpenGL it takes 547 instead of 1200 MB of memory and about 240 MB
   less video memory and looks slightly different; the overlay stays transparent on Windows. **Open:** Linux. No leak in 8 minutes with 40 changes of the figure

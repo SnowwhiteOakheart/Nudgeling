@@ -65,7 +65,12 @@ enum Command {
         godot: Option<PathBuf>,
     },
     /// Store the key of the remote language model in the system's password store.
-    SetKey,
+    SetKey {
+        /// Server of a model under `[[remote.more]]`, e.g. api.anthropic.com
+        /// (without: the model under `[remote]`).
+        #[arg(long)]
+        host: Option<String>,
+    },
     /// Print all visible windows seen by the desktop adapter.
     ListWindows,
     /// Start the voice loop from voice.toml, run scripted turns, print timings.
@@ -374,9 +379,9 @@ async fn main() -> anyhow::Result<()> {
             }
             result
         }
-        Command::SetKey => {
-            let kept =
-                tokio::task::spawn_blocking(nudgeling_daemon::api_key::ask_and_store).await??;
+        Command::SetKey { host } => {
+            let ask = move || nudgeling_daemon::api_key::ask_and_store(host.as_deref());
+            let kept = tokio::task::spawn_blocking(ask).await??;
             println!("{}", if kept { "key stored" } else { "key removed" });
             Ok(())
         }

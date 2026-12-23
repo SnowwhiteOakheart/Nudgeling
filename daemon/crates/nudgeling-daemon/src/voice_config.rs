@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use nudgeling_brain::llm::RoutingPolicy;
+use nudgeling_brain::llm::{Price, RoutingPolicy};
+use nudgeling_brain::{anthropic, gemini};
 use serde::{Deserialize, Serialize};
 
 /// Complete voice configuration.
@@ -64,36 +65,133 @@ pub struct LlmServerConfig {
     pub max_tokens: u32,
 }
 
-/// A language model behind an OpenAI-compatible API. Off by default: when it
-/// answers, the conversation and what the buddy remembers go to that provider.
-/// Pictures never do.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+/// How a provider wants to be asked.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteApi {
+    /// `/chat/completions`, which many providers offer.
+    #[default]
+    Openai,
+    /// Anthropic's Messages API.
+    Anthropic,
+    /// Google's `generateContent`.
+    Gemini,
+}
+
+/// Language models of third parties. Off by default: when one answers, the
+/// conversation and what the buddy remembers go to that provider. Pictures
+/// never do.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct RemoteLlmConfig {
     /// `local_only` (never used), `prefer_local` (if the local model does not
-    /// answer) or `prefer_remote`.
+    /// answer), `prefer_remote`, `fastest` or `cheapest`.
     pub policy: RoutingPolicy,
-    /// Address with version, e.g. `https://api.openai.com/v1`.
+    /// Seconds a model may take to begin before the next one is asked.
+    pub patience_secs: u32,
+    /// The first one.
+    #[serde(flatten)]
+    pub first: RemoteModel,
+    /// `[[remote.more]]`: others with the same settings as the first one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<RemoteModel>,
+}
+
+/// Holds the key of the first remote model unless the file names another one.
+const DEFAULT_KEY_ENV: &str = "NUDGELING_API_KEY";
+
+/// One model of a third party.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RemoteModel {
+    /// `openai` (any compatible provider), `anthropic` or `gemini`.
+    pub api: RemoteApi,
+    /// Address with version, e.g. `https://api.openai.com/v1`. May be empty
+    /// for `anthropic` and `gemini`.
     pub url: String,
     /// Model name there.
     pub model: String,
     /// Environment variable that holds the key, instead of the one stored with
     /// `set-key`; the key itself never goes into this file.
     pub key_env: String,
+    /// How long `anthropic` and `gemini` models think: empty = `low`, `none` =
+    /// leave it to the model (needed for those that do not know the setting).
+    pub effort: String,
+    /// Dollars per million tokens of the prompt, for `cheapest`.
+    pub price_in: f64,
+    /// Dollars per million tokens of the answer, for `cheapest`.
+    pub price_out: f64,
+}
+
+impl RemoteModel {
+    /// Where to ask.
+    #[must_use]
+    pub fn address(&self) -> &str {
+        match self.api {
+            _ if !self.url.is_empty() => &self.url,
+            RemoteApi::Openai => "",
+            RemoteApi::Anthropic => anthropic::DEFAULT_URL,
+            RemoteApi::Gemini => gemini::DEFAULT_URL,
+        }
+    }
+
+    /// The server's name; its key is stored under it.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        let address = self.address();
+        let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+        rest.split(['/', '?', '#']).next().unwrap_or_default()
+    }
+
+    /// `None` = leave it to the model.
+    #[must_use]
+    pub fn thinking(&self) -> Option<String> {
+        match self.effort.as_str() {
+            "" => Some("low".into()),
+            "none" => None,
+            effort => Some(effort.into()),
+        }
+    }
+
+    /// `None` if nothing was given.
+    #[must_use]
+    pub fn price(&self) -> Option<Price> {
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let thousandths = |dollars: f64| (dollars * 1000.0).round() as u32;
+        (self.price_in > 0.0 || self.price_out > 0.0).then(|| Price {
+            input: thousandths(self.price_in),
+            output: thousandths(self.price_out),
+        })
+    }
+
+    fn is_complete(&self) -> bool {
+        !self.address().is_empty() && !self.model.is_empty()
+    }
 }
 
 impl Default for RemoteLlmConfig {
     fn default() -> Self {
         Self {
             policy: RoutingPolicy::LocalOnly,
-            url: String::new(),
-            model: String::new(),
-            key_env: "NUDGELING_API_KEY".into(),
+            patience_secs: 15,
+            first: RemoteModel {
+                key_env: DEFAULT_KEY_ENV.into(),
+                ..RemoteModel::default()
+            },
+            more: Vec::new(),
         }
     }
 }
 
 impl RemoteLlmConfig {
+    /// Environment variable with the first model's key.
+    #[must_use]
+    pub fn first_key_env(&self) -> &str {
+        Some(self.first.key_env.as_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(DEFAULT_KEY_ENV)
+    }
+
     /// Whether a remote model may be used at all.
     #[must_use]
     pub fn is_allowed(&self) -> bool {
@@ -229,9 +327,12 @@ impl VoiceConfig {
             "llm.model",
         );
         need(
-            !self.remote.is_allowed()
-                || !(self.remote.url.is_empty() || self.remote.model.is_empty()),
+            !self.remote.is_allowed() || self.remote.first.is_complete(),
             "remote.url and remote.model",
+        );
+        need(
+            !self.remote.is_allowed() || self.remote.more.iter().all(RemoteModel::is_complete),
+            "url and model of every remote.more",
         );
         need(
             self.tts.server.is_empty() || !self.tts.model.is_empty(),
@@ -282,6 +383,47 @@ mod tests {
         let config: VoiceConfig =
             toml::from_str("[remote]\npolicy = \"prefer_local\"\n").expect("parse");
         assert!(config.remote.is_allowed());
+        assert_eq!(config.remote.first_key_env(), "NUDGELING_API_KEY");
+    }
+
+    #[test]
+    fn several_remote_models() {
+        let config: VoiceConfig = toml::from_str(
+            r#"
+            [remote]
+            policy = "cheapest"
+            url = "https://api.example.com/v1"
+            model = "big"
+            [[remote.more]]
+            api = "anthropic"
+            model = "small"
+            effort = "none"
+            price_in = 0.1
+            price_out = 0.5
+            [[remote.more]]
+            api = "gemini"
+            "#,
+        )
+        .expect("parse");
+        assert_eq!(config.remote.first.host(), "api.example.com");
+        let [small, unfinished] = config.remote.more.as_slice() else {
+            panic!("two more");
+        };
+        assert_eq!(small.host(), "api.anthropic.com");
+        // Never the first one's key.
+        assert!(small.key_env.is_empty());
+        assert_eq!(small.thinking(), None);
+        assert_eq!(unfinished.thinking().as_deref(), Some("low"));
+        let price = Price {
+            input: 100,
+            output: 500,
+        };
+        assert_eq!(small.price(), Some(price));
+        assert!(
+            config
+                .missing()
+                .contains(&"url and model of every remote.more".to_owned())
+        );
     }
 
     #[test]
