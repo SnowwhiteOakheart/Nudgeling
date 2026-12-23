@@ -57,6 +57,8 @@ pub struct Capabilities {
     pub cursor_position: bool,
     /// [`crate::DesktopAdapter::idle_time`] works.
     pub idle_time: bool,
+    /// [`crate::DesktopAdapter::capture_window`] works.
+    pub capture: bool,
 }
 
 impl Capabilities {
@@ -67,6 +69,7 @@ impl Capabilities {
         detect_fullscreen: true,
         cursor_position: true,
         idle_time: true,
+        capture: true,
     };
 
     /// Nothing supported.
@@ -76,6 +79,7 @@ impl Capabilities {
         detect_fullscreen: false,
         cursor_position: false,
         idle_time: false,
+        capture: false,
     };
 }
 

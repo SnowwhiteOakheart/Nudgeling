@@ -68,9 +68,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
 
 ## Phase 4 — Perception (2–3 weeks)
-- On-demand webcam frame (`nokhwa`), window/desktop screenshots (`xcap`; Wayland via
-  xdg-desktop-portal / `ashpd`)
-- Vision routing (local `--mmproj` first), privacy indicator on stage, injection downgrade
+- ✅ Looking at a window on request (Windows, X11), after a click on "Ja"; no other tools in that turn. Checked with
+  Qwen3-VL-30B on the test window: about 1.5 s per look. Without a firm rule in the prompt the model made the content up
+- On-demand webcam frame (`nokhwa`), windows on Wayland (xdg-desktop-portal / `ashpd`)
+- Vision routing (local `--mmproj` first)
 - **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
 
 ## Phase 5 — Personality & initiative (2 weeks)

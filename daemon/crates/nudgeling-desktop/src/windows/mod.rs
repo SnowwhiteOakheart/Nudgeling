@@ -8,6 +8,7 @@
 //! * Moves use `SWP_ASYNCWINDOWPOS`, so an unresponsive target window can
 //!   never stall the 60 Hz interpolator.
 
+mod capture;
 mod test_window;
 
 use std::collections::HashSet;
@@ -42,7 +43,7 @@ use windows::core::BOOL;
 
 pub use test_window::TestWindow;
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
 /// Window classes that belong to the shell and must never be touched.
 const SHELL_CLASSES: &[&str] = &[
@@ -299,6 +300,17 @@ impl DesktopAdapter for Win32Desktop {
         // SAFETY: plain query without arguments.
         let foreground = unsafe { GetForegroundWindow() };
         build_info(hwnd, foreground)
+    }
+
+    fn capture_window(&self, id: WindowId) -> Result<Picture> {
+        let hwnd = to_hwnd(id);
+        if !window_exists(hwnd) {
+            return Err(DesktopError::WindowNotFound(id));
+        }
+        let error = |e: windows::core::Error| map_window_error(id, &e);
+        let outer = rect_from(window_rect(hwnd).map_err(error)?);
+        let frame = rect_from(visible_frame(hwnd).map_err(error)?);
+        capture::window(id, hwnd, outer, frame)
     }
 
     fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()> {

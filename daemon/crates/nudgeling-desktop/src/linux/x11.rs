@@ -14,11 +14,11 @@ use x11rb::errors::ReplyError;
 use x11rb::protocol::screensaver::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _, EventMask,
-    MapState, Window,
+    ImageFormat, ImageOrder, MapState, Window,
 };
 use x11rb::rust_connection::RustConnection;
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
 x11rb::atom_manager! {
     /// Names used on the wire.
@@ -360,6 +360,39 @@ impl DesktopAdapter for X11Desktop {
                 .map_err(os_error)?;
             self.conn.flush().map_err(os_error)
         }
+    }
+
+    fn capture_window(&self, id: WindowId) -> Result<Picture> {
+        let info = self.window_info(id)?;
+        let window = Window::try_from(id.0).map_err(|_| DesktopError::WindowNotFound(id))?;
+        let refused = |reason| DesktopError::WindowStateRefused { window: id, reason };
+        let client = self
+            .client_rect(window)?
+            .ok_or_else(|| refused("not on the screen"))?;
+        let size = |v: i32| u16::try_from(v).map_err(|_| refused("too large"));
+        // Without the frame. Parts that are off the screen make this fail;
+        // covered ones are missing unless a compositor runs.
+        let reply = self
+            .conn
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                window,
+                0,
+                0,
+                size(client.width)?,
+                size(client.height)?,
+                u32::MAX,
+            )
+            .map_err(os_error)?
+            .reply()
+            .map_err(|_| refused("does not let itself be captured"))?;
+        tracing::debug!(depth = reply.depth, app = %info.app_id, "captured");
+        let order = self.conn.setup().image_byte_order;
+        if !matches!(reply.depth, 24 | 32) || order != ImageOrder::LSB_FIRST {
+            return Err(refused("unusual colour format"));
+        }
+        Picture::from_bgrx(&reply.data, client.width, client.height)
+            .ok_or_else(|| refused("unusual colour format"))
     }
 
     fn is_fullscreen_active(&self) -> Result<bool> {

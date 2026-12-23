@@ -224,7 +224,7 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
     if !allowed {
         return;
     }
-    let llm = conversation.llm();
+    let llm = conversation.llm().as_ref();
     let work = async {
         if write_episode(llm, memory, &talk, Local::now()).await? {
             tracing::info!("wrote down what the conversation was about");

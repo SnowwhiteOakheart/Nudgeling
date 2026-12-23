@@ -24,6 +24,10 @@ pub trait VoiceTools: Send + Sync + std::fmt::Debug {
     fn specs(&self) -> Vec<ToolSpec>;
     /// Executes a call; returns a short result text for the model.
     async fn call(&self, name: &str, args: &Value) -> String;
+    /// The tool's result contains what others wrote, see [`Tool::outside`].
+    fn is_outside(&self, _name: &str) -> bool {
+        false
+    }
 }
 
 /// How dangerous a tool is (ARCHITECTURE.md §9). What must never happen is
@@ -45,6 +49,9 @@ pub struct Tool {
     pub tier: Tier,
     /// Deals with personal things: the audit log only notes that it ran.
     pub private: bool,
+    /// The result contains what others wrote (e.g. text in a window). No other
+    /// tool runs in the same turn afterwards, so it cannot give orders.
+    pub outside: bool,
 }
 
 impl Tool {
@@ -55,6 +62,7 @@ impl Tool {
             spec,
             tier: Tier::Safe,
             private: false,
+            outside: false,
         }
     }
 
@@ -65,7 +73,15 @@ impl Tool {
             spec,
             tier: Tier::Confirm,
             private: false,
+            outside: false,
         }
+    }
+
+    /// The result contains what others wrote.
+    #[must_use]
+    pub const fn outside(mut self) -> Self {
+        self.outside = true;
+        self
     }
 
     /// Keeps the contents out of the audit log.
@@ -199,6 +215,13 @@ impl ToolRegistry {
 impl VoiceTools for ToolRegistry {
     fn specs(&self) -> Vec<ToolSpec> {
         self.toolbox.tools().into_iter().map(|t| t.spec).collect()
+    }
+
+    fn is_outside(&self, name: &str) -> bool {
+        self.toolbox
+            .tools()
+            .iter()
+            .any(|t| t.outside && t.spec.name == name)
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {

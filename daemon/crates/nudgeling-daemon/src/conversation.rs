@@ -140,6 +140,13 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
+/// Without this the model makes up what a window shows (seen with
+/// Qwen3-VL-30B).
+const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenster steht oder zu \
+    sehen ist, weißt du nur durch look_at_window in DIESER Antwort. Fragt der Nutzer danach oder \
+    sollst du dir etwas ansehen, rufe IMMER zuerst look_at_window auf und erfinde nie einen \
+    Inhalt.";
+
 /// Drops calls identical (name + arguments) to an earlier one in the list.
 fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
     let mut seen: Vec<(String, String)> = Vec::new();
@@ -164,7 +171,9 @@ fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
         "move_window" => Some("Okay, mach ich!"),
         "remember" => Some("Merk ich mir!"),
         "set_alarm" | "play_gesture" => Some("Alles klar!"),
-        "launch_app" | "forget" => Some("Drück dafür bitte auf Ja, in meiner Sprechblase."),
+        "launch_app" | "forget" | "look_at_window" => {
+            Some("Drück dafür bitte auf Ja, in meiner Sprechblase.")
+        }
         _ => None,
     }
 }
@@ -290,8 +299,8 @@ impl Conversation {
     }
 
     /// The language model.
-    pub(crate) fn llm(&self) -> &dyn LlmProvider {
-        self.llm.as_ref()
+    pub(crate) const fn llm(&self) -> &Arc<dyn LlmProvider> {
+        &self.llm
     }
 
     /// Queues synthesized speech; returns its clip id.
@@ -380,8 +389,11 @@ impl Conversation {
     fn system_prompt(&self) -> String {
         let mut prompt = self.persona.system_prompt.clone();
         prompt.push_str(CONTEXT_GUIDE);
-        if self.tools.is_some() {
+        if let Some(tools) = &self.tools {
             prompt.push_str(TOOL_GUIDE);
+            if tools.specs().iter().any(|t| t.name == "look_at_window") {
+                prompt.push_str(LOOK_GUIDE);
+            }
         }
         prompt
     }
@@ -538,6 +550,8 @@ impl Conversation {
         let mut full_text = String::new();
         let mut said_anything = false;
         let mut tool_exchange: Vec<ChatMessage> = Vec::new();
+        // Something others wrote is in this turn: no more tools.
+        let mut outside = false;
         for round in 0..=MAX_TOOL_ROUNDS {
             let mut stream = match self.llm.stream_chat(request.clone()).await {
                 Ok(s) => s,
@@ -619,14 +633,29 @@ impl Conversation {
             request.messages.push(call_message);
             for call in calls {
                 // Talking over it also takes back a question to the user.
-                let result = tokio::select! {
-                    biased;
-                    () = cancel.cancelled() => "not done: the user interrupted you".into(),
-                    result = tools.call(&call.name, &call.arguments) => result,
+                let result = if outside {
+                    tracing::warn!(tool = %call.name, "refused after looking at a window");
+                    "not done: no other tools after looking at a window, the user has to ask again"
+                        .into()
+                } else {
+                    tokio::select! {
+                        biased;
+                        () = cancel.cancelled() => "not done: the user interrupted you".into(),
+                        result = tools.call(&call.name, &call.arguments) => result,
+                    }
                 };
-                let result_message = ChatMessage::tool_result(call.id, result);
-                tool_exchange.push(result_message.clone());
-                request.messages.push(result_message);
+                // Later turns can run tools again, so they only see that it
+                // looked, and what it said about it.
+                let kept = if tools.is_outside(&call.name) {
+                    outside = true;
+                    "you looked at it and told the user about it".to_owned()
+                } else {
+                    result.clone()
+                };
+                tool_exchange.push(ChatMessage::tool_result(call.id.clone(), kept));
+                request
+                    .messages
+                    .push(ChatMessage::tool_result(call.id, result));
             }
         }
         if !cancel.is_cancelled() {

@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::bail;
+use nudgeling_brain::llm::LlmProvider;
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
@@ -21,6 +22,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::conversation::{Conversation, ConversationParts};
+use crate::eyes::Eyes;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::recollection;
@@ -64,6 +66,8 @@ pub struct VoiceDeps {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms.
     pub companion: Option<SharedCompanion>,
+    /// Opened if the model can see.
+    pub eyes: Eyes,
 }
 
 /// Starts servers (in parallel), the speaker and the conversation.
@@ -93,7 +97,12 @@ pub async fn start(
     };
 
     let (speaker, playback) = Speaker::start()?;
-    let provider = OpenAiCompatibleProvider::llama_server(&llm.url, !config.llm.mmproj.is_empty())?;
+    let can_see = !config.llm.mmproj.is_empty();
+    let provider: Arc<dyn LlmProvider> =
+        Arc::new(OpenAiCompatibleProvider::llama_server(&llm.url, can_see)?);
+    if can_see {
+        deps.eyes.open(Arc::clone(&provider));
+    }
     let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
     let tts_client = TtsClient::new(&tts.url, voice, &config.language)?;
     let stt_client = stt
@@ -103,7 +112,7 @@ pub async fn start(
     let conversation = Conversation::new(
         ConversationParts {
             hub: deps.hub,
-            llm: Arc::new(provider),
+            llm: provider,
             tts: tts_client.clone(),
             persona: config.persona.clone(),
             mood: deps.mood,
@@ -220,7 +229,7 @@ pub async fn self_test(
     if let Some(memory) = &test.diary {
         let talk = stack.conversation.talk().take_all();
         let t = std::time::Instant::now();
-        let llm = stack.conversation.llm();
+        let llm = stack.conversation.llm().as_ref();
         let written = recollection::write_episode(llm, memory, &talk, chrono::Local::now()).await?;
         println!("\ndiary after {} ms:", t.elapsed().as_millis());
         if !written {

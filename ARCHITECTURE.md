@@ -19,7 +19,7 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 │  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
 │   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
 │             │               Initiative engine ⏳              ├ Fallback ✅              │
-│  Vision ⏳ (webcam/screen)  Tool registry + policy ⏳         └ macOS 🟡                 │
+│  Vision 🟡 (windows ✅)     Tool registry + policy ✅         └ macOS 🟡                 │
 │             │                      │                                 ▲                  │
 │             ▼                      ▼                                 │ 60 Hz moves      │
 │        ┌──────────────── nudgeling-daemon (tokio) ───────────────────────┴─────────────┐   │
@@ -468,8 +468,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something).
-   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`; planned: take a
-     screenshot, webcam capture, move a window the user didn't name, write a long-term memory
+   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`,
+     `look_at_window`; planned: webcam capture, move a window the user didn't name, write a long-term memory
      about a third person).
      A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
      30 s, no stage, or talking over it means no. The question is built from checked data, not from the
@@ -481,10 +481,13 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
    windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the
    user grabs the window ✅; never elevated windows ✅ (UIPI/drift); rate limits ⏳.
-5. **Prompt-injection containment** ⏳: tool calls proposed in a turn that included
-   screen/webcam/OCR content are downgraded to `confirm`; tool results are wrapped as data.
-6. **Privacy** ⏳: webcam/screenshot only on explicit request with visible indicator on the
-   stage; images are not persisted by default; `RoutingPolicy::LocalOnly` can be forced for
+5. **Prompt-injection containment** ✅: a picture goes to the model in a request of its own without
+   tools; only the answer comes back. After such a result (`Tool::outside`) every further tool call of
+   the turn is refused, and later turns only see that it looked, not the answer's raw text.
+6. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
+   says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
+   `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
+   Webcam ⏳; `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable.
 7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.

@@ -12,6 +12,7 @@ use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
+use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
 use nudgeling_daemon::tools::VoiceTools;
@@ -159,7 +160,11 @@ type TestTools = (
 
 /// Tools for `voice-test --test-window`: a daemon-owned window is the only
 /// one the buddy can see or move; memory lives in RAM.
-fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<TestTools> {
+fn test_tools(
+    hub: &StageHub,
+    companion: &SharedCompanion,
+    eyes: Eyes,
+) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
     #[cfg(windows)]
     {
@@ -182,7 +187,8 @@ fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<Tes
             ActionConfig::default(),
         ));
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
-            .with_companion(Arc::clone(companion), hub.clone());
+            .with_companion(Arc::clone(companion), hub.clone())
+            .with_eyes(Some((eyes, hub.clone())));
         let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
             Arc::new(toolbox),
             Confirmer::new(hub.clone()),
@@ -192,7 +198,7 @@ fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<Tes
     }
     #[cfg(not(windows))]
     {
-        let _ = (hub, companion);
+        let _ = (hub, companion, eyes);
         Ok((None, Some(memory), None, None))
     }
 }
@@ -251,8 +257,9 @@ async fn main() -> anyhow::Result<()> {
                 Err(e) => tracing::warn!("stage IPC not available: {e:#}"),
             }
             let companion = life::load_companion(None, Temperament::default(), 1);
+            let eyes = Eyes::default();
             let (tools, memory, _window, window_id) = if test_window {
-                test_tools(&hub, &companion)?
+                test_tools(&hub, &companion, eyes.clone())?
             } else {
                 (None, None, None, None)
             };
@@ -273,6 +280,7 @@ async fn main() -> anyhow::Result<()> {
                 memory: memory.clone(),
                 tools,
                 companion: Some(companion),
+                eyes,
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());
             let result = voice::self_test(

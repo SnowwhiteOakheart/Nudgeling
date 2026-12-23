@@ -242,6 +242,11 @@ fn lists_moves_and_watches_windows() {
     assert_eq!(windows[1].app_id, "Editor");
     assert_eq!(windows[1].process_id, 10);
 
+    // A picture of the window itself, not of the overlay above it.
+    let picture = desk.capture_window(windows[1].id).expect("picture");
+    assert_eq!((picture.width, picture.height), (400, 300));
+    assert_eq!(picture.rgb.len(), 400 * 300 * 3);
+
     // A frame belongs to the window, a shadow does not.
     manager.set(
         lower,

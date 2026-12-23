@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
 use crate::console::parse_gesture;
+use crate::eyes::Eyes;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
@@ -40,6 +41,7 @@ pub struct DesktopTools {
     companion: Option<(SharedCompanion, StageHub)>,
     percher: Option<Percher>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
+    eyes: Option<(Eyes, StageHub)>,
 }
 
 impl DesktopTools {
@@ -57,7 +59,55 @@ impl DesktopTools {
             companion: None,
             percher: None,
             apps: None,
+            eyes: None,
         }
+    }
+
+    /// Adds looking at windows, if there is a model that can see and the
+    /// desktop allows pictures.
+    #[must_use]
+    pub fn with_eyes(mut self, eyes: Option<(Eyes, StageHub)>) -> Self {
+        self.eyes = eyes.filter(|_| self.desktop.capabilities().capture);
+        self
+    }
+
+    fn prepare_look(&self, args: &Value) -> Result<Prepared, String> {
+        let (eyes, hub) = self.eyes.clone().ok_or("you cannot see windows")?;
+        if !eyes.are_open() {
+            return Err("you cannot see yet, try again later".into());
+        }
+        let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim);
+        let window = self.find_window(text("target").unwrap_or("focused"))?;
+        let question: String = text("question")
+            .filter(|q| !q.is_empty())
+            .unwrap_or("Was ist in dem Fenster zu sehen?")
+            .chars()
+            .take(300)
+            .collect();
+        let title: String = window.title.chars().take(80).collect();
+        let desktop = Arc::clone(&self.desktop);
+        Ok(Prepared {
+            question: format!(
+                "Soll ich mir das Fenster „{title}“ ansehen?\nIch mache ein Bild davon und \
+                 speichere es nicht."
+            ),
+            run: Box::new(move || {
+                hub.send(DaemonToStage::ShowBubble {
+                    text: "Ich schau mal …".into(),
+                    duration_ms: 4000,
+                });
+                let picture = match desktop.capture_window(window.id) {
+                    Ok(picture) => picture,
+                    Err(err) => return format!("error: {err}"),
+                };
+                let seen =
+                    tokio::runtime::Handle::current().block_on(eyes.look(picture, &question));
+                match seen {
+                    Ok(seen) => format!("you see: {seen}"),
+                    Err(err) => format!("error: {err:#}"),
+                }
+            }),
+        })
     }
 
     /// Adds the tools around the buddy itself: alarms, pomodoro, gestures.
@@ -143,6 +193,27 @@ impl DesktopTools {
                     }),
                 })
                 .private(),
+            );
+        }
+        if self.eyes.is_some() {
+            tools.push(
+                Tool::confirm(ToolSpec {
+                    name: "look_at_window".into(),
+                    description: "Look at one window on the user's desktop to answer a question \
+                        about what it shows. The user has to agree first. Use it only when the \
+                        user asks you to look at something on the screen."
+                        .into(),
+                    parameters: json!({
+                        "type": "object",
+                        "properties": {
+                            "target": {"type": "string", "description": "'focused' for the active window, otherwise part of the window title"},
+                            "question": {"type": "string", "description": "What to find out, in German"}
+                        },
+                        "required": ["target", "question"]
+                    }),
+                })
+                .private()
+                .outside(),
             );
         }
         if let Some((apps, _)) = &self.apps {
@@ -546,6 +617,7 @@ impl ToolBox for DesktopTools {
         match name {
             "launch_app" => self.prepare_launch(args),
             "forget" => self.prepare_forget(args),
+            "look_at_window" => self.prepare_look(args),
             other => Err(format!("unknown tool '{other}'")),
         }
     }
@@ -637,6 +709,14 @@ impl DesktopAdapter for RestrictedDesktop {
 
     fn idle_time(&self) -> nudgeling_desktop::Result<std::time::Duration> {
         self.inner.idle_time()
+    }
+
+    fn capture_window(
+        &self,
+        id: nudgeling_protocol::WindowId,
+    ) -> nudgeling_desktop::Result<nudgeling_desktop::Picture> {
+        self.check(id)?;
+        self.inner.capture_window(id)
     }
 
     fn hide_overlay_from_taskbar(&self, process_id: u32) -> nudgeling_desktop::Result<()> {

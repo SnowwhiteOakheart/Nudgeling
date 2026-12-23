@@ -6,14 +6,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use nudgeling_brain::llm::{LlmChunk, Locality, ProviderDescriptor, ScriptedProvider};
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory, SqliteMemoryStore};
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::apps::{App, AppList, Launcher};
 use nudgeling_daemon::confirm::Confirmer;
+use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
 use nudgeling_daemon::voice_tools::DesktopTools;
-use nudgeling_desktop::MockDesktop;
+use nudgeling_desktop::{MockDesktop, WindowId, WindowInfo};
 use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, ScreenRect, StageToDaemon};
 use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
@@ -53,6 +55,33 @@ impl Setup {
         );
         tokio::spawn(server.run(CancellationToken::new()));
         let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(WindowInfo {
+            id: WindowId(5),
+            title: "Rezept".into(),
+            app_id: "test".into(),
+            process_id: 1,
+            rect: ScreenRect::new(0, 0, 400, 300),
+            is_maximized: false,
+            is_foreground: true,
+        });
+        let eyes = Eyes::default();
+        eyes.open(Arc::new(ScriptedProvider::new(
+            ProviderDescriptor {
+                id: "test".into(),
+                locality: Locality::Local,
+                vision: true,
+                tools: false,
+            },
+            vec![
+                LlmChunk::TextDelta {
+                    text: "Ein Kuchenrezept.".into(),
+                },
+                LlmChunk::Done {
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                },
+            ],
+        )));
         let memory = Arc::new(SqliteMemoryStore::open_in_memory().expect("memory"));
         let store: Arc<dyn MemoryStore> = memory.clone();
         let runner = Arc::new(ActionRunner::new(
@@ -67,7 +96,8 @@ impl Setup {
         .expect("apps");
         let launcher = Arc::new(FakeLauncher::default());
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&store)))
-            .with_apps(apps, launcher.clone());
+            .with_apps(apps, launcher.clone())
+            .with_eyes(Some((eyes, hub.clone())));
         Self {
             registry: Arc::new(ToolRegistry::new(
                 Arc::new(toolbox),
@@ -183,6 +213,32 @@ async fn yes_starts_exactly_the_listed_program() {
         setup.audit(1).await,
         [("launch_app".to_owned(), "accepted".to_owned())]
     );
+}
+
+#[tokio::test]
+async fn looks_at_a_window_only_after_a_yes() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    assert!(setup.registry.is_outside("look_at_window"));
+    assert!(!setup.registry.is_outside("launch_app"));
+    let mut ws = setup.stage().await;
+    let args = json!({"target": "focused", "question": "Was steht da?"});
+    let call = setup.call("look_at_window", args.clone());
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("„Rezept“"), "{text}");
+    answer(&mut ws, id, false).await;
+    assert!(call.await.expect("call").starts_with("not done"));
+
+    let call = setup.call("look_at_window", args);
+    let (id, _) = question(&mut ws).await;
+    answer(&mut ws, id, true).await;
+    assert_eq!(call.await.expect("call"), "you see: Ein Kuchenrezept.");
+    setup.audit(2).await;
+    for row in setup.memory.tool_calls(5).expect("audit") {
+        assert_eq!(
+            (row.args.as_str(), row.result.as_str()),
+            ("(private)", "(private)")
+        );
+    }
 }
 
 #[tokio::test]

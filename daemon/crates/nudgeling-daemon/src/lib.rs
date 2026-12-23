@@ -22,6 +22,7 @@ pub mod apps;
 pub mod confirm;
 pub mod console;
 pub mod conversation;
+pub mod eyes;
 pub mod interpolator;
 pub mod ipc;
 pub mod life;

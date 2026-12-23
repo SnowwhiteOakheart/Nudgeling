@@ -26,6 +26,7 @@ use crate::apps::{AppList, ProcessLauncher};
 use crate::confirm::Confirmer;
 use crate::console::{self, ConsoleCommand};
 use crate::conversation::Conversation;
+use crate::eyes::Eyes;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::perch::Percher;
@@ -142,6 +143,8 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         tracing::warn!("no programs can be started: {err:#}");
         AppList::default()
     });
+    let eyes = Eyes::default();
+    let can_see = !config.llm.mmproj.is_empty();
     let toolbox = DesktopTools::new(
         Arc::clone(&ctx.desktop),
         Arc::clone(&ctx.runner),
@@ -149,6 +152,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
     )
     .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
     .with_percher(ctx.life.percher().clone())
+    .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
     .with_apps(apps, Arc::new(ProcessLauncher));
     let deps = VoiceDeps {
         hub: ctx.hub.clone(),
@@ -160,6 +164,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
             ctx.memory.clone(),
         ))),
         companion: Some(Arc::clone(ctx.life.companion())),
+        eyes,
     };
     let stack = tokio::select! {
         () = ctx.shutdown.cancelled() => return,

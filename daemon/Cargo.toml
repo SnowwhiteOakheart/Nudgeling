@@ -39,6 +39,9 @@ x11rb = { version = "0.13", features = ["screensaver"] }
 # D-Bus, the only way to reach KWin's scripts (Linux only)
 zbus = "5"
 
+# Pictures of windows for the vision model: scaling and JPEG only
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
 # Secrets (session token); already in the tree through tungstenite's rand
 getrandom = "0.4"
 

@@ -152,6 +152,7 @@ impl DesktopAdapter for HyprlandDesktop {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             idle_time: false,
+            capture: false,
             ..Capabilities::FULL
         }
     }

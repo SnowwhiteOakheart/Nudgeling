@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use nudgeling_protocol::{ScreenPoint, WindowId};
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
 #[derive(Debug, Default)]
 struct MockState {
@@ -73,6 +73,18 @@ impl DesktopAdapter for MockDesktop {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities::FULL
+    }
+
+    /// A grey picture of the window's size.
+    fn capture_window(&self, id: WindowId) -> Result<Picture> {
+        let rect = self.window_info(id)?.rect;
+        let size = |v: i32| u32::try_from(v).unwrap_or(0);
+        let (width, height) = (size(rect.width), size(rect.height));
+        Ok(Picture {
+            width,
+            height,
+            rgb: vec![128; width as usize * height as usize * 3],
+        })
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {

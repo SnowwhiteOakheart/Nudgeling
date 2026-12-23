@@ -25,6 +25,8 @@ mod error;
 mod mock;
 mod types;
 
+mod picture;
+
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(target_os = "macos")]
@@ -38,6 +40,7 @@ use std::time::Duration;
 pub use error::DesktopError;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
+pub use picture::Picture;
 pub use types::{BackendKind, Capabilities, WindowInfo};
 
 /// Convenience result alias.
@@ -108,6 +111,21 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "idle_time",
             hint: "presence is only noticed when the user touches or talks to the buddy",
+        })
+    }
+
+    /// Picture of one window, taken only when the user agreed to it. May
+    /// block.
+    ///
+    /// # Errors
+    /// * [`DesktopError::WindowNotFound`], [`DesktopError::WindowStateRefused`].
+    /// * [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn capture_window(&self, id: WindowId) -> Result<Picture> {
+        let _ = id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "capture_window",
+            hint: "the buddy cannot look at windows here",
         })
     }
 
