@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_menu()
 	_test_hearts()
 	_test_eating()
+	_test_dance_length()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -272,6 +273,12 @@ func _test_eating() -> void:
 	meal._on_meal_over(true)
 	_check(eaten == ["cake"], "a finished meal counts once")
 	meal.free()
+
+
+func _test_dance_length() -> void:
+	_check(is_equal_approx(AvatarController.dance_length(2.5), 7.5), "short dances go round")
+	_check(is_equal_approx(AvatarController.dance_length(7.8), 7.8), "a long one is danced once")
+	_check(AvatarController.dance_length(90.0) == AvatarController.DANCE_S.y, "no dance goes on forever")
 
 
 func _test_menu() -> void:

@@ -611,10 +611,15 @@ func play_gesture(gesture: StringName) -> void:
 	if gesture == &"dance":
 		var length: float = rig.choose_dance()
 		if length > 0.0:
-			_gesture_length = clampf(length, DANCE_S.x, DANCE_S.y)
+			_gesture_length = dance_length(length)
 	if gesture == &"sulk":
 		# Turned away from the user.
 		rig.set_facing(-0.6)
+
+
+## Whole rounds of a clip, so that a dance does not break off in the middle.
+static func dance_length(clip_length: float) -> float:
+	return minf(ceilf(DANCE_S.x / clip_length) * clip_length, DANCE_S.y)
 
 
 func is_gesturing() -> bool:
