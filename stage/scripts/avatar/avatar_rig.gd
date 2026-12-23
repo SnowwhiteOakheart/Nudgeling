@@ -96,6 +96,11 @@ func set_body_state(_state: StringName) -> void:
 	pass
 
 
+## How fast it walks (m/s), so that the steps match the way.
+func set_walk_speed(_meters_per_s: float) -> void:
+	pass
+
+
 ## Current breath, about -1 (out) .. 1 (in).
 func set_breath(_breath: float) -> void:
 	pass

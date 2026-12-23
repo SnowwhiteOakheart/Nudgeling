@@ -22,6 +22,7 @@ const BREATH_SHOULDER := 0.022
 const ELBOW_POLE_OUT := Vector3(1.0, 0.0, -0.2)
 ## How far the lower legs swing while sitting (radians).
 const DANGLE_SWING := 0.2
+const FOOT_BONES: Array[StringName] = [&"LeftFoot", &"RightFoot", &"LeftToes", &"RightToes"]
 
 var left_hand_target: Vector3
 var right_hand_target: Vector3
@@ -42,6 +43,8 @@ var dangle_time: float = 0.0
 ## Physical body (world space) and how much it determines the pose.
 var ragdoll: Ragdoll
 var ragdoll_weight: float = 0.0
+## How far the lower foot is held on the ground (1 = standing or walking).
+var grounded: float = 0.0
 ## Points of the standing body for the ragdoll, and as posed this frame.
 var rest_points := PackedVector3Array()
 var points := PackedVector3Array()
@@ -83,7 +86,31 @@ func _process_modification() -> void:
 			_pose_idle_hands(skel)
 		if gesture != &"":
 			_pose_hands(skel)
+	if grounded > 0.001:
+		_stand_on_ground(skel)
 	_measure_outline(skel)
+
+
+## Clips come from bodies with other proportions: lifts or lowers the hips so
+## that the lower foot touches the ground.
+func _stand_on_ground(skel: Skeleton3D) -> void:
+	var gap: float = foot_height(skel)
+	var hips: int = skel.find_bone(&"Hips")
+	if hips < 0 or not is_finite(gap):
+		return
+	var pose: Transform3D = skel.get_bone_global_pose(hips)
+	pose.origin.y -= gap * grounded
+	skel.set_bone_global_pose(hips, pose)
+
+
+## Height of the lower foot (ankle or toes) above its place while standing.
+static func foot_height(skel: Skeleton3D) -> float:
+	var lowest: float = INF
+	for bone_name: StringName in FOOT_BONES:
+		var bone: int = skel.find_bone(bone_name)
+		if bone >= 0:
+			lowest = minf(lowest, skel.get_bone_global_pose(bone).origin.y - skel.get_bone_global_rest(bone).origin.y)
+	return lowest
 
 
 func _measure_outline(skel: Skeleton3D) -> void:

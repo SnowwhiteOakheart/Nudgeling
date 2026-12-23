@@ -191,6 +191,7 @@ func _start_moving(screen_px: Vector2, locomotion: String, speed_px: float) -> v
 	_move_speed = speed_px if speed_px > 0.0 else default_walk_speed_px
 	_move_state = AvatarRig.STATE_FLOAT if locomotion == "float" else AvatarRig.STATE_WALK
 	_moving = true
+	rig.set_walk_speed(_move_speed / space.pixels_per_meter())
 	rig.set_body_state(_move_state)
 	var dx: float = screen_px.x - anchor_px.x
 	if absf(dx) > 2.0:

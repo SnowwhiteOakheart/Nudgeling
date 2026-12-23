@@ -69,6 +69,10 @@ const DEFAULT_MOTION_CLIPS := {
 const ONE_SHOT_ROLES: Array[StringName] = [&"land", &"jump"]
 ## From the hips down to the seat (share of the body height).
 const SEAT_BELOW_HIPS := 0.05
+## States with the feet on the ground.
+const GROUNDED_STATES: Array[StringName] = [STATE_IDLE, STATE_WALK, STATE_STRAIN]
+## The walk clip is never played slower or faster than this.
+const WALK_TEMPO := Vector2(0.6, 2.2)
 ## Height the body hangs from while carried (share of the body height).
 const GRIP_HEIGHT := 0.85
 ## Roles played with the CALM profile (see `_calm_weights`). The UAL idle is a
@@ -110,6 +114,9 @@ var _facing: float = 0.0
 var _lean: float = 0.0
 var _posture := MoodPosture.new()
 var _seat_height: float = 0.0
+## 0 = not measured yet; that only works inside the scene tree.
+var _clip_walk_speed: float = 0.0
+var _walk_speed: float = 1.0
 
 
 ## Wraps an instantiated model scene (from `load("res://avatars/x.vrm")`).
@@ -163,6 +170,43 @@ func _setup_body_motions() -> void:
 	body_player.add_animation_library(&"body", library)
 	_seat_height = _measure_seat()
 	_play_body_motion()
+
+
+## Speed the walk clip is made for with these legs (m/s): how fast the foot on
+## the ground moves backwards.
+func _measure_walk() -> float:
+	const SAMPLES := 48
+	if not body_player.has_animation(&"body/walk"):
+		return 1.0
+	var clip: Animation = body_player.get_animation(&"body/walk")
+	var feet: Array[int] = [skeleton.find_bone(&"LeftFoot"), skeleton.find_bone(&"RightFoot")]
+	if feet[0] < 0 or feet[1] < 0:
+		return 1.0
+	var last: Array[Vector3] = []
+	var speeds := PackedFloat32Array()
+	for i: int in SAMPLES + 1:
+		_pose_from(clip, clip.length * i / SAMPLES)
+		var now: Array[Vector3] = [skeleton.get_bone_global_pose(feet[0]).origin, skeleton.get_bone_global_pose(feet[1]).origin]
+		if i > 0:
+			var lower: int = 0 if now[0].y < now[1].y else 1
+			speeds.append((last[lower] - now[lower]).dot(model_forward) * SAMPLES / clip.length)
+		last = now
+	skeleton.reset_bone_poses()
+	speeds.sort()
+	return maxf(speeds[SAMPLES / 2], 0.1)
+
+
+## Puts the skeleton into the pose of `clip` at `time`.
+func _pose_from(clip: Animation, time: float) -> void:
+	for track: int in clip.get_track_count():
+		var bone: int = skeleton.find_bone(clip.track_get_path(track).get_concatenated_subnames())
+		if bone < 0:
+			continue
+		match clip.track_get_type(track):
+			Animation.TYPE_ROTATION_3D:
+				skeleton.set_bone_pose_rotation(bone, clip.rotation_track_interpolate(track, time))
+			Animation.TYPE_POSITION_3D:
+				skeleton.set_bone_pose_position(bone, clip.position_track_interpolate(track, time) * skeleton.motion_scale)
 
 
 ## Height of the seat in the sitting clip: just below the hips.
@@ -474,6 +518,12 @@ func set_swing(angle: float) -> void:
 	_swing = angle
 
 
+func set_walk_speed(meters_per_s: float) -> void:
+	_walk_speed = meters_per_s
+	if _clip_walk_speed <= 0.0 and is_inside_tree():
+		_clip_walk_speed = _measure_walk()
+
+
 func set_mood_style(label: StringName, _energy: float) -> void:
 	_posture.set_mood(label)
 
@@ -506,4 +556,9 @@ func _update_posture(delta: float) -> void:
 	ik.dangle_time += delta
 	if body_player != null:
 		var calm: bool = (idle and not _talking and _gesture != &"dance") or sits
-		body_player.speed_scale = _posture.clip_speed if calm else 1.0
+		var tempo: float = _posture.clip_speed if calm else 1.0
+		if _body_state == STATE_WALK:
+			tempo = clampf(_walk_speed / maxf(_clip_walk_speed, 0.1), WALK_TEMPO.x, WALK_TEMPO.y)
+		body_player.speed_scale = tempo
+	var on_ground: bool = GROUNDED_STATES.has(_body_state) and _gesture != &"dance"
+	ik.grounded = move_toward(ik.grounded, 1.0 if on_ground else 0.0, delta * 4.0)

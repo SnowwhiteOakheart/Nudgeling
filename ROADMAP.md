@@ -29,7 +29,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Petting, poking, carrying with the mouse, falling and landing; speech bubble
 - ✅ Idle posture per mood on top of the idle clip (`MoodPosture`: nodding off, hand on the hip,
   hands behind the back, crossed arms, sway and tempo)
-- Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
+- ✅ Checked on three VRoid models (posture, sitting, carrying, pushing); the lower foot stays on the ground and
+  the walk clip plays at the speed the avatar moves (foot slide about a quarter of the way, was more than half)
 - ✅ Can be lifted by hand, foot, head or body and dangles from there; optional ragdoll falls (`ragdoll on`)
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them

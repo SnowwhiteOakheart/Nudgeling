@@ -27,6 +27,7 @@ face +Z.
 |---|---|---|---|
 | `seed_san.vrm` | [vrm-c/vrm-specification samples](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) | CC0 (VRM meta: redistribution allowed) | VRM 1.0, all humanoid bones except optional `UpperChest`, all 13 expressions bound (11 from VRM animations, 2 composites), push/IK verified in the overlay |
 | `hinzka_female.vrm` | [hinzka/52blendshapes-for-VRoid-face](https://github.com/hinzka/52blendshapes-for-VRoid-face) | README says free incl. redistribution, but the **embedded VRM meta says `Redistribution_Prohibited`** → local use only | VRM 0.x, 70 expressions incl. 52 ARKit, all 13 protocol expressions bound |
+| three VRoid Studio exports (VRM 1.0) | local files | not in the repository | 1.59–1.91 m, all humanoid bones, all expressions bound; posture, walking, sitting, carrying and pushing checked in captures |
 
 ## Body animations
 
