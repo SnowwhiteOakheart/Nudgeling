@@ -23,9 +23,13 @@ const STATE := {
 const NAMED_SKIN_BINDS := 16
 
 
+## Named by the daemon if it does not use the usual data directory.
+static var own_dir_override: String = ""
+
+
 ## Where the user puts own models.
 static func own_dir() -> String:
-	return IpcClient.data_dir().path_join("avatars")
+	return own_dir_override if own_dir_override != "" else IpcClient.data_dir().path_join("avatars")
 
 
 ## File names, sorted.

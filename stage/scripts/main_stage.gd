@@ -57,6 +57,8 @@ var _state_accum: float = 0.0
 ##   --bubble=Text                    show a speech bubble
 ##   --question=Text                  ask with a yes and a no button
 ##   --figures                        with --menu: the list of figures open
+##   --avatars=<folder>               where the user's own models are
+##   --figure=<file>                  start as this model of the menu
 ##   --menu                           open the menu
 ##   --port=47800                     port of the daemon
 var _capture_dir: String = ""
@@ -142,6 +144,7 @@ func _ready() -> void:
 
 
 func _parse_user_args() -> void:
+	var figure: String = ""
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--model="):
 			avatar.model_path = arg.trim_prefix("--model=")
@@ -157,6 +160,10 @@ func _parse_user_args() -> void:
 			ipc.url = "ws://127.0.0.1:%d" % arg.trim_prefix("--port=").to_int()
 		elif arg.begins_with("--dances="):
 			_demo_dances = arg.trim_prefix("--dances=")
+		elif arg.begins_with("--avatars="):
+			Figures.own_dir_override = arg.trim_prefix("--avatars=")
+		elif arg.begins_with("--figure="):
+			figure = arg.trim_prefix("--figure=")
 		elif arg == "--blossom":
 			_demo_blossom = true
 		elif arg == "--menu":
@@ -171,6 +178,9 @@ func _parse_user_args() -> void:
 			_demo_question = arg.trim_prefix("--question=")
 		elif arg.begins_with("--bubble="):
 			_demo_bubble = arg.trim_prefix("--bubble=")
+	# After the loop: the folder may be named behind it.
+	if figure != "" and not _model_is_fixed:
+		avatar.model_path = Figures.find(figure)
 
 
 func _play_demo_gesture() -> void:

@@ -84,6 +84,16 @@ impl StageCommand {
         }
     }
 
+    /// Looks for own models in `dir` and starts as `figure` (a file name).
+    #[must_use]
+    pub fn with_avatars(mut self, dir: &Path, figure: Option<&str>) -> Self {
+        self.args.push(format!("--avatars={}", dir.display()));
+        if let Some(figure) = figure {
+            self.args.push(format!("--figure={figure}"));
+        }
+        self
+    }
+
     fn spawn(&self) -> std::io::Result<tokio::process::Child> {
         if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir)?;
@@ -237,5 +247,8 @@ mod tests {
         let user = c.args.iter().position(|a| a == "--").expect("separator");
         assert_eq!(c.args[user + 1], "--port=4711");
         assert_eq!(c.log, Path::new("logs").join("stage.log"));
+        let plain = c.args.len();
+        let c = c.with_avatars(Path::new("own"), Some("mira.vrm"));
+        assert_eq!(c.args[plain..], ["--avatars=own", "--figure=mira.vrm"]);
     }
 }

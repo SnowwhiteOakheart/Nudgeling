@@ -40,9 +40,9 @@ use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 
-/// Interval of the mood decay/swing tick.
 /// Pointer updates for a stage that cannot see the mouse itself.
 const CURSOR_TICK: Duration = Duration::from_millis(66);
+/// Interval of the mood decay/swing tick.
 const MOOD_TICK: Duration = Duration::from_secs(15);
 /// How long it sits on a window when told to.
 const SIT_ON_COMMAND: Duration = Duration::from_secs(300);
@@ -276,13 +276,16 @@ impl Ctx {
         Ok(())
     }
 
-    /// Tells the stage which model the user chose, if any.
-    async fn send_avatar(&self) -> anyhow::Result<()> {
+    /// File name of the model the user chose, if any.
+    async fn avatar(&self) -> anyhow::Result<Option<String>> {
         let Some(memory) = self.memory.clone() else {
-            return Ok(());
+            return Ok(None);
         };
-        let file = tokio::task::spawn_blocking(move || memory.get_fact(AVATAR_KEY)).await??;
-        if let Some(file) = file {
+        Ok(tokio::task::spawn_blocking(move || memory.get_fact(AVATAR_KEY)).await??)
+    }
+
+    async fn send_avatar(&self) -> anyhow::Result<()> {
+        if let Some(file) = self.avatar().await? {
             self.hub.send(DaemonToStage::Avatar { file });
         }
         Ok(())
@@ -401,6 +404,12 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
     if let Some(command) = config.stage {
+        // From the first moment as the figure the user chose.
+        let figure = ctx.avatar().await.unwrap_or_else(|err| {
+            tracing::warn!("choice of the avatar not read: {err:#}");
+            None
+        });
+        let command = command.with_avatars(&config.data_dir.join("avatars"), figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
         tasks.spawn(async move {
             stage_process::look_after(command, hub, Patience::default(), shutdown).await;
