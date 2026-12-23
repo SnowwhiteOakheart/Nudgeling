@@ -34,8 +34,13 @@ func setup(avatar: AvatarController, interaction: WindowInteractionRig, ipc: Ipc
 	_interaction = interaction
 	_ipc = ipc
 	_space = space
-	_stroke.min_swing = _avatar.rig.get_height() * _space.pixels_per_meter() * STROKE_SWING_SHARE
+	_measure()
+	_avatar.model_changed.connect(_measure)
 	_avatar.landed.connect(_on_landed)
+
+
+func _measure() -> void:
+	_stroke.min_swing = _avatar.rig.get_height() * _space.pixels_per_meter() * STROKE_SWING_SHARE
 
 
 ## Called by MainStage with every input event on the avatar.

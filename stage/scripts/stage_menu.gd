@@ -10,6 +10,8 @@ signal text_entered(text: String)
 signal settings_changed(changes: Dictionary)
 ## The user offers a snack (key of `Meal.FOODS`).
 signal food_chosen(food: String)
+## The user chose a model (file name, see `Figures`).
+signal figure_chosen(file: String)
 ## The user wants the optional dances.
 signal dances_wanted
 
@@ -33,6 +35,7 @@ var _quiet_from := SpinBox.new()
 var _quiet_to := SpinBox.new()
 var _settings := VBoxContainer.new()
 var _dances := Button.new()
+var _figures := OptionButton.new()
 var _left: float = 0.0
 
 
@@ -75,6 +78,15 @@ func _ready() -> void:
 		snack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		snack.pressed.connect(_on_snack.bind(food))
 		snacks.add_child(snack)
+	var figure := HBoxContainer.new()
+	_settings.add_child(figure)
+	figure.add_child(_caption("Figur:"))
+	_figures.focus_mode = Control.FOCUS_NONE
+	_figures.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_figures.fit_to_longest_item = false
+	_figures.clip_text = true
+	_figures.item_selected.connect(_on_figure_selected)
+	figure.add_child(_figures)
 	for key: String in SWITCHES:
 		var button := CheckButton.new()
 		button.text = SWITCHES[key]
@@ -113,6 +125,7 @@ func _caption(text: String) -> Label:
 func setup(avatar: AvatarController, space: StageSpace) -> void:
 	_avatar = avatar
 	_space = space
+	avatar.model_changed.connect(_show_figures)
 
 
 ## Without a daemon there is nothing to change.
@@ -137,6 +150,7 @@ func toggle() -> void:
 		close()
 		return
 	visible = true
+	_show_figures()
 	_left = FORGOTTEN_S
 	_follow()
 	_input.grab_focus()
@@ -159,6 +173,34 @@ func _submit(text: String) -> void:
 	close()
 	if text.strip_edges() != "":
 		text_entered.emit(text)
+
+
+func _show_figures() -> void:
+	if visible:
+		_list_figures(Figures.available(), _avatar.model_path.get_file())
+
+
+func _list_figures(files: PackedStringArray, current: String) -> void:
+	_figures.clear()
+	for file: String in files:
+		_figures.add_item(Figures.title(file))
+		_figures.set_item_metadata(_figures.item_count - 1, file)
+	_figures.add_separator()
+	_figures.add_item("Eigene Figuren …")
+	_figures.select(files.find(current))
+	if _figures.selected < 0:
+		_figures.text = "wählen …"
+
+
+func _on_figure_selected(index: int) -> void:
+	var file: Variant = _figures.get_item_metadata(index)
+	close()
+	if file != null:
+		figure_chosen.emit(str(file))
+		return
+	# Shows the folder for them.
+	DirAccess.make_dir_recursive_absolute(Figures.own_dir())
+	OS.shell_open(Figures.own_dir())
 
 
 ## Offers to load the optional dances.
@@ -189,7 +231,8 @@ func _on_quiet_changed(_value: float) -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	_left = FORGOTTEN_S if get_global_rect().has_point(get_global_mouse_position()) else _left - delta
+	var in_use: bool = _figures.get_popup().visible or get_global_rect().has_point(get_global_mouse_position())
+	_left = FORGOTTEN_S if in_use else _left - delta
 	if _left <= 0.0:
 		close()
 		return

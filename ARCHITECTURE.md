@@ -98,6 +98,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
+| `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors |
 | `show_bubble` | text + duration of a speech bubble |
@@ -112,6 +113,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
+| `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |

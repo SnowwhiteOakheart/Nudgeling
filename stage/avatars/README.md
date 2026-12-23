@@ -8,6 +8,10 @@ Without a model the procedural `PlaceholderAvatar` is used.
 The **godot-vrm** importer and the MToon shader are vendored in `res://addons/`
 (V-Sekai, MIT, commit noted in `addons/VENDORED.txt`) and enabled in `project.godot`.
 
+The easy way: put `.vrm` files into the `avatars` folder of the data directory (menu, "Figur" → "Eigene Figuren …"
+opens it) and choose one in the menu. They are read as they are, without importing (`scripts/avatar/figures.gd`), and
+the choice is remembered. For development:
+
 1. Copy a `.vrm` into this folder and import the project once
    (`godot --headless --path stage --import`).
 2. Choose the model: set `AvatarController.model_path` in `scenes/MainStage.tscn`,

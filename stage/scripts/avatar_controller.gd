@@ -9,6 +9,7 @@ signal state_changed
 ## Back on the floor after the user carried it; fall height in desktop pixels.
 signal landed(drop_px: float)
 ## Stopped eating; `finished` = to the last bite.
+signal model_changed
 signal meal_over(finished: bool)
 
 ## Optional VRM/glTF model (e.g. "res://avatars/buddy.vrm", imported by
@@ -87,6 +88,10 @@ var _move_state: StringName = AvatarRig.STATE_WALK
 
 ## expression -> {current, target, rate}
 var _expressions: Dictionary = {}
+## Last mood from the daemon.
+var _mood: Dictionary = {}
+## Path of the model to change into, "" = none.
+var _next_model: String = ""
 var _mood_expression: StringName = &"neutral"
 
 var _look_mode: String = "cursor"
@@ -166,14 +171,52 @@ func on_layout_changed() -> void:
 
 
 func _load_rig() -> AvatarRig:
-	if model_path != "" and ResourceLoader.exists(model_path):
-		var packed: PackedScene = load(model_path) as PackedScene
-		if packed != null:
-			var vrm := VrmAvatar.new()
-			vrm.setup(packed.instantiate() as Node3D)
+	if model_path != "":
+		var vrm: VrmAvatar = _open_model(model_path)
+		if vrm != null:
 			return vrm
-		push_warning("AvatarController: %s is not a scene, using placeholder" % model_path)
+		push_warning("AvatarController: cannot use %s, using placeholder" % model_path)
 	return PlaceholderAvatar.new()
+
+
+func _open_model(path: String) -> VrmAvatar:
+	var model: Node3D = Figures.open(path)
+	if model == null:
+		return null
+	var vrm := VrmAvatar.new()
+	vrm.setup(model)
+	if vrm.skeleton == null:
+		vrm.free()
+		return null
+	return vrm
+
+
+## Turns into the model at `path` as soon as it stands still on the floor.
+func change_model(path: String) -> void:
+	if path != model_path:
+		_next_model = path
+		leave_seat()
+
+
+func _update_model() -> void:
+	if _next_model == "" or busy or is_carried() or _doll != null or _perch != Perch.NONE:
+		return
+	var path: String = _next_model
+	_next_model = ""
+	var next: VrmAvatar = _open_model(path)
+	if next == null:
+		push_warning("AvatarController: cannot use %s, staying as it is" % path)
+		return
+	stop_gesture()
+	stop_moving()
+	model_path = path
+	remove_child(rig)
+	rig.queue_free()
+	rig = next
+	add_child(rig)
+	_sync_position()
+	apply_mood(_mood)
+	model_changed.emit()
 
 
 # --- Locomotion -------------------------------------------------------------
@@ -681,6 +724,7 @@ func _fade(expression: StringName, target: float, fade_ms: int) -> void:
 
 
 func apply_mood(msg: Dictionary) -> void:
+	_mood = msg
 	var label := StringName(str(msg.get("label", "calm")))
 	rig.set_mood_style(label, float(msg.get("energy", 0.5)))
 	_sleepiness = 1.0 if label == &"sleepy" else 0.0
@@ -838,6 +882,7 @@ func _process(delta: float) -> void:
 	if rig == null or space == null:
 		return
 	_time += delta
+	_update_model()
 	_update_locomotion(delta)
 	_update_perch(delta)
 	_update_carry(delta)

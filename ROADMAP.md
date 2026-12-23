@@ -74,7 +74,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Looking at a window on request (Windows, X11), after a click on "Ja"; no other tools in that turn. Checked with
   Qwen3-VL-30B on the test window: about 1.5 s per look. Without a firm rule in the prompt the model made the content up
 - On-demand webcam frame (`nokhwa`), windows on Wayland (xdg-desktop-portal / `ashpd`)
-- Vision routing (local `--mmproj` first)
+- ✅ Vision routing: only models that accept pictures get them, and the local one goes first (`LlmRouter`, `model_for`)
 - **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
 
 ## Phase 5 — Personality & initiative (2 weeks)
@@ -97,6 +97,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion
+- ✅ Choosing the figure in the menu, own `.vrm` files without importing them
 - ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**

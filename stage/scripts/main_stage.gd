@@ -65,6 +65,10 @@ var _capture_index: int = 0
 var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
 var _demo_question: String = ""
+## The command line named the model; only a choice in the menu changes it.
+var _model_is_fixed: bool = false
+var _blossom: bool = false
+var _dance_files := PackedStringArray()
 var _demo_menu: bool = false
 var _demo_blossom: bool = false
 var _demo_dances: String = ""
@@ -82,6 +86,7 @@ func _ready() -> void:
 		push_warning("staying on the primary monitor; start with stage/run.cmd to use all monitors")
 
 	avatar.setup(space)
+	avatar.model_changed.connect(_on_model_changed)
 	if _can_move_window():
 		_shrink_window()
 	interaction.setup(avatar, ipc, space)
@@ -95,6 +100,7 @@ func _ready() -> void:
 	$UI.add_child(meal)
 	meal.eaten.connect(func(food: String) -> void: ipc.send("avatar_fed", {"food": food}))
 	menu.food_chosen.connect(meal.serve)
+	menu.figure_chosen.connect(_on_figure_chosen)
 	menu.dances_wanted.connect(func() -> void: ipc.send("request_dances"))
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
@@ -135,6 +141,7 @@ func _parse_user_args() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--model="):
 			avatar.model_path = arg.trim_prefix("--model=")
+			_model_is_fixed = true
 		elif arg.begins_with("--capture-dir="):
 			_capture_dir = arg.trim_prefix("--capture-dir=")
 			DirAccess.make_dir_recursive_absolute(_capture_dir)
@@ -304,6 +311,18 @@ func _shrink_window() -> void:
 	space.aim_camera(avatar.anchor_px)
 
 
+func _on_figure_chosen(file: String) -> void:
+	_model_is_fixed = false
+	ipc.send("avatar_chosen", {"file": file})
+
+
+func _on_model_changed() -> void:
+	if _can_move_window():
+		_shrink_window()
+	avatar.rig.set_blossom(_blossom)
+	avatar.rig.add_dances(_dance_files)
+
+
 func _hello() -> Dictionary:
 	var screens: Array[Dictionary] = []
 	for screen: Rect2i in space.layout.screens:
@@ -342,7 +361,8 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))
 		"stage_settings":
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
-			avatar.rig.set_blossom(bool(msg.get("blossom", false)))
+			_blossom = bool(msg.get("blossom", false))
+			avatar.rig.set_blossom(_blossom)
 			menu.show_settings(msg)
 		"set_mood":
 			avatar.apply_mood(msg)
@@ -354,9 +374,13 @@ func _on_message(type: String, msg: Dictionary) -> void:
 		"look_at":
 			avatar.set_look_target(msg.get("target", {}))
 		"dances":
-			var files := PackedStringArray(msg.get("files", []))
-			menu.offer_dances(files.is_empty())
-			avatar.rig.add_dances(files)
+			_dance_files = PackedStringArray(msg.get("files", []))
+			menu.offer_dances(_dance_files.is_empty())
+			avatar.rig.add_dances(_dance_files)
+		"avatar":
+			var path: String = Figures.find(str(msg.get("file", "")))
+			if path != "" and not _model_is_fixed:
+				avatar.change_model(path)
 		"play_gesture":
 			avatar.play_gesture(StringName(str(msg.get("gesture", ""))))
 		"ask_confirmation":

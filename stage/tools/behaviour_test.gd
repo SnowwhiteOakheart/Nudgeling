@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_hearts()
 	_test_eating()
 	_test_dance_length()
+	_test_figures()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -273,6 +274,28 @@ func _test_eating() -> void:
 	meal._on_meal_over(true)
 	_check(eaten == ["cake"], "a finished meal counts once")
 	meal.free()
+
+
+func _test_figures() -> void:
+	_check(Figures.title("mira_falk.vrm") == "Mira Falk", "readable names")
+	for bad: String in ["", "../x.vrm", "a/b.vrm", "C:\\x.vrm", "nobody.vrm"]:
+		_check(Figures.find(bad) == "", "no figure called '%s'" % bad)
+	var own: String = OS.get_temp_dir().path_join("nudgeling-figures-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(own)
+	FileAccess.open(own.path_join("zz_mine.VRM"), FileAccess.WRITE).store_string("not a model")
+	_check("zz_mine.VRM" in Figures.available(own), "finds own figures")
+	_check(Figures.open(own.path_join("zz_mine.VRM")) == null, "refuses what is no model")
+	DirAccess.remove_absolute(own.path_join("zz_mine.VRM"))
+	DirAccess.remove_absolute(own)
+	var menu := StageMenu.new()
+	root.add_child(menu)
+	var chosen: Array[String] = []
+	menu.figure_chosen.connect(func(file: String) -> void: chosen.append(file))
+	menu._list_figures(["a.vrm", "b.vrm"], "b.vrm")
+	_check(menu._figures.selected == 1 and menu._figures.text == "B", "shows the current figure")
+	menu._on_figure_selected(0)
+	_check(chosen == ["a.vrm"], "chooses another figure")
+	menu.free()
 
 
 func _test_dance_length() -> void:

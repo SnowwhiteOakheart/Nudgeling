@@ -145,6 +145,13 @@ pub enum DaemonToStage {
         files: Vec<String>,
     },
 
+    /// The model the user chose. Sent after connecting, if there is a choice,
+    /// and after [`StageToDaemon::AvatarChosen`].
+    Avatar {
+        /// File name; the stage knows the folders.
+        file: String,
+    },
+
     /// Ask the user for permission with two buttons in the speech bubble. The
     /// stage answers with [`StageToDaemon::ConfirmationAnswered`].
     AskConfirmation {
@@ -509,6 +516,13 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom: Option<bool>,
+    },
+
+    /// The user chose a model in the menu. The daemon remembers it and answers
+    /// with [`DaemonToStage::Avatar`].
+    AvatarChosen {
+        /// File name without a folder.
+        file: String,
     },
 
     /// The user wants the optional dances. The daemon asks for consent before

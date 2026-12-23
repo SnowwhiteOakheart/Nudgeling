@@ -106,6 +106,14 @@ impl Ctx {
     }
 }
 
+/// Fact with the file name of the chosen model.
+const AVATAR_KEY: &str = "avatar";
+
+/// A plain file name, nothing that leads to another folder.
+fn is_file_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 255 && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+}
+
 /// The latest tool calls, for the console.
 async fn audit_text(ctx: &Ctx) -> String {
     const ROWS: usize = 15;
@@ -264,6 +272,27 @@ impl Ctx {
         self.microphone.send_replace(settings.microphone);
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
+        }
+        Ok(())
+    }
+
+    /// Tells the stage which model the user chose, if any.
+    async fn send_avatar(&self) -> anyhow::Result<()> {
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        let file = tokio::task::spawn_blocking(move || memory.get_fact(AVATAR_KEY)).await??;
+        if let Some(file) = file {
+            self.hub.send(DaemonToStage::Avatar { file });
+        }
+        Ok(())
+    }
+
+    async fn choose_avatar(&self, file: String) -> anyhow::Result<()> {
+        anyhow::ensure!(is_file_name(&file), "not a file name: {file:?}");
+        self.hub.send(DaemonToStage::Avatar { file: file.clone() });
+        if let Some(memory) = self.memory.clone() {
+            tokio::task::spawn_blocking(move || memory.set_fact(AVATAR_KEY, &file)).await??;
         }
         Ok(())
     }
@@ -467,6 +496,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub
                     .send(ctx.settings().for_stage(ctx.life.has_blossom()));
                 ctx.send_dances();
+                if let Err(err) = ctx.send_avatar().await {
+                    tracing::warn!("choice of the avatar not read: {err:#}");
+                }
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
                     target: LookTarget::Cursor,
@@ -492,6 +524,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 });
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
+                }
+            }
+            StageToDaemon::AvatarChosen { file } => {
+                if let Err(err) = ctx.choose_avatar(file).await {
+                    tracing::warn!("choice of the avatar not stored: {err:#}");
                 }
             }
             StageToDaemon::RequestDances => {

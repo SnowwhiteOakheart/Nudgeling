@@ -433,6 +433,22 @@ fn play_gesture_and_bubble() {
 }
 
 #[test]
+fn choice_of_the_avatar() {
+    assert_stage(
+        &StageToDaemon::AvatarChosen {
+            file: "mira.vrm".into(),
+        },
+        json!({"type": "avatar_chosen", "file": "mira.vrm"}),
+    );
+    assert_daemon(
+        &DaemonToStage::Avatar {
+            file: "mira.vrm".into(),
+        },
+        json!({"type": "avatar", "file": "mira.vrm"}),
+    );
+}
+
+#[test]
 fn optional_dances() {
     assert_stage(
         &StageToDaemon::RequestDances,
