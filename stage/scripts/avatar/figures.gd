@@ -82,4 +82,15 @@ static func open(path: String) -> Node3D:
 		model = document.generate_scene(state) as Node3D
 	for extension: GLTFDocumentExtension in extensions:
 		GLTFDocument.unregister_gltf_document_extension(extension)
-	return model
+	return _as_imported(model) if model != null else null
+
+
+## An import stores the scene and loads it again. Without that the hair sticks
+## out: godot-vrm's spring bones do not start afresh.
+static func _as_imported(model: Node3D) -> Node3D:
+	var packed := PackedScene.new()
+	var stored: bool = packed.pack(model) == OK
+	if not stored:
+		return model
+	model.free()
+	return packed.instantiate() as Node3D
