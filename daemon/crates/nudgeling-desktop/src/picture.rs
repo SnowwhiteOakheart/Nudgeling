@@ -32,7 +32,9 @@ impl Picture {
             .checked_mul(4)?;
         let rgb = data
             .get(..bytes)?
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| [p[2], p[1], p[0]])
             .collect();
         Some(Self { width, height, rgb })

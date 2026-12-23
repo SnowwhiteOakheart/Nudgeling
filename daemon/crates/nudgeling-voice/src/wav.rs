@@ -89,11 +89,15 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, WavError> {
             let data = &bytes[body..end];
             let interleaved: Vec<f32> = match (format, bits) {
                 (1, 16) => data
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0)
                     .collect(),
                 (3, 32) => data
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                     .collect(),
                 _ => return Err(WavError::Unsupported { format, bits }),

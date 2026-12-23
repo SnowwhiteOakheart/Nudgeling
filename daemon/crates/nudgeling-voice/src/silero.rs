@@ -63,14 +63,9 @@ impl Default for Silero {
 /// Dot product in eight lanes, which the compiler turns into SIMD.
 fn dot(a: &[f32], b: &[f32]) -> f32 {
     let mut lanes = [0.0_f32; 8];
-    let (a8, b8) = (a.chunks_exact(8), b.chunks_exact(8));
-    let rest: f32 = a8
-        .remainder()
-        .iter()
-        .zip(b8.remainder())
-        .map(|(x, y)| x * y)
-        .sum();
-    for (x, y) in a8.zip(b8) {
+    let ((a8, a_rest), (b8, b_rest)) = (a.as_chunks::<8>(), b.as_chunks::<8>());
+    let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+    for (x, y) in a8.iter().zip(b8) {
         for i in 0..8 {
             lanes[i] += x[i] * y[i];
         }
@@ -91,7 +86,7 @@ fn convolve(layer: &Layer, input: &[Vec<f32>], stride: usize) -> Vec<Vec<f32>> {
         .step_by(stride)
         .map(|at| {
             // Same order as a row of the weights: channel, then time.
-            for (channel, taps) in window.chunks_exact_mut(KERNEL).enumerate() {
+            for (channel, taps) in window.as_chunks_mut::<KERNEL>().0.iter_mut().enumerate() {
                 for (tap, value) in taps.iter_mut().enumerate() {
                     *value = (at + tap)
                         .checked_sub(1)
@@ -109,7 +104,9 @@ impl Silero {
     #[must_use]
     pub fn new() -> Self {
         let mut floats = WEIGHTS
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         let mut take = |n: usize| floats.by_ref().take(n).collect::<Vec<f32>>();
         let stft = take(2 * BINS * STFT_SIZE);
@@ -169,8 +166,10 @@ impl Silero {
             .step_by(STFT_HOP)
             .map(|window| {
                 let (real, imaginary) = self.stft.split_at(BINS * STFT_SIZE);
-                real.chunks_exact(STFT_SIZE)
-                    .zip(imaginary.chunks_exact(STFT_SIZE))
+                real.as_chunks::<STFT_SIZE>()
+                    .0
+                    .iter()
+                    .zip(imaginary.as_chunks::<STFT_SIZE>().0)
                     .map(|(re, im)| dot(re, window).hypot(dot(im, window)))
                     .collect()
             })
@@ -251,7 +250,9 @@ pub(crate) mod tests {
     fn highest(samples: &[f32]) -> f32 {
         let mut vad = Silero::new();
         samples
-            .chunks_exact(FRAME)
+            .as_chunks::<FRAME>()
+            .0
+            .iter()
             .map(|frame| vad.push(frame))
             .fold(0.0, f32::max)
     }
@@ -297,7 +298,12 @@ pub(crate) mod tests {
         let sound = voice(600, 0.3);
         let mut vad = Silero::new();
         let run = |vad: &mut Silero| -> Vec<f32> {
-            sound.chunks_exact(FRAME).map(|f| vad.push(f)).collect()
+            sound
+                .as_chunks::<FRAME>()
+                .0
+                .iter()
+                .map(|f| vad.push(f))
+                .collect()
         };
         let first = run(&mut vad);
         assert_ne!(first, run(&mut vad));

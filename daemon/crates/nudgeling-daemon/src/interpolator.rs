@@ -218,7 +218,7 @@ pub async fn run_push(
             velocity_px_per_s: velocity,
         });
 
-        if verify && ticks % DRIFT_CHECK_EVERY == 0 {
+        if verify && ticks.is_multiple_of(DRIFT_CHECK_EVERY) {
             let actual = desktop.window_info(plan.window)?.rect.origin();
             #[allow(clippy::cast_precision_loss)]
             let drift = ((actual.x - position.x).abs() + (actual.y - position.y).abs()) as f32;

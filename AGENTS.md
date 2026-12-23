@@ -32,7 +32,7 @@ cargo clippy -p nudgeling-desktop -p nudgeling-protocol --target x86_64-unknown-
 cargo run -p nudgeling-daemon -- demo-push            # Windows: real window, own test window
 ```
 
-Stage (Godot 4.8, currently 4.8-rc1; move to 4.8 stable once released):
+Stage (Godot 4.8 stable):
 
 ```powershell
 godot --headless --path stage --import
@@ -53,7 +53,7 @@ Report honestly which of these you could not run.
 
 ## Rust conventions
 
-* Edition 2024, MSRV 1.85, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
+* Edition 2024, MSRV 1.89, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
 * Errors: `thiserror` enums in library crates (`nudgeling-*` except the binary), `anyhow` only in
   `nudgeling-daemon` application code (`app.rs`, `main.rs`, `ipc.rs`). Never `unwrap()`/`expect()`
   outside tests; `todo!()`/`unimplemented!()` are denied.

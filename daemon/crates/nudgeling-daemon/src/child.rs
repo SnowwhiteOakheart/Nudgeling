@@ -17,10 +17,10 @@ pub fn spawn(command: &mut Command) -> std::io::Result<Child> {
     nudgeling_desktop::linux::end_with_this_process(command.as_std_mut());
     let child = command.spawn()?;
     #[cfg(windows)]
-    if let Some(id) = child.id() {
-        if let Err(err) = nudgeling_desktop::windows::end_with_this_process(id) {
-            tracing::warn!(id, %err, "this program would outlive a killed daemon");
-        }
+    if let Some(id) = child.id()
+        && let Err(err) = nudgeling_desktop::windows::end_with_this_process(id)
+    {
+        tracing::warn!(id, %err, "this program would outlive a killed daemon");
     }
     Ok(child)
 }

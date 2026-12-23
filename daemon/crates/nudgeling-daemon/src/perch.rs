@@ -483,7 +483,7 @@ impl Percher {
         loop {
             interval.tick().await;
             tick = tick.wrapping_add(1);
-            match self.keep_seat(turn, tick % LOOK_EVERY == 0) {
+            match self.keep_seat(turn, tick.is_multiple_of(LOOK_EVERY)) {
                 Keep::Stay => {}
                 Keep::Leave(reason) => {
                     tracing::info!(reason, "gets up from the window");

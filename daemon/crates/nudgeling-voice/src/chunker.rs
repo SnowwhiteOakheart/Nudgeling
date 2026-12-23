@@ -91,12 +91,11 @@ impl SentenceChunker {
             }
         }
         // Very long sentence without an end yet: cut at the last comma.
-        if self.buffer.chars().count() > self.max_chars {
-            if let Some(pos) = self.buffer.rfind([',', ';', ':']) {
-                if self.buffer[..pos].chars().count() >= self.min_chars {
-                    return Some(pos + 1);
-                }
-            }
+        if self.buffer.chars().count() > self.max_chars
+            && let Some(pos) = self.buffer.rfind([',', ';', ':'])
+            && self.buffer[..pos].chars().count() >= self.min_chars
+        {
+            return Some(pos + 1);
         }
         None
     }

@@ -1,7 +1,7 @@
 # silero_vad_16k.bin
 
-Weights of the 16 kHz branch of [Silero VAD](https://github.com/snakers4/silero-vad) v6.2.3, taken from
-its `silero_vad.onnx` (SHA-256 `1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3`):
+Weights of the 16 kHz branch of [Silero VAD](https://github.com/snakers4/silero-vad) v6.3, taken from
+its `silero_vad.onnx` (SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`):
 little-endian `f32` tensors one after the other, in the order `src/silero.rs` reads them (STFT basis,
 encoder 0–3 weight and bias, LSTM weight_ih, weight_hh, bias_ih, bias_hh, output weight and bias).
 

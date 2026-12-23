@@ -49,18 +49,18 @@ async fn wait_healthy(
         .build()?;
     let started = Instant::now();
     loop {
-        if let Ok(response) = http.get(format!("{url}/health")).send().await {
-            if response.status().is_success() {
-                return Ok(());
-            }
+        if let Ok(response) = http.get(format!("{url}/health")).send().await
+            && response.status().is_success()
+        {
+            return Ok(());
         }
-        if let Some(c) = child.as_mut() {
-            if let Some(status) = c.try_wait()? {
-                bail!(
-                    "{name} exited during startup ({status}); see {}",
-                    log.display()
-                );
-            }
+        if let Some(c) = child.as_mut()
+            && let Some(status) = c.try_wait()?
+        {
+            bail!(
+                "{name} exited during startup ({status}); see {}",
+                log.display()
+            );
         }
         if started.elapsed() > timeout {
             bail!(

@@ -885,11 +885,9 @@ impl Conversation {
                         first_token.get_or_insert_with(|| started.elapsed());
                         // Say something right away; the follow-up round
                         // after the tool result takes a while.
-                        if !said_anything {
-                            if let Some(ack) = acknowledgement(&name, round) {
-                                said_anything = true;
-                                let _ = sentence_tx.send(ack.to_owned());
-                            }
+                        if !said_anything && let Some(ack) = acknowledgement(&name, round) {
+                            said_anything = true;
+                            let _ = sentence_tx.send(ack.to_owned());
                         }
                         calls.push(ToolCallRequest {
                             id,
@@ -945,10 +943,10 @@ impl Conversation {
                     .push(ChatMessage::tool_result(call.id, result));
             }
         }
-        if !cancel.is_cancelled() {
-            if let Some(rest) = chunker.finish().as_deref().and_then(speakable) {
-                let _ = sentence_tx.send(rest);
-            }
+        if !cancel.is_cancelled()
+            && let Some(rest) = chunker.finish().as_deref().and_then(speakable)
+        {
+            let _ = sentence_tx.send(rest);
         }
         drop(sentence_tx);
         let spoken = worker.await.unwrap_or_default();

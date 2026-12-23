@@ -1,7 +1,7 @@
 # Builds the program for users into dist/Nudgeling: Nudgeling.exe starts figure and
 # daemon together. Needs cargo and Godot (-Godot, GODOT or "godot" in the PATH).
 #
-#   .\package.ps1 -Godot D:\Godot\Godot_v4.8-rc1_win64.exe
+#   .\package.ps1 -Godot D:\Godot\Godot_v4.8-stable_win64.exe
 #
 # Export templates are not needed: the engine is copied beside the packed project.
 # The scripts stay plain text (script_export_mode=0 in stage/export_presets.cfg): compiled

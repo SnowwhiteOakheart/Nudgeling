@@ -11,7 +11,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT"
 
 [workspace.dependencies]
@@ -34,12 +34,13 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "str
 bytes = "1"
 
 # X11 protocol in pure Rust (Linux only)
-x11rb = { version = "0.13", features = ["screensaver"] }
+x11rb = { version = "0.14", features = ["screensaver"] }
 
 # Parent death signal without own FFI (Linux only); in the tree through x11rb
 rustix = { version = "1", features = ["process"] }
 
 # D-Bus, the only way to reach KWin's scripts (Linux only)
+# 6 has no blocking API any more, and keyring needs 5 anyway.
 zbus = "5"
 
 # Pictures of windows for the vision model: scaling and JPEG only
@@ -49,11 +50,11 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 getrandom = "0.4"
 
 # Checksums of downloaded files; already in the tree through sqlx/keyring
-sha2 = "0.10"
+sha2 = "0.11"
 
 # Key of the remote model in the system's password store (Credential Manager,
 # Secret Service), typed in without showing it
-keyring = { version = "3.6", default-features = false }
+keyring = { version = "4.2", default-features = false, features = ["v1"] }
 rpassword = "7"
 
 # Audio
@@ -63,7 +64,7 @@ cpal = "0.18"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 
 # Config
-toml = "0.9"
+toml = "1.2"
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
@@ -79,7 +80,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 clap = { version = "4.5", features = ["derive"] }
 
 # Storage
-rusqlite = { version = "0.42", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

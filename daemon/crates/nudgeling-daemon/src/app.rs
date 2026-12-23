@@ -1188,10 +1188,10 @@ pub async fn demo_sit(
         percher.catch(seat, Duration::from_secs(60))?;
         tokio::time::timeout(Duration::from_secs(4), async {
             loop {
-                if let StageToDaemon::AvatarState { seated_on, .. } = events.recv().await?.message {
-                    if seated_on == Some(window) {
-                        return anyhow::Ok(());
-                    }
+                if let StageToDaemon::AvatarState { seated_on, .. } = events.recv().await?.message
+                    && seated_on == Some(window)
+                {
+                    return anyhow::Ok(());
                 }
             }
         })
