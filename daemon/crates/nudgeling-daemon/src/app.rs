@@ -253,16 +253,19 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         Arc::clone(&conversation),
         life::load_companion(memory.as_deref(), config.temperament, seed),
     );
+    let runner = Arc::new(ActionRunner::new(
+        Arc::clone(&desktop),
+        hub.clone(),
+        ActionConfig::default(),
+    ));
+    let settings = Arc::new(Mutex::new(Settings::load(memory.as_deref())));
+    let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
     let ctx = Ctx {
-        runner: Arc::new(ActionRunner::new(
-            Arc::clone(&desktop),
-            hub.clone(),
-            ActionConfig::default(),
-        )),
+        runner,
         desktop,
         hub,
         mood,
-        settings: Arc::new(Mutex::new(Settings::load(memory.as_deref()))),
+        settings,
         memory,
         life,
         shutdown: shutdown.clone(),
@@ -611,6 +614,22 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             Ok(()) => format!("ragdoll {}", if on { "on" } else { "off" }),
             Err(err) => format!("error: not stored: {err:#}"),
         },
+        ConsoleCommand::Nudges(Some(on)) => {
+            match ctx.change_settings(|s| s.nudges_windows = on).await {
+                Ok(()) => format!("nudges {}", if on { "on" } else { "off" }),
+                Err(err) => format!("error: not stored: {err:#}"),
+            }
+        }
+        ConsoleCommand::Nudges(None) => match ctx.life.may_nudge() {
+            Ok(()) => "may push a window now".to_owned(),
+            Err(gate) => format!("holds back: {gate}"),
+        },
+        ConsoleCommand::Quiet(from, to) => {
+            match ctx.change_settings(|s| s.quiet_hours = (from, to)).await {
+                Ok(()) => "quiet hours set".to_owned(),
+                Err(err) => format!("error: not stored: {err:#}"),
+            }
+        }
         ConsoleCommand::Stand => {
             if ctx.life.percher().leave() {
                 "gets up".to_owned()

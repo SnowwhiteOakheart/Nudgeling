@@ -73,6 +73,18 @@ pub(super) fn touch(reaction: TouchReaction, rng: &mut XorShift) -> String {
     )
 }
 
+/// Words after pushing a window for attention.
+pub(super) fn nudged(rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        &[
+            "Hallo? Ich bin auch noch da!",
+            "Hihi, das stand im Weg.",
+            "Mir ist langweilig. Magst du kurz reden?",
+        ],
+    )
+}
+
 /// Words for being lifted.
 pub(super) fn picked_up(rng: &mut XorShift) -> String {
     pick(rng, &["Hui, wohin geht's?", "Lass mich runter!"])

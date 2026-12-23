@@ -7,12 +7,26 @@ use serde::{Deserialize, Serialize};
 const KEY: &str = "settings";
 
 /// The user's switches. Unknown or missing ones fall back to the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Dropped by the user, the avatar tumbles as a ragdoll before it gets
     /// up instead of landing on its feet.
     pub ragdoll_falls: bool,
+    /// Bored, it may push a window a little to get attention.
+    pub nudges_windows: bool,
+    /// From when to when (minutes of the day) it does nothing unasked.
+    pub quiet_hours: (u16, u16),
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            ragdoll_falls: false,
+            nudges_windows: false,
+            quiet_hours: (22 * 60, 8 * 60),
+        }
+    }
 }
 
 impl Settings {
@@ -64,6 +78,8 @@ mod tests {
         assert_eq!(Settings::load(Some(&memory)), Settings::default());
         let on = Settings {
             ragdoll_falls: true,
+            nudges_windows: true,
+            quiet_hours: (0, 0),
         };
         on.save(&memory).expect("save");
         assert_eq!(Settings::load(Some(&memory)), on);

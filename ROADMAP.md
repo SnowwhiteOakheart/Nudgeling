@@ -75,9 +75,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 ## Phase 5 — Personality & initiative (2 weeks)
 - ✅ Bond, presence (greetings, break hint), habits, needs, temperament (`companion`)
-- Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits)
+- ✅ Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits); off by default, tested with
+  mocks only
 - Memory consolidation (episode → reflection summaries), embedding-based hybrid recall
-- Mood-driven behaviours (boredom → pushes a window for attention, sleepy → yawns)
+- 🟡 Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
 - Settings UI (stage) persisted by the daemon
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 

@@ -378,12 +378,20 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 Greetings, hints and idle actions pause for fullscreen apps, conversations, running actions and
 when the user is away. Alarms and pomodoro always ring.
 
-### Initiative engine 🟡
+### Initiative engine ✅
 
-Done: idle life (see Companion). Still open: acting on windows by itself. Proactive actions only when *all* gates pass: enabled in config; `initiative_drive` above
-threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heuristics
-(no typing in the last N s via `GetLastInputInfo` / compositor idle); quiet hours; rate limit
-(e.g. ≤ 2/h); never targets the focused window while the user types.
+Bored, the buddy may push a window 60 px to get attention (`initiative.rs`, `Life::nudge_a_window`).
+**Off by default** (`nudges on` in the console). It acts only if *all* gates are open; `nudges` without
+an argument names the first closed one:
+
+* allowed by the user; not in the quiet hours (22:00-08:00, `quiet <from> <to>`); no fullscreen app
+  (an unknown state counts as one); not talking, moving or sitting;
+* hands off keyboard and mouse for 8 s, but input within the last 5 min. Backends without
+  `idle_time` (Wayland) therefore never act;
+* no touch or conversation for 30 min; at least 25 min since the last time and at most 2 per hour;
+* `initiative_drive` of at least 0.45.
+
+Never the window in use, a maximized or tiny one, or one hidden behind another.
 
 ---
 

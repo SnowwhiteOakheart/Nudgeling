@@ -14,19 +14,22 @@ use chrono::Local;
 use nudgeling_brain::companion::alarms::Alarm;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction};
+use nudgeling_brain::initiative::{Gate, Initiative, Situation};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_desktop::DesktopAdapter;
+use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, Expression, Gesture, Locomotion, MoodLabel, ScreenPoint, ScreenRect,
-    TouchKind, TouchZone,
+    CarryState, DaemonToStage, Expression, Gesture, HorizontalDirection, Locomotion, MoodLabel,
+    ScreenPoint, ScreenRect, TouchKind, TouchZone,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
 use crate::perch::Percher;
+use crate::settings::Settings;
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -135,6 +138,30 @@ fn bubble_ms(text: &str) -> u32 {
     chars.saturating_mul(70).clamp(2500, 12_000)
 }
 
+/// How far it pushes a window for attention.
+const NUDGE_PX: i32 = 60;
+
+/// The topmost window it may push unasked: not the one in use, not
+/// maximized, not a tiny one, on the overlay and not hidden behind another.
+fn nudge_target(windows: &[WindowInfo], overlay: ScreenRect) -> Option<&WindowInfo> {
+    let covers = |above: &ScreenRect, r: &ScreenRect| {
+        above.x <= r.x
+            && above.y <= r.y
+            && above.right() >= r.right()
+            && above.bottom() >= r.bottom()
+    };
+    windows.iter().enumerate().find_map(|(i, w)| {
+        let r = &w.rect;
+        let fits = !w.is_foreground
+            && !w.is_maximized
+            && r.width >= 200
+            && r.height >= 120
+            && covers(&overlay, r)
+            && !windows[..i].iter().any(|above| covers(&above.rect, r));
+        fits.then_some(w)
+    })
+}
+
 /// Handles needed to live. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Life {
@@ -150,6 +177,8 @@ pub struct Life {
     faces: Arc<AtomicU64>,
     /// The voice is still loading; greetings and alarms wait until then.
     voice_wait: Arc<Mutex<Option<Instant>>>,
+    initiative: Arc<Mutex<Initiative>>,
+    nudges: Option<(Arc<ActionRunner>, Arc<Mutex<Settings>>)>,
 }
 
 impl Life {
@@ -174,7 +203,100 @@ impl Life {
             stage: Arc::default(),
             faces: Arc::default(),
             voice_wait: Arc::default(),
+            initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
+            nudges: None,
         }
+    }
+
+    /// Lets it push windows by itself, as far as `settings` allow.
+    #[must_use]
+    pub fn with_nudges(
+        mut self,
+        runner: Arc<ActionRunner>,
+        settings: Arc<Mutex<Settings>>,
+    ) -> Self {
+        self.nudges = Some((runner, settings));
+        self
+    }
+
+    fn lock_initiative(&self) -> MutexGuard<'_, Initiative> {
+        self.initiative
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it may push a window unasked right now.
+    ///
+    /// # Errors
+    /// What holds it back.
+    pub fn may_nudge(&self) -> Result<(), Gate> {
+        self.check_gates(Now::at(&Local::now()))
+    }
+
+    fn check_gates(&self, now: Now) -> Result<(), Gate> {
+        let settings = self.nudges.as_ref().map_or_else(Settings::default, |n| {
+            *n.1.lock().unwrap_or_else(PoisonError::into_inner)
+        });
+        let stage_busy = self.lock_stage().busy;
+        let drive = self.lock_mood().initiative_drive();
+        let situation = Situation {
+            now_ms: now.ms,
+            minute: now.minute,
+            allowed: settings.nudges_windows,
+            quiet: settings.quiet_hours,
+            // Unknown counts as fullscreen.
+            fullscreen: self.desktop.is_fullscreen_active().unwrap_or(true),
+            busy: self.is_talking() || stage_busy || self.percher.is_sitting(),
+            idle: self.desktop.idle_time().ok(),
+            drive,
+        };
+        self.lock_initiative().check(&situation)
+    }
+
+    /// Pushes a window a little if every gate is open; `true` if it starts.
+    fn nudge_a_window(&self, now: Now) -> bool {
+        let Some((runner, _)) = &self.nudges else {
+            return false;
+        };
+        if self.check_gates(now).is_err() {
+            return false;
+        }
+        let stage = *self.lock_stage();
+        let (Some(overlay), Some(x)) = (stage.overlay, stage.anchor_x) else {
+            return false;
+        };
+        let Ok(windows) = self.desktop.get_visible_windows() else {
+            return false;
+        };
+        let Some(window) = nudge_target(&windows, overlay) else {
+            return false;
+        };
+        // Counts even if it fails, so that it does not try all the time.
+        self.lock_initiative().acted(now.ms);
+        tracing::info!(window = %window.id, "bored, pushes a window for attention");
+        let action = WindowAction {
+            kind: InteractionKind::Push,
+            window: window.id,
+            direction: if window.rect.x + window.rect.width / 2 < x {
+                HorizontalDirection::Left
+            } else {
+                HorizontalDirection::Right
+            },
+            distance_px: NUDGE_PX,
+            duration: Duration::from_millis(900),
+            effort: 0.4,
+        };
+        let (life, runner) = (self.clone(), Arc::clone(runner));
+        tokio::spawn(async move {
+            match runner.execute(action).await {
+                Ok(_) => {
+                    let reaction = lock(&life.companion).nudged();
+                    life.react(reaction);
+                }
+                Err(err) => tracing::debug!(%err, "the nudge came to nothing"),
+            }
+        });
+        true
     }
 
     /// The voice starts loading: hold greetings and alarms for a while, so
@@ -249,6 +371,7 @@ impl Life {
         let sleepy = self.lock_mood().snapshot().label == MoodLabel::Sleepy;
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).touched(now, petted, sleepy, spot);
         self.react(reaction);
     }
@@ -257,6 +380,7 @@ impl Life {
     pub fn carried(&self, state: CarryState, drop_px: u32) {
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
         let reaction = {
             let mut companion = lock(&self.companion);
             match state {
@@ -449,6 +573,12 @@ impl Life {
         }
 
         let stage = *self.lock_stage();
+        if self.is_talking() {
+            self.lock_initiative().attention(now.ms);
+        }
+        if has_stage && self.nudge_a_window(now) {
+            return;
+        }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
             return;
         }
@@ -542,6 +672,7 @@ mod tests {
     use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_brain::mood::Personality;
     use nudgeling_desktop::MockDesktop;
+    use nudgeling_protocol::WindowId;
 
     fn life(desktop: Arc<MockDesktop>, memory: Arc<dyn MemoryStore>) -> Life {
         let companion = load_companion(Some(memory.as_ref()), Temperament::Curious, 3);
@@ -576,6 +707,76 @@ mod tests {
         let second = life(Arc::new(MockDesktop::new()), memory);
         assert_eq!(*lock(second.companion()).state(), before);
         assert!(before.bond.points > 0);
+    }
+
+    fn window(id: u64, x: i32, foreground: bool) -> WindowInfo {
+        WindowInfo {
+            id: WindowId(id),
+            title: format!("w{id}"),
+            app_id: "test".into(),
+            process_id: 1,
+            rect: ScreenRect::new(x, 100, 500, 400),
+            is_maximized: false,
+            is_foreground: foreground,
+        }
+    }
+
+    #[test]
+    fn nudges_only_a_visible_window_not_in_use() {
+        let overlay = ScreenRect::new(0, 0, 1920, 1080);
+        let pick = |windows: &[WindowInfo]| nudge_target(windows, overlay).map(|w| w.id.0);
+        let used = window(1, 100, true);
+        let other = window(2, 900, false);
+        assert_eq!(pick(&[used.clone(), other.clone()]), Some(2));
+        assert_eq!(pick(std::slice::from_ref(&used)), None);
+        // Hidden behind the one in use, maximized, tiny, on another monitor.
+        assert_eq!(pick(&[used.clone(), window(3, 100, false)]), None);
+        let mut maximized = other.clone();
+        maximized.is_maximized = true;
+        let mut tiny = other.clone();
+        tiny.rect.width = 50;
+        assert_eq!(pick(&[used, maximized, tiny, window(4, 3000, false)]), None);
+    }
+
+    #[tokio::test]
+    async fn pushes_a_window_only_when_allowed_and_lonely() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(window(2, 900, false));
+        desktop.set_idle_time(Duration::from_secs(20));
+        let settings = Arc::new(Mutex::new(Settings {
+            quiet_hours: (0, 0),
+            ..Settings::default()
+        }));
+        let runner = Arc::new(ActionRunner::new(
+            Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
+            StageHub::new(),
+            crate::actions::ActionConfig::default(),
+        ));
+        let life = life(Arc::clone(&desktop), memory()).with_nudges(runner, Arc::clone(&settings));
+        life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
+        life.avatar_state(ScreenPoint::new(400, 1080), false);
+        life.apply_mood(Stimulus::Custom {
+            energy: 0.5,
+            valence: 0.0,
+            playfulness: 0.8,
+        });
+
+        let mut later = Now::at(&Local::now());
+        later.ms += 31 * 60_000;
+        assert_eq!(
+            life.check_gates(later),
+            Err(Gate::SwitchedOff),
+            "off by default"
+        );
+        settings.lock().expect("lock").nudges_windows = true;
+        assert_eq!(life.may_nudge(), Err(Gate::NotLonely));
+        assert!(life.nudge_a_window(later));
+        assert_eq!(life.check_gates(later), Err(Gate::TooOften));
+        assert!(!life.nudge_a_window(later));
+
+        // Being touched counts as attention.
+        life.touched(TouchKind::Tap, TouchZone::Head);
+        assert_eq!(life.may_nudge(), Err(Gate::NotLonely));
     }
 
     #[tokio::test]

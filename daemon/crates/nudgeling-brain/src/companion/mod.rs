@@ -196,6 +196,20 @@ impl Companion {
         self.met && self.presence.is_present(now.ms)
     }
 
+    /// It pushed a window to get attention.
+    pub fn nudged(&mut self) -> Reaction {
+        Reaction {
+            stimulus: Some(Stimulus::Custom {
+                energy: -0.05,
+                valence: 0.1,
+                playfulness: -0.1,
+            }),
+            face: Some((Expression::Happy, 2500)),
+            line: Some(lines::nudged(&mut self.rng)),
+            ..Reaction::default()
+        }
+    }
+
     /// The greeting that is due, once.
     pub fn take_greeting(&mut self, now: Now) -> Option<Reaction> {
         let (at, greeting, punctual) = self.greeting.take()?;

@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use chrono::Timelike as _;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
 use nudgeling_protocol::{Expression, Gesture, HorizontalDirection, LookTarget};
 
@@ -20,6 +21,8 @@ commands:
   sit [title...]                            sit down on a window
   stand                                     get up from it
   ragdoll <on|off>                          tumble physically when dropped
+  nudges [on|off]                           may push a window when bored; alone: what holds it back
+  quiet <HH:MM> <HH:MM>                     from when to when it does nothing unasked
   audit                                     what the model did lately
   mood                                      print current mood
   bond                                      print bond, habits and needs
@@ -72,6 +75,10 @@ pub enum ConsoleCommand {
     Audit,
     /// Switch ragdoll falls on or off.
     Ragdoll(bool),
+    /// Allow pushing windows unasked, or tell what holds it back.
+    Nudges(Option<bool>),
+    /// Quiet hours in minutes of the day.
+    Quiet(u16, u16),
     /// Set an alarm.
     Alarm {
         /// When.
@@ -181,6 +188,19 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["off"] => ConsoleCommand::Ragdoll(false),
             _ => return err("usage: ragdoll <on|off>"),
         },
+        "nudges" => match rest.as_slice() {
+            [] => ConsoleCommand::Nudges(None),
+            ["on"] => ConsoleCommand::Nudges(Some(true)),
+            ["off"] => ConsoleCommand::Nudges(Some(false)),
+            _ => return err("usage: nudges [on|off]"),
+        },
+        "quiet" => match rest.as_slice() {
+            [from, to] => match (minute_of_day(from), minute_of_day(to)) {
+                (Some(from), Some(to)) => ConsoleCommand::Quiet(from, to),
+                _ => return err("times look like 22:00"),
+            },
+            _ => return err("usage: quiet <HH:MM> <HH:MM>"),
+        },
         "alarms" => ConsoleCommand::Alarms,
         "alarm" => parse_alarm(&rest)?,
         "pomodoro" => match rest.as_slice() {
@@ -258,6 +278,11 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         other => return err(format!("unknown command '{other}' (try 'help')")),
     };
     Ok(Some(cmd))
+}
+
+fn minute_of_day(text: &str) -> Option<u16> {
+    let time = chrono::NaiveTime::parse_from_str(text, "%H:%M").ok()?;
+    u16::try_from(time.hour() * 60 + time.minute()).ok()
 }
 
 #[cfg(test)]
@@ -353,6 +378,19 @@ mod tests {
             Some(ConsoleCommand::Ragdoll(true))
         );
         assert!(parse("ragdoll").is_err());
+        assert_eq!(
+            parse("nudges on").expect("ok"),
+            Some(ConsoleCommand::Nudges(Some(true)))
+        );
+        assert_eq!(
+            parse("nudges").expect("ok"),
+            Some(ConsoleCommand::Nudges(None))
+        );
+        assert_eq!(
+            parse("quiet 22:30 07:00").expect("ok"),
+            Some(ConsoleCommand::Quiet(1350, 420))
+        );
+        assert!(parse("quiet 25:00 07:00").is_err());
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
         assert_eq!(
             parse("pomodoro start").expect("ok"),
