@@ -92,6 +92,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `stage_settings` | the user's switches for the stage (`ragdoll_falls`), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -162,6 +163,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   `AccessDenied` or are caught by the drift check.
 * `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
   so development never touches the user's windows.
+
+### 4.2 Carrying and ragdoll (`ragdoll.gd`, `ragdoll_pose.gd`)
+
+* Grabbing the avatar picks the nearest of hands, feet, head, shoulders, hip joints and collar; the rest of
+  the body dangles from it. The body is a small Verlet simulation of 12 points (120 Hz, no physics engine).
+* Let go it straightens in the air and lands on its feet. With `ragdoll on` (console, stored in the
+  memory database, off by default) it tumbles to the floor and then gets up.
+* Models without the needed humanoid bones and the placeholder use the older pendulum pose.
 
 ### 4.1 Sitting on windows (`perch.rs`)
 

@@ -14,7 +14,7 @@ signal landed(drop_px: float)
 @export_file("*.vrm", "*.glb", "*.gltf", "*.tscn") var model_path: String = ""
 @export var default_walk_speed_px: float = 220.0
 
-enum Carry { NONE, HELD, FALLING, LANDING }
+enum Carry { NONE, HELD, FALLING, LANDING, TUMBLING }
 ## On the way below a window, jumping up to it, sitting on it.
 enum Perch { NONE, APPROACH, JUMP, SEATED }
 
@@ -36,6 +36,15 @@ const TO_SEAT_TIME := 6.0
 const JUMP_TIME := 0.75
 ## Turned a little to the side while sitting, so that the legs are visible.
 const SEAT_FACING := 0.22
+## The body takes this long (s) to go limp, to straighten in the air and to
+## get up from the floor.
+const LIMP_TIME := 0.15
+const STRAIGHTEN_TIME := 0.4
+const GET_UP_TIME := 0.9
+## A ragdoll fall lasts at least and at most this long (s); in between it ends
+## once the body lies nearly still (m/s).
+const TUMBLE_TIME := Vector2(0.8, 3.5)
+const LIES_STILL := 0.35
 
 const MOOD_EXPRESSIONS := {
 	&"cheerful": [&"happy", 0.35],
@@ -98,6 +107,13 @@ var _seat: Vector2
 var _jump_from: Vector2
 var _jump_time: float = 0.0
 var _swing: float = 0.0
+## Falls as a ragdoll instead of landing on its feet.
+var ragdoll_falls: bool = false
+var _doll: Ragdoll
+var _doll_weight: float = 0.0
+var _tumble_time: float = 0.0
+## World position of the root when the ragdoll was last updated.
+var _doll_root: Vector3
 
 
 func setup(p_space: StageSpace) -> void:
@@ -340,7 +356,8 @@ func is_carried() -> bool:
 
 
 ## The user picked the avatar up; `carry_to()` moves it from now on.
-func pick_up() -> void:
+## `pointer_px` is where it was grabbed: it dangles from that part of its body.
+func pick_up(pointer_px: Vector2 = Vector2.INF) -> void:
 	_moving = false
 	_perch = Perch.NONE
 	_walk_after = NAN
@@ -348,11 +365,15 @@ func pick_up() -> void:
 	_body.feet = anchor_px
 	_body.velocity = Vector2.ZERO
 	_carry_target = anchor_px
-	_carry_pointer = anchor_px
+	_carry_pointer = anchor_px if pointer_px == Vector2.INF else pointer_px
 	_carried_by_user = true
 	_carry = Carry.HELD
 	rig.set_facing(0.0)
 	rig.set_body_state(AvatarRig.STATE_HELD)
+	_doll = rig.make_ragdoll(Vector3.ZERO)
+	if _doll != null:
+		_doll_weight = 0.0
+		_doll.grab(grabbed_joint(_carry_pointer), space.screen_to_world(_carry_pointer))
 
 
 ## Where the feet should be while the pointer carries it (desktop pixels).
@@ -379,15 +400,102 @@ func fall_to_floor() -> void:
 	_start_falling()
 
 
+## Part of the body at `pointer_px` that a hand can hold.
+func grabbed_joint(pointer_px: Vector2) -> Ragdoll.Joint:
+	var best: Ragdoll.Joint = Ragdoll.Joint.CHEST
+	var best_distance: float = INF
+	for joint: int in Ragdoll.COUNT:
+		if joint == Ragdoll.Joint.HIPS or joint == Ragdoll.Joint.NECK:
+			continue
+		var distance: float = space.world_to_screen(_doll.pos[joint]).distance_to(pointer_px)
+		if distance < best_distance:
+			best_distance = distance
+			best = joint as Ragdoll.Joint
+	# By the collar: held at the chest it would fold over.
+	return Ragdoll.Joint.NECK if best == Ragdoll.Joint.CHEST else best
+
+
 func _start_falling() -> void:
+	if _doll != null:
+		_doll.let_go()
+		_body.velocity = _px_per_s(_doll.velocity())
+	if _doll != null and ragdoll_falls and _carried_by_user:
+		_carry = Carry.TUMBLING
+		_tumble_time = 0.0
+		return
 	_carry = Carry.FALLING
 	rig.set_facing(0.0)
 	rig.set_body_state(AvatarRig.STATE_FALL)
 
 
+func _px_per_s(velocity: Vector3) -> Vector2:
+	return Vector2(velocity.x, -velocity.y) * space.pixels_per_meter()
+
+
+## Moves the ragdoll and puts the root where its hips would stand.
+func _step_doll(delta: float) -> void:
+	var hips_px: Vector2 = space.world_to_screen(_doll.pos[Ragdoll.Joint.HIPS])
+	var at: Vector2 = _carry_pointer if _carry == Carry.HELD else hips_px
+	var area: Rect2 = space.layout.free_area(at)
+	_doll.floor_y = space.screen_to_world(Vector2(at.x, space.layout.floor_at(at))).y
+	_doll.walls = Vector2(space.screen_to_world(area.position).x, space.screen_to_world(area.end).x)
+	_doll.hand = space.screen_to_world(at)
+	_doll.step(delta)
+	hips_px = space.world_to_screen(_doll.pos[Ragdoll.Joint.HIPS])
+	anchor_px = hips_px + Vector2(0.0, rig.get_hips_height() * space.pixels_per_meter())
+	_body.feet = anchor_px
+	_sync_position()
+
+
+func _update_doll(delta: float) -> void:
+	if _doll == null:
+		return
+	if _carry == Carry.HELD or _carry == Carry.TUMBLING:
+		_doll_weight = minf(_doll_weight + delta / LIMP_TIME, 1.0)
+		_step_doll(delta)
+	else:
+		# Falls together with the root while it straightens.
+		var moved: Vector3 = space.screen_to_world(anchor_px) - _doll_root
+		_doll.shift(moved)
+		var time: float = GET_UP_TIME if _tumble_time > 0.0 else STRAIGHTEN_TIME
+		_doll_weight -= delta / time
+	if _doll_weight <= 0.0:
+		_doll = null
+		_tumble_time = 0.0
+	_doll_root = space.screen_to_world(anchor_px)
+	rig.set_ragdoll(_doll, smoothstep(0.0, 1.0, _doll_weight))
+
+
+## Desktop pixel of a hand, foot or the head (for demos).
+func joint_px(joint: Ragdoll.Joint) -> Vector2:
+	var doll: Ragdoll = _doll if _doll != null else rig.make_ragdoll(Vector3.ZERO)
+	return space.world_to_screen(doll.pos[joint]) if doll != null else anchor_px
+
+
+## Lies still or tumbled long enough: gets up where it is.
+func _update_tumble(delta: float) -> void:
+	_tumble_time += delta
+	_body.drop_from = minf(_body.drop_from, anchor_px.y)
+	if _tumble_time < TUMBLE_TIME.x or (_doll.speed() > LIES_STILL and _tumble_time < TUMBLE_TIME.y):
+		return
+	anchor_px.y = space.layout.floor_at(anchor_px)
+	_body.feet = anchor_px
+	_carry = Carry.LANDING
+	_landing_time = 0.0
+	_sync_position()
+	rig.set_body_state(AvatarRig.STATE_LAND)
+	landed.emit(_body.drop_height())
+
+
 func _update_carry(delta: float) -> void:
 	var swing_goal: float = 0.0
+	_update_doll(delta)
 	match _carry:
+		Carry.TUMBLING:
+			_update_tumble(delta)
+		Carry.HELD when _doll != null:
+			_body.velocity = _px_per_s(_doll.velocity())
+			_body.drop_from = anchor_px.y
 		Carry.HELD:
 			# The feet may point below a small monitor, the pointer never does.
 			var held_at := Vector2(_carry_target.x, _carry_pointer.y)
@@ -402,7 +510,7 @@ func _update_carry(delta: float) -> void:
 					landed.emit(_body.drop_height())
 		Carry.LANDING:
 			_landing_time += delta
-			if _landing_time >= LANDING_TIME:
+			if _landing_time >= LANDING_TIME and _doll == null:
 				_carry = Carry.NONE
 				rig.set_body_state(AvatarRig.STATE_IDLE)
 				if not is_nan(_walk_after):
@@ -514,7 +622,7 @@ func set_look_target(target: Dictionary) -> void:
 
 
 func _update_look(delta: float) -> void:
-	if _look_mode == "none" or _gesture == &"sulk":
+	if _look_mode == "none" or _gesture == &"sulk" or _doll != null:
 		rig.set_look_target(Vector3.ZERO, 0.0)
 		return
 	var eyes: Vector3 = rig.get_eye_position()

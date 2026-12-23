@@ -9,6 +9,7 @@
 //! * [`console`] — developer console command parser.
 //! * [`life`] — presence, touch, alarms and idle behaviour.
 //! * [`perch`] — sitting on the title bars of windows.
+//! * [`settings`] — switches of the user.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
@@ -21,6 +22,7 @@ pub mod life;
 pub mod paths;
 pub mod perch;
 pub mod servers;
+pub mod settings;
 pub mod voice;
 pub mod voice_config;
 pub mod voice_tools;

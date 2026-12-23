@@ -8,6 +8,12 @@ const STAGE_VERSION := "0.1.0"
 const UI_ROOM := Vector2(340.0, 270.0)
 ## How often to look for plugged or rearranged monitors (s).
 const LAYOUT_CHECK_S := 2.0
+const DEMO_GRIPS := {
+	&"grab_hand": Ragdoll.Joint.R_HAND,
+	&"grab_foot": Ragdoll.Joint.L_FOOT,
+	&"grab_head": Ragdoll.Joint.HEAD_TOP,
+	&"grab_body": Ragdoll.Joint.CHEST,
+}
 ## Avatar scale: how many screen pixels one meter covers on the avatar plane.
 @export var pixels_per_meter: float = 190.0
 @export var camera_fov: float = 30.0
@@ -32,6 +38,8 @@ var _state_accum: float = 0.0
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
+##                                    or lift it: grab_hand, grab_foot, grab_head, grab_body
+##   --ragdoll                        falls as a ragdoll
 ##   --mood=sleepy                    start in this mood
 ##   --screen=0                       stay on one monitor (default: all)
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
@@ -43,6 +51,7 @@ var _capture_index: int = 0
 var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
 var _demo_mood: String = ""
+var _demo_grip := Vector2.INF
 
 
 func _ready() -> void:
@@ -90,6 +99,8 @@ func _parse_user_args() -> void:
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
 		elif arg.begins_with("--gesture="):
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg == "--ragdoll":
+			avatar.ragdoll_falls = true
 		elif arg.begins_with("--mood="):
 			_demo_mood = arg.trim_prefix("--mood=")
 		elif arg.begins_with("--screen="):
@@ -103,12 +114,32 @@ func _play_demo_gesture() -> void:
 		if not avatar.is_carried():
 			avatar.teleport(avatar.anchor_px - Vector2(0.0, 500.0))
 			avatar.fall_to_floor()
+	elif DEMO_GRIPS.has(_demo_gesture):
+		_play_demo_grip()
 	elif _demo_gesture == &"sit":
 		if avatar.seated_on() == 0:
 			if not avatar.is_seat_bound():
 				avatar.sit_on(1, avatar.anchor_px - Vector2(0.0, 500.0))
 	elif not avatar.is_gesturing():
 		avatar.play_gesture(_demo_gesture)
+
+
+## Lifts it by a part of its body, swings it around and lets go.
+func _play_demo_grip() -> void:
+	var time: float = fmod(Time.get_ticks_msec() / 1000.0, 8.0)
+	if time < 1.0 or time > 5.0:
+		if _demo_grip != Vector2.INF:
+			avatar.let_go()
+			_demo_grip = Vector2.INF
+		return
+	if _demo_grip == Vector2.INF:
+		if avatar.is_carried():
+			return
+		_demo_grip = avatar.joint_px(DEMO_GRIPS[_demo_gesture])
+		avatar.pick_up(_demo_grip)
+	var up: float = smoothstep(1.0, 2.0, time) * 450.0
+	var at: Vector2 = _demo_grip + Vector2(sin((time - 1.0) * 2.5) * 160.0, -up)
+	avatar.carry_to(at, at)
 
 
 func _capture(delta: float) -> void:
@@ -241,6 +272,8 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			avatar.move_seat(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
 		"leave_seat":
 			avatar.leave_seat()
+		"stage_settings":
+			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
 		"set_mood":
 			avatar.apply_mood(msg)
 		"set_expression":

@@ -130,6 +130,8 @@ func setup(model: Node3D) -> void:
 	ik.model_forward = model_forward
 	ik.body_height = _measure_height()
 	ik.posture = _posture
+	if RagdollPose.is_supported(skeleton):
+		ik.rest_points = RagdollPose.points(skeleton, true, ik.body_height)
 	skeleton.add_child(ik)
 	_bind_blend_shapes()
 	_setup_body_motions()
@@ -443,6 +445,29 @@ func set_gesture(gesture: StringName, time: float) -> void:
 	if gesture != _gesture:
 		_gesture = gesture
 		_play_body_motion()
+
+
+func make_ragdoll(velocity: Vector3) -> Ragdoll:
+	if ik == null or ik.rest_points.is_empty():
+		return null
+	var to_world: Transform3D = skeleton.global_transform
+	var scale_up: float = to_world.basis.get_scale().y
+	var now: PackedVector3Array = ik.points if not ik.points.is_empty() else ik.rest_points
+	return Ragdoll.new(to_world * ik.rest_points, to_world * now, velocity, _height,
+		RagdollPose.lengths(skeleton, &"LeftUpperArm", &"LeftLowerArm", &"LeftHand") * scale_up,
+		RagdollPose.lengths(skeleton, &"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot") * scale_up)
+
+
+func set_ragdoll(doll: Ragdoll, weight: float) -> void:
+	if ik != null:
+		ik.ragdoll = doll
+		ik.ragdoll_weight = weight
+
+
+func get_hips_height() -> float:
+	if ik == null or ik.rest_points.is_empty():
+		return super.get_hips_height()
+	return ik.rest_points[Ragdoll.Joint.HIPS].y
 
 
 func set_swing(angle: float) -> void:

@@ -65,7 +65,7 @@ func _process(_delta: float) -> void:
 		_dragging = true
 		_grip = _avatar.anchor_px - _press_px
 		_interaction.on_avatar_clicked()
-		_avatar.pick_up()
+		_avatar.pick_up(_press_px)
 		_ipc.send("avatar_carried", {"state": "picked_up", "drop_px": 0})
 	if _dragging:
 		_avatar.carry_to(pointer + _grip, pointer)

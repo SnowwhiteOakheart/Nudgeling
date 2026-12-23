@@ -106,6 +106,22 @@ func set_gesture(_gesture: StringName, _time: float) -> void:
 	pass
 
 
+## The body as a ragdoll in its current pose, moving with `velocity` (m/s).
+## Null if the model has none. The caller moves it, the rig follows it.
+func make_ragdoll(_velocity: Vector3) -> Ragdoll:
+	return null
+
+
+## Lets the body follow `doll` by `weight` 0..1 (null = not at all).
+func set_ragdoll(_doll: Ragdoll, _weight: float) -> void:
+	pass
+
+
+## Height of the hips above the root while standing (meters).
+func get_hips_height() -> float:
+	return get_height() * 0.53
+
+
 ## Pendulum angle in radians while carried (positive = feet to screen-right).
 func set_swing(_angle: float) -> void:
 	pass

@@ -119,6 +119,13 @@ pub enum DaemonToStage {
         duration_ms: u32,
     },
 
+    /// Switches of the user that concern the stage. Sent after connecting and
+    /// on every change.
+    StageSettings {
+        /// Tumble as a ragdoll when dropped instead of landing on the feet.
+        ragdoll_falls: bool,
+    },
+
     /// Change the look-at target of head and eyes.
     LookAt {
         /// Target to track.

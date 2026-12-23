@@ -39,6 +39,12 @@ var posture: MoodPosture
 ## How far the legs dangle (1 = sitting) and the time for it.
 var dangle: float = 0.0
 var dangle_time: float = 0.0
+## Physical body (world space) and how much it determines the pose.
+var ragdoll: Ragdoll
+var ragdoll_weight: float = 0.0
+## Points of the standing body for the ragdoll, and as posed this frame.
+var rest_points := PackedVector3Array()
+var points := PackedVector3Array()
 ## Body height in skeleton units (gesture distances scale with it).
 var body_height: float = 1.6
 ## Box around all bones as posed this frame (skeleton space). Read
@@ -52,6 +58,10 @@ func _process_modification() -> void:
 	if skel == null:
 		return
 	var to_skel: Transform3D = skel.global_transform.affine_inverse()
+	if ragdoll != null and ragdoll_weight > 0.001:
+		RagdollPose.apply(skel, ragdoll, to_skel, rest_points, ragdoll_weight)
+		_measure_outline(skel)
+		return
 	var bend: float = clampf(spine_lean, -1.0, 1.0) * MAX_LEAN + GesturePose.spine_bend(gesture, gesture_time)
 	if absf(bend) > 0.0005:
 		_rotate_bone(skel, &"Spine", _side_axis(), bend)
@@ -82,6 +92,8 @@ func _measure_outline(skel: Skeleton3D) -> void:
 		return
 	head_position = skel.get_bone_global_pose(head).origin
 	outline = AABB(head_position, Vector3.ZERO)
+	if not rest_points.is_empty():
+		points = RagdollPose.points(skel, false, body_height)
 	# All bones: hair, tails or a backpack may reach further than the limbs.
 	for bone: int in skel.get_bone_count():
 		outline = outline.expand(skel.get_bone_global_pose(bone).origin)

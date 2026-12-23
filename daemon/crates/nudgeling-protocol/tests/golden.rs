@@ -287,6 +287,16 @@ fn avatar_state() {
 }
 
 #[test]
+fn stage_settings() {
+    assert_daemon(
+        &DaemonToStage::StageSettings {
+            ragdoll_falls: true,
+        },
+        json!({"type": "stage_settings", "ragdoll_falls": true}),
+    );
+}
+
+#[test]
 fn sitting_on_windows() {
     let (window, seat) = (WindowId(4242), ScreenPoint::new(640, 300));
     assert_daemon(

@@ -30,6 +30,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Idle posture per mood on top of the idle clip (`MoodPosture`: nodding off, hand on the hip,
   hands behind the back, crossed arms, sway and tempo)
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
+- ✅ Can be lifted by hand, foot, head or body and dangles from there; optional ragdoll falls (`ragdoll on`)
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
 - Overlay polish: no taskbar entry, low-power idle
@@ -90,6 +91,6 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 | | What |
 |---|---|
-| Taken over | sitting on windows, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | climbing window edges, ragdoll, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | climbing window edges, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, third-party dance pack, Python tools: they do not fit the engine, the licence or the no-Python rule |

@@ -25,6 +25,7 @@ use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::perch::Percher;
+use crate::settings::Settings;
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
@@ -60,6 +61,7 @@ struct Ctx {
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
     life: Life,
+    settings: Arc<Mutex<Settings>>,
     shutdown: CancellationToken,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
@@ -151,6 +153,24 @@ impl Ctx {
         self.life.apply_mood(stimulus);
     }
 
+    fn settings(&self) -> Settings {
+        *self.settings.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes a setting, tells the stage and stores it.
+    async fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
+        let settings = {
+            let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
+            change(&mut settings);
+            *settings
+        };
+        self.hub.send(settings.for_stage());
+        if let Some(memory) = self.memory.clone() {
+            tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
+        }
+        Ok(())
+    }
+
     fn mood_snapshot(&self) -> nudgeling_protocol::MoodSnapshot {
         self.mood
             .lock()
@@ -198,6 +218,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         desktop,
         hub,
         mood,
+        settings: Arc::new(Mutex::new(Settings::load(memory.as_deref()))),
         memory,
         life,
         shutdown: shutdown.clone(),
@@ -282,6 +303,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
+                ctx.hub.send(ctx.settings().for_stage());
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
                     target: LookTarget::Cursor,
@@ -495,6 +517,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 Err(err) => format!("error: {err}"),
             }
         }
+        ConsoleCommand::Ragdoll(on) => match ctx.change_settings(|s| s.ragdoll_falls = on).await {
+            Ok(()) => format!("ragdoll {}", if on { "on" } else { "off" }),
+            Err(err) => format!("error: not stored: {err:#}"),
+        },
         ConsoleCommand::Stand => {
             if ctx.life.percher().leave() {
                 "gets up".to_owned()

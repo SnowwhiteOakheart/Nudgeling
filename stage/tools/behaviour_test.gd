@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_space()
 	_test_region()
 	_test_posture()
+	_test_ragdoll()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
 	_test_avatar_on_two_screens()
@@ -318,6 +319,47 @@ func _test_sitting() -> void:
 	_check(not avatar.is_seat_bound() and avatar.anchor_px.y == 1290.0, "changes its mind on the way")
 	avatar.free()
 	camera.free()
+
+
+## A standing figure of 1.6 m.
+func _figure() -> PackedVector3Array:
+	return PackedVector3Array([
+		Vector3(0, 0.88, 0), Vector3(0, 1.1, 0), Vector3(0, 1.35, 0), Vector3(0, 1.6, 0),
+		Vector3(0.12, 1.3, 0), Vector3(-0.12, 1.3, 0), Vector3(0.08, 0.83, 0), Vector3(-0.08, 0.83, 0),
+		Vector3(0.3, 0.85, 0), Vector3(-0.3, 0.85, 0), Vector3(0.08, 0.08, 0), Vector3(-0.08, 0.08, 0)])
+
+
+func _doll() -> Ragdoll:
+	var body: PackedVector3Array = _figure()
+	return Ragdoll.new(body, body, Vector3.ZERO, 1.6, Vector2(0.24, 0.23), Vector2(0.37, 0.38))
+
+
+func _test_ragdoll() -> void:
+	var trunk: float = _figure()[Ragdoll.Joint.HIPS].distance_to(_figure()[Ragdoll.Joint.NECK])
+	for joint: int in [Ragdoll.Joint.L_FOOT, Ragdoll.Joint.R_HAND, Ragdoll.Joint.HEAD_TOP, Ragdoll.Joint.NECK]:
+		var doll: Ragdoll = _doll()
+		doll.floor_y = 0.0
+		var hand := Vector3(0.0, 3.0, 0.0)
+		doll.grab(joint as Ragdoll.Joint, hand)
+		for i: int in 600:
+			doll.step(1.0 / 60.0)
+		_check(doll.pos[joint].distance_to(hand) < 0.02, "stays in the hand at %d" % joint)
+		_check(doll.pos[Ragdoll.Joint.HIPS].y < 3.0, "hangs below the hand at %d" % joint)
+		_check(absf(doll.pos[Ragdoll.Joint.HIPS].distance_to(doll.pos[Ragdoll.Joint.NECK]) - trunk) < 0.03, "keeps its shape at %d" % joint)
+		_check(doll.frame().determinant() > 0.99, "has a proper orientation at %d" % joint)
+		var head_down: bool = doll.pos[Ragdoll.Joint.HEAD_TOP].y < doll.pos[Ragdoll.Joint.HIPS].y
+		_check(head_down == (joint == Ragdoll.Joint.L_FOOT), "head down only by the foot, not at %d" % joint)
+		doll.let_go()
+		doll.walls = Vector2(-1.0, 1.0)
+		for i: int in 300:
+			doll.step(1.0 / 60.0)
+		var inside: bool = true
+		for p: Vector3 in doll.pos:
+			inside = inside and p.is_finite() and p.y >= -0.001 and absf(p.x) <= 1.001
+		_check(inside, "stays above the floor and between the walls")
+		_check(doll.speed() < 0.5, "comes to rest (%.2f m/s)" % doll.speed())
+	var knee: Vector3 = Ragdoll.hinge(Vector3(0, 1, 0), Vector3(0, 0.4, 0), 0.4, 0.4, Vector3.BACK)
+	_check(knee.z > 0.2 and is_equal_approx(knee.distance_to(Vector3(0, 1, 0)), 0.4), "knees bend forwards")
 
 
 func _test_posture() -> void:
