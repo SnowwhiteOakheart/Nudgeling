@@ -32,6 +32,7 @@ use crate::eyes::Eyes;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::perch::Percher;
+use crate::plugins::Plugins;
 use crate::recollection;
 use crate::settings::Settings;
 use crate::stage_process::{self, End, Patience, StageCommand};
@@ -260,7 +261,8 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
-    .with_apps(apps, Arc::new(ProcessLauncher));
+    .with_apps(apps, Arc::new(ProcessLauncher))
+    .with_plugins(Plugins::load(&data_dir.join("plugins")));
     let deps = VoiceDeps {
         hub: ctx.hub.clone(),
         mood: Arc::clone(&ctx.mood),

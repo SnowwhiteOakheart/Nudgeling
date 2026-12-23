@@ -33,6 +33,7 @@ pub mod ipc;
 pub mod life;
 pub mod paths;
 pub mod perch;
+pub mod plugins;
 pub mod recollection;
 pub mod rps;
 pub mod servers;

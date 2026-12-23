@@ -109,8 +109,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**
+- ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
 - macOS adapter (CoreGraphics + Accessibility), realistic PBR avatars (ARKit blend shapes),
-  wlr-layer-shell GDExtension, plugin system for community tools, multiple characters.
+  wlr-layer-shell GDExtension, multiple characters.
 
 ## Ported from OtakuSoul's desktop pet
 

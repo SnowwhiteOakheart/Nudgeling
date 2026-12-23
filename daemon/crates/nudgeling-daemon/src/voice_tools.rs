@@ -1,7 +1,7 @@
 //! Tools the LLM may call during a spoken conversation.
 //!
 //! Security tiers (ARCHITECTURE.md §9): starting one of the user's allowed
-//! programs and deleting a memory need the user's click. The others are `safe` — they only
+//! programs, using a plugin and deleting a memory need the user's click. The others are `safe` — they only
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, store a memory about the user, keep the user's alarms (which only
@@ -30,6 +30,7 @@ use crate::eyes::Eyes;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
+use crate::plugins::Plugins;
 use crate::tools::{Prepared, Tool, ToolBox};
 
 /// How long it sits on a window when asked to.
@@ -45,6 +46,7 @@ pub struct DesktopTools {
     percher: Option<Percher>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
+    plugins: Plugins,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
 }
@@ -69,6 +71,7 @@ impl DesktopTools {
             percher: None,
             apps: None,
             eyes: None,
+            plugins: Plugins::default(),
             moves: Mutex::default(),
         }
     }
@@ -138,6 +141,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_apps(mut self, apps: AppList, launcher: Arc<dyn Launcher>) -> Self {
         self.apps = (!apps.names().is_empty()).then_some((apps, launcher));
+        self
+    }
+
+    /// Adds the installed plugins.
+    #[must_use]
+    pub fn with_plugins(mut self, plugins: Plugins) -> Self {
+        self.plugins = plugins;
         self
     }
 
@@ -238,6 +248,7 @@ impl DesktopTools {
                 }),
             }));
         }
+        tools.extend(self.plugins.tools());
         tools
     }
 
@@ -645,7 +656,10 @@ impl ToolBox for DesktopTools {
             "launch_app" => self.prepare_launch(args),
             "forget" => self.prepare_forget(args),
             "look_at_window" => self.prepare_look(args),
-            other => Err(format!("unknown tool '{other}'")),
+            other => self
+                .plugins
+                .prepare(other, args)
+                .unwrap_or_else(|| Err(format!("unknown tool '{other}'"))),
         }
     }
 

@@ -96,15 +96,17 @@ impl App {
         if !self.path.is_absolute() {
             return Some("the path must be absolute");
         }
-        let extension = self
-            .path
-            .extension()
-            .map(|e| e.to_string_lossy().to_lowercase())
-            .unwrap_or_default();
-        SHELL_SCRIPTS
-            .contains(&extension.as_str())
-            .then_some("scripts and shortcuts are not started, only programs")
+        is_script(&self.path).then_some("scripts and shortcuts are not started, only programs")
     }
+}
+
+/// Windows would hand it to a shell.
+pub(crate) fn is_script(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    SHELL_SCRIPTS.contains(&extension.as_str())
 }
 
 /// Starts programs. Replaced in tests, so that they never start any.

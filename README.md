@@ -133,6 +133,27 @@ without it. The names are `wake_words = ["Mia", "Kiko"]` in `voice.toml` (any na
 the persona. `barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a
 setting in the menu, the menu counts.
 
+### Plugins
+
+A plugin gives the buddy one more thing it can do. It is a folder in `%LOCALAPPDATA%\Nudgeling\plugins` with a program
+of any language and a `plugin.toml`:
+
+```toml
+title = "Wetter"                                             # shown to you
+description = "Tells today's weather for a city."            # tells the model when to use it
+program = "wetter.exe"                                       # in this folder or an absolute path; no scripts
+# args = ["--short"]
+# timeout_secs = 10
+
+[parameters.city]
+type = "string"                                              # string, number or boolean
+description = "Name of the city"
+# optional = true
+```
+
+It gets `{"city":"Köln"}` on its standard input and prints its answer as text. The buddy shows you what it is going to
+send and asks every time. Still, only install plugins you trust: like any program they can do what you can do.
+
 ## Credits
 
 * The optional dances (menu, "Einstellungen" → "Figur" → "Mehr Tänze") are not part of this repository. Their motion data comes from the

@@ -549,7 +549,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something).
-   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`,
+   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`, every plugin,
      `look_at_window`; planned: webcam capture, move a window the user didn't name, write a long-term memory
      about a third person).
      A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
@@ -557,6 +557,11 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      model's words; the buttons ignore clicks in the first 0.7 s.
    * `forbidden` — never exposed (shell, arbitrary file access, closing/killing windows,
      keyboard/mouse injection, network requests to arbitrary URLs).
+   * ✅ Plugins (`plugins.rs`): `<data dir>/plugins/<name>/plugin.toml` declares one tool and names its program. Arguments
+     go as JSON to its standard input, never to a command line; 4000 bytes of its output go to the model. The question
+     shows every value (one line, 200 letters at most), there is no way to skip it, not even for the plugin. The answer
+     counts as written by others, as with a window: no other tool in that turn, the local model finishes it, and neither
+     audit log nor diary keep it. A plugin is a program with the user's rights, not a sandbox.
 3. **App launch** ✅: only allowlisted entries from `<data dir>/apps.toml` (`name → absolute path + fixed
    args`); no scripts, no shell, no argument interpolation from model output.
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
