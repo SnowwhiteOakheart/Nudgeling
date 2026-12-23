@@ -235,14 +235,21 @@ impl Companion {
         })
     }
 
-    /// Words for a bond level reached since the last call.
+    /// Words for a bond level reached since the last call, or for the blossom if
+    /// the user does not know about it yet.
     pub fn take_level_up(&mut self) -> Option<Reaction> {
-        let level = self.level_up.take()?;
+        let bond = &mut self.state.bond;
+        let blossom = bond.has_blossom() && !bond.told_of_blossom;
+        bond.told_of_blossom |= blossom;
+        self.dirty |= blossom;
+        if self.level_up.take().is_none() && !blossom {
+            return None;
+        }
         Some(Reaction {
             stimulus: Some(Stimulus::UserPraised),
             face: Some((Expression::Happy, 3500)),
             gesture: Some(Gesture::Heart),
-            line: Some(if level == bond::BLOSSOM_LEVEL {
+            line: Some(if blossom {
                 lines::BLOSSOM.to_owned()
             } else {
                 lines::LEVEL_UP.to_owned()
@@ -665,6 +672,10 @@ mod tests {
         assert_eq!(c.state().bond.points, 70);
         assert_eq!(c.state().habits.favorite_spot(), Some(0.75));
         assert!(c.take_level_up().is_some());
+        assert_eq!(c.take_level_up(), None);
+        c.state.bond.points = 300;
+        let line = c.take_level_up().and_then(|r| r.line);
+        assert_eq!(line.as_deref(), Some(lines::BLOSSOM), "already friends");
         assert_eq!(c.take_level_up(), None);
     }
 

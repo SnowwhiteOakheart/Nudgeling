@@ -10,7 +10,7 @@ const DAILY_CARE_CAP: u32 = 60;
 /// Points at which each level starts.
 const LEVELS: [u32; 6] = [0, 40, 120, 280, 550, 1000];
 /// Level that brings the blossom.
-pub(super) const BLOSSOM_LEVEL: usize = 2;
+const BLOSSOM_LEVEL: usize = 2;
 const TITLES: [&str; 6] = [
     "neu miteinander",
     "Bekannte",
@@ -74,6 +74,8 @@ pub struct Bond {
     pub care_day: Option<NaiveDate>,
     /// Care points of that day.
     pub care_points: u32,
+    /// The user has been told about the blossom.
+    pub told_of_blossom: bool,
 }
 
 impl Bond {
