@@ -32,6 +32,7 @@ pub mod recollection;
 pub mod servers;
 pub mod session_token;
 pub mod settings;
+pub mod stage_process;
 pub mod tools;
 pub mod voice;
 pub mod voice_config;

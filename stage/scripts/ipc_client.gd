@@ -30,7 +30,8 @@ var _retry_in: float = 0.0
 
 
 func _ready() -> void:
-	_connect()
+	# In the first frame: the scene's root still sets `url`.
+	_retry_in = 0.001
 
 
 func is_ready() -> bool:

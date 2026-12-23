@@ -52,6 +52,7 @@ var _state_accum: float = 0.0
 ##   --bubble=Text                    show a speech bubble
 ##   --question=Text                  ask with a yes and a no button
 ##   --menu                           open the menu
+##   --port=47800                     port of the daemon
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
 var _capture_accum: float = 0.0
@@ -119,6 +120,8 @@ func _parse_user_args() -> void:
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
 		elif arg.begins_with("--gesture="):
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg.begins_with("--port="):
+			ipc.url = "ws://127.0.0.1:%d" % arg.trim_prefix("--port=").to_int()
 		elif arg == "--menu":
 			_demo_menu = true
 		elif arg == "--ragdoll":

@@ -86,7 +86,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 ## Phase 6 — Remote providers & hardening (2 weeks)
 - OpenAI-compatible, Gemini, Anthropic providers (keys via OS keyring); cost/latency-aware routing
-- MessagePack codec option; crash recovery (stage auto-restart by daemon)
+- ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
+- MessagePack codec option
 - Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 

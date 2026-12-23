@@ -38,6 +38,7 @@ Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>
 
 ```powershell
 cargo run -p nudgeling-daemon
+cargo run -p nudgeling-daemon -- run --stage ../stage           # starts the stage too and restarts it after a crash
 ```
 
 Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command) and switch

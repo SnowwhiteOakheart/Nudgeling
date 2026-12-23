@@ -32,6 +32,7 @@ use crate::life::{self, Life};
 use crate::perch::Percher;
 use crate::recollection;
 use crate::settings::Settings;
+use crate::stage_process::{self, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
@@ -59,6 +60,8 @@ pub struct DaemonConfig {
     pub temperament: Temperament,
     /// Start the voice loop (servers, speaker, microphone) from `voice.toml`.
     pub voice: bool,
+    /// Start the stage and look after it.
+    pub stage: Option<StageCommand>,
 }
 
 /// Shared handles used by command execution and event handling.
@@ -291,6 +294,12 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
 
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
+    if let Some(command) = config.stage {
+        let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
+        tasks.spawn(async move {
+            stage_process::look_after(command, hub, Patience::default(), shutdown).await;
+        });
+    }
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
     if ctx.desktop.backend().hides_cursor_from_clients() {
