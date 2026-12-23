@@ -42,7 +42,11 @@ cargo run -p nudgeling-daemon -- run --stage ../stage           # starts the sta
 ```
 
 Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command) and switch
-ragdoll falls, window nudging, the microphone and the quiet hours.
+ragdoll falls, window nudging, the microphone and the quiet hours. There you also give it a snack, play hide and
+seek and choose its figure: put your own `.vrm` files into the folder that "Eigene Figuren …" opens.
+
+By voice or text it also plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
+number ("Denk dir eine Zahl aus").
 
 Wiggle the pointer over the avatar (or click its head) to pet it, drag it to carry it around. It
 greets you, suggests breaks, rings your alarms and has a life of its own; pick its nature with
