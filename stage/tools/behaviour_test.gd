@@ -464,7 +464,35 @@ func _test_avatar_on_two_screens() -> void:
 	_check(ClickThrough.covers(clicks._compute_polygon(), corners), "the opened list can be clicked")
 	list.hide()
 	_check(not ClickThrough.covers(clicks._compute_polygon(), corners), "the closed one is no obstacle")
+	clicks.popups = []
 	list.free()
+	# Every change of the region makes the avatar vanish for a moment.
+	var window := Window.new()
+	window.size = Vector2i(892, 768)
+	space.follow_with(window, Vector2(446, 616))
+	space.aim_camera(avatar.anchor_px)
+	avatar.ragdoll_falls = true
+	clicks._process(0.1)
+	var region: PackedVector2Array = clicks._region
+	var changes: int = 0
+	var start: Vector2 = avatar.anchor_px
+	avatar.pick_up()
+	for i: int in 60:
+		var at: Vector2 = start + Vector2(sin(i * 0.3) * 200.0, -400.0)
+		avatar.carry_to(at, at)
+		_run(avatar, 0.05)
+		clicks._process(0.05)
+		if clicks._region != region:
+			region = clicks._region
+			changes += 1
+	_check(changes <= 1, "one region for all swings, not %d" % changes)
+	avatar.let_go()
+	_run(avatar, 3.0)
+	avatar.teleport(start)
+	avatar.ragdoll_falls = false
+	space.follow_with(null, Vector2.ZERO)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	window.free()
 	clicks.free()
 
 	avatar.move_to(Vector2(-600, 0), "walk", 400.0)
@@ -573,6 +601,34 @@ func _test_sitting() -> void:
 	_check(avatar.seated_on() == 0, "can be picked up from its seat")
 	avatar.let_go()
 	_run(avatar, 3.0)
+	# Let go above a window, beside the seat, and with the legs already below the edge.
+	for doll: bool in [false, true]:
+		for from: Vector2 in [Vector2(-1000, 600), Vector2(-820, 640), Vector2(-1000, 860)]:
+			avatar.ragdoll_falls = doll
+			avatar.pick_up()
+			avatar.carry_to(from, from)
+			_run(avatar, 1.5)
+			var heights: Array[float] = []
+			var note: Callable = func(px: float) -> void: heights.append(px)
+			avatar.landed.connect(note)
+			avatar.let_go()
+			avatar.sit_on(7, Vector2(-1000, 700))
+			_run(avatar, 3.0)
+			avatar.landed.disconnect(note)
+			_check(avatar.seated_on() == 7 and avatar.anchor_px.is_equal_approx(Vector2(-1000, 700 + sunk)), "lands on the window from %s" % from)
+			_check(heights.size() == 1 and not avatar.is_carried(), "tells once that it landed")
+	avatar.ragdoll_falls = false
+	avatar.pick_up()
+	avatar.let_go()
+	avatar.sit_on(7, Vector2(-1000, 1100))
+	avatar.leave_seat()
+	_run(avatar, 3.0)
+	_check(avatar.anchor_px.y == 1290.0 and not avatar.is_seat_bound(), "falls on if the window is gone")
+	avatar.move_to(Vector2(-300, 1290), "walk", 100.0)
+	avatar.play_gesture(&"dance")
+	_run(avatar, 0.5)
+	_check(avatar.is_gesturing(), "stops walking to dance")
+	avatar.stop_gesture()
 	avatar.sit_on(7, Vector2(-1000, 500))
 	_run(avatar, 0.5)
 	avatar.leave_seat()

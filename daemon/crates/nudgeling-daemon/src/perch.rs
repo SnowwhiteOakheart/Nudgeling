@@ -33,6 +33,8 @@ const LEGROOM_PX: i32 = 190;
 const HALF_WIDTH_PX: i32 = 60;
 /// Height of the strip below the edge that must not be covered.
 const STRIP_PX: i32 = 24;
+/// Let go this far below an edge it still gets onto it.
+const CATCH_BELOW_PX: i32 = 90;
 /// Minimize, maximize and close stay free if the edge is long enough.
 const BUTTONS_PX: i32 = 190;
 
@@ -67,7 +69,12 @@ fn has_room(screens: &[ScreenRect], x: i32, y: i32, headroom: i32) -> bool {
 }
 
 /// Free stretches of the upper edge of `windows[index]` (front to back).
-fn ledges(windows: &[WindowInfo], index: usize, screens: &[ScreenRect]) -> Vec<Ledge> {
+fn ledges(
+    windows: &[WindowInfo],
+    index: usize,
+    screens: &[ScreenRect],
+    headroom: i32,
+) -> Vec<Ledge> {
     let window = &windows[index];
     let edge = window.rect;
     if window.is_maximized || edge.is_empty() {
@@ -75,7 +82,7 @@ fn ledges(windows: &[WindowInfo], index: usize, screens: &[ScreenRect]) -> Vec<L
     }
     let mut free = Vec::new();
     for s in screens {
-        if s.y + HEADROOM_PX <= edge.y && edge.y + LEGROOM_PX <= s.bottom() {
+        if s.y + headroom <= edge.y && edge.y + LEGROOM_PX <= s.bottom() {
             let (from, to) = (edge.x.max(s.x), edge.right().min(s.right()));
             if from < to {
                 free.push((from, to));
@@ -136,7 +143,7 @@ fn find_seat(
         if wanted.is_some_and(|id| id != window.id) {
             continue;
         }
-        let Some(longest) = ledges(windows, index, screens)
+        let Some(longest) = ledges(windows, index, screens, HEADROOM_PX)
             .into_iter()
             .max_by_key(|l| l.to - l.from)
         else {
@@ -151,6 +158,31 @@ fn find_seat(
     let (index, ledge) = best?;
     let along = (ledge.to - ledge.from) as f32 * roll.clamp(0.0, 1.0);
     Some((index, ledge.from + along as i32))
+}
+
+/// The first edge below `at`, where the user let go of the buddy, and the seat
+/// on it. Here less headroom will do: they put it there.
+fn find_landing(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    at: ScreenPoint,
+) -> Option<(usize, i32)> {
+    windows
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| {
+            w.rect.x <= at.x && at.x < w.rect.right() && w.rect.y + CATCH_BELOW_PX >= at.y
+        })
+        .filter_map(|(index, w)| {
+            let x = ledges(windows, index, screens, LEAST_HEADROOM_PX)
+                .into_iter()
+                .map(|ledge| at.x.clamp(ledge.from, ledge.to))
+                .min_by_key(|x| (x - at.x).abs())
+                .filter(|x| (x - at.x).abs() <= BUTTONS_PX + HALF_WIDTH_PX)?;
+            Some((w.rect.y, index, x))
+        })
+        .min()
+        .map(|(_, index, x)| (index, x))
 }
 
 /// The current seat.
@@ -239,13 +271,32 @@ impl Percher {
         roll: f32,
         stay: Duration,
     ) -> Result<WindowInfo, PerchError> {
+        self.sit_where(stay, |windows, screens| {
+            find_seat(windows, screens, wanted, roll)
+        })
+    }
+
+    /// The user let go of the buddy with its seat at `at`: it stays for `stay`
+    /// on the window edge below, if there is one. Returns the window. Must be
+    /// called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn catch(&self, at: ScreenPoint, stay: Duration) -> Result<WindowInfo, PerchError> {
+        self.sit_where(stay, |windows, screens| find_landing(windows, screens, at))
+    }
+
+    fn sit_where(
+        &self,
+        stay: Duration,
+        find: impl FnOnce(&[WindowInfo], &[ScreenRect]) -> Option<(usize, i32)>,
+    ) -> Result<WindowInfo, PerchError> {
         if self.hub.connected_stages() == 0 {
             return Err(PerchError::NoStage);
         }
         let mut windows = self.desktop.get_visible_windows()?;
         let mut state = self.lock();
-        let (index, x) =
-            find_seat(&windows, &state.screens, wanted, roll).ok_or(PerchError::NoSeat)?;
+        let (index, x) = find(&windows, &state.screens).ok_or(PerchError::NoSeat)?;
         let window = windows.swap_remove(index);
         let now = Instant::now();
         state.turns += 1;
@@ -381,7 +432,7 @@ mod tests {
             window(2, ScreenRect::new(200, 400, 1000, 500)),
         ];
         // Left of the covering window only 100 px are free, too few to sit.
-        let free = ledges(&windows, 1, &[SCREEN]);
+        let free = ledges(&windows, 1, &[SCREEN], HEADROOM_PX);
         assert_eq!(
             free,
             [Ledge {
@@ -415,6 +466,28 @@ mod tests {
         let picked = find_seat(&[active.clone(), other], &[SCREEN], None, 0.5);
         assert_eq!(picked.map(|(i, _)| i), Some(1));
         assert!(find_seat(&[active], &[SCREEN], None, 0.5).is_some());
+    }
+
+    #[test]
+    fn lands_on_the_first_edge_below() {
+        let windows = [
+            window(1, ScreenRect::new(300, 700, 900, 300)),
+            window(2, ScreenRect::new(200, 400, 1000, 500)),
+            window(3, ScreenRect::new(0, 130, 1300, 600)),
+        ];
+        let land = |x, y| find_landing(&windows, &[SCREEN], ScreenPoint::new(x, y));
+        assert_eq!(land(600, 50), Some((2, 600)), "little headroom is enough");
+        assert_eq!(land(600, 300), Some((1, 600)));
+        assert_eq!(land(600, 480), Some((1, 600)), "a bit below the edge");
+        assert_eq!(land(600, 500), Some((0, 600)));
+        assert_eq!(land(600, 800), None, "below all edges");
+        assert_eq!(land(1500, 100), None, "beside them");
+        // Not onto the buttons and not over the end.
+        assert_eq!(
+            land(1190, 300),
+            Some((1, 1200 - BUTTONS_PX - HALF_WIDTH_PX))
+        );
+        assert_eq!(land(205, 300), Some((1, 200 + HALF_WIDTH_PX)));
     }
 
     fn percher() -> (Percher, Arc<MockDesktop>) {

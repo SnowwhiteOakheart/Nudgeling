@@ -19,8 +19,13 @@ signal meal_over(finished: bool)
 
 enum Carry { NONE, HELD, FALLING, LANDING, TUMBLING }
 ## On the way below a window, jumping up to it, hanging from its edge, pulling
-## itself up, sitting on it.
-enum Perch { NONE, APPROACH, JUMP, HANG, PULL_UP, SEATED }
+## itself up, sitting on it. DROP: let go by the user, it falls onto the window.
+enum Perch { NONE, APPROACH, JUMP, HANG, PULL_UP, SEATED, DROP }
+
+## Let go above a window it lands this close to its seat, or hops there.
+const SEAT_NEAR_PX := 4.0
+## How fast it drifts to the seat while falling (1/s).
+const SEAT_DRIFT := 9.0
 
 ## Seconds the landing pose holds before the avatar stands again.
 const LANDING_TIME := 0.7
@@ -133,7 +138,7 @@ var _jump_time: float = 0.0
 var _climbs: bool = false
 var _hands_on_edge: bool = false
 var _swing: float = 0.0
-## Falls as a ragdoll instead of landing on its feet.
+## Hangs and falls as a ragdoll instead of dangling and landing on its feet.
 var ragdoll_falls: bool = false
 var _doll: Ragdoll
 var _doll_weight: float = 0.0
@@ -326,6 +331,9 @@ func _sync_position() -> void:
 
 ## Goes to the point `seat` on the upper edge of a window and sits down there.
 func sit_on(window: int, seat: Vector2) -> void:
+	if not busy and (_carry == Carry.FALLING or _carry == Carry.TUMBLING):
+		_drop_onto(window, seat)
+		return
 	if busy or is_carried():
 		return
 	stop_gesture()
@@ -342,6 +350,36 @@ func sit_on(window: int, seat: Vector2) -> void:
 		_start_moving(seat, "walk", speed)
 	else:
 		_jump()
+
+
+## The user let go above a window: it lands on the edge, not on the floor.
+func _drop_onto(window: int, seat: Vector2) -> void:
+	_perch_window = window
+	_seat = seat
+	_jump_from = anchor_px
+	if _carry == Carry.TUMBLING:
+		_carry = Carry.FALLING
+		_tumble_time = 0.0
+		rig.set_body_state(AvatarRig.STATE_FALL)
+	_perch = Perch.DROP
+	if _body.feet.y > _seat_anchor().y:
+		_end_drop()
+
+
+## Reached the height of the seat.
+func _end_drop() -> void:
+	_carry = Carry.NONE
+	anchor_px = _body.feet
+	if absf(anchor_px.x - _seat.x) <= SEAT_NEAR_PX and absf(anchor_px.y - _seat_anchor().y) <= SEAT_NEAR_PX:
+		_sit()
+	else:
+		_jump()
+	landed.emit(_body.drop_height())
+
+
+## The seat's height above the feet is where the user let go of it.
+func seat_px() -> Vector2:
+	return anchor_px - Vector2(0.0, rig.get_seat_height() * space.pixels_per_meter())
 
 
 ## The user moved the window.
@@ -465,12 +503,17 @@ func _sit() -> void:
 
 # --- Carrying & falling -------------------------------------------------------
 
-## True while the avatar is held by the user, falls or gets up again.
 ## Stands (or walks) on the floor with nothing important to do.
 func is_free() -> bool:
 	return not busy and not is_carried() and _doll == null and _perch == Perch.NONE
 
 
+## The user holds it or just let it go.
+func is_in_hand() -> bool:
+	return is_carried() and _carried_by_user
+
+
+## True while the avatar is held by the user, falls or gets up again.
 func is_carried() -> bool:
 	return _carry != Carry.NONE
 
@@ -490,7 +533,8 @@ func pick_up(pointer_px: Vector2 = Vector2.INF) -> void:
 	_carry = Carry.HELD
 	rig.set_facing(0.0)
 	rig.set_body_state(AvatarRig.STATE_HELD)
-	_doll = rig.make_ragdoll(Vector3.ZERO)
+	_doll = rig.make_ragdoll(Vector3.ZERO) if ragdoll_falls else null
+	rig.set_ragdoll(_doll, 0.0)
 	if _doll != null:
 		_doll_weight = 0.0
 		_doll.grab(grabbed_joint(_carry_pointer), space.screen_to_world(_carry_pointer))
@@ -622,7 +666,12 @@ func _update_carry(delta: float) -> void:
 			_body.hold(_carry_target, space.layout.free_area(held_at), space.layout.floor_at(held_at), delta)
 			swing_goal = clampf(-_body.velocity.x / SWING_SPEED, -1.0, 1.0) * MAX_SWING
 		Carry.FALLING:
-			if _body.fall(space.layout.free_area(_body.feet), space.layout.floor_at(_body.feet), delta):
+			if _perch == Perch.DROP:
+				_body.velocity.x = 0.0
+				_body.feet.x = lerpf(_body.feet.x, _seat.x, 1.0 - exp(-SEAT_DRIFT * delta))
+				if _body.fall(space.layout.free_area(_body.feet), _seat_anchor().y, delta):
+					_end_drop()
+			elif _body.fall(space.layout.free_area(_body.feet), space.layout.floor_at(_body.feet), delta):
 				_carry = Carry.LANDING
 				_landing_time = 0.0
 				rig.set_body_state(AvatarRig.STATE_LAND)
@@ -652,6 +701,9 @@ func play_gesture(gesture: StringName) -> void:
 	if busy or is_carried():
 		return
 	stop_gesture()
+	if _perch == Perch.NONE and _moving:
+		# Not while walking: it stops for it.
+		stop_moving()
 	if _perch != Perch.NONE and gesture == &"dance":
 		gesture = &"cheer"
 	_gesture = gesture

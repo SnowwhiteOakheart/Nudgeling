@@ -23,6 +23,8 @@ extends Node
 
 ## How often to check whether a smaller region would do (s).
 const SHRINK_CHECK_S := 8.0
+## Back to a tight region this long after it was carried (s).
+const AFTER_CARRY_S := 3.0
 ## Only shrink if the region is this much larger than needed.
 const SHRINK_RATIO := 1.5
 
@@ -36,6 +38,7 @@ var _region := PackedVector2Array()
 ## Everything the avatar covered since the last check.
 var _used := PackedVector2Array()
 var _used_time: float = 0.0
+var _was_in_hand: bool = false
 
 
 func setup(avatar: AvatarController, space: StageSpace, extra_controls: Array[Control]) -> void:
@@ -52,7 +55,20 @@ func _process(delta: float) -> void:
 		return
 	_used_time += _accum
 	_accum = 0.0
-	_update(_compute_polygon())
+	var needed: PackedVector2Array = _compute_polygon()
+	if _avatar.is_in_hand():
+		# One change for all poses to come instead of one with every swing.
+		needed = _whole_window()
+	elif _was_in_hand:
+		_used = needed
+		_used_time = SHRINK_CHECK_S - AFTER_CARRY_S
+	_was_in_hand = _avatar.is_in_hand()
+	_update(needed)
+
+
+func _whole_window() -> PackedVector2Array:
+	var end: Vector2 = _space.window_rect.size
+	return PackedVector2Array([Vector2.ZERO, Vector2(end.x, 0.0), end, Vector2(0.0, end.y)])
 
 
 func _compute_polygon() -> PackedVector2Array:

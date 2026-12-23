@@ -23,7 +23,7 @@ const LIST_PX := Vector2i(400, 330)
 ## Closes by itself this long after the pointer left it.
 const FORGOTTEN_S := 45.0
 const SWITCHES := {
-	"ragdoll_falls": "Fällt wie eine Stoffpuppe",
+	"ragdoll_falls": "Hängt und fällt wie eine Stoffpuppe",
 	"nudges_windows": "Darf aus Langeweile Fenster anstupsen",
 	"microphone": "Mikrofon an",
 	"remembers_talks": "Merkt sich, worüber ihr redet",

@@ -19,7 +19,7 @@ use nudgeling_brain::llm::{
 };
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_protocol::{DaemonToStage, Expression, MoodLabel, VisemeFrame};
+use nudgeling_protocol::{DaemonToStage, Expression, Gesture, MoodLabel, VisemeFrame};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::TtsClient;
@@ -168,6 +168,97 @@ fn asks_to_remember(text: &str) -> bool {
             ["merk" | "merke", "dir"] | ["vergiss", "nicht"] | ["remember", "that"]
         )
     })
+}
+
+/// What the user can ask the body for: gesture, imperatives and infinitive.
+const MOVES: [(Gesture, &[&str], &str, &str); 5] = [
+    (
+        Gesture::Dance,
+        &["tanz", "tanze", "dance"],
+        "tanzen",
+        "tanzt",
+    ),
+    (
+        Gesture::Wave,
+        &["wink", "winke", "wave"],
+        "winken",
+        "winkst",
+    ),
+    (
+        Gesture::Bow,
+        &["verbeug", "verbeuge"],
+        "verbeugen",
+        "verbeugst dich",
+    ),
+    (
+        Gesture::Stretch,
+        &["streck", "strecke"],
+        "strecken",
+        "streckst dich",
+    ),
+    (Gesture::Cheer, &["jubel", "juble"], "jubeln", "jubelst"),
+];
+
+/// Recognises "Tanz mal!" and "Kannst du tanzen?". The model often only claims
+/// to do it, so the body starts without waiting for it.
+fn asked_move(text: &str) -> Option<(Gesture, &'static str)> {
+    const BEFORE: [&str; 17] = [
+        "bitte",
+        "mal",
+        "los",
+        "komm",
+        "jetzt",
+        "und",
+        "dann",
+        "doch",
+        "hey",
+        "hallo",
+        "ok",
+        "okay",
+        "so",
+        "ja",
+        "nochmal",
+        "nudgeling",
+        "please",
+    ];
+    const ASKS: [&str; 10] = [
+        "kannst",
+        "könntest",
+        "kannste",
+        "sollst",
+        "solltest",
+        "würdest",
+        "willst",
+        "magst",
+        "lass",
+        "darfst",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    if has(&[
+        "nicht", "nie", "kein", "keine", "keinen", "ohne", "stopp", "hör",
+    ]) {
+        return None;
+    }
+    MOVES
+        .iter()
+        .find_map(|(gesture, imperatives, infinitive, now)| {
+            let commanded = words.iter().enumerate().any(|(i, w)| {
+                imperatives.contains(w)
+                    && (i == 0
+                        || BEFORE.contains(&words[i - 1])
+                        || (*gesture == Gesture::Dance && has(&["zeig", "mach", "führ"])))
+            });
+            let asked = words.contains(infinitive)
+                && has(&ASKS)
+                && has(&["du", "kannste", "uns", "dich"])
+                && !has(&["ich", "wo", "wann", "warum", "wie"]);
+            (commanded || asked).then_some((*gesture, *now))
+        })
 }
 
 /// Without this the model makes up what a window shows (seen with
@@ -687,6 +778,17 @@ impl Conversation {
             // At the end: what was read ahead stays valid.
             let text = format!("\n{note}");
             user_message.content.push(ContentPart::Text { text });
+        } else if let Some((gesture, now)) = asked_move(user_text) {
+            tracing::info!(?gesture, "moves as asked");
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+            if let (Gesture::Dance, Some(companion)) = (gesture, &self.companion) {
+                life::lock(companion).played(Now::at(&Local::now()));
+            }
+            let text = format!(
+                "\n[Du {now} schon, dein Körper macht es gerade. Rufe play_gesture nicht auf, sag \
+                 nur einen kurzen Satz dazu.]"
+            );
+            user_message.content.push(ContentPart::Text { text });
         } else if self.tools.is_some() && asks_to_remember(user_text) {
             let text = format!("\n{REMEMBER_NOW}");
             user_message.content.push(ContentPart::Text { text });
@@ -977,6 +1079,37 @@ mod tests {
             "Was merkst du?",
         ] {
             assert!(!asks_to_remember(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn hears_when_it_should_move() {
+        for text in [
+            "Tanz!",
+            "Tanz mal für mich",
+            "Bitte tanze",
+            "Kannst du tanzen?",
+            "Lass uns tanzen",
+            "Zeig mir einen Tanz",
+            "Hey Nudgeling, tanz mal!",
+        ] {
+            assert_eq!(
+                asked_move(text).map(|m| m.0),
+                Some(Gesture::Dance),
+                "{text}"
+            );
+        }
+        assert_eq!(asked_move("Wink mal").map(|m| m.0), Some(Gesture::Wave));
+        assert_eq!(asked_move("Verbeuge dich").map(|m| m.0), Some(Gesture::Bow));
+        for text in [
+            "Tanz nicht!",
+            "Hör auf zu tanzen",
+            "Der Tanz war schön",
+            "Ich war gestern tanzen",
+            "Kannst du mir sagen, wo ich tanzen lernen kann?",
+            "Ich winke dir",
+        ] {
+            assert_eq!(asked_move(text), None, "{text}");
         }
     }
 

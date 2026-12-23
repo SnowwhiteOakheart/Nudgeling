@@ -89,6 +89,7 @@ func _release() -> void:
 	if _dragging:
 		_dragging = false
 		_avatar.let_go()
+		_ipc.send("avatar_let_go", {"seat": StageSpace.point_to_dict(_avatar.seat_px())})
 	else:
 		_send_touch("tap", _press_px)
 

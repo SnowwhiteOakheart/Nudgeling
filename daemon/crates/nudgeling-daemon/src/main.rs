@@ -97,6 +97,10 @@ enum Command {
         /// Seconds to wait for the Godot stage to connect.
         #[arg(long, default_value_t = 20)]
         wait_stage: u64,
+        /// Instead of walking there it is dropped onto the window; the stage
+        /// needs `--gesture=grab_head`.
+        #[arg(long)]
+        dropped: bool,
     },
     /// End-to-end test: smoothly push a window and verify its position.
     DemoPush {
@@ -368,9 +372,10 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Command::DemoSit { wait_stage } => {
-            app::demo_sit(ipc_addr, Duration::from_secs(wait_stage)).await
-        }
+        Command::DemoSit {
+            wait_stage,
+            dropped,
+        } => app::demo_sit(ipc_addr, Duration::from_secs(wait_stage), dropped).await,
         Command::DemoPush {
             title,
             kind,

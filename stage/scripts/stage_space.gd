@@ -45,11 +45,13 @@ func set_layout(p_layout: DesktopLayout, p_overlay_rect: Rect2i) -> void:
 		window_rect = Rect2(overlay_rect)
 
 
-## From now on `window` follows the avatar, whose feet stay at `feet` in it.
+## From now on `window` (null = none) follows the avatar, whose feet stay at
+## `feet` in it.
 func follow_with(window: Window, feet: Vector2) -> void:
 	_window = window
 	_feet_in_window = feet
-	window_rect.size = Vector2(window.size)
+	if window != null:
+		window_rect.size = Vector2(window.size)
 
 
 ## Moves window and camera to `focus` (the feet, desktop pixels). The camera

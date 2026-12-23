@@ -51,7 +51,7 @@ var _state_accum: float = 0.0
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
 ##                                    or "pet" for the hearts
 ##                                    or lift it: grab_hand, grab_foot, grab_head, grab_body
-##   --ragdoll                        falls as a ragdoll
+##   --ragdoll                        hangs and falls as a ragdoll
 ##   --mood=sleepy                    start in this mood
 ##   --screen=0                       stay on one monitor (default: all)
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
@@ -221,6 +221,7 @@ func _play_demo_grip() -> void:
 	if time < 1.0 or time > 5.0:
 		if _demo_grip != Vector2.INF:
 			avatar.let_go()
+			ipc.send("avatar_let_go", {"seat": StageSpace.point_to_dict(avatar.seat_px())})
 			_demo_grip = Vector2.INF
 		return
 	if _demo_grip == Vector2.INF:

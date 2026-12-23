@@ -113,6 +113,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
+| `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.gd`), the daemon finds the words |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -177,14 +178,17 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 ### 4.2 Carrying and ragdoll (`ragdoll.gd`, `ragdoll_pose.gd`)
 
+* With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
+  following is with the switch on (menu or `ragdoll on`, stored in the memory database).
 * Grabbing the avatar picks the nearest of hands, feet, head, shoulders, hip joints and collar; the rest of
   the body dangles from it. The body is a small Verlet simulation of 12 points (120 Hz, no physics engine).
-* Let go it straightens in the air and lands on its feet. With `ragdoll on` (console, stored in the
-  memory database, off by default) it tumbles to the floor and then gets up.
+* Let go it tumbles to the floor and then gets up.
 * Models without the needed humanoid bones and the placeholder use the older pendulum pose.
 
 ### 4.1 Sitting on windows (`perch.rs`)
 
+* Let go above a window by the user, it lands on the first free edge below (`Percher::catch`), also if
+  its legs hang up to 90 px below it already; otherwise it falls to the floor.
 * The daemon picks the seat: a free stretch of a window's upper edge with room for the body above and
   the legs below, not under other windows, away from the window buttons and preferably not on the
   active window. The window itself is never moved.
@@ -195,7 +199,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   pushed against the top. If the stage leaves by itself (picked up, pushing, walking), it just stops
   reporting `seated_on`.
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
-  end-to-end test `demo-sit`.
+  end-to-end test `demo-sit` (`--dropped`: let go above it).
 
 ---
 
@@ -225,7 +229,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   avatar across all monitors (`--screen=N` keeps it on one). Reason: on Windows the mouse
   passthrough region also clips the picture, and **every region change makes the avatar vanish
   for a frame or more**. In a moving window the region stays the same while walking;
-  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it.
+  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it. While the
+  user carries it, the region is the whole window: one change instead of one with every swing.
   `WINDOW_FLAG_MOUSE_PASSTHROUGH` is no alternative: clicks do not reach other programs.
 * Godot is only *system*-DPI aware. On a monitor with another scale Windows reports and draws
   converted pixels, which do not match the daemon's. `stage/run.cmd` sets

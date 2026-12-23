@@ -512,6 +512,13 @@ pub enum StageToDaemon {
         drop_px: u32,
     },
 
+    /// The user let go of the avatar in the air. Answered by
+    /// [`DaemonToStage::SitOnWindow`] if there is a window edge to sit on.
+    AvatarLetGo {
+        /// Where its seat is right now.
+        seat: ScreenPoint,
+    },
+
     /// The user changed switches in the menu; missing ones stay as they are.
     /// Answered by [`DaemonToStage::StageSettings`].
     ChangeSettings {

@@ -556,6 +556,12 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
+            StageToDaemon::AvatarLetGo { seat } => {
+                match ctx.life.percher().catch(seat, SIT_ON_COMMAND) {
+                    Ok(window) => tracing::info!(window = %window.id, "lands on a window"),
+                    Err(err) => tracing::debug!(%err, "falls to the floor"),
+                }
+            }
             StageToDaemon::UserText { text } => {
                 ctx.apply_mood(Stimulus::ConversationTurn);
                 // Until the LLM pipeline lands, "/cmd" runs console commands.
@@ -1083,7 +1089,11 @@ pub async fn demo_push(opts: DemoOptions) -> anyhow::Result<()> {
 ///
 /// # Errors
 /// If no stage connects in time or a step does not happen.
-pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow::Result<()> {
+pub async fn demo_sit(
+    ipc_addr: SocketAddr,
+    wait_for_stage: Duration,
+    dropped: bool,
+) -> anyhow::Result<()> {
     let platform = platform_adapter();
     let (window, guard) = resolve_demo_window(platform.as_ref(), None)?;
     // Sees only the test window, whatever else is open.
@@ -1112,6 +1122,36 @@ pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow:
     .await
     .context("no stage connected")??;
     println!("stage connected, avatar at {anchor:?}");
+
+    if dropped {
+        let below = nudgeling_protocol::ScreenPoint::new(anchor.x - 320, anchor.y - 420);
+        desktop.set_window_position(window, below)?;
+        let seat = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let StageToDaemon::AvatarLetGo { seat } = events.recv().await?.message {
+                    return anyhow::Ok(seat);
+                }
+            }
+        })
+        .await
+        .context("nobody let go of the avatar")??;
+        println!("let go with its seat at {seat:?}");
+        percher.catch(seat, Duration::from_secs(60))?;
+        tokio::time::timeout(Duration::from_secs(4), async {
+            loop {
+                if let StageToDaemon::AvatarState { seated_on, .. } = events.recv().await?.message {
+                    if seated_on == Some(window) {
+                        return anyhow::Ok(());
+                    }
+                }
+            }
+        })
+        .await
+        .context("fell through the window")??;
+        println!("demo-sit OK: landed on the window");
+        shutdown.cancel();
+        return Ok(());
+    }
 
     percher.sit(Some(window), 0.5, Duration::from_secs(60))?;
     let mut wait_until = async |what: &str, seated: bool, y: std::ops::Range<i32>| {

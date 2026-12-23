@@ -445,6 +445,16 @@ fn bond() {
 }
 
 #[test]
+fn let_go_in_the_air() {
+    assert_stage(
+        &StageToDaemon::AvatarLetGo {
+            seat: ScreenPoint::new(-300, 420),
+        },
+        json!({"type": "avatar_let_go", "seat": {"x": -300, "y": 420}}),
+    );
+}
+
+#[test]
 fn hide_and_seek() {
     for (state, s) in [
         (HideState::Counting, "counting"),
