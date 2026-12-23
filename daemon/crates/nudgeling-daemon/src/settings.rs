@@ -21,6 +21,8 @@ pub struct Settings {
     pub remembers_talks: bool,
     /// When it does nothing unasked.
     pub quiet_hours: QuietHours,
+    /// It wears a blossom in its hair, once the bond brought one.
+    pub blossom: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +36,7 @@ impl Default for Settings {
                 from: 22 * 60,
                 to: 8 * 60,
             },
+            blossom: false,
         }
     }
 }
@@ -67,15 +70,20 @@ impl Settings {
         Ok(())
     }
 
-    /// As shown in the stage's menu.
+    /// As shown in the stage's menu; `has_blossom`: the bond brought one.
     #[must_use]
-    pub const fn for_stage(&self) -> DaemonToStage {
+    pub const fn for_stage(&self, has_blossom: bool) -> DaemonToStage {
         DaemonToStage::StageSettings {
             ragdoll_falls: self.ragdoll_falls,
             nudges_windows: self.nudges_windows,
             microphone: self.microphone,
             remembers_talks: self.remembers_talks,
             quiet_hours: self.quiet_hours,
+            blossom: if has_blossom {
+                Some(self.blossom)
+            } else {
+                None
+            },
         }
     }
 }
@@ -95,6 +103,7 @@ mod tests {
             microphone: false,
             remembers_talks: false,
             quiet_hours: QuietHours { from: 0, to: 0 },
+            blossom: true,
         };
         on.save(&memory).expect("save");
         assert_eq!(Settings::load(Some(&memory)), on);

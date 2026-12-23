@@ -358,6 +358,12 @@ impl Life {
         };
     }
 
+    /// Whether the bond is close enough for the blossom.
+    #[must_use]
+    pub fn has_blossom(&self) -> bool {
+        lock(&self.companion).state().bond.has_blossom()
+    }
+
     /// The avatar moved or became busy/free.
     pub fn avatar_state(&self, anchor: ScreenPoint, busy: bool) {
         let mut stage = self.lock_stage();

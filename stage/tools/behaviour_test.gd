@@ -290,6 +290,9 @@ func _test_menu() -> void:
 	menu.show_settings({"microphone": true, "nudges_windows": false, "quiet_hours": {"from": 1320, "to": 480}})
 	_check(menu._settings.visible and menu._switches["microphone"].button_pressed, "shows what the daemon reports")
 	_check(changes.is_empty(), "showing is not changing")
+	_check(not menu._switches["blossom"].visible, "no blossom before the friendship")
+	menu.show_settings({"microphone": true, "blossom": false, "quiet_hours": {"from": 1320, "to": 480}})
+	_check(menu._switches["blossom"].visible, "offers the blossom")
 	menu._switches["microphone"].button_pressed = false
 	_check(not menu._dances.visible, "no dances to load unless the daemon says so")
 	menu.offer_dances(true)

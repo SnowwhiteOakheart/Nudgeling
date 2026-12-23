@@ -237,12 +237,16 @@ impl Companion {
 
     /// Words for a bond level reached since the last call.
     pub fn take_level_up(&mut self) -> Option<Reaction> {
-        self.level_up.take()?;
+        let level = self.level_up.take()?;
         Some(Reaction {
             stimulus: Some(Stimulus::UserPraised),
             face: Some((Expression::Happy, 3500)),
             gesture: Some(Gesture::Heart),
-            line: Some(lines::LEVEL_UP.to_owned()),
+            line: Some(if level == bond::BLOSSOM_LEVEL {
+                lines::BLOSSOM.to_owned()
+            } else {
+                lines::LEVEL_UP.to_owned()
+            }),
         })
     }
 

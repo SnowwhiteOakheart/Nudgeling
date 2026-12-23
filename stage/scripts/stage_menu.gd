@@ -22,6 +22,7 @@ const SWITCHES := {
 	"nudges_windows": "Darf aus Langeweile Fenster anstupsen",
 	"microphone": "Mikrofon an",
 	"remembers_talks": "Merkt sich, worüber ihr redet",
+	"blossom": "Blüte im Haar",
 }
 
 var _avatar: AvatarController
@@ -123,6 +124,8 @@ func set_online(online: bool) -> void:
 func show_settings(msg: Dictionary) -> void:
 	for key: String in _switches:
 		_switches[key].set_pressed_no_signal(bool(msg.get(key, false)))
+	# Comes with the friendship.
+	_switches["blossom"].visible = msg.has("blossom")
 	var hours: Dictionary = msg.get("quiet_hours", {})
 	_quiet_from.set_value_no_signal(floorf(float(hours.get("from", 0)) / 60.0))
 	_quiet_to.set_value_no_signal(floorf(float(hours.get("to", 0)) / 60.0))

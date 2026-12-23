@@ -7,6 +7,9 @@ use crate::mood::XorShift;
 
 /// The bond rose.
 pub const LEVEL_UP: &str = "Weißt du was? Ich mag dich noch ein bisschen mehr!";
+/// The bond reached the level that brings the blossom.
+pub const BLOSSOM: &str = "Weißt du was? Wir sind jetzt Freunde! Magst du mir eine Blüte ins Haar \
+    stecken? Du findest sie in meinem Menü.";
 /// Break suggestion.
 pub const BREAK_HINT: &str =
     "Du sitzt schon ewig dran. Kurze Pause? Strecken, trinken, Augen zu. Ich pass auf!";

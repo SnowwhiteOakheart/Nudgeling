@@ -260,7 +260,7 @@ impl Ctx {
             change(&mut settings);
             *settings
         };
-        self.hub.send(settings.for_stage());
+        self.hub.send(settings.for_stage(self.life.has_blossom()));
         self.microphone.send_replace(settings.microphone);
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
@@ -464,7 +464,8 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
-                ctx.hub.send(ctx.settings().for_stage());
+                ctx.hub
+                    .send(ctx.settings().for_stage(ctx.life.has_blossom()));
                 ctx.send_dances();
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
@@ -477,6 +478,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 microphone,
                 remembers_talks,
                 quiet_hours,
+                blossom,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
@@ -486,6 +488,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.quiet_hours = quiet_hours
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
+                    s.blossom = blossom.unwrap_or(s.blossom);
                 });
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
@@ -601,6 +604,7 @@ async fn cursor_stream(
 }
 
 async fn mood_ticker(ctx: Ctx) {
+    let mut had_blossom = ctx.life.has_blossom();
     let mut interval = tokio::time::interval(MOOD_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     interval.tick().await;
@@ -608,6 +612,10 @@ async fn mood_ticker(ctx: Ctx) {
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             _ = interval.tick() => {}
+        }
+        if !had_blossom && ctx.life.has_blossom() {
+            had_blossom = true;
+            ctx.hub.send(ctx.settings().for_stage(true));
         }
         let changed = ctx
             .mood

@@ -9,6 +9,8 @@ const NEW_DAY_POINTS: u32 = 10;
 const DAILY_CARE_CAP: u32 = 60;
 /// Points at which each level starts.
 const LEVELS: [u32; 6] = [0, 40, 120, 280, 550, 1000];
+/// Level that brings the blossom.
+pub(super) const BLOSSOM_LEVEL: usize = 2;
 const TITLES: [&str; 6] = [
     "neu miteinander",
     "Bekannte",
@@ -79,6 +81,12 @@ impl Bond {
     #[must_use]
     pub fn level(&self) -> usize {
         LEVELS.iter().rposition(|p| self.points >= *p).unwrap_or(0)
+    }
+
+    /// Friends: it may wear a blossom in its hair.
+    #[must_use]
+    pub fn has_blossom(&self) -> bool {
+        self.level() >= BLOSSOM_LEVEL
     }
 
     /// German name of the level.
@@ -161,6 +169,9 @@ mod tests {
         bond.care(day(2), Care::Pat);
         assert_eq!(bond.points, 62);
         assert_eq!(bond.next_level_at(), Some(120));
+        assert!(!bond.has_blossom());
+        bond.points = 120;
+        assert!(bond.has_blossom());
         bond.points = 5000;
         assert_eq!((bond.level(), bond.next_level_at()), (5, None));
     }

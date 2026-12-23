@@ -132,6 +132,10 @@ pub enum DaemonToStage {
         remembers_talks: bool,
         /// When it does nothing unasked.
         quiet_hours: QuietHours,
+        /// It wears a blossom in its hair. Missing until the bond is close
+        /// enough for one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blossom: Option<bool>,
     },
 
     /// Dances (VRM Animation files) the user loaded. Sent after connecting and
@@ -502,6 +506,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         quiet_hours: Option<QuietHours>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blossom: Option<bool>,
     },
 
     /// The user wants the optional dances. The daemon asks for consent before

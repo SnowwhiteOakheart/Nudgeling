@@ -106,6 +106,11 @@ func set_breath(_breath: float) -> void:
 	pass
 
 
+## Puts a blossom into the hair or takes it out.
+func set_blossom(_worn: bool) -> void:
+	pass
+
+
 ## More dances: full paths of VRM Animation files outside the project.
 func add_dances(_files: PackedStringArray) -> void:
 	pass

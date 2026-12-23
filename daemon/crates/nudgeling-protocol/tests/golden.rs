@@ -337,10 +337,12 @@ fn stage_settings() {
                 from: 1320,
                 to: 480,
             },
+            blossom: Some(true),
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
-            "microphone": true, "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480}
+            "microphone": true, "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480},
+            "blossom": true
         }),
     );
     assert_stage(
@@ -350,6 +352,7 @@ fn stage_settings() {
             microphone: Some(false),
             remembers_talks: None,
             quiet_hours: Some(QuietHours { from: 0, to: 0 }),
+            blossom: None,
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0}

@@ -45,6 +45,7 @@ var _state_accum: float = 0.0
 ##   --model=res://avatars/x.vrm      override AvatarController.model_path
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
+##   --blossom                        with the blossom in its hair
 ##   --dances=<folder>                more dances for captures (.vrma files)
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
 ##                                    or "pet" for the hearts
@@ -65,6 +66,7 @@ var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
 var _demo_question: String = ""
 var _demo_menu: bool = false
+var _demo_blossom: bool = false
 var _demo_dances: String = ""
 var _demo_mood: String = ""
 var _demo_grip := Vector2.INF
@@ -111,6 +113,8 @@ func _ready() -> void:
 	ipc.disconnected.connect(avatar.leave_seat)
 	ipc.disconnected.connect(func() -> void: StageSpace.streamed_mouse = Vector2.INF)
 
+	if _demo_blossom:
+		avatar.rig.set_blossom(true)
 	if _demo_dances != "":
 		var files := PackedStringArray()
 		for file: String in DirAccess.get_files_at(_demo_dances):
@@ -142,6 +146,8 @@ func _parse_user_args() -> void:
 			ipc.url = "ws://127.0.0.1:%d" % arg.trim_prefix("--port=").to_int()
 		elif arg.begins_with("--dances="):
 			_demo_dances = arg.trim_prefix("--dances=")
+		elif arg == "--blossom":
+			_demo_blossom = true
 		elif arg == "--menu":
 			_demo_menu = true
 		elif arg == "--ragdoll":
@@ -336,6 +342,7 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))
 		"stage_settings":
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
+			avatar.rig.set_blossom(bool(msg.get("blossom", false)))
 			menu.show_settings(msg)
 		"set_mood":
 			avatar.apply_mood(msg)
