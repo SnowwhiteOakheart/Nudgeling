@@ -1,0 +1,165 @@
+class_name StageMenu
+extends PanelContainer
+## Menu beside the avatar: talk to it by typing and change the user's
+## switches. The daemon keeps the switches; the menu shows what it reports and
+## sends what the user changed.
+
+## The user typed something.
+signal text_entered(text: String)
+## The user changed switches: the fields of `change_settings`.
+signal settings_changed(changes: Dictionary)
+
+const GAP_PX := 14.0
+const WIDTH_PX := 270.0
+## Closes by itself this long after the pointer left it.
+const FORGOTTEN_S := 45.0
+const SWITCHES := {
+	"ragdoll_falls": "Fällt wie eine Stoffpuppe",
+	"nudges_windows": "Darf aus Langeweile Fenster anstupsen",
+	"microphone": "Mikrofon an",
+}
+
+var _avatar: AvatarController
+var _space: StageSpace
+var _input := LineEdit.new()
+var _switches: Dictionary[String, CheckButton] = {}
+var _quiet_from := SpinBox.new()
+var _quiet_to := SpinBox.new()
+var _settings := VBoxContainer.new()
+var _left: float = 0.0
+
+
+func _ready() -> void:
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.16, 0.15, 0.21, 0.96)
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(12.0)
+	style.set_border_width_all(2)
+	style.border_color = Color(0.55, 0.52, 0.7, 0.9)
+	add_theme_stylebox_override("panel", style)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 8)
+	add_child(rows)
+
+	var top := HBoxContainer.new()
+	rows.add_child(top)
+	_input.placeholder_text = "Sag etwas …"
+	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_input.text_submitted.connect(_submit)
+	top.add_child(_input)
+	var close_button := Button.new()
+	close_button.text = "×"
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.custom_minimum_size = Vector2(32.0, 0.0)
+	close_button.pressed.connect(close)
+	top.add_child(close_button)
+
+	rows.add_child(_settings)
+	for key: String in SWITCHES:
+		var button := CheckButton.new()
+		button.text = SWITCHES[key]
+		button.focus_mode = Control.FOCUS_NONE
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size = Vector2(WIDTH_PX, 0.0)
+		button.add_theme_font_size_override("font_size", 14)
+		button.toggled.connect(_on_toggled.bind(key))
+		_settings.add_child(button)
+		_switches[key] = button
+	var quiet := HBoxContainer.new()
+	_settings.add_child(quiet)
+	quiet.add_child(_caption("Ruhe von"))
+	quiet.add_child(_quiet_from)
+	quiet.add_child(_caption("bis"))
+	quiet.add_child(_quiet_to)
+	quiet.add_child(_caption("Uhr"))
+	for box: SpinBox in [_quiet_from, _quiet_to]:
+		box.max_value = 23.0
+		box.value_changed.connect(_on_quiet_changed)
+	set_online(false)
+
+
+func _caption(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 14)
+	return label
+
+
+func setup(avatar: AvatarController, space: StageSpace) -> void:
+	_avatar = avatar
+	_space = space
+
+
+## Without a daemon there is nothing to change.
+func set_online(online: bool) -> void:
+	_settings.visible = online
+
+
+## Shows what the daemon reports in `stage_settings`.
+func show_settings(msg: Dictionary) -> void:
+	for key: String in _switches:
+		_switches[key].set_pressed_no_signal(bool(msg.get(key, false)))
+	var hours: Dictionary = msg.get("quiet_hours", {})
+	_quiet_from.set_value_no_signal(floorf(float(hours.get("from", 0)) / 60.0))
+	_quiet_to.set_value_no_signal(floorf(float(hours.get("to", 0)) / 60.0))
+	set_online(true)
+
+
+func toggle() -> void:
+	if visible:
+		close()
+		return
+	visible = true
+	_left = FORGOTTEN_S
+	_follow()
+	_input.grab_focus()
+
+
+func close() -> void:
+	visible = false
+	_input.clear()
+
+
+## Top-left corner beside `avatar`, on the side with more room, inside `area`.
+static func place(menu: Vector2, avatar: Rect2, area: Rect2) -> Vector2:
+	var at := Vector2(avatar.end.x + GAP_PX, avatar.position.y)
+	if area.end.x - avatar.end.x < avatar.position.x - area.position.x:
+		at.x = avatar.position.x - GAP_PX - menu.x
+	return at.clamp(area.position, (area.end - menu).max(area.position))
+
+
+func _submit(text: String) -> void:
+	close()
+	if text.strip_edges() != "":
+		text_entered.emit(text)
+
+
+func _on_toggled(on: bool, key: String) -> void:
+	settings_changed.emit({key: on})
+
+
+func _on_quiet_changed(_value: float) -> void:
+	settings_changed.emit({
+		"quiet_hours": {"from": int(_quiet_from.value) * 60, "to": int(_quiet_to.value) * 60},
+	})
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_left = FORGOTTEN_S if get_global_rect().has_point(get_global_mouse_position()) else _left - delta
+	if _left <= 0.0:
+		close()
+		return
+	_follow()
+
+
+func _follow() -> void:
+	if _avatar == null or _space == null:
+		return
+	reset_size()
+	var bounds: Rect2i = _avatar.screen_bounds()
+	var local := Rect2(_space.to_local_px(Vector2(bounds.position)), Vector2(bounds.size))
+	position = place(size, local, _space.visible_area(_avatar.anchor_px))

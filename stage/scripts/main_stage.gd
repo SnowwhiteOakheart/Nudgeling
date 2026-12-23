@@ -32,7 +32,7 @@ const DEMO_GRIPS := {
 @onready var click_through: ClickThrough = $ClickThrough
 @onready var touch: AvatarTouch = $AvatarTouch
 @onready var bubble: SpeechBubble = $UI/SpeechBubble
-@onready var chat_input: LineEdit = $UI/ChatInput
+@onready var menu: StageMenu = $UI/StageMenu
 
 var space: StageSpace
 var _layout_accum: float = 0.0
@@ -51,6 +51,7 @@ var _state_accum: float = 0.0
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
 ##   --question=Text                  ask with a yes and a no button
+##   --menu                           open the menu
 var _capture_dir: String = ""
 var _capture_every: float = 1.0
 var _capture_accum: float = 0.0
@@ -58,6 +59,7 @@ var _capture_index: int = 0
 var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
 var _demo_question: String = ""
+var _demo_menu: bool = false
 var _demo_mood: String = ""
 var _demo_grip := Vector2.INF
 
@@ -75,13 +77,17 @@ func _ready() -> void:
 	if _can_move_window():
 		_shrink_window()
 	interaction.setup(avatar, ipc, space)
-	var clickable_ui: Array[Control] = [chat_input, bubble]
+	var clickable_ui: Array[Control] = [menu, bubble]
 	click_through.setup(avatar, space, clickable_ui)
 	touch.setup(avatar, interaction, ipc, space)
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
 		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
 	ipc.disconnected.connect(bubble.close_any_question)
+	menu.setup(avatar, space)
+	menu.text_entered.connect(func(text: String) -> void: ipc.send("user_text", {"text": text}))
+	menu.settings_changed.connect(func(changes: Dictionary) -> void: ipc.send("change_settings", changes))
+	ipc.disconnected.connect(menu.set_online.bind(false))
 
 	ipc.hello_provider = _hello
 	ipc.message_received.connect(_on_message)
@@ -97,9 +103,9 @@ func _ready() -> void:
 		bubble.show_text(_demo_bubble, 60_000)
 	if _demo_question != "":
 		bubble.ask(1, _demo_question, 60_000)
-
-	chat_input.visible = false
-	chat_input.text_submitted.connect(_on_chat_submitted)
+	if _demo_menu:
+		menu.show_settings({"microphone": true, "quiet_hours": {"from": 1320, "to": 480}})
+		menu.toggle()
 
 
 func _parse_user_args() -> void:
@@ -113,6 +119,8 @@ func _parse_user_args() -> void:
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
 		elif arg.begins_with("--gesture="):
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg == "--menu":
+			_demo_menu = true
 		elif arg == "--ragdoll":
 			avatar.ragdoll_falls = true
 		elif arg.begins_with("--mood="):
@@ -203,7 +211,7 @@ func _can_move_window() -> bool:
 
 ## Saves energy: the avatar mostly just stands there, all day long.
 func _limit_frames(delta: float) -> void:
-	_calm_time = 0.0 if avatar.is_lively() or chat_input.visible else _calm_time + delta
+	_calm_time = 0.0 if avatar.is_lively() or menu.visible else _calm_time + delta
 	Engine.max_fps = CALM_FPS if _calm_time > CALM_AFTER else LIVELY_FPS
 
 
@@ -299,6 +307,7 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))
 		"stage_settings":
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
+			menu.show_settings(msg)
 		"set_mood":
 			avatar.apply_mood(msg)
 		"set_expression":
@@ -334,7 +343,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	match mb.button_index:
 		MOUSE_BUTTON_RIGHT:
 			button = "right"
-			_toggle_chat()
+			menu.toggle()
 		MOUSE_BUTTON_MIDDLE:
 			button = "middle"
 		MOUSE_BUTTON_LEFT:
@@ -346,23 +355,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		"button": button,
 		"position": StageSpace.point_to_dict(space.to_screen_px(mb.position)),
 	})
-
-
-func _toggle_chat() -> void:
-	chat_input.visible = not chat_input.visible
-	if chat_input.visible:
-		var bounds: Rect2i = avatar.screen_bounds()
-		var local: Vector2 = space.to_local_px(Vector2(bounds.position))
-		chat_input.position = SpeechBubble.place(
-			chat_input.size, Rect2(local, Vector2(bounds.size)), space.visible_area(avatar.anchor_px))
-		chat_input.grab_focus()
-
-
-func _on_chat_submitted(text: String) -> void:
-	if text.strip_edges() != "":
-		ipc.send("user_text", {"text": text})
-	chat_input.clear()
-	chat_input.visible = false
 
 
 func _process(delta: float) -> void:
@@ -380,7 +372,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = {
 		"anchor": StageSpace.point_to_dict(avatar.anchor_px),
 		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
-		"busy": avatar.busy or avatar.is_carried(),
+		"busy": avatar.busy or avatar.is_carried() or menu.visible,
 	}
 	if avatar.seated_on() != 0:
 		state["seated_on"] = avatar.seated_on()

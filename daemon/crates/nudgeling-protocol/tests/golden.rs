@@ -7,8 +7,8 @@
 
 use nudgeling_protocol::{
     ActionOutcome, CarryState, DaemonToStage, Expression, Gesture, HorizontalDirection,
-    InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot, MouseButton, ScreenPoint,
-    ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme, VisemeFrame, WindowId,
+    InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot, MouseButton, QuietHours,
+    ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme, VisemeFrame, WindowId,
     WindowInteraction,
 };
 use serde_json::{Value, json};
@@ -330,8 +330,28 @@ fn stage_settings() {
     assert_daemon(
         &DaemonToStage::StageSettings {
             ragdoll_falls: true,
+            nudges_windows: false,
+            microphone: true,
+            quiet_hours: QuietHours {
+                from: 1320,
+                to: 480,
+            },
         },
-        json!({"type": "stage_settings", "ragdoll_falls": true}),
+        json!({
+            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
+            "microphone": true, "quiet_hours": {"from": 1320, "to": 480}
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::ChangeSettings {
+            ragdoll_falls: None,
+            nudges_windows: None,
+            microphone: Some(false),
+            quiet_hours: Some(QuietHours { from: 0, to: 0 }),
+        },
+        json!({
+            "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0}
+        }),
     );
 }
 

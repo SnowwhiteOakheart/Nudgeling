@@ -40,7 +40,8 @@ Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>
 cargo run -p nudgeling-daemon
 ```
 
-Right-click the avatar to open the chat input; `/push right 300 Editor` runs a console command.
+Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command) and switch
+ragdoll falls, window nudging, the microphone and the quiet hours.
 
 Wiggle the pointer over the avatar (or click its head) to pet it, drag it to carry it around. It
 greets you, suggests breaks, rings your alarms and has a life of its own; pick its nature with

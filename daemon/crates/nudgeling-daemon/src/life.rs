@@ -243,7 +243,7 @@ impl Life {
             now_ms: now.ms,
             minute: now.minute,
             allowed: settings.nudges_windows,
-            quiet: settings.quiet_hours,
+            quiet: (settings.quiet_hours.from, settings.quiet_hours.to),
             // Unknown counts as fullscreen.
             fullscreen: self.desktop.is_fullscreen_active().unwrap_or(true),
             busy: self.is_talking() || stage_busy || self.percher.is_sitting(),
@@ -744,7 +744,7 @@ mod tests {
         desktop.insert_window(window(2, 900, false));
         desktop.set_idle_time(Duration::from_secs(20));
         let settings = Arc::new(Mutex::new(Settings {
-            quiet_hours: (0, 0),
+            quiet_hours: nudgeling_protocol::QuietHours { from: 0, to: 0 },
             ..Settings::default()
         }));
         let runner = Arc::new(ActionRunner::new(

@@ -119,11 +119,17 @@ pub enum DaemonToStage {
         duration_ms: u32,
     },
 
-    /// Switches of the user that concern the stage. Sent after connecting and
-    /// on every change.
+    /// The user's switches: some concern the stage, all are shown in its menu.
+    /// Sent after connecting and on every change.
     StageSettings {
         /// Tumble as a ragdoll when dropped instead of landing on the feet.
         ragdoll_falls: bool,
+        /// The buddy may push a window when it is bored.
+        nudges_windows: bool,
+        /// The microphone is open.
+        microphone: bool,
+        /// When it does nothing unasked.
+        quiet_hours: QuietHours,
     },
 
     /// Ask the user for permission with two buttons in the speech bubble. The
@@ -234,6 +240,23 @@ pub enum MoodLabel {
     Bored,
     /// Negative valence.
     Grumpy,
+}
+
+/// Minutes of the local day, `0..1440`. May cross midnight; equal means none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuietHours {
+    /// Start.
+    pub from: u16,
+    /// End (exclusive).
+    pub to: u16,
+}
+
+impl QuietHours {
+    /// Both are times of a day.
+    #[must_use]
+    pub const fn is_valid(&self) -> bool {
+        self.from < 1440 && self.to < 1440
+    }
 }
 
 /// Snapshot of the mood state sent to the stage.
@@ -438,6 +461,23 @@ pub enum StageToDaemon {
         state: CarryState,
         /// Height of the fall in pixels (`landed`), otherwise 0.
         drop_px: u32,
+    },
+
+    /// The user changed switches in the menu; missing ones stay as they are.
+    /// Answered by [`DaemonToStage::StageSettings`].
+    ChangeSettings {
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ragdoll_falls: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        nudges_windows: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        microphone: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quiet_hours: Option<QuietHours>,
     },
 
     /// The user pressed a button of a [`DaemonToStage::AskConfirmation`].

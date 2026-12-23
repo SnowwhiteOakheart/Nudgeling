@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_ragdoll()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
+	_test_menu()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -188,6 +189,26 @@ func _test_bubble_question() -> void:
 	bubble._process(1.5)
 	_check(not bubble.is_asking() and answers.size() == 1, "no answer in time is no yes")
 	bubble.free()
+
+
+func _test_menu() -> void:
+	var menu := StageMenu.new()
+	root.add_child(menu)
+	var changes: Array = []
+	menu.settings_changed.connect(func(c: Dictionary) -> void: changes.append(c))
+	_check(not menu._settings.visible, "no switches without a daemon")
+	menu.show_settings({"microphone": true, "nudges_windows": false, "quiet_hours": {"from": 1320, "to": 480}})
+	_check(menu._settings.visible and menu._switches["microphone"].button_pressed, "shows what the daemon reports")
+	_check(changes.is_empty(), "showing is not changing")
+	menu._switches["microphone"].button_pressed = false
+	menu._quiet_to.value = 9.0
+	_check(changes == [{"microphone": false}, {"quiet_hours": {"from": 1320, "to": 540}}], "sends only what the user changed")
+	menu.free()
+	var area := Rect2(0, 0, 1000, 800)
+	var size := Vector2(300, 260)
+	for avatar: Rect2 in [Rect2(-20, 400, 100, 300), Rect2(900, 400, 100, 300), Rect2(450, 700, 100, 300)]:
+		var rect := Rect2(StageMenu.place(size, avatar, area), size)
+		_check(area.encloses(rect) and not rect.intersects(avatar), "menu beside the avatar for %s" % avatar)
 
 
 func _test_bubble_place() -> void:

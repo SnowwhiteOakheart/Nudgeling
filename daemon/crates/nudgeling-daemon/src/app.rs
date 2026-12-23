@@ -14,9 +14,11 @@ use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, HorizontalDirection, LookTarget, StageToDaemon, WindowId,
+    ActionOutcome, DaemonToStage, HorizontalDirection, LookTarget, QuietHours, StageToDaemon,
+    WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
@@ -67,6 +69,8 @@ struct Ctx {
     memory: Option<Arc<dyn MemoryStore>>,
     life: Life,
     settings: Arc<Mutex<Settings>>,
+    /// Whether the microphone may be open.
+    microphone: Arc<watch::Sender<bool>>,
     shutdown: CancellationToken,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
@@ -177,6 +181,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
             Arc::clone(&stack.conversation),
             stt.clone(),
             config.barge_in,
+            ctx.microphone.subscribe(),
             ctx.shutdown.clone(),
         ) {
             Ok(task) => Some(task),
@@ -209,6 +214,7 @@ impl Ctx {
             *settings
         };
         self.hub.send(settings.for_stage());
+        self.microphone.send_replace(settings.microphone);
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
         }
@@ -259,6 +265,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         ActionConfig::default(),
     ));
     let settings = Arc::new(Mutex::new(Settings::load(memory.as_deref())));
+    let microphone = settings
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .microphone;
     let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
     let ctx = Ctx {
         runner,
@@ -266,6 +276,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         hub,
         mood,
         settings,
+        microphone: Arc::new(watch::Sender::new(microphone)),
         memory,
         life,
         shutdown: shutdown.clone(),
@@ -365,6 +376,24 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub.send(DaemonToStage::LookAt {
                     target: LookTarget::Cursor,
                 });
+            }
+            StageToDaemon::ChangeSettings {
+                ragdoll_falls,
+                nudges_windows,
+                microphone,
+                quiet_hours,
+            } => {
+                let changed = ctx.change_settings(|s| {
+                    s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
+                    s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
+                    s.microphone = microphone.unwrap_or(s.microphone);
+                    s.quiet_hours = quiet_hours
+                        .filter(QuietHours::is_valid)
+                        .unwrap_or(s.quiet_hours);
+                });
+                if let Err(err) = changed.await {
+                    tracing::warn!("settings not stored: {err:#}");
+                }
             }
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
@@ -624,8 +653,13 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             Ok(()) => "may push a window now".to_owned(),
             Err(gate) => format!("holds back: {gate}"),
         },
+        ConsoleCommand::Microphone(on) => match ctx.change_settings(|s| s.microphone = on).await {
+            Ok(()) => format!("microphone {}", if on { "on" } else { "off" }),
+            Err(err) => format!("error: not stored: {err:#}"),
+        },
         ConsoleCommand::Quiet(from, to) => {
-            match ctx.change_settings(|s| s.quiet_hours = (from, to)).await {
+            let hours = QuietHours { from, to };
+            match ctx.change_settings(|s| s.quiet_hours = hours).await {
                 Ok(()) => "quiet hours set".to_owned(),
                 Err(err) => format!("error: not stored: {err:#}"),
             }

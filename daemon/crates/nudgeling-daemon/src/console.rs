@@ -22,6 +22,7 @@ commands:
   stand                                     get up from it
   ragdoll <on|off>                          tumble physically when dropped
   nudges [on|off]                           may push a window when bored; alone: what holds it back
+  mic <on|off>                              open or close the microphone
   quiet <HH:MM> <HH:MM>                     from when to when it does nothing unasked
   audit                                     what the model did lately
   mood                                      print current mood
@@ -77,6 +78,8 @@ pub enum ConsoleCommand {
     Ragdoll(bool),
     /// Allow pushing windows unasked, or tell what holds it back.
     Nudges(Option<bool>),
+    /// Open or close the microphone.
+    Microphone(bool),
     /// Quiet hours in minutes of the day.
     Quiet(u16, u16),
     /// Set an alarm.
@@ -193,6 +196,11 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["on"] => ConsoleCommand::Nudges(Some(true)),
             ["off"] => ConsoleCommand::Nudges(Some(false)),
             _ => return err("usage: nudges [on|off]"),
+        },
+        "mic" => match rest.as_slice() {
+            ["on"] => ConsoleCommand::Microphone(true),
+            ["off"] => ConsoleCommand::Microphone(false),
+            _ => return err("usage: mic <on|off>"),
         },
         "quiet" => match rest.as_slice() {
             [from, to] => match (minute_of_day(from), minute_of_day(to)) {
@@ -389,6 +397,10 @@ mod tests {
         assert_eq!(
             parse("quiet 22:30 07:00").expect("ok"),
             Some(ConsoleCommand::Quiet(1350, 420))
+        );
+        assert_eq!(
+            parse("mic off").expect("ok"),
+            Some(ConsoleCommand::Microphone(false))
         );
         assert!(parse("quiet 25:00 07:00").is_err());
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));

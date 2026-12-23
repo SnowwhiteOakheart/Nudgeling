@@ -1,7 +1,7 @@
 //! What the user can switch on and off, kept in the memory's fact table.
 
 use nudgeling_brain::memory::MemoryStore;
-use nudgeling_protocol::DaemonToStage;
+use nudgeling_protocol::{DaemonToStage, QuietHours};
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "settings";
@@ -15,8 +15,10 @@ pub struct Settings {
     pub ragdoll_falls: bool,
     /// Bored, it may push a window a little to get attention.
     pub nudges_windows: bool,
-    /// From when to when (minutes of the day) it does nothing unasked.
-    pub quiet_hours: (u16, u16),
+    /// The microphone may listen (if `voice.toml` has one at all).
+    pub microphone: bool,
+    /// When it does nothing unasked.
+    pub quiet_hours: QuietHours,
 }
 
 impl Default for Settings {
@@ -24,7 +26,11 @@ impl Default for Settings {
         Self {
             ragdoll_falls: false,
             nudges_windows: false,
-            quiet_hours: (22 * 60, 8 * 60),
+            microphone: true,
+            quiet_hours: QuietHours {
+                from: 22 * 60,
+                to: 8 * 60,
+            },
         }
     }
 }
@@ -58,11 +64,14 @@ impl Settings {
         Ok(())
     }
 
-    /// The part the stage needs to know.
+    /// As shown in the stage's menu.
     #[must_use]
     pub const fn for_stage(&self) -> DaemonToStage {
         DaemonToStage::StageSettings {
             ragdoll_falls: self.ragdoll_falls,
+            nudges_windows: self.nudges_windows,
+            microphone: self.microphone,
+            quiet_hours: self.quiet_hours,
         }
     }
 }
@@ -79,7 +88,8 @@ mod tests {
         let on = Settings {
             ragdoll_falls: true,
             nudges_windows: true,
-            quiet_hours: (0, 0),
+            microphone: false,
+            quiet_hours: QuietHours { from: 0, to: 0 },
         };
         on.save(&memory).expect("save");
         assert_eq!(Settings::load(Some(&memory)), on);

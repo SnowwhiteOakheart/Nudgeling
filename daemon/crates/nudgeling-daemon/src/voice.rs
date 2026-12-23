@@ -17,6 +17,7 @@ use nudgeling_brain::openai::OpenAiCompatibleProvider;
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::conversation::{Conversation, ConversationParts};
@@ -215,10 +216,12 @@ pub async fn self_test(
             bail!("no STT server")
         };
         let shutdown = CancellationToken::new();
+        let (_always, on) = watch::channel(true);
         let task = spawn_microphone(
             Arc::clone(&stack.conversation),
             stt,
             config.barge_in,
+            on,
             shutdown.clone(),
         )?;
         println!("\nlistening for {} s — speak now", test.listen_secs);
@@ -257,19 +260,29 @@ impl Draft {
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
+/// While `on` is `false` the device is closed, not only ignored.
+///
 /// # Errors
 /// No microphone available.
 pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
     barge_in: bool,
+    mut on: watch::Receiver<bool>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
-    let (mic, mut chunks) = MicCapture::start()?;
-    tracing::info!(device = %mic.device_name, barge_in, "listening");
+    let open = move || {
+        MicCapture::start().inspect(|(mic, _)| {
+            tracing::info!(device = %mic.device_name, barge_in, "listening");
+        })
+    };
+    let mut mic = if *on.borrow_and_update() {
+        Some(open()?)
+    } else {
+        None
+    };
     Ok(tokio::spawn(async move {
-        let _mic = mic;
         let mut vad = Vad::neural(VadConfig::default());
         let mut draft: Option<Draft> = None;
         let mut was_speaking = false;
@@ -277,7 +290,31 @@ pub fn spawn_microphone(
         loop {
             let chunk = tokio::select! {
                 () = shutdown.cancelled() => return,
-                chunk = chunks.recv() => match chunk { Some(c) => c, None => return },
+                changed = on.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    let wanted = *on.borrow_and_update();
+                    if wanted != mic.is_some() {
+                        mic = None;
+                        draft = None;
+                        vad.reset();
+                        if wanted {
+                            mic = open()
+                                .inspect_err(|e| tracing::warn!(%e, "microphone unavailable"))
+                                .ok();
+                        } else {
+                            tracing::info!("microphone closed");
+                        }
+                    }
+                    continue;
+                }
+                chunk = async {
+                    match &mut mic {
+                        Some((_, chunks)) => chunks.recv().await,
+                        None => std::future::pending().await,
+                    }
+                } => match chunk { Some(c) => c, None => return },
             };
             let speaking = conversation.is_speaking();
             if was_speaking && !speaking {

@@ -94,7 +94,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
-| `stage_settings` | the user's switches for the stage (`ragdoll_falls`), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `quiet_hours`), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -112,6 +112,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
+| `change_settings` | switches changed in the menu (`stage_menu.gd`); only the changed ones, answered by `stage_settings` |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
 
 ---

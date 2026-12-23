@@ -78,8 +78,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits); off by default, tested with
   mocks only
 - Memory consolidation (episode → reflection summaries), embedding-based hybrid recall
-- 🟡 Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
-- Settings UI (stage) persisted by the daemon
+- ✅ Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
+- ✅ Settings menu (right click) persisted by the daemon: ragdoll, nudging, microphone (closes the device), quiet hours
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 
 ## Phase 6 — Remote providers & hardening (2 weeks)
