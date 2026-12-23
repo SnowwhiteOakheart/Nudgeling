@@ -21,6 +21,7 @@
 //! All methods are synchronous and fast (no blocking on other processes'
 //! message queues); they may be called directly from async tasks.
 
+mod camera;
 mod error;
 mod mock;
 mod types;
@@ -37,6 +38,7 @@ pub mod windows;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use camera::{Camera, CameraError, SystemCamera};
 pub use error::DesktopError;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};

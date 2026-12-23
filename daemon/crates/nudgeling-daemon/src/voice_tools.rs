@@ -18,7 +18,7 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
-use nudgeling_desktop::{DesktopAdapter, WindowInfo};
+use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, Gesture, HorizontalDirection};
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -26,7 +26,7 @@ use tokio::time::Instant;
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
 use crate::console::parse_gesture;
-use crate::eyes::Eyes;
+use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
@@ -46,6 +46,7 @@ pub struct DesktopTools {
     percher: Option<Percher>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
+    camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
     plugins: Plugins,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
@@ -54,6 +55,22 @@ pub struct DesktopTools {
 /// Most window moves the model gets within [`MOVES_WITHIN`].
 const MAX_MOVES: usize = 6;
 const MOVES_WITHIN: Duration = Duration::from_secs(60);
+
+/// What the model wants to know about a picture.
+fn question_in(args: &Value, otherwise: &str) -> String {
+    let question = args.get("question").and_then(Value::as_str).map(str::trim);
+    let question = question.filter(|q| !q.is_empty()).unwrap_or(otherwise);
+    question.chars().take(300).collect()
+}
+
+/// Lets the vision model look; blocks.
+fn seen(eyes: &Eyes, view: View, picture: Picture, question: &str) -> String {
+    let look = eyes.look(view, picture, question);
+    match tokio::runtime::Handle::current().block_on(look) {
+        Ok(seen) => format!("you see: {seen}"),
+        Err(err) => format!("error: {err:#}"),
+    }
+}
 
 impl DesktopTools {
     /// Creates the tool set.
@@ -71,6 +88,7 @@ impl DesktopTools {
             percher: None,
             apps: None,
             eyes: None,
+            camera: None,
             plugins: Plugins::default(),
             moves: Mutex::default(),
         }
@@ -84,19 +102,51 @@ impl DesktopTools {
         self
     }
 
+    /// Adds the webcam, if there is one and a model that can see.
+    #[must_use]
+    pub fn with_camera(mut self, camera: Arc<dyn Camera>, eyes: Option<(Eyes, StageHub)>) -> Self {
+        self.camera = eyes
+            .filter(|_| camera.is_there())
+            .map(|(eyes, hub)| (camera, eyes, hub));
+        self
+    }
+
+    fn prepare_camera(&self, args: &Value) -> Result<Prepared, String> {
+        let (camera, eyes, hub) = self.camera.clone().ok_or("there is no camera")?;
+        if !eyes.are_open() {
+            return Err("you cannot see yet, try again later".into());
+        }
+        let question = question_in(args, "Was ist zu sehen?");
+        Ok(Prepared {
+            question: "Soll ich kurz durch deine Webcam schauen?\nIch mache genau ein Bild und \
+                       speichere es nicht."
+                .into(),
+            run: Box::new(move || {
+                hub.send(DaemonToStage::ShowBubble {
+                    text: "Kamera ist an, ich schau …".into(),
+                    duration_ms: 3000,
+                });
+                let picture = match camera.take_picture() {
+                    Ok(picture) => picture,
+                    Err(err) => return format!("error: {err}"),
+                };
+                hub.send(DaemonToStage::ShowBubble {
+                    text: "Kamera ist wieder aus. Hm …".into(),
+                    duration_ms: 4000,
+                });
+                seen(&eyes, View::Camera, picture, &question)
+            }),
+        })
+    }
+
     fn prepare_look(&self, args: &Value) -> Result<Prepared, String> {
         let (eyes, hub) = self.eyes.clone().ok_or("you cannot see windows")?;
         if !eyes.are_open() {
             return Err("you cannot see yet, try again later".into());
         }
-        let text = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim);
-        let window = self.find_window(text("target").unwrap_or("focused"))?;
-        let question: String = text("question")
-            .filter(|q| !q.is_empty())
-            .unwrap_or("Was ist in dem Fenster zu sehen?")
-            .chars()
-            .take(300)
-            .collect();
+        let target = args.get("target").and_then(Value::as_str).map(str::trim);
+        let window = self.find_window(target.unwrap_or("focused"))?;
+        let question = question_in(args, "Was ist in dem Fenster zu sehen?");
         let title: String = window.title.chars().take(80).collect();
         let desktop = Arc::clone(&self.desktop);
         Ok(Prepared {
@@ -113,12 +163,7 @@ impl DesktopTools {
                     Ok(picture) => picture,
                     Err(err) => return format!("error: {err}"),
                 };
-                let seen =
-                    tokio::runtime::Handle::current().block_on(eyes.look(picture, &question));
-                match seen {
-                    Ok(seen) => format!("you see: {seen}"),
-                    Err(err) => format!("error: {err:#}"),
-                }
+                seen(&eyes, View::Window, picture, &question)
             }),
         })
     }
@@ -231,6 +276,27 @@ impl DesktopTools {
                             "question": {"type": "string", "description": "What to find out, in German"}
                         },
                         "required": ["target", "question"]
+                    }),
+                })
+                .private()
+                .outside(),
+            );
+        }
+        if self.camera.is_some() {
+            tools.push(
+                Tool::confirm(ToolSpec {
+                    name: "look_through_camera".into(),
+                    description: "Take one picture with the user's webcam to answer a question \
+                        about something in front of it, e.g. a plant they hold up. The user has \
+                        to agree first. Use it only when the user asks you to look at them or at \
+                        something they show you."
+                        .into(),
+                    parameters: json!({
+                        "type": "object",
+                        "properties": {
+                            "question": {"type": "string", "description": "What to find out, in German"}
+                        },
+                        "required": ["question"]
                     }),
                 })
                 .private()
@@ -656,6 +722,7 @@ impl ToolBox for DesktopTools {
             "launch_app" => self.prepare_launch(args),
             "forget" => self.prepare_forget(args),
             "look_at_window" => self.prepare_look(args),
+            "look_through_camera" => self.prepare_camera(args),
             other => self
                 .plugins
                 .prepare(other, args)

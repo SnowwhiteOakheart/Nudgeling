@@ -8,6 +8,7 @@
 //! * Moves use `SWP_ASYNCWINDOWPOS`, so an unresponsive target window can
 //!   never stall the 60 Hz interpolator.
 
+pub(crate) mod camera;
 mod capture;
 mod child_job;
 mod message;

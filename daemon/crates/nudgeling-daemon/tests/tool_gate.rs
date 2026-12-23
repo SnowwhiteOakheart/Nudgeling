@@ -2,6 +2,7 @@
 //! stage and presses the buttons. Nothing real is started.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,7 +16,7 @@ use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
 use nudgeling_daemon::voice_tools::DesktopTools;
-use nudgeling_desktop::{MockDesktop, WindowId, WindowInfo};
+use nudgeling_desktop::{Camera, CameraError, MockDesktop, Picture, WindowId, WindowInfo};
 use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, ScreenRect, StageToDaemon};
 use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
@@ -34,9 +35,29 @@ impl Launcher for FakeLauncher {
     }
 }
 
+/// Counts the pictures it took.
+#[derive(Debug, Default)]
+struct FakeCamera(AtomicUsize);
+
+impl Camera for FakeCamera {
+    fn is_there(&self) -> bool {
+        true
+    }
+
+    fn take_picture(&self) -> Result<Picture, CameraError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(Picture {
+            width: 4,
+            height: 4,
+            rgb: vec![90; 48],
+        })
+    }
+}
+
 struct Setup {
     registry: Arc<ToolRegistry>,
     launcher: Arc<FakeLauncher>,
+    camera: Arc<FakeCamera>,
     memory: Arc<SqliteMemoryStore>,
     addr: SocketAddr,
     token: String,
@@ -95,9 +116,11 @@ impl Setup {
         }))
         .expect("apps");
         let launcher = Arc::new(FakeLauncher::default());
+        let camera = Arc::new(FakeCamera::default());
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&store)))
             .with_apps(apps, launcher.clone())
-            .with_eyes(Some((eyes, hub.clone())));
+            .with_eyes(Some((eyes.clone(), hub.clone())))
+            .with_camera(camera.clone(), Some((eyes, hub.clone())));
         Self {
             registry: Arc::new(ToolRegistry::new(
                 Arc::new(toolbox),
@@ -105,6 +128,7 @@ impl Setup {
                 Some(store),
             )),
             launcher,
+            camera,
             memory,
             addr,
             token,
@@ -239,6 +263,28 @@ async fn looks_at_a_window_only_after_a_yes() {
             ("(private)", "(private)")
         );
     }
+}
+
+#[tokio::test]
+async fn opens_the_camera_only_after_a_yes() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    assert!(setup.registry.is_outside("look_through_camera"));
+    let taken = || setup.camera.0.load(Ordering::SeqCst);
+    let mut ws = setup.stage().await;
+    let args = json!({"question": "Was halte ich hoch?"});
+    let call = setup.call("look_through_camera", args.clone());
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("Webcam"), "{text}");
+    answer(&mut ws, id, false).await;
+    assert!(call.await.expect("call").starts_with("not done"));
+    assert_eq!(taken(), 0);
+
+    let call = setup.call("look_through_camera", args);
+    let (id, _) = question(&mut ws).await;
+    assert_eq!(taken(), 0);
+    answer(&mut ws, id, true).await;
+    assert!(call.await.expect("call").starts_with("you see: "));
+    assert_eq!(taken(), 1);
 }
 
 #[tokio::test]

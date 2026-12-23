@@ -552,7 +552,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something).
    * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`, every plugin,
-     `look_at_window`; planned: webcam capture, move a window the user didn't name, write a long-term memory
+     `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
      about a third person).
      A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
      30 s, no stage, or talking over it means no. The question is built from checked data, not from the
@@ -575,7 +575,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 6. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
    says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
-   Webcam ⏳; `RoutingPolicy::LocalOnly` can be forced for
+   Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",
+   opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
+   Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable.
 7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
@@ -589,6 +591,6 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 policy (`safe` for the focused window the user referred to) → `ActionRunner.execute` → phase protocol above →
 `TaskSucceeded` + `PhysicalEffort` stimuli → mood update → short spoken reaction.
 
-**"Was ist das für eine Pflanze?"** — intent requires vision → `confirm` (camera) → single webcam frame (nokhwa) →
+**"Was ist das für eine Pflanze?"** — intent requires vision → `confirm` (camera) → single webcam frame →
 `LlmRouter` picks a vision-capable provider (local `--mmproj` preferred) → answer streamed to TTS →
 optional memory `preference: user owns a Monstera`.

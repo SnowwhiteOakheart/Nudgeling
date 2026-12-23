@@ -74,7 +74,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 4 — Perception (2–3 weeks)
 - ✅ Looking at a window on request (Windows, X11), after a click on "Ja"; no other tools in that turn. Checked with
   Qwen3-VL-30B on the test window: about 1.5 s per look. Without a firm rule in the prompt the model made the content up
-- On-demand webcam frame (`nokhwa`), windows on Wayland (xdg-desktop-portal / `ashpd`)
+- 🟡 One webcam picture on request after a click on "Ja" (Windows). **Not yet tried with a real camera**:
+  `cargo test -p nudgeling-desktop real_camera -- --ignored` takes one. Without `nokhwa`, which brings C code along
+- Webcam on Linux, windows on Wayland (xdg-desktop-portal / `ashpd`)
 - ✅ Vision routing: only models that accept pictures get them, and the local one goes first (`LlmRouter`, `model_for`)
 - **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
 

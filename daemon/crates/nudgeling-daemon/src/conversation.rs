@@ -33,6 +33,7 @@ use crate::dice::Throw;
 use crate::guessing;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
+use crate::plugins;
 use crate::recollection::Talk;
 use crate::rps::{self, Game};
 use crate::tools::VoiceTools;
@@ -273,11 +274,16 @@ const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenst
     sollst du dir etwas ansehen, rufe IMMER zuerst look_at_window auf und erfinde nie einen \
     Inhalt.";
 
+/// The same for the webcam.
+const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
+    look_through_camera. Zeigt er dir etwas oder fragt, wie etwas bei ihm aussieht, rufe es zuerst \
+    auf.";
+
 /// What the diary gets to see of a reply: never the contents of a window, they
 /// would stay in the memory for good.
 const fn diary_line(reply: &str, outside: bool) -> &str {
     if outside {
-        "(hat sich dafür ein Fenster angesehen)"
+        "(hat dafür etwas angesehen oder ein Plugin benutzt)"
     } else {
         reply
     }
@@ -323,6 +329,8 @@ fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
     });
 }
 
+const PRESS_YES: &str = "Drück dafür bitte auf Ja, in meiner Sprechblase.";
+
 /// Short line spoken immediately when a tool call starts.
 fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
     if round > 0 {
@@ -332,9 +340,8 @@ fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
         "move_window" => Some("Okay, mach ich!"),
         "remember" => Some("Merk ich mir!"),
         "set_alarm" | "play_gesture" => Some("Alles klar!"),
-        "launch_app" | "forget" | "look_at_window" => {
-            Some("Drück dafür bitte auf Ja, in meiner Sprechblase.")
-        }
+        "launch_app" | "forget" | "look_at_window" | "look_through_camera" => Some(PRESS_YES),
+        plugin if plugins::is_plugin(plugin) => Some(PRESS_YES),
         _ => None,
     }
 }
@@ -569,8 +576,14 @@ impl Conversation {
         prompt.push_str(CONTEXT_GUIDE);
         if let Some(tools) = &self.tools {
             prompt.push_str(TOOL_GUIDE);
-            if tools.specs().iter().any(|t| t.name == "look_at_window") {
-                prompt.push_str(LOOK_GUIDE);
+            let specs = tools.specs();
+            for (tool, guide) in [
+                ("look_at_window", LOOK_GUIDE),
+                ("look_through_camera", CAMERA_GUIDE),
+            ] {
+                if specs.iter().any(|t| t.name == tool) {
+                    prompt.push_str(guide);
+                }
             }
         }
         prompt
@@ -953,8 +966,8 @@ impl Conversation {
             for call in calls {
                 // Talking over it also takes back a question to the user.
                 let result = if outside {
-                    tracing::warn!(tool = %call.name, "refused after looking at a window");
-                    "not done: no other tools after looking at a window, the user has to ask again"
+                    tracing::warn!(tool = %call.name, "refused after content of others");
+                    "not done: no other tools after a look or a plugin, the user has to ask again"
                         .into()
                 } else {
                     tokio::select! {
@@ -967,7 +980,7 @@ impl Conversation {
                 // looked, and what it said about it.
                 let kept = if tools.is_outside(&call.name) {
                     outside = true;
-                    "you looked at it and told the user about it".to_owned()
+                    "this is over, you told the user about it".to_owned()
                 } else {
                     result.clone()
                 };

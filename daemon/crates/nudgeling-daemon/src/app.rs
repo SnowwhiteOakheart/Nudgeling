@@ -13,7 +13,7 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
+use nudgeling_desktop::{DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
     ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem, QuietHours,
     StageToDaemon, VoiceState, WindowId,
@@ -261,6 +261,10 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
+    .with_camera(
+        Arc::new(SystemCamera),
+        can_see.then(|| (eyes.clone(), ctx.hub.clone())),
+    )
     .with_apps(apps, Arc::new(ProcessLauncher))
     .with_plugins(Plugins::load(&data_dir.join("plugins")));
     let deps = VoiceDeps {

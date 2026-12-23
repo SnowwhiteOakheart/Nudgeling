@@ -21,6 +21,11 @@ zbus.workspace = true
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
+    "Devices_Enumeration",
+    "Graphics_Imaging",
+    "Media_Capture",
+    "Media_MediaProperties",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",

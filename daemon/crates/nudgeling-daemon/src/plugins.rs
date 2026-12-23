@@ -29,6 +29,12 @@ const MAX_VALUE: usize = 200;
 const MAX_ANSWER: u64 = 4000;
 const MAX_SECONDS: u64 = 60;
 
+/// `true` for the name of a tool that is a plugin.
+#[must_use]
+pub fn is_plugin(tool: &str) -> bool {
+    tool.starts_with(PREFIX)
+}
+
 /// The file `plugin.toml`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
