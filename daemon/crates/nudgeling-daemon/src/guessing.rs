@@ -8,8 +8,57 @@ use nudgeling_protocol::Gesture;
 const HIGHEST: u32 = 100;
 /// The game is over after this many turns in a row without a guess.
 const PATIENCE: u8 = 3;
-/// A guess is only a few words long ("Ist es vielleicht die 40?").
-const MAX_WORDS: usize = 7;
+/// What may stand around the number in a guess ("Ist es vielleicht die 40?").
+/// With any other word it is about something else ("Timer auf 10 Minuten").
+const FILLERS: &[&str] = &[
+    "also",
+    "als",
+    "auf",
+    "bestimmt",
+    "dann",
+    "das",
+    "deine",
+    "denke",
+    "die",
+    "doch",
+    "eher",
+    "es",
+    "glaub",
+    "glaube",
+    "größer",
+    "gut",
+    "hm",
+    "höher",
+    "ich",
+    "ist",
+    "ja",
+    "jetzt",
+    "kleiner",
+    "könnte",
+    "mal",
+    "mit",
+    "na",
+    "nehm",
+    "nehme",
+    "nein",
+    "niedriger",
+    "nummer",
+    "ok",
+    "okay",
+    "rate",
+    "sag",
+    "sage",
+    "sein",
+    "sie",
+    "tipp",
+    "tippe",
+    "vielleicht",
+    "wäre",
+    "wie",
+    "zahl",
+    "äh",
+    "ähm",
+];
 
 const UNITS: [&str; 10] = [
     "null", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun",
@@ -132,7 +181,13 @@ impl Game {
         }
         let mut numbers = words.iter().filter_map(|w| number(w));
         let guess = match (numbers.next(), numbers.next()) {
-            (Some(guess), None) if words.len() <= MAX_WORDS => guess,
+            (Some(guess), None)
+                if words
+                    .iter()
+                    .all(|w| FILLERS.contains(w) || number(w).is_some()) =>
+            {
+                guess
+            }
             _ => {
                 secret.patience -= 1;
                 if secret.patience == 0 {
@@ -290,6 +345,7 @@ mod tests {
         assert_eq!(game.hear("Ist es die 25?"), Some(Event::Higher(25)));
         assert_eq!(game.hear("200"), Some(Event::OutOfRange));
         assert_eq!(game.hear("Hm, 40 oder 41?"), None);
+        assert_eq!(game.hear("Stell einen Timer auf 10 Minuten."), None);
         let won = Event::Found {
             number: 42,
             tries: 3,

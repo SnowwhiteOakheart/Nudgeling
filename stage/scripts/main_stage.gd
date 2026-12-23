@@ -56,6 +56,7 @@ var _state_accum: float = 0.0
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
 ##   --question=Text                  ask with a yes and a no button
+##   --figures                        with --menu: the list of figures open
 ##   --menu                           open the menu
 ##   --port=47800                     port of the daemon
 var _capture_dir: String = ""
@@ -92,6 +93,7 @@ func _ready() -> void:
 	interaction.setup(avatar, ipc, space)
 	var clickable_ui: Array[Control] = [menu, bubble]
 	click_through.setup(avatar, space, clickable_ui)
+	click_through.popups = [menu.figure_list()]
 	touch.setup(avatar, interaction, ipc, space)
 	hearts.set_anchors_preset(Control.PRESET_FULL_RECT)
 	$UI.add_child(hearts)
@@ -135,6 +137,8 @@ func _ready() -> void:
 	if _demo_menu:
 		menu.show_settings({"microphone": true, "quiet_hours": {"from": 1320, "to": 480}})
 		menu.toggle()
+		if "--figures" in OS.get_cmdline_user_args():
+			menu._figures.show_popup.call_deferred()
 
 
 func _parse_user_args() -> void:

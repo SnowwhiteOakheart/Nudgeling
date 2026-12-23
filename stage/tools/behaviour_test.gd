@@ -401,6 +401,18 @@ func _test_avatar_on_two_screens() -> void:
 	root.add_child(avatar)
 	avatar.setup(space)
 	_check(avatar.anchor_px == Vector2(2048, 1540), "starts on the primary monitor")
+	var clicks := ClickThrough.new()
+	var list := PopupMenu.new()
+	root.add_child(list)
+	list.popup(Rect2i(300, 40, 100, 200))
+	clicks.setup(avatar, space, [] as Array[Control])
+	clicks.popups = [list]
+	var corners := PackedVector2Array([Vector2(list.position), Vector2(list.position + list.size)])
+	_check(ClickThrough.covers(clicks._compute_polygon(), corners), "the opened list can be clicked")
+	list.hide()
+	_check(not ClickThrough.covers(clicks._compute_polygon(), corners), "the closed one is no obstacle")
+	list.free()
+	clicks.free()
 
 	avatar.move_to(Vector2(-600, 0), "walk", 400.0)
 	_run(avatar, 9.0)

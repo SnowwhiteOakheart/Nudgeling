@@ -37,9 +37,9 @@ static func available(own: String = own_dir()) -> PackedStringArray:
 		for file: String in DirAccess.get_files_at(dir):
 			if file.get_extension().to_lower() == "vrm" and find(file, own) != "":
 				names[file] = true
-	var sorted := PackedStringArray(names.keys())
-	sorted.sort()
-	return sorted
+	var sorted: Array[String] = names.keys()
+	sorted.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
+	return PackedStringArray(sorted)
 
 
 ## Path of the model called `file`, "" if there is none.

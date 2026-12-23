@@ -29,6 +29,8 @@ const SHRINK_RATIO := 1.5
 var _avatar: AvatarController
 var _space: StageSpace
 var _extra_controls: Array[Control] = []
+## Lists inside the stage window that may reach beyond their control.
+var popups: Array[Window] = []
 var _accum: float = 0.0
 var _region := PackedVector2Array()
 ## Everything the avatar covered since the last check.
@@ -62,6 +64,10 @@ func _compute_polygon() -> PackedVector2Array:
 		if control.is_visible_in_tree():
 			var r: Rect2 = control.get_global_rect()
 			points.append_array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	for popup: Window in popups:
+		if popup.visible:
+			var p := Rect2(popup.position, popup.size)
+			points.append_array([p.position, Vector2(p.end.x, p.position.y), p.end, Vector2(p.position.x, p.end.y)])
 	var hull: PackedVector2Array = Geometry2D.convex_hull(points)
 	if hull.size() < 3:
 		return hull

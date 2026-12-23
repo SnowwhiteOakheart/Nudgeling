@@ -17,6 +17,7 @@ signal dances_wanted
 
 const GAP_PX := 14.0
 const WIDTH_PX := 270.0
+const LIST_PX := Vector2i(400, 330)
 ## Closes by itself this long after the pointer left it.
 const FORGOTTEN_S := 45.0
 const SWITCHES := {
@@ -83,7 +84,10 @@ func _ready() -> void:
 	figure.add_child(_caption("Figur:"))
 	_figures.focus_mode = Control.FOCUS_NONE
 	_figures.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The list may cover the button: letting go of it must not choose anything.
+	_figures.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	_figures.fit_to_longest_item = false
+	_figures.get_popup().max_size = LIST_PX
 	_figures.clip_text = true
 	_figures.item_selected.connect(_on_figure_selected)
 	figure.add_child(_figures)
@@ -175,6 +179,11 @@ func _submit(text: String) -> void:
 		text_entered.emit(text)
 
 
+## The opened list of figures.
+func figure_list() -> PopupMenu:
+	return _figures.get_popup()
+
+
 func _show_figures() -> void:
 	if visible:
 		_list_figures(Figures.available(), _avatar.model_path.get_file())
@@ -245,4 +254,9 @@ func _follow() -> void:
 	reset_size()
 	var bounds: Rect2i = _avatar.screen_bounds()
 	var local := Rect2(_space.to_local_px(Vector2(bounds.position)), Vector2(bounds.size))
-	position = place(size, local, _space.visible_area(_avatar.anchor_px))
+	var area: Rect2 = _space.visible_area(_avatar.anchor_px)
+	position = place(size, local, area)
+	# Godot only keeps the list inside the window, which goes on below the monitor.
+	var list: PopupMenu = figure_list()
+	if list.visible:
+		list.position.y = mini(list.position.y, floori(area.end.y) - list.size.y)
