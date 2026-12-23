@@ -129,6 +129,35 @@ async fn audit_text(ctx: &Ctx) -> String {
     }
 }
 
+/// The newest memories with their numbers.
+async fn memories_text(ctx: &Ctx) -> String {
+    let Some(memory) = ctx.memory.clone() else {
+        return "error: no memory".to_owned();
+    };
+    match tokio::task::spawn_blocking(move || memory.newest(30)).await {
+        Ok(Ok(memories)) if memories.is_empty() => "remembers nothing yet".to_owned(),
+        Ok(Ok(memories)) => memories
+            .iter()
+            .map(|m| format!("{:>6}  {:<10} {}", m.id, m.kind.as_str(), m.content))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Ok(Err(err)) => format!("error: {err}"),
+        Err(err) => format!("error: {err}"),
+    }
+}
+
+async fn forget(ctx: &Ctx, id: i64) -> String {
+    let Some(memory) = ctx.memory.clone() else {
+        return "error: no memory".to_owned();
+    };
+    match tokio::task::spawn_blocking(move || memory.forget(id)).await {
+        Ok(Ok(true)) => format!("{id} forgotten"),
+        Ok(Ok(false)) => format!("error: there is no memory {id}"),
+        Ok(Err(err)) => format!("error: {err}"),
+        Err(err) => format!("error: {err}"),
+    }
+}
+
 /// Starts the voice stack in the background and keeps it alive until shutdown.
 async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
     let config = match VoiceConfig::load_or_create(&data_dir.join("voice.toml")) {
@@ -680,6 +709,8 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             }
         }
         ConsoleCommand::Audit => audit_text(ctx).await,
+        ConsoleCommand::Memories => memories_text(ctx).await,
+        ConsoleCommand::Forget(id) => forget(ctx, id).await,
         ConsoleCommand::Ragdoll(on) => match ctx.change_settings(|s| s.ragdoll_falls = on).await {
             Ok(()) => format!("ragdoll {}", if on { "on" } else { "off" }),
             Err(err) => format!("error: not stored: {err:#}"),

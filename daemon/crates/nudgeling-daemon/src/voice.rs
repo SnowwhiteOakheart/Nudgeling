@@ -10,15 +10,15 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use anyhow::bail;
-use nudgeling_brain::llm::LlmProvider;
+use anyhow::{Context, bail};
+use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::conversation::{Conversation, ConversationParts};
@@ -85,7 +85,15 @@ pub async fn start(
         bail!("voice config incomplete, set: {}", missing.join(", "));
     }
     let logs = data_dir.join("logs");
-    let llm = servers::start_llm(&config.llm, &logs);
+    let llm = async {
+        match servers::start_llm(&config.llm, &logs).await {
+            Err(err) if config.remote.is_allowed() => {
+                tracing::warn!("no local language model, using the remote one: {err:#}");
+                Ok(None)
+            }
+            other => other.map(Some),
+        }
+    };
     let tts = servers::start_speech("tts", &config.tts, &config.language, data_dir);
     let (llm, tts, stt) = if with_stt {
         let stt = servers::start_speech("stt", &config.stt, &config.language, data_dir);
@@ -98,11 +106,16 @@ pub async fn start(
 
     let (speaker, playback) = Speaker::start()?;
     let can_see = !config.llm.mmproj.is_empty();
-    let provider: Arc<dyn LlmProvider> =
-        Arc::new(OpenAiCompatibleProvider::llama_server(&llm.url, can_see)?);
-    if can_see {
-        deps.eyes.open(Arc::clone(&provider));
+    let local_llm = llm
+        .as_ref()
+        .map(|server| OpenAiCompatibleProvider::llama_server(&server.url, can_see))
+        .transpose()?
+        .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>);
+    // Pictures only ever go to the model on this machine.
+    if let Some(local) = local_llm.as_ref().filter(|_| can_see) {
+        deps.eyes.open(Arc::clone(local));
     }
+    let provider = route(config, local_llm.clone())?;
     let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
     let tts_client = TtsClient::new(&tts.url, voice, &config.language)?;
     let stt_client = stt
@@ -113,6 +126,7 @@ pub async fn start(
         ConversationParts {
             hub: deps.hub,
             llm: provider,
+            local_llm,
             tts: tts_client.clone(),
             persona: config.persona.clone(),
             mood: deps.mood,
@@ -130,14 +144,40 @@ pub async fn start(
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
         Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
     }
-    let mut all = vec![llm, tts];
-    all.extend(stt);
+    let all = llm.into_iter().chain([tts]).chain(stt).collect();
     Ok(VoiceStack {
         conversation,
         stt: stt_client,
         tts: tts_client,
         servers: all,
     })
+}
+
+/// The local model, the remote one or both, as `config.remote` wants it.
+fn route(
+    config: &VoiceConfig,
+    local: Option<Arc<dyn LlmProvider>>,
+) -> anyhow::Result<Arc<dyn LlmProvider>> {
+    let remote = &config.remote;
+    if !remote.is_allowed() {
+        return local.context("no local language model");
+    }
+    let key = std::env::var(&remote.key_env)
+        .ok()
+        .filter(|key| !key.is_empty());
+    if key.is_none() {
+        tracing::warn!(variable = %remote.key_env, "no key for the remote model");
+    }
+    let mut router = LlmRouter::new(remote.policy);
+    if let Some(local) = local {
+        router.register(local);
+    }
+    router.register(Arc::new(OpenAiCompatibleProvider::remote(
+        &remote.url,
+        remote.model.clone(),
+        key,
+    )?));
+    Ok(Arc::new(RoutedProvider::new(router)))
 }
 
 /// Options for [`self_test`].
@@ -147,6 +187,8 @@ pub struct SelfTest {
     pub turns: Vec<String>,
     /// Synthesize a sentence and transcribe it again (TTS → STT check).
     pub roundtrip: bool,
+    /// Let the model read each turn ahead, as with the microphone.
+    pub read_ahead: bool,
     /// No sound, everything else as usual.
     pub muted: bool,
     /// Write an episode about the turns into this memory and print it.
@@ -207,6 +249,14 @@ pub async fn self_test(
 
     for turn in &test.turns {
         println!("\nyou: {turn}");
+        if test.read_ahead {
+            // As with the microphone: the text is there about 100 ms into the
+            // 440 ms between the first pause and the end of the utterance.
+            let conversation = Arc::clone(&stack.conversation);
+            let text = turn.clone();
+            tokio::spawn(async move { conversation.prime(&text).await });
+            tokio::time::sleep(std::time::Duration::from_millis(340)).await;
+        }
         let report = stack.conversation.respond(turn).await?;
         println!("buddy: {}", report.reply);
         println!(
@@ -263,22 +313,36 @@ pub async fn self_test(
 
 /// A transcription started before the user was certainly done. Dropping it
 /// cancels the request.
-struct Draft(tokio::task::JoinSet<Option<String>>);
+struct Draft {
+    text: oneshot::Receiver<Option<String>>,
+    task: tokio::task::JoinSet<()>,
+}
 
 impl Draft {
-    fn start(stt: SttClient, samples: Vec<f32>) -> Self {
+    /// With `reader` the language model reads the text ahead.
+    fn start(stt: SttClient, samples: Vec<f32>, reader: Option<Arc<Conversation>>) -> Self {
+        let (sender, text) = oneshot::channel();
         let mut task = tokio::task::JoinSet::new();
         task.spawn(async move {
-            stt.transcribe(&samples, VAD_SAMPLE_RATE)
+            let heard = stt
+                .transcribe(&samples, VAD_SAMPLE_RATE)
                 .await
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
-                .ok()
+                .ok();
+            let usable = heard.as_deref().and_then(Conversation::accept_transcript);
+            let _ = sender.send(heard);
+            if let (Some(reader), Some(text)) = (reader, usable) {
+                reader.prime(&text).await;
+            }
         });
-        Self(task)
+        Self { text, task }
     }
 
     async fn finish(mut self) -> Option<String> {
-        self.0.join_next().await?.ok().flatten()
+        let text = (&mut self.text).await.ok().flatten();
+        // The model may still be reading; its turn waits for that.
+        self.task.detach_all();
+        text
     }
 }
 
@@ -367,7 +431,11 @@ pub fn spawn_microphone(
                     }
                     // Transcribed while waiting whether the user goes on.
                     VadEvent::Pause(samples) => {
-                        draft = Some(Draft::start(stt.clone(), samples));
+                        draft = Some(Draft::start(
+                            stt.clone(),
+                            samples,
+                            Some(Arc::clone(&conversation)),
+                        ));
                     }
                     VadEvent::Utterance { samples, settled } => {
                         let conversation = Arc::clone(&conversation);
@@ -376,7 +444,7 @@ pub fn spawn_microphone(
                         tokio::spawn(async move {
                             let transcript = match early {
                                 Some(draft) => draft.finish().await,
-                                None => Draft::start(stt, samples).finish().await,
+                                None => Draft::start(stt, samples, None).finish().await,
                             };
                             let Some(text) = transcript else {
                                 return;

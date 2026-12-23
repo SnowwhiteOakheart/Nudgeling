@@ -60,6 +60,7 @@ pub struct TurnReport {
 pub struct Conversation {
     hub: StageHub,
     llm: Arc<dyn LlmProvider>,
+    local_llm: Option<Arc<dyn LlmProvider>>,
     tts: TtsClient,
     persona: PersonaConfig,
     mood: Arc<Mutex<DefaultMoodEngine>>,
@@ -74,6 +75,8 @@ pub struct Conversation {
     last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
     talk: Mutex<Talk>,
+    /// User text and the message built for it by [`Self::prime`].
+    primed: Mutex<Option<(String, ChatMessage)>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
     next_turn: AtomicU64,
     next_clip: AtomicU64,
@@ -91,6 +94,8 @@ pub struct ConversationParts {
     pub hub: StageHub,
     /// LLM backend.
     pub llm: Arc<dyn LlmProvider>,
+    /// The one on this machine; only it reads ahead, that costs nothing.
+    pub local_llm: Option<Arc<dyn LlmProvider>>,
     /// TTS client.
     pub tts: TtsClient,
     /// Character.
@@ -206,6 +211,7 @@ impl Conversation {
         let this = Arc::new(Self {
             hub: parts.hub,
             llm: parts.llm,
+            local_llm: parts.local_llm,
             tts: parts.tts,
             persona: parts.persona,
             mood: parts.mood,
@@ -218,6 +224,7 @@ impl Conversation {
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
+            primed: Mutex::default(),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
             next_clip: AtomicU64::new(1),
@@ -416,7 +423,7 @@ impl Conversation {
             .last_line
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take();
+            .clone();
         if let Some(line) = last_line {
             note.push_str(&format!(" Zuletzt hast du von dir aus gesagt: „{line}“"));
         }
@@ -450,6 +457,9 @@ impl Conversation {
     /// LLM unreachable.
     pub async fn warm_up(&self) -> anyhow::Result<Duration> {
         let started = Instant::now();
+        let Some(llm) = &self.local_llm else {
+            return Ok(Duration::ZERO);
+        };
         let request = ChatRequest {
             messages: vec![
                 ChatMessage::text(Role::System, self.system_prompt()),
@@ -459,13 +469,59 @@ impl Conversation {
             temperature: self.temperature,
             max_tokens: 1,
         };
-        let mut stream = self.llm.stream_chat(request).await?;
+        let mut stream = llm.stream_chat(request).await?;
         while let Some(chunk) = stream.next().await {
             if matches!(chunk, Ok(LlmChunk::Done { .. }) | Err(_)) {
                 break;
             }
         }
         Ok(started.elapsed())
+    }
+
+    /// Everything the model gets for `user_message`.
+    fn request(&self, user_message: ChatMessage, max_tokens: u32) -> ChatRequest {
+        let mut messages = vec![ChatMessage::text(Role::System, self.system_prompt())];
+        messages.extend(
+            self.history
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .flatten()
+                .cloned(),
+        );
+        messages.push(user_message);
+        ChatRequest {
+            messages,
+            tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
+            temperature: self.temperature,
+            max_tokens,
+        }
+    }
+
+    fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
+        self.primed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets the model read `user_text` before it is certain that the user is
+    /// done. If a turn with the same text follows, its prompt is in the
+    /// server's cache already. Changes nothing else and may be dropped.
+    pub async fn prime(&self, user_text: &str) {
+        let Some(llm) = self.local_llm.as_ref().filter(|_| !self.is_busy()) else {
+            return;
+        };
+        let message = self.user_message(user_text);
+        *self.lock_primed() = Some((user_text.to_owned(), message.clone()));
+        match llm.stream_chat(self.request(message, 1)).await {
+            Ok(mut stream) => while stream.next().await.is_some() {},
+            Err(err) => tracing::debug!(%err, "reading ahead failed"),
+        }
+    }
+
+    fn user_message(&self, user_text: &str) -> ChatMessage {
+        ChatMessage::text(
+            Role::User,
+            format!("{}\n{user_text}", self.context_note(user_text)),
+        )
     }
 
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
@@ -491,27 +547,17 @@ impl Conversation {
             fade_ms: 200,
         });
 
-        let mut messages = vec![ChatMessage::text(Role::System, self.system_prompt())];
-        messages.extend(
-            self.history
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .iter()
-                .flatten()
-                .cloned(),
-        );
         // Sent and stored identically, so the next turn hits the KV cache.
-        let user_message = ChatMessage::text(
-            Role::User,
-            format!("{}\n{user_text}", self.context_note(user_text)),
-        );
-        messages.push(user_message.clone());
-        let mut request = ChatRequest {
-            messages,
-            tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
-            temperature: self.temperature,
-            max_tokens: self.max_tokens,
+        let primed = self.lock_primed().take();
+        let user_message = match primed {
+            Some((text, message)) if text == user_text => message,
+            _ => self.user_message(user_text),
         };
+        *self
+            .last_line
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        let mut request = self.request(user_message.clone(), self.max_tokens);
 
         // TTS worker: synthesizes sentences in order and queues them.
         let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<String>();

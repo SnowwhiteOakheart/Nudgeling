@@ -357,6 +357,48 @@ impl LlmRouter {
     }
 }
 
+/// The router in place of a single provider.
+#[derive(Debug)]
+pub struct RoutedProvider {
+    router: LlmRouter,
+    descriptor: ProviderDescriptor,
+}
+
+impl RoutedProvider {
+    /// Wraps `router`; can what any of its providers can.
+    #[must_use]
+    pub fn new(router: LlmRouter) -> Self {
+        let any = |f: fn(&ProviderDescriptor) -> bool| {
+            router
+                .candidates(Requirements::default())
+                .iter()
+                .any(|p| f(p.descriptor()))
+        };
+        let descriptor = ProviderDescriptor {
+            id: "router".into(),
+            locality: if any(|d| d.locality == Locality::Remote) {
+                Locality::Remote
+            } else {
+                Locality::Local
+            },
+            vision: any(|d| d.vision),
+            tools: any(|d| d.tools),
+        };
+        Self { router, descriptor }
+    }
+}
+
+#[async_trait]
+impl LlmProvider for RoutedProvider {
+    fn descriptor(&self) -> &ProviderDescriptor {
+        &self.descriptor
+    }
+
+    async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
+        self.router.stream_chat(request).await
+    }
+}
+
 /// Deterministic provider that replays fixed chunks; for tests and offline
 /// development of the conversation pipeline.
 #[derive(Debug)]

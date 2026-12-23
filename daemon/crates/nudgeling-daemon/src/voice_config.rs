@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
+use nudgeling_brain::llm::RoutingPolicy;
 use serde::{Deserialize, Serialize};
 
 /// Complete voice configuration.
@@ -27,6 +28,8 @@ pub struct VoiceConfig {
     pub barge_in: bool,
     /// Local LLM server.
     pub llm: LlmServerConfig,
+    /// Language model of a third party, if the local one does not answer.
+    pub remote: RemoteLlmConfig,
     /// Text-to-speech server.
     pub tts: SpeechServerConfig,
     /// Speech-to-text server.
@@ -55,6 +58,43 @@ pub struct LlmServerConfig {
     pub temperature: f32,
     /// Max tokens per reply.
     pub max_tokens: u32,
+}
+
+/// A language model behind an OpenAI-compatible API. Off by default: when it
+/// answers, the conversation and what the buddy remembers go to that provider.
+/// Pictures never do.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RemoteLlmConfig {
+    /// `local_only` (never used), `prefer_local` (if the local model does not
+    /// answer) or `prefer_remote`.
+    pub policy: RoutingPolicy,
+    /// Address with version, e.g. `https://api.openai.com/v1`.
+    pub url: String,
+    /// Model name there.
+    pub model: String,
+    /// Environment variable that holds the key; the key itself never goes
+    /// into this file.
+    pub key_env: String,
+}
+
+impl Default for RemoteLlmConfig {
+    fn default() -> Self {
+        Self {
+            policy: RoutingPolicy::LocalOnly,
+            url: String::new(),
+            model: String::new(),
+            key_env: "NUDGELING_API_KEY".into(),
+        }
+    }
+}
+
+impl RemoteLlmConfig {
+    /// Whether a remote model may be used at all.
+    #[must_use]
+    pub fn is_allowed(&self) -> bool {
+        self.policy != RoutingPolicy::LocalOnly
+    }
 }
 
 /// CrispASR server settings (used for both TTS and STT).
@@ -93,6 +133,7 @@ impl Default for VoiceConfig {
             microphone: true,
             barge_in: true,
             llm: LlmServerConfig::default(),
+            remote: RemoteLlmConfig::default(),
             tts: SpeechServerConfig {
                 backend: "qwen3-tts-1.7b-customvoice".into(),
                 voice: "vivian".into(),
@@ -183,6 +224,11 @@ impl VoiceConfig {
             "llm.model",
         );
         need(
+            !self.remote.is_allowed()
+                || !(self.remote.url.is_empty() || self.remote.model.is_empty()),
+            "remote.url and remote.model",
+        );
+        need(
             self.tts.server.is_empty() || !self.tts.model.is_empty(),
             "tts.model",
         );
@@ -227,6 +273,10 @@ mod tests {
         assert_eq!(config.llm.port, 9000);
         assert_eq!(config.llm.context, 16_384);
         assert_eq!(config.tts.voice, "vivian");
+        assert!(!config.remote.is_allowed());
+        let config: VoiceConfig =
+            toml::from_str("[remote]\npolicy = \"prefer_local\"\n").expect("parse");
+        assert!(config.remote.is_allowed());
     }
 
     #[test]

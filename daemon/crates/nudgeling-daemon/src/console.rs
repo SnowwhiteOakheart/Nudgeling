@@ -24,6 +24,8 @@ commands:
   nudges [on|off]                           may push a window when bored; alone: what holds it back
   mic <on|off>                              open or close the microphone
   quiet <HH:MM> <HH:MM>                     from when to when it does nothing unasked
+  memories                                  the last things it remembers, with numbers
+  forget <number>                           delete one of them for good
   audit                                     what the model did lately
   mood                                      print current mood
   bond                                      print bond, habits and needs
@@ -74,6 +76,10 @@ pub enum ConsoleCommand {
     Stand,
     /// Show the latest tool calls.
     Audit,
+    /// Print the newest memories.
+    Memories,
+    /// Delete a memory.
+    Forget(i64),
     /// Switch ragdoll falls on or off.
     Ragdoll(bool),
     /// Allow pushing windows unasked, or tell what holds it back.
@@ -186,6 +192,14 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "sit" => ConsoleCommand::Sit((!rest.is_empty()).then(|| rest.join(" "))),
         "stand" => ConsoleCommand::Stand,
         "audit" => ConsoleCommand::Audit,
+        "memories" => ConsoleCommand::Memories,
+        "forget" => match rest.as_slice() {
+            [number] => match number.parse() {
+                Ok(id) => ConsoleCommand::Forget(id),
+                Err(_) => return err("usage: forget <number from 'memories'>"),
+            },
+            _ => return err("usage: forget <number from 'memories'>"),
+        },
         "ragdoll" => match rest.as_slice() {
             ["on"] => ConsoleCommand::Ragdoll(true),
             ["off"] => ConsoleCommand::Ragdoll(false),
@@ -386,6 +400,11 @@ mod tests {
             Some(ConsoleCommand::Ragdoll(true))
         );
         assert!(parse("ragdoll").is_err());
+        assert_eq!(
+            parse("forget 12").expect("ok"),
+            Some(ConsoleCommand::Forget(12))
+        );
+        assert!(parse("forget alles").is_err());
         assert_eq!(
             parse("nudges on").expect("ok"),
             Some(ConsoleCommand::Nudges(Some(true)))

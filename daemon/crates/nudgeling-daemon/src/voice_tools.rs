@@ -8,7 +8,9 @@
 //! make the buddy say something) or play a gesture. Nothing closes windows,
 //! types or reads files.
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::Local;
@@ -19,6 +21,7 @@ use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, Gesture, HorizontalDirection};
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
@@ -42,7 +45,13 @@ pub struct DesktopTools {
     percher: Option<Percher>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
+    /// When it moved windows lately.
+    moves: Mutex<VecDeque<Instant>>,
 }
+
+/// Most window moves the model gets within [`MOVES_WITHIN`].
+const MAX_MOVES: usize = 6;
+const MOVES_WITHIN: Duration = Duration::from_secs(60);
 
 impl DesktopTools {
     /// Creates the tool set.
@@ -60,6 +69,7 @@ impl DesktopTools {
             percher: None,
             apps: None,
             eyes: None,
+            moves: Mutex::default(),
         }
     }
 
@@ -427,6 +437,19 @@ impl DesktopTools {
             .ok_or_else(|| format!("no visible window matches '{target}'"))
     }
 
+    /// Notes a move; `false` if there were too many.
+    fn may_move(&self) -> bool {
+        let mut moves = self.moves.lock().unwrap_or_else(PoisonError::into_inner);
+        while moves.front().is_some_and(|at| at.elapsed() >= MOVES_WITHIN) {
+            moves.pop_front();
+        }
+        if moves.len() >= MAX_MOVES {
+            return false;
+        }
+        moves.push_back(Instant::now());
+        true
+    }
+
     fn move_window(&self, args: &Value) -> String {
         let target = args
             .get("target")
@@ -464,6 +487,9 @@ impl DesktopTools {
                 "error: '{}' is maximized and cannot be pushed",
                 window.title
             );
+        }
+        if !self.may_move() {
+            return "not done: you moved enough windows for now, take a break".to_owned();
         }
         let action = WindowAction {
             kind,
@@ -797,6 +823,19 @@ mod tests {
             )
             .await;
         assert!(r.starts_with("error"), "{r}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn window_moves_are_rate_limited() {
+        let (tools, _, _) = tools();
+        for _ in 0..MAX_MOVES {
+            assert!(tools.may_move());
+        }
+        let args = json!({"target": "focused", "direction": "right"});
+        let r = tools.call("move_window", &args).await;
+        assert!(r.starts_with("not done"), "{r}");
+        tokio::time::advance(MOVES_WITHIN).await;
+        assert!(tools.may_move());
     }
 
     #[tokio::test]

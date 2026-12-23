@@ -9,7 +9,10 @@
 //!   never stall the 60 Hz interpolator.
 
 mod capture;
+mod child_job;
 mod test_window;
+
+pub use child_job::end_with_this_process;
 
 use std::collections::HashSet;
 use std::ffi::c_void;

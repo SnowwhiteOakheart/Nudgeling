@@ -34,7 +34,7 @@ The avatar uses all monitors; add `--screen=0` to keep it on one. Started direct
 pixels of monitors with another scale; `run.cmd` fixes that).
 
 Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
-`bond`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
+`bond`, `memories`, `forget 12`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 
 ```powershell
 cargo run -p nudgeling-daemon
@@ -55,6 +55,17 @@ The daemon runs llama.cpp (`llama-server`) and CrispASR (speech in and out) as l
 processes — no cloud, no Python. On first start it writes `%LOCALAPPDATA%\Nudgeling\voice.toml`;
 fill in the model paths (LLM GGUF + optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model).
 If OtakuSoul is installed, the runtime paths are detected automatically.
+
+Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation
+and what the buddy remembers go to that provider (pictures never do):
+
+```toml
+[remote]
+policy = "prefer_local"              # local_only (default), prefer_local, prefer_remote
+url = "https://api.openai.com/v1"    # any OpenAI-compatible API, with version
+model = "<model name>"
+key_env = "NUDGELING_API_KEY"        # environment variable with the key
+```
 
 Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
 It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.

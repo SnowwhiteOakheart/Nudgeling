@@ -177,6 +177,18 @@ impl MemoryStore for SqliteMemoryStore {
         Ok(memories)
     }
 
+    fn newest(&self, limit: usize) -> Result<Vec<Memory>, MemoryError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM memories m ORDER BY m.id DESC LIMIT ?1"
+        ))?;
+        let rows = stmt.query_map(
+            params![i64::try_from(limit).unwrap_or(i64::MAX)],
+            row_to_memory,
+        )?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     fn forget(&self, id: MemoryId) -> Result<bool, MemoryError> {
         Ok(self
             .lock()
@@ -361,8 +373,11 @@ mod tests {
             .expect("insert");
         s.remember(&mem(MemoryKind::Fact, "beta", 0.8))
             .expect("insert");
+        let newest = s.newest(1).expect("newest");
+        assert_eq!((newest.len(), newest[0].content.as_str()), (1, "beta"));
         let hits = s.recall(&MemoryQuery::default()).expect("recall");
         assert_eq!(hits[0].content, "beta");
+        assert_eq!(s.newest(1).expect("newest")[0].access_count, 1);
         assert!(s.forget(low).expect("forget"));
         assert!(!s.forget(low).expect("forget twice"));
         // FTS index must stay consistent after delete.

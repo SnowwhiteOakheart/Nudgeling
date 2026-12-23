@@ -154,6 +154,13 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// Storage failures.
     fn recall(&self, query: &MemoryQuery) -> Result<Vec<Memory>, MemoryError>;
 
+    /// The newest memories, for the user to look through. Does not count as
+    /// recalling them.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn newest(&self, limit: usize) -> Result<Vec<Memory>, MemoryError>;
+
     /// Deletes a memory. Returns `true` if it existed.
     ///
     /// # Errors

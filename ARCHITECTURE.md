@@ -269,8 +269,12 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   via `reqwest`, images as data-URL parts, decoded by `sse::StreamDecoder` (ported from
   OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
   reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer.
-* ⏳ Remote providers (OpenAI, Gemini, Anthropic) need a TLS feature for `reqwest`; keys from
-  env/OS keyring, never in config files.
+* 🟡 Remote model behind any OpenAI-compatible API (`[remote]` in `voice.toml`), `local_only` by default.
+  `RoutedProvider` asks it if the local server does not start or answer. `https` only; the key comes from an
+  environment variable, never from a config file, and is not logged. It gets the conversation, the recalled
+  memories and tool results (also what the buddy read in a window during that turn), but never a picture.
+  Reading ahead and warming the cache stay local. Tested against a server in the test only, not yet against
+  a real provider. ⏳ OS keyring, native Gemini/Anthropic APIs.
 
 ### Conversation pipeline ✅ (Windows, verified)
 
@@ -285,9 +289,13 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
-  already running server is used when no executable is configured. Config: `<data>/voice.toml`
+  already running server is used when no executable is configured. On Windows a job object ends them even
+  when the daemon is killed (⏳ Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
+* **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local
+  model with one token to answer, so its prompt is in the cache when the turn starts. Measured over 20 replies
+  each way: first token 0.69 s instead of 0.80 s, first sound 1.58 s instead of 1.68 s, with a large spread.
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
   sync with what is heard), mouth shape walks through the vowels of the sentence. TTS phoneme
   timings can replace the shape heuristic later.
@@ -480,7 +488,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    args`); no scripts, no shell, no argument interpolation from model output.
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
    windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the
-   user grabs the window ✅; never elevated windows ✅ (UIPI/drift); rate limits ⏳.
+   user grabs the window ✅; never elevated windows ✅ (UIPI/drift); the model gets at most six moves a minute ✅.
 5. **Prompt-injection containment** ✅: a picture goes to the model in a request of its own without
    tools; only the answer comes back. After such a result (`Tool::outside`) every further tool call of
    the turn is refused, and later turns only see that it looked, not the answer's raw text.

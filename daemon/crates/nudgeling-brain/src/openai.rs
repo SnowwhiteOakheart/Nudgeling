@@ -13,13 +13,33 @@ use crate::llm::{
 };
 use crate::sse::{StreamDecoder, WireFormat};
 
+/// Never shows up in logs.
+#[derive(Clone)]
+struct ApiKey(String);
+
+impl std::fmt::Debug for ApiKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApiKey(..)")
+    }
+}
+
+/// `https` anywhere, `http` only to this machine: the key and the
+/// conversation must not cross a network in the clear.
+fn is_safe_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| match url.scheme() {
+        "https" => true,
+        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        _ => false,
+    })
+}
+
 /// Provider for any `/v1/chat/completions` endpoint.
 #[derive(Debug, Clone)]
 pub struct OpenAiCompatibleProvider {
     descriptor: ProviderDescriptor,
-    base_url: String,
+    endpoint: String,
     model: String,
-    api_key: Option<String>,
+    api_key: Option<ApiKey>,
     http: reqwest::Client,
 }
 
@@ -41,9 +61,12 @@ impl OpenAiCompatibleProvider {
             .map_err(|e| LlmError::Protocol(format!("http client: {e}")))?;
         Ok(Self {
             descriptor,
-            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            endpoint: format!(
+                "{}/v1/chat/completions",
+                base_url.into().trim_end_matches('/')
+            ),
             model: model.into(),
-            api_key,
+            api_key: api_key.map(ApiKey),
             http,
         })
     }
@@ -65,6 +88,33 @@ impl OpenAiCompatibleProvider {
             "local",
             None,
         )
+    }
+
+    /// A model of a third party. `api_url` includes the version, e.g.
+    /// `https://api.openai.com/v1`. It never gets pictures.
+    ///
+    /// # Errors
+    /// [`LlmError::Protocol`] for an address that is neither `https` nor on
+    /// this machine; see also [`Self::new`].
+    pub fn remote(
+        api_url: &str,
+        model: impl Into<String>,
+        api_key: Option<String>,
+    ) -> Result<Self, LlmError> {
+        if !is_safe_url(api_url) {
+            return Err(LlmError::Protocol(
+                "the address of a remote model must start with https://".into(),
+            ));
+        }
+        let descriptor = ProviderDescriptor {
+            id: "remote".into(),
+            locality: Locality::Remote,
+            vision: false,
+            tools: true,
+        };
+        let mut provider = Self::new(descriptor, api_url, model, api_key)?;
+        provider.endpoint = format!("{}/chat/completions", api_url.trim_end_matches('/'));
+        Ok(provider)
     }
 
     fn body(&self, request: &ChatRequest) -> Value {
@@ -213,12 +263,9 @@ impl LlmProvider for OpenAiCompatibleProvider {
 
     async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
         let provider = self.descriptor.id.clone();
-        let mut builder = self
-            .http
-            .post(format!("{}/v1/chat/completions", self.base_url))
-            .json(&self.body(&request));
+        let mut builder = self.http.post(&self.endpoint).json(&self.body(&request));
         if let Some(key) = &self.api_key {
-            builder = builder.bearer_auth(key);
+            builder = builder.bearer_auth(&key.0);
         }
         let response = builder.send().await.map_err(|e| LlmError::Unavailable {
             provider: provider.clone(),
@@ -345,6 +392,24 @@ mod tests {
         ] {
             assert_eq!(base64(input.as_bytes()), expected);
         }
+    }
+
+    #[test]
+    fn remote_needs_https_and_hides_its_key() {
+        let remote = |url| OpenAiCompatibleProvider::remote(url, "m", Some("geheim".into()));
+        for bad in [
+            "http://example.com/v1",
+            "ftp://example.com",
+            "example.com",
+            "",
+        ] {
+            assert!(remote(bad).is_err(), "{bad}");
+        }
+        assert!(remote("http://127.0.0.1:9/v1").is_ok());
+        let provider = remote("https://example.com/v1/").expect("remote");
+        assert_eq!(provider.endpoint, "https://example.com/v1/chat/completions");
+        assert!(!format!("{provider:?}").contains("geheim"));
+        assert!(!provider.descriptor().vision);
     }
 
     #[test]

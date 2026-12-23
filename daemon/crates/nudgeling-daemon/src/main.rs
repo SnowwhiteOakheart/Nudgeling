@@ -82,6 +82,9 @@ enum Command {
         /// No sound, everything else as usual.
         #[arg(long)]
         mute: bool,
+        /// Let the model read each turn ahead, as with the microphone.
+        #[arg(long)]
+        read_ahead: bool,
         /// Write a memory about the turns (in memory only) and print it.
         #[arg(long)]
         diary: bool,
@@ -263,6 +266,7 @@ async fn main() -> anyhow::Result<()> {
             listen,
             test_window,
             mute,
+            read_ahead,
             diary,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
@@ -309,6 +313,7 @@ async fn main() -> anyhow::Result<()> {
                 SelfTest {
                     turns,
                     roundtrip,
+                    read_ahead,
                     muted: mute,
                     diary,
                     listen_secs: listen,
