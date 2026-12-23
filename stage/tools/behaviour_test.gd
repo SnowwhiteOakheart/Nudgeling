@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_fingers()
 	_test_menu()
 	_test_tic_tac_toe()
+	_test_arkit()
 	_test_hearts()
 	_test_eating()
 	_test_dance_length()
@@ -496,6 +497,23 @@ func _test_tic_tac_toe() -> void:
 		ends[game.result()] = ends.get(game.result(), 0) + 1
 	_check(not ends.has(TicTacToe.Result.OPEN), "every game ends: %s" % ends)
 	_check(ends.get(TicTacToe.Result.AVATAR_WON, 0) > ends.get(TicTacToe.Result.USER_WON, 0), "plays better than chance: %s" % ends)
+
+
+## A face with the shapes of ARKit, in both ways to write them.
+func _test_arkit() -> void:
+	var mesh := ArrayMesh.new()
+	for shape: String in ["jawOpen", "mouthSmileLeft", "mouthSmileRight", "eyeBlink_L", "eyeBlink_R", "tongueOut"]:
+		mesh.add_blend_shape(shape)
+	var face := MeshInstance3D.new()
+	face.mesh = mesh
+	var faces: Array[MeshInstance3D] = [face]
+	var blink: Array = VrmAvatar._bind_arkit(faces, VrmAvatar.ARKIT_MAP[&"blink"])
+	_check(blink == [[face, 3, 1.0], [face, 4, 1.0]], "blinks with both eyes: %s" % [blink])
+	var smile: Array = VrmAvatar._bind_arkit(faces, VrmAvatar.ARKIT_MAP[&"happy"])
+	_check(smile == [[face, 1, 0.8], [face, 2, 0.8]], "smiles on both sides: %s" % [smile])
+	_check(VrmAvatar._bind_arkit(faces, VrmAvatar.ARKIT_MAP[&"aa"]) == [[face, 0, 0.6]], "opens its mouth")
+	_check(VrmAvatar.ARKIT_MAP.keys() == VrmAvatar.DEFAULT_EXPRESSION_MAP.keys(), "has every expression")
+	face.free()
 
 
 func _test_bubble_place() -> void:

@@ -72,3 +72,20 @@ impl DesktopAdapter for MacDesktop {
             .insert(process_id);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_everything_without_a_crash() {
+        let desk = MacDesktop::new();
+        desk.exclude_process(1);
+        assert_eq!(desk.capabilities(), Capabilities::NONE);
+        assert!(desk.get_visible_windows().is_err());
+        let error = desk
+            .set_window_position(WindowId(1), ScreenPoint::new(0, 0))
+            .expect_err("not implemented");
+        assert!(error.is_permanent());
+    }
+}

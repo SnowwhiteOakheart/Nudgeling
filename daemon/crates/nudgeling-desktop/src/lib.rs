@@ -30,7 +30,8 @@ mod picture;
 
 #[cfg(target_os = "linux")]
 pub mod linux;
-#[cfg(target_os = "macos")]
+// Tests build the stub on every system, so that it cannot fall behind.
+#[cfg(any(target_os = "macos", test))]
 pub mod macos;
 #[cfg(windows)]
 pub mod windows;

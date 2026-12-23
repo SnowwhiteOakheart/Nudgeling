@@ -14,7 +14,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   IK modifier, push/pull rig, selective click-through
 - **Demo:** `nudgeling-daemon demo-push --wait-stage 15` + stage → the placeholder avatar walks to the
   test window, docks, and the window moves at 60 Hz (handshake verified; visuals still to be reviewed on screen).
-- Open checks: run the Linux tests on a real Linux box / live Hyprland; compile the macOS stub.
+- Open checks: run the Linux tests on a real Linux box / live Hyprland.
+- ✅ The macOS stub is built and tested on every system (it still does nothing).
 
 ## Phase 1 — Living avatar (2–3 weeks)
 - ✅ Real VRM model via vendored godot-vrm (Seed-san, hinzka): expressions from VRM animations,
@@ -100,7 +101,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Crash recovery: the daemon starts the stage and brings it back after a crash
 - ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): with OpenGL it takes 547 instead of 1200 MB of memory and about 240 MB
   less video memory and looks slightly different; the overlay stays transparent on Windows. **Open:** Linux. No leak in 8 minutes with 40 changes of the figure
-- MessagePack codec option
+- ~~MessagePack codec option~~ dropped: JSON costs the stage 2–5 µs per message
 - ✅ One program on Windows: `package.ps1` builds a folder, `Nudgeling.exe` starts and ends everything
 - Packaging: installer (MSIX/WiX) with icon and third-party notices, Godot release template instead of the editor
   binary, Linux AppImage/Flatpak
@@ -112,8 +113,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**
 - ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
-- macOS adapter (CoreGraphics + Accessibility), realistic PBR avatars (ARKit blend shapes),
-  wlr-layer-shell GDExtension, multiple characters.
+- 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
+  **not yet with a real model**; bodies need the humanoid bone names of VRM
+- macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell GDExtension (needs a wlroots or Plasma
+  session), multiple characters
 
 ## Ported from OtakuSoul's desktop pet
 

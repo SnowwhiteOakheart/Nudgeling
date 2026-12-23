@@ -29,6 +29,23 @@ const DEFAULT_EXPRESSION_MAP := {
 	&"ee": ["ee", "E", "Fcl_MTH_E"],
 	&"oh": ["oh", "O", "Fcl_MTH_O"],
 }
+## The same from the 52 face shapes of ARKit, which realistic models have:
+## protocol name -> {shape: weight}. "L|R" stands for both sides.
+const ARKIT_MAP := {
+	&"happy": {"mouthSmileL|R": 0.8, "cheekSquintL|R": 0.5, "eyeSquintL|R": 0.3},
+	&"angry": {"browDownL|R": 0.9, "noseSneerL|R": 0.5, "eyeSquintL|R": 0.3, "mouthFrownL|R": 0.4},
+	&"sad": {"browInnerUp": 0.9, "mouthFrownL|R": 0.7, "mouthShrugLower": 0.3},
+	&"relaxed": {"mouthSmileL|R": 0.35, "eyeBlinkL|R": 0.25},
+	&"surprised": {"browInnerUp": 0.7, "browOuterUpL|R": 0.8, "eyeWideL|R": 0.7, "jawOpen": 0.3},
+	&"blink": {"eyeBlinkL|R": 1.0},
+	&"strain": {"browDownL|R": 0.8, "eyeSquintL|R": 0.9, "noseSneerL|R": 0.5, "mouthStretchL|R": 0.6},
+	&"focused": {"browDownL|R": 0.45, "eyeSquintL|R": 0.4},
+	&"aa": {"jawOpen": 0.6},
+	&"ih": {"jawOpen": 0.2, "mouthStretchL|R": 0.4, "mouthSmileL|R": 0.2},
+	&"ou": {"mouthPucker": 0.8, "jawOpen": 0.15},
+	&"ee": {"jawOpen": 0.25, "mouthSmileL|R": 0.45},
+	&"oh": {"mouthFunnel": 0.7, "jawOpen": 0.35},
+}
 const VISEMES: Array[StringName] = [&"aa", &"ih", &"ou", &"ee", &"oh"]
 ## Custom protocol expressions most models lack, built from standard ones:
 ## protocol name -> Array of [standard expression, weight scale].
@@ -345,7 +362,8 @@ func _measure_height() -> float:
 ## 2. the VRM expression animation godot-vrm generates (spec-correct for
 ##    VRM 0.x and 1.0, including per-shape weights),
 ## 3. blend shape names from DEFAULT_EXPRESSION_MAP,
-## 4. COMPOSITES built from already bound expressions (strain, focused).
+## 4. the face shapes of ARKit (ARKIT_MAP),
+## 5. COMPOSITES built from already bound expressions (strain, focused).
 func _bind_blend_shapes() -> void:
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(_model, meshes)
@@ -367,6 +385,9 @@ func _bind_blend_shapes() -> void:
 		if bound.is_empty():
 			bound = _bind_by_name(meshes, DEFAULT_EXPRESSION_MAP.get(expr, []))
 			source = "blend-shape-name"
+		if bound.is_empty():
+			bound = _bind_arkit(meshes, ARKIT_MAP.get(expr, {}))
+			source = "arkit"
 		_bindings[key] = bound
 		binding_sources[key] = source if not bound.is_empty() else "none"
 	for key: StringName in COMPOSITES.keys():
@@ -388,6 +409,35 @@ func _bind_by_name(meshes: Array[MeshInstance3D], candidates: Array) -> Array:
 			if idx >= 0:
 				bound.append([mesh, idx, 1.0])
 				break
+	return bound
+
+
+## Shapes are called `mouthSmileLeft`, `mouthSmile_L` or `MouthSmileLeft`,
+## depending on where the model comes from.
+static func _bind_arkit(meshes: Array[MeshInstance3D], shapes: Dictionary) -> Array:
+	var bound: Array = []
+	if shapes.is_empty():
+		return bound
+	var wanted: Dictionary = {}
+	for shape: String in shapes:
+		if shape.ends_with("L|R"):
+			for side: String in ["left", "right"]:
+				wanted[shape.trim_suffix("L|R").to_lower() + side] = shapes[shape]
+		else:
+			wanted[shape.to_lower()] = shapes[shape]
+	for instance: MeshInstance3D in meshes:
+		var mesh := instance.mesh as ArrayMesh
+		if mesh == null:
+			continue
+		for idx: int in mesh.get_blend_shape_count():
+			var shape: String = str(mesh.get_blend_shape_name(idx))
+			if shape.ends_with("_L"):
+				shape = shape.trim_suffix("_L") + "Left"
+			elif shape.ends_with("_R"):
+				shape = shape.trim_suffix("_R") + "Right"
+			shape = shape.to_lower()
+			if wanted.has(shape):
+				bound.append([instance, idx, wanted[shape]])
 	return bound
 
 

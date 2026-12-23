@@ -18,7 +18,7 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 │  mic → VAD → STT ──text──▶  LlmRouter ✅ ─ llama-server ✅   DesktopAdapter ✅          │
 │  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
 │   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
-│             │               Initiative engine ⏳              ├ Fallback ✅              │
+│             │               Initiative engine ✅              ├ Fallback ✅              │
 │  Vision 🟡 (windows ✅)     Tool registry + policy ✅         └ macOS 🟡                 │
 │             │                      │                                 ▲                  │
 │             ▼                      ▼                                 │ 60 Hz moves      │
@@ -72,8 +72,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 * Transport: WebSocket on `127.0.0.1:47800` (loopback only; bind to anything else is refused).
 * Encoding: one JSON object per text frame, internally tagged: `{"type":"push_window", ...}`.
-  The `Codec` trait isolates encoding; MessagePack can be added as a second codec
-  (messages avoid `untagged`/`flatten` to stay format-agnostic).
+  The `Codec` trait isolates encoding (messages avoid `untagged`/`flatten` to stay format-agnostic).
+  There is no MessagePack: Godot reads a cursor message in 2 µs and a window move in 5 µs, at most 60 times a second,
+  and has no reader for MessagePack of its own.
 * Handshake: daemon sends `hello`; stage must answer `hello` (with `protocol_version`,
   `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed.
   Version mismatch → close on both sides.
@@ -280,8 +281,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   instead of being distorted at the edges of a wide desktop. Conversions: `StageSpace`.
 * **Avatar abstraction:** `AvatarRig` (interface) ← `PlaceholderAvatar` (procedural, no assets) /
   `VrmAvatar` (godot-vrm models; works for humanoid PBR glTF too). Expressions are mapped by
-  protocol name → blend-shape candidates (VRM 1.0 presets, VRM 0.x/VRoid names, overridable
-  per model — e.g. ARKit names for realistic models). Spring bones/MToon come from godot-vrm.
+  protocol name → blend-shape candidates (VRM 1.0 presets, VRM 0.x/VRoid names, else a
+  mix of ARKit's 52 face shapes, overridable per model). Spring bones/MToon come from godot-vrm.
 * **IK:** `HumanoidIkModifier` (`SkeletonModifier3D`): analytic two-bone arm IK with elbow pole,
   clamped head look-at and spine lean, applied after the AnimationTree.
 * **Click-through:** `ClickThrough` projects the avatar AABB (+ visible UI such as the chat
