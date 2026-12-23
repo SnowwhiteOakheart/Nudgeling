@@ -305,6 +305,8 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   prompt is read by then (first token after about 50 ms).
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
+* **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
+  number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
 * **Being called by name** (`wake_word.rs`, `wake_words` in `voice.toml`, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it

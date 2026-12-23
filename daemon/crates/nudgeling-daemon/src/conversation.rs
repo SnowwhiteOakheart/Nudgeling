@@ -28,6 +28,7 @@ use nudgeling_voice::wav::Pcm;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
+use crate::guessing;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::recollection::Talk;
@@ -79,6 +80,7 @@ pub struct Conversation {
     history: Mutex<Vec<Vec<ChatMessage>>>,
     talk: Mutex<Talk>,
     game: Mutex<Game>,
+    guessing: Mutex<guessing::Game>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
@@ -290,6 +292,7 @@ impl Conversation {
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
             game: Mutex::default(),
+            guessing: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
@@ -576,8 +579,34 @@ impl Conversation {
             .unwrap_or(&self.llm)
     }
 
-    /// Plays a round of rock-paper-scissors if the user showed a hand.
+    /// The games that run without the model; what it has to know about them.
     fn play_along(&self, user_text: &str) -> Option<String> {
+        self.guess_along(user_text)
+            .or_else(|| self.show_hand(user_text))
+    }
+
+    /// Takes a guess at the buddy's number.
+    fn guess_along(&self, user_text: &str) -> Option<String> {
+        let event = self
+            .guessing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .hear(user_text)?;
+        if let Some(gesture) = event.gesture() {
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: event.bubble(),
+            duration_ms: 4000,
+        });
+        if let (guessing::Event::Found { .. }, Some(companion)) = (event, &self.companion) {
+            life::lock(companion).played(Now::at(&Local::now()));
+        }
+        Some(event.note())
+    }
+
+    /// Plays a round of rock-paper-scissors if the user showed a hand.
+    fn show_hand(&self, user_text: &str) -> Option<String> {
         let round = {
             let mut game = self.game.lock().unwrap_or_else(PoisonError::into_inner);
             match game.hear(user_text) {
