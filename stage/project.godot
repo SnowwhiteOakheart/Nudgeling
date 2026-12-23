@@ -6,6 +6,7 @@ config_version=5
 [application]
 
 config/name="Nudgeling Stage"
+config/icon="res://icon.png"
 config/description="3D overlay stage for the Nudgeling companion daemon."
 config/version="0.1.0"
 run/main_scene="res://scenes/MainStage.tscn"
