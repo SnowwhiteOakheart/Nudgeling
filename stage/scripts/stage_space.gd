@@ -159,6 +159,17 @@ func world_to_local(world: Vector3) -> Vector2:
 	return to_local_px(world_to_screen(world))
 
 
+## World -> overlay-local pixels (y down) for everything about as deep as
+## `plane_z`.
+func to_local_near(plane_z: float) -> Transform3D:
+	var eye: Vector3 = camera.position
+	var nearer: float = eye.z / maxf(eye.z - plane_z, 0.001)
+	var scale: float = nearer * _pixels_per_meter
+	var origin: Vector2 = Rect2(overlay_rect).get_center() - window_rect.position \
+			+ Vector2(eye.x, -eye.y) * (1.0 - nearer) * _pixels_per_meter
+	return Transform3D(Basis.from_scale(Vector3(scale, -scale, 1.0)), Vector3(origin.x, origin.y, 0.0))
+
+
 ## World point -> desktop pixel.
 func world_to_screen(world: Vector3) -> Vector2:
 	var eye: Vector3 = camera.position

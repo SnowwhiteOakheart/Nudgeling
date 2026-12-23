@@ -58,6 +58,16 @@ func get_visible_aabb() -> AABB:
 	return get_world_aabb()
 
 
+## Convex pieces (points in world space) that together cover everything drawn.
+## Tighter than the box: wings leave the space below them free.
+func get_shape() -> Array[PackedVector3Array]:
+	var box: AABB = get_visible_aabb()
+	var corners := PackedVector3Array()
+	for i: int in 8:
+		corners.append(box.get_endpoint(i))
+	return [corners]
+
+
 ## Eye position in world space.
 func get_eye_position() -> Vector3:
 	return global_position + Vector3(0.0, get_height() * 0.9, 0.0)

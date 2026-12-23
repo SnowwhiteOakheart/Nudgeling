@@ -107,6 +107,7 @@ func _ready() -> void:
 	touch.petted.connect(func(at: Vector2) -> void: hearts.burst(at))
 	meal.setup(avatar, space)
 	$UI.add_child(meal)
+	click_through.held = [meal]
 	meal.eaten.connect(func(food: String) -> void: ipc.send("avatar_fed", {"food": food}))
 	menu.food_chosen.connect(meal.serve)
 	game.setup(avatar, space)

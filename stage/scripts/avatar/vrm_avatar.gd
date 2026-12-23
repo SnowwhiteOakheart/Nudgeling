@@ -105,6 +105,7 @@ var _swing: float = 0.0
 ## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
 var _bindings: Dictionary = {}
 var _blossom: BoneAttachment3D
+var _shape: BodyShape
 ## Dances added later, and the current one (roles in the "body" library).
 var _dances: Array[StringName] = []
 var _dance: StringName = &"dance"
@@ -145,6 +146,9 @@ func setup(model: Node3D) -> void:
 		ik.rest_points = RagdollPose.points(skeleton, true, ik.body_height)
 	skeleton.add_child(ik)
 	_bind_blend_shapes()
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(_model, meshes)
+	_shape = BodyShape.new(skeleton, meshes)
 	_setup_body_motions()
 
 
@@ -472,6 +476,13 @@ func get_visible_aabb() -> AABB:
 	if ik == null or not ik.outline.has_volume():
 		return box
 	return box.merge((skeleton.global_transform * ik.outline).grow(_height * 0.09))
+
+
+func get_shape() -> Array[PackedVector3Array]:
+	var pieces: Array[PackedVector3Array] = []
+	if _shape != null:
+		pieces = _shape.pieces(skeleton.global_transform)
+	return pieces if not pieces.is_empty() else super.get_shape()
 
 
 func get_eye_position() -> Vector3:

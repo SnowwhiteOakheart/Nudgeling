@@ -239,7 +239,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   avatar across all monitors (`--screen=N` keeps it on one). Reason: on Windows the mouse
   passthrough region also clips the picture, and **every region change makes the avatar vanish
   for a frame or more**. In a moving window the region stays the same while walking;
-  `ClickThrough` gives it some slack and changes it only when a pose reaches beyond it. Menus and
+  the region
+  follows the silhouette (`BodyShape`: convex pieces around every bone, drawn into a `ClickMask` of
+  8 px cells), so the space below spread wings stays free. `ClickThrough` gives it some slack, more
+  while the avatar moves, and changes it only when a pose reaches beyond it. Menus and
   bubbles are added as outlines of their own, so that the space between stays free, and are taken out as soon
   as they close; a click beside the avatar counts for nobody. While the
   user carries it, the region is the whole window: one change instead of one with every swing.

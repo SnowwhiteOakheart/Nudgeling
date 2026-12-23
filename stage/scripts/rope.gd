@@ -6,6 +6,8 @@ extends RefCounted
 const POINTS := 40
 const GRAVITY := 2200.0
 const DRAG := 0.985
+## Somebody hangs on it: it swings less.
+const DRAG_HELD := 0.95
 const STEP_S := 1.0 / 60.0
 const MOST_STEPS := 3
 const PASSES := 20
@@ -55,7 +57,7 @@ func step(delta: float) -> void:
 func _step() -> void:
 	for i: int in POINTS:
 		var at: Vector2 = points[i]
-		points[i] = at + (at - _last[i]) * DRAG + Vector2(0.0, GRAVITY * STEP_S * STEP_S)
+		points[i] = at + (at - _last[i]) * (DRAG_HELD if held.is_finite() else DRAG) + Vector2(0.0, GRAVITY * STEP_S * STEP_S)
 		_last[i] = at
 	var first: int = _hold() if held.is_finite() else 0
 	for _pass: int in PASSES:

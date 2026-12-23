@@ -463,13 +463,14 @@ func _test_avatar_on_two_screens() -> void:
 	clicks.setup(avatar, space, [] as Array[Control])
 	clicks.popups = [list]
 	var corners := PackedVector2Array([Vector2(list.position), Vector2(list.position + list.size)])
-	clicks._process(0.1)
-	_check(ClickThrough.covers(clicks._applied, corners), "the opened list can be clicked")
+	clicks._process(0.2)
+	_check(_covers(clicks._applied, corners), "the opened list can be clicked")
 	list.hide()
-	clicks._process(0.1)
-	_check(not ClickThrough.covers(clicks._applied, corners), "the closed one is no obstacle")
-	var body := PackedVector2Array([Vector2(300, 100), Vector2(400, 100), Vector2(400, 400), Vector2(300, 400)])
-	var with_menu: PackedVector2Array = ClickThrough.with_panels(body, [Rect2(500, 50, 200, 150), Rect2(250, 20, 220, 50)] as Array[Rect2])
+	clicks._process(0.2)
+	_check(not _covers(clicks._applied, corners), "the closed one is no obstacle")
+	var body := ClickMask.new(Vector2(892, 768))
+	body.add_rect(Rect2(300, 100, 100, 300))
+	var with_menu: PackedVector2Array = ClickThrough.outline_of(body, [Rect2(500, 50, 200, 150), Rect2(250, 20, 220, 50)] as Array[Rect2])
 	for inside: Vector2 in [Vector2(350, 380), Vector2(690, 190), Vector2(260, 30)]:
 		_check(Geometry2D.is_point_in_polygon(inside, with_menu), "clickable at %s" % inside)
 	for outside: Vector2 in [Vector2(450, 380), Vector2(450, 90), Vector2(260, 200), Vector2(600, 260)]:
@@ -482,8 +483,8 @@ func _test_avatar_on_two_screens() -> void:
 	space.follow_with(window, Vector2(446, 616))
 	space.aim_camera(avatar.anchor_px)
 	avatar.ragdoll_falls = true
-	clicks._process(0.1)
-	var region: PackedVector2Array = clicks._region
+	clicks._process(0.2)
+	var region: PackedVector2Array = clicks._applied
 	var changes: int = 0
 	var start: Vector2 = avatar.anchor_px
 	avatar.pick_up()
@@ -492,8 +493,8 @@ func _test_avatar_on_two_screens() -> void:
 		avatar.carry_to(at, at)
 		_run(avatar, 0.05)
 		clicks._process(0.05)
-		if clicks._region != region:
-			region = clicks._region
+		if clicks._applied != region:
+			region = clicks._applied
 			changes += 1
 	_check(changes <= 1, "one region for all swings, not %d" % changes)
 	avatar.let_go()
@@ -839,13 +840,38 @@ func _run(avatar: AvatarController, seconds: float) -> void:
 		avatar._process(1.0 / 60.0)
 
 
+func _covers(region: PackedVector2Array, needed: PackedVector2Array) -> bool:
+	for p: Vector2 in needed:
+		if not Geometry2D.is_point_in_polygon(p, region):
+			return false
+	return region.size() > 2
+
+
 func _test_region() -> void:
 	var box := PackedVector2Array([Vector2(0, 0), Vector2(100, 0), Vector2(100, 200), Vector2(0, 200)])
-	var hand := PackedVector2Array([Vector2(50, 50), Vector2(110, 60), Vector2(50, 90)])
 	_check(is_equal_approx(ClickThrough.area(box), 20000.0), "measures a region")
-	_check(not ClickThrough.covers(PackedVector2Array(), box), "no region covers nothing")
-	_check(not ClickThrough.covers(box, hand), "notices a hand reaching out")
-	var hull: PackedVector2Array = ClickThrough._hull_of(box, hand)
-	_check(hull[0] != hull[-1] and ClickThrough.area(hull) > 20000.0, "grows by what reached out")
-	var grown: PackedVector2Array = Geometry2D.offset_polygon(hull, 26.0)[0]
-	_check(ClickThrough.covers(grown, box) and ClickThrough.covers(grown, hand), "then covers both without another change")
+	var size := Vector2(892, 768)
+	# Spread wings, the body below and a feather that touches nothing.
+	var body := ClickMask.new(size)
+	_check(body.is_empty(), "starts empty")
+	body.add_hull(PackedVector2Array([Vector2(400, 200), Vector2(480, 200), Vector2(480, 600), Vector2(400, 600)]))
+	body.add_hull(PackedVector2Array([Vector2(410, 300), Vector2(200, 100), Vector2(240, 80)]))
+	body.add_hull(PackedVector2Array([Vector2(470, 300), Vector2(680, 100), Vector2(640, 80)]))
+	body.add_hull(PackedVector2Array([Vector2(700, 60), Vector2(720, 60), Vector2(720, 90)]))
+	for inside: Vector2 in [Vector2(440, 400), Vector2(225, 100), Vector2(655, 100), Vector2(330, 210), Vector2(715, 70)]:
+		_check(body.has_point(inside), "covered at %s" % inside)
+	var outline: PackedVector2Array = ClickThrough.outline_of(body.grown(2), [] as Array[Rect2])
+	_check(_covers(outline, PackedVector2Array([Vector2(440, 590), Vector2(225, 100), Vector2(715, 70), Vector2(482, 610)])), "one outline around all parts")
+	for free: Vector2 in [Vector2(300, 400), Vector2(580, 400), Vector2(440, 100), Vector2(210, 300)]:
+		_check(not body.has_point(free) and not Geometry2D.is_point_in_polygon(free, outline), "free below and between the wings at %s" % free)
+	var hand := ClickMask.new(size)
+	hand.add_hull(PackedVector2Array([Vector2(470, 400), Vector2(560, 380), Vector2(560, 400)]))
+	_check(not body.grown(2).covers(hand), "notices a hand reaching out")
+	body.add(hand)
+	_check(body.covers(hand) and body.grown(2).covers(body), "then covers both without another change")
+	# Partly outside of the window, and wider than one word.
+	var edge := ClickMask.new(size)
+	edge.add_hull(PackedVector2Array([Vector2(-50, -50), Vector2(900, -50), Vector2(900, 20), Vector2(-50, 20)]))
+	_check(edge.has_point(Vector2(5, 5)) and edge.has_point(Vector2(885, 5)) and not edge.has_point(Vector2(400, 40)), "cut off at the border")
+	edge.add_hull(PackedVector2Array([Vector2(10, 900), Vector2(20, 900), Vector2(20, 950)]))
+	_check(not edge.has_point(Vector2(15, 765)), "nothing from outside")
