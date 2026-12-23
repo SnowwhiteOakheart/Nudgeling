@@ -157,6 +157,20 @@ impl DesktopAdapter for FallbackDesktop {
     }
 }
 
+/// Lets the program of `command` end when the thread that starts it ends,
+/// however that happens.
+pub fn end_with_this_process(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    // SAFETY: runs between fork and exec; it only makes one system call, which
+    // is async-signal-safe and allocates nothing.
+    unsafe {
+        command.pre_exec(|| {
+            rustix::process::set_parent_process_death_signal(Some(rustix::process::Signal::KILL))
+                .map_err(Into::into)
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

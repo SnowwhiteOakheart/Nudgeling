@@ -36,6 +36,9 @@ bytes = "1"
 # X11 protocol in pure Rust (Linux only)
 x11rb = { version = "0.13", features = ["screensaver"] }
 
+# Parent death signal without own FFI (Linux only); in the tree through x11rb
+rustix = { version = "1", features = ["process"] }
+
 # D-Bus, the only way to reach KWin's scripts (Linux only)
 zbus = "5"
 

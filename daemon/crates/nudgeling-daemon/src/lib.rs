@@ -20,6 +20,7 @@ pub mod actions;
 pub mod api_key;
 pub mod app;
 pub mod apps;
+pub mod child;
 pub mod confirm;
 pub mod console;
 pub mod conversation;

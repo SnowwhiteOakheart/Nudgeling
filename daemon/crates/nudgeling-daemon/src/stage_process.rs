@@ -97,8 +97,7 @@ impl StageCommand {
             .args(&self.args)
             .stdin(Stdio::null())
             .stdout(Stdio::from(log.try_clone()?))
-            .stderr(Stdio::from(log))
-            .kill_on_drop(true);
+            .stderr(Stdio::from(log));
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -106,7 +105,7 @@ impl StageCommand {
                 .env("__COMPAT_LAYER", "HIGHDPIAWARE")
                 .creation_flags(CREATE_NO_WINDOW);
         }
-        command.spawn()
+        crate::child::spawn(&mut command)
     }
 }
 
@@ -121,7 +120,7 @@ pub async fn look_after(
         tokio::time::sleep(EXISTING).await;
         let mut crashes: VecDeque<Instant> = VecDeque::new();
         loop {
-            // E.g. started by hand, or left over from a killed daemon.
+            // E.g. started by hand.
             while hub.connected_stages() > 0 {
                 tokio::time::sleep(LOOK_EVERY).await;
             }

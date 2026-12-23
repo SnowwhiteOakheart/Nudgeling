@@ -292,8 +292,8 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
-  already running server is used when no executable is configured. On Windows a job object ends them even
-  when the daemon is killed (⏳ Linux). Config: `<data>/voice.toml`
+  already running server is used when no executable is configured. They and a stage started with
+  `--stage` end even when the daemon is killed (`child.rs`: job object on Windows, parent death signal on Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
 * **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local

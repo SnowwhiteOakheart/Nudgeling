@@ -1608,6 +1608,7 @@ name = "nudgeling-desktop"
 version = "0.1.0"
 dependencies = [
  "nudgeling-protocol",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

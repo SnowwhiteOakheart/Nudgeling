@@ -415,6 +415,27 @@ func _test_sitting() -> void:
 	_run(avatar, 6.0)
 	_check(avatar.seated_on() == 0 and avatar.anchor_px == Vector2(-700, 1290), "hops down before it walks on %s" % avatar.anchor_px)
 
+	avatar.leave_seat()
+	_run(avatar, 3.0)
+	# The window closes, or the user grabs the avatar, in the middle of it.
+	for state: AvatarController.Perch in [AvatarController.Perch.JUMP, AvatarController.Perch.HANG, AvatarController.Perch.PULL_UP]:
+		for grabbed: bool in [false, true]:
+			avatar.sit_on(7, Vector2(-1000, 500))
+			for i: int in 240:
+				_run(avatar, 0.05)
+				if avatar._perch == state:
+					break
+			_check(avatar._perch == state and avatar.is_lively(), "gets to state %d" % state)
+			_run(avatar, 0.1)
+			if grabbed:
+				avatar.pick_up()
+				_run(avatar, 0.2)
+				_check(not avatar._hands_on_edge, "the hand lets go when it is grabbed")
+				avatar.let_go()
+			else:
+				avatar.leave_seat()
+			_run(avatar, 4.0)
+			_check(not avatar.is_seat_bound() and not avatar._hands_on_edge and avatar.anchor_px.y == 1290.0, "back on the floor from state %d" % state)
 	avatar.sit_on(7, Vector2(-1000, 1100))
 	_run(avatar, 9.0)
 	_check(avatar.seated_on() == 7 and not avatar._climbs, "simply jumps onto a low window")

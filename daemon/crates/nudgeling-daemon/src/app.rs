@@ -1028,7 +1028,7 @@ pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow:
         // Closes the window; there is none on other systems.
         let _closed = guard;
     }
-    wait_until("back on the floor", false, 700..i32::MAX).await?;
+    wait_until("got up and hops down", false, 700..i32::MAX).await?;
     tokio::time::sleep(Duration::from_secs(1)).await;
     shutdown.cancel();
     println!("demo-sit OK");

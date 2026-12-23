@@ -1,8 +1,8 @@
 //! Child processes for the local model servers (llama-server, CrispASR).
 //!
 //! Each server runs on a loopback port, logs to `<data>/logs/<name>.log` and
-//! is killed when its [`ManagedServer`] is dropped. On Windows it also ends when
-//! the daemon is killed; otherwise it would keep gigabytes of VRAM. If no executable is configured, an already running
+//! is killed when its [`ManagedServer`] is dropped or the daemon ends in any way
+//! ([`crate::child`]). If no executable is configured, an already running
 //! server on the port is used instead.
 
 use std::path::{Path, PathBuf};
@@ -104,8 +104,7 @@ async fn spawn(
         .args(args)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
-        .stdin(Stdio::null())
-        .kill_on_drop(true);
+        .stdin(Stdio::null());
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
@@ -117,16 +116,8 @@ async fn spawn(
     }
     let started = Instant::now();
     let mut child = Some(
-        command
-            .spawn()
-            .with_context(|| format!("starting {name} ({exe})"))?,
+        crate::child::spawn(&mut command).with_context(|| format!("starting {name} ({exe})"))?,
     );
-    #[cfg(windows)]
-    if let Some(id) = child.as_ref().and_then(Child::id) {
-        if let Err(err) = nudgeling_desktop::windows::end_with_this_process(id) {
-            tracing::warn!(name, %err, "would outlive a killed daemon");
-        }
-    }
     wait_healthy(name, &url, &mut child, timeout, &log_path).await?;
     tracing::info!(name, %url, secs = started.elapsed().as_secs_f32(), "server ready");
     Ok(ManagedServer { name, url, child })
