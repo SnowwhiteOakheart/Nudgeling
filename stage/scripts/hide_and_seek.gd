@@ -9,6 +9,8 @@ signal announced(state: String)
 
 enum Phase { OFF, COUNTING, VANISHED, HIDDEN }
 
+## Sitting somewhere, it first comes down.
+const PATIENCE_S := 6.0
 const COUNT_S := 3.5
 const VANISH_S := 1.2
 ## Gives itself away this often, and comes out after this long.
@@ -23,6 +25,8 @@ var _avatar: AvatarController
 var _space: StageSpace
 var _phase: Phase = Phase.OFF
 var _time: float = 0.0
+## Waits this much longer until the avatar is free to play.
+var _patience: float = 0.0
 var _next_giggle: float = 0.0
 ## Where it hides: x = monitor, y = side (-1 left, 1 right).
 var _place := Vector2i(-1, 0)
@@ -42,8 +46,13 @@ func is_hidden() -> bool:
 
 
 func start() -> void:
-	if is_playing() or not _avatar.is_free():
+	if is_playing():
 		return
+	if not _avatar.is_free():
+		_avatar.leave_seat()
+		_patience = PATIENCE_S
+		return
+	_patience = 0.0
 	_avatar.stop_gesture()
 	_avatar.stop_moving()
 	_enter(Phase.COUNTING)
@@ -62,6 +71,7 @@ func cancel() -> void:
 	if _phase == Phase.HIDDEN:
 		_come_out()
 	_phase = Phase.OFF
+	_patience = 0.0
 	_avatar.visible = true
 
 
@@ -88,6 +98,10 @@ func _enter(phase: Phase) -> void:
 
 
 func _process(delta: float) -> void:
+	if _patience > 0.0:
+		_patience -= delta
+		if _avatar.is_free():
+			start()
 	if not is_playing():
 		return
 	_time += delta

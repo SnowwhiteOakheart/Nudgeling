@@ -314,6 +314,13 @@ func _test_hide_and_seek() -> void:
 	game._process(HideAndSeek.COUNT_S)
 	game.cancel()
 	_check(avatar.visible and not game.is_playing(), "never stays invisible")
+	avatar.busy = true
+	game.start()
+	game._process(0.1)
+	_check(not game.is_playing(), "finishes first what it does")
+	avatar.busy = false
+	game._process(0.1)
+	_check(game.is_playing(), "then it plays")
 	game.free()
 	avatar.free()
 	camera.free()
