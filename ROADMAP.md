@@ -39,7 +39,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
 
 ## Phase 2 — Voice loop
-- ✅ Audio I/O (`cpal`), energy VAD with barge-in / half-duplex option
+- ✅ Audio I/O (`cpal`), VAD with barge-in / half-duplex option
 - ✅ llama-server + 2× CrispASR (Qwen3-TTS, whisper) as managed child processes, `voice.toml`
 - ✅ OpenAI-compatible streaming provider, sentence chunker (eager first chunk), TTS queue,
   audio-envelope visemes sent on playback start, barge-in
@@ -53,7 +53,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Voice tool calls: move_window, list_windows, remember (memory written from conversation)
 - ✅ Tool-turn latency 8–10 s → 2.2–3.4 s (static, KV-cacheable prompt prefix; timings logged)
 - ✅ Prompt cache warmed at startup (first turn's first token 3.9 s → 0.9 s)
-- Silero VAD; check echo behaviour on laptop speakers
+- ✅ Silero VAD (computed in Rust, no ONNX runtime, 0.1 ms per 32 ms of audio); transcription starts in the
+  speaker's pause (260 ms) instead of after its end (700 ms). Not yet tried with a live microphone
+- Check echo behaviour on laptop speakers
 - **Demo:** talk to the buddy hands-free.
 
 ## Phase 3 — Tools & desktop actions (2–3 weeks)

@@ -1,21 +1,35 @@
-//! Energy-based voice activity detection with an adaptive noise floor.
+//! Voice activity detection: cuts the microphone stream into utterances.
 //!
-//! Works on 16 kHz mono audio in 20 ms frames. A frame counts as speech when
-//! its level is `margin_db` above the tracked noise floor (and above an
-//! absolute minimum). An utterance starts after `min_speech_ms` of speech and
-//! ends after `hangover_ms` of silence; `preroll_ms` of audio before the start
-//! is kept so the first syllable is not clipped.
+//! Works on 16 kHz mono audio in short frames. Whether a frame is speech is
+//! decided by the neural [`Silero`] network or, as the simple alternative, by
+//! its level above the tracked noise floor. An utterance starts after
+//! `min_speech_ms` of speech and ends after `hangover_ms` of silence;
+//! `preroll_ms` of audio before the start is kept so the first syllable is
+//! not clipped. A shorter silence already reports a [`VadEvent::Pause`], so the
+//! transcription can start before it is certain that the user is done.
 //!
-//! Barge-in mode (while the buddy speaks) raises the margin, because the
-//! microphone also hears the speaker output (OtakuSoul uses 2.5× the
-//! threshold for the same reason). A neural VAD (Silero) can replace this
-//! behind the same events later.
+//! Barge-in mode (while the buddy speaks) also demands a level well above the
+//! noise floor from the network, because the microphone hears the buddy's own
+//! voice from the speakers (OtakuSoul uses 2.5× the threshold for the same
+//! reason).
 
 use std::collections::VecDeque;
 
+use crate::silero::{self, Silero};
+
 /// Sample rate the VAD expects.
 pub const VAD_SAMPLE_RATE: u32 = 16_000;
-const FRAME: usize = 320; // 20 ms
+/// Frame of the level detector (20 ms).
+const LEVEL_FRAME: usize = 320;
+/// Speech probability that starts an utterance, keeps it going, and that
+/// interrupts the buddy.
+const SPEECH_START: f32 = 0.5;
+const SPEECH_GOES_ON: f32 = 0.35;
+const SPEECH_BARGE_IN: f32 = 0.7;
+/// Frames below this only contain room noise.
+const NOISE_ONLY: f32 = 0.2;
+/// Quieter than this is not meant for the buddy, whatever the network says.
+const NEURAL_MIN_LEVEL_DB: f32 = -56.0;
 
 /// Tuning parameters.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,6 +46,8 @@ pub struct VadConfig {
     pub barge_in_ms: u32,
     /// Silence that ends an utterance.
     pub hangover_ms: u32,
+    /// Silence after which a [`VadEvent::Pause`] is reported.
+    pub pause_ms: u32,
     /// Audio kept before the detected start.
     pub preroll_ms: u32,
     /// Hard cap for one utterance.
@@ -47,6 +63,7 @@ impl Default for VadConfig {
             min_speech_ms: 200,
             barge_in_ms: 300,
             hangover_ms: 700,
+            pause_ms: 260,
             preroll_ms: 300,
             max_utterance_ms: 15_000,
         }
@@ -58,14 +75,30 @@ impl Default for VadConfig {
 pub enum VadEvent {
     /// The user started speaking (in barge-in mode: loud enough to interrupt).
     SpeechStarted,
-    /// A complete utterance (16 kHz mono).
-    Utterance(Vec<f32>),
+    /// The user paused, maybe for good: the utterance so far (16 kHz mono).
+    Pause(Vec<f32>),
+    /// A complete utterance.
+    Utterance {
+        /// 16 kHz mono.
+        samples: Vec<f32>,
+        /// Nothing was said since the last [`VadEvent::Pause`], so what was
+        /// made of that still holds.
+        settled: bool,
+    },
 }
 
-/// Streaming energy VAD.
+/// What tells speech from silence.
 #[derive(Debug)]
-pub struct EnergyVad {
+enum Detector {
+    Level,
+    Neural(Box<Silero>),
+}
+
+/// Streaming voice activity detection.
+#[derive(Debug)]
+pub struct Vad {
     config: VadConfig,
+    detector: Detector,
     pending: Vec<f32>,
     noise_db: f32,
     preroll: VecDeque<f32>,
@@ -81,10 +114,6 @@ pub struct EnergyVad {
 /// Room-noise calibration at startup (no detection meanwhile).
 const CALIBRATION_FRAMES: u32 = 15;
 
-const fn frames(ms: u32) -> u32 {
-    ms / 20
-}
-
 /// RMS level of a frame in dBFS.
 #[must_use]
 pub fn level_db(frame: &[f32]) -> f32 {
@@ -96,12 +125,23 @@ pub fn level_db(frame: &[f32]) -> f32 {
     10.0 * mean.max(1e-10).log10()
 }
 
-impl EnergyVad {
-    /// Creates a VAD.
+impl Vad {
+    /// Decides with the neural network.
     #[must_use]
-    pub fn new(config: VadConfig) -> Self {
+    pub fn neural(config: VadConfig) -> Self {
+        Self::new(config, Detector::Neural(Box::default()))
+    }
+
+    /// Decides by the level alone.
+    #[must_use]
+    pub fn level(config: VadConfig) -> Self {
+        Self::new(config, Detector::Level)
+    }
+
+    fn new(config: VadConfig, detector: Detector) -> Self {
         Self {
             config,
+            detector,
             pending: Vec::new(),
             noise_db: -60.0,
             preroll: VecDeque::new(),
@@ -121,6 +161,9 @@ impl EnergyVad {
 
     /// Drops any partial utterance (e.g. after the buddy started speaking).
     pub fn reset(&mut self) {
+        if let Detector::Neural(net) = &mut self.detector {
+            net.reset();
+        }
         self.pending.clear();
         self.speech.clear();
         self.in_speech = false;
@@ -134,14 +177,28 @@ impl EnergyVad {
         self.noise_db
     }
 
+    const fn frame_len(&self) -> usize {
+        match self.detector {
+            Detector::Level => LEVEL_FRAME,
+            Detector::Neural(_) => silero::FRAME,
+        }
+    }
+
+    /// Whole frames in `ms`, at least one.
+    #[allow(clippy::cast_possible_truncation)] // a frame has some hundred samples
+    fn frames(&self, ms: u32) -> u32 {
+        (ms * VAD_SAMPLE_RATE / 1000 / self.frame_len() as u32).max(1)
+    }
+
     /// Feeds 16 kHz mono samples.
     pub fn push(&mut self, samples: &[f32]) -> Vec<VadEvent> {
         self.pending.extend_from_slice(samples);
         let mut events = Vec::new();
         let mut offset = 0;
-        while self.pending.len() - offset >= FRAME {
-            let frame: Vec<f32> = self.pending[offset..offset + FRAME].to_vec();
-            offset += FRAME;
+        let size = self.frame_len();
+        while self.pending.len() - offset >= size {
+            let frame: Vec<f32> = self.pending[offset..offset + size].to_vec();
+            offset += size;
             self.frame(&frame, &mut events);
         }
         self.pending.drain(..offset);
@@ -150,6 +207,10 @@ impl EnergyVad {
 
     fn frame(&mut self, frame: &[f32], events: &mut Vec<VadEvent>) {
         let level = level_db(frame);
+        let probability = match &mut self.detector {
+            Detector::Level => None,
+            Detector::Neural(net) => Some(net.push(frame)),
+        };
         if self.calibrated_frames < CALIBRATION_FRAMES {
             // Running mean of the first frames = room noise.
             self.calibrated_frames += 1;
@@ -168,12 +229,27 @@ impl EnergyVad {
             } else {
                 0.0
             };
-        let loud = level > (self.noise_db + margin).max(self.config.min_level_db);
+        let above_noise = level > self.noise_db + margin;
+        let loud = match probability {
+            None => above_noise && level > self.config.min_level_db,
+            Some(p) if self.barge_in && !self.in_speech => above_noise && p > SPEECH_BARGE_IN,
+            Some(p) => {
+                level > NEURAL_MIN_LEVEL_DB
+                    && p > if self.in_speech {
+                        SPEECH_GOES_ON
+                    } else {
+                        SPEECH_START
+                    }
+            }
+        };
 
         if !self.in_speech {
             // Track the floor only outside speech: fast down, slow up.
+            // The network knows better than to learn a voice as noise.
             let rate = if level < self.noise_db { 0.2 } else { 0.02 };
-            self.noise_db += (level - self.noise_db) * rate;
+            if probability.is_none_or(|p| p < NOISE_ONLY) {
+                self.noise_db += (level - self.noise_db) * rate;
+            }
 
             self.preroll.extend(frame.iter().copied());
             let max_pre = (VAD_SAMPLE_RATE * self.config.preroll_ms / 1000) as usize;
@@ -187,7 +263,7 @@ impl EnergyVad {
                 self.speech_frames = 0;
                 self.speech.clear();
             }
-            let needed = frames(if self.barge_in {
+            let needed = self.frames(if self.barge_in {
                 self.config.barge_in_ms
             } else {
                 self.config.min_speech_ms
@@ -212,15 +288,23 @@ impl EnergyVad {
         } else {
             self.silence_frames += 1;
         }
+        let pause = self.frames(self.config.pause_ms);
+        if self.silence_frames == pause {
+            events.push(VadEvent::Pause(self.speech.clone()));
+        }
         let too_long =
             self.speech.len() >= (VAD_SAMPLE_RATE * self.config.max_utterance_ms / 1000) as usize;
-        if self.silence_frames >= frames(self.config.hangover_ms) || too_long {
+        if self.silence_frames >= self.frames(self.config.hangover_ms) || too_long {
             // Trim most of the trailing silence.
-            let keep_silence = (FRAME as u32 * frames(200)) as usize;
-            let trailing = (self.silence_frames as usize * FRAME).saturating_sub(keep_silence);
+            let keep_silence = (VAD_SAMPLE_RATE / 5) as usize;
+            let trailing =
+                (self.silence_frames as usize * frame.len()).saturating_sub(keep_silence);
             let len = self.speech.len().saturating_sub(trailing);
             self.speech.truncate(len);
-            events.push(VadEvent::Utterance(std::mem::take(&mut self.speech)));
+            events.push(VadEvent::Utterance {
+                samples: std::mem::take(&mut self.speech),
+                settled: self.silence_frames >= pause,
+            });
             self.in_speech = false;
             self.speech_frames = 0;
             self.silence_frames = 0;
@@ -231,6 +315,7 @@ impl EnergyVad {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::silero::tests::voice;
 
     fn tone(ms: usize, amplitude: f32) -> Vec<f32> {
         (0..ms * 16)
@@ -256,14 +341,16 @@ mod tests {
 
     #[test]
     fn detects_one_utterance_with_preroll() {
-        let mut vad = EnergyVad::new(VadConfig::default());
+        let mut vad = Vad::level(VadConfig::default());
         let mut events = vad.push(&noise(1000, 0.002));
         events.extend(vad.push(&tone(800, 0.3)));
         events.extend(vad.push(&noise(1200, 0.002)));
         assert_eq!(events.first(), Some(&VadEvent::SpeechStarted));
-        let Some(VadEvent::Utterance(samples)) = events.last() else {
+        let Some(VadEvent::Utterance { samples, settled }) = events.last() else {
             panic!("no utterance: {events:?}");
         };
+        assert!(settled);
+        assert_eq!(events.len(), 3, "started, pause, utterance");
         // 800 ms speech + up to 300 ms preroll + ~200 ms tail.
         let ms = samples.len() / 16;
         assert!((800..=1400).contains(&ms), "utterance {ms} ms");
@@ -271,7 +358,7 @@ mod tests {
 
     #[test]
     fn ignores_short_clicks_and_steady_noise() {
-        let mut vad = EnergyVad::new(VadConfig::default());
+        let mut vad = Vad::level(VadConfig::default());
         let mut events = vad.push(&noise(2000, 0.01));
         events.extend(vad.push(&tone(100, 0.3)));
         events.extend(vad.push(&noise(1000, 0.01)));
@@ -279,8 +366,55 @@ mod tests {
     }
 
     #[test]
+    fn neural_hears_the_voice_only() {
+        let mut vad = Vad::neural(VadConfig::default());
+        // A loud hum and typing would fool the level detector.
+        let mut events = vad.push(&noise(1000, 0.002));
+        for _ in 0..4 {
+            events.extend(vad.push(&noise(300, 0.2)));
+            events.extend(vad.push(&noise(300, 0.002)));
+        }
+        assert!(events.is_empty(), "{}", events.len());
+
+        events.extend(vad.push(&voice(1500, 0.3)));
+        events.extend(vad.push(&noise(400, 0.002)));
+        assert!(matches!(
+            events.as_slice(),
+            [VadEvent::SpeechStarted, VadEvent::Pause(_)]
+        ));
+        // Talks on after the pause, then stops.
+        events.extend(vad.push(&voice(800, 0.3)));
+        events.extend(vad.push(&noise(1200, 0.002)));
+        let kinds: Vec<&str> = events
+            .iter()
+            .map(|e| match e {
+                VadEvent::SpeechStarted => "start",
+                VadEvent::Pause(_) => "pause",
+                VadEvent::Utterance { settled: true, .. } => "settled",
+                VadEvent::Utterance { .. } => "unsettled",
+            })
+            .collect();
+        assert_eq!(kinds, ["start", "pause", "pause", "settled"]);
+        let Some(VadEvent::Utterance { samples, .. }) = events.last() else {
+            panic!("no utterance");
+        };
+        let ms = samples.len() / 16;
+        assert!((2500..=3400).contains(&ms), "utterance {ms} ms");
+    }
+
+    #[test]
+    fn neural_barge_in_ignores_quiet_echo() {
+        let mut vad = Vad::neural(VadConfig::default());
+        vad.push(&noise(1000, 0.002));
+        vad.set_barge_in(true);
+        assert!(vad.push(&voice(1000, 0.02)).is_empty());
+        let events = vad.push(&voice(1000, 0.5));
+        assert_eq!(events.first(), Some(&VadEvent::SpeechStarted));
+    }
+
+    #[test]
     fn barge_in_needs_a_louder_voice() {
-        let mut vad = EnergyVad::new(VadConfig::default());
+        let mut vad = Vad::level(VadConfig::default());
         vad.push(&noise(1000, 0.002));
         vad.set_barge_in(true);
         // Quiet speaker echo: ~ -40 dBFS, below floor + 20 dB.

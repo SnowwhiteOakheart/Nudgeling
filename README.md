@@ -70,6 +70,7 @@ speak. Without a headset set `barge_in = false` so the buddy does not hear itsel
   author and relicensed under MIT for this project.
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
   by the same author and relicensed under MIT for this project.
+* Silero VAD weights by the Silero Team (MIT, `daemon/crates/nudgeling-voice/assets`).
 * godot-vrm and the MToon shader by V-Sekai (MIT), animations by Quaternius (CC0).
 
 ## License

@@ -1,7 +1,7 @@
 //! Assembles the voice loop: servers, speaker, conversation, microphone.
 //!
 //! ```text
-//! mic ─► EnergyVad ─► CrispASR STT ─► Conversation::respond ─► llama-server (stream)
+//! mic ─► Vad (Silero) ─► CrispASR STT ─► Conversation::respond ─► llama-server (stream)
 //!          │ barge-in (louder threshold while speaking)          │ sentence chunks
 //!          └──────────► Conversation::interrupt                  ▼
 //!                                         CrispASR TTS ─► Speaker ─► speak_viseme → stage
@@ -16,7 +16,7 @@ use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::speech::{SttClient, TtsClient};
-use nudgeling_voice::vad::{EnergyVad, VAD_SAMPLE_RATE, VadConfig, VadEvent};
+use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
 use tokio_util::sync::CancellationToken;
 
 use crate::conversation::{Conversation, ConversationParts};
@@ -229,6 +229,27 @@ pub async fn self_test(
     Ok(())
 }
 
+/// A transcription started before the user was certainly done. Dropping it
+/// cancels the request.
+struct Draft(tokio::task::JoinSet<Option<String>>);
+
+impl Draft {
+    fn start(stt: SttClient, samples: Vec<f32>) -> Self {
+        let mut task = tokio::task::JoinSet::new();
+        task.spawn(async move {
+            stt.transcribe(&samples, VAD_SAMPLE_RATE)
+                .await
+                .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
+                .ok()
+        });
+        Self(task)
+    }
+
+    async fn finish(mut self) -> Option<String> {
+        self.0.join_next().await?.ok().flatten()
+    }
+}
+
 /// Listens to the microphone until `shutdown`: VAD → STT → conversation.
 ///
 /// With `barge_in` the user can interrupt the buddy (louder threshold while
@@ -249,7 +270,8 @@ pub fn spawn_microphone(
     tracing::info!(device = %mic.device_name, barge_in, "listening");
     Ok(tokio::spawn(async move {
         let _mic = mic;
-        let mut vad = EnergyVad::new(VadConfig::default());
+        let mut vad = Vad::neural(VadConfig::default());
+        let mut draft: Option<Draft> = None;
         let mut was_speaking = false;
         let mut quiet_since = std::time::Instant::now();
         loop {
@@ -277,21 +299,30 @@ pub fn spawn_microphone(
                             conversation.interrupt();
                         }
                     }
-                    VadEvent::Utterance(samples) => {
+                    // Transcribed while waiting whether the user goes on.
+                    VadEvent::Pause(samples) => {
+                        draft = Some(Draft::start(stt.clone(), samples));
+                    }
+                    VadEvent::Utterance { samples, settled } => {
                         let conversation = Arc::clone(&conversation);
+                        let early = draft.take().filter(|_| settled);
                         let stt = stt.clone();
                         tokio::spawn(async move {
-                            match stt.transcribe(&samples, VAD_SAMPLE_RATE).await {
-                                Ok(text) => match Conversation::accept_transcript(&text) {
-                                    Some(text) => {
-                                        tracing::info!(%text, "heard");
-                                        if let Err(e) = conversation.respond(&text).await {
-                                            tracing::warn!("turn failed: {e:#}");
-                                        }
+                            let transcript = match early {
+                                Some(draft) => draft.finish().await,
+                                None => Draft::start(stt, samples).finish().await,
+                            };
+                            let Some(text) = transcript else {
+                                return;
+                            };
+                            match Conversation::accept_transcript(&text) {
+                                Some(text) => {
+                                    tracing::info!(%text, "heard");
+                                    if let Err(e) = conversation.respond(&text).await {
+                                        tracing::warn!("turn failed: {e:#}");
                                     }
-                                    None => tracing::debug!(%text, "ignored transcript"),
-                                },
-                                Err(e) => tracing::warn!(%e, "transcription failed"),
+                                }
+                                None => tracing::debug!(%text, "ignored transcript"),
                             }
                         });
                     }

@@ -272,7 +272,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 ### Conversation pipeline ✅ (Windows, verified)
 
 ```
-mic (cpal, 16 kHz) → EnergyVad → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
+mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
    → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (16 msgs)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style)
@@ -288,10 +288,11 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
   sync with what is heard), mouth shape walks through the vowels of the sentence. TTS phoneme
   timings can replace the shape heuristic later.
-* **VAD**: energy-based with 300 ms room-noise calibration, adaptive floor, 300 ms preroll, 700 ms
-  hangover; barge-in needs +8 dB (≈ 2.5× amplitude, OtakuSoul's value) and 300 ms of speech.
-  `voice.toml: barge_in = false` switches to half duplex (microphone ignored while speaking +
-  400 ms) for setups where the microphone hears the speakers. Silero VAD is a later upgrade.
+* **VAD**: Silero (`silero.rs`: the 16 kHz network computed in plain Rust, weights embedded, 0.1 ms per 32 ms
+  block) decides what is speech; an adaptive noise floor (300 ms calibration) adds the level check for barge-in.
+  300 ms preroll, 700 ms hangover; after 260 ms of silence the transcription starts already and is used if the
+  user stays silent. While the buddy speaks +8 dB (≈ 2.5× amplitude); `barge_in = false` = half duplex (mic
+  muted while speaking + 400 ms) for setups where the microphone hears the speakers.
 * **Measured** (RTX 5090 Laptop, Qwen3-VL-30B-A3B UD-Q4_K_XL with `--n-cpu-moe 18`, Qwen3-TTS
   1.7B, whisper base): servers ready in ~7.5 s; first token 0.5–0.6 s warm (1.8–2.1 s first turn);
   **first audio 1.3–2.0 s warm**, 3.3–4.9 s on the first turn; TTS 0.23–0.34× real time; TTS → STT
@@ -393,7 +394,8 @@ threshold; no fullscreen app (`is_fullscreen_active`); user idle-but-present heu
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |
 | STT whisper large-v3-turbo (q5) | 0.6–1.0 GB | — | or CPU (≈ real-time ×5 on modern CPUs) |
-| VAD Silero / TTS Piper or Kokoro | ~0 | 0.1–0.5 GB | CPU via ONNX Runtime |
+| TTS Piper or Kokoro | ~0 | 0.1–0.5 GB | CPU via ONNX Runtime |
+| VAD Silero | ~0 | 1.2 MB | CPU, plain Rust |
 | Headroom (compositor, browser, games) | ≥ 1.5 GB | — | daemon checks free VRAM before model load ⏳ |
 | **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
 
