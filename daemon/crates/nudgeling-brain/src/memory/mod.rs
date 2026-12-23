@@ -2,8 +2,8 @@
 //!
 //! Memories are short natural-language statements ("User mag Monstera-
 //! Pflanzen") with a kind, importance and tags. Recall uses SQLite FTS5
-//! (BM25) combined with importance; an `embedding` column is reserved for
-//! vector search later. Key/value *facts* hold structured profile data
+//! (BM25) combined with importance and, if there is an embedding model
+//! ([`crate::embedding`]), what is close in meaning. Key/value *facts* hold structured profile data
 //! (`user.name`, `user.timezone`, ...).
 //!
 //! The trait is synchronous (SQLite is); async callers should use
@@ -120,6 +120,17 @@ pub struct MemoryQuery {
     pub kinds: Vec<MemoryKind>,
     /// Max results.
     pub limit: usize,
+    /// Also find what means something similar, without a word in common.
+    pub like: Option<Likeness>,
+}
+
+/// What a memory has to be close to in meaning.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Likeness {
+    /// Unit vector of the query.
+    pub vector: Vec<f32>,
+    /// Cosine similarity that counts as related.
+    pub at_least: f32,
 }
 
 /// One tool call of the model, for the audit log.
@@ -160,6 +171,24 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn newest(&self, limit: usize) -> Result<Vec<Memory>, MemoryError>;
+
+    /// Memories without a vector, newest first.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn unembedded(&self, limit: usize) -> Result<Vec<(MemoryId, String)>, MemoryError>;
+
+    /// Stores the (unit) vector of a memory.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn set_embedding(&self, id: MemoryId, vector: &[f32]) -> Result<(), MemoryError>;
+
+    /// Drops the vectors of another model. Does nothing if they are `model`'s.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn use_embeddings_of(&self, model: &str) -> Result<(), MemoryError>;
 
     /// Deletes a memory. Returns `true` if it existed.
     ///

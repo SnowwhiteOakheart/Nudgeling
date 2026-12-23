@@ -419,10 +419,15 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * SQLite (bundled, WAL). Schema versioned with `PRAGMA user_version`; each migration in its
   own transaction; newer DB than binary → `SchemaTooNew` (no silent downgrade).
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
-  reserved `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value profile),
+  `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value profile),
   `mood_log`, `sessions`.
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
-  so query syntax injection is impossible. Later: hybrid with local embeddings.
+  so query syntax injection is impossible.
+* 🟡 Recall by meaning (`association.rs`, `nudgeling-brain::embedding`), off unless `[embedding]` names a model: a
+  second llama-server on the processor (`--device none`, port 47833) turns every memory into a unit vector in the
+  background and the user's words before each turn. Compared with every memory (there are hundreds, not millions);
+  both rankings are put together by reciprocal rank fusion. If the server takes longer than 250 ms or is gone,
+  words alone decide. Another model drops the old vectors. Only tested with a played model.
 
 **Consolidation ✅ (`nudgeling-daemon::recollection`):** 3 min after the last turn a conversation of at
 least three exchanges becomes one dated episode (one or two sentences by the same model; the answer

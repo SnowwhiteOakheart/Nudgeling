@@ -35,12 +35,41 @@ pub struct VoiceConfig {
     pub llm: LlmServerConfig,
     /// Language model of a third party, if the local one does not answer.
     pub remote: RemoteLlmConfig,
+    /// Finds memories by meaning.
+    pub embedding: EmbeddingConfig,
     /// Text-to-speech server.
     pub tts: SpeechServerConfig,
     /// Speech-to-text server.
     pub stt: SpeechServerConfig,
     /// Character.
     pub persona: PersonaConfig,
+}
+
+/// Optional small model that finds memories by meaning, not only by words. It
+/// runs on the processor.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct EmbeddingConfig {
+    /// GGUF embedding model for `llm.server` (empty = off).
+    pub model: String,
+    /// Port of its server.
+    pub port: u16,
+    /// Goes in front of what the user said, if the model wants an instruction.
+    pub query_prefix: String,
+    /// Cosine similarity from which on a memory is related; depends on the
+    /// model.
+    pub min_similarity: f32,
+}
+
+impl Default for EmbeddingConfig {
+    fn default() -> Self {
+        Self {
+            model: String::new(),
+            port: 47_833,
+            query_prefix: String::new(),
+            min_similarity: 0.5,
+        }
+    }
 }
 
 /// llama-server settings.
@@ -237,6 +266,7 @@ impl Default for VoiceConfig {
             wake_words: Vec::new(),
             llm: LlmServerConfig::default(),
             remote: RemoteLlmConfig::default(),
+            embedding: EmbeddingConfig::default(),
             tts: SpeechServerConfig {
                 backend: "qwen3-tts-1.7b-customvoice".into(),
                 voice: "vivian".into(),

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use crate::api_key;
 use anyhow::{Context, bail};
 use nudgeling_brain::anthropic::AnthropicProvider;
+use nudgeling_brain::embedding::EmbeddingClient;
 use nudgeling_brain::gemini::GeminiProvider;
 use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
@@ -25,6 +26,7 @@ use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
 use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
+use crate::association::Associations;
 use crate::conversation::{Conversation, ConversationParts};
 use crate::eyes::Eyes;
 use crate::ipc::StageHub;
@@ -45,6 +47,8 @@ pub struct VoiceStack {
     /// TTS client.
     pub tts: TtsClient,
     servers: Vec<ManagedServer>,
+    /// Ends with the stack.
+    _upkeep: tokio::task::JoinSet<()>,
 }
 
 impl VoiceStack {
@@ -99,15 +103,35 @@ pub async fn start(
             other => other.map(Some),
         }
     };
-    let tts = servers::start_speech("tts", &config.tts, &config.language, data_dir);
-    let (llm, tts, stt) = if with_stt {
-        let stt = servers::start_speech("stt", &config.stt, &config.language, data_dir);
-        let (l, t, s) = tokio::try_join!(llm, tts, stt)?;
-        (l, t, Some(s))
-    } else {
-        let (l, t) = tokio::try_join!(llm, tts)?;
-        (l, t, None)
+    let embedding = async {
+        if config.embedding.model.is_empty() {
+            return Ok(None);
+        }
+        let started = servers::start_embedding(&config.llm.server, &config.embedding, &logs).await;
+        if let Err(err) = &started {
+            tracing::warn!("memories are only found by words: {err:#}");
+        }
+        Ok(started.ok())
     };
+    let tts = servers::start_speech("tts", &config.tts, &config.language, data_dir);
+    let (llm, tts, stt, embedding) = if with_stt {
+        let stt = servers::start_speech("stt", &config.stt, &config.language, data_dir);
+        let (l, t, s, e) = tokio::try_join!(llm, tts, stt, embedding)?;
+        (l, t, Some(s), e)
+    } else {
+        let (l, t, e) = tokio::try_join!(llm, tts, embedding)?;
+        (l, t, None, e)
+    };
+    let associations = embedding
+        .as_ref()
+        .map(|server| EmbeddingClient::new(&server.url, config.embedding.query_prefix.as_str()))
+        .transpose()?
+        .map(|client| Associations::new(client, config.embedding.min_similarity));
+    let mut upkeep = tokio::task::JoinSet::new();
+    if let (Some(associations), Some(memory)) = (&associations, &deps.memory) {
+        let model = config.embedding.model.clone();
+        upkeep.spawn(associations.clone().keep_up(Arc::clone(memory), model));
+    }
 
     let (speaker, playback) = Speaker::start()?;
     let can_see = !config.llm.mmproj.is_empty();
@@ -149,6 +173,7 @@ pub async fn start(
             speaker: Arc::new(speaker),
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,
+            associations,
         },
         playback,
     );
@@ -157,12 +182,18 @@ pub async fn start(
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
         Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
     }
-    let all = llm.into_iter().chain([tts]).chain(stt).collect();
+    let all = llm
+        .into_iter()
+        .chain([tts])
+        .chain(stt)
+        .chain(embedding)
+        .collect();
     Ok(VoiceStack {
         conversation,
         stt: stt_client,
         tts: tts_client,
         servers: all,
+        _upkeep: upkeep,
     })
 }
 

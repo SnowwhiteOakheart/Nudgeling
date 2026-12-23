@@ -107,6 +107,16 @@ cargo run -p nudgeling-daemon -- set-key                            # for the mo
 cargo run -p nudgeling-daemon -- set-key --host api.anthropic.com   # for one under [[remote.more]]
 ```
 
+By default the buddy finds what it knows about you by words. With a small embedding model (any GGUF that
+`llama-server --embedding` loads, e.g. Qwen3-Embedding-0.6B) it also finds what means the same; it runs on the
+processor:
+
+```toml
+[embedding]
+model = "C:/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
+min_similarity = 0.5                 # from which on a memory is related; depends on the model
+```
+
 Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
 It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.
 

@@ -83,7 +83,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits); off by default, tested with
   mocks only
 - ✅ Memory consolidation (episode → reflection summaries), can be switched off in the menu
-- Embedding-based hybrid recall
+- ✅ Recall by meaning as well as by words (`[embedding]` in `voice.toml`, optional second llama-server on the processor).
+  Off without a model; tested with a played one, **not yet with a real one** (hit rate, 250 ms limit, `min_similarity`)
 - ✅ Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
 - ✅ Menu (right click): talking, snacks and games first, settings on four pages (figure, behaviour, voice, system) and the
   memories to look at and delete. Follows the scale of the monitor. Persisted by the daemon

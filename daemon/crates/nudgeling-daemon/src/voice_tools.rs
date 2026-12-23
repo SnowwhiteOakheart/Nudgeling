@@ -172,6 +172,7 @@ impl DesktopTools {
                 text: Some(about.to_owned()),
                 kinds: vec![],
                 limit: 1,
+                like: None,
             })
             .map_err(|e| e.to_string())?
             .into_iter()
@@ -853,6 +854,7 @@ mod tests {
                 text: Some("Monstera".into()),
                 kinds: vec![],
                 limit: 3,
+                like: None,
             })
             .expect("recall");
         assert_eq!(hits.len(), 1);

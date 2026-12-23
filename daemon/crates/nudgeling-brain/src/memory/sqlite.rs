@@ -7,8 +7,8 @@ use nudgeling_protocol::MoodSnapshot;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{
-    AuditEntry, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore, NewMemory,
-    migrations, now_ms,
+    AuditEntry, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore,
+    NewMemory, migrations, now_ms,
 };
 
 const DEFAULT_LIMIT: usize = 8;
@@ -106,6 +106,81 @@ fn row_to_memory(row: &Row<'_>) -> rusqlite::Result<Memory> {
 
 const COLUMNS: &str = "m.id, m.kind, m.content, m.importance, m.tags, m.created_at_ms, m.last_accessed_ms, m.access_count";
 
+/// Fact with the name of the model the vectors come from.
+const EMBEDDING_MODEL: &str = "memory.embedding_model";
+
+fn by_words(
+    conn: &Connection,
+    text: Option<&str>,
+    kinds: &str,
+    limit: i64,
+) -> Result<Vec<Memory>, MemoryError> {
+    let Some(fts) = text.and_then(fts_query) else {
+        return Ok(Vec::new());
+    };
+    // bm25(): lower is better. Importance pulls results up.
+    let sql = format!(
+        "SELECT {COLUMNS} FROM memories_fts f JOIN memories m ON m.id = f.rowid
+         WHERE memories_fts MATCH ?1 AND (?2 = '' OR instr(?2, ',' || m.kind || ',') > 0)
+         ORDER BY bm25(memories_fts) - (m.importance * 2.0) LIMIT ?3"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(params![fts, kinds, limit], row_to_memory)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Compares with every memory: there are hundreds of them, not millions.
+fn by_meaning(
+    conn: &Connection,
+    like: &Likeness,
+    kinds: &str,
+    limit: usize,
+) -> Result<Vec<Memory>, MemoryError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {COLUMNS}, m.embedding FROM memories m
+         WHERE m.embedding IS NOT NULL AND (?1 = '' OR instr(?1, ',' || m.kind || ',') > 0)"
+    ))?;
+    let rows = stmt.query_map(params![kinds], |row| {
+        let bytes: Vec<u8> = row.get("embedding")?;
+        Ok((similarity(&like.vector, &bytes), row_to_memory(row)?))
+    })?;
+    let mut found = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    found.retain(|(similarity, _)| *similarity >= like.at_least);
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.truncate(limit);
+    Ok(found.into_iter().map(|(_, memory)| memory).collect())
+}
+
+/// Cosine of two unit vectors, the second one as stored; 0 if they do not
+/// come from the same model.
+fn similarity(a: &[f32], stored: &[u8]) -> f32 {
+    let (b, rest) = stored.as_chunks::<4>();
+    if a.len() != b.len() || !rest.is_empty() {
+        return 0.0;
+    }
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| a * f32::from_le_bytes(*b))
+        .sum()
+}
+
+/// Puts two rankings together: what is far up in both comes first
+/// (reciprocal rank fusion).
+fn merge(words: &mut Vec<Memory>, meaning: Vec<Memory>) {
+    let score = |rank: usize| 1.0 / (10.0 + f64::from(u32::try_from(rank).unwrap_or(u32::MAX)));
+    let mut scored: Vec<(f64, Memory)> = Vec::new();
+    for ranking in [std::mem::take(words), meaning] {
+        for (rank, memory) in ranking.into_iter().enumerate() {
+            match scored.iter_mut().find(|(_, m)| m.id == memory.id) {
+                Some((sum, _)) => *sum += score(rank),
+                None => scored.push((score(rank), memory)),
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    words.extend(scored.into_iter().map(|(_, memory)| memory));
+}
+
 impl MemoryStore for SqliteMemoryStore {
     fn remember(&self, memory: &NewMemory) -> Result<MemoryId, MemoryError> {
         let now = now_ms();
@@ -142,16 +217,14 @@ impl MemoryStore for SqliteMemoryStore {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
 
-        let memories = if let Some(fts) = query.text.as_deref().and_then(fts_query) {
-            // bm25(): lower is better. Importance pulls results up.
-            let sql = format!(
-                "SELECT {COLUMNS} FROM memories_fts f JOIN memories m ON m.id = f.rowid
-                 WHERE memories_fts MATCH ?1 AND (?2 = '' OR instr(?2, ',' || m.kind || ',') > 0)
-                 ORDER BY bm25(memories_fts) - (m.importance * 2.0) LIMIT ?3"
-            );
-            let mut stmt = tx.prepare(&sql)?;
-            stmt.query_map(params![fts, kinds, limit], row_to_memory)?
-                .collect::<rusqlite::Result<Vec<_>>>()?
+        let memories = if let Some(like) = &query.like {
+            let mut found = by_words(&tx, query.text.as_deref(), &kinds, limit)?;
+            let related = by_meaning(&tx, like, &kinds, query.limit.max(DEFAULT_LIMIT))?;
+            merge(&mut found, related);
+            found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+            found
+        } else if query.text.as_deref().and_then(fts_query).is_some() {
+            by_words(&tx, query.text.as_deref(), &kinds, limit)?
         } else {
             let sql = format!(
                 "SELECT {COLUMNS} FROM memories m
@@ -162,7 +235,6 @@ impl MemoryStore for SqliteMemoryStore {
             stmt.query_map(params![kinds, limit], row_to_memory)?
                 .collect::<rusqlite::Result<Vec<_>>>()?
         };
-
         {
             let now = now_ms();
             let mut touch = tx.prepare(
@@ -187,6 +259,34 @@ impl MemoryStore for SqliteMemoryStore {
             row_to_memory,
         )?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    fn unembedded(&self, limit: usize) -> Result<Vec<(MemoryId, String)>, MemoryError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, content FROM memories WHERE embedding IS NULL ORDER BY id DESC LIMIT ?1",
+        )?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map(params![limit], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn set_embedding(&self, id: MemoryId, vector: &[f32]) -> Result<(), MemoryError> {
+        let bytes: Vec<u8> = vector.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.lock().execute(
+            "UPDATE memories SET embedding = ?2 WHERE id = ?1",
+            params![id, bytes],
+        )?;
+        Ok(())
+    }
+
+    fn use_embeddings_of(&self, model: &str) -> Result<(), MemoryError> {
+        if self.get_fact(EMBEDDING_MODEL)?.as_deref() != Some(model) {
+            self.lock()
+                .execute("UPDATE memories SET embedding = NULL", [])?;
+            self.set_fact(EMBEDDING_MODEL, model)?;
+        }
+        Ok(())
     }
 
     fn forget(&self, id: MemoryId) -> Result<bool, MemoryError> {
@@ -309,6 +409,44 @@ mod tests {
     }
 
     #[test]
+    fn finds_what_means_the_same() {
+        let s = store();
+        let add = |text: &str, vector: [f32; 2]| {
+            let id = s.remember(&mem(MemoryKind::Fact, text, 0.5)).expect("add");
+            s.set_embedding(id, &vector).expect("vector");
+        };
+        s.use_embeddings_of("a").expect("model");
+        add("Bruno, ein Dackel", [1.0, 0.0]);
+        add("Mag Monstera", [0.0, 1.0]);
+        add("Geht gern mit dem Hund raus", [0.8, 0.6]);
+        let ask = |text: &str, vector: Vec<f32>| -> Vec<String> {
+            let query = MemoryQuery {
+                text: Some(text.into()),
+                like: Some(Likeness {
+                    vector,
+                    at_least: 0.7,
+                }),
+                ..MemoryQuery::default()
+            };
+            let found = s.recall(&query).expect("recall");
+            found.into_iter().map(|m| m.content).collect()
+        };
+        // Both rankings know the second one, only one knows the first.
+        assert_eq!(
+            ask("Wo ist der Hund?", vec![1.0, 0.0]),
+            ["Geht gern mit dem Hund raus", "Bruno, ein Dackel"]
+        );
+        assert_eq!(ask("Grünzeug", vec![0.0, 1.0]), ["Mag Monstera"]);
+        // From another model: only the words count.
+        assert!(ask("Grünzeug", vec![0.0, 1.0, 0.0]).is_empty());
+
+        s.use_embeddings_of("a").expect("same model");
+        assert!(s.unembedded(9).expect("list").is_empty());
+        s.use_embeddings_of("b").expect("other model");
+        assert_eq!(s.unembedded(9).expect("list").len(), 3);
+    }
+
+    #[test]
     fn rejects_newer_schema() {
         let mut conn = Connection::open_in_memory().expect("open");
         conn.pragma_update(None, "user_version", 999).expect("set");
@@ -345,6 +483,7 @@ mod tests {
                 text: Some("Welche Pflanzen?".into()),
                 kinds: vec![],
                 limit: 5,
+                like: None,
             })
             .expect("recall");
         assert_eq!(hits.len(), 2);
@@ -359,6 +498,7 @@ mod tests {
                 text: Some("Pflanzen".into()),
                 kinds: vec![MemoryKind::Episode],
                 limit: 5,
+                like: None,
             })
             .expect("recall");
         assert_eq!(only_episodes.len(), 1);

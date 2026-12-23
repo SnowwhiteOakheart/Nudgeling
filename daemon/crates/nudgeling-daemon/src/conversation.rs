@@ -17,7 +17,7 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role, ToolCallRequest,
 };
-use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
+use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{DaemonToStage, Expression, Gesture, MoodLabel, VisemeFrame};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
@@ -28,6 +28,7 @@ use nudgeling_voice::wav::Pcm;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
+use crate::association::Associations;
 use crate::guessing;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
@@ -74,6 +75,7 @@ pub struct Conversation {
     max_tokens: u32,
     tools: Option<Arc<dyn VoiceTools>>,
     companion: Option<SharedCompanion>,
+    associations: Option<Associations>,
     /// Last fixed line, told to the model once so it knows what an answer
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
@@ -120,6 +122,8 @@ pub struct ConversationParts {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms, for the context note.
     pub companion: Option<SharedCompanion>,
+    /// Finds memories by meaning.
+    pub associations: Option<Associations>,
 }
 
 fn tts_style(label: MoodLabel) -> &'static str {
@@ -379,6 +383,7 @@ impl Conversation {
             max_tokens: parts.max_tokens,
             tools: parts.tools,
             companion: parts.companion,
+            associations: parts.associations,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
@@ -572,7 +577,7 @@ impl Conversation {
 
     /// Per-turn context (mood, recalled memories), prepended to the user
     /// message so it sits at the *end* of the prompt.
-    fn context_note(&self, user_text: &str) -> String {
+    fn context_note(&self, user_text: &str, like: Option<Likeness>) -> String {
         let hint = self
             .mood
             .lock()
@@ -598,6 +603,7 @@ impl Conversation {
                     text: Some(user_text.to_owned()),
                     kinds: vec![],
                     limit: 4,
+                    like,
                 })
                 .unwrap_or_default();
             if !recalled.is_empty() {
@@ -735,7 +741,7 @@ impl Conversation {
         let Some(llm) = self.local_llm.as_ref().filter(|_| !self.is_busy()) else {
             return;
         };
-        let message = self.user_message(user_text);
+        let message = self.user_message(user_text).await;
         *self.lock_primed() = Some((user_text.to_owned(), message.clone()));
         match llm.stream_chat(self.request(message, 1)).await {
             Ok(mut stream) => while stream.next().await.is_some() {},
@@ -743,11 +749,13 @@ impl Conversation {
         }
     }
 
-    fn user_message(&self, user_text: &str) -> ChatMessage {
-        ChatMessage::text(
-            Role::User,
-            format!("{}\n{user_text}", self.context_note(user_text)),
-        )
+    async fn user_message(&self, user_text: &str) -> ChatMessage {
+        let like = match &self.associations {
+            Some(associations) => associations.of(user_text).await,
+            None => None,
+        };
+        let note = self.context_note(user_text, like);
+        ChatMessage::text(Role::User, format!("{note}\n{user_text}"))
     }
 
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
@@ -777,7 +785,7 @@ impl Conversation {
         let primed = self.lock_primed().take();
         let mut user_message = match primed {
             Some((text, message)) if text == user_text => message,
-            _ => self.user_message(user_text),
+            _ => self.user_message(user_text).await,
         };
         if let Some(note) = self.play_along(user_text) {
             // At the end: what was read ahead stays valid.

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use tokio::process::{Child, Command};
 
-use crate::voice_config::{LlmServerConfig, SpeechServerConfig};
+use crate::voice_config::{EmbeddingConfig, LlmServerConfig, SpeechServerConfig};
 
 /// A started (or adopted) server.
 #[derive(Debug)]
@@ -165,6 +165,41 @@ pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<
         Duration::from_secs(240),
     )
     .await
+}
+
+/// Starts llama-server with the embedding model, on the processor: the
+/// graphics card is full already.
+///
+/// # Errors
+/// Spawn failure or health timeout.
+pub async fn start_embedding(
+    exe: &str,
+    cfg: &EmbeddingConfig,
+    log_dir: &Path,
+) -> anyhow::Result<ManagedServer> {
+    let port = cfg.port.to_string();
+    let args = [
+        "-m",
+        &cfg.model,
+        "--embedding",
+        "--device",
+        "none",
+        "-c",
+        "1024",
+        "-b",
+        "1024",
+        "-ub",
+        "1024",
+        "--parallel",
+        "1",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        &port,
+    ]
+    .map(str::to_owned);
+    let timeout = Duration::from_secs(60);
+    spawn("embedding", exe, &args, None, cfg.port, log_dir, timeout).await
 }
 
 /// Starts a CrispASR server (TTS or STT depending on `cfg.backend`).

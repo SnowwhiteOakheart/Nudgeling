@@ -15,6 +15,7 @@
 
 pub mod anthropic;
 pub mod companion;
+pub mod embedding;
 pub mod gemini;
 mod http;
 pub mod initiative;

@@ -175,6 +175,7 @@ pub async fn condense(
             text: None,
             kinds: vec![MemoryKind::Episode],
             limit: 1000,
+            like: None,
         })
     })
     .await??;
@@ -282,6 +283,7 @@ mod tests {
                 text: None,
                 kinds: vec![kind],
                 limit: 100,
+                like: None,
             })
             .expect("recall")
     }
