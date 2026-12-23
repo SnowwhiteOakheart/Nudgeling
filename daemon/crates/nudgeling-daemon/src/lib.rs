@@ -17,6 +17,7 @@
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
+pub mod api_key;
 pub mod app;
 pub mod apps;
 pub mod confirm;

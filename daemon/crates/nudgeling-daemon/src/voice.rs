@@ -10,6 +10,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::api_key;
 use anyhow::{Context, bail};
 use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
@@ -115,7 +116,11 @@ pub async fn start(
     if let Some(local) = local_llm.as_ref().filter(|_| can_see) {
         deps.eyes.open(Arc::clone(local));
     }
-    let provider = route(config, local_llm.clone())?;
+    let provider = {
+        let (config, local) = (config.clone(), local_llm.clone());
+        // The password store may ask the user to unlock it.
+        tokio::task::spawn_blocking(move || route(&config, local)).await??
+    };
     let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
     let tts_client = TtsClient::new(&tts.url, voice, &config.language)?;
     let stt_client = stt
@@ -162,9 +167,7 @@ fn route(
     if !remote.is_allowed() {
         return local.context("no local language model");
     }
-    let key = std::env::var(&remote.key_env)
-        .ok()
-        .filter(|key| !key.is_empty());
+    let key = api_key::find(&remote.key_env);
     if key.is_none() {
         tracing::warn!(variable = %remote.key_env, "no key for the remote model");
     }

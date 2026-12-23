@@ -45,6 +45,11 @@ image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # Secrets (session token); already in the tree through tungstenite's rand
 getrandom = "0.4"
 
+# Key of the remote model in the system's password store (Credential Manager,
+# Secret Service), typed in without showing it
+keyring = { version = "3.6", default-features = false }
+rpassword = "7"
+
 # Audio
 cpal = "0.18"
 

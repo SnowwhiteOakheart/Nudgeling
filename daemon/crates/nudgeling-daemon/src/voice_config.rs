@@ -73,8 +73,8 @@ pub struct RemoteLlmConfig {
     pub url: String,
     /// Model name there.
     pub model: String,
-    /// Environment variable that holds the key; the key itself never goes
-    /// into this file.
+    /// Environment variable that holds the key, instead of the one stored with
+    /// `set-key`; the key itself never goes into this file.
     pub key_env: String,
 }
 

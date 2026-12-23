@@ -59,6 +59,8 @@ enum Command {
         #[arg(long)]
         godot: Option<PathBuf>,
     },
+    /// Store the key of the remote language model in the system's password store.
+    SetKey,
     /// Print all visible windows seen by the desktop adapter.
     ListWindows,
     /// Start the voice loop from voice.toml, run scripted turns, print timings.
@@ -338,6 +340,12 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
             result
+        }
+        Command::SetKey => {
+            let kept =
+                tokio::task::spawn_blocking(nudgeling_daemon::api_key::ask_and_store).await??;
+            println!("{}", if kept { "key stored" } else { "key removed" });
+            Ok(())
         }
         Command::ListWindows => {
             let desktop = platform_adapter();

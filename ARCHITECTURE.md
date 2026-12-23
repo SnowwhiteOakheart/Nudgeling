@@ -271,12 +271,13 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
   reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer.
 * 🟡 Remote model behind any OpenAI-compatible API (`[remote]` in `voice.toml`), `local_only` by default.
-  `RoutedProvider` asks it if the local server does not start or answer. `https` only; the key comes from an
-  environment variable, never from a config file, and is not logged. It gets the conversation, the recalled
+  `RoutedProvider` asks it if the local server does not start or answer. `https` only; the key comes from the
+  system's password store (`set-key`, `api_key.rs`) or an environment variable, never from a config file, and is
+  not logged. It gets the conversation, the recalled
   memories and tool results, but never a picture. The turn in which the buddy looks at a window is finished by
   the local model; only what it said about the window is part of the conversation afterwards.
   Reading ahead and warming the cache stay local. Tested against a server in the test only, not yet against
-  a real provider. ⏳ OS keyring, native Gemini/Anthropic APIs.
+  a real provider. ⏳ Native Gemini/Anthropic APIs.
 
 ### Conversation pipeline ✅ (Windows, verified)
 

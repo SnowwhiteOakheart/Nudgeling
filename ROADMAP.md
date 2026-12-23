@@ -85,9 +85,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 
 ## Phase 6 — Remote providers & hardening (2 weeks)
-- ✅ OpenAI-compatible remote model as a fallback, off by default (key from an environment variable); not yet tried
+- ✅ OpenAI-compatible remote model as a fallback, off by default (key in the OS keyring, `set-key`); not yet tried
   with a real provider
-- Native Gemini and Anthropic providers, keys in the OS keyring; cost/latency-aware routing
+- Native Gemini and Anthropic providers; cost/latency-aware routing
 - ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
 - MessagePack codec option
 - Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak

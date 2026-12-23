@@ -64,7 +64,13 @@ and what the buddy remembers go to that provider (pictures never do):
 policy = "prefer_local"              # local_only (default), prefer_local, prefer_remote
 url = "https://api.openai.com/v1"    # any OpenAI-compatible API, with version
 model = "<model name>"
-key_env = "NUDGELING_API_KEY"        # environment variable with the key
+```
+
+The key goes into the system's password store (it asks for it without showing it), or into the environment
+variable `NUDGELING_API_KEY`:
+
+```powershell
+cargo run -p nudgeling-daemon -- set-key
 ```
 
 Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
