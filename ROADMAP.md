@@ -92,6 +92,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   with a real provider
 - Native Gemini and Anthropic providers; cost/latency-aware routing
 - ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
+- Leaner stage: with `--rendering-method gl_compatibility` it takes 547 instead of 1200 MB of memory and about 240 MB
+  less video memory and looks nearly the same in captures. **Open:** whether the overlay stays transparent on a real
+  desktop (Windows and Linux); only then change the default. No leak in 8 minutes with 40 changes of the figure
 - MessagePack codec option
 - Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
