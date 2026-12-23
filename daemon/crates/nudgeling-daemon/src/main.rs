@@ -11,15 +11,12 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
-use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
-use nudgeling_daemon::confirm::Confirmer;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
-use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
+use nudgeling_daemon::tools::VoiceTools;
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
-use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop};
 use nudgeling_desktop::platform_adapter;
 use nudgeling_protocol::WindowId;
 use nudgeling_protocol::{DEFAULT_IPC_PORT, HorizontalDirection};
@@ -160,6 +157,11 @@ fn test_tools(hub: &StageHub, companion: &SharedCompanion) -> anyhow::Result<Tes
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
     #[cfg(windows)]
     {
+        use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
+        use nudgeling_daemon::confirm::Confirmer;
+        use nudgeling_daemon::tools::ToolRegistry;
+        use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop};
+
         let window = nudgeling_desktop::windows::TestWindow::spawn(
             "Nudgeling Testfenster",
             nudgeling_protocol::ScreenRect::new(240, 240, 640, 400),

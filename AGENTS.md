@@ -27,6 +27,8 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo clippy -p nudgeling-desktop -p nudgeling-protocol --target x86_64-unknown-linux-gnu --all-targets -- -D warnings
+# On Linux/WSL also the whole workspace. Under WSLg the X11 test needs its own /tmp/.X11-unix:
+#   unshare -Urm bash -c 'mount -t tmpfs tmpfs /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix && cargo test --workspace'
 cargo run -p nudgeling-daemon -- demo-push            # Windows: real window, own test window
 ```
 

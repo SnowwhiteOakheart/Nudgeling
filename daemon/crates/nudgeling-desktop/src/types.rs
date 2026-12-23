@@ -9,7 +9,7 @@ pub enum BackendKind {
     Hyprland,
     /// KDE Plasma KWin (scripting via D-Bus).
     KWin,
-    /// X11 session (EWMH) — not yet implemented, handled by fallback.
+    /// X11 session with an EWMH window manager.
     X11,
     /// No compositor access; read-only/no-op.
     Fallback,

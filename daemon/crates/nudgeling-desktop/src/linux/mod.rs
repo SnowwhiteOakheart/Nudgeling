@@ -4,15 +4,16 @@
 //! Window control therefore requires a compositor-specific IPC channel:
 //!
 //! * **Hyprland** — UNIX socket IPC ([`HyprlandDesktop`]), implemented.
-//! * **KDE Plasma (KWin)** — requires loading a KWin script via D-Bus
-//!   ([`KWinDesktop`]); interface prepared, backend reports `Unsupported`.
-//! * **GNOME/Mutter, others, plain X11** — [`FallbackDesktop`].
+//! * **KDE Plasma (KWin)** — a KWin script loaded via D-Bus ([`KWinDesktop`]).
+//! * **X11** with any EWMH window manager — [`X11Desktop`].
+//! * **GNOME/Mutter on Wayland, others** — [`FallbackDesktop`].
 //!
 //! Every adapter is crash-free: missing access yields
 //! [`DesktopError::Unsupported`] and empty [`Capabilities`].
 
 mod hyprland;
 mod kwin;
+mod x11;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,6 +22,7 @@ use nudgeling_protocol::{ScreenPoint, WindowId};
 
 pub use hyprland::HyprlandDesktop;
 pub use kwin::KWinDesktop;
+pub use x11::X11Desktop;
 
 use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
 
@@ -60,10 +62,10 @@ impl SessionEnv {
             .to_ascii_lowercase();
         if self.hyprland_signature.is_some() || desktop.contains("hyprland") {
             BackendKind::Hyprland
-        } else if desktop.contains("kde") {
-            BackendKind::KWin
         } else if self.session_type.as_deref() == Some("x11") {
             BackendKind::X11
+        } else if desktop.contains("kde") {
+            BackendKind::KWin
         } else {
             BackendKind::Fallback
         }
@@ -79,10 +81,14 @@ pub fn detect() -> Arc<dyn DesktopAdapter> {
             Ok(adapter) => return Arc::new(adapter),
             Err(err) => tracing::warn!(%err, "Hyprland detected but IPC unavailable"),
         },
-        BackendKind::KWin => return Arc::new(KWinDesktop::new()),
-        BackendKind::X11 => {
-            tracing::warn!("X11 session: EWMH backend not implemented yet, using fallback");
-        }
+        BackendKind::KWin => match KWinDesktop::connect() {
+            Ok(adapter) => return Arc::new(adapter),
+            Err(err) => tracing::warn!(%err, "KDE detected but KWin is out of reach"),
+        },
+        BackendKind::X11 => match X11Desktop::connect() {
+            Ok(adapter) => return Arc::new(adapter),
+            Err(err) => tracing::warn!(%err, "X11 session, but its windows are out of reach"),
+        },
         _ => tracing::warn!(
             desktop = ?env.current_desktop,
             "no supported compositor IPC found, window control disabled"
@@ -169,6 +175,12 @@ mod tests {
             ..SessionEnv::default()
         };
         assert_eq!(kde.preferred_backend(), BackendKind::KWin);
+
+        let kde_on_x11 = SessionEnv {
+            session_type: Some("x11".into()),
+            ..kde
+        };
+        assert_eq!(kde_on_x11.preferred_backend(), BackendKind::X11);
 
         let gnome = SessionEnv {
             session_type: Some("wayland".into()),

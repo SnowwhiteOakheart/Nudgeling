@@ -417,10 +417,10 @@ global positioning/stacking. Strategy:
 
 | Compositor | Window control | Status |
 |---|---|---|
-| Hyprland | `$XDG_RUNTIME_DIR/hypr/<sig>/.socket.sock`: `j/clients`, `j/activewindow`, `j/cursorpos`, `dispatch movewindowpixel exact` (floating windows only; tiled → `WindowStateRefused`) | 🟡 implemented, cross-compiled clippy-clean for `x86_64-unknown-linux-gnu`; its unit tests have not been executed on Linux yet and it has not run against a live Hyprland |
-| KDE Plasma | KWin script loaded via D-Bus, exposing a bridge object (`zbus`) | 🟡 adapter returns `Unsupported` |
+| Hyprland | `$XDG_RUNTIME_DIR/hypr/<sig>/.socket.sock`: `j/clients`, `j/activewindow`, `j/cursorpos`, `dispatch movewindowpixel exact` (floating windows only; tiled → `WindowStateRefused`) | 🟡 implemented; its unit tests pass on Linux, it has not run against a live Hyprland |
+| KDE Plasma | KWin script loaded via D-Bus, exposing a bridge object (`zbus`) | 🟡 implemented; adapter tested against a KWin played by the test, script logic against mocks, **never run in a real Plasma session**. Coordinates assume that XWayland programs scale themselves (Plasma 6 default) |
 | GNOME / others | no API → `FallbackDesktop` (pantomime: avatar acts, window does not move) | ✅ |
-| X11 sessions | EWMH via `x11rb` | ⏳ (currently fallback) |
+| X11 sessions | EWMH via `x11rb` | 🟡 tested on Xvfb with a window manager played by the test, not yet with a real one |
 
 Detection (`linux::SessionEnv`) uses `HYPRLAND_INSTANCE_SIGNATURE`, `XDG_CURRENT_DESKTOP`,
 `XDG_SESSION_TYPE`. **Every adapter is crash-free**: missing access → `Unsupported` +

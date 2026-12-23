@@ -899,7 +899,10 @@ pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow:
     }
     wait_until("rides along", true, 380..580).await?;
     tokio::time::sleep(Duration::from_secs(2)).await;
-    drop(guard);
+    {
+        // Closes the window; there is none on other systems.
+        let _closed = guard;
+    }
     wait_until("back on the floor", false, 700..i32::MAX).await?;
     tokio::time::sleep(Duration::from_secs(1)).await;
     shutdown.cancel();

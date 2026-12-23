@@ -33,6 +33,12 @@ async-trait = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "multipart"] }
 bytes = "1"
 
+# X11 protocol in pure Rust (Linux only)
+x11rb = { version = "0.13", features = ["screensaver"] }
+
+# D-Bus, the only way to reach KWin's scripts (Linux only)
+zbus = "5"
+
 # Secrets (session token); already in the tree through tungstenite's rand
 getrandom = "0.4"
 
