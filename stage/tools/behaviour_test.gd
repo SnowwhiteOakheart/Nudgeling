@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_ragdoll()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
+	_test_fingers()
 	_test_menu()
 	_test_hearts()
 	_test_avatar_on_two_screens()
@@ -190,6 +191,42 @@ func _test_bubble_question() -> void:
 	bubble._process(1.5)
 	_check(not bubble.is_asking() and answers.size() == 1, "no answer in time is no yes")
 	bubble.free()
+
+
+## A left hand along +X with bones rolled at random: a fist must bring every
+## finger tip below the hand, an open hand leaves them straight.
+func _test_fingers() -> void:
+	var skel := Skeleton3D.new()
+	root.add_child(skel)
+	var hand: int = skel.add_bone("LeftHand")
+	skel.set_bone_rest(hand, Transform3D(Basis.IDENTITY, Vector3(0.6, 1.4, 0.0)))
+	var tips: Array[int] = []
+	for finger: int in 5:
+		var parent: int = hand
+		var joints: Array[String] = FingerPose.THUMB_JOINTS if finger == 0 else FingerPose.JOINTS
+		var at := Vector3(0.02 if finger == 0 else 0.09, 0.0, 0.05 - 0.02 * finger)
+		for i: int in 4:
+			var bone_name: String = "tip%d" % finger if i == 3 else "Left" + FingerPose.FINGERS[finger] + joints[i]
+			var bone: int = skel.add_bone(bone_name)
+			skel.set_bone_parent(bone, parent)
+			var roll := Basis(Vector3(1.0, 2.0, finger - 1.5).normalized(), 0.7 * (i + 1))
+			var global_rest := Transform3D(roll, skel.get_bone_global_rest(hand).origin + at)
+			skel.set_bone_rest(bone, skel.get_bone_global_rest(parent).affine_inverse() * global_rest)
+			at += Vector3(0.03, 0.0, 0.0)
+			parent = bone
+		tips.append(parent)
+	skel.reset_bone_poses()
+	FingerPose.apply(skel, true, FingerPose.FIST, 1.0)
+	for finger: int in range(1, 5):
+		var tip: Vector3 = skel.get_bone_global_pose(tips[finger]).origin
+		var rest: Vector3 = skel.get_bone_global_rest(tips[finger]).origin
+		_check(tip.y < rest.y - 0.01 and tip.x < rest.x - 0.05, "finger %d closes to the palm: %s" % [finger, tip - rest])
+		_check(absf(tip.z - rest.z) < 0.001, "finger %d does not twist: %s" % [finger, tip - rest])
+	FingerPose.apply(skel, true, FingerPose.OPEN, 1.0)
+	var open_tip: Vector3 = skel.get_bone_global_pose(tips[1]).origin
+	_check(open_tip.distance_to(skel.get_bone_global_rest(tips[1]).origin) < 0.012, "an open hand is straight: %s" % (open_tip - skel.get_bone_global_rest(tips[1]).origin))
+	_check(FingerPose.GESTURES.keys().all(GesturePose.is_known), "only known gestures")
+	skel.free()
 
 
 func _test_hearts() -> void:

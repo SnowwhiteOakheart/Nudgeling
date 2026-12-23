@@ -81,6 +81,9 @@ func _process_modification() -> void:
 	if hand_weight > 0.001:
 		_solve_arm(skel, true, to_skel * left_hand_target, hand_weight, elbow_pole)
 		_solve_arm(skel, false, to_skel * right_hand_target, hand_weight, elbow_pole)
+		# Flat hands against the window.
+		FingerPose.apply(skel, true, FingerPose.OPEN, hand_weight)
+		FingerPose.apply(skel, false, FingerPose.OPEN, hand_weight)
 	else:
 		if posture != null:
 			_pose_idle_hands(skel)
@@ -196,6 +199,8 @@ func _pose_hands(skel: Skeleton3D) -> void:
 			pole = ELBOW_POLE_OUT * Vector3(1.0 if is_left else -1.0, 1.0, 1.0)
 		var target: Vector3 = GesturePose.hand_target(gesture, is_left, gesture_time, head_at, hips_at, body_height)
 		_solve_arm(skel, is_left, target, weight, pole)
+		if FingerPose.GESTURES.has(gesture):
+			FingerPose.apply(skel, is_left, FingerPose.GESTURES[gesture], weight)
 
 
 func _solve_arm(skel: Skeleton3D, is_left: bool, target: Vector3, weight: float, pole_hint: Vector3) -> void:
