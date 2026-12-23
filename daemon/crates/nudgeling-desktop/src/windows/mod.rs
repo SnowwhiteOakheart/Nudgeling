@@ -10,9 +10,11 @@
 
 mod capture;
 mod child_job;
+mod message;
 mod test_window;
 
 pub use child_job::end_with_this_process;
+pub use message::show_error;
 
 use std::collections::HashSet;
 use std::ffi::c_void;

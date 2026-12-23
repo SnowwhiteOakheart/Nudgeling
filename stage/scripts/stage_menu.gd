@@ -16,6 +16,8 @@ signal figure_chosen(file: String)
 signal game_wanted
 ## The user wants the optional dances.
 signal dances_wanted
+## The user wants to end the program, not only to close the menu.
+signal quit_wanted
 
 const GAP_PX := 14.0
 const WIDTH_PX := 270.0
@@ -137,6 +139,11 @@ func _ready() -> void:
 	_dances.visible = false
 	_dances.pressed.connect(_on_dances)
 	_settings.add_child(_dances)
+	var quit := Button.new()
+	quit.text = "Nudgeling beenden"
+	quit.focus_mode = Control.FOCUS_NONE
+	quit.pressed.connect(_on_quit)
+	rows.add_child(quit)
 	set_online(false)
 
 
@@ -261,6 +268,11 @@ func offer_dances(offer: bool) -> void:
 func _on_game() -> void:
 	close()
 	game_wanted.emit()
+
+
+func _on_quit() -> void:
+	close()
+	quit_wanted.emit()
 
 
 func _on_dances() -> void:

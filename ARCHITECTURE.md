@@ -46,6 +46,12 @@ Why two processes: crash isolation (a GPU/driver crash of the renderer never
 loses conversation state), independent restarts, the stage can be replaced
 (e.g. Bevy, Unity) without touching AI code, and the daemon can run headless.
 
+For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal) runs the daemon and starts the stage
+as a child. "Nudgeling beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
+model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
+`Nudgeling.exe` and `stage/` with the engine, the packed project (`nudgeling-stage.pck`, found by its name) and
+`avatars/`. `StageCommand::find` looks there first, then for the project of the checkout.
+
 ---
 
 ## 2. Rust workspace (`daemon/`)
@@ -122,6 +128,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
 | `change_settings` | switches changed in the menu (`stage_menu.gd`); only the changed ones, answered by `stage_settings` |
+| `quit_requested` | "Nudgeling beenden" in the menu: the daemon shuts down |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
 
 ---
@@ -223,8 +230,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   height and reaching the edge with both arms via `HumanoidIkModifier`. Not reviewed yet:
   click-through on the live desktop, how clearly the spine lean reads, the strain face from
   the front.
-* **Body motions:** VRM Animation clips (`.vrma`, stored as `.glb` because godot-vrm has no VRMA
-  importer yet) are retargeted at load time by `VrmaClip`: humanoid mapping from the
+* **Body motions:** VRM Animation clips (`.vrma`, read without importing, so that
+  they are also there in the packed project) are retargeted at load time by `VrmaClip`: humanoid mapping from the
   `VRMC_vrm_animation` extension, per bone `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`,
   hips height scaled by the hips ratio, horizontal root motion dropped. `VrmAvatar` plays them
   on an `AnimationPlayer` with cross-fades (idle, walk, talk; float/strain reuse idle while IK owns

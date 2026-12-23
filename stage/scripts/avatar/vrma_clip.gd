@@ -1,7 +1,6 @@
 class_name VrmaClip
 extends RefCounted
-## Retargets a VRM Animation (VRMC_vrm_animation, stored as .glb so Godot
-## imports it) onto a humanoid Skeleton3D using SkeletonProfileHumanoid bone
+## Retargets a VRM Animation (VRMC_vrm_animation, a .vrma file, read as it is) onto a humanoid Skeleton3D using SkeletonProfileHumanoid bone
 ## names (godot-vrm models).
 ##
 ## Per bone the clip rotation is converted into a world-space delta against
@@ -18,7 +17,7 @@ const JSON_CHUNK := 0x4E4F534A
 const HIPS_POSITION := "HipsPosition"
 
 
-## Reads `VRMC_vrm_animation.humanoid.humanBones` from a .glb:
+## Reads `VRMC_vrm_animation.humanoid.humanBones` from a .vrma:
 ## Godot bone name (e.g. "LeftUpperArm") -> glTF node name.
 static func read_humanoid_mapping(path: String) -> Dictionary:
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
@@ -48,11 +47,9 @@ static func read_humanoid_mapping(path: String) -> Dictionary:
 	return mapping
 
 
-## The scene of an imported clip, or of a file outside the project.
+## The scene of a clip. Not imported: a packed project keeps only the result of
+## an import, but the mapping is read from the file itself.
 static func _open(path: String) -> Node:
-	if path.begins_with("res://"):
-		var packed: PackedScene = load(path) as PackedScene
-		return packed.instantiate() if packed != null else null
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()

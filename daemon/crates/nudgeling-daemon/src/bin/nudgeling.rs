@@ -1,0 +1,134 @@
+//! `nudgeling`: the program for users. Starts figure and daemon together,
+//! without a terminal; "Nudgeling beenden" in the menu ends both.
+//!
+//! `nudgeling-daemon` does the same with a console and developer commands.
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+use std::fs::{File, OpenOptions};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use anyhow::Context;
+use clap::Parser;
+use nudgeling_brain::companion::needs::Temperament;
+use nudgeling_brain::mood::Personality;
+use nudgeling_daemon::app::{self, DaemonConfig};
+use nudgeling_daemon::paths::default_data_dir;
+use nudgeling_daemon::stage_process::{self, StageCommand};
+use nudgeling_protocol::DEFAULT_IPC_PORT;
+use tracing_subscriber::EnvFilter;
+
+/// A log larger than this starts afresh.
+const LOG_LIMIT: u64 = 5 * 1024 * 1024;
+
+/// Nudgeling, the companion on your desktop.
+#[derive(Debug, Parser)]
+#[command(version, about)]
+struct Cli {
+    /// Loopback port between figure and daemon.
+    #[arg(long, default_value_t = DEFAULT_IPC_PORT)]
+    port: u16,
+    /// Data directory (memory, settings, logs).
+    #[arg(long)]
+    data_dir: Option<PathBuf>,
+    /// Do not start the voice loop (model servers, microphone).
+    #[arg(long)]
+    no_voice: bool,
+    /// For tests: no figure on the desktop and no message box, errors only in
+    /// the log and the exit code.
+    #[arg(long)]
+    unattended: bool,
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
+    let logs = data_dir.join("logs");
+    if let Err(err) = run(&cli, data_dir, &logs) {
+        tracing::error!("{err:#}");
+        if !cli.unattended {
+            nudgeling_desktop::show_error("Nudgeling", &explain(&err, &logs));
+        }
+        std::process::exit(1);
+    }
+}
+
+#[tokio::main]
+async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
+    let log = open_log(logs)?;
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .with_target(false)
+        .with_ansi(false)
+        .with_writer(Mutex::new(log))
+        .init();
+    let exe = std::env::current_exe()?;
+    let stage = StageCommand::find(&exe, stage_process::default_godot(), cli.port, logs)
+        .context("the folder `stage` is missing beside the program")?;
+    let stage = if cli.unattended {
+        stage.headless()
+    } else {
+        stage
+    };
+    app::run(DaemonConfig {
+        ipc_addr: SocketAddr::from((Ipv4Addr::LOCALHOST, cli.port)),
+        data_dir,
+        console: false,
+        personality: Personality::default(),
+        temperament: Temperament::Curious,
+        voice: !cli.no_voice,
+        stage: Some(stage),
+        needs_stage: true,
+    })
+    .await
+}
+
+fn open_log(logs: &Path) -> anyhow::Result<File> {
+    std::fs::create_dir_all(logs).with_context(|| format!("cannot create {}", logs.display()))?;
+    let path = logs.join("nudgeling.log");
+    let too_large = std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_LIMIT);
+    let mut options = OpenOptions::new();
+    if too_large {
+        options.write(true).truncate(true);
+    } else {
+        options.append(true);
+    }
+    options
+        .create(true)
+        .open(&path)
+        .with_context(|| format!("cannot write {}", path.display()))
+}
+
+/// What the user reads if it does not start.
+fn explain(err: &anyhow::Error, logs: &Path) -> String {
+    let runs_already = err
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .any(|io| io.kind() == std::io::ErrorKind::AddrInUse);
+    if runs_already {
+        "Nudgeling läuft schon.".to_owned()
+    } else {
+        format!(
+            "Nudgeling kann nicht laufen: {err:#}\n\nMehr dazu steht in {}",
+            logs.display()
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_start_is_no_mystery() {
+        let taken = anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::AddrInUse))
+            .context("failed to bind");
+        assert_eq!(explain(&taken, Path::new("logs")), "Nudgeling läuft schon.");
+        let other = explain(&anyhow::anyhow!("no engine"), Path::new("logs"));
+        assert!(other.contains("no engine") && other.contains("logs"));
+    }
+}

@@ -92,11 +92,13 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ OpenAI-compatible remote model as a fallback, off by default (key in the OS keyring, `set-key`); not yet tried
   with a real provider
 - Native Gemini and Anthropic providers; cost/latency-aware routing
-- ✅ Crash recovery: `run --stage <dir>` starts the stage and brings it back after a crash
+- ✅ Crash recovery: the daemon starts the stage and brings it back after a crash
 - ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): with OpenGL it takes 547 instead of 1200 MB of memory and about 240 MB
   less video memory and looks slightly different; the overlay stays transparent on Windows. **Open:** Linux. No leak in 8 minutes with 40 changes of the figure
 - MessagePack codec option
-- Packaging: Windows installer (MSIX/WiX), Linux AppImage/Flatpak
+- ✅ One program on Windows: `package.ps1` builds a folder, `Nudgeling.exe` starts and ends everything
+- Packaging: installer (MSIX/WiX) with icon and third-party notices, Godot release template instead of the editor
+  binary, Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion

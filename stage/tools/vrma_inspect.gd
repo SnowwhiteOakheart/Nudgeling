@@ -1,6 +1,6 @@
 extends SceneTree
-## Shows how Godot imported a VRMA clip (stored as .glb).
-## godot --headless --path stage --script res://tools/vrma_inspect.gd -- res://animations/x.glb
+## Shows how Godot reads a VRMA clip.
+## godot --headless --path stage --script res://tools/vrma_inspect.gd -- res://animations/x.vrma
 
 
 func _initialize() -> void:
@@ -13,8 +13,7 @@ func _inspect(path: String) -> void:
 	print("\n=== ", path)
 	var mapping: Dictionary = VrmaClip.read_humanoid_mapping(path)
 	print("  humanoid mapping: ", mapping.size(), " bones, e.g. ", mapping.keys().slice(0, 6))
-	var packed: PackedScene = load(path) as PackedScene
-	var scene: Node = packed.instantiate()
+	var scene: Node = VrmaClip._open(path)
 	var player: AnimationPlayer = scene.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	for anim_name: StringName in player.get_animation_list():
 		var anim: Animation = player.get_animation(anim_name)

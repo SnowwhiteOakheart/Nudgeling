@@ -589,6 +589,9 @@ pub enum StageToDaemon {
         accepted: bool,
     },
 
+    /// The user wants to end the whole program: figure, daemon and model servers.
+    QuitRequested,
+
     /// Free-text input typed into the stage's chat bubble.
     UserText {
         /// Raw text.

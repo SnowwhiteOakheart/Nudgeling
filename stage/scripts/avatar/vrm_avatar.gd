@@ -45,25 +45,25 @@ const COMPOSITES := {
 @export var height_override: float = 0.0
 ## Direction the model faces at rotation 0 (godot-vrm: +Z).
 @export var model_forward: Vector3 = Vector3(0, 0, 1)
-## Body motion role -> VRMA clip (.glb). Roles: the AvatarRig states, talk, dance.
+## Body motion role -> VRMA clip. Roles: the AvatarRig states, talk, dance.
 @export var motion_clips: Dictionary = DEFAULT_MOTION_CLIPS
 ## Cross-fade between body motions in seconds.
 @export var motion_blend_time: float = 0.35
 
 const MOTION_DIR := "res://animations/quaternius-ual/"
 const DEFAULT_MOTION_CLIPS := {
-	&"idle": MOTION_DIR + "ual_idle.glb",
-	&"walk": MOTION_DIR + "ual_walk.glb",
-	&"talk": MOTION_DIR + "ual_talk.glb",
+	&"idle": MOTION_DIR + "ual_idle.vrma",
+	&"walk": MOTION_DIR + "ual_walk.vrma",
+	&"talk": MOTION_DIR + "ual_talk.vrma",
 	# Floating and straining reuse idle: the IK owns the arms while pushing.
-	&"float": MOTION_DIR + "ual_idle.glb",
-	&"strain": MOTION_DIR + "ual_idle.glb",
-	&"held": MOTION_DIR + "ual_fall.glb",
-	&"fall": MOTION_DIR + "ual_fall.glb",
-	&"land": MOTION_DIR + "ual_land.glb",
-	&"dance": MOTION_DIR + "ual_dance.glb",
-	&"jump": MOTION_DIR + "ual_jump.glb",
-	&"sit": MOTION_DIR + "ual_sit.glb",
+	&"float": MOTION_DIR + "ual_idle.vrma",
+	&"strain": MOTION_DIR + "ual_idle.vrma",
+	&"held": MOTION_DIR + "ual_fall.vrma",
+	&"fall": MOTION_DIR + "ual_fall.vrma",
+	&"land": MOTION_DIR + "ual_land.vrma",
+	&"dance": MOTION_DIR + "ual_dance.vrma",
+	&"jump": MOTION_DIR + "ual_jump.vrma",
+	&"sit": MOTION_DIR + "ual_sit.vrma",
 }
 ## Roles that play once and hold their last pose.
 const ONE_SHOT_ROLES: Array[StringName] = [&"land", &"jump"]
@@ -165,7 +165,7 @@ func _setup_body_motions() -> void:
 		var is_calm: bool = calm_roles.has(StringName(str(role)))
 		var cache_key: String = "%s|%s" % [path, is_calm]
 		if not built.has(cache_key):
-			if not ResourceLoader.exists(path):
+			if not FileAccess.file_exists(path):
 				push_warning("VrmAvatar: motion clip missing: %s" % path)
 				continue
 			built[cache_key] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node),

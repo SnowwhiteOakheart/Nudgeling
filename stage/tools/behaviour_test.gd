@@ -339,6 +339,13 @@ func _test_figures() -> void:
 	_check(Figures.open(own.path_join("zz_mine.VRM")) == null, "refuses what is no model")
 	DirAccess.remove_absolute(own.path_join("zz_mine.VRM"))
 	DirAccess.remove_absolute(own)
+	own = OS.get_cache_dir().path_join("nudgeling_bundled")
+	_check(Figures.bundled(own) == "", "no bundled figure without the folder")
+	DirAccess.make_dir_recursive_absolute(own)
+	FileAccess.open(own.path_join("came_along.vrm"), FileAccess.WRITE).close()
+	_check(Figures.bundled(own) == "came_along.vrm", "starts as the bundled figure")
+	DirAccess.remove_absolute(own.path_join("came_along.vrm"))
+	DirAccess.remove_absolute(own)
 	var menu := StageMenu.new()
 	root.add_child(menu)
 	var chosen: Array[String] = []
@@ -351,6 +358,8 @@ func _test_figures() -> void:
 
 
 func _test_dance_length() -> void:
+	for path: String in VrmAvatar.DEFAULT_MOTION_CLIPS.values():
+		_check(FileAccess.file_exists(path) and VrmaClip.read_humanoid_mapping(path).size() > 15, "motion clip %s" % path)
 	_check(is_equal_approx(AvatarController.dance_length(2.5), 7.5), "short dances go round")
 	_check(is_equal_approx(AvatarController.dance_length(7.8), 7.8), "a long one is danced once")
 	_check(AvatarController.dance_length(90.0) == AvatarController.DANCE_S.y, "no dance goes on forever")
@@ -375,6 +384,10 @@ func _test_menu() -> void:
 	_check(not menu._dances.visible, "no dances to load unless the daemon says so")
 	menu.offer_dances(true)
 	_check(menu._dances.visible, "offers more dances")
+	var quits: Array[bool] = []
+	menu.quit_wanted.connect(func() -> void: quits.append(true))
+	menu._on_quit()
+	_check(quits.size() == 1 and not menu.visible, "ends the program")
 	menu._quiet_to.value = 9.0
 	_check(changes == [{"microphone": false}, {"quiet_hours": {"from": 1320, "to": 540}}], "sends only what the user changed")
 	menu.free()

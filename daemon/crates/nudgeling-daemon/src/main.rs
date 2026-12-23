@@ -15,7 +15,7 @@ use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
-use nudgeling_daemon::stage_process::StageCommand;
+use nudgeling_daemon::stage_process::{self, StageCommand};
 use nudgeling_daemon::tools::VoiceTools;
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
@@ -52,10 +52,15 @@ enum Command {
         /// Nature of its idle life.
         #[arg(long, value_enum, default_value_t = TemperamentArg::Curious)]
         temperament: TemperamentArg,
-        /// Start the stage in this folder too and bring it back after a crash.
+        /// Folder of the stage to start (default: the one beside this program
+        /// or in its checkout). It is brought back after a crash.
         #[arg(long, value_name = "STAGE_DIR")]
         stage: Option<PathBuf>,
-        /// Godot executable for `--stage` (default: `GODOT`, then "godot").
+        /// Do not start a stage; one may still connect.
+        #[arg(long, conflicts_with = "stage")]
+        no_stage: bool,
+        /// Godot executable for a stage that is not packaged (default: `GODOT`,
+        /// then "godot").
         #[arg(long)]
         godot: Option<PathBuf>,
     },
@@ -257,6 +262,7 @@ async fn main() -> anyhow::Result<()> {
         no_voice: false,
         temperament: TemperamentArg::Curious,
         stage: None,
+        no_stage: false,
         godot: None,
     }) {
         Command::Run {
@@ -265,19 +271,22 @@ async fn main() -> anyhow::Result<()> {
             no_voice,
             temperament,
             stage,
+            no_stage,
             godot,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
-            let stage = stage.map(|dir| {
-                let godot = godot
-                    .or_else(|| std::env::var_os("GODOT").map(PathBuf::from))
-                    .unwrap_or_else(|| "godot".into());
-                StageCommand::godot(godot, &dir, cli.port, &data_dir.join("logs"))
-            });
+            let godot = godot.unwrap_or_else(stage_process::default_godot);
+            let logs = data_dir.join("logs");
+            let stage = match stage {
+                Some(dir) => Some(StageCommand::godot(godot, &dir, cli.port, &logs)),
+                None if no_stage => None,
+                None => StageCommand::find(&std::env::current_exe()?, godot, cli.port, &logs),
+            };
             app::run(DaemonConfig {
                 ipc_addr,
                 data_dir,
                 stage,
+                needs_stage: false,
                 console: !no_console,
                 personality: Personality::default(),
                 temperament: temperament.into(),

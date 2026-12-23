@@ -523,6 +523,14 @@ fn choice_of_the_avatar() {
 }
 
 #[test]
+fn quit_requested() {
+    assert_stage(
+        &StageToDaemon::QuitRequested,
+        json!({"type": "quit_requested"}),
+    );
+}
+
+#[test]
 fn optional_dances() {
     assert_stage(
         &StageToDaemon::RequestDances,

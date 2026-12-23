@@ -43,6 +43,15 @@ pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
 pub use types::{BackendKind, Capabilities, WindowInfo};
 
+/// Tells the user about an error of a program without a terminal and waits until
+/// it is read. Elsewhere than on Windows it goes to stderr.
+pub fn show_error(title: &str, text: &str) {
+    #[cfg(windows)]
+    windows::show_error(title, text);
+    #[cfg(not(windows))]
+    eprintln!("{title}: {text}");
+}
+
 /// Convenience result alias.
 pub type Result<T, E = DesktopError> = std::result::Result<T, E>;
 

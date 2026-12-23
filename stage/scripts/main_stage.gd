@@ -15,6 +15,8 @@ const CALM_FPS := 30
 const CALM_AFTER := 0.6
 ## How long a thought is shown.
 const THOUGHT_MS := 3200
+## The daemon gets this long to end everything (s).
+const QUIT_PATIENCE := 3.0
 const DEMO_GRIPS := {
 	&"grab_hand": Ragdoll.Joint.R_HAND,
 	&"grab_foot": Ragdoll.Joint.L_FOOT,
@@ -117,6 +119,7 @@ func _ready() -> void:
 	game.announced.connect(func(state: String) -> void: ipc.send("hide_and_seek", {"state": state}))
 	menu.figure_chosen.connect(_on_figure_chosen)
 	menu.dances_wanted.connect(func() -> void: ipc.send("request_dances"))
+	menu.quit_wanted.connect(_quit)
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
 		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
@@ -193,6 +196,8 @@ func _parse_user_args() -> void:
 			_demo_question = arg.trim_prefix("--question=")
 		elif arg.begins_with("--bubble="):
 			_demo_bubble = arg.trim_prefix("--bubble=")
+	if figure == "" or Figures.find(figure) == "":
+		figure = Figures.bundled()
 	# After the loop: the folder may be named behind it.
 	if figure != "" and not _model_is_fixed:
 		avatar.model_path = Figures.find(figure)
@@ -359,6 +364,16 @@ func _shrink_window() -> void:
 func _on_figure_chosen(file: String) -> void:
 	_model_is_fixed = false
 	ipc.send("avatar_chosen", {"file": file})
+
+
+## Ends the daemon and with it the model servers, then the stage.
+func _quit() -> void:
+	if not ipc.is_ready():
+		get_tree().quit()
+		return
+	ipc.disconnected.connect(func() -> void: get_tree().quit())
+	get_tree().create_timer(QUIT_PATIENCE).timeout.connect(func() -> void: get_tree().quit())
+	ipc.send("quit_requested")
 
 
 func _on_model_changed() -> void:

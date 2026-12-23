@@ -1,6 +1,7 @@
 class_name Figures
 ## The models the user can choose from: `.vrm` files in the data directory
-## (`avatars/`, read as they are) and those imported into the project.
+## (`avatars/`, read as they are), those that came with the packaged program and
+## those imported into the project.
 
 const PROJECT_DIR := "res://avatars"
 ## godot-vrm's extensions for VRM 1.0, the most important one last: each is
@@ -32,10 +33,25 @@ static func own_dir() -> String:
 	return own_dir_override if own_dir_override != "" else IpcClient.data_dir().path_join("avatars")
 
 
+## Models of the packaged program: beside its executable.
+static func bundled_dir() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("avatars")
+
+
+## Model to start with if the user has not chosen one, "" if none came along.
+static func bundled(dir: String = bundled_dir()) -> String:
+	if not DirAccess.dir_exists_absolute(dir):
+		return ""
+	for file: String in DirAccess.get_files_at(dir):
+		if file.get_extension().to_lower() == "vrm":
+			return file
+	return ""
+
+
 ## File names, sorted.
 static func available(own: String = own_dir()) -> PackedStringArray:
 	var names: Dictionary[String, bool] = {}
-	for dir: String in [own, PROJECT_DIR]:
+	for dir: String in [own, bundled_dir(), PROJECT_DIR]:
 		if not DirAccess.dir_exists_absolute(dir):
 			continue
 		for file: String in DirAccess.get_files_at(dir):
@@ -50,8 +66,9 @@ static func available(own: String = own_dir()) -> PackedStringArray:
 static func find(file: String, own: String = own_dir()) -> String:
 	if file != file.get_file() or not file.is_valid_filename():
 		return ""
-	if FileAccess.file_exists(own.path_join(file)):
-		return own.path_join(file)
+	for dir: String in [own, bundled_dir()]:
+		if FileAccess.file_exists(dir.path_join(file)):
+			return dir.path_join(file)
 	var imported: String = PROJECT_DIR.path_join(file)
 	return imported if ResourceLoader.exists(imported) else ""
 

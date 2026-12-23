@@ -4,3 +4,4 @@
 *.sqlite3-shm
 .DS_Store
 Thumbs.db
+/dist/

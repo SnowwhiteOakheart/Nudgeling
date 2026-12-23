@@ -34,7 +34,7 @@ use crate::life::{self, Life};
 use crate::perch::Percher;
 use crate::recollection;
 use crate::settings::Settings;
-use crate::stage_process::{self, Patience, StageCommand};
+use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
@@ -62,8 +62,11 @@ pub struct DaemonConfig {
     pub temperament: Temperament,
     /// Start the voice loop (servers, speaker, microphone) from `voice.toml`.
     pub voice: bool,
-    /// Start the stage and look after it.
+    /// Start the stage and look after it. If the user closes it, everything ends.
     pub stage: Option<StageCommand>,
+    /// Without a figure there is no way to talk to the program or to end it:
+    /// stop if the stage cannot be kept running.
+    pub needs_stage: bool,
 }
 
 /// Shared handles used by command execution and event handling.
@@ -349,10 +352,12 @@ impl Ctx {
     }
 }
 
-/// Runs the daemon until Ctrl+C or the `quit` console command.
+/// Runs the daemon until Ctrl+C, the `quit` console command, "Beenden" in the
+/// menu or the end of the stage it started.
 ///
 /// # Errors
-/// Startup failures (port in use, unreadable data directory).
+/// Startup failures (port in use, unreadable data directory), or no stage
+/// although it is needed.
 pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     let desktop = platform_adapter();
     tracing::info!(
@@ -411,6 +416,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         conversation,
     };
 
+    let gave_up = Arc::new(AtomicBool::new(false));
     let mut tasks = tokio::task::JoinSet::new();
     tasks.spawn(server.run(shutdown.clone()));
     if let Some(command) = config.stage {
@@ -422,8 +428,19 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         let command = command.with_avatars(&config.data_dir.join("avatars"), figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
         let lean = ctx.lean_graphics.subscribe();
+        let (gave_up, needs_stage) = (Arc::clone(&gave_up), config.needs_stage);
         tasks.spawn(async move {
-            stage_process::look_after(command, hub, Patience::default(), lean, shutdown).await;
+            let patience = Patience::default();
+            let end =
+                stage_process::look_after(command, hub, patience, lean, shutdown.clone()).await;
+            match end {
+                End::Closed => shutdown.cancel(),
+                End::GaveUp if needs_stage => {
+                    gave_up.store(true, Ordering::Relaxed);
+                    shutdown.cancel();
+                }
+                End::GaveUp | End::Shutdown => {}
+            }
         });
     }
     tasks.spawn(stage_event_loop(ctx.clone()));
@@ -465,6 +482,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         while tasks.join_next().await.is_some() {}
     })
     .await;
+    anyhow::ensure!(!gave_up.load(Ordering::Relaxed), "the stage does not run");
     Ok(())
 }
 
@@ -563,6 +581,10 @@ async fn stage_event_loop(ctx: Ctx) {
                     });
                 }
             }
+            StageToDaemon::QuitRequested => {
+                tracing::info!("the user ends the program");
+                ctx.shutdown.cancel();
+            }
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
@@ -580,9 +602,6 @@ async fn stage_event_loop(ctx: Ctx) {
                 // Until the LLM pipeline lands, "/cmd" runs console commands.
                 if let Some(command) = text.strip_prefix('/') {
                     match console::parse(command) {
-                        Ok(Some(ConsoleCommand::Quit)) => {
-                            tracing::warn!("ignoring 'quit' from stage");
-                        }
                         Ok(Some(cmd)) => {
                             let output = execute(&ctx, cmd).await;
                             tracing::info!(%output, "stage command");

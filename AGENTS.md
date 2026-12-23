@@ -40,6 +40,15 @@ godot --headless --path stage --script res://tools/behaviour_test.gd
 godot --headless --path stage --check-only --script res://scripts/<file>.gd
 ```
 
+The packaged program (after `package.ps1`), without anything on the desktop:
+
+```powershell
+.\test-package.ps1        # start, second start, "Nudgeling beenden"; own port and data directory
+```
+
+Tests must not disturb the user: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
+message box), always with a port and data directory of their own. Captures need a visible figure: say so before.
+
 Report honestly which of these you could not run.
 
 ## Rust conventions
@@ -92,7 +101,9 @@ daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
   crates/nudgeling-desktop/     DesktopAdapter + platform backends
   crates/nudgeling-brain/       LLM routing, memory, mood
-  crates/nudgeling-daemon/      binary + orchestration (+ tests/ipc_roundtrip.rs)
+  crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
+package.ps1                 builds dist/Nudgeling, the program for users
+test-package.ps1            checks it, invisibly
 stage/                      Godot 4 project
   scenes/MainStage.tscn
   scripts/                  ipc_client, avatar_controller, window_interaction_rig, click_through, …

@@ -36,8 +36,7 @@ face +Z.
 ## Body animations
 
 `VrmAvatar.motion_clips` maps roles (idle, walk, talk, float, strain) to VRM Animation
-clips. godot-vrm cannot import `.vrma` yet, so clips are stored with a `.glb`
-extension (a VRMA file is a glTF file) and retargeted by `VrmaClip` at load time.
+clips, which `VrmaClip` reads as they are (a VRMA file is a glTF file) and retargets at load time.
 The bundled set is the Quaternius Universal Animation Library starter subset (CC0),
 see `animations/quaternius-ual/LICENSE.txt`.
 

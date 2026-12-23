@@ -8,7 +8,18 @@ has moods, and can physically **push and pull your real windows** around.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md) and [AGENTS.md](AGENTS.md).
 
-## Quick start (Windows)
+## The program (Windows)
+
+```powershell
+.\package.ps1 -Godot <path to Godot 4.8>     # needs cargo; no export templates
+```
+
+builds `dist\Nudgeling`, a folder that runs without this repository. `Nudgeling.exe` starts figure and daemon together
+without a terminal; right-click the figure and choose "Nudgeling beenden" to end both and the model servers. Its log is
+`%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Of the models only Seed-san (CC0) is packed, if it is in
+`stage\avatars`; your own ones in the data directory are found as before.
+
+## Quick start for development (Windows)
 
 ```powershell
 cd daemon
@@ -38,9 +49,11 @@ Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>
 `bond`, `memories`, `forget 12`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 
 ```powershell
-cargo run -p nudgeling-daemon
-cargo run -p nudgeling-daemon -- run --stage ../stage           # starts the stage too and restarts it after a crash
+cargo run -p nudgeling-daemon                                   # starts the stage too (Godot: PATH, GODOT or --godot)
+cargo run -p nudgeling-daemon -- run --no-stage                 # without; start it yourself with stage\run.cmd
 ```
+
+A stage that crashes comes back; closing it ends the daemon as well.
 
 Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command) and switch
 ragdoll falls, window nudging, the microphone and the quiet hours. There you also give it a snack, play hide and
