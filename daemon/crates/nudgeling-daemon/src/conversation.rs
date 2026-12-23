@@ -529,6 +529,17 @@ impl Conversation {
         Ok(started.elapsed())
     }
 
+    /// The user starts to speak: gets the graphics card out of its idle clocks
+    /// while they do, so that the answer does not wait for that.
+    pub async fn wake(&self) {
+        if self.is_busy() {
+            return;
+        }
+        if let Err(err) = self.warm_up().await {
+            tracing::debug!("waking the model failed: {err:#}");
+        }
+    }
+
     /// Everything the model gets for `user_message`.
     fn request(&self, user_message: ChatMessage, max_tokens: u32) -> ChatRequest {
         let mut messages = vec![ChatMessage::text(Role::System, self.system_prompt())];

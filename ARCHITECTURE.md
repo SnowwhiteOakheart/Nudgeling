@@ -302,6 +302,9 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   prompt is read by then (first token after about 50 ms).
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
+* **Waking the GPU:** it clocks down between turns, so the first sound of the user already sends the model a tiny
+  request. After 6 s of silence the first token then came after 0.42–0.62 s instead of 0.97–1.29 s (few samples,
+  typed text with a simulated 1.2 s of speech; not yet measured with a microphone).
 * **Explicit requests to remember** get a short reminder to call `remember`: early in a conversation the model
   otherwise promised it without storing anything.
 * **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made

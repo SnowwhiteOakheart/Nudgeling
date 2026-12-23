@@ -253,8 +253,12 @@ pub async fn self_test(
     for turn in &test.turns {
         println!("\nyou: {turn}");
         if test.read_ahead {
-            // As with the microphone: the text is there about 100 ms into the
-            // 440 ms between the first pause and the end of the utterance.
+            // As with the microphone: the user speaks for a while, then the text
+            // is there about 100 ms into the 440 ms between the first pause and
+            // the end of the utterance.
+            let conversation = Arc::clone(&stack.conversation);
+            tokio::spawn(async move { conversation.wake().await });
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
             let conversation = Arc::clone(&stack.conversation);
             let text = turn.clone();
             tokio::spawn(async move { conversation.prime(&text).await });
@@ -431,6 +435,8 @@ pub fn spawn_microphone(
                             tracing::info!("barge-in");
                             conversation.interrupt();
                         }
+                        let conversation = Arc::clone(&conversation);
+                        tokio::spawn(async move { conversation.wake().await });
                     }
                     // Transcribed while waiting whether the user goes on.
                     VadEvent::Pause(samples) => {
