@@ -15,7 +15,7 @@ use chrono::Local;
 use futures_util::StreamExt;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::llm::{
-    ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role, ToolCallRequest,
+    ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role, ToolCallRequest,
 };
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
@@ -34,9 +34,11 @@ use crate::recollection::Talk;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 
-/// Messages of history kept in the prompt.
-/// Past turns kept in the prompt (a turn = user message, tool exchange, reply).
-const HISTORY_TURNS: usize = 8;
+/// Most past turns in the prompt (a turn = user message, tool exchange, reply);
+/// beyond that only the newer half stays.
+const HISTORY_TURNS: usize = 24;
+/// Most text in them (bytes, very roughly three to a token).
+const HISTORY_CHARS: usize = 16_000;
 /// Tool call rounds per turn (call → result → reaction).
 const MAX_TOOL_ROUNDS: usize = 2;
 
@@ -160,6 +162,31 @@ const fn diary_line(reply: &str, outside: bool) -> &str {
     } else {
         reply
     }
+}
+
+/// Forgets the oldest turns once there are too many; `true` if it did. A
+/// block at a time: every cut makes the model read the whole rest again (two
+/// seconds and more), so it must not happen every turn.
+fn trim_history(history: &mut Vec<Vec<ChatMessage>>) -> bool {
+    let chars = |turn: &Vec<ChatMessage>| -> usize {
+        let text = turn.iter().flat_map(|m| &m.content).map(|part| match part {
+            ContentPart::Text { text } => text.len(),
+            ContentPart::Image { .. } => 0,
+        });
+        let calls = turn.iter().flat_map(|m| &m.tool_calls);
+        text.sum::<usize>() + calls.map(|c| c.arguments.to_string().len()).sum::<usize>()
+    };
+    let mut total: usize = history.iter().map(chars).sum();
+    if history.len() <= HISTORY_TURNS && total <= HISTORY_CHARS {
+        return false;
+    }
+    let mut dropped = 0;
+    while history.len() - dropped > HISTORY_TURNS / 2 || total > HISTORY_CHARS / 2 {
+        total -= chars(&history[dropped]);
+        dropped += 1;
+    }
+    history.drain(..dropped);
+    dropped > 0
 }
 
 /// Drops calls identical (name + arguments) to an earlier one in the list.
@@ -458,8 +485,8 @@ impl Conversation {
         note
     }
 
-    /// Pre-fills llama-server's KV cache with the static prompt prefix
-    /// (system prompt + tool schemas) so the first real turn does not pay
+    /// Pre-fills llama-server's KV cache with the prompt prefix (system
+    /// prompt, tool schemas, history) so the next turn does not pay
     /// for evaluating it. Generates a single token; nothing is spoken or
     /// stored in the history.
     ///
@@ -470,15 +497,7 @@ impl Conversation {
         let Some(llm) = &self.local_llm else {
             return Ok(Duration::ZERO);
         };
-        let request = ChatRequest {
-            messages: vec![
-                ChatMessage::text(Role::System, self.system_prompt()),
-                ChatMessage::text(Role::User, "[Kontext: Start]\nHallo"),
-            ],
-            tools: self.tools.as_ref().map(|t| t.specs()).unwrap_or_default(),
-            temperature: self.temperature,
-            max_tokens: 1,
-        };
+        let request = self.request(ChatMessage::text(Role::User, "[Kontext: Start]\nHallo"), 1);
         let mut stream = llm.stream_chat(request).await?;
         while let Some(chunk) = stream.next().await {
             if matches!(chunk, Ok(LlmChunk::Done { .. }) | Err(_)) {
@@ -780,8 +799,15 @@ impl Conversation {
             ));
             let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
             history.push(turn_messages);
-            let excess = history.len().saturating_sub(HISTORY_TURNS);
-            history.drain(..excess);
+            if trim_history(&mut history) {
+                let this = Arc::clone(self);
+                // Read the shorter history now, not when the user talks again.
+                tokio::spawn(async move {
+                    if let Err(err) = this.warm_up().await {
+                        tracing::debug!("reading the shorter history failed: {err:#}");
+                    }
+                });
+            }
         }
         if !reply.is_empty() {
             self.talk().add(user_text, diary_line(&reply, outside));
@@ -826,6 +852,27 @@ mod tests {
     fn diary_never_sees_what_was_in_a_window() {
         assert_eq!(diary_line("Hallo!", false), "Hallo!");
         assert!(!diary_line("Da steht: Kontostand 12 Euro", true).contains("Kontostand"));
+    }
+
+    #[test]
+    fn history_is_cut_in_blocks() {
+        let turn = |text: &str| vec![ChatMessage::text(Role::User, text)];
+        let mut history = Vec::new();
+        let mut cuts = 0;
+        for i in 0..HISTORY_TURNS * 3 {
+            history.push(turn(&format!("{i}")));
+            cuts += usize::from(trim_history(&mut history));
+            assert!((1..=HISTORY_TURNS).contains(&history.len()));
+        }
+        assert!(cuts <= 4, "{cuts} cuts");
+        // The newest stay.
+        let last = format!("{}", HISTORY_TURNS * 3 - 1);
+        assert_eq!(history.last(), Some(&turn(&last)));
+
+        // Few but long ones are cut too, even a single one.
+        let mut history = vec![turn("alt"), turn(&"x".repeat(HISTORY_CHARS + 1))];
+        assert!(trim_history(&mut history));
+        assert!(history.is_empty());
     }
 
     #[test]

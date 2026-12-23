@@ -283,7 +283,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 ```
 mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
-   → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (16 msgs)
+   → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (up to 24 turns)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style)
    → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
@@ -297,8 +297,11 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
 * **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local
-  model with one token to answer, so its prompt is in the cache when the turn starts. Measured over 20 replies
-  each way: first token 0.69 s instead of 0.80 s, first sound 1.58 s instead of 1.68 s, with a large spread.
+  model with one token to answer, so its prompt is in the cache when the turn starts. Compared within one run it
+  saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole
+  prompt is read by then (first token after about 50 ms).
+* **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made
+  the model read everything after the cut again, two seconds and more, in every turn of a longer conversation.
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
   sync with what is heard), mouth shape walks through the vowels of the sentence. TTS phoneme
   timings can replace the shape heuristic later.
