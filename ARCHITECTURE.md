@@ -302,6 +302,8 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   prompt is read by then (first token after about 50 ms).
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
+* **Explicit requests to remember** get a short reminder to call `remember`: early in a conversation the model
+  otherwise promised it without storing anything.
 * **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made
   the model read everything after the cut again, two seconds and more, in every turn of a longer conversation.
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in

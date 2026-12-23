@@ -149,6 +149,25 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
+/// Added to an explicit request: early in a conversation the model promised to
+/// remember without calling the tool (seen with Qwen3-VL-30B).
+const REMEMBER_NOW: &str = "[Rufe jetzt zuerst remember auf, sonst ist es nicht gemerkt.]";
+
+/// Whether the user explicitly asks to keep something in mind.
+fn asks_to_remember(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.windows(2).any(|w| {
+        matches!(
+            w,
+            ["merk" | "merke", "dir"] | ["vergiss", "nicht"] | ["remember", "that"]
+        )
+    })
+}
+
 /// Without this the model makes up what a window shows (seen with
 /// Qwen3-VL-30B).
 const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenster steht oder zu \
@@ -621,6 +640,9 @@ impl Conversation {
             // At the end: what was read ahead stays valid.
             let text = format!("\n{note}");
             user_message.content.push(ContentPart::Text { text });
+        } else if self.tools.is_some() && asks_to_remember(user_text) {
+            let text = format!("\n{REMEMBER_NOW}");
+            user_message.content.push(ContentPart::Text { text });
         }
         *self
             .last_line
@@ -883,6 +905,24 @@ mod tests {
     fn diary_never_sees_what_was_in_a_window() {
         assert_eq!(diary_line("Hallo!", false), "Hallo!");
         assert!(!diary_line("Da steht: Kontostand 12 Euro", true).contains("Kontostand"));
+    }
+
+    #[test]
+    fn hears_a_request_to_remember() {
+        for text in [
+            "Merk dir bitte: Ich trinke gern Tee.",
+            "Und merke dir, dass Mimi eine Katze ist.",
+            "Vergiss nicht, dass ich morgens jogge.",
+        ] {
+            assert!(asks_to_remember(text), "{text}");
+        }
+        for text in [
+            "Ich trinke gern Tee.",
+            "Vergiss das wieder.",
+            "Was merkst du?",
+        ] {
+            assert!(!asks_to_remember(text), "{text}");
+        }
     }
 
     #[test]
