@@ -47,7 +47,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ `nudgeling-daemon voice-test` (roundtrip + scripted turns + latency); `say <text>` console
   command; stage chat text goes to the voice loop
 - Measured first audio 1.3–2.0 s warm, 1.2–2.2 s on 2026-12-23 (target < 1.2 s): the prompt is cached and read
-  ahead during the pause; next levers are a smaller first chunk and TTS streaming (if CrispASR supports chunked output)
+  ahead during the pause; next levers are a smaller first chunk, TTS streaming (if CrispASR supports chunked output) and waking the GPU when the
+  user starts to speak (it clocks down between turns; a request 1.5 s ahead saved about 0.4 s in later turns, few samples)
 - ✅ Barge-in verified live with a headset
 - ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
 - ✅ Voice tool calls: move_window, list_windows, remember (memory written from conversation)
