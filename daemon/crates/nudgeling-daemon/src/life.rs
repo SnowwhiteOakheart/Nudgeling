@@ -19,8 +19,8 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, Expression, Gesture, HorizontalDirection, Locomotion, MoodLabel,
-    ScreenPoint, ScreenRect, TouchKind, TouchZone,
+    CarryState, DaemonToStage, Expression, Food, Gesture, HorizontalDirection, Locomotion,
+    MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -373,6 +373,14 @@ impl Life {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).touched(now, petted, sleepy, spot);
+        self.react(reaction);
+    }
+
+    /// It finished a snack from the user.
+    pub fn fed(&self, food: Food) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        let reaction = lock(&self.companion).fed(now, food);
         self.react(reaction);
     }
 

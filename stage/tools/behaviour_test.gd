@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_fingers()
 	_test_menu()
 	_test_hearts()
+	_test_eating()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -245,6 +246,32 @@ func _test_hearts() -> void:
 	_check(Hearts.shape(Vector2.ZERO, 0.1).is_empty(), "nothing to draw at the start")
 	_check(Geometry2D.triangulate_polygon(Hearts.shape(Vector2.ZERO, 12.0)).size() > 0, "a drawable heart")
 	hearts.free()
+
+
+func _test_eating() -> void:
+	var total: float = GesturePose.duration(&"eat")
+	_check(GesturePose.food_left(0.0) == 1.0 and GesturePose.food_left(total) < 0.05, "the snack is eaten up")
+	var before: float = 1.0
+	for i: int in 69:
+		var t: float = i * 0.05
+		var left: float = GesturePose.food_left(t)
+		var mouth: float = GesturePose.eating_mouth(t)
+		_check(left <= before and mouth >= 0.0 and mouth <= 0.75, "eating at %.2f s" % t)
+		before = left
+	_check(GesturePose.eating_mouth(0.74) > 0.7, "opens its mouth for a bite")
+	_check(GesturePose.eating_mouth(total) == 0.0, "shuts its mouth at the end")
+	var meal := Meal.new()
+	_check(not meal.visible and meal.mouse_filter == Control.MOUSE_FILTER_IGNORE, "a snack is not clickable")
+	var eaten: Array[String] = []
+	meal.eaten.connect(func(food: String) -> void: eaten.append(food))
+	meal._food = "cake"
+	meal._on_meal_over(false)
+	_check(eaten.is_empty(), "an interrupted meal does not count")
+	meal._food = "cake"
+	meal._on_meal_over(true)
+	meal._on_meal_over(true)
+	_check(eaten == ["cake"], "a finished meal counts once")
+	meal.free()
 
 
 func _test_menu() -> void:

@@ -8,6 +8,8 @@ extends PanelContainer
 signal text_entered(text: String)
 ## The user changed switches: the fields of `change_settings`.
 signal settings_changed(changes: Dictionary)
+## The user offers a snack (key of `Meal.FOODS`).
+signal food_chosen(food: String)
 
 const GAP_PX := 14.0
 const WIDTH_PX := 270.0
@@ -58,6 +60,17 @@ func _ready() -> void:
 	top.add_child(close_button)
 
 	rows.add_child(_settings)
+	var snacks := HBoxContainer.new()
+	_settings.add_child(snacks)
+	snacks.add_child(_caption("Snack:"))
+	for food: String in Meal.FOODS:
+		var snack := Button.new()
+		snack.text = Meal.FOODS[food][0]
+		snack.tooltip_text = Meal.FOODS[food][1]
+		snack.focus_mode = Control.FOCUS_NONE
+		snack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		snack.pressed.connect(_on_snack.bind(food))
+		snacks.add_child(snack)
 	for key: String in SWITCHES:
 		var button := CheckButton.new()
 		button.text = SWITCHES[key]
@@ -135,6 +148,11 @@ func _submit(text: String) -> void:
 	close()
 	if text.strip_edges() != "":
 		text_entered.emit(text)
+
+
+func _on_snack(food: String) -> void:
+	close()
+	food_chosen.emit(food)
 
 
 func _on_toggled(on: bool, key: String) -> void:

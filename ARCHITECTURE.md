@@ -111,6 +111,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
+| `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
 | `change_settings` | switches changed in the menu (`stage_menu.gd`); only the changed ones, answered by `stage_settings` |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |

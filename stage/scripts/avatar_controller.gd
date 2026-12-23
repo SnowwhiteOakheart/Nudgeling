@@ -8,6 +8,8 @@ signal arrived
 signal state_changed
 ## Back on the floor after the user carried it; fall height in desktop pixels.
 signal landed(drop_px: float)
+## Stopped eating; `finished` = to the last bite.
+signal meal_over(finished: bool)
 
 ## Optional VRM/glTF model (e.g. "res://avatars/buddy.vrm", imported by
 ## godot-vrm). Empty or missing -> procedural placeholder figure.
@@ -611,14 +613,29 @@ func is_gesturing() -> bool:
 	return _gesture != &""
 
 
+func is_eating() -> bool:
+	return _gesture == &"eat"
+
+
+## Seconds since the current gesture began.
+func gesture_time() -> float:
+	return _gesture_time
+
+
 func stop_gesture() -> void:
 	if _gesture == &"":
 		return
+	var ate: bool = is_eating()
+	var finished: bool = _gesture_time >= GesturePose.duration(_gesture)
 	if _gesture == &"sulk" and not _moving:
 		rig.set_facing(SEAT_FACING if _perch == Perch.SEATED else 0.0)
 	_gesture = &""
 	_gesture_time = 0.0
 	rig.set_gesture(&"", 0.0)
+	if ate:
+		if _viseme_frames.is_empty():
+			rig.set_viseme(&"sil", 0.0)
+		meal_over.emit(finished)
 
 
 func _update_gesture(delta: float) -> void:
@@ -629,6 +646,8 @@ func _update_gesture(delta: float) -> void:
 		stop_gesture()
 	else:
 		rig.set_gesture(_gesture, _gesture_time)
+		if is_eating() and _viseme_frames.is_empty():
+			rig.set_viseme(&"aa", GesturePose.eating_mouth(_gesture_time))
 
 
 # --- Expressions & mood -----------------------------------------------------

@@ -6,7 +6,7 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, CarryState, DaemonToStage, Expression, Gesture, HorizontalDirection,
+    ActionOutcome, CarryState, DaemonToStage, Expression, Food, Gesture, HorizontalDirection,
     InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot, MouseButton, QuietHours,
     ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme, VisemeFrame, WindowId,
     WindowInteraction,
@@ -427,6 +427,21 @@ fn play_gesture_and_bubble() {
         },
         json!({"type": "show_bubble", "text": "Hallo!", "duration_ms": 4000}),
     );
+}
+
+#[test]
+fn avatar_fed() {
+    for (food, name) in [
+        (Food::Apple, "apple"),
+        (Food::Cake, "cake"),
+        (Food::Onigiri, "onigiri"),
+        (Food::Tea, "tea"),
+    ] {
+        assert_stage(
+            &StageToDaemon::AvatarFed { food },
+            json!({"type": "avatar_fed", "food": name}),
+        );
+    }
 }
 
 #[test]

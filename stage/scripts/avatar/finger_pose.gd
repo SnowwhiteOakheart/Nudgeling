@@ -31,6 +31,7 @@ const GESTURES := {
 	&"rock": FIST,
 	&"paper": OPEN,
 	&"scissors": SCISSORS,
+	&"eat": SOFT,
 }
 
 

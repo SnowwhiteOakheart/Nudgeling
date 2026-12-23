@@ -28,6 +28,10 @@ pub enum Care {
     Talk,
     /// Did something together.
     Play,
+    /// Got something to eat.
+    Feed,
+    /// Got its favourite food.
+    Treat,
     /// Finished a pomodoro together.
     Pomodoro,
 }
@@ -37,7 +41,8 @@ impl Care {
         match self {
             Self::Pat => 2,
             Self::Talk | Self::Play => 3,
-            Self::Pomodoro => 6,
+            Self::Feed => 4,
+            Self::Treat | Self::Pomodoro => 6,
         }
     }
 }

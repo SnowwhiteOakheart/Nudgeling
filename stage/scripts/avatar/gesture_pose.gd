@@ -23,11 +23,18 @@ const DURATIONS := {
 	&"rock": 3.4,
 	&"paper": 3.4,
 	&"scissors": 3.4,
+	&"eat": 3.4,
 }
+## Eating (stage only): when the bites are taken.
+const BITES_S: Array[float] = [0.75, 1.55, 2.35]
+## The mouth opens this long before a bite and shuts this fast.
+const MOUTH_OPENS_S := 0.22
+const MOUTH_SHUTS_S := 0.08
+const CHEWS_PER_S := 2.2
 ## Rock-paper-scissors: three beats with the fist, then the hand is shown.
 const HAND_GAME: Array[StringName] = [&"rock", &"paper", &"scissors"]
 const BEAT_S := 0.45
-const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think", &"rock", &"paper", &"scissors"]
+const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think", &"rock", &"paper", &"scissors", &"eat"]
 const NO_HANDS: Array[StringName] = [&"nuzzle", &"sigh", &"dance"]
 ## Poses with the elbows out to the sides instead of down and back.
 const ELBOWS_OUT: Array[StringName] = [&"stretch", &"heart"]
@@ -85,6 +92,29 @@ static func shows_hand(t: float) -> bool:
 	return t >= 3.0 * BEAT_S
 
 
+## Share of the food that is left while eating.
+static func food_left(t: float) -> float:
+	var left: float = 1.0
+	for bite: float in BITES_S:
+		left -= 0.33 * smoothstep(bite, bite + MOUTH_SHUTS_S, t)
+	return maxf(left, 0.0)
+
+
+## How far the mouth is open while eating: wide before a bite, then chewing.
+static func eating_mouth(t: float) -> float:
+	var last: float = -1.0
+	for bite: float in BITES_S:
+		if t >= bite - MOUTH_OPENS_S and t < bite:
+			return 0.75 * smoothstep(bite - MOUTH_OPENS_S, bite, t)
+		if t >= bite:
+			last = bite
+	if last < 0.0:
+		return 0.0
+	var chewing: float = 0.08 + 0.2 * absf(sin(PI * CHEWS_PER_S * (t - last)))
+	var shut: float = lerpf(0.75, chewing, smoothstep(0.0, MOUTH_SHUTS_S, t - last))
+	return shut * (1.0 - smoothstep(2.9, 3.1, t))
+
+
 ## Hand target in skeleton space; `height` = body height in skeleton units.
 static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3, hips: Vector3, height: float) -> Vector3:
 	var out: float = 1.0 if is_left else -1.0
@@ -107,6 +137,8 @@ static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3
 			# Down on every beat, then held out to the user.
 			var up: float = 0.0 if shows_hand(t) else 0.07 * absf(cos(t / BEAT_S * PI))
 			return hips + Vector3(out * 0.07, 0.2 + up, 0.17) * height
+		&"eat":
+			return head + Vector3(out * 0.03, -0.1, 0.1) * height
 		&"think":
 			return head + Vector3(out * 0.01, -0.065, 0.07) * height
 		&"rub_eyes":
@@ -128,6 +160,8 @@ static func head_tilt(kind: StringName, t: float) -> Vector3:
 			return Vector3(0.14, 0.0, 0.0) * w
 		&"think":
 			return Vector3(0.1, 0.0, -0.08) * w
+		&"eat":
+			return Vector3(0.1, 0.0, 0.0) * w
 		&"heart":
 			return Vector3(-0.04, 0.0, 0.12) * w
 		&"sulk":

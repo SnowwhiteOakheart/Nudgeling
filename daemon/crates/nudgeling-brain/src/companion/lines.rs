@@ -1,5 +1,6 @@
 //! Fixed German lines, spoken without the language model.
 
+use super::needs::Taste;
 use super::presence::Greeting;
 use super::touch::TouchReaction;
 use crate::mood::XorShift;
@@ -91,6 +92,28 @@ pub(super) fn picked_up(rng: &mut XorShift) -> String {
 }
 
 /// Words after a hard landing.
+/// Words after a snack.
+pub(super) fn eaten(taste: Taste, rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        match taste {
+            Taste::Favorite => &[
+                "Oh, mein Lieblingsessen! Danke!",
+                "Mmmh! Woher wusstest du das?",
+            ],
+            Taste::Fine => &["Lecker, danke!", "Mjam. Das war gut."],
+            Taste::Again => &[
+                "Schon wieder das Gleiche? Na gut.",
+                "Beim nächsten Mal gern was anderes.",
+            ],
+            Taste::Disliked => &[
+                "Hm, nicht so meins. Aber danke.",
+                "Uff. Das probier ich nicht nochmal.",
+            ],
+        },
+    )
+}
+
 pub(super) fn dizzy(rng: &mut XorShift) -> String {
     pick(
         rng,

@@ -35,6 +35,7 @@ const DEMO_GRIPS := {
 @onready var menu: StageMenu = $UI/StageMenu
 
 var hearts := Hearts.new()
+var meal := Meal.new()
 var space: StageSpace
 var _layout_accum: float = 0.0
 var _calm_time: float = 0.0
@@ -86,6 +87,10 @@ func _ready() -> void:
 	hearts.set_anchors_preset(Control.PRESET_FULL_RECT)
 	$UI.add_child(hearts)
 	touch.petted.connect(func(at: Vector2) -> void: hearts.burst(at))
+	meal.setup(avatar, space)
+	$UI.add_child(meal)
+	meal.eaten.connect(func(food: String) -> void: ipc.send("avatar_fed", {"food": food}))
+	menu.food_chosen.connect(meal.serve)
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
 		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
@@ -149,6 +154,9 @@ func _play_demo_gesture() -> void:
 	elif _demo_gesture == &"pet":
 		if hearts.count() == 0:
 			hearts.burst(space.to_local_px(avatar.joint_px(DEMO_GRIPS[&"grab_head"])), 6)
+	elif _demo_gesture == &"eat":
+		if not avatar.is_eating():
+			meal.serve("apple")
 	elif DEMO_GRIPS.has(_demo_gesture):
 		_play_demo_grip()
 	elif _demo_gesture == &"sit":
@@ -383,7 +391,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = {
 		"anchor": StageSpace.point_to_dict(avatar.anchor_px),
 		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
-		"busy": avatar.busy or avatar.is_carried() or menu.visible,
+		"busy": avatar.busy or avatar.is_carried() or avatar.is_eating() or menu.visible,
 	}
 	if avatar.seated_on() != 0:
 		state["seated_on"] = avatar.seated_on()

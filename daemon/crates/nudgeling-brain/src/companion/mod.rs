@@ -18,14 +18,14 @@ pub mod presence;
 pub mod touch;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
-use nudgeling_protocol::{Expression, Gesture};
+use nudgeling_protocol::{Expression, Food, Gesture};
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
 use habits::Habits;
-use needs::{Happening, IdleAction, Needs, Temperament};
+use needs::{Happening, IdleAction, Needs, Taste, Temperament};
 use presence::{Greeting, Presence};
 use touch::{TouchMemory, TouchReaction};
 
@@ -92,6 +92,8 @@ pub struct CompanionState {
     pub habits: Habits,
     /// Needs and what happened today.
     pub needs: Needs,
+    /// Its last snacks, newest last.
+    pub meals: Vec<Food>,
     /// The user's alarms.
     pub alarms: AlarmList,
     /// Running pomodoro.
@@ -306,6 +308,35 @@ impl Companion {
             face: Some(face),
             gesture,
             line: speaks.then(|| lines::touch(kind, &mut self.rng)),
+        }
+    }
+
+    /// It ate a snack from the user.
+    pub fn fed(&mut self, now: Now, food: Food) -> Reaction {
+        self.user_active(now);
+        let taste = self.temperament.taste(food, &self.state.meals);
+        self.state.meals.push(food);
+        let old = self.state.meals.len().saturating_sub(needs::SAME_FOOD);
+        self.state.meals.drain(..old);
+        let favorite = taste == Taste::Favorite;
+        self.care(now, if favorite { Care::Treat } else { Care::Feed });
+        self.state.needs.happened(now, Happening::Fed);
+        self.postpone_idle(now);
+        let (stimulus, expression, gesture) = match taste {
+            Taste::Favorite => (
+                Some(Stimulus::UserPraised),
+                Expression::Happy,
+                Some(Gesture::Cheer),
+            ),
+            Taste::Fine => (Some(Stimulus::Petted), Expression::Happy, None),
+            Taste::Again => (None, Expression::Relaxed, None),
+            Taste::Disliked => (None, Expression::Sad, None),
+        };
+        Reaction {
+            stimulus,
+            face: Some((expression, 2500)),
+            gesture,
+            line: Some(lines::eaten(taste, &mut self.rng)),
         }
     }
 
@@ -524,6 +555,28 @@ mod tests {
             7,
             Now::at(now),
         )
+    }
+
+    #[test]
+    fn tastes_differ() {
+        let now = Now::at(&time(2, 14, 0));
+        let mut c = companion(&time(2, 14, 0));
+        assert_eq!(c.fed(now, Food::Onigiri).gesture, Some(Gesture::Cheer));
+        let treat = c.state.bond.care_points;
+        assert!(treat > 0);
+        c.fed(now, Food::Tea);
+        assert!(
+            c.state.bond.care_points - treat < treat,
+            "less than a treat"
+        );
+        let taste = |last: &[Food]| Temperament::Curious.taste(Food::Onigiri, last);
+        assert_eq!(taste(&[Food::Onigiri]), Taste::Favorite);
+        assert_eq!(taste(&[Food::Onigiri, Food::Onigiri]), Taste::Again);
+        assert_eq!(taste(&[Food::Onigiri, Food::Apple]), Taste::Favorite);
+        for _ in 0..10 {
+            c.fed(now, Food::Cake);
+        }
+        assert_eq!(c.state.meals, [Food::Cake, Food::Cake]);
     }
 
     #[test]

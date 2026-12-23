@@ -1,12 +1,14 @@
 //! Needs that rise and fall with time and with what happens. What the buddy
 //! does when left alone follows from them.
 
-use nudgeling_protocol::Gesture;
+use nudgeling_protocol::{Food, Gesture};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
 use crate::mood::XorShift;
 
+/// After this many meals of the same food it wants something else.
+pub(super) const SAME_FOOD: usize = 2;
 const HOUR_MS: f32 = 3_600_000.0;
 /// Not running for longer than this it slept, and missed things only slowly.
 const APART_AFTER_MS: i64 = 5 * 60_000;
@@ -47,7 +49,41 @@ pub enum Temperament {
     Shy,
 }
 
+/// How a snack goes down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taste {
+    /// Loves it.
+    Favorite,
+    /// Fine.
+    Fine,
+    /// The same as the last times.
+    Again,
+    /// Does not like it.
+    Disliked,
+}
+
 impl Temperament {
+    /// How `food` goes down after the `last` ones.
+    #[must_use]
+    pub fn taste(self, food: Food, last: &[Food]) -> Taste {
+        let (favorite, disliked) = match self {
+            Self::Curious => (Food::Onigiri, Food::Tea),
+            Self::Lazy => (Food::Cake, Food::Apple),
+            Self::Playful => (Food::Apple, Food::Tea),
+            Self::Cuddly => (Food::Cake, Food::Onigiri),
+            Self::Shy => (Food::Tea, Food::Cake),
+        };
+        if last.len() >= SAME_FOOD && last.iter().rev().take(SAME_FOOD).all(|f| *f == food) {
+            Taste::Again
+        } else if food == favorite {
+            Taste::Favorite
+        } else if food == disliked {
+            Taste::Disliked
+        } else {
+            Taste::Fine
+        }
+    }
+
     /// Factor on the pauses between two things it does.
     #[must_use]
     pub const fn pause(self) -> f32 {
@@ -144,6 +180,8 @@ pub enum Happening {
     Talked,
     /// They did something together.
     Played,
+    /// Got a snack.
+    Fed,
     /// Fell from high up.
     Dropped,
 }
@@ -272,6 +310,10 @@ impl Needs {
                 ease(&mut l.play, 0.5);
                 ease(&mut l.closeness, 0.15);
                 ease(&mut l.rest, -0.08);
+            }
+            Happening::Fed => {
+                ease(&mut l.closeness, 0.2);
+                ease(&mut l.rest, 0.1);
             }
             Happening::Dropped => {
                 ease(&mut l.curiosity, 0.2);

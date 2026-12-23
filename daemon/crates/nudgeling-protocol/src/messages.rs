@@ -463,6 +463,12 @@ pub enum StageToDaemon {
         zone: TouchZone,
     },
 
+    /// The avatar finished a snack that the user gave it.
+    AvatarFed {
+        /// What it ate.
+        food: Food,
+    },
+
     /// The user picked the avatar up with the mouse, or it is back on the floor.
     AvatarCarried {
         /// What happened.
@@ -528,6 +534,20 @@ pub enum TouchKind {
     Stroke,
     /// Short click.
     Tap,
+}
+
+/// A snack for the avatar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Food {
+    /// An apple.
+    Apple,
+    /// A piece of cake.
+    Cake,
+    /// A rice ball.
+    Onigiri,
+    /// A cup of tea.
+    Tea,
 }
 
 /// Part of the avatar that was touched.
