@@ -65,7 +65,7 @@ play hide and seek or let it dance. "Einstellungen" has four pages:
 * **System:** the leaner renderer and the data directory.
 
 By voice or text it also plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
-number ("Denk dir eine Zahl aus").
+number ("Denk dir eine Zahl aus"). It tosses a coin ("Kopf oder Zahl?") and rolls up to six dice ("Wirf zwei Würfel").
 
 Wiggle the pointer over the avatar (or click its head) to pet it, drag it to carry it around. It
 greets you, suggests breaks, rings your alarms and has a life of its own; pick its nature with

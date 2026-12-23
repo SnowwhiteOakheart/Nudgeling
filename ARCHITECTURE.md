@@ -353,6 +353,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   its own and adds the result to the user message.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+* **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it.
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` or the persona, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it

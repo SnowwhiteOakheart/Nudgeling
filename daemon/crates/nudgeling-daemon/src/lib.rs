@@ -26,6 +26,7 @@ pub mod confirm;
 pub mod console;
 pub mod conversation;
 pub mod dance_pack;
+pub mod dice;
 pub mod eyes;
 pub mod guessing;
 pub mod interpolator;

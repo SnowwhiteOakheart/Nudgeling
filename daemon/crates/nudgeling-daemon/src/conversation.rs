@@ -29,6 +29,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
+use crate::dice::Throw;
 use crate::guessing;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
@@ -685,6 +686,20 @@ impl Conversation {
     fn play_along(&self, user_text: &str) -> Option<String> {
         self.guess_along(user_text)
             .or_else(|| self.show_hand(user_text))
+            .or_else(|| self.throw(user_text))
+    }
+
+    /// Tosses a coin or rolls dice.
+    fn throw(&self, user_text: &str) -> Option<String> {
+        let throw = Throw::hear(user_text)?;
+        if let Some(gesture) = throw.gesture() {
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: throw.bubble(),
+            duration_ms: 4000,
+        });
+        Some(throw.note())
     }
 
     /// Takes a guess at the buddy's number.
