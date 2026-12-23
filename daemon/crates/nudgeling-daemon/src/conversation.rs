@@ -248,6 +248,13 @@ fn is_hallucination(text: &str) -> bool {
     if letters < 2 {
         return true;
     }
+    // Captions of sounds: "*Rain*", "[Musik]", "(Applaus)".
+    if [('*', '*'), ('[', ']'), ('(', ')')]
+        .iter()
+        .any(|&(open, close)| lower.trim().starts_with(open) && lower.trim().ends_with(close))
+    {
+        return true;
+    }
     const MARKERS: &[&str] = &[
         "untertitel",
         "vielen dank fürs zuschauen",
@@ -916,6 +923,14 @@ mod tests {
     fn diary_never_sees_what_was_in_a_window() {
         assert_eq!(diary_line("Hallo!", false), "Hallo!");
         assert!(!diary_line("Da steht: Kontostand 12 Euro", true).contains("Kontostand"));
+    }
+
+    #[test]
+    fn noise_is_not_answered() {
+        for text in ["Untertitelung des ZDF, 2020", "*Rain*", "[Musik]", " . "] {
+            assert!(is_hallucination(text), "{text}");
+        }
+        assert!(!is_hallucination("Spiel mal Musik (aber leise)."));
     }
 
     #[test]

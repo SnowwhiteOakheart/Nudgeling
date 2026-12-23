@@ -303,7 +303,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
 * **Being called by name** (`wake_word.rs`, `wake_words` in `voice.toml`, off by default): works on the transcript,
-  allows one wrong letter in four, and is not needed for 30 s after a turn. What was not meant for the buddy is
+  allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
   whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
 * **Waking the GPU:** it clocks down between turns, so the first sound of the user already sends the model a tiny

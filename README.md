@@ -85,7 +85,7 @@ cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht e
 In the interactive daemon, `say <text>` talks to the buddy; with `microphone = true` you can just
 speak. Without a headset set `barge_in = false` so the buddy does not hear itself.
 With `wake_words = ["Nudgeling"]` it only answers after it is called by that name (any name works), and for
-30 seconds after each turn without it.
+30 seconds after it spoke without it.
 
 ## Credits
 

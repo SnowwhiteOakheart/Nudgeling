@@ -43,7 +43,7 @@ impl WakeWord {
         self.is_attentive(now) || self.is_called(text)
     }
 
-    /// A turn is over.
+    /// The buddy or the user just said something to the other.
     pub fn talked(&mut self, now: Instant) {
         self.attentive_until = Some(now + ATTENTIVE);
     }
@@ -56,8 +56,12 @@ impl WakeWord {
             .filter(|w| !w.is_empty())
             .collect();
         self.names.iter().any(|name| {
-            // One wrong letter in four; short names have to match exactly.
-            let tolerance = name.chars().count() / 4;
+            // One wrong letter in four. Short names have to match exactly,
+            // "mir" would be "Mira".
+            let tolerance = match name.chars().count() {
+                0..6 => 0,
+                letters => letters / 4,
+            };
             (1..=3).any(|n| {
                 words
                     .windows(n)
@@ -121,6 +125,16 @@ mod tests {
         ] {
             assert!(!wake.accepts(text, now), "{text}");
         }
+    }
+
+    #[test]
+    fn short_names_are_no_common_words() {
+        let wake = WakeWord::new(&["Mira".into(), "Kiko".into()]);
+        let now = Instant::now();
+        for text in ["Gib mir das Buch.", "Wir gehen ins Kino."] {
+            assert!(!wake.accepts(text, now), "{text}");
+        }
+        assert!(wake.accepts("Kiko, komm mal!", now));
     }
 
     #[test]

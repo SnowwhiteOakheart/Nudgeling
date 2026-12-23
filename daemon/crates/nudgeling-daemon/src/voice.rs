@@ -451,6 +451,11 @@ pub fn spawn_microphone(
                 // Drop the echo tail of our own voice.
                 vad.reset();
                 quiet_since = Instant::now();
+                // Also after a typed turn, an alarm or a greeting.
+                wake_word
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .talked(quiet_since);
             }
             was_speaking = speaking;
             if !barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
