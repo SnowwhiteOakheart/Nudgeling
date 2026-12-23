@@ -17,6 +17,8 @@ pub struct Settings {
     pub nudges_windows: bool,
     /// The microphone may listen (if `voice.toml` has one at all).
     pub microphone: bool,
+    /// It writes down what conversations were about (`recollection.rs`).
+    pub remembers_talks: bool,
     /// When it does nothing unasked.
     pub quiet_hours: QuietHours,
 }
@@ -27,6 +29,7 @@ impl Default for Settings {
             ragdoll_falls: false,
             nudges_windows: false,
             microphone: true,
+            remembers_talks: true,
             quiet_hours: QuietHours {
                 from: 22 * 60,
                 to: 8 * 60,
@@ -71,6 +74,7 @@ impl Settings {
             ragdoll_falls: self.ragdoll_falls,
             nudges_windows: self.nudges_windows,
             microphone: self.microphone,
+            remembers_talks: self.remembers_talks,
             quiet_hours: self.quiet_hours,
         }
     }
@@ -89,6 +93,7 @@ mod tests {
             ragdoll_falls: true,
             nudges_windows: true,
             microphone: false,
+            remembers_talks: false,
             quiet_hours: QuietHours { from: 0, to: 0 },
         };
         on.save(&memory).expect("save");

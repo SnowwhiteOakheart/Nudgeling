@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::bail;
-use nudgeling_brain::memory::MemoryStore;
+use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
 use nudgeling_voice::audio::{MicCapture, Speaker};
@@ -23,6 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::conversation::{Conversation, ConversationParts};
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
+use crate::recollection;
 use crate::servers::{self, ManagedServer};
 use crate::tools::VoiceTools;
 use crate::voice_config::VoiceConfig;
@@ -137,6 +138,10 @@ pub struct SelfTest {
     pub turns: Vec<String>,
     /// Synthesize a sentence and transcribe it again (TTS → STT check).
     pub roundtrip: bool,
+    /// No sound, everything else as usual.
+    pub muted: bool,
+    /// Write an episode about the turns into this memory and print it.
+    pub diary: Option<Arc<dyn MemoryStore>>,
     /// Listen to the microphone for this many seconds afterwards.
     pub listen_secs: u64,
 }
@@ -154,6 +159,7 @@ pub async fn self_test(
     let with_stt = test.roundtrip || test.listen_secs > 0;
     let started = std::time::Instant::now();
     let stack = start(config, data_dir, deps, with_stt).await?;
+    stack.conversation.set_muted(test.muted);
     println!(
         "servers ready after {:.1}s:",
         started.elapsed().as_secs_f32()
@@ -209,6 +215,20 @@ pub async fn self_test(
                 ""
             }
         );
+    }
+
+    if let Some(memory) = &test.diary {
+        let talk = stack.conversation.talk().take_all();
+        let t = std::time::Instant::now();
+        let llm = stack.conversation.llm();
+        let written = recollection::write_episode(llm, memory, &talk, chrono::Local::now()).await?;
+        println!("\ndiary after {} ms:", t.elapsed().as_millis());
+        if !written {
+            println!("  nothing worth keeping");
+        }
+        for m in memory.recall(&MemoryQuery::default())? {
+            println!("  [{}] {}", m.kind.as_str(), m.content);
+        }
     }
 
     if test.listen_secs > 0 {

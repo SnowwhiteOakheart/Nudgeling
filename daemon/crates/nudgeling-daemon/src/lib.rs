@@ -27,6 +27,7 @@ pub mod ipc;
 pub mod life;
 pub mod paths;
 pub mod perch;
+pub mod recollection;
 pub mod servers;
 pub mod session_token;
 pub mod settings;

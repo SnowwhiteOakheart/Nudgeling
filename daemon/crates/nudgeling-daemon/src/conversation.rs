@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
@@ -30,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
+use crate::recollection::Talk;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 
@@ -72,6 +73,7 @@ pub struct Conversation {
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
+    talk: Mutex<Talk>,
     current: Mutex<Option<(u64, CancellationToken)>>,
     next_turn: AtomicU64,
     next_clip: AtomicU64,
@@ -206,6 +208,7 @@ impl Conversation {
             companion: parts.companion,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
+            talk: Mutex::default(),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
             next_clip: AtomicU64::new(1),
@@ -274,6 +277,21 @@ impl Conversation {
                 .snapshot()
                 .label,
         )
+    }
+
+    /// Speaks without sound (tests).
+    pub fn set_muted(&self, muted: bool) {
+        self.speaker.set_muted(muted);
+    }
+
+    /// What was said since the last episode.
+    pub fn talk(&self) -> MutexGuard<'_, Talk> {
+        self.talk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The language model.
+    pub(crate) fn llm(&self) -> &dyn LlmProvider {
+        self.llm.as_ref()
     }
 
     /// Queues synthesized speech; returns its clip id.
@@ -669,6 +687,9 @@ impl Conversation {
             history.push(turn_messages);
             let excess = history.len().saturating_sub(HISTORY_TURNS);
             history.drain(..excess);
+        }
+        if !reply.is_empty() {
+            self.talk().add(user_text, &reply);
         }
         self.clear_current(turn);
         let report = TurnReport {

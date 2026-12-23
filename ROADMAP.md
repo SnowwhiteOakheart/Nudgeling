@@ -46,7 +46,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Persona prompt + mood hint (and TTS style) + memory recall in context
 - ✅ `nudgeling-daemon voice-test` (roundtrip + scripted turns + latency); `say <text>` console
   command; stage chat text goes to the voice loop
-- Measured first audio 1.3–2.0 s warm (target < 1.2 s): next levers are a smaller first chunk,
+- Measured first audio 1.3–2.0 s warm, 1.2–2.2 s on 2026-12-23 (target < 1.2 s): next levers are a smaller first chunk,
   TTS streaming (if CrispASR supports chunked output) and prompt caching of the system prompt
 - ✅ Barge-in verified live with a headset
 - ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
@@ -77,7 +77,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Bond, presence (greetings, break hint), habits, needs, temperament (`companion`)
 - ✅ Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits); off by default, tested with
   mocks only
-- Memory consolidation (episode → reflection summaries), embedding-based hybrid recall
+- ✅ Memory consolidation (episode → reflection summaries), can be switched off in the menu
+- Embedding-based hybrid recall
 - ✅ Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
 - ✅ Settings menu (right click) persisted by the daemon: ragdoll, nudging, microphone (closes the device), quiet hours
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).

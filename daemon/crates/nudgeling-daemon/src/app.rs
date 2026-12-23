@@ -29,6 +29,7 @@ use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::perch::Percher;
+use crate::recollection;
 use crate::settings::Settings;
 use crate::tools::ToolRegistry;
 use crate::voice::{self, VoiceDeps};
@@ -305,6 +306,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
             life.voice_settled();
         });
     }
+    tasks.spawn(recollect_loop(ctx.clone()));
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
         println!("Nudgeling daemon ready. Type 'help' for commands.");
@@ -381,12 +383,14 @@ async fn stage_event_loop(ctx: Ctx) {
                 ragdoll_falls,
                 nudges_windows,
                 microphone,
+                remembers_talks,
                 quiet_hours,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
                     s.microphone = microphone.unwrap_or(s.microphone);
+                    s.remembers_talks = remembers_talks.unwrap_or(s.remembers_talks);
                     s.quiet_hours = quiet_hours
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
@@ -434,6 +438,29 @@ async fn stage_event_loop(ctx: Ctx) {
                 // the reaction-worthy part as AvatarTouched. The others are
                 // owned by the ActionRunner.
             }
+        }
+    }
+}
+
+/// Writes down what conversations were about once they are over.
+async fn recollect_loop(ctx: Ctx) {
+    let Some(memory) = ctx.memory.clone() else {
+        return;
+    };
+    let mut interval = tokio::time::interval(Duration::from_secs(20));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        let Some(conversation) = ctx.conversation.get() else {
+            continue;
+        };
+        let allowed = ctx.settings().remembers_talks;
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = recollection::look_after(conversation, &memory, allowed) => {}
         }
     }
 }

@@ -71,6 +71,12 @@ enum Command {
         /// (Windows), plus an in-memory long-term memory.
         #[arg(long)]
         test_window: bool,
+        /// No sound, everything else as usual.
+        #[arg(long)]
+        mute: bool,
+        /// Write a memory about the turns (in memory only) and print it.
+        #[arg(long)]
+        diary: bool,
     },
     /// End-to-end test with a running stage: sit down on a daemon-owned test
     /// window, ride along and hop down when it closes (Windows only).
@@ -231,6 +237,8 @@ async fn main() -> anyhow::Result<()> {
             roundtrip,
             listen,
             test_window,
+            mute,
+            diary,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
             let config = VoiceConfig::load_or_create(&data_dir.join("voice.toml"))?;
@@ -247,6 +255,14 @@ async fn main() -> anyhow::Result<()> {
                 test_tools(&hub, &companion)?
             } else {
                 (None, None, None, None)
+            };
+            let diary = if diary {
+                Some(match &memory {
+                    Some(memory) => Arc::clone(memory),
+                    None => Arc::new(SqliteMemoryStore::open_in_memory()?),
+                })
+            } else {
+                None
             };
             let deps = VoiceDeps {
                 hub,
@@ -266,6 +282,8 @@ async fn main() -> anyhow::Result<()> {
                 SelfTest {
                     turns,
                     roundtrip,
+                    muted: mute,
+                    diary,
                     listen_secs: listen,
                 },
             )

@@ -94,7 +94,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `quiet_hours`), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `quiet_hours`), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -347,6 +347,13 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   `mood_log`, `sessions`.
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
   so query syntax injection is impossible. Later: hybrid with local embeddings.
+
+**Consolidation ✅ (`nudgeling-daemon::recollection`):** 3 min after the last turn a conversation of at
+least three exchanges becomes one dated episode (one or two sentences by the same model; the answer
+"NICHTS" stores nothing). Once more than 24 such episodes exist, the oldest 8 become one reflection and
+are removed after it is stored. Only spoken words go in, never tool results. It gives way as soon as the
+user talks again, and the prompt cache is warmed afterwards. Switch: "Merkt sich, worüber ihr redet".
+Checked with Qwen3-VL-30B: 1.7 s for four exchanges (`voice-test --diary`).
 
 ### Mood (`nudgeling-brain::mood`) ✅
 

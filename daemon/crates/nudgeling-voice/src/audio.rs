@@ -184,6 +184,7 @@ struct Queue {
 pub struct Speaker {
     queue: Arc<Mutex<Queue>>,
     device_rate: u32,
+    muted: AtomicBool,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -232,6 +233,7 @@ impl Speaker {
             Self {
                 queue,
                 device_rate,
+                muted: AtomicBool::new(false),
                 stop,
                 thread: Some(thread),
             },
@@ -239,9 +241,17 @@ impl Speaker {
         ))
     }
 
+    /// Plays clips queued from now on without sound, with unchanged timing.
+    pub fn set_muted(&self, muted: bool) {
+        self.muted.store(muted, Ordering::Relaxed);
+    }
+
     /// Queues a clip; `PlaybackEvent::Started(id)` fires when it is heard.
     pub fn enqueue(&self, id: u64, pcm: &Pcm) {
         let mut samples = resample(&pcm.samples, pcm.sample_rate, self.device_rate);
+        if self.muted.load(Ordering::Relaxed) {
+            samples.fill(0.0);
+        }
         samples.extend(std::iter::repeat_n(
             0.0,
             (self.device_rate * CLIP_GAP_MS / 1000) as usize,

@@ -128,6 +128,8 @@ pub enum DaemonToStage {
         nudges_windows: bool,
         /// The microphone is open.
         microphone: bool,
+        /// It writes down what conversations were about.
+        remembers_talks: bool,
         /// When it does nothing unasked.
         quiet_hours: QuietHours,
     },
@@ -475,6 +477,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         microphone: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remembers_talks: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         quiet_hours: Option<QuietHours>,

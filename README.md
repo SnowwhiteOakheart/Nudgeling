@@ -61,7 +61,7 @@ It asks with a yes and a no button in the speech bubble every time; `audit` in t
 Check the setup without a microphone (plays audio on your speakers):
 
 ```powershell
-cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht es dir?"
+cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht es dir?"  # --mute: no sound
 ```
 
 In the interactive daemon, `say <text>` talks to the buddy; with `microphone = true` you can just

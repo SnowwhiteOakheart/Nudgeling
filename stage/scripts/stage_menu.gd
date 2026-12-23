@@ -17,6 +17,7 @@ const SWITCHES := {
 	"ragdoll_falls": "Fällt wie eine Stoffpuppe",
 	"nudges_windows": "Darf aus Langeweile Fenster anstupsen",
 	"microphone": "Mikrofon an",
+	"remembers_talks": "Merkt sich, worüber ihr redet",
 }
 
 var _avatar: AvatarController
