@@ -24,12 +24,15 @@ use crate::console::{self, ConsoleCommand};
 use crate::conversation::Conversation;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
+use crate::perch::Percher;
 use crate::voice::{self, VoiceDeps};
 use crate::voice_config::VoiceConfig;
-use crate::voice_tools::DesktopTools;
+use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 
 /// Interval of the mood decay/swing tick.
 const MOOD_TICK: Duration = Duration::from_secs(15);
+/// How long it sits on a window when told to.
+const SIT_ON_COMMAND: Duration = Duration::from_secs(300);
 
 /// Configuration for [`run`].
 #[derive(Debug, Clone)]
@@ -102,7 +105,8 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
                 Arc::clone(&ctx.runner),
                 ctx.memory.clone(),
             )
-            .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone()),
+            .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
+            .with_percher(ctx.life.percher().clone()),
         )),
         companion: Some(Arc::clone(ctx.life.companion())),
     };
@@ -275,7 +279,8 @@ async fn stage_event_loop(ctx: Ctx) {
                 ..
             } => {
                 ctx.desktop.exclude_process(process_id);
-                ctx.runner.set_screens(overlay_rect, screens);
+                ctx.runner.set_screens(overlay_rect, screens.clone());
+                ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
@@ -303,7 +308,13 @@ async fn stage_event_loop(ctx: Ctx) {
                     ctx.talk(text);
                 }
             }
-            StageToDaemon::AvatarState { anchor, busy, .. } => {
+            StageToDaemon::AvatarState {
+                anchor,
+                busy,
+                seated_on,
+                ..
+            } => {
+                ctx.life.percher().stage_seated(seated_on);
                 ctx.life.avatar_state(anchor, busy);
             }
             StageToDaemon::AvatarClicked { .. }
@@ -472,6 +483,24 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 state.habits.favorite_thing(),
                 state.needs.levels,
             )
+        }
+        ConsoleCommand::Sit(title) => {
+            let wanted = match title.map(|t| find_window(ctx.desktop.as_ref(), &t)) {
+                Some(Ok(window)) => Some(window.id),
+                Some(Err(err)) => return format!("error: {err:#}"),
+                None => None,
+            };
+            match ctx.life.percher().sit(wanted, 0.5, SIT_ON_COMMAND) {
+                Ok(window) => format!("sits down on '{}'", window.title),
+                Err(err) => format!("error: {err}"),
+            }
+        }
+        ConsoleCommand::Stand => {
+            if ctx.life.percher().leave() {
+                "gets up".to_owned()
+            } else {
+                "error: it is not sitting on a window".to_owned()
+            }
         }
         ConsoleCommand::Mood => {
             let engine = ctx.mood.lock().unwrap_or_else(PoisonError::into_inner);
@@ -684,6 +713,81 @@ pub async fn demo_push(opts: DemoOptions) -> anyhow::Result<()> {
     }
     println!("demo-push OK");
     tokio::time::sleep(Duration::from_millis(800)).await;
+    Ok(())
+}
+
+/// End-to-end test of sitting on a window: a stage sits down on a daemon-owned
+/// test window, rides along while it moves and hops down when it is closed.
+///
+/// # Errors
+/// If no stage connects in time or a step does not happen.
+pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow::Result<()> {
+    let platform = platform_adapter();
+    let (window, guard) = resolve_demo_window(platform.as_ref(), None)?;
+    // Sees only the test window, whatever else is open.
+    let desktop: Arc<dyn DesktopAdapter> = Arc::new(RestrictedDesktop::new(platform, vec![window]));
+    desktop.set_window_position(window, nudgeling_protocol::ScreenPoint::new(500, 500))?;
+
+    let hub = StageHub::new();
+    let shutdown = CancellationToken::new();
+    let mut events = hub.subscribe_events();
+    let server = IpcServer::bind(ipc_addr, hub.clone()).await?;
+    tokio::spawn(server.run(shutdown.clone()));
+    let percher = Percher::new(Arc::clone(&desktop), hub);
+    let mut anchor = tokio::time::timeout(wait_for_stage, async {
+        loop {
+            match events.recv().await?.message {
+                StageToDaemon::Hello {
+                    overlay_rect,
+                    screens,
+                    ..
+                } => percher.stage_connected(overlay_rect, screens),
+                StageToDaemon::AvatarState { anchor, .. } => return anyhow::Ok(anchor),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .context("no stage connected")??;
+    println!("stage connected, avatar at {anchor:?}");
+
+    percher.sit(Some(window), 0.5, Duration::from_secs(60))?;
+    let mut wait_until = async |what: &str, seated: bool, y: std::ops::Range<i32>| {
+        let found = tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                if let StageToDaemon::AvatarState {
+                    anchor: at,
+                    seated_on,
+                    ..
+                } = events.recv().await?.message
+                {
+                    percher.stage_seated(seated_on);
+                    anchor = at;
+                    if seated_on.is_some() == seated && y.contains(&at.y) {
+                        return anyhow::Ok(());
+                    }
+                }
+            }
+        });
+        found
+            .await
+            .with_context(|| format!("did not happen: {what} (avatar at {anchor:?})"))??;
+        println!("{what}: avatar at {anchor:?}");
+        anyhow::Ok(())
+    };
+    wait_until("sits on the window", true, 500..700).await?;
+    for step in 1..=60 {
+        let to = nudgeling_protocol::ScreenPoint::new(500 + step * 5, 500 - step * 2);
+        desktop.set_window_position(window, to)?;
+        tokio::time::sleep(Duration::from_millis(16)).await;
+    }
+    wait_until("rides along", true, 380..580).await?;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    drop(guard);
+    wait_until("back on the floor", false, 700..i32::MAX).await?;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    shutdown.cancel();
+    println!("demo-sit OK");
     Ok(())
 }
 

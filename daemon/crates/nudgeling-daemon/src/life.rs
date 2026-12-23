@@ -26,6 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
+use crate::perch::Percher;
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -143,6 +144,7 @@ pub struct Life {
     memory: Option<Arc<dyn MemoryStore>>,
     conversation: Arc<OnceLock<Arc<Conversation>>>,
     companion: SharedCompanion,
+    percher: Percher,
     stage: Arc<Mutex<StageView>>,
     /// Counts faces, so an old timer does not wipe a newer face.
     faces: Arc<AtomicU64>,
@@ -162,6 +164,7 @@ impl Life {
         companion: SharedCompanion,
     ) -> Self {
         Self {
+            percher: Percher::new(Arc::clone(&desktop), hub.clone()),
             desktop,
             hub,
             mood,
@@ -200,6 +203,12 @@ impl Life {
     #[must_use]
     pub const fn companion(&self) -> &SharedCompanion {
         &self.companion
+    }
+
+    /// Seats it on windows.
+    #[must_use]
+    pub const fn percher(&self) -> &Percher {
+        &self.percher
     }
 
     fn lock_stage(&self) -> MutexGuard<'_, StageView> {
@@ -467,6 +476,9 @@ impl Life {
             Some(IdleAction::Gesture(gesture)) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
             }
+            Some(IdleAction::Sit { share, seconds }) => self.sit_down(share, seconds),
+            // Comfortable where it is.
+            Some(IdleAction::Stroll { .. }) if self.percher.is_sitting() => {}
             Some(IdleAction::Stroll { share }) => {
                 if let Some(target) = stage.point(share) {
                     self.hub.send(DaemonToStage::MoveAvatar {
@@ -478,6 +490,23 @@ impl Life {
                 }
             }
             None => {}
+        }
+    }
+
+    /// Sits down on a window, or stretches if there is none to sit on.
+    fn sit_down(&self, share: f32, seconds: u16) {
+        if self.percher.is_sitting() {
+            return;
+        }
+        let stay = Duration::from_secs(u64::from(seconds));
+        match self.percher.sit(None, share, stay) {
+            Ok(window) => tracing::info!(window = %window.id, seconds, "sits down on a window"),
+            Err(err) => {
+                tracing::debug!(%err, "nowhere to sit");
+                self.hub.send(DaemonToStage::PlayGesture {
+                    gesture: Gesture::Stretch,
+                });
+            }
         }
     }
 

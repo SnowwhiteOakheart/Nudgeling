@@ -15,6 +15,8 @@ signal landed(drop_px: float)
 @export var default_walk_speed_px: float = 220.0
 
 enum Carry { NONE, HELD, FALLING, LANDING }
+## On the way below a window, jumping up to it, sitting on it.
+enum Perch { NONE, APPROACH, JUMP, SEATED }
 
 ## Seconds the landing pose holds before the avatar stands again.
 const LANDING_TIME := 0.7
@@ -28,6 +30,12 @@ const SWING_SPEED := 1400.0
 const MAX_SWING := 0.55
 ## Fastest way up or down between two floors (px/s).
 const CLIMB_SPEED := 420.0
+## Walks at least this fast (px/s) to a seat, and arrives within this time (s).
+const TO_SEAT_SPEED := 240.0
+const TO_SEAT_TIME := 6.0
+const JUMP_TIME := 0.75
+## Turned a little to the side while sitting, so that the legs are visible.
+const SEAT_FACING := 0.22
 
 const MOOD_EXPRESSIONS := {
 	&"cheerful": [&"happy", 0.35],
@@ -80,6 +88,15 @@ var _carry_target: Vector2
 var _carry_pointer: Vector2
 var _carried_by_user: bool = false
 var _landing_time: float = 0.0
+## Where to walk after landing (NAN = nowhere).
+var _walk_after: float = NAN
+
+var _perch: Perch = Perch.NONE
+var _perch_window: int = 0
+## Point on the upper edge of the window.
+var _seat: Vector2
+var _jump_from: Vector2
+var _jump_time: float = 0.0
 var _swing: float = 0.0
 
 
@@ -101,6 +118,7 @@ func on_layout_changed() -> void:
 	var at: Vector2 = anchor_px.clamp(screen.position, screen.end)
 	at.y = minf(at.y, layout.floor_at(at))
 	_moving = false
+	_perch = Perch.NONE
 	space.aim_camera(at)
 	teleport(at)
 	if not busy and not is_carried():
@@ -128,8 +146,21 @@ func teleport(screen_px: Vector2) -> void:
 
 
 func move_to(screen_px: Vector2, locomotion: String, speed_px: float) -> void:
+	var walking: bool = locomotion == "walk"
+	if _perch == Perch.JUMP or _perch == Perch.SEATED:
+		_perch = Perch.NONE
+		if walking:
+			_walk_after = screen_px.x
+			_move_speed = speed_px
+			fall_to_floor()
+			return
+	_perch = Perch.NONE
 	if is_carried():
 		return
+	_start_moving(screen_px, locomotion, speed_px)
+
+
+func _start_moving(screen_px: Vector2, locomotion: String, speed_px: float) -> void:
 	var walking: bool = locomotion == "walk"
 	if walking:
 		# Only as far as the monitors are connected, on their floor line.
@@ -196,6 +227,7 @@ func _walk(delta: float) -> void:
 	anchor_px = Vector2(x, y)
 	_sync_position()
 	if is_equal_approx(x, _move_target.x):
+		anchor_px.x = _move_target.x
 		_moving = false
 		rig.set_body_state(AvatarRig.STATE_IDLE)
 		arrived.emit()
@@ -205,6 +237,99 @@ func _sync_position() -> void:
 	if space != null:
 		global_position = space.screen_to_world(anchor_px)
 	state_changed.emit()
+
+
+# --- Sitting on windows ---------------------------------------------------------
+
+## Goes to the point `seat` on the upper edge of a window and sits down there.
+func sit_on(window: int, seat: Vector2) -> void:
+	if busy or is_carried():
+		return
+	stop_gesture()
+	if _perch == Perch.SEATED or anchor_px.y < space.layout.floor_at(anchor_px) - 1.0:
+		_perch_window = window
+		_seat = seat
+		_jump()
+		return
+	_perch = Perch.APPROACH
+	_perch_window = window
+	_seat = seat
+	if space.layout.can_walk(anchor_px, seat):
+		var speed: float = maxf(TO_SEAT_SPEED, absf(seat.x - anchor_px.x) / TO_SEAT_TIME)
+		_start_moving(seat, "walk", speed)
+	else:
+		_jump()
+
+
+## The user moved the window.
+func move_seat(window: int, seat: Vector2) -> void:
+	if _perch == Perch.NONE or window != _perch_window:
+		return
+	_seat = seat
+	if _perch == Perch.APPROACH and _moving:
+		_move_target.x = space.layout.walkable_x(anchor_px, seat.x, CarryPhysics.SIDE_MARGIN)
+
+
+## Gets up and hops down.
+func leave_seat() -> void:
+	if _perch == Perch.NONE:
+		return
+	var walking: bool = _perch == Perch.APPROACH
+	_perch = Perch.NONE
+	rig.set_facing(0.0)
+	if walking:
+		stop_moving()
+	else:
+		fall_to_floor()
+
+
+## Id of the window it sits on, 0 = none.
+func seated_on() -> int:
+	return _perch_window if _perch == Perch.SEATED else 0
+
+
+## Sits or is on the way to a seat.
+func is_seat_bound() -> bool:
+	return _perch != Perch.NONE
+
+
+## Root position with the seat at `_seat`.
+func _seat_anchor() -> Vector2:
+	return _seat + Vector2(0.0, rig.get_seat_height() * space.pixels_per_meter())
+
+
+func _jump() -> void:
+	_moving = false
+	_perch = Perch.JUMP
+	_jump_from = anchor_px
+	_jump_time = 0.0
+	rig.set_facing(clampf((_seat.x - anchor_px.x) / 200.0, -1.0, 1.0))
+	rig.set_body_state(AvatarRig.STATE_JUMP)
+
+
+func _update_perch(delta: float) -> void:
+	match _perch:
+		Perch.APPROACH:
+			if not _moving:
+				_jump()
+		Perch.JUMP:
+			var to: Vector2 = _seat_anchor()
+			var way: float = _jump_from.distance_to(to)
+			_jump_time += delta
+			var share: float = clampf(_jump_time / (JUMP_TIME + way / 1600.0), 0.0, 1.0)
+			# Up over the edge, then down onto it.
+			var arc: float = sin(share * PI) * minf(70.0, way * 0.25)
+			anchor_px = _jump_from.lerp(to, smoothstep(0.0, 1.0, share)) - Vector2(0.0, arc)
+			_sync_position()
+			if share >= 1.0:
+				_perch = Perch.SEATED
+				rig.set_facing(SEAT_FACING if _jump_from.x <= to.x else -SEAT_FACING)
+				rig.set_body_state(AvatarRig.STATE_SIT)
+		Perch.SEATED:
+			var at: Vector2 = _seat_anchor()
+			if at != anchor_px:
+				anchor_px = at
+				_sync_position()
 
 
 # --- Carrying & falling -------------------------------------------------------
@@ -217,6 +342,8 @@ func is_carried() -> bool:
 ## The user picked the avatar up; `carry_to()` moves it from now on.
 func pick_up() -> void:
 	_moving = false
+	_perch = Perch.NONE
+	_walk_after = NAN
 	stop_gesture()
 	_body.feet = anchor_px
 	_body.velocity = Vector2.ZERO
@@ -254,6 +381,7 @@ func fall_to_floor() -> void:
 
 func _start_falling() -> void:
 	_carry = Carry.FALLING
+	rig.set_facing(0.0)
 	rig.set_body_state(AvatarRig.STATE_FALL)
 
 
@@ -277,6 +405,9 @@ func _update_carry(delta: float) -> void:
 			if _landing_time >= LANDING_TIME:
 				_carry = Carry.NONE
 				rig.set_body_state(AvatarRig.STATE_IDLE)
+				if not is_nan(_walk_after):
+					_start_moving(Vector2(_walk_after, anchor_px.y), "walk", _move_speed)
+					_walk_after = NAN
 	_swing = lerpf(_swing, swing_goal, 1.0 - exp(-7.0 * delta))
 	rig.set_swing(_swing)
 	if _carry != Carry.NONE:
@@ -293,6 +424,8 @@ func play_gesture(gesture: StringName) -> void:
 	if busy or is_carried():
 		return
 	stop_gesture()
+	if _perch != Perch.NONE and gesture == &"dance":
+		gesture = &"cheer"
 	_gesture = gesture
 	if gesture == &"sulk":
 		# Turned away from the user.
@@ -307,7 +440,7 @@ func stop_gesture() -> void:
 	if _gesture == &"":
 		return
 	if _gesture == &"sulk" and not _moving:
-		rig.set_facing(0.0)
+		rig.set_facing(SEAT_FACING if _perch == Perch.SEATED else 0.0)
 	_gesture = &""
 	_gesture_time = 0.0
 	rig.set_gesture(&"", 0.0)
@@ -495,6 +628,7 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_update_locomotion(delta)
+	_update_perch(delta)
 	_update_carry(delta)
 	space.aim_camera(anchor_px, delta)
 	_update_gesture(delta)

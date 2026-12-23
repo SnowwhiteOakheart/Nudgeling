@@ -20,6 +20,7 @@ With the avatar:
 
 ```powershell
 cargo run -p nudgeling-daemon -- demo-push --wait-stage 20
+cargo run -p nudgeling-daemon -- demo-sit                       # sits on a daemon-owned test window
 ```
 
 …then start the stage in a second terminal:

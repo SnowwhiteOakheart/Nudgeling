@@ -18,6 +18,17 @@ const RECOVERY: f32 = 12.0;
 const LEADS: f32 = 0.55;
 /// Share of strolls that go to the favourite place.
 const FAVORITE_SHARE: f32 = 0.4;
+/// Share of the times it rests or looks around that it sits down for it.
+const SIT_TO_REST: f32 = 0.5;
+const SIT_TO_LOOK: f32 = 0.25;
+
+/// A sit of one to four minutes somewhere on the edge.
+fn sit(rng: &mut XorShift) -> IdleAction {
+    let share = rng.next_f32();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let seconds = (60.0 + 180.0 * rng.next_f32()) as u16;
+    IdleAction::Sit { share, seconds }
+}
 
 /// What sets one buddy's idle life apart from another's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -146,6 +157,13 @@ pub enum IdleAction {
     Stroll {
         /// Target.
         share: f32,
+    },
+    /// Sits down on a window for a while.
+    Sit {
+        /// Where on the edge (0 left .. 1 right).
+        share: f32,
+        /// How long, in seconds.
+        seconds: u16,
     },
 }
 
@@ -288,8 +306,24 @@ impl Needs {
                 roll < 0.0
             })
             .unwrap_or(0);
-        let mut one_of = |gestures: &[Gesture]| gestures[rng.next_index(gestures.len())];
         let l = &mut self.levels;
+        let sits = match need {
+            0 => SIT_TO_REST,
+            1 => SIT_TO_LOOK,
+            _ => 0.0,
+        };
+        if rng.next_f32() < sits {
+            ease(
+                if need == 0 {
+                    &mut l.rest
+                } else {
+                    &mut l.curiosity
+                },
+                0.4,
+            );
+            return sit(rng);
+        }
+        let mut one_of = |gestures: &[Gesture]| gestures[rng.next_index(gestures.len())];
         match need {
             0 => {
                 ease(&mut l.rest, 0.3);
@@ -414,8 +448,11 @@ mod tests {
                     strolls += 1;
                 }
                 IdleAction::Gesture(g) => assert_ne!(g, Gesture::Heart, "needs a closer bond"),
+                IdleAction::Sit { share, seconds } => {
+                    assert!((0.0..=1.0).contains(&share) && (60..=240).contains(&seconds));
+                }
             }
         }
-        assert!(strolls > 100, "{strolls}");
+        assert!(strolls > 80, "{strolls}");
     }
 }

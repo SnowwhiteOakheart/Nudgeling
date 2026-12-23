@@ -18,9 +18,11 @@ func _initialize() -> void:
 	_test_layout()
 	_test_space()
 	_test_region()
+	_test_posture()
 	# Nodes are only inside the tree once the main loop runs.
 	await process_frame
 	_test_avatar_on_two_screens()
+	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
 
@@ -272,6 +274,74 @@ func _test_avatar_on_two_screens() -> void:
 	_check(avatar.anchor_px == Vector2(CarryPhysics.SIDE_MARGIN, 1540), "comes back when its monitor is unplugged")
 	avatar.free()
 	camera.free()
+
+
+func _test_sitting() -> void:
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	var avatar := AvatarController.new()
+	root.add_child(camera)
+	root.add_child(avatar)
+	avatar.setup(space)
+	var sunk: float = avatar.rig.get_seat_height() * space.pixels_per_meter()
+
+	avatar.sit_on(7, Vector2(1500, 700))
+	_check(avatar.seated_on() == 0, "has to get there first")
+	_run(avatar, 9.0)
+	_check(avatar.seated_on() == 7 and avatar.anchor_px.is_equal_approx(Vector2(1500, 700 + sunk)), "sits with its seat on the edge")
+	avatar.move_seat(8, Vector2(0, 0))
+	avatar.move_seat(7, Vector2(1600, 650))
+	_run(avatar, 0.1)
+	_check(avatar.anchor_px.is_equal_approx(Vector2(1600, 650 + sunk)), "rides along with its window")
+	avatar.leave_seat()
+	_run(avatar, 3.0)
+	_check(avatar.seated_on() == 0 and avatar.anchor_px == Vector2(1600, 1540), "hops down to the floor")
+
+	avatar.sit_on(7, Vector2(-1000, 500))
+	_run(avatar, 9.0)
+	_check(avatar.seated_on() == 7 and avatar.anchor_px.x == -1000.0, "reaches a window on the other monitor")
+	avatar.move_to(Vector2(-700, 0), "walk", 200.0)
+	_run(avatar, 6.0)
+	_check(avatar.seated_on() == 0 and avatar.anchor_px == Vector2(-700, 1290), "hops down before it walks on %s" % avatar.anchor_px)
+
+	avatar.sit_on(7, Vector2(-1000, 500))
+	_run(avatar, 9.0)
+	avatar.pick_up()
+	_check(avatar.seated_on() == 0, "can be picked up from its seat")
+	avatar.let_go()
+	_run(avatar, 3.0)
+	avatar.sit_on(7, Vector2(-1000, 500))
+	_run(avatar, 0.5)
+	avatar.leave_seat()
+	_run(avatar, 1.0)
+	_check(not avatar.is_seat_bound() and avatar.anchor_px.y == 1290.0, "changes its mind on the way")
+	avatar.free()
+	camera.free()
+
+
+func _test_posture() -> void:
+	for label: StringName in MoodPosture.MOODS.keys():
+		var posture := MoodPosture.new()
+		posture.set_mood(label)
+		var jump: float = 0.0
+		var last := Vector3(posture.bend, posture.roll, posture.head.x)
+		for i: int in 1200:
+			posture.update(1.0 / 60.0, true)
+			var now := Vector3(posture.bend, posture.roll, posture.head.x)
+			jump = maxf(jump, now.distance_to(last))
+			last = now
+		_check(jump < 0.03, "%s moves smoothly (%.3f)" % [label, jump])
+		_check(absf(posture.bend) < 0.3 and absf(posture.roll) < 0.15, "%s stays upright" % label)
+	var sulking := MoodPosture.new()
+	sulking.set_mood(&"grumpy")
+	for i: int in 120:
+		sulking.update(1.0 / 60.0, true)
+	_check(sulking.hands == MoodPosture.Hands.CROSSED and sulking.hand_weight == 1.0, "crosses its arms")
+	for i: int in 60:
+		sulking.update(1.0 / 60.0, false)
+	_check(sulking.hand_weight == 0.0, "frees its hands for other things")
+	_check(MoodPosture.nod(0.0) == 0.0 and MoodPosture.nod(0.86) > 0.95 and MoodPosture.nod(1.0) == 0.0, "nods off and wakes up")
 
 
 func _run(avatar: AvatarController, seconds: float) -> void:

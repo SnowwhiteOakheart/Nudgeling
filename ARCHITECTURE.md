@@ -91,6 +91,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `push_window` / `pull_window` | start a window interaction (rect, direction, distance, duration, effort) |
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
+| `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -103,7 +104,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `hello` | stage version, pid (excluded from window lists), overlay rect, list of monitors (home first; keeps pushed windows reachable). Sent again when the monitors change |
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
-| `avatar_state` | anchor + screen bounds + busy (≤10 Hz, on change) |
+| `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -161,6 +162,19 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   `AccessDenied` or are caught by the drift check.
 * `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
   so development never touches the user's windows.
+
+### 4.1 Sitting on windows (`perch.rs`)
+
+* The daemon picks the seat: a free stretch of a window's upper edge with room for the body above and
+  the legs below, not under other windows, away from the window buttons and preferably not on the
+  active window. The window itself is never moved.
+* The stage walks below it, jumps up and names the window in `avatar_state.seated_on`. While the user
+  moves the window the daemon streams `seat_moved` (up to 60 Hz).
+* It gets up when its time is over or the window is closed, minimized, maximized, covered at the seat or
+  pushed against the top. If the stage leaves by itself (picked up, pushing, walking), it just stops
+  reporting `seated_on`.
+* Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
+  end-to-end test `demo-sit`.
 
 ---
 

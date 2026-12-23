@@ -8,6 +8,7 @@
 //! * [`actions`] — push/pull orchestration (stage handshake + interpolator).
 //! * [`console`] — developer console command parser.
 //! * [`life`] — presence, touch, alarms and idle behaviour.
+//! * [`perch`] — sitting on the title bars of windows.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
@@ -18,6 +19,7 @@ pub mod interpolator;
 pub mod ipc;
 pub mod life;
 pub mod paths;
+pub mod perch;
 pub mod servers;
 pub mod voice;
 pub mod voice_config;

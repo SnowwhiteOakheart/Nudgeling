@@ -18,6 +18,9 @@ const STATE_STRAIN := &"strain"
 const STATE_HELD := &"held"
 const STATE_FALL := &"fall"
 const STATE_LAND := &"land"
+## Jumping up to a seat and sitting on it.
+const STATE_JUMP := &"jump"
+const STATE_SIT := &"sit"
 
 
 ## Standing height in meters.
@@ -32,6 +35,11 @@ func get_hand_height() -> float:
 
 ## Horizontal distance root -> hands when arms reach forward (meters).
 func get_reach() -> float:
+	return get_height() * 0.28
+
+
+## Height of the seat above the root while sitting (meters).
+func get_seat_height() -> float:
 	return get_height() * 0.28
 
 

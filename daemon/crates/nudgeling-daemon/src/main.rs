@@ -73,6 +73,13 @@ enum Command {
         #[arg(long)]
         test_window: bool,
     },
+    /// End-to-end test with a running stage: sit down on a daemon-owned test
+    /// window, ride along and hop down when it closes (Windows only).
+    DemoSit {
+        /// Seconds to wait for the Godot stage to connect.
+        #[arg(long, default_value_t = 20)]
+        wait_stage: u64,
+    },
     /// End-to-end test: smoothly push a window and verify its position.
     DemoPush {
         /// Title substring of a window to move. Without it a daemon-owned
@@ -295,6 +302,9 @@ async fn main() -> anyhow::Result<()> {
                 );
             }
             Ok(())
+        }
+        Command::DemoSit { wait_stage } => {
+            app::demo_sit(ipc_addr, Duration::from_secs(wait_stage)).await
         }
         Command::DemoPush {
             title,

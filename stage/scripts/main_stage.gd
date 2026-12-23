@@ -31,7 +31,8 @@ var _state_accum: float = 0.0
 ##   --model=res://avatars/x.vrm      override AvatarController.model_path
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
-##   --gesture=wave                   repeat a gesture (or "fall") for captures
+##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
+##   --mood=sleepy                    start in this mood
 ##   --screen=0                       stay on one monitor (default: all)
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
@@ -41,6 +42,7 @@ var _capture_accum: float = 0.0
 var _capture_index: int = 0
 var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
+var _demo_mood: String = ""
 
 
 func _ready() -> void:
@@ -65,7 +67,11 @@ func _ready() -> void:
 	ipc.message_received.connect(_on_message)
 	ipc.connected.connect(func() -> void: print("[stage] connected to daemon"))
 	ipc.disconnected.connect(func() -> void: print("[stage] daemon disconnected, retrying ..."))
+	# Nobody would tell it when the window goes away.
+	ipc.disconnected.connect(avatar.leave_seat)
 
+	if _demo_mood != "":
+		avatar.apply_mood({"label": _demo_mood})
 	if _demo_bubble != "":
 		bubble.show_text(_demo_bubble, 60_000)
 
@@ -84,6 +90,8 @@ func _parse_user_args() -> void:
 			_capture_every = maxf(arg.trim_prefix("--capture-every=").to_float(), 0.1)
 		elif arg.begins_with("--gesture="):
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
+		elif arg.begins_with("--mood="):
+			_demo_mood = arg.trim_prefix("--mood=")
 		elif arg.begins_with("--screen="):
 			screen_index = arg.trim_prefix("--screen=").to_int()
 		elif arg.begins_with("--bubble="):
@@ -95,6 +103,10 @@ func _play_demo_gesture() -> void:
 		if not avatar.is_carried():
 			avatar.teleport(avatar.anchor_px - Vector2(0.0, 500.0))
 			avatar.fall_to_floor()
+	elif _demo_gesture == &"sit":
+		if avatar.seated_on() == 0:
+			if not avatar.is_seat_bound():
+				avatar.sit_on(1, avatar.anchor_px - Vector2(0.0, 500.0))
 	elif not avatar.is_gesturing():
 		avatar.play_gesture(_demo_gesture)
 
@@ -223,6 +235,12 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			interaction.on_window_moved(msg)
 		"release_window":
 			interaction.on_release(msg)
+		"sit_on_window":
+			avatar.sit_on(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
+		"seat_moved":
+			avatar.move_seat(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
+		"leave_seat":
+			avatar.leave_seat()
 		"set_mood":
 			avatar.apply_mood(msg)
 		"set_expression":
@@ -301,6 +319,8 @@ func _process(delta: float) -> void:
 		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
 		"busy": avatar.busy or avatar.is_carried(),
 	}
+	if avatar.seated_on() != 0:
+		state["seated_on"] = avatar.seated_on()
 	if state != _last_state:
 		_last_state = state
 		ipc.send("avatar_state", state)

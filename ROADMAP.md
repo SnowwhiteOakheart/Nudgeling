@@ -27,9 +27,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   up to 0.5 rad, faces the user again after release
 - ✅ Natural gaze, blinking and breathing; 13 procedural gestures; idle life driven by needs
 - ✅ Petting, poking, carrying with the mouse, falling and landing; speech bubble
-- Idle clip variants per mood (sleepy, bored, playful)
+- ✅ Idle posture per mood on top of the idle clip (`MoodPosture`: nodding off, hand on the hip,
+  hands behind the back, crossed arms, sway and tempo)
 - Validate `HumanoidIkModifier` on 2–3 VRoid models; foot placement while walking
-- "Sit on window title bar" idle
+- ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
 - Overlay polish: no taskbar entry, low-power idle
 - IPC session token; cursor streaming from daemon for Wayland
@@ -89,6 +90,6 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 | | What |
 |---|---|
-| Taken over | gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | sitting on and climbing window edges, ragdoll, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | climbing window edges, ragdoll, games, feeding and unlocks, radial menu, wake word, weather, finger poses, blush and heart particles; webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, third-party dance pack, Python tools: they do not fit the engine, the licence or the no-Python rule |

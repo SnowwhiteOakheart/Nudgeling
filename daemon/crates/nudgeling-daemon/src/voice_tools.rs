@@ -23,6 +23,10 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::console::parse_gesture;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
+use crate::perch::Percher;
+
+/// How long it sits on a window when asked to.
+const SIT_WHEN_ASKED: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Tool interface used by the conversation.
 #[async_trait]
@@ -40,6 +44,7 @@ pub struct DesktopTools {
     runner: Arc<ActionRunner>,
     memory: Option<Arc<dyn MemoryStore>>,
     companion: Option<(SharedCompanion, StageHub)>,
+    percher: Option<Percher>,
 }
 
 impl DesktopTools {
@@ -55,6 +60,7 @@ impl DesktopTools {
             runner,
             memory,
             companion: None,
+            percher: None,
         }
     }
 
@@ -63,6 +69,51 @@ impl DesktopTools {
     pub fn with_companion(mut self, companion: SharedCompanion, hub: StageHub) -> Self {
         self.companion = Some((companion, hub));
         self
+    }
+
+    /// Adds sitting on windows.
+    #[must_use]
+    pub fn with_percher(mut self, percher: Percher) -> Self {
+        self.percher = Some(percher);
+        self
+    }
+
+    fn sit(&self, percher: &Percher, args: &Value) -> String {
+        if args.get("action").and_then(Value::as_str) == Some("stand") {
+            return if percher.leave() {
+                "you get up and hop down".into()
+            } else {
+                "you are already standing".into()
+            };
+        }
+        let target = args.get("target").and_then(Value::as_str).unwrap_or("any");
+        let wanted = if target.trim().is_empty() || target.eq_ignore_ascii_case("any") {
+            None
+        } else {
+            match self.find_window(target) {
+                Ok(window) => Some(window.id),
+                Err(e) => return format!("error: {e}"),
+            }
+        };
+        match percher.sit(wanted, 0.5, SIT_WHEN_ASKED) {
+            Ok(window) => format!("you now sit down on '{}'", window.title),
+            Err(e) => format!("error: {e}"),
+        }
+    }
+
+    fn sit_spec() -> ToolSpec {
+        ToolSpec {
+            name: "sit".into(),
+            description: "Sit down on the upper edge of a window, or get up again.".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["sit", "stand"]},
+                    "target": {"type": "string", "description": "'any', 'focused' or part of the window title"}
+                },
+                "required": ["action"]
+            }),
+        }
     }
 
     fn set_alarm(companion: &SharedCompanion, args: &Value) -> String {
@@ -401,11 +452,18 @@ impl VoiceTools for DesktopTools {
         if self.companion.is_some() {
             specs.extend(Self::companion_specs());
         }
+        if self.percher.is_some() {
+            specs.push(Self::sit_spec());
+        }
         specs
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {
         let result = match (name, &self.companion) {
+            ("sit", _) => match &self.percher {
+                Some(percher) => self.sit(percher, args),
+                None => "error: sitting is not available".into(),
+            },
             ("move_window", _) => self.move_window(args),
             ("list_windows", _) => self.list_windows(),
             ("remember", _) => self.remember(args),

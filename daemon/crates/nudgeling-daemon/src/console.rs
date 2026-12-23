@@ -17,6 +17,8 @@ commands:
   expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
   look <cursor|user|forward>
   gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance>
+  sit [title...]                            sit down on a window
+  stand                                     get up from it
   mood                                      print current mood
   bond                                      print bond, habits and needs
   alarm <minutes> [text...]                 timer, e.g. alarm 25 Tee
@@ -60,6 +62,10 @@ pub enum ConsoleCommand {
     Say(String),
     /// Play a gesture.
     Gesture(Gesture),
+    /// Sit down on the window with this title, or on any.
+    Sit(Option<String>),
+    /// Get up from the window.
+    Stand,
     /// Set an alarm.
     Alarm {
         /// When.
@@ -161,6 +167,8 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         "windows" | "ls" => ConsoleCommand::Windows,
         "mood" => ConsoleCommand::Mood,
         "bond" => ConsoleCommand::Bond,
+        "sit" => ConsoleCommand::Sit((!rest.is_empty()).then(|| rest.join(" "))),
+        "stand" => ConsoleCommand::Stand,
         "alarms" => ConsoleCommand::Alarms,
         "alarm" => parse_alarm(&rest)?,
         "pomodoro" => match rest.as_slice() {
@@ -323,6 +331,12 @@ mod tests {
             Some(ConsoleCommand::Gesture(Gesture::RubEyes))
         );
         assert!(parse("gesture backflip").is_err());
+        assert_eq!(parse("sit").expect("ok"), Some(ConsoleCommand::Sit(None)));
+        assert_eq!(
+            parse("sit My Editor").expect("ok"),
+            Some(ConsoleCommand::Sit(Some("My Editor".into())))
+        );
+        assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
         assert_eq!(
             parse("pomodoro start").expect("ok"),
             Some(ConsoleCommand::Pomodoro(true))

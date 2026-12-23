@@ -61,6 +61,29 @@ pub enum DaemonToStage {
         velocity_px_per_s: f32,
     },
 
+    /// Sit down on the upper edge of a window. The stage goes there and names
+    /// the window in [`StageToDaemon::AvatarState`] once it sits.
+    SitOnWindow {
+        /// Window to sit on.
+        window: WindowId,
+        /// Place on its upper edge.
+        seat: ScreenPoint,
+    },
+
+    /// The window below the seated avatar moved.
+    SeatMoved {
+        /// Window it sits on.
+        window: WindowId,
+        /// New place on its upper edge.
+        seat: ScreenPoint,
+    },
+
+    /// Get up from the window and return to the floor.
+    LeaveSeat {
+        /// Window it sits on.
+        window: WindowId,
+    },
+
     /// Final phase: release the window and return to idle.
     ReleaseWindow {
         /// Owning action.
@@ -352,6 +375,9 @@ pub enum StageToDaemon {
         bounds: ScreenRect,
         /// `true` while an action is being performed.
         busy: bool,
+        /// Window the avatar sits on, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seated_on: Option<WindowId>,
     },
 
     /// The user clicked the avatar hitbox.

@@ -20,6 +20,8 @@ const BREATH_CHEST := 0.018
 const BREATH_SHOULDER := 0.022
 ## Elbow pole for gestures with the elbows out to the sides (left arm).
 const ELBOW_POLE_OUT := Vector3(1.0, 0.0, -0.2)
+## How far the lower legs swing while sitting (radians).
+const DANGLE_SWING := 0.2
 
 var left_hand_target: Vector3
 var right_hand_target: Vector3
@@ -32,6 +34,11 @@ var breath: float = 0.0
 ## Running gesture (see `GesturePose`), empty = none.
 var gesture: StringName = &""
 var gesture_time: float = 0.0
+## Posture of the current mood; null = none.
+var posture: MoodPosture
+## How far the legs dangle (1 = sitting) and the time for it.
+var dangle: float = 0.0
+var dangle_time: float = 0.0
 ## Body height in skeleton units (gesture distances scale with it).
 var body_height: float = 1.6
 ## Box around all bones as posed this frame (skeleton space). Read
@@ -48,6 +55,11 @@ func _process_modification() -> void:
 	var bend: float = clampf(spine_lean, -1.0, 1.0) * MAX_LEAN + GesturePose.spine_bend(gesture, gesture_time)
 	if absf(bend) > 0.0005:
 		_rotate_bone(skel, &"Spine", _side_axis(), bend)
+	if posture != null:
+		_rotate_bone(skel, &"Spine", _side_axis(), posture.bend)
+		_rotate_bone(skel, &"Spine", model_forward, posture.roll)
+	if dangle > 0.001:
+		_swing_legs(skel)
 	_breathe(skel)
 	if look_weight > 0.001:
 		_look(skel, to_skel * look_target)
@@ -56,8 +68,11 @@ func _process_modification() -> void:
 	if hand_weight > 0.001:
 		_solve_arm(skel, true, to_skel * left_hand_target, hand_weight, elbow_pole)
 		_solve_arm(skel, false, to_skel * right_hand_target, hand_weight, elbow_pole)
-	elif gesture != &"":
-		_pose_hands(skel)
+	else:
+		if posture != null:
+			_pose_idle_hands(skel)
+		if gesture != &"":
+			_pose_hands(skel)
 	_measure_outline(skel)
 
 
@@ -99,10 +114,31 @@ func _breathe(skel: Skeleton3D) -> void:
 
 func _tilt_head(skel: Skeleton3D) -> void:
 	var tilt: Vector3 = GesturePose.head_tilt(gesture, gesture_time)
+	if posture != null:
+		tilt += posture.head
 	if tilt.is_zero_approx():
 		return
 	_rotate_bone(skel, &"Head", _side_axis(), tilt.x)
 	_rotate_bone(skel, &"Head", model_forward, tilt.z)
+
+
+func _swing_legs(skel: Skeleton3D) -> void:
+	for is_left: bool in [true, false]:
+		var angle: float = sin(dangle_time * 2.1 + (0.0 if is_left else 2.4)) * DANGLE_SWING * dangle
+		_rotate_bone(skel, &"LeftLowerLeg" if is_left else &"RightLowerLeg", _side_axis(), -angle)
+
+
+## Hands behind the back, on the hip or crossed, depending on the mood.
+func _pose_idle_hands(skel: Skeleton3D) -> void:
+	var hips: int = skel.find_bone(&"Hips")
+	if posture.hand_weight <= 0.001 or hips < 0:
+		return
+	var hips_at: Vector3 = skel.get_bone_global_pose(hips).origin
+	var weight: float = smoothstep(0.0, 1.0, posture.hand_weight)
+	for is_left: bool in [true, false]:
+		if MoodPosture.uses_hand(posture.hands, is_left):
+			_solve_arm(skel, is_left, MoodPosture.hand_target(posture.hands, is_left, hips_at, body_height),
+				weight, MoodPosture.elbow_pole(posture.hands, is_left))
 
 
 func _pose_hands(skel: Skeleton3D) -> void:

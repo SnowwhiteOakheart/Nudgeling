@@ -62,9 +62,13 @@ const DEFAULT_MOTION_CLIPS := {
 	&"fall": MOTION_DIR + "ual_fall.glb",
 	&"land": MOTION_DIR + "ual_land.glb",
 	&"dance": MOTION_DIR + "ual_dance.glb",
+	&"jump": MOTION_DIR + "ual_jump.glb",
+	&"sit": MOTION_DIR + "ual_sit.glb",
 }
 ## Roles that play once and hold their last pose.
-const ONE_SHOT_ROLES: Array[StringName] = [&"land"]
+const ONE_SHOT_ROLES: Array[StringName] = [&"land", &"jump"]
+## From the hips down to the seat (share of the body height).
+const SEAT_BELOW_HIPS := 0.05
 ## Height the body hangs from while carried (share of the body height).
 const GRIP_HEIGHT := 0.85
 ## Roles played with the CALM profile (see `_calm_weights`). The UAL idle is a
@@ -104,6 +108,8 @@ var binding_sources: Dictionary = {}
 var _height: float = 1.6
 var _facing: float = 0.0
 var _lean: float = 0.0
+var _posture := MoodPosture.new()
+var _seat_height: float = 0.0
 
 
 ## Wraps an instantiated model scene (from `load("res://avatars/x.vrm")`).
@@ -123,6 +129,7 @@ func setup(model: Node3D) -> void:
 	ik = HumanoidIkModifier.new()
 	ik.model_forward = model_forward
 	ik.body_height = _measure_height()
+	ik.posture = _posture
 	skeleton.add_child(ik)
 	_bind_blend_shapes()
 	_setup_body_motions()
@@ -152,7 +159,24 @@ func _setup_body_motions() -> void:
 				anim.loop_mode = Animation.LOOP_NONE
 			library.add_animation(StringName(str(role)), anim)
 	body_player.add_animation_library(&"body", library)
+	_seat_height = _measure_seat()
 	_play_body_motion()
+
+
+## Height of the seat in the sitting clip: just below the hips.
+func _measure_seat() -> float:
+	var hips: int = skeleton.find_bone(&"Hips")
+	if hips < 0 or not body_player.has_animation(&"body/sit"):
+		return _height * 0.28
+	var clip: Animation = body_player.get_animation(&"body/sit")
+	var at: Vector3 = skeleton.get_bone_rest(hips).origin
+	for track: int in clip.get_track_count():
+		if clip.track_get_type(track) == Animation.TYPE_POSITION_3D:
+			at = clip.position_track_interpolate(track, 0.0) * skeleton.motion_scale
+	var parent: int = skeleton.get_bone_parent(hips)
+	if parent >= 0:
+		at = skeleton.get_bone_global_rest(parent) * at
+	return maxf(at.y - _height * SEAT_BELOW_HIPS, 0.0)
 
 
 ## Per-bone weights for calm roles: legs nearly straight, hips height and tilt
@@ -425,6 +449,14 @@ func set_swing(angle: float) -> void:
 	_swing = angle
 
 
+func set_mood_style(label: StringName, _energy: float) -> void:
+	_posture.set_mood(label)
+
+
+func get_seat_height() -> float:
+	return _seat_height
+
+
 func set_talking(talking: bool) -> void:
 	_talking = talking
 	_play_body_motion()
@@ -433,6 +465,20 @@ func set_talking(talking: bool) -> void:
 func _process(delta: float) -> void:
 	if _weights_dirty:
 		_flush_blend_shapes()
+	_update_posture(delta)
 	if _model != null:
 		_hanger.rotation.z = _swing
 		_model.rotation.y = lerp_angle(_model.rotation.y, _facing * PI * 0.5, minf(delta * 8.0, 1.0))
+
+
+func _update_posture(delta: float) -> void:
+	if ik == null:
+		return
+	var idle: bool = _body_state == STATE_IDLE
+	_posture.update(delta, idle and not _talking and _gesture == &"")
+	var sits: bool = _body_state == STATE_SIT
+	ik.dangle = move_toward(ik.dangle, 1.0 if sits else 0.0, delta * 2.0)
+	ik.dangle_time += delta
+	if body_player != null:
+		var calm: bool = (idle and not _talking and _gesture != &"dance") or sits
+		body_player.speed_scale = _posture.clip_speed if calm else 1.0

@@ -264,11 +264,42 @@ fn avatar_state() {
             anchor: ScreenPoint::new(500, 1000),
             bounds: ScreenRect::new(450, 700, 100, 300),
             busy: false,
+            seated_on: None,
         },
         json!({
             "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
             "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": false
         }),
+    );
+    assert_stage(
+        &StageToDaemon::AvatarState {
+            anchor: ScreenPoint::new(500, 1000),
+            bounds: ScreenRect::new(450, 700, 100, 300),
+            busy: false,
+            seated_on: Some(WindowId(4242)),
+        },
+        json!({
+            "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
+            "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": false,
+            "seated_on": 4242
+        }),
+    );
+}
+
+#[test]
+fn sitting_on_windows() {
+    let (window, seat) = (WindowId(4242), ScreenPoint::new(640, 300));
+    assert_daemon(
+        &DaemonToStage::SitOnWindow { window, seat },
+        json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}}),
+    );
+    assert_daemon(
+        &DaemonToStage::SeatMoved { window, seat },
+        json!({"type": "seat_moved", "window": 4242, "seat": {"x": 640, "y": 300}}),
+    );
+    assert_daemon(
+        &DaemonToStage::LeaveSeat { window },
+        json!({"type": "leave_seat", "window": 4242}),
     );
 }
 
