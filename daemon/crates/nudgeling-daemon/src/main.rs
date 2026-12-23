@@ -229,7 +229,7 @@ async fn main() -> anyhow::Result<()> {
             let config = VoiceConfig::load_or_create(&data_dir.join("voice.toml"))?;
             // Serve the stage too, so a running overlay shows the lip-sync.
             let hub = StageHub::new();
-            match IpcServer::bind(ipc_addr, hub.clone()).await {
+            match IpcServer::bind_for_user(ipc_addr, hub.clone()).await {
                 Ok(server) => {
                     tokio::spawn(server.run(tokio_util::sync::CancellationToken::new()));
                 }

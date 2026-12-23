@@ -33,6 +33,9 @@ async-trait = "0.1"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "multipart"] }
 bytes = "1"
 
+# Secrets (session token); already in the tree through tungstenite's rand
+getrandom = "0.4"
+
 # Audio
 cpal = "0.18"
 

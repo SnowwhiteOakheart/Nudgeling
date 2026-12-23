@@ -647,8 +647,6 @@ func _update_look(delta: float) -> void:
 
 ## World point the relaxed avatar looks at: pointer, user or somewhere else.
 func _attention_point(eyes: Vector3) -> Vector3:
-	# Global desktop position (works on Windows/X11; on Wayland only while the
-	# cursor is over the overlay).
 	var mouse: Vector2 = StageSpace.mouse_px()
 	var body_px: float = rig.get_height() * space.pixels_per_meter()
 	_attention.see(_time, (mouse - space.world_to_screen(eyes)) / body_px, mouse / body_px)

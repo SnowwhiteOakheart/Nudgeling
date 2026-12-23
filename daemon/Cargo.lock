@@ -983,6 +983,7 @@ dependencies = [
  "chrono",
  "clap",
  "futures-util",
+ "getrandom",
  "nudgeling-brain",
  "nudgeling-desktop",
  "nudgeling-protocol",

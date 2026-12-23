@@ -4,7 +4,7 @@
 //! * Rejects handshakes carrying an `Origin` header, so web pages in a
 //!   browser cannot talk to the daemon (Godot does not send `Origin`).
 //! * Every connection must start with [`StageToDaemon::Hello`] carrying the
-//!   matching [`PROTOCOL_VERSION`].
+//!   matching [`PROTOCOL_VERSION`] and the [`SessionToken`] of this run.
 //! * Outbound messages are broadcast to all connected stages; inbound
 //!   messages are re-published as [`StageEvent`]s on the [`StageHub`].
 
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context, bail};
+use anyhow::{Context, bail, ensure};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nudgeling_protocol::codec::{Codec, Frame, JsonCodec};
 use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, StageToDaemon};
@@ -24,6 +24,8 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_util::sync::CancellationToken;
+
+use crate::session_token::{SessionToken, token_file};
 
 /// Identifies one stage connection.
 pub type ClientId = u64;
@@ -87,7 +89,12 @@ impl StageHub {
         self.connected.load(Ordering::Acquire)
     }
 
-    fn publish_event(&self, event: StageEvent) {
+    fn publish_event(&self, mut event: StageEvent) {
+        // The stage repeats its hello when the monitors change; the token is
+        // nobody's business behind this point.
+        if let StageToDaemon::Hello { token, .. } = &mut event.message {
+            token.clear();
+        }
         let _ = self.inbound.send(event);
     }
 }
@@ -106,6 +113,7 @@ impl Drop for ConnectedGuard {
 pub struct IpcServer {
     listener: TcpListener,
     hub: StageHub,
+    token: Arc<SessionToken>,
     next_client: AtomicU64,
 }
 
@@ -124,8 +132,28 @@ impl IpcServer {
         Ok(Self {
             listener,
             hub,
+            token: Arc::new(SessionToken::generate()?),
             next_client: AtomicU64::new(1),
         })
+    }
+
+    /// Binds like [`Self::bind`] and leaves the token where the stage of this
+    /// user looks for it.
+    ///
+    /// # Errors
+    /// As [`Self::bind`], or if the token file cannot be written.
+    pub async fn bind_for_user(addr: SocketAddr, hub: StageHub) -> anyhow::Result<Self> {
+        let server = Self::bind(addr, hub).await?;
+        let path = token_file(server.local_addr()?.port());
+        let token = Arc::clone(&server.token);
+        tokio::task::spawn_blocking(move || token.write_to(&path)).await??;
+        Ok(server)
+    }
+
+    /// The token a stage must present.
+    #[must_use]
+    pub fn token(&self) -> &SessionToken {
+        &self.token
     }
 
     /// Actual bound address (useful with port 0).
@@ -148,9 +176,12 @@ impl IpcServer {
                 Ok((stream, peer)) => {
                     let client = self.next_client.fetch_add(1, Ordering::Relaxed);
                     let hub = self.hub.clone();
+                    let token = Arc::clone(&self.token);
                     let shutdown = shutdown.clone();
                     tokio::spawn(async move {
-                        if let Err(err) = handle_connection(stream, client, hub, shutdown).await {
+                        if let Err(err) =
+                            handle_connection(stream, client, hub, &token, shutdown).await
+                        {
                             tracing::warn!(client, %peer, "stage connection ended: {err:#}");
                         } else {
                             tracing::info!(client, %peer, "stage disconnected");
@@ -216,6 +247,7 @@ async fn handle_connection(
     stream: TcpStream,
     client: ClientId,
     hub: StageHub,
+    token: &SessionToken,
     shutdown: CancellationToken,
 ) -> anyhow::Result<()> {
     stream.set_nodelay(true)?;
@@ -237,18 +269,25 @@ async fn handle_connection(
     )
     .await?;
 
-    let hello = tokio::time::timeout(HELLO_TIMEOUT, next_message(&mut source, &codec))
+    let mut hello = tokio::time::timeout(HELLO_TIMEOUT, next_message(&mut source, &codec))
         .await
         .context("stage did not send hello in time")??
         .context("stage closed before hello")?;
-    match &hello {
+    match &mut hello {
         StageToDaemon::Hello {
-            protocol_version, ..
-        } if *protocol_version == PROTOCOL_VERSION => {}
-        StageToDaemon::Hello {
-            protocol_version, ..
-        } => bail!("protocol mismatch: stage {protocol_version}, daemon {PROTOCOL_VERSION}"),
-        other => bail!("expected hello, got {other:?}"),
+            protocol_version,
+            token: presented,
+            ..
+        } => {
+            ensure!(
+                *protocol_version == PROTOCOL_VERSION,
+                "protocol mismatch: stage {protocol_version}, daemon {PROTOCOL_VERSION}"
+            );
+            // Taken out: nobody behind this point needs it, logs least of all.
+            let presented = std::mem::take(presented);
+            ensure!(token.matches(&presented), "wrong or missing session token");
+        }
+        _ => bail!("expected hello as the first message"),
     }
     hub.connected.fetch_add(1, Ordering::AcqRel);
     let _guard = ConnectedGuard(Arc::clone(&hub.connected));

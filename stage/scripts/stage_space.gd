@@ -96,8 +96,15 @@ static func desktop_origin() -> Vector2i:
 	return DisplayServer.screen_get_position(DisplayServer.get_primary_screen())
 
 
+## Mouse position the daemon reports where windows cannot see it (Wayland);
+## INF = not reported.
+static var streamed_mouse := Vector2.INF
+
+
 ## Mouse position in desktop pixels.
 static func mouse_px() -> Vector2:
+	if streamed_mouse.is_finite():
+		return streamed_mouse
 	return Vector2(DisplayServer.mouse_get_position() - desktop_origin())
 
 

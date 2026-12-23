@@ -13,7 +13,7 @@ signal connected
 signal disconnected
 signal message_received(type: String, msg: Dictionary)
 
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2
 const MIN_BACKOFF := 0.5
 const MAX_BACKOFF := 5.0
 
@@ -56,7 +56,30 @@ func send(type: String, fields: Dictionary = {}) -> void:
 func send_hello() -> void:
 	var hello: Dictionary = hello_provider.call()
 	hello["protocol_version"] = PROTOCOL_VERSION
+	hello["token"] = _read_token()
 	send("hello", hello)
+
+
+## Secret of the running daemon; proves that this stage belongs to the user.
+func _read_token() -> String:
+	return FileAccess.get_file_as_string(token_file(url)).strip_edges()
+
+
+## The daemon writes it there (daemon/crates/nudgeling-daemon/src/session_token.rs).
+static func token_file(daemon_url: String) -> String:
+	return data_dir().path_join("session-%d.token" % daemon_url.get_slice(":", 2).to_int())
+
+
+## The daemon's data directory (daemon/crates/nudgeling-daemon/src/paths.rs).
+static func data_dir() -> String:
+	var home: String = OS.get_environment("HOME")
+	match OS.get_name():
+		"Windows":
+			return OS.get_environment("LOCALAPPDATA").path_join("Nudgeling")
+		"macOS":
+			return home.path_join("Library/Application Support/Nudgeling")
+	var data: String = OS.get_environment("XDG_DATA_HOME")
+	return (data if not data.is_empty() else home.path_join(".local/share")).path_join("nudgeling")
 
 
 func _connect() -> void:

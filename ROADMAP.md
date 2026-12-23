@@ -35,7 +35,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
 - ✅ Overlay polish: no taskbar entry (Windows, done by the daemon), 30 fps while nothing happens
-- IPC session token; cursor streaming from daemon for Wayland
+- ✅ IPC session token; cursor streaming from daemon for Wayland (not yet seen on a live compositor)
 - **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
 
 ## Phase 2 — Voice loop

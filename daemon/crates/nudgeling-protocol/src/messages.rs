@@ -126,6 +126,13 @@ pub enum DaemonToStage {
         ragdoll_falls: bool,
     },
 
+    /// Where the mouse pointer is. Only sent where the stage cannot see it
+    /// itself (Wayland), and only while it moves.
+    Cursor {
+        /// Desktop pixels.
+        position: ScreenPoint,
+    },
+
     /// Change the look-at target of head and eyes.
     LookAt {
         /// Target to track.
@@ -343,6 +350,10 @@ pub enum StageToDaemon {
     Hello {
         /// Must equal the daemon's [`crate::PROTOCOL_VERSION`].
         protocol_version: u32,
+        /// Token of this daemon run, read from the user's private file. The
+        /// daemon refuses a first `hello` without it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        token: String,
         /// Stage build version, informational.
         stage_version: String,
         /// OS process id of the stage; the daemon excludes the overlay

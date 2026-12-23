@@ -19,6 +19,15 @@ pub enum BackendKind {
     Mock,
 }
 
+impl BackendKind {
+    /// Wayland compositors show programs the pointer only above their own
+    /// windows, so the stage needs to be told where it is.
+    #[must_use]
+    pub const fn hides_cursor_from_clients(self) -> bool {
+        matches!(self, Self::Hyprland | Self::KWin)
+    }
+}
+
 impl std::fmt::Display for BackendKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {

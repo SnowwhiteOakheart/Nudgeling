@@ -46,10 +46,10 @@ const INTERACTION_JSON_FIELDS: [(&str, i64); 3] =
 fn daemon_hello() {
     assert_daemon(
         &DaemonToStage::Hello {
-            protocol_version: 1,
+            protocol_version: 2,
             daemon_version: "0.1.0".into(),
         },
-        json!({"type": "hello", "protocol_version": 1, "daemon_version": "0.1.0"}),
+        json!({"type": "hello", "protocol_version": 2, "daemon_version": "0.1.0"}),
     );
 }
 
@@ -202,20 +202,22 @@ fn stop_speaking() {
 fn stage_hello() {
     assert_stage(
         &StageToDaemon::Hello {
-            protocol_version: 1,
+            protocol_version: 2,
+            token: String::new(),
             stage_version: "0.1.0".into(),
             process_id: 1234,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
             screens: vec![],
         },
         json!({
-            "type": "hello", "protocol_version": 1, "stage_version": "0.1.0", "process_id": 1234,
+            "type": "hello", "protocol_version": 2, "stage_version": "0.1.0", "process_id": 1234,
             "overlay_rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}
         }),
     );
     assert_stage(
         &StageToDaemon::Hello {
-            protocol_version: 1,
+            protocol_version: 2,
+            token: "5ec2e7".into(),
             stage_version: "0.1.0".into(),
             process_id: 1234,
             overlay_rect: ScreenRect::new(-800, 0, 2720, 1080),
@@ -225,7 +227,8 @@ fn stage_hello() {
             ],
         },
         json!({
-            "type": "hello", "protocol_version": 1, "stage_version": "0.1.0", "process_id": 1234,
+            "type": "hello", "protocol_version": 2, "stage_version": "0.1.0", "process_id": 1234,
+            "token": "5ec2e7",
             "overlay_rect": {"x": -800, "y": 0, "width": 2720, "height": 1080},
             "screens": [
                 {"x": 0, "y": 0, "width": 1920, "height": 1080},
@@ -283,6 +286,16 @@ fn avatar_state() {
             "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": false,
             "seated_on": 4242
         }),
+    );
+}
+
+#[test]
+fn cursor() {
+    assert_daemon(
+        &DaemonToStage::Cursor {
+            position: ScreenPoint::new(-20, 300),
+        },
+        json!({"type": "cursor", "position": {"x": -20, "y": 300}}),
     );
 }
 

@@ -84,6 +84,7 @@ func _ready() -> void:
 	ipc.disconnected.connect(func() -> void: print("[stage] daemon disconnected, retrying ..."))
 	# Nobody would tell it when the window goes away.
 	ipc.disconnected.connect(avatar.leave_seat)
+	ipc.disconnected.connect(func() -> void: StageSpace.streamed_mouse = Vector2.INF)
 
 	if _demo_mood != "":
 		avatar.apply_mood({"label": _demo_mood})
@@ -284,6 +285,9 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			avatar.move_seat(int(msg.get("window", 0)), StageSpace.point_from_dict(msg.get("seat", {})))
 		"leave_seat":
 			avatar.leave_seat()
+		"cursor":
+			var at: Dictionary = msg.get("position", {})
+			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))
 		"stage_settings":
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
 		"set_mood":

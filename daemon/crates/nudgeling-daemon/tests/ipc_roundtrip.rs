@@ -20,14 +20,22 @@ use tokio_util::sync::CancellationToken;
 
 type Ws = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;
 
+struct Daemon {
+    addr: SocketAddr,
+    token: String,
+}
+
 const WINDOW: WindowId = WindowId(77);
 
-async fn start() -> (SocketAddr, StageHub, Arc<MockDesktop>, CancellationToken) {
+async fn start() -> (Daemon, StageHub, Arc<MockDesktop>, CancellationToken) {
     let hub = StageHub::new();
     let server = IpcServer::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), hub.clone())
         .await
         .expect("bind");
-    let addr = server.local_addr().expect("addr");
+    let daemon = Daemon {
+        addr: server.local_addr().expect("addr"),
+        token: server.token().as_str().to_owned(),
+    };
     let shutdown = CancellationToken::new();
     tokio::spawn(server.run(shutdown.clone()));
 
@@ -41,7 +49,7 @@ async fn start() -> (SocketAddr, StageHub, Arc<MockDesktop>, CancellationToken) 
         is_maximized: false,
         is_foreground: true,
     });
-    (addr, hub, desk, shutdown)
+    (daemon, hub, desk, shutdown)
 }
 
 async fn recv(ws: &mut Ws) -> DaemonToStage {
@@ -62,7 +70,8 @@ async fn send(ws: &mut Ws, msg: &StageToDaemon) {
     ws.send(Message::Text(text.into())).await.expect("send");
 }
 
-async fn connect_stage(addr: SocketAddr, hub: &StageHub) -> Ws {
+/// Connects and says hello with `token`.
+async fn say_hello(addr: SocketAddr, token: &str) -> Ws {
     let (mut ws, _) = connect_async(format!("ws://{addr}"))
         .await
         .expect("connect");
@@ -76,6 +85,7 @@ async fn connect_stage(addr: SocketAddr, hub: &StageHub) -> Ws {
         &mut ws,
         &StageToDaemon::Hello {
             protocol_version: PROTOCOL_VERSION,
+            token: token.to_owned(),
             stage_version: "test".into(),
             process_id: 999,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
@@ -83,6 +93,11 @@ async fn connect_stage(addr: SocketAddr, hub: &StageHub) -> Ws {
         },
     )
     .await;
+    ws
+}
+
+async fn connect_stage(daemon: &Daemon, hub: &StageHub) -> Ws {
+    let ws = say_hello(daemon.addr, &daemon.token).await;
     for _ in 0..50 {
         if hub.connected_stages() == 1 {
             return ws;
@@ -105,8 +120,8 @@ fn push_action() -> WindowAction {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn full_push_handshake_over_websocket() {
-    let (addr, hub, desk, shutdown) = start().await;
-    let mut ws = connect_stage(addr, &hub).await;
+    let (daemon, hub, desk, shutdown) = start().await;
+    let mut ws = connect_stage(&daemon, &hub).await;
 
     let runner = ActionRunner::new(desk.clone(), hub.clone(), ActionConfig::default());
     let action = tokio::spawn(async move { runner.execute(push_action()).await });
@@ -160,8 +175,8 @@ async fn full_push_handshake_over_websocket() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stage_can_interrupt_mid_move() {
-    let (addr, hub, desk, shutdown) = start().await;
-    let mut ws = connect_stage(addr, &hub).await;
+    let (daemon, hub, desk, shutdown) = start().await;
+    let mut ws = connect_stage(&daemon, &hub).await;
 
     let runner = ActionRunner::new(desk.clone(), hub.clone(), ActionConfig::default());
     let mut slow = push_action();
@@ -203,8 +218,30 @@ async fn stage_can_interrupt_mid_move() {
 }
 
 #[tokio::test]
+async fn wrong_token_is_rejected() {
+    let (daemon, hub, _desk, shutdown) = start().await;
+    let mut events = hub.subscribe_events();
+    for token in ["", "0000", &daemon.token[1..]] {
+        let mut ws = say_hello(daemon.addr, token).await;
+        // Closed without a word.
+        let next = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("timeout");
+        assert!(!matches!(next, Some(Ok(Message::Text(_)))));
+        assert_eq!(hub.connected_stages(), 0);
+    }
+    assert!(events.try_recv().is_err());
+
+    // The right one is let in, but not passed on.
+    let _ws = connect_stage(&daemon, &hub).await;
+    let hello = events.recv().await.expect("hello").message;
+    assert!(matches!(hello, StageToDaemon::Hello { token, .. } if token.is_empty()));
+    shutdown.cancel();
+}
+
+#[tokio::test]
 async fn browser_origin_is_rejected() {
-    let (addr, _hub, _desk, shutdown) = start().await;
+    let (Daemon { addr, .. }, _hub, _desk, shutdown) = start().await;
     let mut request = format!("ws://{addr}")
         .into_client_request()
         .expect("request");

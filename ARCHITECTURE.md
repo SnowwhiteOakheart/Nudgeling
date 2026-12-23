@@ -71,7 +71,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * Handshake: daemon sends `hello`; stage must answer `hello` (with `protocol_version`,
   `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed.
   Version mismatch → close on both sides.
-* Versioning: `PROTOCOL_VERSION` (currently `1`). Golden tests in
+* Versioning: `PROTOCOL_VERSION` (currently `2`). Golden tests in
   `nudgeling-protocol/tests/golden.rs` pin every variant's JSON shape.
 * Coordinates: **physical desktop pixels** (virtual desktop space). Window rects are the
   *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
@@ -92,6 +92,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `stage_settings` | the user's switches for the stage (`ragdoll_falls`), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
@@ -424,7 +425,7 @@ empty `Capabilities`, and the daemon degrades instead of failing.
 Overlay on Wayland: xdg-shell has no always-on-top, no absolute positioning, and global
 cursor position is only known while hovering the surface. Fallbacks, in order:
 1. Run the stage via XWayland (`--display-driver x11`): always-on-top, positioning and input
-   shapes work; daemon streams the cursor from the compositor IPC ⏳.
+   shapes work; daemon streams the cursor from the compositor IPC (`cursor`, 15 Hz while it moves).
 2. Later: a `wlr-layer-shell` overlay layer (Hyprland, KWin, Sway) via a small GDExtension ⏳.
 3. If passthrough is unsupported: shrink the overlay window to the avatar bounds and move it.
 
@@ -441,8 +442,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 
 1. **IPC hardening** ✅: loopback-only bind; WebSocket handshakes carrying an `Origin`
    header are rejected (blocks browser pages / DNS rebinding); strict hello + version check;
-   malformed messages are dropped individually. ⏳ per-session token file (user-only ACL)
-   that the stage must present.
+   malformed messages are dropped individually. Every run draws a random token into
+   `<data dir>/session-<port>.token` (readable by the user only) that the stage must present.
 2. **Tool registry** ⏳: every tool declares a JSON schema and a risk tier:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something).

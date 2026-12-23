@@ -31,6 +31,8 @@ use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 
 /// Interval of the mood decay/swing tick.
+/// Pointer updates for a stage that cannot see the mouse itself.
+const CURSOR_TICK: Duration = Duration::from_millis(66);
 const MOOD_TICK: Duration = Duration::from_secs(15);
 /// How long it sits on a window when told to.
 const SIT_ON_COMMAND: Duration = Duration::from_secs(300);
@@ -193,7 +195,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
 
     let memory = open_memory(&config.data_dir);
     let hub = StageHub::new();
-    let server = IpcServer::bind(config.ipc_addr, hub.clone()).await?;
+    let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone()).await?;
     let shutdown = CancellationToken::new();
 
     let seed = std::time::SystemTime::now()
@@ -229,6 +231,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     tasks.spawn(server.run(shutdown.clone()));
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    if ctx.desktop.backend().hides_cursor_from_clients() {
+        tasks.spawn(cursor_stream(
+            Arc::clone(&ctx.desktop),
+            ctx.hub.clone(),
+            shutdown.clone(),
+        ));
+    }
     tasks.spawn(ctx.life.clone().run(shutdown.clone()));
     if config.voice {
         ctx.life.voice_loading();
@@ -349,6 +358,39 @@ async fn stage_event_loop(ctx: Ctx) {
                 // the reaction-worthy part as AvatarTouched. The others are
                 // owned by the ActionRunner.
             }
+        }
+    }
+}
+
+/// Tells the stage where the mouse is while it moves.
+async fn cursor_stream(
+    desktop: Arc<dyn DesktopAdapter>,
+    hub: StageHub,
+    shutdown: CancellationToken,
+) {
+    if !desktop.capabilities().cursor_position {
+        return;
+    }
+    let mut interval = tokio::time::interval(CURSOR_TICK);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last = None;
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        if hub.connected_stages() == 0 {
+            // A new stage has to hear it even if the mouse rests.
+            last = None;
+            continue;
+        }
+        let desktop = Arc::clone(&desktop);
+        let position = tokio::task::spawn_blocking(move || desktop.get_cursor_position()).await;
+        if let Ok(Ok(position)) = position
+            && last != Some(position)
+        {
+            last = Some(position);
+            hub.send(DaemonToStage::Cursor { position });
         }
     }
 }
@@ -652,7 +694,7 @@ pub async fn demo_push(opts: DemoOptions) -> anyhow::Result<()> {
     }
     let hub = StageHub::new();
     let shutdown = CancellationToken::new();
-    let server = IpcServer::bind(opts.ipc_addr, hub.clone()).await?;
+    let server = IpcServer::bind_for_user(opts.ipc_addr, hub.clone()).await?;
     tokio::spawn(server.run(shutdown.clone()));
     let runner = Arc::new(ActionRunner::new(
         Arc::clone(&desktop),
@@ -760,7 +802,7 @@ pub async fn demo_sit(ipc_addr: SocketAddr, wait_for_stage: Duration) -> anyhow:
     let hub = StageHub::new();
     let shutdown = CancellationToken::new();
     let mut events = hub.subscribe_events();
-    let server = IpcServer::bind(ipc_addr, hub.clone()).await?;
+    let server = IpcServer::bind_for_user(ipc_addr, hub.clone()).await?;
     tokio::spawn(server.run(shutdown.clone()));
     let percher = Percher::new(Arc::clone(&desktop), hub);
     let mut anchor = tokio::time::timeout(wait_for_stage, async {
