@@ -430,6 +430,20 @@ fn play_gesture_and_bubble() {
 }
 
 #[test]
+fn optional_dances() {
+    assert_stage(
+        &StageToDaemon::RequestDances,
+        json!({"type": "request_dances"}),
+    );
+    assert_daemon(
+        &DaemonToStage::Dances {
+            files: vec!["/data/dances/Twist.vrma".into()],
+        },
+        json!({"type": "dances", "files": ["/data/dances/Twist.vrma"]}),
+    );
+}
+
+#[test]
 fn avatar_fed() {
     for (food, name) in [
         (Food::Apple, "apple"),

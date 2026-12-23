@@ -48,6 +48,19 @@ static func read_humanoid_mapping(path: String) -> Dictionary:
 	return mapping
 
 
+## The scene of an imported clip, or of a file outside the project.
+static func _open(path: String) -> Node:
+	if path.begins_with("res://"):
+		var packed: PackedScene = load(path) as PackedScene
+		return packed.instantiate() if packed != null else null
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	if bytes.is_empty() or document.append_from_buffer(bytes, "", state) != OK:
+		return null
+	return document.generate_scene(state)
+
+
 ## Builds an Animation whose tracks drive `skeleton` bones, with paths
 ## relative to `player_root` (the AnimationPlayer's root node).
 ## Returns null if the clip cannot be read.
@@ -58,11 +71,10 @@ static func read_humanoid_mapping(path: String) -> Dictionary:
 ## the wide-legged stance of a game idle.
 static func build(path: String, skeleton: Skeleton3D, player_root: Node, weights: Dictionary = {}) -> Animation:
 	var mapping: Dictionary = read_humanoid_mapping(path)
-	var packed: PackedScene = load(path) as PackedScene
-	if mapping.is_empty() or packed == null:
+	var scene: Node = _open(path) if not mapping.is_empty() else null
+	if scene == null:
 		push_warning("VrmaClip: %s has no VRMC_vrm_animation humanoid data" % path)
 		return null
-	var scene: Node = packed.instantiate()
 	var players: Array[Node] = scene.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
 		scene.free()

@@ -89,6 +89,9 @@ With `wake_words = ["Nudgeling"]` it only answers after it is called by that nam
 
 ## Credits
 
+* The optional dances (menu, "Mehr Tänze laden …") are not part of this repository. Their motion data comes from the
+  Carnegie Mellon University Graphics Lab motion capture database (mocap.cs.cmu.edu), created with funding from
+  NSF EIA-0196217: free to use, the data itself must not be resold.
 * The companion behaviour (`nudgeling-brain::companion`, gaze, touch, gestures and carrying in the
   stage) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)'s desktop pet by the same
   author and relicensed under MIT for this project.

@@ -284,6 +284,9 @@ func _test_menu() -> void:
 	_check(menu._settings.visible and menu._switches["microphone"].button_pressed, "shows what the daemon reports")
 	_check(changes.is_empty(), "showing is not changing")
 	menu._switches["microphone"].button_pressed = false
+	_check(not menu._dances.visible, "no dances to load unless the daemon says so")
+	menu.offer_dances(true)
+	_check(menu._dances.visible, "offers more dances")
 	menu._quiet_to.value = 9.0
 	_check(changes == [{"microphone": false}, {"quiet_hours": {"from": 1320, "to": 540}}], "sends only what the user changed")
 	menu.free()

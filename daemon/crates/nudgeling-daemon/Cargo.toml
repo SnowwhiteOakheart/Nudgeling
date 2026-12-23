@@ -31,6 +31,7 @@ futures-util.workspace = true
 getrandom.workspace = true
 image.workspace = true
 rpassword.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true

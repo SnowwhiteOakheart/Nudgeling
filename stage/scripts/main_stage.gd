@@ -45,6 +45,7 @@ var _state_accum: float = 0.0
 ##   --model=res://avatars/x.vrm      override AvatarController.model_path
 ##   --capture-dir=C:/path            save viewport PNGs there
 ##   --capture-every=1.0              seconds between captures (default 1)
+##   --dances=<folder>                more dances for captures (.vrma files)
 ##   --gesture=wave                   repeat a gesture (or "fall", "sit") for captures
 ##                                    or "pet" for the hearts
 ##                                    or lift it: grab_hand, grab_foot, grab_head, grab_body
@@ -64,6 +65,7 @@ var _demo_gesture: StringName = &""
 var _demo_bubble: String = ""
 var _demo_question: String = ""
 var _demo_menu: bool = false
+var _demo_dances: String = ""
 var _demo_mood: String = ""
 var _demo_grip := Vector2.INF
 
@@ -91,6 +93,7 @@ func _ready() -> void:
 	$UI.add_child(meal)
 	meal.eaten.connect(func(food: String) -> void: ipc.send("avatar_fed", {"food": food}))
 	menu.food_chosen.connect(meal.serve)
+	menu.dances_wanted.connect(func() -> void: ipc.send("request_dances"))
 	bubble.setup(avatar, space)
 	bubble.answered.connect(func(id: int, accepted: bool) -> void:
 		ipc.send("confirmation_answered", {"id": id, "accepted": accepted}))
@@ -108,6 +111,11 @@ func _ready() -> void:
 	ipc.disconnected.connect(avatar.leave_seat)
 	ipc.disconnected.connect(func() -> void: StageSpace.streamed_mouse = Vector2.INF)
 
+	if _demo_dances != "":
+		var files := PackedStringArray()
+		for file: String in DirAccess.get_files_at(_demo_dances):
+			files.append(_demo_dances.path_join(file))
+		avatar.rig.add_dances(files)
 	if _demo_mood != "":
 		avatar.apply_mood({"label": _demo_mood})
 	if _demo_bubble != "":
@@ -132,6 +140,8 @@ func _parse_user_args() -> void:
 			_demo_gesture = StringName(arg.trim_prefix("--gesture="))
 		elif arg.begins_with("--port="):
 			ipc.url = "ws://127.0.0.1:%d" % arg.trim_prefix("--port=").to_int()
+		elif arg.begins_with("--dances="):
+			_demo_dances = arg.trim_prefix("--dances=")
 		elif arg == "--menu":
 			_demo_menu = true
 		elif arg == "--ragdoll":
@@ -336,6 +346,10 @@ func _on_message(type: String, msg: Dictionary) -> void:
 				int(msg.get("fade_ms", 200)))
 		"look_at":
 			avatar.set_look_target(msg.get("target", {}))
+		"dances":
+			var files := PackedStringArray(msg.get("files", []))
+			menu.offer_dances(files.is_empty())
+			avatar.rig.add_dances(files)
 		"play_gesture":
 			avatar.play_gesture(StringName(str(msg.get("gesture", ""))))
 		"ask_confirmation":

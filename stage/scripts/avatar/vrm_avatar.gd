@@ -104,6 +104,9 @@ var _hanger: Node3D
 var _swing: float = 0.0
 ## protocol name -> Array of [MeshInstance3D, blend shape index, weight scale]
 var _bindings: Dictionary = {}
+## Dances added later, and the current one (roles in the "body" library).
+var _dances: Array[StringName] = []
+var _dance: StringName = &"dance"
 ## protocol name -> requested weight 0..1 (expressions and visemes)
 var _weights: Dictionary = {}
 var _weights_dirty: bool = false
@@ -247,6 +250,29 @@ func _calm_weights() -> Dictionary:
 	return normalized
 
 
+func add_dances(files: PackedStringArray) -> void:
+	if body_player == null or not body_player.has_animation_library(&"body"):
+		return
+	var library: AnimationLibrary = body_player.get_animation_library(&"body")
+	for file: String in files:
+		var role := StringName("dance_" + file.get_file().get_basename().validate_node_name())
+		if library.has_animation(role):
+			continue
+		var clip: Animation = VrmaClip.build(file, skeleton, body_player.get_node(body_player.root_node))
+		if clip != null:
+			library.add_animation(role, clip)
+			_dances.append(role)
+
+
+func choose_dance() -> float:
+	if _dances.is_empty():
+		return 0.0
+	# Not the same twice in a row.
+	var others: Array[StringName] = _dances.filter(func(d: StringName) -> bool: return d != _dance)
+	_dance = others.pick_random() if not others.is_empty() else _dances[0]
+	return body_player.get_animation(StringName("body/" + _dance)).length
+
+
 ## Names of the body motions that were built (diagnostics).
 func body_motions() -> PackedStringArray:
 	if body_player == null or not body_player.has_animation_library(&"body"):
@@ -263,7 +289,7 @@ func _play_body_motion() -> void:
 	var role: StringName = _body_state
 	if _body_state == STATE_IDLE:
 		if _gesture == &"dance":
-			role = &"dance"
+			role = _dance
 		elif _talking:
 			role = &"talk"
 	var anim_name := StringName("body/" + String(role))

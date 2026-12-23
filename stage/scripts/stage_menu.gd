@@ -10,6 +10,8 @@ signal text_entered(text: String)
 signal settings_changed(changes: Dictionary)
 ## The user offers a snack (key of `Meal.FOODS`).
 signal food_chosen(food: String)
+## The user wants the optional dances.
+signal dances_wanted
 
 const GAP_PX := 14.0
 const WIDTH_PX := 270.0
@@ -29,6 +31,7 @@ var _switches: Dictionary[String, CheckButton] = {}
 var _quiet_from := SpinBox.new()
 var _quiet_to := SpinBox.new()
 var _settings := VBoxContainer.new()
+var _dances := Button.new()
 var _left: float = 0.0
 
 
@@ -91,6 +94,11 @@ func _ready() -> void:
 	for box: SpinBox in [_quiet_from, _quiet_to]:
 		box.max_value = 23.0
 		box.value_changed.connect(_on_quiet_changed)
+	_dances.text = "Mehr Tänze laden …"
+	_dances.focus_mode = Control.FOCUS_NONE
+	_dances.visible = false
+	_dances.pressed.connect(_on_dances)
+	_settings.add_child(_dances)
 	set_online(false)
 
 
@@ -148,6 +156,16 @@ func _submit(text: String) -> void:
 	close()
 	if text.strip_edges() != "":
 		text_entered.emit(text)
+
+
+## Offers to load the optional dances.
+func offer_dances(offer: bool) -> void:
+	_dances.visible = offer
+
+
+func _on_dances() -> void:
+	close()
+	dances_wanted.emit()
 
 
 func _on_snack(food: String) -> void:

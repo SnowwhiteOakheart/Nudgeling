@@ -134,6 +134,13 @@ pub enum DaemonToStage {
         quiet_hours: QuietHours,
     },
 
+    /// Dances (VRM Animation files) the user loaded. Sent after connecting and
+    /// after loading them; empty = none yet, the menu offers them.
+    Dances {
+        /// Full paths.
+        files: Vec<String>,
+    },
+
     /// Ask the user for permission with two buttons in the speech bubble. The
     /// stage answers with [`StageToDaemon::ConfirmationAnswered`].
     AskConfirmation {
@@ -496,6 +503,10 @@ pub enum StageToDaemon {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         quiet_hours: Option<QuietHours>,
     },
+
+    /// The user wants the optional dances. The daemon asks for consent before
+    /// it loads anything and answers with [`DaemonToStage::Dances`].
+    RequestDances,
 
     /// The user pressed a button of a [`DaemonToStage::AskConfirmation`].
     ConfirmationAnswered {

@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -23,9 +24,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, ProcessLauncher};
-use crate::confirm::Confirmer;
+use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand};
 use crate::conversation::Conversation;
+use crate::dance_pack;
 use crate::eyes::Eyes;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
@@ -73,6 +75,12 @@ struct Ctx {
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
     life: Life,
+    /// One for all questions: their numbers must differ.
+    confirmer: Confirmer,
+    /// Folder of the optional dances.
+    dances: PathBuf,
+    /// Asked for and not finished yet.
+    loading_dances: Arc<AtomicBool>,
     settings: Arc<Mutex<Settings>>,
     /// Whether the microphone may be open.
     microphone: Arc<watch::Sender<bool>>,
@@ -192,7 +200,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         memory: ctx.memory.clone(),
         tools: Some(Arc::new(ToolRegistry::new(
             Arc::new(toolbox),
-            Confirmer::new(ctx.hub.clone()),
+            ctx.confirmer.clone(),
             ctx.memory.clone(),
         ))),
         companion: Some(Arc::clone(ctx.life.companion())),
@@ -260,6 +268,42 @@ impl Ctx {
         Ok(())
     }
 
+    fn send_dances(&self) {
+        self.hub.send(DaemonToStage::Dances {
+            files: dance_pack::installed(&self.dances, dance_pack::FILES),
+        });
+    }
+
+    /// Loads the optional dances if the user agrees to source and licence.
+    async fn load_dances(&self) {
+        let time_to_read = Duration::from_secs(120);
+        let confirmer = self.confirmer.clone().with_patience(time_to_read);
+        let decision = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            decision = confirmer.ask(dance_pack::QUESTION) => decision,
+        };
+        tracing::info!(decision = decision.as_str(), "optional dances");
+        if decision != Decision::Accepted {
+            return;
+        }
+        let loaded = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            loaded = dance_pack::download(dance_pack::SOURCE, dance_pack::FILES, &self.dances) => loaded,
+        };
+        let text = match loaded {
+            Ok(()) => "Ich kann jetzt acht neue Tänze! Sag einfach, ich soll tanzen.",
+            Err(err) => {
+                tracing::warn!("dances not loaded: {err}");
+                "Das hat nicht geklappt, ich konnte die Tänze nicht laden."
+            }
+        };
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: text.to_owned(),
+            duration_ms: 6000,
+        });
+        self.send_dances();
+    }
+
     fn mood_snapshot(&self) -> nudgeling_protocol::MoodSnapshot {
         self.mood
             .lock()
@@ -310,6 +354,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         .microphone;
     let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
     let ctx = Ctx {
+        confirmer: Confirmer::new(hub.clone()),
+        dances: dance_pack::folder(&config.data_dir),
+        loading_dances: Arc::default(),
         runner,
         desktop,
         hub,
@@ -418,6 +465,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
                 ctx.hub.send(ctx.settings().for_stage());
+                ctx.send_dances();
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
                     target: LookTarget::Cursor,
@@ -441,6 +489,15 @@ async fn stage_event_loop(ctx: Ctx) {
                 });
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
+                }
+            }
+            StageToDaemon::RequestDances => {
+                if !ctx.loading_dances.swap(true, Ordering::Relaxed) {
+                    let ctx = ctx.clone();
+                    tokio::spawn(async move {
+                        ctx.load_dances().await;
+                        ctx.loading_dances.store(false, Ordering::Relaxed);
+                    });
                 }
             }
             // The `Confirmer` listens itself.

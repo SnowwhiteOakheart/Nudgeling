@@ -106,6 +106,17 @@ func set_breath(_breath: float) -> void:
 	pass
 
 
+## More dances: full paths of VRM Animation files outside the project.
+func add_dances(_files: PackedStringArray) -> void:
+	pass
+
+
+## Chooses the clip for the next dance. Returns its length in seconds, 0 if
+## there is only the usual one.
+func choose_dance() -> float:
+	return 0.0
+
+
 ## Running gesture (see `GesturePose`) and its time in seconds; empty = none.
 func set_gesture(_gesture: StringName, _time: float) -> void:
 	pass

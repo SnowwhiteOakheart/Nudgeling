@@ -41,6 +41,8 @@ const TO_SEAT_TIME := 6.0
 const JUMP_TIME := 0.75
 ## Edges it cannot jump over are caught with the hands: it hangs this long (s),
 ## then pulls itself up within this long. Times from OtakuSoul.
+## Shortest and longest dance.
+const DANCE_S := Vector2(6.0, 20.0)
 const HANG_TIME := 1.1
 const PULL_UP_TIME := 0.9
 ## Height of the edge above the feet while hanging, in body heights.
@@ -104,6 +106,7 @@ var _sleepiness: float = 0.0
 
 var _gesture: StringName = &""
 var _gesture_time: float = 0.0
+var _gesture_length: float = 0.0
 
 var _carry: Carry = Carry.NONE
 var _body := CarryPhysics.new()
@@ -604,6 +607,11 @@ func play_gesture(gesture: StringName) -> void:
 	if _perch != Perch.NONE and gesture == &"dance":
 		gesture = &"cheer"
 	_gesture = gesture
+	_gesture_length = GesturePose.duration(gesture)
+	if gesture == &"dance":
+		var length: float = rig.choose_dance()
+		if length > 0.0:
+			_gesture_length = clampf(length, DANCE_S.x, DANCE_S.y)
 	if gesture == &"sulk":
 		# Turned away from the user.
 		rig.set_facing(-0.6)
@@ -626,7 +634,7 @@ func stop_gesture() -> void:
 	if _gesture == &"":
 		return
 	var ate: bool = is_eating()
-	var finished: bool = _gesture_time >= GesturePose.duration(_gesture)
+	var finished: bool = _gesture_time >= _gesture_length
 	if _gesture == &"sulk" and not _moving:
 		rig.set_facing(SEAT_FACING if _perch == Perch.SEATED else 0.0)
 	_gesture = &""
@@ -642,7 +650,7 @@ func _update_gesture(delta: float) -> void:
 	if _gesture == &"":
 		return
 	_gesture_time += delta
-	if busy or _moving or _gesture_time >= GesturePose.duration(_gesture):
+	if busy or _moving or _gesture_time >= _gesture_length:
 		stop_gesture()
 	else:
 		rig.set_gesture(_gesture, _gesture_time)

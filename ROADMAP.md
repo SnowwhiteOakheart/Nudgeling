@@ -97,8 +97,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion
-- Third-party dance pack from OtakuSoul as an optional download, never bundled: the download shows source, size and
-  licence first and, if the licence requires it, only starts after the user has agreed to it
+- ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
+  licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
+  the files; **the real download has not been run yet**
 - macOS adapter (CoreGraphics + Accessibility), realistic PBR avatars (ARKit blend shapes),
   wlr-layer-shell GDExtension, plugin system for community tools, multiple characters.
 
@@ -106,6 +107,6 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 | | What |
 |---|---|
-| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, snacks, being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | third-party dance pack as an optional download (see Phase 7), more games, unlocks, radial menu, weather, blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, snacks, dance pack (optional download), being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | more games, unlocks, radial menu, weather, blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, Python tools: they do not fit the engine, the licence or the no-Python rule |
