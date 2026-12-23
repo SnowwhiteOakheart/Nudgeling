@@ -8,7 +8,8 @@
 //! ```
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use crate::api_key;
 use anyhow::{Context, bail};
@@ -30,6 +31,7 @@ use crate::recollection;
 use crate::servers::{self, ManagedServer};
 use crate::tools::VoiceTools;
 use crate::voice_config::VoiceConfig;
+use crate::wake_word::WakeWord;
 
 /// Running voice stack. Dropping it stops servers and audio.
 #[derive(Debug)]
@@ -126,7 +128,11 @@ pub async fn start(
     let stt_client = stt
         .as_ref()
         .map(|s| SttClient::new(&s.url, &config.language))
-        .transpose()?;
+        .transpose()?
+        .map(|client| {
+            let names = config.wake_words.iter().map(String::as_str);
+            client.with_names(names.chain([config.persona.name.as_str()]))
+        });
     let conversation = Conversation::new(
         ConversationParts {
             hub: deps.hub,
@@ -211,7 +217,7 @@ pub async fn self_test(
     test: SelfTest,
 ) -> anyhow::Result<()> {
     let with_stt = test.roundtrip || test.listen_secs > 0;
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let stack = start(config, data_dir, deps, with_stt).await?;
     stack.conversation.set_muted(test.muted);
     println!(
@@ -236,11 +242,24 @@ pub async fn self_test(
             "Ich habe gestern eine Monstera gekauft, die braucht ziemlich viel Licht.",
             "Erinnerst du dich, dass mein Bruder Maximilian am dritten März Geburtstag hat?",
         ];
+        let wake_word = WakeWord::new(&config.wake_words);
+        for name in &config.wake_words {
+            for sentence in [
+                format!("Hey {name}, wie spät ist es?"),
+                format!("{name}, tanz mal!"),
+                format!("Sag mal, {name}, bist du müde?"),
+            ] {
+                let pcm = stack.tts.synthesize(&sentence, None).await?;
+                let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
+                let woke = wake_word.accepts(&heard, Instant::now());
+                println!("wake word: said: {sentence}  heard: {heard}  woke: {woke}");
+            }
+        }
         for sentence in SENTENCES {
-            let t = std::time::Instant::now();
+            let t = Instant::now();
             let pcm = stack.tts.synthesize(sentence, None).await?;
             let tts_ms = t.elapsed().as_millis();
-            let t = std::time::Instant::now();
+            let t = Instant::now();
             let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
             println!(
                 "roundtrip: TTS {tts_ms} ms ({:.1}s audio) → STT {} ms\n  said:  {sentence}\n  heard: {heard}",
@@ -285,7 +304,7 @@ pub async fn self_test(
 
     if let Some(memory) = &test.diary {
         let talk = stack.conversation.talk().take_all();
-        let t = std::time::Instant::now();
+        let t = Instant::now();
         let llm = stack.conversation.llm().as_ref();
         let written = recollection::write_episode(llm, memory, &talk, chrono::Local::now()).await?;
         println!("\ndiary after {} ms:", t.elapsed().as_millis());
@@ -307,6 +326,7 @@ pub async fn self_test(
             Arc::clone(&stack.conversation),
             stt,
             config.barge_in,
+            &config.wake_words,
             on,
             shutdown.clone(),
         )?;
@@ -360,6 +380,8 @@ impl Draft {
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
+/// With `wake_words` it has to be called first, see [`WakeWord`].
+///
 /// While `on` is `false` the device is closed, not only ignored.
 ///
 /// # Errors
@@ -368,6 +390,7 @@ pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
     barge_in: bool,
+    wake_words: &[String],
     mut on: watch::Receiver<bool>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
@@ -382,11 +405,18 @@ pub fn spawn_microphone(
     } else {
         None
     };
+    let wake_word = Arc::new(Mutex::new(WakeWord::new(wake_words)));
+    let lock = |wake_word: &Mutex<WakeWord>| {
+        wake_word
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    };
     Ok(tokio::spawn(async move {
         let mut vad = Vad::neural(VadConfig::default());
         let mut draft: Option<Draft> = None;
         let mut was_speaking = false;
-        let mut quiet_since = std::time::Instant::now();
+        let mut quiet_since = Instant::now();
         loop {
             let chunk = tokio::select! {
                 () = shutdown.cancelled() => return,
@@ -420,7 +450,7 @@ pub fn spawn_microphone(
             if was_speaking && !speaking {
                 // Drop the echo tail of our own voice.
                 vad.reset();
-                quiet_since = std::time::Instant::now();
+                quiet_since = Instant::now();
             }
             was_speaking = speaking;
             if !barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
@@ -435,21 +465,27 @@ pub fn spawn_microphone(
                             tracing::info!("barge-in");
                             conversation.interrupt();
                         }
-                        let conversation = Arc::clone(&conversation);
-                        tokio::spawn(async move { conversation.wake().await });
+                        if lock(&wake_word).is_attentive(Instant::now()) {
+                            let conversation = Arc::clone(&conversation);
+                            tokio::spawn(async move { conversation.wake().await });
+                        }
                     }
                     // Transcribed while waiting whether the user goes on.
                     VadEvent::Pause(samples) => {
                         draft = Some(Draft::start(
                             stt.clone(),
                             samples,
-                            Some(Arc::clone(&conversation)),
+                            lock(&wake_word)
+                                .is_attentive(Instant::now())
+                                .then(|| Arc::clone(&conversation)),
                         ));
                     }
                     VadEvent::Utterance { samples, settled } => {
                         let conversation = Arc::clone(&conversation);
                         let early = draft.take().filter(|_| settled);
                         let stt = stt.clone();
+                        let wake_word = Arc::clone(&wake_word);
+                        let ended = Instant::now();
                         tokio::spawn(async move {
                             let transcript = match early {
                                 Some(draft) => draft.finish().await,
@@ -459,11 +495,24 @@ pub fn spawn_microphone(
                                 return;
                             };
                             match Conversation::accept_transcript(&text) {
+                                // Not logged: it was not meant for the buddy.
+                                Some(text) if !lock(&wake_word).accepts(&text, ended) => {
+                                    tracing::debug!("not called by name");
+                                }
                                 Some(text) => {
                                     tracing::info!(%text, "heard");
+                                    let talked = || {
+                                        wake_word
+                                            .lock()
+                                            .unwrap_or_else(PoisonError::into_inner)
+                                            .talked(Instant::now());
+                                    };
+                                    // Before too: the user may interrupt it.
+                                    talked();
                                     if let Err(e) = conversation.respond(&text).await {
                                         tracing::warn!("turn failed: {e:#}");
                                     }
+                                    talked();
                                 }
                                 None => tracing::debug!(%text, "ignored transcript"),
                             }

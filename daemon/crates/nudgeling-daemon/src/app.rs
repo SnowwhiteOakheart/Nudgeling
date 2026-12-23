@@ -219,6 +219,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
             Arc::clone(&stack.conversation),
             stt.clone(),
             config.barge_in,
+            &config.wake_words,
             ctx.microphone.subscribe(),
             ctx.shutdown.clone(),
         ) {

@@ -302,6 +302,10 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   prompt is read by then (first token after about 50 ms).
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
+* **Being called by name** (`wake_word.rs`, `wake_words` in `voice.toml`, off by default): works on the transcript,
+  allows one wrong letter in four, and is not needed for 30 s after a turn. What was not meant for the buddy is
+  neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
+  whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
 * **Waking the GPU:** it clocks down between turns, so the first sound of the user already sends the model a tiny
   request. After 6 s of silence the first token then came after 0.42–0.62 s instead of 0.97–1.29 s (few samples,
   typed text with a simulated 1.2 s of speech; not yet measured with a microphone).

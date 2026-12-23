@@ -26,6 +26,10 @@ pub struct VoiceConfig {
     /// microphone picks up the speakers (no headset): the microphone is then
     /// ignored while the buddy speaks.
     pub barge_in: bool,
+    /// Names that wake the buddy. If any is set, the microphone is only
+    /// answered after one of them, or shortly after the last turn. Empty = the
+    /// buddy answers everything it hears.
+    pub wake_words: Vec<String>,
     /// Local LLM server.
     pub llm: LlmServerConfig,
     /// Language model of a third party, if the local one does not answer.
@@ -132,6 +136,7 @@ impl Default for VoiceConfig {
             language: "de".into(),
             microphone: true,
             barge_in: true,
+            wake_words: Vec::new(),
             llm: LlmServerConfig::default(),
             remote: RemoteLlmConfig::default(),
             tts: SpeechServerConfig {

@@ -122,6 +122,9 @@ pub struct SttClient {
     base_url: String,
     /// Language hint (`de`), empty = auto.
     pub language: String,
+    /// Text the server takes as said before; names in it are recognized better.
+    /// Empty = none.
+    pub prompt: String,
     http: reqwest::Client,
 }
 
@@ -137,8 +140,27 @@ impl SttClient {
         Ok(Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             language: language.into(),
+            prompt: String::new(),
             http: client(Duration::from_secs(60))?,
         })
+    }
+
+    /// Names the server should recognize. Unknown ones are garbled otherwise
+    /// ("Nudgeling" became "Noteling").
+    #[must_use]
+    pub fn with_names<'a>(mut self, names: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut known: Vec<&str> = Vec::new();
+        for name in names.into_iter().map(str::trim) {
+            if !name.is_empty() && !known.contains(&name) {
+                known.push(name);
+            }
+        }
+        self.prompt = known
+            .iter()
+            .map(|n| format!("{n}."))
+            .collect::<Vec<_>>()
+            .join(" ");
+        self
     }
 
     /// Transcribes mono audio.
@@ -162,6 +184,9 @@ impl SttClient {
         if !self.language.is_empty() {
             form = form.text("language", self.language.clone());
         }
+        if !self.prompt.is_empty() {
+            form = form.text("prompt", self.prompt.clone());
+        }
         let response = self
             .http
             .post(format!("{}/v1/audio/transcriptions", self.base_url))
@@ -179,5 +204,18 @@ impl SttClient {
             .and_then(|t| t.as_str())
             .map(|t| t.trim().to_owned())
             .ok_or_else(|| SpeechError::Protocol(format!("no text in {value}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_become_a_prompt() {
+        let client = SttClient::new("http://127.0.0.1:1", "de").expect("client");
+        assert_eq!(client.prompt, "");
+        let client = client.with_names(["Mira", " ", "Nudgeling", "Mira"]);
+        assert_eq!(client.prompt, "Mira. Nudgeling.");
     }
 }

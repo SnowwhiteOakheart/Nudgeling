@@ -47,7 +47,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ `nudgeling-daemon voice-test` (roundtrip + scripted turns + latency); `say <text>` console
   command; stage chat text goes to the voice loop
 - Measured first audio 1.3–2.0 s warm, 1.2–2.2 s on 2026-12-23 (target < 1.2 s): the prompt is cached and read
-  ahead during the pause; next levers are a smaller first chunk; TTS streaming is no option (CrispASR 0.8.60
+  ahead during the pause; next lever is a smaller first chunk; TTS streaming is no option (CrispASR 0.8.60
   only streams whole sentences, which are sent one by one already). ✅ The GPU is woken when the user starts to speak
 - ✅ Barge-in verified live with a headset
 - ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
@@ -104,6 +104,6 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 
 | | What |
 |---|---|
-| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | third-party dance pack as an optional download (see Phase 7), more games, feeding and unlocks, radial menu, wake word, weather, blush; webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | third-party dance pack as an optional download (see Phase 7), more games, feeding and unlocks, radial menu, weather, blush (none of the 97 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, Python tools: they do not fit the engine, the licence or the no-Python rule |
