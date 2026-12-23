@@ -329,6 +329,12 @@ pub enum Gesture {
     Sigh,
     /// Dances for a few seconds.
     Dance,
+    /// Rock-paper-scissors: counts three with the fist, then shows a fist.
+    Rock,
+    /// The same with a flat hand.
+    Paper,
+    /// The same with two fingers.
+    Scissors,
 }
 
 /// Where head and eyes should look.

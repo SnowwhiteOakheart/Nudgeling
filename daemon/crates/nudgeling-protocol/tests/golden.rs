@@ -411,6 +411,9 @@ fn play_gesture_and_bubble() {
         (Gesture::Think, "think"),
         (Gesture::Sigh, "sigh"),
         (Gesture::Dance, "dance"),
+        (Gesture::Rock, "rock"),
+        (Gesture::Paper, "paper"),
+        (Gesture::Scissors, "scissors"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

@@ -20,8 +20,14 @@ const DURATIONS := {
 	&"think": 2.8,
 	&"sigh": 2.4,
 	&"dance": 6.0,
+	&"rock": 3.4,
+	&"paper": 3.4,
+	&"scissors": 3.4,
 }
-const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think"]
+## Rock-paper-scissors: three beats with the fist, then the hand is shown.
+const HAND_GAME: Array[StringName] = [&"rock", &"paper", &"scissors"]
+const BEAT_S := 0.45
+const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think", &"rock", &"paper", &"scissors"]
 const NO_HANDS: Array[StringName] = [&"nuzzle", &"sigh", &"dance"]
 ## Poses with the elbows out to the sides instead of down and back.
 const ELBOWS_OUT: Array[StringName] = [&"stretch", &"heart"]
@@ -74,6 +80,11 @@ static func sigh_lift(t: float) -> float:
 	return smoothstep(0.0, 0.9, t) - 2.0 * smoothstep(1.0, 1.8, t) + smoothstep(1.9, 2.4, t)
 
 
+## Whether the counting is over and the hand is out.
+static func shows_hand(t: float) -> bool:
+	return t >= 3.0 * BEAT_S
+
+
 ## Hand target in skeleton space; `height` = body height in skeleton units.
 static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3, hips: Vector3, height: float) -> Vector3:
 	var out: float = 1.0 if is_left else -1.0
@@ -92,6 +103,10 @@ static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3
 			return hips + Vector3(-out * 0.04, 0.15 if is_left else 0.14, 0.1 if is_left else 0.125) * height
 		&"yawn":
 			return head + Vector3(0.0, -0.012, 0.08) * height
+		&"rock", &"paper", &"scissors":
+			# Down on every beat, then held out to the user.
+			var up: float = 0.0 if shows_hand(t) else 0.07 * absf(cos(t / BEAT_S * PI))
+			return hips + Vector3(out * 0.07, 0.2 + up, 0.17) * height
 		&"think":
 			return head + Vector3(out * 0.01, -0.065, 0.07) * height
 		&"rub_eyes":

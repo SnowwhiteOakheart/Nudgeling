@@ -15,6 +15,7 @@ const OPEN: Array[float] = [0.0, 0.03, 0.03, 0.05, 0.08]
 const SOFT: Array[float] = [0.15, 0.2, 0.25, 0.3, 0.35]
 const FIST: Array[float] = [0.9, 1.0, 1.0, 1.0, 1.0]
 const POINTING: Array[float] = [0.5, 0.1, 0.85, 0.95, 1.0]
+const SCISSORS: Array[float] = [0.9, 0.0, 0.0, 1.0, 1.0]
 const CURVED: Array[float] = [0.1, 0.35, 0.35, 0.35, 0.35]
 const GESTURES := {
 	&"wave": OPEN,
@@ -27,7 +28,18 @@ const GESTURES := {
 	&"bow": OPEN,
 	&"heart": CURVED,
 	&"think": POINTING,
+	&"rock": FIST,
+	&"paper": OPEN,
+	&"scissors": SCISSORS,
 }
+
+
+## Curls for a gesture at `t`; empty = the fingers stay as they are.
+static func curls(gesture: StringName, t: float) -> Array[float]:
+	if GesturePose.HAND_GAME.has(gesture) and not GesturePose.shows_hand(t):
+		return FIST
+	var none: Array[float] = []
+	return GESTURES.get(gesture, none)
 
 
 ## Moves the fingers of one hand towards `curls`; `weight` 1 = completely.

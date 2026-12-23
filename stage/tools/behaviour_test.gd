@@ -225,6 +225,8 @@ func _test_fingers() -> void:
 	FingerPose.apply(skel, true, FingerPose.OPEN, 1.0)
 	var open_tip: Vector3 = skel.get_bone_global_pose(tips[1]).origin
 	_check(open_tip.distance_to(skel.get_bone_global_rest(tips[1]).origin) < 0.012, "an open hand is straight: %s" % (open_tip - skel.get_bone_global_rest(tips[1]).origin))
+	_check(FingerPose.curls(&"scissors", 0.5) == FingerPose.FIST and FingerPose.curls(&"scissors", 2.0) == FingerPose.SCISSORS, "counts with the fist first")
+	_check(FingerPose.curls(&"dance", 1.0).is_empty(), "dancing leaves the fingers alone")
 	_check(FingerPose.GESTURES.keys().all(GesturePose.is_known), "only known gestures")
 	skel.free()
 

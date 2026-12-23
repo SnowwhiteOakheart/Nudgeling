@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::recollection::Talk;
+use crate::rps::{self, Game};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 
@@ -77,6 +78,7 @@ pub struct Conversation {
     last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
     talk: Mutex<Talk>,
+    game: Mutex<Game>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
@@ -261,6 +263,7 @@ impl Conversation {
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
+            game: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
@@ -536,6 +539,29 @@ impl Conversation {
             .unwrap_or(&self.llm)
     }
 
+    /// Plays a round of rock-paper-scissors if the user showed a hand.
+    fn play_along(&self, user_text: &str) -> Option<String> {
+        let round = {
+            let mut game = self.game.lock().unwrap_or_else(PoisonError::into_inner);
+            match game.hear(user_text) {
+                Some(round) => round,
+                None => return game.waits_for_hand().then(|| rps::INVITATION.to_owned()),
+            }
+        };
+        tracing::info!(?round, "rock-paper-scissors");
+        self.hub.send(DaemonToStage::PlayGesture {
+            gesture: round.gesture(),
+        });
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: format!("Schnick, schnack … {}!", round.buddy.name()),
+            duration_ms: 4000,
+        });
+        if let Some(companion) = &self.companion {
+            life::lock(companion).played(Now::at(&Local::now()));
+        }
+        Some(round.note())
+    }
+
     fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
         self.primed.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -587,10 +613,15 @@ impl Conversation {
 
         // Sent and stored identically, so the next turn hits the KV cache.
         let primed = self.lock_primed().take();
-        let user_message = match primed {
+        let mut user_message = match primed {
             Some((text, message)) if text == user_text => message,
             _ => self.user_message(user_text),
         };
+        if let Some(note) = self.play_along(user_text) {
+            // At the end: what was read ahead stays valid.
+            let text = format!("\n{note}");
+            user_message.content.push(ContentPart::Text { text });
+        }
         *self
             .last_line
             .lock()

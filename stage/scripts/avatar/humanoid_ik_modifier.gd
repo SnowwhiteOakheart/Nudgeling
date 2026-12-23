@@ -199,8 +199,9 @@ func _pose_hands(skel: Skeleton3D) -> void:
 			pole = ELBOW_POLE_OUT * Vector3(1.0 if is_left else -1.0, 1.0, 1.0)
 		var target: Vector3 = GesturePose.hand_target(gesture, is_left, gesture_time, head_at, hips_at, body_height)
 		_solve_arm(skel, is_left, target, weight, pole)
-		if FingerPose.GESTURES.has(gesture):
-			FingerPose.apply(skel, is_left, FingerPose.GESTURES[gesture], weight)
+		var curls: Array[float] = FingerPose.curls(gesture, gesture_time)
+		if not curls.is_empty():
+			FingerPose.apply(skel, is_left, curls, weight)
 
 
 func _solve_arm(skel: Skeleton3D, is_left: bool, target: Vector3, weight: float, pole_hint: Vector3) -> void:

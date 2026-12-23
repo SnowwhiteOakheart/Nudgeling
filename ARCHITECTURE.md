@@ -98,7 +98,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
@@ -300,6 +300,8 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   model with one token to answer, so its prompt is in the cache when the turn starts. Compared within one run it
   saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole
   prompt is read by then (first token after about 50 ms).
+* **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
+  its own and adds the result to the user message.
 * **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made
   the model read everything after the cut again, two seconds and more, in every turn of a longer conversation.
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
