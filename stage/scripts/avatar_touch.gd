@@ -22,6 +22,8 @@ var _ipc: IpcClient
 var _space: StageSpace
 var _stroke := StrokeDetector.new()
 
+## Touching means something else while they play.
+var game: HideAndSeek
 var _pressed: bool = false
 var _dragging: bool = false
 var _press_px: Vector2
@@ -47,7 +49,9 @@ func _measure() -> void:
 func handle(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
-		if button.pressed:
+		if button.pressed and game != null and game.is_playing():
+			game.find()
+		elif button.pressed:
 			_pressed = true
 			_press_px = _pointer()
 			_stroke.reset()
@@ -55,7 +59,7 @@ func handle(event: InputEvent) -> void:
 			_release()
 		return
 	var motion := event as InputEventMouseMotion
-	if motion == null or _pressed:
+	if motion == null or _pressed or (game != null and game.is_playing()):
 		return
 	if _stroke.move(motion.position, Time.get_ticks_msec() / 1000.0):
 		_send_touch("stroke", _pointer())

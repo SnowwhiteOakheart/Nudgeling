@@ -19,8 +19,8 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, Expression, Food, Gesture, HorizontalDirection, Locomotion,
-    MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
+    CarryState, DaemonToStage, Expression, Food, Gesture, HideState, HorizontalDirection,
+    Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -399,6 +399,14 @@ impl Life {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).fed(now, food);
+        self.react(reaction);
+    }
+
+    /// They play hide and seek.
+    pub fn hid(&self, state: HideState) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        let reaction = lock(&self.companion).hid(now, state);
         self.react(reaction);
     }
 

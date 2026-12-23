@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_eating()
 	_test_dance_length()
 	_test_figures()
+	_test_hide_and_seek()
 	_test_avatar_on_two_screens()
 	_test_sitting()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
@@ -274,6 +275,48 @@ func _test_eating() -> void:
 	meal._on_meal_over(true)
 	_check(eaten == ["cake"], "a finished meal counts once")
 	meal.free()
+
+
+func _test_hide_and_seek() -> void:
+	var layout: DesktopLayout = _two_screens()
+	var places: Array[Vector2i] = HideAndSeek.places(layout)
+	_check(places.size() == 2, "hides only where no monitor follows")
+	for place: Vector2i in places:
+		var at: Vector2 = HideAndSeek.spot(layout, place, 50.0)
+		var hidden: float = (at.x - layout.bounds().end.x) if place.y > 0 else (layout.bounds().position.x - at.x)
+		_check(is_equal_approx(hidden, 20.0), "peeks out at %s" % place)
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(layout, Rect2i(-2400, 0, 4960, 1599))
+	var avatar := AvatarController.new()
+	root.add_child(camera)
+	root.add_child(avatar)
+	avatar.setup(space)
+	var game := HideAndSeek.new()
+	game.setup(avatar, space)
+	var told: Array[String] = []
+	game.announced.connect(func(state: String) -> void: told.append(state))
+	game.start()
+	game.find()
+	_check(told == ["counting"], "cannot be found before it hides")
+	game._process(HideAndSeek.COUNT_S)
+	_check(not avatar.visible, "gone")
+	game._process(HideAndSeek.VANISH_S)
+	_check(avatar.visible and game.is_hidden(), "hidden")
+	var bounds := Rect2(avatar.screen_bounds())
+	var seen: float = bounds.intersection(Rect2(layout.bounds())).size.x / bounds.size.x
+	_check(seen > 0.15 and seen < 0.45, "only a slice shows: %.2f" % seen)
+	game.find()
+	for i: int in 200:
+		avatar._update_locomotion(0.02)
+	_check(told == ["counting", "found"] and Rect2(layout.bounds()).encloses(Rect2(avatar.screen_bounds())), "comes out")
+	game.start()
+	game._process(HideAndSeek.COUNT_S)
+	game.cancel()
+	_check(avatar.visible and not game.is_playing(), "never stays invisible")
+	game.free()
+	avatar.free()
+	camera.free()
 
 
 func _test_figures() -> void:

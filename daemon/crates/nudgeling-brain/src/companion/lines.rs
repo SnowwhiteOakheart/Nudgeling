@@ -4,6 +4,7 @@ use super::needs::Taste;
 use super::presence::Greeting;
 use super::touch::TouchReaction;
 use crate::mood::XorShift;
+use nudgeling_protocol::HideState;
 
 /// The bond rose.
 pub const LEVEL_UP: &str = "Weißt du was? Ich mag dich noch ein bisschen mehr!";
@@ -94,7 +95,24 @@ pub(super) fn picked_up(rng: &mut XorShift) -> String {
     pick(rng, &["Hui, wohin geht's?", "Lass mich runter!"])
 }
 
-/// Words after a hard landing.
+/// Words for hide and seek.
+pub(super) fn hiding(state: HideState, rng: &mut XorShift) -> String {
+    pick(
+        rng,
+        match state {
+            HideState::Counting => &[
+                "Augen zu! Ich versteck mich!",
+                "Nicht gucken! Drei, zwei, eins …",
+            ],
+            HideState::Found => &["Oh nein, gefunden!", "Hihi, du hast mich!"],
+            HideState::NotFound => &[
+                "Hier bin ich! Gewonnen!",
+                "Tadaa! Du hast mich nicht gefunden!",
+            ],
+        },
+    )
+}
+
 /// Words after a snack.
 pub(super) fn eaten(taste: Taste, rng: &mut XorShift) -> String {
     pick(
@@ -117,6 +135,7 @@ pub(super) fn eaten(taste: Taste, rng: &mut XorShift) -> String {
     )
 }
 
+/// Words after a hard landing.
 pub(super) fn dizzy(rng: &mut XorShift) -> String {
     pick(
         rng,

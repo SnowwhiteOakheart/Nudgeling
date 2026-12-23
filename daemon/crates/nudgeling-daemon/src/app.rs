@@ -554,6 +554,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::ConfirmationAnswered { .. } => {}
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
+            StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::UserText { text } => {
                 ctx.apply_mood(Stimulus::ConversationTurn);

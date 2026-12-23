@@ -6,10 +6,10 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, CarryState, DaemonToStage, Expression, Food, Gesture, HorizontalDirection,
-    InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot, MouseButton, QuietHours,
-    ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme, VisemeFrame, WindowId,
-    WindowInteraction,
+    ActionOutcome, CarryState, DaemonToStage, Expression, Food, Gesture, HideState,
+    HorizontalDirection, InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot,
+    MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme,
+    VisemeFrame, WindowId, WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -442,6 +442,20 @@ fn bond() {
         },
         json!({"type": "bond", "title": "Freunde", "days": 12, "progress": 0.5}),
     );
+}
+
+#[test]
+fn hide_and_seek() {
+    for (state, s) in [
+        (HideState::Counting, "counting"),
+        (HideState::Found, "found"),
+        (HideState::NotFound, "not_found"),
+    ] {
+        assert_stage(
+            &StageToDaemon::HideAndSeek { state },
+            json!({"type": "hide_and_seek", "state": s}),
+        );
+    }
 }
 
 #[test]

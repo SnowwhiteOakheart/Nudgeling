@@ -498,6 +498,12 @@ pub enum StageToDaemon {
         food: Food,
     },
 
+    /// Hide and seek went on; the daemon has something to say about it.
+    HideAndSeek {
+        /// What happened.
+        state: HideState,
+    },
+
     /// The user picked the avatar up with the mouse, or it is back on the floor.
     AvatarCarried {
         /// What happened.
@@ -577,6 +583,18 @@ pub enum TouchKind {
     Stroke,
     /// Short click.
     Tap,
+}
+
+/// Course of a game of hide and seek.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HideState {
+    /// The avatar is about to hide.
+    Counting,
+    /// The user found it.
+    Found,
+    /// Nobody found it, it came out by itself.
+    NotFound,
 }
 
 /// A snack for the avatar.

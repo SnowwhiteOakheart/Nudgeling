@@ -466,6 +466,11 @@ func _sit() -> void:
 # --- Carrying & falling -------------------------------------------------------
 
 ## True while the avatar is held by the user, falls or gets up again.
+## Stands (or walks) on the floor with nothing important to do.
+func is_free() -> bool:
+	return not busy and not is_carried() and _doll == null and _perch == Perch.NONE
+
+
 func is_carried() -> bool:
 	return _carry != Carry.NONE
 

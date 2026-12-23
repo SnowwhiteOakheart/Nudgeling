@@ -12,6 +12,8 @@ signal settings_changed(changes: Dictionary)
 signal food_chosen(food: String)
 ## The user chose a model (file name, see `Figures`).
 signal figure_chosen(file: String)
+## The user wants to play hide and seek.
+signal game_wanted
 ## The user wants the optional dances.
 signal dances_wanted
 
@@ -104,6 +106,11 @@ func _ready() -> void:
 	_figures.clip_text = true
 	_figures.item_selected.connect(_on_figure_selected)
 	figure.add_child(_figures)
+	var game := Button.new()
+	game.text = "Verstecken spielen"
+	game.focus_mode = Control.FOCUS_NONE
+	game.pressed.connect(_on_game)
+	_settings.add_child(game)
 	for key: String in SWITCHES:
 		var button := CheckButton.new()
 		button.text = SWITCHES[key]
@@ -248,6 +255,11 @@ func _on_figure_selected(index: int) -> void:
 ## Offers to load the optional dances.
 func offer_dances(offer: bool) -> void:
 	_dances.visible = offer
+
+
+func _on_game() -> void:
+	close()
+	game_wanted.emit()
 
 
 func _on_dances() -> void:

@@ -18,7 +18,7 @@ pub mod presence;
 pub mod touch;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
-use nudgeling_protocol::{Expression, Food, Gesture};
+use nudgeling_protocol::{Expression, Food, Gesture, HideState};
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
@@ -401,6 +401,26 @@ impl Companion {
 
     // --- Its own life ---------------------------------------------------------
 
+    /// Hide and seek went on.
+    pub fn hid(&mut self, now: Now, state: HideState) -> Reaction {
+        self.user_active(now);
+        // It counts once, however it ends.
+        if state != HideState::Counting {
+            self.played(now);
+        }
+        let (stimulus, gesture) = match state {
+            HideState::Counting => (None, None),
+            HideState::Found => (Some(Stimulus::Petted), Some(Gesture::Cheer)),
+            HideState::NotFound => (Some(Stimulus::UserPraised), Some(Gesture::Bow)),
+        };
+        Reaction {
+            stimulus,
+            face: Some((Expression::Happy, 2500)),
+            gesture,
+            line: Some(lines::hiding(state, &mut self.rng)),
+        }
+    }
+
     /// Lets time pass for its needs.
     pub fn drift(&mut self, now: Now) {
         self.state.needs.drift(now, self.temperament);
@@ -657,6 +677,18 @@ mod tests {
         c.talked(Now::at(&start));
         assert_eq!(c.take_greeting(Now::at(&start)), None);
         assert_eq!(c.state().bond.days, 1);
+    }
+
+    #[test]
+    fn hide_and_seek_counts_once() {
+        let start = time(2, 14, 0);
+        let mut c = companion(&start);
+        let now = Now::at(&start);
+        c.user_active(now);
+        assert!(c.hid(now, HideState::Counting).line.is_some());
+        assert_eq!(c.state().bond.care_points, 0);
+        assert_eq!(c.hid(now, HideState::Found).gesture, Some(Gesture::Cheer));
+        assert_eq!(c.state().bond.care_points, 3);
     }
 
     #[test]

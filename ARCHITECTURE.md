@@ -114,6 +114,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_clicked` | button + position |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
+| `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.gd`), the daemon finds the words |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |

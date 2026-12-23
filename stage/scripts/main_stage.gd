@@ -36,6 +36,7 @@ const DEMO_GRIPS := {
 
 var hearts := Hearts.new()
 var meal := Meal.new()
+var game := HideAndSeek.new()
 var space: StageSpace
 var _layout_accum: float = 0.0
 var _calm_time: float = 0.0
@@ -59,6 +60,7 @@ var _state_accum: float = 0.0
 ##   --figures                        with --menu: the list of figures open
 ##   --avatars=<folder>               where the user's own models are
 ##   --figure=<file>                  start as this model of the menu
+##   --hide                           play hide and seek
 ##   --menu                           open the menu
 ##   --port=47800                     port of the daemon
 var _capture_dir: String = ""
@@ -104,6 +106,11 @@ func _ready() -> void:
 	$UI.add_child(meal)
 	meal.eaten.connect(func(food: String) -> void: ipc.send("avatar_fed", {"food": food}))
 	menu.food_chosen.connect(meal.serve)
+	game.setup(avatar, space)
+	add_child(game)
+	touch.game = game
+	menu.game_wanted.connect(game.start)
+	game.announced.connect(func(state: String) -> void: ipc.send("hide_and_seek", {"state": state}))
 	menu.figure_chosen.connect(_on_figure_chosen)
 	menu.dances_wanted.connect(func() -> void: ipc.send("request_dances"))
 	bubble.setup(avatar, space)
@@ -123,6 +130,8 @@ func _ready() -> void:
 	ipc.disconnected.connect(avatar.leave_seat)
 	ipc.disconnected.connect(func() -> void: StageSpace.streamed_mouse = Vector2.INF)
 
+	if "--hide" in OS.get_cmdline_user_args():
+		get_tree().create_timer(3.0).timeout.connect(game.start)
 	if _demo_blossom:
 		avatar.rig.set_blossom(true)
 	if _demo_dances != "":
@@ -286,6 +295,7 @@ func _watch_layout(delta: float) -> void:
 	space.set_layout(layout, _covered_area(layout))
 	if not _can_move_window():
 		_setup_window()
+	game.cancel()
 	avatar.on_layout_changed()
 	_last_state = {}
 	if ipc.is_ready():
@@ -352,6 +362,8 @@ func _hello() -> Dictionary:
 
 
 func _on_message(type: String, msg: Dictionary) -> void:
+	if type in ["move_avatar", "push_window", "pull_window", "sit_on_window", "avatar"]:
+		game.cancel()
 	match type:
 		"move_avatar":
 			avatar.move_to(
@@ -454,7 +466,7 @@ func _process(delta: float) -> void:
 	var state: Dictionary = {
 		"anchor": StageSpace.point_to_dict(avatar.anchor_px),
 		"bounds": StageSpace.rect_to_dict(avatar.screen_bounds()),
-		"busy": avatar.busy or avatar.is_carried() or avatar.is_eating() or menu.visible,
+		"busy": avatar.busy or avatar.is_carried() or avatar.is_eating() or menu.visible or game.is_playing(),
 	}
 	if avatar.seated_on() != 0:
 		state["seated_on"] = avatar.seated_on()
