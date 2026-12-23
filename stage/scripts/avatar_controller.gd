@@ -15,8 +15,9 @@ signal landed(drop_px: float)
 @export var default_walk_speed_px: float = 220.0
 
 enum Carry { NONE, HELD, FALLING, LANDING, TUMBLING }
-## On the way below a window, jumping up to it, sitting on it.
-enum Perch { NONE, APPROACH, JUMP, SEATED }
+## On the way below a window, jumping up to it, hanging from its edge, pulling
+## itself up, sitting on it.
+enum Perch { NONE, APPROACH, JUMP, HANG, PULL_UP, SEATED }
 
 ## Seconds the landing pose holds before the avatar stands again.
 const LANDING_TIME := 0.7
@@ -36,6 +37,16 @@ const CLIMB_SPEED := 420.0
 const TO_SEAT_SPEED := 240.0
 const TO_SEAT_TIME := 6.0
 const JUMP_TIME := 0.75
+## Edges it cannot jump over are caught with the hands: it hangs this long (s),
+## then pulls itself up within this long. Times from OtakuSoul.
+const HANG_TIME := 1.1
+const PULL_UP_TIME := 0.9
+## Height of the edge above the feet while hanging, in body heights.
+const REACH := 1.16
+## Distance of each hand from the middle, in body heights.
+const GRIP_WIDTH := 0.1
+## The hands are a little in front of the body (m).
+const GRIP_DEPTH := 0.06
 ## Turned a little to the side while sitting, so that the legs are visible.
 const SEAT_FACING := 0.22
 ## The body takes this long (s) to go limp, to straighten in the air and to
@@ -108,6 +119,9 @@ var _perch_window: int = 0
 var _seat: Vector2
 var _jump_from: Vector2
 var _jump_time: float = 0.0
+## The jump ends hanging from the edge.
+var _climbs: bool = false
+var _hands_on_edge: bool = false
 var _swing: float = 0.0
 ## Falls as a ragdoll instead of landing on its feet.
 var ragdoll_falls: bool = false
@@ -167,7 +181,7 @@ func teleport(screen_px: Vector2) -> void:
 
 func move_to(screen_px: Vector2, locomotion: String, speed_px: float) -> void:
 	var walking: bool = locomotion == "walk"
-	if _perch == Perch.JUMP or _perch == Perch.SEATED:
+	if _perch > Perch.APPROACH:
 		_perch = Perch.NONE
 		if walking:
 			_walk_after = screen_px.x
@@ -320,8 +334,23 @@ func _seat_anchor() -> Vector2:
 	return _seat + Vector2(0.0, rig.get_seat_height() * space.pixels_per_meter())
 
 
+## Root position while it hangs from the edge by its hands.
+func _hang_anchor() -> Vector2:
+	return _seat + Vector2(0.0, rig.get_height() * REACH * space.pixels_per_meter())
+
+
+func _hold_edge(weight: float) -> void:
+	_hands_on_edge = true
+	var grip := Vector2(rig.get_height() * GRIP_WIDTH * space.pixels_per_meter(), 0.0)
+	# It faces the viewer: its left hand is on the right.
+	var left := Transform3D(Basis.IDENTITY, space.screen_to_world(_seat + grip, GRIP_DEPTH))
+	var right := Transform3D(Basis.IDENTITY, space.screen_to_world(_seat - grip, GRIP_DEPTH))
+	rig.set_hand_targets(left, right, weight)
+
+
 func _jump() -> void:
 	_moving = false
+	_climbs = _hang_anchor().y < anchor_px.y - 1.0
 	_perch = Perch.JUMP
 	_jump_from = anchor_px
 	_jump_time = 0.0
@@ -330,28 +359,60 @@ func _jump() -> void:
 
 
 func _update_perch(delta: float) -> void:
+	if _hands_on_edge and (_perch < Perch.JUMP or _perch > Perch.PULL_UP):
+		_hands_on_edge = false
+		set_hand_targets_px(anchor_px, anchor_px, 0.0)
 	match _perch:
 		Perch.APPROACH:
 			if not _moving:
 				_jump()
 		Perch.JUMP:
-			var to: Vector2 = _seat_anchor()
+			var to: Vector2 = _hang_anchor() if _climbs else _seat_anchor()
 			var way: float = _jump_from.distance_to(to)
 			_jump_time += delta
 			var share: float = clampf(_jump_time / (JUMP_TIME + way / 1600.0), 0.0, 1.0)
-			# Up over the edge, then down onto it.
-			var arc: float = sin(share * PI) * minf(70.0, way * 0.25)
+			# Up over the edge, then down onto it; or up until it can grab it.
+			var arc: float = 0.0 if _climbs else sin(share * PI) * minf(70.0, way * 0.25)
 			anchor_px = _jump_from.lerp(to, smoothstep(0.0, 1.0, share)) - Vector2(0.0, arc)
 			_sync_position()
-			if share >= 1.0:
-				_perch = Perch.SEATED
-				rig.set_facing(SEAT_FACING if _jump_from.x <= to.x else -SEAT_FACING)
+			if _climbs:
+				_hold_edge(smoothstep(0.55, 0.95, share))
+			if share >= 1.0 and _climbs:
+				_perch = Perch.HANG
+				_jump_time = 0.0
+				rig.set_facing(0.0)
+			elif share >= 1.0:
+				_sit()
+		Perch.HANG:
+			_jump_time += delta
+			anchor_px = _hang_anchor()
+			_sync_position()
+			_hold_edge(1.0)
+			if _jump_time >= HANG_TIME:
+				_perch = Perch.PULL_UP
+				_jump_time = 0.0
+		Perch.PULL_UP:
+			_jump_time += delta
+			var lift: float = clampf(_jump_time / PULL_UP_TIME, 0.0, 1.0)
+			anchor_px = _hang_anchor().lerp(_seat_anchor(), smoothstep(0.0, 1.0, lift))
+			_sync_position()
+			_hold_edge(1.0 - smoothstep(0.8, 1.0, lift))
+			# The legs are up before the hands let go.
+			if lift >= 0.55 and _jump_time - delta < 0.55 * PULL_UP_TIME:
 				rig.set_body_state(AvatarRig.STATE_SIT)
+			if lift >= 1.0:
+				_sit()
 		Perch.SEATED:
 			var at: Vector2 = _seat_anchor()
 			if at != anchor_px:
 				anchor_px = at
 				_sync_position()
+
+
+func _sit() -> void:
+	_perch = Perch.SEATED
+	rig.set_facing(SEAT_FACING if _jump_from.x <= _seat.x else -SEAT_FACING)
+	rig.set_body_state(AvatarRig.STATE_SIT)
 
 
 # --- Carrying & falling -------------------------------------------------------
@@ -726,7 +787,7 @@ func reach_px() -> float:
 ## Does it move so much that every frame counts?
 func is_lively() -> bool:
 	return _moving or busy or is_carried() or is_gesturing() or _time - _seat_moved_at < SEAT_RIDE_S \
-		or _perch == Perch.JUMP or not _viseme_frames.is_empty()
+		or (_perch > Perch.APPROACH and _perch < Perch.SEATED) or not _viseme_frames.is_empty()
 
 
 ## Screen-space bounding box of the avatar (desktop pixels).

@@ -392,7 +392,13 @@ func _test_sitting() -> void:
 
 	avatar.sit_on(7, Vector2(1500, 700))
 	_check(avatar.seated_on() == 0, "has to get there first")
-	_run(avatar, 9.0)
+	var hung: bool = false
+	for i: int in 180:
+		_run(avatar, 0.05)
+		if avatar._perch == AvatarController.Perch.HANG:
+			hung = true
+			_check(absf(avatar.anchor_px.y - 700.0 - avatar.rig.get_height() * AvatarController.REACH * 190.0) < 1.0, "hangs below the edge")
+	_check(hung and not avatar._hands_on_edge, "catches a high edge, then lets go of it")
 	_check(avatar.seated_on() == 7 and avatar.anchor_px.is_equal_approx(Vector2(1500, 700 + sunk)), "sits with its seat on the edge")
 	avatar.move_seat(8, Vector2(0, 0))
 	avatar.move_seat(7, Vector2(1600, 650))
@@ -403,14 +409,15 @@ func _test_sitting() -> void:
 	_check(avatar.seated_on() == 0 and avatar.anchor_px == Vector2(1600, 1540), "hops down to the floor")
 
 	avatar.sit_on(7, Vector2(-1000, 500))
-	_run(avatar, 9.0)
+	_run(avatar, 11.0)
 	_check(avatar.seated_on() == 7 and avatar.anchor_px.x == -1000.0, "reaches a window on the other monitor")
 	avatar.move_to(Vector2(-700, 0), "walk", 200.0)
 	_run(avatar, 6.0)
 	_check(avatar.seated_on() == 0 and avatar.anchor_px == Vector2(-700, 1290), "hops down before it walks on %s" % avatar.anchor_px)
 
-	avatar.sit_on(7, Vector2(-1000, 500))
+	avatar.sit_on(7, Vector2(-1000, 1100))
 	_run(avatar, 9.0)
+	_check(avatar.seated_on() == 7 and not avatar._climbs, "simply jumps onto a low window")
 	avatar.pick_up()
 	_check(avatar.seated_on() == 0, "can be picked up from its seat")
 	avatar.let_go()

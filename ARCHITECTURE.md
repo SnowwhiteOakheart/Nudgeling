@@ -181,7 +181,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * The daemon picks the seat: a free stretch of a window's upper edge with room for the body above and
   the legs below, not under other windows, away from the window buttons and preferably not on the
   active window. The window itself is never moved.
-* The stage walks below it, jumps up and names the window in `avatar_state.seated_on`. While the user
+* The stage walks below it, jumps up (it catches the edge of a high window with its hands, hangs and pulls itself
+  up) and names the window in `avatar_state.seated_on`. While the user
   moves the window the daemon streams `seat_moved` (up to 60 Hz).
 * It gets up when its time is over or the window is closed, minimized, maximized, covered at the seat or
   pushed against the top. If the stage leaves by itself (picked up, pushing, walking), it just stops
