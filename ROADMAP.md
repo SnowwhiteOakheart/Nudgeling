@@ -85,7 +85,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Memory consolidation (episode → reflection summaries), can be switched off in the menu
 - Embedding-based hybrid recall
 - ✅ Mood-driven behaviours (✅ boredom → pushes a window for attention, sleepy → yawns)
-- ✅ Settings menu (right click) persisted by the daemon: ragdoll, nudging, microphone (closes the device), quiet hours
+- ✅ Menu (right click): talking, snacks and games first, settings on four pages (figure, behaviour, voice, system) and the
+  memories to look at and delete. Follows the scale of the monitor. Persisted by the daemon
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 
 ## Phase 6 — Remote providers & hardening (2 weeks)

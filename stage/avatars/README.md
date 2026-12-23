@@ -8,7 +8,7 @@ Without a model the procedural `PlaceholderAvatar` is used.
 The **godot-vrm** importer and the MToon shader are vendored in `res://addons/`
 (V-Sekai, MIT, commit noted in `addons/VENDORED.txt`) and enabled in `project.godot`.
 
-The easy way: put `.vrm` files into the `avatars` folder of the data directory (menu, "Figur" → "Eigene Figuren …"
+The easy way: put `.vrm` files into the `avatars` folder of the data directory (menu, "Einstellungen" → "Figur" → "Eigene Figuren hinzufügen …"
 opens it) and choose one in the menu. They are read as they are, without importing (`scripts/avatar/figures.gd`), and
 the choice is remembered. All 98 VRM models at hand loaded this way, in about 0.3 s each. For development:
 

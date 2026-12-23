@@ -351,8 +351,9 @@ func _test_figures() -> void:
 	var chosen: Array[String] = []
 	menu.figure_chosen.connect(func(file: String) -> void: chosen.append(file))
 	menu._list_figures(["a.vrm", "b.vrm"], "b.vrm")
-	_check(menu._figures.selected == 1 and menu._figures.text == "B", "shows the current figure")
-	menu._on_figure_selected(0)
+	var listed: Array[Node] = menu._pages[StageMenu.FIGURES].get_children()
+	_check(listed[1].button_pressed and listed[1].text == "B" and not listed[0].button_pressed, "shows the current figure")
+	listed[0].pressed.emit()
 	_check(chosen == ["a.vrm"], "chooses another figure")
 	menu.free()
 
@@ -370,26 +371,73 @@ func _test_menu() -> void:
 	root.add_child(menu)
 	var changes: Array = []
 	menu.settings_changed.connect(func(c: Dictionary) -> void: changes.append(c))
-	_check(not menu._settings.visible, "no switches without a daemon")
-	menu.show_settings({"microphone": true, "nudges_windows": false, "quiet_hours": {"from": 1320, "to": 480}})
-	_check(menu._settings.visible and menu._switches["microphone"].button_pressed, "shows what the daemon reports")
+	_check(not menu._online_parts[0].visible, "no settings without a daemon")
+	_check(menu._describe_voice()[0] == "Keine Verbindung", "says that the daemon is missing")
+	var reported := {"microphone": true, "nudges_windows": false, "volume": 40, "quiet_hours": {"from": 1320, "to": 480}}
+	menu.show_settings(reported.duplicate(true))
+	_check(menu._online_parts[0].visible and menu._switches["microphone"].button_pressed, "shows what the daemon reports")
+	_check(menu._sliders["volume"].value == 40.0 and menu._hours["from"].text == "22 Uhr", "shows volume and quiet hours")
 	_check(changes.is_empty(), "showing is not changing")
-	_check(not menu._switches["blossom"].visible, "no blossom before the friendship")
-	menu.show_settings({"microphone": true, "blossom": false, "quiet_hours": {"from": 1320, "to": 480}})
-	_check(menu._switches["blossom"].visible, "offers the blossom")
-	_check(not menu._bond.visible, "no bond unless the daemon says so")
+	_check(not menu._rows["blossom"].visible, "no blossom before the friendship")
+	reported["blossom"] = false
+	menu.show_settings(reported.duplicate(true))
+	_check(menu._rows["blossom"].visible, "offers the blossom")
+	_check(not menu._bond_row.visible, "no bond unless the daemon says so")
 	menu.show_bond({"title": "beste Freunde", "days": 1, "progress": 0.25})
-	_check(menu._bond.text == "♥ Beste Freunde · 1 Tag zusammen" and menu._bond_bar.value == 0.25, "shows the bond")
+	_check(menu._bond_text.text == "♥  Beste Freunde · 1 Tag zusammen" and menu._bond_bar.value == 0.25, "shows the bond")
+	_check(menu._switches["microphone"].disabled, "no microphone switch without speech recognition")
+	menu.show_voice({"state": "ready", "can_listen": true})
+	_check(not menu._switches["microphone"].disabled and menu._describe_voice()[0] == "Hört zu", "says that it listens")
 	menu._switches["microphone"].button_pressed = false
-	_check(not menu._dances.visible, "no dances to load unless the daemon says so")
+	_check(menu._switches["needs_name"].disabled and menu._describe_voice()[0] == "Bereit", "the name only matters with a microphone")
+	_check(not menu._rows["dances"].visible, "no dances to load unless the daemon says so")
 	menu.offer_dances(true)
-	_check(menu._dances.visible, "offers more dances")
+	_check(menu._rows["dances"].visible, "offers more dances")
+	# Pages.
+	menu.toggle()
+	for page: String in menu._pages:
+		menu._go(page)
+		var open: Array = menu._pages.keys().filter(func(key: String) -> bool: return menu._pages[key].visible)
+		_check(open == [page] and menu._tab_bar.visible == StageMenu.TABS.has(page), "page %s" % page)
+		_check(menu.get_combined_minimum_size().x <= StageMenu.WIDTH + 40.0, "page %s is not too wide: %s" % [page, menu.get_combined_minimum_size()])
+	menu._go_back()
+	_check(menu._page == "behaviour", "back from the memories to the settings")
+	menu._go_back()
+	_check(menu._page == StageMenu.HOME and not menu._back.visible, "and to the first page")
+	_check(StageMenu.page_height(900.0, 2000.0, 1.0) == StageMenu.PAGE_HEIGHT and StageMenu.page_height(300.0, 200.0, 1.0) == 200.0, "long pages scroll")
+	# Memories.
+	var unwanted: Array[int] = []
+	menu.memory_unwanted.connect(func(id: int) -> void: unwanted.append(id))
+	menu.show_memories([{"id": 7.0, "text": "mag Tee"}])
+	var forget: Button = menu._pages[StageMenu.MEMORIES].get_child(0).get_child(0).get_child(1)
+	forget.pressed.emit()
+	_check(unwanted.is_empty() and forget.text == "Vergessen?", "asks before it forgets")
+	forget.pressed.emit()
+	_check(unwanted == [7], "forgets")
+	menu.show_memories([])
+	_check(menu._pages[StageMenu.MEMORIES].get_child_count() == 1, "says that there are no memories")
 	var quits: Array[bool] = []
 	menu.quit_wanted.connect(func() -> void: quits.append(true))
 	menu._on_quit()
 	_check(quits.size() == 1 and not menu.visible, "ends the program")
-	menu._quiet_to.value = 9.0
-	_check(changes == [{"microphone": false}, {"quiet_hours": {"from": 1320, "to": 540}}], "sends only what the user changed")
+	# Hours and sliders are sent together once the user pauses.
+	menu._on_hour(1, "to")
+	menu._sliders["volume"].value = 55.0
+	menu._sliders["volume"].value = 60.0
+	menu.show_settings(reported.duplicate(true))
+	_check(menu._sliders["volume"].value == 60.0, "a report does not take back what is being changed")
+	_check(changes.size() == 1, "waits for the pause")
+	menu._process(StageMenu.PAUSE_S)
+	_check(changes == [{"microphone": false}, {"quiet_hours": {"from": 1320, "to": 540}, "volume": 60}], "sends only what the user changed")
+	menu._on_hour(-1, "from")
+	for i: int in 22:
+		menu._on_hour(-1, "from")
+	_check(menu._hours["from"].text == "23 Uhr", "hours go round")
+	menu._scale = 1.5
+	menu._build()
+	_check(menu._sliders["volume"].value == 60.0 and menu._bond_row.visible, "keeps everything on a monitor with another scale")
+	menu.set_online(false)
+	_check(not menu._online_parts[0].visible, "nothing to change without a daemon")
 	menu.free()
 	var area := Rect2(0, 0, 1000, 800)
 	var size := Vector2(300, 260)
@@ -470,14 +518,14 @@ func _test_avatar_on_two_screens() -> void:
 	avatar.setup(space)
 	_check(avatar.anchor_px == Vector2(2048, 1540), "starts on the primary monitor")
 	var clicks := ClickThrough.new()
-	var list := PopupMenu.new()
+	var list := Panel.new()
+	list.position = Vector2(300.0, 40.0)
+	list.size = Vector2(100.0, 200.0)
 	root.add_child(list)
-	list.popup(Rect2i(300, 40, 100, 200))
-	clicks.setup(avatar, space, [] as Array[Control])
-	clicks.popups = [list]
+	clicks.setup(avatar, space, [list] as Array[Control])
 	var corners := PackedVector2Array([Vector2(list.position), Vector2(list.position + list.size)])
 	clicks._process(0.2)
-	_check(_covers(clicks._applied, corners), "the opened list can be clicked")
+	_check(_covers(clicks._applied, corners), "the opened menu can be clicked")
 	list.hide()
 	clicks._process(0.2)
 	_check(not _covers(clicks._applied, corners), "the closed one is no obstacle")
@@ -488,7 +536,7 @@ func _test_avatar_on_two_screens() -> void:
 		_check(Geometry2D.is_point_in_polygon(inside, with_menu), "clickable at %s" % inside)
 	for outside: Vector2 in [Vector2(450, 380), Vector2(450, 90), Vector2(260, 200), Vector2(600, 260)]:
 		_check(not Geometry2D.is_point_in_polygon(outside, with_menu), "free for others at %s" % outside)
-	clicks.popups = []
+	clicks._extra_controls = []
 	list.free()
 	# Every change of the region makes the avatar vanish for a moment.
 	var window := Window.new()

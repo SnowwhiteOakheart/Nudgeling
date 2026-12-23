@@ -14,6 +14,8 @@ const ATTENTIVE: Duration = Duration::from_secs(30);
 pub struct WakeWord {
     /// Letters and digits only, lower case.
     names: Vec<String>,
+    /// Otherwise every utterance counts, whatever the names.
+    required: bool,
     attentive_until: Option<Instant>,
 }
 
@@ -27,14 +29,22 @@ impl WakeWord {
                 .map(|name| plain(name))
                 .filter(|name| !name.is_empty())
                 .collect(),
+            required: true,
             attentive_until: None,
         }
+    }
+
+    /// Whether it has to be called at all.
+    pub const fn set_required(&mut self, required: bool) {
+        self.required = required;
     }
 
     /// Whether everything said now is meant for the buddy.
     #[must_use]
     pub fn is_attentive(&self, now: Instant) -> bool {
-        self.names.is_empty() || self.attentive_until.is_some_and(|until| now < until)
+        !self.required
+            || self.names.is_empty()
+            || self.attentive_until.is_some_and(|until| now < until)
     }
 
     /// Whether `text` is meant for the buddy.
@@ -145,6 +155,8 @@ mod tests {
         wake.talked(now);
         assert!(wake.accepts("Und morgen?", now + Duration::from_secs(20)));
         assert!(!wake.accepts("Und morgen?", now + Duration::from_secs(40)));
+        wake.set_required(false);
+        assert!(wake.accepts("Und morgen?", now + Duration::from_secs(40)));
     }
 
     #[test]

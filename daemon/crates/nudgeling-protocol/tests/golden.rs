@@ -7,9 +7,9 @@
 
 use nudgeling_protocol::{
     ActionOutcome, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
-    HorizontalDirection, InterruptReason, Locomotion, LookTarget, MoodLabel, MoodSnapshot,
-    MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind, TouchZone, Viseme,
-    VisemeFrame, WindowId, WindowInteraction,
+    HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem, MoodLabel,
+    MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon, TouchKind,
+    TouchZone, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -338,12 +338,16 @@ fn stage_settings() {
                 from: 1320,
                 to: 480,
             },
+            volume: 80,
+            figure_size: 100,
+            barge_in: true,
+            needs_name: false,
             blossom: Some(true),
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
-            "blossom": true
+            "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true
         }),
     );
     assert_stage(
@@ -354,11 +358,55 @@ fn stage_settings() {
             remembers_talks: None,
             lean_graphics: None,
             quiet_hours: Some(QuietHours { from: 0, to: 0 }),
+            volume: Some(40),
+            figure_size: None,
+            barge_in: None,
+            needs_name: Some(true),
             blossom: None,
         },
         json!({
-            "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0}
+            "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
+            "volume": 40, "needs_name": true
         }),
+    );
+}
+
+#[test]
+fn voice_status() {
+    for (state, name) in [
+        (VoiceState::Off, "off"),
+        (VoiceState::Loading, "loading"),
+        (VoiceState::Ready, "ready"),
+        (VoiceState::Failed, "failed"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::VoiceStatus {
+                state,
+                can_listen: true,
+            },
+            json!({"type": "voice_status", "state": name, "can_listen": true}),
+        );
+    }
+}
+
+#[test]
+fn memories() {
+    assert_daemon(
+        &DaemonToStage::Memories {
+            items: vec![MemoryItem {
+                id: 7,
+                text: "mag Tee".into(),
+            }],
+        },
+        json!({"type": "memories", "items": [{"id": 7, "text": "mag Tee"}]}),
+    );
+    assert_stage(
+        &StageToDaemon::RequestMemories,
+        json!({"type": "request_memories"}),
+    );
+    assert_stage(
+        &StageToDaemon::ForgetMemory { id: 7 },
+        json!({"type": "forget_memory", "id": 7}),
     );
 }
 

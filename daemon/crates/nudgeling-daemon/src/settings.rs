@@ -4,7 +4,12 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_protocol::{DaemonToStage, QuietHours};
 use serde::{Deserialize, Serialize};
 
+use crate::voice_config::VoiceConfig;
+
 const KEY: &str = "settings";
+
+/// Sizes of the figure to choose from, in percent.
+const FIGURE_SIZE: std::ops::RangeInclusive<u8> = 60..=160;
 
 /// The user's switches. Unknown or missing ones fall back to the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +28,14 @@ pub struct Settings {
     pub lean_graphics: bool,
     /// When it does nothing unasked.
     pub quiet_hours: QuietHours,
+    /// How loud it speaks, in percent.
+    pub volume: u8,
+    /// Size of the figure, in percent.
+    pub figure_size: u8,
+    /// The user may interrupt it by speaking.
+    pub barge_in: bool,
+    /// The microphone is only answered after its name.
+    pub needs_name: bool,
     /// It wears a blossom in its hair, once the bond brought one.
     pub blossom: bool,
 }
@@ -39,28 +52,66 @@ impl Default for Settings {
                 from: 22 * 60,
                 to: 8 * 60,
             },
+            volume: 100,
+            figure_size: 100,
+            barge_in: true,
+            needs_name: false,
             blossom: false,
         }
     }
 }
 
 impl Settings {
-    /// Reads the stored settings; unreadable ones count as not set.
+    /// What counts as long as the user has not changed anything in the menu:
+    /// `voice.toml` has a say in it.
     #[must_use]
-    pub fn load(memory: Option<&dyn MemoryStore>) -> Self {
+    pub fn from_config(config: &VoiceConfig) -> Self {
+        Self {
+            barge_in: config.barge_in,
+            needs_name: !config.wake_words.is_empty(),
+            ..Self::default()
+        }
+    }
+
+    /// Reads the stored settings; what is missing or unreadable is taken from
+    /// `defaults`.
+    #[must_use]
+    pub fn load(memory: Option<&dyn MemoryStore>, defaults: Self) -> Self {
         let Some(memory) = memory else {
-            return Self::default();
+            return defaults;
         };
         match memory.get_fact(KEY) {
-            Ok(Some(json)) => serde_json::from_str(&json).unwrap_or_else(|err| {
+            Ok(Some(json)) => defaults.overlaid(&json).unwrap_or_else(|err| {
                 tracing::warn!(%err, "unreadable settings, using the defaults");
-                Self::default()
+                defaults
             }),
-            Ok(None) => Self::default(),
+            Ok(None) => defaults,
             Err(err) => {
                 tracing::warn!(%err, "cannot load the settings");
-                Self::default()
+                defaults
             }
+        }
+    }
+
+    /// These settings with everything that `json` has.
+    fn overlaid(self, json: &str) -> serde_json::Result<Self> {
+        let stored: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json)?;
+        let mut all = serde_json::to_value(self)?;
+        if let Some(all) = all.as_object_mut() {
+            all.extend(stored);
+        }
+        Ok(serde_json::from_value::<Self>(all)?.in_range())
+    }
+
+    /// With every number where the menu could have put it.
+    #[must_use]
+    pub fn in_range(self) -> Self {
+        Self {
+            volume: self.volume.min(100),
+            figure_size: self
+                .figure_size
+                .clamp(*FIGURE_SIZE.start(), *FIGURE_SIZE.end()),
+            ..self
         }
     }
 
@@ -83,6 +134,10 @@ impl Settings {
             remembers_talks: self.remembers_talks,
             lean_graphics: self.lean_graphics,
             quiet_hours: self.quiet_hours,
+            volume: self.volume,
+            figure_size: self.figure_size,
+            barge_in: self.barge_in,
+            needs_name: self.needs_name,
             blossom: if has_blossom {
                 Some(self.blossom)
             } else {
@@ -100,7 +155,15 @@ mod tests {
     #[test]
     fn survive_a_restart_and_old_versions() {
         let memory = SqliteMemoryStore::open_in_memory().expect("memory");
-        assert_eq!(Settings::load(Some(&memory)), Settings::default());
+        let config = VoiceConfig {
+            barge_in: false,
+            wake_words: vec!["Mia".into()],
+            ..VoiceConfig::default()
+        };
+        let defaults = Settings::from_config(&config);
+        assert!(!defaults.barge_in && defaults.needs_name);
+        let load = || Settings::load(Some(&memory), defaults);
+        assert_eq!(load(), defaults);
         let on = Settings {
             ragdoll_falls: true,
             nudges_windows: true,
@@ -108,13 +171,21 @@ mod tests {
             remembers_talks: false,
             lean_graphics: true,
             quiet_hours: QuietHours { from: 0, to: 0 },
+            volume: 30,
+            figure_size: 120,
+            barge_in: true,
+            needs_name: false,
             blossom: true,
         };
         on.save(&memory).expect("save");
-        assert_eq!(Settings::load(Some(&memory)), on);
+        assert_eq!(load(), on);
         memory.set_fact(KEY, r#"{"other": 1}"#).expect("set");
-        assert_eq!(Settings::load(Some(&memory)), Settings::default());
+        assert_eq!(load(), defaults);
+        memory
+            .set_fact(KEY, r#"{"volume": 200, "figure_size": 5}"#)
+            .expect("set");
+        assert_eq!((load().volume, load().figure_size), (100, 60));
         memory.set_fact(KEY, "{broken").expect("set");
-        assert_eq!(Settings::load(Some(&memory)), Settings::default());
+        assert_eq!(load(), defaults);
     }
 }

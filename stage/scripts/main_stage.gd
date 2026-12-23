@@ -5,7 +5,8 @@ extends Node3D
 
 const STAGE_VERSION := "0.1.0"
 ## Room in the window beside the avatar and above its head for bubble and chat.
-const UI_ROOM := Vector2(340.0, 270.0)
+## At a scale of 100 %, see `UiStyle`.
+const UI_ROOM := Vector2(StageMenu.WIDTH + 56.0, 330.0)
 ## How often to look for plugged or rearranged monitors (s).
 const LAYOUT_CHECK_S := 2.0
 ## Frames per second while something happens and while it only breathes.
@@ -61,7 +62,7 @@ var _state_accum: float = 0.0
 ##   --real-pixels                    set by run.cmd, see _sees_real_pixels()
 ##   --bubble=Text                    show a speech bubble
 ##   --question=Text                  ask with a yes and a no button
-##   --figures                        with --menu: the list of figures open
+##   --page=voice                     with --menu: this page (see `StageMenu`)
 ##   --avatars=<folder>               where the user's own models are
 ##   --figure=<file>                  start as this model of the menu
 ##   --hide                           play hide and seek
@@ -79,6 +80,7 @@ var _model_is_fixed: bool = false
 var _blossom: bool = false
 var _dance_files := PackedStringArray()
 var _demo_menu: bool = false
+var _demo_page: String = StageMenu.HOME
 var _demo_blossom: bool = false
 var _demo_dances: String = ""
 var _demo_mood: String = ""
@@ -102,7 +104,7 @@ func _ready() -> void:
 	interaction.setup(avatar, ipc, space)
 	var clickable_ui: Array[Control] = [menu, bubble]
 	click_through.setup(avatar, space, clickable_ui)
-	click_through.popups = [menu.figure_list()]
+
 	touch.setup(avatar, interaction, ipc, space)
 	hearts.set_anchors_preset(Control.PRESET_FULL_RECT)
 	$UI.add_child(hearts)
@@ -118,6 +120,9 @@ func _ready() -> void:
 	menu.game_wanted.connect(game.start)
 	game.announced.connect(func(state: String) -> void: ipc.send("hide_and_seek", {"state": state}))
 	menu.figure_chosen.connect(_on_figure_chosen)
+	menu.dance_wanted.connect(avatar.play_gesture.bind(&"dance"))
+	menu.memories_wanted.connect(func() -> void: ipc.send("request_memories"))
+	menu.memory_unwanted.connect(func(id: int) -> void: ipc.send("forget_memory", {"id": id}))
 	menu.dances_wanted.connect(func() -> void: ipc.send("request_dances"))
 	menu.quit_wanted.connect(_quit)
 	bubble.setup(avatar, space)
@@ -153,12 +158,17 @@ func _ready() -> void:
 	if _demo_question != "":
 		bubble.ask(1, _demo_question, 60_000)
 	if _demo_menu:
-		menu.show_settings({"microphone": true, "blossom": _demo_blossom, "quiet_hours": {"from": 1320, "to": 480}})
+		menu.show_settings({
+			"microphone": true, "barge_in": true, "remembers_talks": true, "volume": 80, "figure_size": 100,
+			"blossom": _demo_blossom, "quiet_hours": {"from": 1320, "to": 480},
+		})
 		menu.show_bond({"title": "gute Freunde", "days": 12, "progress": 0.6})
+		menu.show_voice({"state": "ready", "can_listen": true})
+		menu.show_mood("cheerful")
 		menu.offer_dances(true)
 		menu.toggle()
-		if "--figures" in OS.get_cmdline_user_args():
-			menu._figures.show_popup.call_deferred()
+		menu._go(_demo_page)
+		menu.show_memories([{"id": 1, "text": "Trinkt am liebsten Tee."}, {"id": 2, "text": "Hat eine Monstera, die viel Licht braucht, und einen Bruder namens Max."}])
 
 
 func _parse_user_args() -> void:
@@ -186,6 +196,8 @@ func _parse_user_args() -> void:
 			_demo_blossom = true
 		elif arg == "--menu":
 			_demo_menu = true
+		elif arg.begins_with("--page="):
+			_demo_page = arg.trim_prefix("--page=")
 		elif arg == "--ragdoll":
 			avatar.ragdoll_falls = true
 		elif arg.begins_with("--mood="):
@@ -353,12 +365,27 @@ func _setup_window() -> void:
 ## input region with every step, and each one makes the avatar flicker.
 func _shrink_window() -> void:
 	var body: float = avatar.rig.get_height() * space.pixels_per_meter()
-	var side: float = body * 0.35 + UI_ROOM.x
-	var above: float = body * 1.15 + UI_ROOM.y
+	var room: Vector2 = UI_ROOM * UiStyle.largest_scale()
+	var side: float = body * 0.35 + room.x
+	var above: float = body * 1.15 + room.y
 	var win: Window = get_window()
 	win.size = Vector2i(ceili(side * 2.0), ceili(above + body * 0.5))
 	space.follow_with(win, Vector2(side, above))
 	space.aim_camera(avatar.anchor_px)
+
+
+## Another size for the figure, 1.0 = as usual.
+func _resize_figure(share: float) -> void:
+	var wanted: float = pixels_per_meter * share
+	if is_equal_approx(wanted, space.pixels_per_meter()):
+		return
+	interaction.on_avatar_clicked()
+	game.cancel()
+	space.set_pixels_per_meter(wanted)
+	if _can_move_window():
+		_shrink_window()
+	avatar.on_layout_changed()
+	_last_state = {}
 
 
 func _on_figure_chosen(file: String) -> void:
@@ -430,9 +457,15 @@ func _on_message(type: String, msg: Dictionary) -> void:
 			avatar.ragdoll_falls = bool(msg.get("ragdoll_falls", false))
 			_blossom = bool(msg.get("blossom", false))
 			avatar.rig.set_blossom(_blossom)
+			_resize_figure(clampf(float(msg.get("figure_size", 100)), 30.0, 300.0) / 100.0)
 			menu.show_settings(msg)
+		"voice_status":
+			menu.show_voice(msg)
+		"memories":
+			menu.show_memories(msg.get("items", []))
 		"set_mood":
 			avatar.apply_mood(msg)
+			menu.show_mood(str(msg.get("label", "")))
 		"set_expression":
 			avatar.set_expression(
 				StringName(str(msg.get("expression", "neutral"))),

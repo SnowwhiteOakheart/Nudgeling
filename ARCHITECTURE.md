@@ -47,7 +47,7 @@ loses conversation state), independent restarts, the stage can be replaced
 (e.g. Bevy, Unity) without touching AI code, and the daemon can run headless.
 
 For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal) runs the daemon and starts the stage
-as a child. "Nudgeling beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
+as a child. "Beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
 model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
 `Nudgeling.exe` and `stage/` with the engine, the packed project (`nudgeling-stage.pck`, found by its name) and
 `avatars/`. `StageCommand::find` looks there first, then for the project of the checkout.
@@ -101,12 +101,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, and `blossom` once the bond brought it), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, and `blossom` once the bond brought it), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
+| `voice_status` | `off`, `loading`, `ready` or `failed`, and `can_listen` (there is speech recognition); after connecting and on change |
+| `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors |
 | `show_bubble` | text + duration of a speech bubble |
@@ -127,8 +129,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
-| `change_settings` | switches changed in the menu (`stage_menu.gd`); only the changed ones, answered by `stage_settings` |
-| `quit_requested` | "Nudgeling beenden" in the menu: the daemon shuts down |
+| `change_settings` | switches changed in the menu (`ui/stage_menu.gd`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
+| `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
+| `quit_requested` | "Beenden" in the menu: the daemon shuts down |
 | `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
 
 ---
@@ -258,6 +261,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   converted pixels, which do not match the daemon's. `stage/run.cmd` sets
   `__COMPAT_LAYER=HIGHDPIAWARE` and passes `--real-pixels`; without it the stage stays on the
   primary monitor.
+* Menu and bubble (`scripts/ui/`) are sized for a monitor at 100 % and built anew for the scale of the monitor the
+  avatar is on (`UiStyle.scale_at`), as other programs do. The window has room for the largest scale.
 * Wayland lets no window choose its place, so there the overlay covers one monitor **minus 1 px
   in height** (avoids exclusive fullscreen, which would break transparency).
 * The default clear colour must stay `(0, 0, 0, 0)`, otherwise Windows can add it on top of the
@@ -338,7 +343,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   its own and adds the result to the user message.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
-* **Being called by name** (`wake_word.rs`, `wake_words` in `voice.toml`, off by default): works on the transcript,
+* **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` or the persona, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
   whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.

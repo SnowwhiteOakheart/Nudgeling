@@ -4,7 +4,7 @@
 //! of the daemon talks to them through channels and a small shared queue.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -185,6 +185,8 @@ pub struct Speaker {
     queue: Arc<Mutex<Queue>>,
     device_rate: u32,
     muted: AtomicBool,
+    /// Shared with the audio thread.
+    volume: Arc<AtomicU8>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -204,10 +206,12 @@ impl Speaker {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
         let queue_thread = Arc::clone(&queue);
+        let volume = Arc::new(AtomicU8::new(100));
+        let volume_thread = Arc::clone(&volume);
         let thread = std::thread::Builder::new()
             .name("nudgeling-speaker".into())
             .spawn(move || {
-                let stream = match open_output(queue_thread, events_tx) {
+                let stream = match open_output(queue_thread, volume_thread, events_tx) {
                     Ok((stream, rate)) => {
                         let _ = ready_tx.send(Ok(rate));
                         stream
@@ -234,6 +238,7 @@ impl Speaker {
                 queue,
                 device_rate,
                 muted: AtomicBool::new(false),
+                volume,
                 stop,
                 thread: Some(thread),
             },
@@ -244,6 +249,11 @@ impl Speaker {
     /// Plays clips queued from now on without sound, with unchanged timing.
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, Ordering::Relaxed);
+    }
+
+    /// How loud it plays, in percent; also what is playing right now.
+    pub fn set_volume(&self, percent: u8) {
+        self.volume.store(percent.min(100), Ordering::Relaxed);
     }
 
     /// Queues a clip; `PlaybackEvent::Started(id)` fires when it is heard.
@@ -294,7 +304,9 @@ fn fill(
     events: &UnboundedSender<PlaybackEvent>,
     out: &mut [f32],
     channels: usize,
+    volume: u8,
 ) {
+    let gain = gain(volume);
     let mut q = queue.lock().unwrap_or_else(PoisonError::into_inner);
     for frame in out.chunks_mut(channels.max(1)) {
         let sample = loop {
@@ -312,12 +324,19 @@ fn fill(
             q.clips.pop_front();
             let _ = events.send(PlaybackEvent::Finished(id));
         };
-        frame.fill(sample);
+        frame.fill(sample * gain);
     }
+}
+
+/// Amplitude for a volume in percent. Squared: that is closer to how loud it
+/// sounds.
+fn gain(percent: u8) -> f32 {
+    (f32::from(percent.min(100)) / 100.0).powi(2)
 }
 
 fn open_output(
     queue: Arc<Mutex<Queue>>,
+    volume: Arc<AtomicU8>,
     events: UnboundedSender<PlaybackEvent>,
 ) -> Result<(cpal::Stream, u32), AudioError> {
     let host = cpal::default_host();
@@ -335,7 +354,15 @@ fn open_output(
     let stream = match format {
         SampleFormat::F32 => device.build_output_stream::<f32, _, _>(
             config,
-            move |out, _| fill(&queue, &events, out, channels),
+            move |out, _| {
+                fill(
+                    &queue,
+                    &events,
+                    out,
+                    channels,
+                    volume.load(Ordering::Relaxed),
+                )
+            },
             err_fn,
             None,
         ),
@@ -343,7 +370,13 @@ fn open_output(
             config,
             move |out, _| {
                 let mut tmp = vec![0.0f32; out.len()];
-                fill(&queue, &events, &mut tmp, channels);
+                fill(
+                    &queue,
+                    &events,
+                    &mut tmp,
+                    channels,
+                    volume.load(Ordering::Relaxed),
+                );
                 for (o, s) in out.iter_mut().zip(tmp) {
                     #[allow(clippy::cast_possible_truncation)]
                     let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
@@ -380,7 +413,7 @@ mod tests {
         });
         let (tx, mut rx) = unbounded_channel();
         let mut out = vec![9.0f32; 14]; // 7 stereo frames
-        fill(&queue, &tx, &mut out, 2);
+        fill(&queue, &tx, &mut out, 2, 100);
         assert_eq!(
             out,
             vec![

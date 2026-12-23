@@ -321,13 +321,16 @@ pub async fn self_test(
             bail!("no STT server")
         };
         let shutdown = CancellationToken::new();
-        let (_always, on) = watch::channel(true);
+        let (_always, listening) = watch::channel(Listening {
+            on: true,
+            barge_in: config.barge_in,
+            needs_name: !config.wake_words.is_empty(),
+        });
         let task = spawn_microphone(
             Arc::clone(&stack.conversation),
             stt,
-            config.barge_in,
             &config.wake_words,
-            on,
+            listening,
             shutdown.clone(),
         )?;
         println!("\nlistening for {} s — speak now", test.listen_secs);
@@ -373,39 +376,48 @@ impl Draft {
     }
 }
 
+/// How to listen; the user may change it at any time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Listening {
+    /// The microphone is open.
+    pub on: bool,
+    /// The user can interrupt the buddy.
+    pub barge_in: bool,
+    /// It has to be called first, see [`WakeWord`].
+    pub needs_name: bool,
+}
+
 /// Listens to the microphone until `shutdown`: VAD → STT → conversation.
 ///
-/// With `barge_in` the user can interrupt the buddy (louder threshold while
+/// With [`Listening::barge_in`] the user can interrupt the buddy (louder threshold while
 /// it speaks). Without it the microphone is ignored while the buddy speaks
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
-/// With `wake_words` it has to be called first, see [`WakeWord`].
+/// `names` are those it answers to if it has to be called.
 ///
-/// While `on` is `false` the device is closed, not only ignored.
+/// While it is not [`Listening::on`] the device is closed, not only ignored.
 ///
 /// # Errors
 /// No microphone available.
 pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
-    barge_in: bool,
-    wake_words: &[String],
-    mut on: watch::Receiver<bool>,
+    names: &[String],
+    mut listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
     let open = move || {
         MicCapture::start().inspect(|(mic, _)| {
-            tracing::info!(device = %mic.device_name, barge_in, "listening");
+            tracing::info!(device = %mic.device_name, "listening");
         })
     };
-    let mut mic = if *on.borrow_and_update() {
-        Some(open()?)
-    } else {
-        None
-    };
-    let wake_word = Arc::new(Mutex::new(WakeWord::new(wake_words)));
+    let mut how = *listening.borrow_and_update();
+    let mut mic = if how.on { Some(open()?) } else { None };
+    let mut wake_word = WakeWord::new(names);
+    wake_word.set_required(how.needs_name);
+    let wake_word = Arc::new(Mutex::new(wake_word));
     let lock = |wake_word: &Mutex<WakeWord>| {
         wake_word
             .lock()
@@ -420,16 +432,20 @@ pub fn spawn_microphone(
         loop {
             let chunk = tokio::select! {
                 () = shutdown.cancelled() => return,
-                changed = on.changed() => {
+                changed = listening.changed() => {
                     if changed.is_err() {
                         return;
                     }
-                    let wanted = *on.borrow_and_update();
-                    if wanted != mic.is_some() {
+                    how = *listening.borrow_and_update();
+                    wake_word
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .set_required(how.needs_name);
+                    if how.on != mic.is_some() {
                         mic = None;
                         draft = None;
                         vad.reset();
-                        if wanted {
+                        if how.on {
                             mic = open()
                                 .inspect_err(|e| tracing::warn!(%e, "microphone unavailable"))
                                 .ok();
@@ -458,7 +474,7 @@ pub fn spawn_microphone(
                     .talked(quiet_since);
             }
             was_speaking = speaking;
-            if !barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
+            if !how.barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
                 vad.reset();
                 continue;
             }

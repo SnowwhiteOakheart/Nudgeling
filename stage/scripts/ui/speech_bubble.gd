@@ -8,7 +8,11 @@ extends PanelContainer
 signal answered(id: int, accepted: bool)
 
 const GAP_PX := 10.0
-const TEXT_WIDTH_PX := 260.0
+const TEXT_WIDTH_PX := 270.0
+const TEXT_PX := 15.0
+const BUTTON_PX := Vector2(76.0, 34.0)
+const PAPER := Color("fffffff5")
+const INK := Color("26233a")
 const FADE_S := 0.2
 ## Buttons only work after this time, so that a click meant for the window
 ## below does not hit a bubble that just popped up.
@@ -17,6 +21,7 @@ const NO_QUESTION := -1
 
 var _avatar: AvatarController
 var _space: StageSpace
+var _scale: float = 1.0
 var _label := Label.new()
 var _buttons := HBoxContainer.new()
 var _left: float = 0.0
@@ -27,16 +32,8 @@ var _guard: float = 0.0
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(1.0, 1.0, 1.0, 0.95)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(12.0)
-	style.set_border_width_all(2)
-	style.border_color = Color(0.35, 0.33, 0.45, 0.9)
-	add_theme_stylebox_override("panel", style)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_color_override("font_color", Color(0.15, 0.14, 0.2))
-	_label.add_theme_font_size_override("font_size", 17)
+	_label.add_theme_color_override("font_color", INK)
 	var rows := VBoxContainer.new()
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", 10)
@@ -47,6 +44,20 @@ func _ready() -> void:
 	rows.add_child(_buttons)
 	_add_button("Nein", false)
 	_add_button("Ja", true)
+	_dress(1.0)
+
+
+## Everything `scale` times as large.
+func _dress(scale_now: float) -> void:
+	_scale = scale_now
+	theme = UiStyle.theme(_scale)
+	var style: StyleBoxFlat = UiStyle.box(PAPER, 16.0 * _scale, 14.0 * _scale, 10.0 * _scale)
+	style.set_border_width_all(1)
+	style.border_color = Color(INK, 0.25)
+	add_theme_stylebox_override("panel", style)
+	_label.add_theme_font_size_override("font_size", roundi(TEXT_PX * _scale))
+	for button: Button in _buttons.get_children():
+		button.custom_minimum_size = BUTTON_PX * _scale
 
 
 func _add_button(text: String, accepts: bool) -> void:
@@ -54,7 +65,8 @@ func _add_button(text: String, accepts: bool) -> void:
 	button.text = text
 	# Only the mouse: a key meant for something else must not answer.
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(72.0, 34.0)
+	if accepts:
+		button.theme_type_variation = &"Accent"
 	button.pressed.connect(_answer.bind(accepts))
 	_buttons.add_child(button)
 
@@ -115,13 +127,15 @@ func show_text(text: String, duration_ms: int) -> void:
 	if text.strip_edges() == "" or duration_ms <= 0:
 		visible = false
 		return
+	if _avatar != null and not is_equal_approx(UiStyle.scale_at(_avatar.anchor_px), _scale):
+		_dress(UiStyle.scale_at(_avatar.anchor_px))
 	# Short lines stay on one line, long ones wrap at a fixed width.
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label.custom_minimum_size = Vector2.ZERO
 	_label.text = text
-	if _label.get_minimum_size().x > TEXT_WIDTH_PX:
+	if _label.get_minimum_size().x > TEXT_WIDTH_PX * _scale:
 		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_label.custom_minimum_size = Vector2(TEXT_WIDTH_PX, 0.0)
+		_label.custom_minimum_size = Vector2(TEXT_WIDTH_PX * _scale, 0.0)
 	_left = duration_ms / 1000.0
 	modulate.a = 1.0
 	visible = true

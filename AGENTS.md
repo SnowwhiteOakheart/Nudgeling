@@ -38,12 +38,14 @@ Stage (Godot 4.8 stable):
 godot --headless --path stage --import
 godot --headless --path stage --script res://tools/behaviour_test.gd
 godot --headless --path stage --check-only --script res://scripts/<file>.gd
+# Pictures of every page of the menu, drawn outside the screen:
+godot --path stage --position -9000,-9000 --resolution 64x64 --script res://tools/menu_shots.gd -- --out=C:/some/folder
 ```
 
 The packaged program (after `package.ps1`), without anything on the desktop:
 
 ```powershell
-.\test-package.ps1        # start, second start, "Nudgeling beenden"; own port and data directory
+.\test-package.ps1        # start, second start, "Beenden"; own port and data directory
 ```
 
 Tests must not disturb the user: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
@@ -107,6 +109,7 @@ test-package.ps1            checks it, invisibly
 stage/                      Godot 4 project
   scenes/MainStage.tscn
   scripts/                  ipc_client, avatar_controller, window_interaction_rig, click_through, …
+  scripts/ui/               menu, speech bubble, their look (`UiStyle`)
   scripts/avatar/           AvatarRig + implementations, IK modifier
   avatars/                  user-supplied models (not committed)
 ```

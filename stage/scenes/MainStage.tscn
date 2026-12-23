@@ -6,8 +6,8 @@
 [ext_resource type="Script" path="res://scripts/window_interaction_rig.gd" id="4_rig"]
 [ext_resource type="Script" path="res://scripts/click_through.gd" id="5_click"]
 [ext_resource type="Script" path="res://scripts/avatar_touch.gd" id="6_touch"]
-[ext_resource type="Script" path="res://scripts/speech_bubble.gd" id="7_bubble"]
-[ext_resource type="Script" path="res://scripts/stage_menu.gd" id="8_menu"]
+[ext_resource type="Script" path="res://scripts/ui/speech_bubble.gd" id="7_bubble"]
+[ext_resource type="Script" path="res://scripts/ui/stage_menu.gd" id="8_menu"]
 
 [node name="MainStage" type="Node3D"]
 script = ExtResource("1_main")

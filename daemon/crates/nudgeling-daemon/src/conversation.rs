@@ -460,6 +460,11 @@ impl Conversation {
         self.speaker.set_muted(muted);
     }
 
+    /// How loud it speaks, in percent.
+    pub fn set_volume(&self, percent: u8) {
+        self.speaker.set_volume(percent);
+    }
+
     /// What was said since the last episode.
     pub fn talk(&self) -> MutexGuard<'_, Talk> {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)

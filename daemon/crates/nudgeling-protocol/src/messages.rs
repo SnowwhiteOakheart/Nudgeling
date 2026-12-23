@@ -157,10 +157,35 @@ pub enum DaemonToStage {
         lean_graphics: bool,
         /// When it does nothing unasked.
         quiet_hours: QuietHours,
+        /// How loud it speaks, in percent.
+        volume: u8,
+        /// Size of the figure, in percent.
+        figure_size: u8,
+        /// The user may interrupt it by speaking.
+        barge_in: bool,
+        /// The microphone is only answered after its name.
+        needs_name: bool,
         /// It wears a blossom in its hair. Missing until the bond is close
         /// enough for one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom: Option<bool>,
+    },
+
+    /// How the voice is doing, for the menu. Sent after connecting and on
+    /// change.
+    VoiceStatus {
+        /// Whether it can talk.
+        state: VoiceState,
+        /// Whether there is speech recognition: without it the microphone
+        /// switches do nothing.
+        can_listen: bool,
+    },
+
+    /// What it remembers, newest first. Answers
+    /// [`StageToDaemon::RequestMemories`] and [`StageToDaemon::ForgetMemory`].
+    Memories {
+        /// The latest ones.
+        items: Vec<MemoryItem>,
     },
 
     /// Dances (VRM Animation files) the user loaded. Sent after connecting and
@@ -252,6 +277,29 @@ pub struct WindowInteraction {
     pub duration_ms: u32,
     /// Perceived weight/effort `0.0..=1.0`; drives strain pose & expression.
     pub effort: f32,
+}
+
+/// Whether the buddy can talk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceState {
+    /// Switched off.
+    Off,
+    /// The models are loading.
+    Loading,
+    /// It can.
+    Ready,
+    /// Not set up or not started; the log says why.
+    Failed,
+}
+
+/// One thing the buddy remembers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryItem {
+    /// For [`StageToDaemon::ForgetMemory`].
+    pub id: i64,
+    /// Plain text.
+    pub text: String,
 }
 
 /// Outcome of a long-running avatar action.
@@ -567,6 +615,18 @@ pub enum StageToDaemon {
         quiet_hours: Option<QuietHours>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        volume: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        figure_size: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        barge_in: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        needs_name: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom: Option<bool>,
     },
 
@@ -580,6 +640,15 @@ pub enum StageToDaemon {
     /// The user wants the optional dances. The daemon asks for consent before
     /// it loads anything and answers with [`DaemonToStage::Dances`].
     RequestDances,
+
+    /// The user looks at what the buddy remembers.
+    RequestMemories,
+
+    /// The user deletes one of [`DaemonToStage::Memories`].
+    ForgetMemory {
+        /// Which one.
+        id: i64,
+    },
 
     /// The user pressed a button of a [`DaemonToStage::AskConfirmation`].
     ConfirmationAnswered {

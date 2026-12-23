@@ -15,8 +15,8 @@ use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, QuietHours,
-    StageToDaemon, WindowId,
+    ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem, QuietHours,
+    StageToDaemon, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -36,7 +36,7 @@ use crate::recollection;
 use crate::settings::Settings;
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
-use crate::voice::{self, VoiceDeps};
+use crate::voice::{self, Listening, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 
@@ -85,8 +85,10 @@ struct Ctx {
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
     settings: Arc<Mutex<Settings>>,
-    /// Whether the microphone may be open.
-    microphone: Arc<watch::Sender<bool>>,
+    /// How the microphone is used.
+    listening: Arc<watch::Sender<Listening>>,
+    /// How the voice is doing, and whether it has speech recognition.
+    voice: Arc<Mutex<(VoiceState, bool)>>,
     /// Whether the stage uses the leaner renderer.
     lean_graphics: Arc<watch::Sender<bool>>,
     shutdown: CancellationToken,
@@ -106,8 +108,49 @@ impl Ctx {
                     }
                 });
             }
-            None => tracing::info!(%text, "voice loop not running; ignoring text"),
+            None => {
+                tracing::info!("voice loop not running; ignoring text");
+                self.hub.send(DaemonToStage::ShowBubble {
+                    text: speechless(self.voice().0).to_owned(),
+                    duration_ms: 6000,
+                });
+            }
         }
+    }
+
+    fn voice(&self) -> (VoiceState, bool) {
+        *self.voice.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn send_voice(&self) {
+        let (state, can_listen) = self.voice();
+        self.hub
+            .send(DaemonToStage::VoiceStatus { state, can_listen });
+    }
+
+    fn set_voice(&self, state: VoiceState, can_listen: bool) {
+        *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = (state, can_listen);
+        self.send_voice();
+    }
+}
+
+/// What it shows instead of an answer.
+const fn speechless(voice: VoiceState) -> &'static str {
+    match voice {
+        VoiceState::Loading => "Einen Moment noch, ich werde gerade erst wach.",
+        VoiceState::Off => "Meine Stimme ist ausgeschaltet, ich kann dir nicht antworten.",
+        VoiceState::Failed | VoiceState::Ready => {
+            "Ich kann gerade nicht reden. Schau mal in den Einstellungen unter Stimme nach."
+        }
+    }
+}
+
+/// How `settings` want the microphone used.
+const fn listening(settings: &Settings) -> Listening {
+    Listening {
+        on: settings.microphone,
+        barge_in: settings.barge_in,
+        needs_name: settings.needs_name,
     }
 }
 
@@ -150,6 +193,22 @@ async fn audit_text(ctx: &Ctx) -> String {
     }
 }
 
+/// What the menu shows of the memory, newest first.
+async fn memory_items(ctx: &Ctx) -> anyhow::Result<Vec<MemoryItem>> {
+    const SHOWN: usize = 50;
+    let Some(memory) = ctx.memory.clone() else {
+        return Ok(Vec::new());
+    };
+    let newest = tokio::task::spawn_blocking(move || memory.newest(SHOWN)).await??;
+    Ok(newest
+        .into_iter()
+        .map(|m| MemoryItem {
+            id: m.id,
+            text: m.content,
+        })
+        .collect())
+}
+
 /// The newest memories with their numbers.
 async fn memories_text(ctx: &Ctx) -> String {
     let Some(memory) = ctx.memory.clone() else {
@@ -180,18 +239,13 @@ async fn forget(ctx: &Ctx, id: i64) -> String {
 }
 
 /// Starts the voice stack in the background and keeps it alive until shutdown.
-async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
-    let config = match VoiceConfig::load_or_create(&data_dir.join("voice.toml")) {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!("voice disabled: {e:#}");
-            return;
-        }
-    };
+async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     if !config.enabled {
         tracing::info!("voice disabled in voice.toml");
+        ctx.set_voice(VoiceState::Off, false);
         return;
     }
+    ctx.set_voice(VoiceState::Loading, config.microphone);
     let apps = AppList::load_or_create(&data_dir.join("apps.toml")).unwrap_or_else(|err| {
         tracing::warn!("no programs can be started: {err:#}");
         AppList::default()
@@ -230,18 +284,24 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
                 "voice disabled: {e:#} (config: {})",
                 data_dir.join("voice.toml").display()
             );
+            ctx.set_voice(VoiceState::Failed, false);
             return;
         }
     };
+    stack.conversation.set_volume(ctx.settings().volume);
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
     ctx.life.voice_settled();
-    let _mic = match (&stack.stt, config.microphone) {
+    let names = if config.wake_words.is_empty() {
+        vec![config.persona.name.clone()]
+    } else {
+        config.wake_words.clone()
+    };
+    let mic = match (&stack.stt, config.microphone) {
         (Some(stt), true) => match voice::spawn_microphone(
             Arc::clone(&stack.conversation),
             stt.clone(),
-            config.barge_in,
-            &config.wake_words,
-            ctx.microphone.subscribe(),
+            &names,
+            ctx.listening.subscribe(),
             ctx.shutdown.clone(),
         ) {
             Ok(task) => Some(task),
@@ -252,6 +312,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf) {
         },
         _ => None,
     };
+    ctx.set_voice(VoiceState::Ready, mic.is_some());
     tracing::info!("voice loop ready");
     ctx.shutdown.cancelled().await;
     drop(stack);
@@ -274,13 +335,22 @@ impl Ctx {
             *settings
         };
         self.hub.send(settings.for_stage(self.life.has_blossom()));
-        self.microphone.send_replace(settings.microphone);
+        self.listening.send_replace(listening(&settings));
+        if let Some(conversation) = self.conversation.get() {
+            conversation.set_volume(settings.volume);
+        }
         self.lean_graphics.send_if_modified(|lean| {
             std::mem::replace(lean, settings.lean_graphics) != settings.lean_graphics
         });
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
         }
+        Ok(())
+    }
+
+    async fn send_memories(&self) -> anyhow::Result<()> {
+        let items = memory_items(self).await?;
+        self.hub.send(DaemonToStage::Memories { items });
         Ok(())
     }
 
@@ -389,15 +459,15 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         hub.clone(),
         ActionConfig::default(),
     ));
-    let settings = Arc::new(Mutex::new(Settings::load(memory.as_deref())));
-    let microphone = settings
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .microphone;
-    let lean_graphics = settings
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .lean_graphics;
+    let voice_config = config
+        .voice
+        .then(|| VoiceConfig::load_or_create(&config.data_dir.join("voice.toml")));
+    let defaults = match &voice_config {
+        Some(Ok(voice)) => Settings::from_config(voice),
+        _ => Settings::default(),
+    };
+    let stored = Settings::load(memory.as_deref(), defaults);
+    let settings = Arc::new(Mutex::new(stored));
     let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
     let ctx = Ctx {
         confirmer: Confirmer::new(hub.clone()),
@@ -408,8 +478,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         hub,
         mood,
         settings,
-        microphone: Arc::new(watch::Sender::new(microphone)),
-        lean_graphics: Arc::new(watch::Sender::new(lean_graphics)),
+        listening: Arc::new(watch::Sender::new(listening(&stored))),
+        voice: Arc::new(Mutex::new((VoiceState::Off, false))),
+        lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
         memory,
         life,
         shutdown: shutdown.clone(),
@@ -453,15 +524,22 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         ));
     }
     tasks.spawn(ctx.life.clone().run(shutdown.clone()));
-    if config.voice {
-        ctx.life.voice_loading();
-        let ctx = ctx.clone();
-        let data_dir = config.data_dir.clone();
-        tasks.spawn(async move {
-            let life = ctx.life.clone();
-            voice_task(ctx, data_dir).await;
-            life.voice_settled();
-        });
+    match voice_config {
+        Some(Ok(voice)) => {
+            ctx.life.voice_loading();
+            let ctx = ctx.clone();
+            let data_dir = config.data_dir.clone();
+            tasks.spawn(async move {
+                let life = ctx.life.clone();
+                voice_task(ctx, data_dir, voice).await;
+                life.voice_settled();
+            });
+        }
+        Some(Err(err)) => {
+            tracing::error!("voice disabled: {err:#}");
+            ctx.set_voice(VoiceState::Failed, false);
+        }
+        None => {}
     }
     tasks.spawn(recollect_loop(ctx.clone()));
     if config.console {
@@ -534,6 +612,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub
                     .send(ctx.settings().for_stage(ctx.life.has_blossom()));
                 ctx.hub.send(ctx.life.bond());
+                ctx.send_voice();
                 ctx.send_dances();
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
@@ -550,6 +629,10 @@ async fn stage_event_loop(ctx: Ctx) {
                 remembers_talks,
                 lean_graphics,
                 quiet_hours,
+                volume,
+                figure_size,
+                barge_in,
+                needs_name,
                 blossom,
             } => {
                 let changed = ctx.change_settings(|s| {
@@ -561,7 +644,12 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.quiet_hours = quiet_hours
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
+                    s.volume = volume.unwrap_or(s.volume);
+                    s.figure_size = figure_size.unwrap_or(s.figure_size);
+                    s.barge_in = barge_in.unwrap_or(s.barge_in);
+                    s.needs_name = needs_name.unwrap_or(s.needs_name);
                     s.blossom = blossom.unwrap_or(s.blossom);
+                    *s = s.in_range();
                 });
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
@@ -584,6 +672,18 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::QuitRequested => {
                 tracing::info!("the user ends the program");
                 ctx.shutdown.cancel();
+            }
+            StageToDaemon::RequestMemories => {
+                if let Err(err) = ctx.send_memories().await {
+                    tracing::warn!("memories not read: {err:#}");
+                }
+            }
+            StageToDaemon::ForgetMemory { id } => {
+                let output = forget(&ctx, id).await;
+                tracing::info!(%output, "the user deletes a memory");
+                if let Err(err) = ctx.send_memories().await {
+                    tracing::warn!("memories not read: {err:#}");
+                }
             }
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}

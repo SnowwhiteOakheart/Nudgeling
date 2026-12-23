@@ -1,5 +1,5 @@
 # Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
-# start is refused, and "Nudgeling beenden" in the menu ends all of it.
+# start is refused, and "Beenden" in the menu ends all of it.
 param(
     [string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { 'godot' }),
     [int]$Port = 47990
@@ -45,7 +45,7 @@ try {
         '--headless', '--path', "`"$project`"", '--script', 'res://tools/quit_test.gd', '--', "--port=$Port")
     $null = $menu.Handle
     $ended = $menu.WaitForExit(25000)
-    Test-That ($ended -and $menu.ExitCode -eq 0) '"Nudgeling beenden" reaches the daemon'
+    Test-That ($ended -and $menu.ExitCode -eq 0) '"Beenden" reaches the daemon'
     if (-not $ended) { Stop-Process -Id $menu.Id }
     Test-That ($app.WaitForExit(5000) -and $app.ExitCode -eq 0) 'the program ends'
     Start-Sleep -Milliseconds 500

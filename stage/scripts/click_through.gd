@@ -45,8 +45,7 @@ const SHRINK_RATIO := 1.3
 var _avatar: AvatarController
 var _space: StageSpace
 var _extra_controls: Array[Control] = []
-## Lists inside the stage window that may reach beyond their control.
-var popups: Array[Window] = []
+
 ## Small things that move with the avatar.
 var held: Array[Control] = []
 var _accum: float = 0.0
@@ -120,9 +119,7 @@ func _open_panels() -> Array[Rect2]:
 	for control: Control in _extra_controls:
 		if control.is_visible_in_tree():
 			panels.append(control.get_global_rect())
-	for popup: Window in popups:
-		if popup.visible:
-			panels.append(Rect2(popup.position, popup.size))
+
 	return panels
 
 

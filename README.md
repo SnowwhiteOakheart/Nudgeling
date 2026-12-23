@@ -15,7 +15,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md) and [AGENTS.md]
 ```
 
 builds `dist\Nudgeling`, a folder that runs without this repository. `Nudgeling.exe` starts figure and daemon together
-without a terminal; right-click the figure and choose "Nudgeling beenden" to end both and the model servers. Its log is
+without a terminal; right-click the figure and choose "Beenden" (twice) to end both and the model servers. Its log is
 `%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Of the models only Seed-san (CC0) is packed, if it is in
 `stage\avatars`; your own ones in the data directory are found as before.
 
@@ -55,9 +55,14 @@ cargo run -p nudgeling-daemon -- run --no-stage                 # without; start
 
 A stage that crashes comes back; closing it ends the daemon as well.
 
-Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command) and switch
-ragdoll falls, window nudging, the microphone and the quiet hours. There you also give it a snack, play hide and
-seek and choose its figure: put your own `.vrm` files into the folder that "Eigene Figuren …" opens.
+Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command), give it a snack,
+play hide and seek or let it dance. "Einstellungen" has four pages:
+
+* **Figur:** which one, its size, ragdoll falls. Your own `.vrm` files go into the folder that "Eigene Figuren
+  hinzufügen …" opens.
+* **Verhalten:** nudging windows, quiet hours, and what it remembers of your talks, to read and to delete.
+* **Stimme:** volume, microphone, answering only to its name, interrupting it.
+* **System:** the leaner renderer and the data directory.
 
 By voice or text it also plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
 number ("Denk dir eine Zahl aus").
@@ -101,13 +106,15 @@ cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht e
 ```
 
 In the interactive daemon, `say <text>` talks to the buddy; with `microphone = true` you can just
-speak. Without a headset set `barge_in = false` so the buddy does not hear itself.
-With `wake_words = ["Nudgeling"]` it only answers after it is called by that name (any name works), and for
-30 seconds after it spoke without it.
+speak. Without a headset switch off "Unterbrechen erlauben" in the menu so the buddy does not hear itself.
+With "Nur auf Namen hören" it only answers after it is called by its name, and for 30 seconds after it spoke
+without it. The names are `wake_words = ["Mia", "Kiko"]` in `voice.toml` (any name works), otherwise the one of
+the persona. `barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a
+setting in the menu, the menu counts.
 
 ## Credits
 
-* The optional dances (menu, "Mehr Tänze laden …") are not part of this repository. Their motion data comes from the
+* The optional dances (menu, "Einstellungen" → "Figur" → "Mehr Tänze") are not part of this repository. Their motion data comes from the
   Carnegie Mellon University Graphics Lab motion capture database (mocap.cs.cmu.edu), created with funding from
   NSF EIA-0196217: free to use, the data itself must not be resold.
 * The companion behaviour (`nudgeling-brain::companion`, gaze, touch, gestures and carrying in the

@@ -48,6 +48,11 @@ func set_layout(p_layout: DesktopLayout, p_overlay_rect: Rect2i) -> void:
 		window_rect = Rect2(overlay_rect)
 
 
+## Another size for the avatar. Afterwards window and camera have to be set anew.
+func set_pixels_per_meter(value: float) -> void:
+	_pixels_per_meter = value
+
+
 ## From now on `window` (null = none) follows the avatar, whose feet stay at
 ## `feet` in it.
 func follow_with(window: Window, feet: Vector2) -> void:
