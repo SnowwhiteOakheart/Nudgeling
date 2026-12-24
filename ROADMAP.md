@@ -141,6 +141,13 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ A livelier idle life without the language model (switch "Lebhaft"): comes to where the user works, waves, jumps or claps,
   watches the window in use, glances at a new one. Keeps to quiet hours and fullscreen. Pushing, narrowing and peeking share the
   gates of phase 5. Tested with a desktop played by the tests, **not yet watched on the real one**
+- ✅ A life without the language model: fixed phrases and a menu page "Zusammen" (timers, pomodoro, small games, pastimes),
+  need bars with a feeling and its reason, a character to choose, small wishes, sleep in the quiet hours. Reads, drinks
+  tea and fishes for minutes. Strict needs (starving, a fading bond) exist but are off until the user wants them
+- ✅ Notices roughly what the user does by the window title, and *that* they type (key presses are counted, never which;
+  Windows only). Both can be switched off. **Not yet watched on the real desktop**
+- ⏳ Ideas for later: skills that grow with practice, an album of firsts, playing ball, rewards for the upper bond levels,
+  anniversaries, battery and load of the computer
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
 
 ## Ported from OtakuSoul's desktop pet

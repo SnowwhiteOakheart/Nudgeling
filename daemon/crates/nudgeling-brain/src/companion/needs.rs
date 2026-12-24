@@ -1,10 +1,12 @@
 //! Needs that rise and fall with time and with what happens. What the buddy
 //! does when left alone follows from them.
 
-use nudgeling_protocol::{Descent, Food, Gesture, UiLanguage};
+pub use nudgeling_protocol::Temperament;
+use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
+use super::pastimes::PASTIMES;
 use crate::mood::XorShift;
 
 /// After this many meals of the same food it wants something else.
@@ -16,6 +18,13 @@ const APART_GROWTH: f32 = 0.05;
 const APART_MOST: f32 = 0.75;
 /// Asleep it recovers this fast (per hour).
 const RECOVERY: f32 = 12.0;
+/// The same while it sleeps on the screen, where everything else goes on slowly.
+const SLEEPING_RECOVERY: f32 = 3.0;
+const SLEEPING_GROWTH: f32 = 0.3;
+/// Chance of a pastime that a temperament likes as usual.
+const PASTIME_SHARE: f32 = 0.25;
+/// Share of what a need can grow to from which it is felt.
+const FELT: f32 = 0.85;
 /// From here on a need leads what it does.
 const LEADS: f32 = 0.55;
 /// Share of strolls that go to the favourite place.
@@ -32,23 +41,6 @@ fn sit(rng: &mut XorShift) -> IdleAction {
     IdleAction::Sit { share, seconds }
 }
 
-/// What sets one buddy's idle life apart from another's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum Temperament {
-    /// Wanders about a lot.
-    #[default]
-    Curious,
-    /// Rests a lot.
-    Lazy,
-    /// Always up for something.
-    Playful,
-    /// Wants to be near the user.
-    Cuddly,
-    /// Quiet and patient.
-    Shy,
-}
-
 /// How a snack goes down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Taste {
@@ -62,10 +54,24 @@ pub enum Taste {
     Disliked,
 }
 
-impl Temperament {
+/// What follows from a [`Temperament`].
+pub(super) trait Character {
     /// How `food` goes down after the `last` ones.
-    #[must_use]
-    pub fn taste(self, food: Food, last: &[Food]) -> Taste {
+    fn taste(self, food: Food, last: &[Food]) -> Taste;
+    /// Factor on the pauses between two things it does.
+    fn pause(self) -> f32;
+    /// Takes one poke more before it minds.
+    fn minds_later(self) -> bool;
+    /// Factors on how fast the needs grow.
+    fn growth(self) -> Levels;
+    /// What only the user can satisfy grows up to here and no further, so it
+    /// does not drown out everything else after an hour of work. `strict`
+    /// needs have no such mercy.
+    fn most(self, strict: bool) -> Levels;
+}
+
+impl Character for Temperament {
+    fn taste(self, food: Food, last: &[Food]) -> Taste {
         let (favorite, disliked) = match self {
             Self::Curious => (Food::Onigiri, Food::Tea),
             Self::Lazy => (Food::Cake, Food::Apple),
@@ -84,9 +90,7 @@ impl Temperament {
         }
     }
 
-    /// Factor on the pauses between two things it does.
-    #[must_use]
-    pub const fn pause(self) -> f32 {
+    fn pause(self) -> f32 {
         match self {
             Self::Curious => 0.85,
             Self::Lazy => 1.4,
@@ -96,19 +100,17 @@ impl Temperament {
         }
     }
 
-    /// Takes one poke more before it minds.
-    #[must_use]
-    pub const fn is_patient(self) -> bool {
+    fn minds_later(self) -> bool {
         matches!(self, Self::Lazy | Self::Shy)
     }
 
-    /// Factors on how fast the needs grow.
-    const fn growth(self) -> Levels {
+    fn growth(self) -> Levels {
         let mut f = Levels {
             rest: 1.0,
             curiosity: 1.0,
             closeness: 1.0,
             play: 1.0,
+            food: 1.0,
         };
         match self {
             Self::Curious => f.curiosity = 1.4,
@@ -130,10 +132,18 @@ impl Temperament {
         f
     }
 
-    /// What only the user can satisfy grows up to here and no further, so it
-    /// does not drown out everything else after an hour of work.
-    const fn most(self) -> Levels {
+    fn most(self, strict: bool) -> Levels {
+        if strict {
+            return Levels {
+                rest: 1.0,
+                curiosity: 1.0,
+                closeness: 1.0,
+                play: 1.0,
+                food: 1.0,
+            };
+        }
         Levels {
+            food: 0.6,
             rest: 1.0,
             curiosity: 1.0,
             closeness: if matches!(self, Self::Cuddly) {
@@ -161,6 +171,60 @@ pub struct Levels {
     pub closeness: f32,
     /// Wants to play.
     pub play: f32,
+    /// Hunger.
+    #[serde(default = "a_little")]
+    pub food: f32,
+}
+
+const fn a_little() -> f32 {
+    0.2
+}
+
+/// One of the needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// Sleep.
+    Rest,
+    /// Something new.
+    Curiosity,
+    /// Attention.
+    Closeness,
+    /// Games.
+    Play,
+    /// Food.
+    Food,
+}
+
+impl Need {
+    const ALL: [Self; 5] = [
+        Self::Rest,
+        Self::Curiosity,
+        Self::Closeness,
+        Self::Play,
+        Self::Food,
+    ];
+}
+
+impl Levels {
+    pub(super) const fn get(&self, need: Need) -> f32 {
+        match need {
+            Need::Rest => self.rest,
+            Need::Curiosity => self.curiosity,
+            Need::Closeness => self.closeness,
+            Need::Play => self.play,
+            Need::Food => self.food,
+        }
+    }
+
+    const fn get_mut(&mut self, need: Need) -> &mut f32 {
+        match need {
+            Need::Rest => &mut self.rest,
+            Need::Curiosity => &mut self.curiosity,
+            Need::Closeness => &mut self.closeness,
+            Need::Play => &mut self.play,
+            Need::Food => &mut self.food,
+        }
+    }
 }
 
 /// Growth per hour while awake.
@@ -169,6 +233,7 @@ const GROWTH: Levels = Levels {
     curiosity: 3.0,
     closeness: 0.5,
     play: 0.9,
+    food: 0.25,
 };
 
 /// Something that happened to it.
@@ -209,6 +274,23 @@ pub enum IdleAction {
         /// How long, in seconds.
         seconds: u16,
     },
+    /// Does this for some minutes.
+    Pastime {
+        /// What.
+        activity: Activity,
+        /// How long, in seconds.
+        seconds: u16,
+    },
+}
+
+/// Something it wants to do, and why.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Idea {
+    /// What.
+    pub action: IdleAction,
+    /// The need behind it. It is only eased once it is done, see
+    /// [`Companion::did`](super::Companion::did).
+    pub need: Need,
 }
 
 /// Needs (0 satisfied .. 1 strong) and what happened today.
@@ -235,6 +317,7 @@ impl Default for Needs {
                 curiosity: 0.5,
                 closeness: 0.3,
                 play: 0.4,
+                food: a_little(),
             },
             at_ms: 0,
             day: None,
@@ -258,8 +341,8 @@ fn one_of(rng: &mut XorShift, gestures: &[Gesture]) -> Gesture {
 }
 
 impl Needs {
-    /// Time passed.
-    pub fn drift(&mut self, now: Now, temperament: Temperament) {
+    /// Time passed. `asleep`: it sleeps on the screen.
+    pub(super) fn drift(&mut self, now: Now, temperament: Temperament, strict: bool, asleep: bool) {
         let gone = now.ms - self.at_ms;
         let begun = self.at_ms != 0 && gone > 0;
         self.at_ms = now.ms;
@@ -269,36 +352,72 @@ impl Needs {
         #[allow(clippy::cast_precision_loss)]
         let hours = gone as f32 / HOUR_MS;
         let factor = temperament.growth();
-        let most = temperament.most();
-        let l = &mut self.levels;
-        if gone > APART_AFTER_MS {
-            let slow = hours * APART_GROWTH;
-            ease(&mut l.rest, RECOVERY * hours);
-            grow(
-                &mut l.curiosity,
-                GROWTH.curiosity * factor.curiosity * slow,
-                APART_MOST,
-            );
-            grow(
-                &mut l.closeness,
-                GROWTH.closeness * factor.closeness * slow,
-                APART_MOST,
-            );
-            grow(&mut l.play, GROWTH.play * factor.play * slow, APART_MOST);
+        let most = temperament.most(strict);
+        let apart = gone > APART_AFTER_MS;
+        let (pace, recovery) = if apart {
+            (APART_GROWTH, RECOVERY)
+        } else if asleep {
+            (SLEEPING_GROWTH, SLEEPING_RECOVERY)
         } else {
-            grow(&mut l.rest, GROWTH.rest * factor.rest * hours, most.rest);
+            (1.0, 0.0)
+        };
+        for need in Need::ALL {
+            let level = self.levels.get_mut(need);
+            if need == Need::Rest && recovery > 0.0 {
+                ease(level, recovery * hours);
+                continue;
+            }
+            let ceiling = most.get(need);
+            let ceiling = if apart {
+                APART_MOST.min(ceiling.max(LEADS))
+            } else {
+                ceiling
+            };
             grow(
-                &mut l.curiosity,
-                GROWTH.curiosity * factor.curiosity * hours,
-                most.curiosity,
+                level,
+                GROWTH.get(need) * factor.get(need) * hours * pace,
+                ceiling,
             );
-            grow(
-                &mut l.closeness,
-                GROWTH.closeness * factor.closeness * hours,
-                most.closeness,
-            );
-            grow(&mut l.play, GROWTH.play * factor.play * hours, most.play);
         }
+    }
+
+    /// Strict needs end: nothing stays higher than it could get without them.
+    pub(super) fn relax(&mut self, temperament: Temperament) {
+        let most = temperament.most(false);
+        for need in Need::ALL {
+            let level = self.levels.get_mut(need);
+            *level = level.min(most.get(need));
+        }
+    }
+
+    /// The need that is felt most, if one is.
+    pub(super) fn felt(&self, temperament: Temperament, strict: bool) -> Option<Need> {
+        let most = temperament.most(strict);
+        Need::ALL
+            .into_iter()
+            .map(|need| (need, self.levels.get(need) / most.get(need)))
+            .filter(|(_, share)| *share >= FELT)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(need, _)| need)
+    }
+
+    /// For the menu.
+    pub(super) fn bars(&self) -> NeedBars {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let met = |level: f32| ((1.0 - level.clamp(0.0, 1.0)) * 100.0).round() as u8;
+        let l = self.levels;
+        NeedBars {
+            rest: met(l.rest),
+            food: met(l.food),
+            closeness: met(l.closeness),
+            play: met(l.play),
+            curiosity: met(l.curiosity),
+        }
+    }
+
+    /// It did something for a need.
+    pub(super) fn eased(&mut self, need: Need, by: f32) {
+        ease(self.levels.get_mut(need), by);
     }
 
     /// Something happened that satisfies (or costs) it.
@@ -322,6 +441,7 @@ impl Needs {
                 ease(&mut l.rest, -0.08);
             }
             Happening::Fed => {
+                ease(&mut l.food, 0.6);
                 ease(&mut l.closeness, 0.2);
                 ease(&mut l.rest, 0.1);
             }
@@ -332,59 +452,73 @@ impl Needs {
         }
     }
 
-    /// Picks what to do now, mostly out of its strongest need, and satisfies
-    /// that need a little.
+    /// Picks what to do now, mostly out of its strongest need.
     pub(super) fn choose(
-        &mut self,
+        &self,
         favorite_spot: Option<f32>,
         bond_level: usize,
+        temperament: Temperament,
         rng: &mut XorShift,
-    ) -> IdleAction {
+    ) -> Idea {
+        // Only the user can do something about hunger.
+        const OWN: [Need; 4] = [Need::Rest, Need::Curiosity, Need::Closeness, Need::Play];
         let l = self.levels;
         // A leading need counts three times as much.
         let weight =
             |level: f32| (0.3 + 2.1 * level * level) * if level >= LEADS { 3.0 } else { 1.0 };
-        let weights = [
-            weight(l.rest),
-            weight(l.curiosity),
-            weight(l.closeness),
-            weight(l.play),
-        ];
+        let weights = OWN.map(|need| weight(l.get(need)));
         let mut roll = rng.next_f32() * weights.iter().sum::<f32>();
-        let need = weights
-            .iter()
-            .position(|w| {
+        let need = OWN
+            .into_iter()
+            .zip(weights)
+            .find(|(_, w)| {
                 roll -= w;
                 roll < 0.0
             })
-            .unwrap_or(0);
-        let l = &mut self.levels;
+            .map_or(Need::Rest, |(need, _)| need);
+        let action = Self::pastime(need, l, temperament, rng)
+            .unwrap_or_else(|| Self::small_thing(need, favorite_spot, bond_level, rng));
+        Idea { action, need }
+    }
+
+    fn pastime(
+        need: Need,
+        levels: Levels,
+        temperament: Temperament,
+        rng: &mut XorShift,
+    ) -> Option<IdleAction> {
+        PASTIMES
+            .iter()
+            .filter(|p| p.need == need)
+            // It does not sleep unless it is tired.
+            .filter(|p| p.activity != Activity::Sleep || levels.rest >= LEADS)
+            .find(|p| rng.next_f32() < PASTIME_SHARE * p.liked_by(temperament))
+            .map(|p| IdleAction::Pastime {
+                activity: p.activity,
+                seconds: p.duration(rng),
+            })
+    }
+
+    fn small_thing(
+        need: Need,
+        favorite_spot: Option<f32>,
+        bond_level: usize,
+        rng: &mut XorShift,
+    ) -> IdleAction {
         let sits = match need {
-            0 => SIT_TO_REST,
-            1 => SIT_TO_LOOK,
+            Need::Rest => SIT_TO_REST,
+            Need::Curiosity => SIT_TO_LOOK,
             _ => 0.0,
         };
         if rng.next_f32() < sits {
-            ease(
-                if need == 0 {
-                    &mut l.rest
-                } else {
-                    &mut l.curiosity
-                },
-                0.4,
-            );
             return sit(rng);
         }
         match need {
-            0 => {
-                ease(&mut l.rest, 0.3);
-                IdleAction::Gesture(one_of(
-                    rng,
-                    &[Gesture::Yawn, Gesture::Stretch, Gesture::RubEyes],
-                ))
-            }
-            1 => {
-                ease(&mut l.curiosity, 0.3);
+            Need::Rest => IdleAction::Gesture(one_of(
+                rng,
+                &[Gesture::Yawn, Gesture::Stretch, Gesture::RubEyes],
+            )),
+            Need::Curiosity => {
                 let roll = rng.next_f32();
                 if roll < 0.12 {
                     return IdleAction::Gesture(Gesture::Think);
@@ -399,8 +533,7 @@ impl Needs {
                 };
                 IdleAction::Stroll { share }
             }
-            2 => {
-                ease(&mut l.closeness, 0.1);
+            Need::Closeness | Need::Food => {
                 if rng.next_f32() < 0.4 {
                     return IdleAction::ComeCloser;
                 }
@@ -410,8 +543,7 @@ impl Needs {
                     one_of(rng, &[Gesture::Wave, Gesture::Sigh])
                 })
             }
-            _ => {
-                ease(&mut l.play, 0.25);
+            Need::Play => {
                 if rng.next_f32() < 0.35 {
                     return IdleAction::Icon;
                 }
@@ -421,6 +553,20 @@ impl Needs {
                 ))
             }
         }
+    }
+
+    /// It did what it wanted: the need behind it is a little smaller.
+    pub(super) fn did(&mut self, idea: Idea) {
+        let by = match (idea.action, idea.need) {
+            // Counts when it is over.
+            (IdleAction::Pastime { .. }, _) => return,
+            (IdleAction::Sit { .. }, _) => 0.4,
+            (_, Need::Rest | Need::Curiosity) => 0.3,
+            (_, Need::Closeness) => 0.1,
+            (_, Need::Play) => 0.25,
+            (_, Need::Food) => 0.0,
+        };
+        self.eased(idea.need, by);
     }
 
     /// Standing at the edge of a window: how it gets down, or not at all.
@@ -453,6 +599,7 @@ impl Needs {
             ),
             (l.closeness, ("anhänglich", "clingy")),
             (l.play, ("in Spiellaune", "in the mood for a game")),
+            (l.food, ("hungrig", "hungry")),
         ]
         .into_iter()
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
@@ -500,7 +647,7 @@ mod tests {
     fn work(needs: &mut Needs, temperament: Temperament, minutes: i64) {
         let start = needs.at_ms.max(1);
         for m in 0..=minutes {
-            needs.drift(at(start + m * 60_000), temperament);
+            needs.drift(at(start + m * 60_000), temperament, false, false);
         }
     }
 
@@ -549,7 +696,12 @@ mod tests {
         let mut needs = Needs::default();
         work(&mut needs, Temperament::Lazy, 120);
         let tired = needs.levels.rest;
-        needs.drift(at(needs.at_ms + 9 * 3_600_000), Temperament::Lazy);
+        needs.drift(
+            at(needs.at_ms + 9 * 3_600_000),
+            Temperament::Lazy,
+            false,
+            false,
+        );
         assert!(tired > 0.9 && needs.levels.rest < 0.01);
         assert!(needs.levels.closeness <= APART_MOST);
     }
@@ -559,31 +711,80 @@ mod tests {
         let mut needs = Needs::default();
         work(&mut needs, Temperament::Shy, 10);
         let before = needs.levels;
-        needs.drift(at(5), Temperament::Shy);
+        needs.drift(at(5), Temperament::Shy, false, false);
         assert_eq!(needs.levels, before);
     }
 
     #[test]
     fn the_strongest_need_decides_mostly() {
         let mut rng = XorShift::new(5);
-        let (mut strolls, mut watched) = (0, 0);
+        let (mut strolls, mut watched, mut busy) = (0, 0, 0);
         for _ in 0..200 {
             let mut needs = Needs::default();
             needs.levels.curiosity = 1.0;
-            match needs.choose(Some(0.25), 0, &mut rng) {
+            let before = needs.levels;
+            let idea = needs.choose(Some(0.25), 0, Temperament::Curious, &mut rng);
+            assert_eq!(needs.levels, before, "nothing is done yet");
+            match idea.action {
                 IdleAction::Stroll { share } => {
                     assert!((0.0..=1.0).contains(&share));
                     strolls += 1;
                 }
                 IdleAction::Watch => watched += 1,
                 IdleAction::ComeCloser | IdleAction::Icon => {}
+                IdleAction::Pastime { activity, seconds } => {
+                    assert_ne!(activity, Activity::Sleep, "it is not tired");
+                    assert!((60..=300).contains(&seconds));
+                    busy += 1;
+                }
                 IdleAction::Gesture(g) => assert_ne!(g, Gesture::Heart, "needs a closer bond"),
                 IdleAction::Sit { share, seconds } => {
                     assert!((0.0..=1.0).contains(&share) && (60..=240).contains(&seconds));
                 }
             }
         }
-        assert!(strolls > 70, "{strolls}");
+        assert!(strolls > 45, "{strolls}");
         assert!(watched > 5, "{watched}");
+        assert!((15..80).contains(&busy), "{busy}");
+    }
+
+    #[test]
+    fn a_need_is_eased_by_doing_something() {
+        let mut needs = Needs::default();
+        needs.levels.play = 0.6;
+        let idea = Idea {
+            action: IdleAction::Icon,
+            need: Need::Play,
+        };
+        needs.did(idea);
+        assert!((needs.levels.play - 0.35).abs() < 0.001);
+    }
+
+    #[test]
+    fn only_strict_needs_let_it_starve() {
+        let hours = |strict: bool| {
+            let mut needs = Needs::default();
+            for m in 0..=600 {
+                needs.drift(at(1 + m * 60_000), Temperament::Curious, strict, false);
+            }
+            needs
+        };
+        assert!((hours(false).levels.food - 0.6).abs() < 0.01);
+        let mut starving = hours(true);
+        assert!(starving.levels.food > 0.99);
+        assert_eq!(starving.bars().food, 0);
+        starving.relax(Temperament::Curious);
+        assert!(starving.levels.food < 0.61);
+    }
+
+    #[test]
+    fn sleeping_rests_it() {
+        let mut needs = Needs::default();
+        needs.levels.rest = 1.0;
+        needs.drift(at(1), Temperament::Curious, false, true);
+        for m in 1..=20 {
+            needs.drift(at(1 + m * 60_000), Temperament::Curious, false, true);
+        }
+        assert!(needs.levels.rest < 0.05, "{:?}", needs.levels);
     }
 }

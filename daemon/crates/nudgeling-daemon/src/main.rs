@@ -16,6 +16,7 @@ use nudgeling_daemon::body::Body;
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, Life, SharedCompanion};
+use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::{Settings, SharedSettings};
 use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_daemon::tools::VoiceTools;
@@ -362,13 +363,20 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 None
             };
+            let reflexes = Reflexes::new(
+                hub.clone(),
+                Arc::clone(&companion),
+                body,
+                settings.clone(),
+                Arc::clone(&mood),
+            );
             let deps = VoiceDeps {
                 hub,
                 mood,
                 memory: memory.clone(),
                 tools,
                 companion: Some(companion),
-                body,
+                reflexes,
                 settings,
                 eyes,
             };

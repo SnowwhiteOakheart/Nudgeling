@@ -66,6 +66,8 @@ pub struct Controller {
     /// Waits until the figure stands still.
     next_rig: Option<Box<dyn Rig>>,
     events: Vec<Event>,
+    /// See [`Self::lift`].
+    lifted: f32,
     /// Seconds since the start; f64, because it runs all day.
     time: f64,
     walk: locomotion::Walk,
@@ -111,6 +113,7 @@ impl Controller {
             wanted_model: None,
             next_rig: None,
             events: Vec::new(),
+            lifted: 0.0,
             time: 0.0,
             walk: locomotion::Walk::default(),
             face: face::Face::default(),

@@ -153,7 +153,22 @@ impl Controller {
     }
 
     pub(super) fn sync_position(&mut self) {
-        let at = self.space.screen_to_world(self.anchor, 0.0);
-        self.rig.set_position(at + Vec3::Y * self.gesture.hop);
+        let up = self.gesture.hop + self.lifted;
+        self.rig.set_position(self.ground() + Vec3::Y * up);
+    }
+
+    /// Where it stands, world space.
+    #[must_use]
+    pub fn ground(&self) -> Vec3 {
+        self.space.screen_to_world(self.anchor, 0.0)
+    }
+
+    /// Raises the picture of the figure, because it sits on something (m).
+    #[allow(clippy::float_cmp)]
+    pub fn lift(&mut self, meters: f32) {
+        if self.lifted != meters {
+            self.lifted = meters;
+            self.sync_position();
+        }
     }
 }

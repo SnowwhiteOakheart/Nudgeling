@@ -1,0 +1,502 @@
+//! What the figure does for minutes: reads, drinks tea, fishes, sleeps. The
+//! daemon says when it starts and ends. Here it sits down (on a window it
+//! sits already, on the floor there is a cushion), holds its things and lets
+//! go of them while it has something else to do.
+
+use std::f32::consts::{PI, TAU};
+
+use glam::{Affine3A, Quat, Vec3, vec3};
+use nudgeling_figure::rig::{BodyState, Prop, PropShape};
+use nudgeling_protocol::{Activity, Expression, LookTarget};
+
+use crate::controller::Controller;
+use crate::geom::{lerp, move_toward, smoothstep, to_point};
+
+/// Takes its things out or puts them away within this time (s).
+const TAKE_S: f32 = 0.45;
+/// The cushion appears a little faster than it sits down (s).
+const CUSHION_S: f32 = 0.3;
+/// Turned a little to the side, so that the legs are visible.
+const FACING: f32 = 0.22;
+/// How far the feet of the sitting figure are below its place (body heights).
+const FEET_HANG: f32 = 0.1;
+const EYES_MS: u32 = 700;
+
+const COVER: [f32; 4] = [0.66, 0.26, 0.24, 1.0];
+const PAPER: [f32; 4] = [0.97, 0.94, 0.86, 1.0];
+const CUP: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
+const TEA: [f32; 4] = [0.62, 0.36, 0.14, 1.0];
+const ROD: [f32; 4] = [0.66, 0.45, 0.24, 1.0];
+const LINE: [f32; 4] = [0.92, 0.94, 0.97, 0.9];
+const FLOAT: [f32; 4] = [0.9, 0.22, 0.2, 1.0];
+const CUSHION: [f32; 4] = [0.4, 0.35, 0.52, 1.0];
+
+#[derive(Debug, Default)]
+pub struct Pastime {
+    doing: Option<Activity>,
+    /// Since it has its things in its hands (s).
+    time: f32,
+    /// How far they are out, `0.0..=1.0`.
+    out: f32,
+    /// How large the cushion is, `0.0..=1.0`, and where it lies.
+    cushion: f32,
+    place: Vec3,
+    /// It put the figure onto the cushion.
+    is_sitting: bool,
+    has_hands: bool,
+    eyes_shut: bool,
+    props: Vec<Prop>,
+}
+
+/// Where the hands go and what it looks at, in body heights, seen from between
+/// the eyes: x to its left, z forward.
+struct Pose {
+    left: Vec3,
+    right: Vec3,
+    /// `None`: whatever catches its eye.
+    looks_at: Option<Vec3>,
+    lean: f32,
+}
+
+impl Pastime {
+    /// Begins with `activity` as soon as the figure has time.
+    pub fn start(&mut self, activity: Activity, c: &mut Controller) {
+        if self.doing != Some(activity) {
+            self.stop(c);
+            self.time = 0.0;
+        }
+        self.doing = Some(activity);
+    }
+
+    pub fn stop(&mut self, c: &mut Controller) {
+        if self.doing.take().is_some() {
+            self.let_go(c);
+            self.stand_up(c);
+        }
+    }
+
+    #[must_use]
+    pub const fn doing(&self) -> Option<Activity> {
+        self.doing
+    }
+
+    /// Book, cup, rod and cushion.
+    #[must_use]
+    pub fn props(&self) -> &[Prop] {
+        &self.props
+    }
+
+    /// `is_blocked`: the figure plays something else.
+    pub fn update(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
+        self.props.clear();
+        let on_window = c.seated_on().is_some() && !c.is_walking() && c.is_at_rest();
+        let has_time = c.visible && !is_blocked && (on_window || c.is_free() && !c.is_walking());
+        let active = self.doing.filter(|_| has_time);
+        if active.is_some() && !on_window {
+            if !self.is_sitting {
+                self.is_sitting = true;
+                self.place = c.ground();
+            }
+            c.rig_mut().set_facing(FACING);
+            c.rig_mut().set_body_state(BodyState::Sit);
+        } else {
+            self.stand_up(c);
+        }
+        let cushion = if self.is_sitting { 1.0 } else { 0.0 };
+        self.cushion = move_toward(self.cushion, cushion, delta / CUSHION_S);
+        let share = smoothstep(0.0, 1.0, self.cushion);
+        c.lift(share * FEET_HANG * c.rig().height());
+        if self.cushion > 0.0 {
+            self.props.extend(cushion_at(self.place, share, c));
+        }
+        // A gesture needs the hands.
+        let holds = active.is_some() && !c.is_gesturing();
+        self.out = move_toward(self.out, if holds { 1.0 } else { 0.0 }, delta / TAKE_S);
+        let Some(activity) = active.filter(|_| self.out > 0.0) else {
+            self.let_go(c);
+            return;
+        };
+        self.time += delta;
+        let shut = activity == Activity::Sleep && holds;
+        self.shut_eyes(shut, c);
+        let body = Body::of(c);
+        let pose = pose(activity, self.time);
+        let out = smoothstep(0.0, 1.0, self.out);
+        self.has_hands = true;
+        c.rig_mut()
+            .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
+        c.rig_mut().set_effort(pose.lean * out, 0.0);
+        let looks_at = pose.looks_at.filter(|_| holds && !c.is_talking());
+        c.set_look_target(
+            looks_at.map_or(LookTarget::Cursor, |at| LookTarget::Screen {
+                point: to_point(c.space.world_to_screen(body.at(at))),
+            }),
+        );
+        match activity {
+            Activity::Read => self.props.extend(book(&body, self.time, out)),
+            Activity::Tea => self.props.extend(tea(&body, self.time, out)),
+            Activity::Fish => {
+                let floor = self.is_sitting.then_some(self.place.y);
+                self.props.extend(rod(&body, self.time, out, floor));
+            }
+            Activity::Sleep => {}
+        }
+    }
+
+    fn shut_eyes(&mut self, shut: bool, c: &mut Controller) {
+        if self.eyes_shut != shut {
+            self.eyes_shut = shut;
+            let weight = if shut { 1.0 } else { 0.0 };
+            c.set_expression(Expression::Blink, weight, EYES_MS);
+        }
+    }
+
+    /// Free hands, open eyes.
+    fn let_go(&mut self, c: &mut Controller) {
+        self.shut_eyes(false, c);
+        if std::mem::take(&mut self.has_hands) {
+            let at = c.rig().position();
+            c.rig_mut().set_hand_targets(at, at, 0.0);
+            c.rig_mut().set_effort(0.0, 0.0);
+            c.set_look_target(LookTarget::Cursor);
+        }
+        self.out = 0.0;
+    }
+
+    fn stand_up(&mut self, c: &mut Controller) {
+        // Whoever took the figure away has posed it already.
+        if std::mem::take(&mut self.is_sitting) && c.is_free() && !c.is_walking() {
+            c.rig_mut().set_facing(0.0);
+            c.rig_mut().set_body_state(BodyState::Idle);
+        }
+    }
+}
+
+/// The figure as a frame of reference: body heights from between its eyes.
+struct Body {
+    frame: Affine3A,
+    height: f32,
+}
+
+impl Body {
+    fn of(c: &Controller) -> Self {
+        let rig = c.rig();
+        let height = rig.height();
+        let (_, turn, _) = rig.pose().root.to_scale_rotation_translation();
+        let scale = Vec3::splat(height);
+        Self {
+            frame: Affine3A::from_scale_rotation_translation(scale, turn, rig.eye_position()),
+            height,
+        }
+    }
+
+    fn at(&self, p: Vec3) -> Vec3 {
+        self.frame.transform_point3(p)
+    }
+
+    fn prop(&self, shape: PropShape, part: Affine3A, color: [f32; 4]) -> Prop {
+        Prop {
+            shape,
+            transform: self.frame * part,
+            color,
+        }
+    }
+
+    fn tube(&self, points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) -> Prop {
+        Prop {
+            shape: PropShape::Tube {
+                points: points.into_iter().map(|p| self.at(p)).collect(),
+                radius: radius * self.height,
+            },
+            transform: Affine3A::IDENTITY,
+            color,
+        }
+    }
+}
+
+fn part(size: Vec3, turn: Quat, at: Vec3) -> Affine3A {
+    Affine3A::from_scale_rotation_translation(size, turn, at)
+}
+
+fn pose(activity: Activity, time: f32) -> Pose {
+    match activity {
+        Activity::Read => {
+            let book = book_at();
+            Pose {
+                left: book.transform_point3(vec3(0.07, -0.05, 0.012)),
+                right: book.transform_point3(vec3(-0.07, -0.05, 0.012)),
+                // The eyes do the rest of the way.
+                looks_at: Some(BOOK + Vec3::Y * 0.07),
+                lean: 0.1,
+            }
+        }
+        Activity::Tea => {
+            let cup = cup_at(time);
+            Pose {
+                left: SAUCER - Vec3::Y * 0.022,
+                right: cup.transform_point3(vec3(-0.034, -0.005, 0.0)),
+                // The mouth meets the cup.
+                looks_at: (sips(time) > 0.0).then_some(Vec3::Z),
+                lean: 0.0,
+            }
+        }
+        Activity::Fish => Pose {
+            left: GRIP,
+            right: GRIP - ROD_WAY.normalize() * 0.08,
+            looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
+            lean: 0.12,
+        },
+        Activity::Sleep => {
+            // Slow breaths.
+            let breath = (time * TAU / 4.6).sin();
+            Pose {
+                left: vec3(0.05, -0.4, 0.13),
+                right: vec3(-0.05, -0.4, 0.13),
+                looks_at: Some(vec3(0.12, -0.42 + 0.03 * breath, 0.6)),
+                lean: 0.28 - 0.03 * breath,
+            }
+        }
+    }
+}
+
+// --- Book ---------------------------------------------------------------------
+
+const BOOK: Vec3 = vec3(0.0, -0.23, 0.23);
+/// Turns a page this often, and takes this long (s).
+const PAGE_S: f32 = 9.0;
+const TURN_S: f32 = 0.9;
+/// How far the covers are bent towards the reader.
+const BEND: f32 = 0.3;
+
+/// The open book lies in its xy plane, the reader is on the side of -z.
+fn book_at() -> Affine3A {
+    part(Vec3::ONE, Quat::from_rotation_x(0.75), BOOK)
+}
+
+fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+    let whole = book_at() * Affine3A::from_scale(Vec3::splat(out));
+    let leaf = |angle: f32, size: Vec3, lift: f32, color| {
+        let half = part(size, Quat::IDENTITY, vec3(size.x * 0.5, 0.0, 0.0));
+        let turned = part(Vec3::ONE, Quat::from_rotation_y(angle), Vec3::Z * -lift);
+        body.prop(PropShape::Cube, whole * turned * half, color)
+    };
+    let mut props = Vec::with_capacity(5);
+    for angle in [BEND, PI - BEND] {
+        props.push(leaf(angle, vec3(0.088, 0.13, 0.005), 0.0, COVER));
+        props.push(leaf(angle, vec3(0.081, 0.12, 0.009), 0.005, PAPER));
+    }
+    let turning = (time % PAGE_S - (PAGE_S - TURN_S)) / TURN_S;
+    if turning > 0.0 {
+        let angle = lerp(BEND, PI - BEND, smoothstep(0.0, 1.0, turning));
+        props.push(leaf(angle, vec3(0.08, 0.118, 0.001), 0.008, PAPER));
+    }
+    props
+}
+
+// --- Tea ----------------------------------------------------------------------
+
+const SAUCER: Vec3 = vec3(0.03, -0.315, 0.19);
+const MOUTH: Vec3 = vec3(-0.01, -0.07, 0.115);
+const SIP_S: f32 = 8.0;
+
+/// How far the cup is on its way from the saucer to the mouth.
+fn sips(time: f32) -> f32 {
+    let t = time % SIP_S;
+    smoothstep(4.5, 5.4, t) * (1.0 - smoothstep(6.6, 7.5, t))
+}
+
+fn cup_at(time: f32) -> Affine3A {
+    let t = time % SIP_S;
+    let up = sips(time);
+    let tilt = 0.65 * smoothstep(5.2, 5.8, t) * (1.0 - smoothstep(6.3, 6.8, t));
+    part(
+        Vec3::ONE,
+        Quat::from_rotation_x(-tilt),
+        (SAUCER + Vec3::Y * 0.026).lerp(MOUTH, up),
+    )
+}
+
+fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+    let grown = Affine3A::from_scale(Vec3::splat(out));
+    let cup = cup_at(time) * grown;
+    let round = |whole: Affine3A, size: Vec3, y: f32, color| {
+        let at = part(size, Quat::IDENTITY, Vec3::Y * y);
+        body.prop(PropShape::Cylinder, whole * at, color)
+    };
+    let saucer = part(Vec3::ONE, Quat::IDENTITY, SAUCER) * grown;
+    let handle = (0..=8_u8).map(|i| {
+        let (sin, cos) = (PI * f32::from(i) / 8.0).sin_cos();
+        cup.transform_point3(vec3(-0.024 - 0.014 * sin, 0.012 * cos, 0.0))
+    });
+    let mut props = vec![
+        round(saucer, vec3(0.085, 0.005, 0.085), 0.0, CUP),
+        round(cup, vec3(0.05, 0.044, 0.05), 0.0, CUP),
+        round(cup, vec3(0.043, 0.002, 0.043), 0.0222, TEA),
+        body.tube(handle, 0.003, CUP),
+    ];
+    // Steam while the cup stands.
+    for puff in 0..3_u8 {
+        let age = (time * 0.4 + f32::from(puff) / 3.0).fract();
+        let at = SAUCER + vec3(0.008 * (age * 9.0).sin(), 0.055 + 0.07 * age, 0.0);
+        let size = Vec3::splat(0.012 + 0.016 * age);
+        let still = 1.0 - smoothstep(4.2, 4.6, time % SIP_S);
+        let alpha = 0.22 * (age * PI).sin() * still * out;
+        if alpha > 0.01 {
+            let steam = [1.0, 1.0, 1.0, alpha];
+            props.push(body.prop(PropShape::Sphere, part(size, Quat::IDENTITY, at), steam));
+        }
+    }
+    props
+}
+
+// --- Rod ----------------------------------------------------------------------
+
+const GRIP: Vec3 = vec3(0.09, -0.33, 0.18);
+/// From the grip to the tip.
+const ROD_WAY: Vec3 = vec3(0.62, 0.3, 0.1);
+/// Something bites this often, and pulls this long (s).
+const BITE_S: f32 = 19.0;
+const PULL_S: f32 = 2.2;
+const LINE_LENGTH: f32 = 0.78;
+
+/// How strongly something pulls right now.
+fn bite(time: f32) -> f32 {
+    let t = time % BITE_S - (BITE_S - PULL_S);
+    if t < 0.0 {
+        return 0.0;
+    }
+    (t / PULL_S * PI).sin() * (0.6 + 0.4 * (t * 17.0).sin())
+}
+
+fn rod_tip(time: f32) -> Vec3 {
+    GRIP + ROD_WAY - Vec3::Y * (0.04 * bite(time) + 0.004 * (time * 1.3).sin())
+}
+
+/// `floor`: the line ends above it (world height).
+fn rod(body: &Body, time: f32, out: f32, floor: Option<f32>) -> Vec<Prop> {
+    let end = GRIP - ROD_WAY.normalize() * 0.12;
+    let tip = end.lerp(rod_tip(time), out);
+    // It bends a little under its own weight.
+    let bow = |share: f32| end.lerp(tip, share) + Vec3::Y * 0.05 * out * (share * PI).sin();
+    let stick = (0..=10_u8).map(|i| bow(f32::from(i) / 10.0));
+    let mut length = LINE_LENGTH;
+    if let Some(floor) = floor {
+        length = length.min((body.at(tip).y - floor) / body.height - 0.03);
+    }
+    let sway = vec3(0.012 * (time * 0.9).sin(), 0.0, 0.0);
+    let drop = length.max(0.05) * out + 0.02 * bite(time);
+    let float = tip + sway - Vec3::Y * drop;
+    let line = [tip, tip.lerp(float, 0.5) + sway * 0.3, float];
+    let ball = |y: f32, color| {
+        let at = float + Vec3::Y * y;
+        let size = vec3(0.024, 0.02, 0.024) * out;
+        body.prop(PropShape::Sphere, part(size, Quat::IDENTITY, at), color)
+    };
+    vec![
+        body.tube(stick, 0.005, ROD),
+        body.tube(line, 0.0014, LINE),
+        ball(0.0, FLOAT),
+        ball(0.007, CUP),
+    ]
+}
+
+// --- Cushion --------------------------------------------------------------------
+
+/// A pouf on the floor, as high as the figure sits.
+fn cushion_at(place: Vec3, share: f32, c: &Controller) -> [Prop; 2] {
+    let (height, seat) = (c.rig().height(), c.rig().seat_height());
+    let high = (seat + FEET_HANG * height) * 0.84 * share;
+    let wide = height * 0.27 * share;
+    let place = place - Vec3::Z * height * 0.04;
+    let prop = |shape, size: Vec3, y: f32| Prop {
+        shape,
+        transform: part(size, Quat::IDENTITY, place + Vec3::Y * y),
+        color: CUSHION,
+    };
+    [
+        prop(PropShape::Cylinder, vec3(wide, high, wide), high * 0.5),
+        prop(
+            PropShape::Sphere,
+            vec3(wide, height * 0.08 * share, wide),
+            high,
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_rig::{DT, controller_and_rig, run};
+
+    fn play(p: &mut Pastime, c: &mut Controller, seconds: f32) {
+        for _ in 0..(seconds / DT) as usize {
+            run(c, DT);
+            p.update(DT, false, c);
+        }
+    }
+
+    #[test]
+    fn sits_down_with_its_things_and_puts_them_away() {
+        for activity in [
+            Activity::Read,
+            Activity::Tea,
+            Activity::Fish,
+            Activity::Sleep,
+        ] {
+            let (mut c, seen) = controller_and_rig();
+            let mut p = Pastime::default();
+            p.start(activity, &mut c);
+            play(&mut p, &mut c, 30.0);
+            assert_eq!(seen.borrow().state, BodyState::Sit, "{activity:?}");
+            assert!((seen.borrow().hands.2 - 1.0).abs() < 1e-3);
+            let cushion = 2;
+            assert_eq!(p.props().len() == cushion, activity == Activity::Sleep);
+            for prop in p.props() {
+                assert!(prop.transform.is_finite());
+            }
+            p.stop(&mut c);
+            assert_eq!(p.doing(), None);
+            play(&mut p, &mut c, 1.0);
+            assert_eq!(seen.borrow().state, BodyState::Idle);
+            assert!(seen.borrow().hands.2.abs() < 1e-3);
+            assert!(p.props().is_empty());
+        }
+    }
+
+    #[test]
+    fn goes_on_after_it_was_carried() {
+        let (mut c, seen) = controller_and_rig();
+        let mut p = Pastime::default();
+        p.start(Activity::Read, &mut c);
+        play(&mut p, &mut c, 2.0);
+        c.pick_up(c.anchor);
+        play(&mut p, &mut c, 1.0);
+        assert_eq!(seen.borrow().state, BodyState::Held);
+        assert!(p.props().is_empty(), "the book is put away");
+        c.let_go();
+        play(&mut p, &mut c, 6.0);
+        assert_eq!(seen.borrow().state, BodyState::Sit);
+        assert!(p.props().len() > 2);
+    }
+
+    #[test]
+    fn free_hands_for_a_gesture() {
+        let (mut c, seen) = controller_and_rig();
+        let mut p = Pastime::default();
+        p.start(Activity::Tea, &mut c);
+        play(&mut p, &mut c, 2.0);
+        c.play(nudgeling_figure::Gesture::Wave);
+        play(&mut p, &mut c, 0.6);
+        assert!(seen.borrow().hands.2.abs() < 1e-3);
+        play(&mut p, &mut c, 8.0);
+        assert!(seen.borrow().hands.2 > 0.9);
+    }
+
+    #[test]
+    fn a_page_goes_over_and_a_fish_bites() {
+        assert!(bite(1.0).abs() < 1e-6);
+        assert!(bite(BITE_S - PULL_S * 0.5).abs() > 0.1);
+        let cup = |t: f32| cup_at(t).translation.y;
+        assert!(cup(6.0) > cup(1.0) + 0.15);
+    }
+}

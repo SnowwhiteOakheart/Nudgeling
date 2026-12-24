@@ -1,4 +1,5 @@
-//! The bond: grows with days together and with care, never drops.
+//! The bond: grows with days together and with care. It only ever drops with
+//! strict needs, which are off by default.
 
 use chrono::NaiveDate;
 use nudgeling_protocol::UiLanguage;
@@ -40,6 +41,8 @@ pub enum Care {
     Treat,
     /// Finished a pomodoro together.
     Pomodoro,
+    /// Granted a wish.
+    Wish,
 }
 
 impl Care {
@@ -48,7 +51,7 @@ impl Care {
             Self::Pat => 2,
             Self::Talk | Self::Play => 3,
             Self::Feed => 4,
-            Self::Treat | Self::Pomodoro => 6,
+            Self::Treat | Self::Pomodoro | Self::Wish => 6,
         }
     }
 }
@@ -79,6 +82,8 @@ pub struct Gifts {
 pub struct Bond {
     /// Points so far.
     pub points: u32,
+    /// Points it had at most: gifts are for keeps, even if the bond fades.
+    pub best: u32,
     /// Days together.
     pub days: u32,
     /// Last day counted.
@@ -93,19 +98,24 @@ pub struct Bond {
     pub told_of_colors: bool,
 }
 
+fn level_of(points: u32) -> usize {
+    LEVELS.iter().rposition(|p| points >= *p).unwrap_or(0)
+}
+
 impl Bond {
     /// Current level, `0..=5`.
     #[must_use]
     pub fn level(&self) -> usize {
-        LEVELS.iter().rposition(|p| self.points >= *p).unwrap_or(0)
+        level_of(self.points)
     }
 
     /// What it brought so far.
     #[must_use]
     pub fn gifts(&self) -> Gifts {
+        let level = level_of(self.points.max(self.best));
         Gifts {
-            blossom: self.level() >= BLOSSOM_LEVEL,
-            blossom_colors: self.level() >= COLORS_LEVEL,
+            blossom: level >= BLOSSOM_LEVEL,
+            blossom_colors: level >= COLORS_LEVEL,
         }
     }
 
@@ -134,8 +144,16 @@ impl Bond {
     fn add(&mut self, points: u32) -> Option<usize> {
         let before = self.level();
         self.points = self.points.saturating_add(points);
+        self.best = self.best.max(self.points);
         let after = self.level();
         (after > before).then_some(after)
+    }
+
+    /// It fades. Only with strict needs, see
+    /// [`Companion::set_strict`](super::Companion::set_strict).
+    pub(super) fn fade(&mut self, points: u32) {
+        self.best = self.best.max(self.points);
+        self.points = self.points.saturating_sub(points);
     }
 
     /// The user is here on `day`; a new day counts once.
@@ -186,6 +204,19 @@ mod tests {
         assert_eq!(back.days_away, 4);
         assert!(!bond.visit(day(3)).new_day);
         assert_eq!((bond.days, bond.points), (2, 20));
+    }
+
+    #[test]
+    fn gifts_stay_when_it_fades() {
+        let mut bond = Bond {
+            points: 125,
+            ..Bond::default()
+        };
+        bond.fade(20);
+        assert_eq!((bond.points, bond.level()), (105, 1));
+        assert!(bond.gifts().blossom);
+        bond.fade(1000);
+        assert_eq!(bond.points, 0);
     }
 
     #[test]

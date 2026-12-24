@@ -12,17 +12,21 @@ use std::time::Duration;
 
 use chrono::Local;
 use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::lines::{self, Topic};
+use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    DaemonToStage, Descent, Gesture, Language, Locomotion, MoodLabel, ScreenPoint, UiLanguage,
+    Activity, DaemonToStage, Descent, Gesture, Language, Locomotion, MoodLabel, ScreenPoint,
+    UiLanguage,
 };
 use serde_json::json;
 
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, StageView};
+use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 
 /// Name of the tool for the language model.
@@ -63,6 +67,10 @@ pub enum Move {
     NextWindow,
     /// Gets down from the window it sits on.
     GetDown,
+    /// Sits down on a window.
+    Sit,
+    /// Does this for some minutes.
+    Pastime(Activity),
 }
 
 /// Something the body can do.
@@ -110,9 +118,24 @@ const fn going(
     }
 }
 
+const fn pastime(
+    name: &'static str,
+    activity: Activity,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what: Move::Pastime(activity),
+        hard: false,
+        german,
+        english,
+    }
+}
+
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 27] = [
+pub const ABILITIES: [Ability; 32] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -140,6 +163,11 @@ pub const ABILITIES: [Ability; 27] = [
     going("come_here", Move::Walk(Way::Pointer), "kommst zum Mauszeiger des Nutzers", "come to the user's mouse pointer"),
     going("jump_to_next_window", Move::NextWindow, "springst auf das nächste Fenster und setzt dich darauf", "jump onto the next window and sit down on it"),
     going("get_down", Move::GetDown, "kommst vom Fenster herunter", "get down from the window"),
+    going("sit_down", Move::Sit, "setzt dich auf eine Fensterkante", "sit down on the edge of a window"),
+    pastime("read_a_book", Activity::Read, "liest eine Weile in einem Buch", "read a book for a while"),
+    pastime("drink_tea", Activity::Tea, "trinkst eine Tasse Tee", "drink a cup of tea"),
+    pastime("go_fishing", Activity::Fish, "angelst von einer Fensterkante", "fish from the edge of a window"),
+    pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
 ];
 
 /// The ability with this name.
@@ -232,6 +260,21 @@ impl Ability {
         ]
     }
 
+    /// What the figure says about it without a language model.
+    #[must_use]
+    pub fn line(&self, answer: &Answer, companion: &SharedCompanion) -> String {
+        let mut companion = life::lock(companion);
+        let topic = match (answer, self.what) {
+            (Answer::Does, Move::Pastime(activity)) => Pastime::of(activity).begins,
+            (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
+            (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
+            (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
+            (Answer::Refuses(Excuse::NoDesire), _) => Topic::RefuseNoDesire,
+            (Answer::Cannot(_), _) => Topic::Cannot,
+        };
+        companion.words(topic)
+    }
+
     /// Result of the tool call.
     #[must_use]
     pub fn result(&self, answer: &Answer) -> String {
@@ -255,12 +298,22 @@ pub struct Body {
     pub(crate) companion: SharedCompanion,
     pub(crate) percher: Percher,
     pub(crate) stage: Arc<Mutex<StageView>>,
+    pub(crate) pastimes: Pastimes,
 }
 
 impl Body {
     /// The user wants it to do something: it does, if it can and feels like it.
     #[must_use]
     pub fn asked(&self, ability: &Ability) -> Answer {
+        if self.view().is_busy() {
+            return Answer::Cannot("you are busy with something else");
+        }
+        self.asked_in_menu(ability)
+    }
+
+    /// The same from the menu, which keeps the stage busy itself.
+    #[must_use]
+    pub fn asked_in_menu(&self, ability: &Ability) -> Answer {
         if let Err(why) = self.can(ability.what) {
             return Answer::Cannot(why);
         }
@@ -301,11 +354,9 @@ impl Body {
     }
 
     fn can(&self, what: Move) -> Result<(), &'static str> {
-        if self.view().is_busy() {
-            return Err("you are busy with something else");
-        }
         let sits = self.percher.is_sitting();
         match what {
+            Move::Sit if sits => Err("you are sitting on a window already"),
             Move::GetDown if !sits => Err("you are standing on the floor already"),
             Move::Gesture(
                 Gesture::Dance | Gesture::Jump | Gesture::Crouch | Gesture::TurnAround,
@@ -315,7 +366,31 @@ impl Body {
     }
 
     fn does(&self, what: Move) -> Result<(), &'static str> {
+        // It can nod or wave with a book in its hand, nothing more.
+        let goes_with_a_book = matches!(
+            what,
+            Move::Gesture(
+                Gesture::Nod
+                    | Gesture::ShakeHead
+                    | Gesture::Wave
+                    | Gesture::Shrug
+                    | Gesture::Sigh
+                    | Gesture::Yawn
+            )
+        );
+        if !goes_with_a_book {
+            self.pastimes.stop();
+        }
         match what {
+            Move::Sit => {
+                let roll = life::lock(&self.companion).roll();
+                self.percher.sit(None, roll, STAY).map_err(|err| {
+                    tracing::debug!(%err, "nowhere to sit");
+                    "there is no window with a free upper edge and room above it"
+                })?;
+                Ok(())
+            }
+            Move::Pastime(activity) => self.pass_time(activity),
             Move::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 Ok(())
@@ -339,6 +414,21 @@ impl Body {
                 Ok(())
             }
         }
+    }
+
+    fn pass_time(&self, activity: Activity) -> Result<(), &'static str> {
+        let seconds = {
+            let mut companion = life::lock(&self.companion);
+            if activity == Activity::Sleep {
+                companion.lie_down(Now::at(&Local::now()));
+            }
+            companion.pastime_length(activity)
+        };
+        let length = Duration::from_secs(u64::from(seconds));
+        self.pastimes.start(activity, length).map_err(|err| {
+            tracing::debug!(%err, "no pastime");
+            "there is no window to sit on for that"
+        })
     }
 
     fn walk(&self, way: Way) -> Result<(), &'static str> {
@@ -467,6 +557,19 @@ const GERMAN: &[Phrase] = &[
     phrase("bow", &["verbeug", "verbeuge"], &["verbeugen"], &[]),
     phrase("stretch", &["streck", "strecke"], &["strecken"], &[]),
     phrase("cheer", &["jubel", "juble"], &["jubeln"], &[]),
+    phrase("sit_down", &["setz", "setze"], &["setzen", "hinsetzen"], &[&["dich", "hin"]]),
+    phrase("sit_down", &["nimm"], &["nehmen"], &[&["platz"]]),
+    Phrase { most: 2, ..phrase("sit_down", &["sitz", "platz"], &[], &[]) },
+    phrase("get_down", &["steh", "stehe"], &["aufstehen"], &[&["auf", "aufstehen"]]),
+    phrase("read_a_book", &["lies", "lese", "les"], &["lesen"], &[&["buch", "bisschen"]]),
+    Phrase { most: 3, ..phrase("read_a_book", &["lies", "lese", "les"], &["lesen"], &[&["was", "etwas"]]) },
+    phrase("drink_tea", &["trink", "trinke"], &["trinken"], &[&["tee"]]),
+    phrase("go_fishing", GO_DE, &["angeln", "fischen"], &[&["angeln", "fischen"]]),
+    Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
+    phrase("sleep", GO_DE, &["schlafen"], &[&["schlafen", "bett"]]),
+    phrase("sleep", &["leg", "lege"], &["hinlegen"], &[&["dich"], &["hin", "schlafen"]]),
+    Phrase { most: 4, ..phrase("sleep", &["schlaf", "schlafe"], &[], &[]) },
+    Phrase { most: 4, ..phrase("sleep", &["gute"], &[], &[&["nacht"]]) },
 ];
 
 const LIFT_EN: &[&str] = &["raise", "lift"];
@@ -508,6 +611,17 @@ const ENGLISH: &[Phrase] = &[
     phrase("bow", &["bow"], &["bow"], &[]),
     phrase("stretch", &["stretch"], &["stretch"], &[]),
     phrase("cheer", &["cheer"], &["cheer"], &[]),
+    phrase("sit_down", &["sit", "take"], &["sit", "take"], &[&["down", "seat"]]),
+    Phrase { most: 4, ..phrase("get_down", &["stand", "get"], &["stand"], &[&["up"]]) },
+    phrase("read_a_book", &["read"], &["read"], &[&["book"]]),
+    Phrase { most: 3, ..phrase("read_a_book", &["read"], &[], &[&["something", "bit"]]) },
+    phrase("drink_tea", &["drink", "have"], &["drink", "have"], &[&["tea"]]),
+    phrase("go_fishing", GO_EN, GO_EN, &[&["fishing"]]),
+    phrase("go_fishing", &["fish"], &["fish"], &[]),
+    phrase("sleep", GO_EN, GO_EN, &[&["sleep", "bed"]]),
+    phrase("sleep", &["take"], &["take"], &[&["nap"]]),
+    Phrase { most: 3, ..phrase("sleep", &["sleep"], &["sleep"], &[]) },
+    Phrase { most: 3, ..phrase("sleep", &["good"], &[], &[&["night"]]) },
 ];
 
 /// Recognises "Heb deinen rechten Arm!", "Kannst du tanzen?" and "Can you
@@ -715,6 +829,16 @@ mod tests {
             ("Geh bitte nach rechts", "walk_right"),
             ("Geh in die Hocke", "crouch"),
             ("Dreh dich im Kreis", "turn_around"),
+            ("Setz dich", "sit_down"),
+            ("Setz dich mal hin", "sit_down"),
+            ("Steh auf", "get_down"),
+            ("Lies ein Buch", "read_a_book"),
+            ("Lies mal was", "read_a_book"),
+            ("Trink einen Tee", "drink_tea"),
+            ("Geh angeln", "go_fishing"),
+            ("Kannst du angeln?", "go_fishing"),
+            ("Geh schlafen", "sleep"),
+            ("Gute Nacht!", "sleep"),
         ] {
             assert_eq!(heard(text, Language::De), Some(name), "{text}");
         }
@@ -732,6 +856,11 @@ mod tests {
             "Komm, erzähl mir was",
             "Dreh die Musik lauter",
             "Can you stretch?",
+            "Lies mir vor, was da steht",
+            "Ich gehe jetzt schlafen",
+            "Hast du gut geschlafen?",
+            "Setz das Fenster nach links",
+            "Gute Idee",
             "",
         ] {
             assert_eq!(heard(text, Language::De), None, "{text}");
@@ -759,6 +888,11 @@ mod tests {
             ("Please turn around", "turn_around"),
             ("Shake your head", "shake_head"),
             ("Go to the left", "walk_left"),
+            ("Sit down, please", "sit_down"),
+            ("Can you read a book?", "read_a_book"),
+            ("Go fishing", "go_fishing"),
+            ("Have some tea", "drink_tea"),
+            ("Good night", "sleep"),
         ] {
             assert_eq!(heard(text, Language::En), Some(name), "{text}");
         }
@@ -770,6 +904,8 @@ mod tests {
             "Move the window left",
             "Raise your voice",
             "Go right ahead",
+            "Read what is on the screen",
+            "Good idea",
         ] {
             assert_eq!(heard(text, Language::En), None, "{text}");
         }
@@ -777,15 +913,18 @@ mod tests {
 
     fn body(desktop: Arc<MockDesktop>) -> Body {
         let hub = StageHub::new();
+        let companion = life::load_companion(None, Temperament::Playful, 5);
+        let percher = Percher::new(desktop.clone(), hub.clone());
         Body {
-            percher: Percher::new(desktop.clone(), hub.clone()),
+            pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
+            percher,
             desktop,
             hub,
             mood: Arc::new(Mutex::new(DefaultMoodEngine::new(
                 Personality::default(),
                 1,
             ))),
-            companion: life::load_companion(None, Temperament::Playful, 5),
+            companion,
             stage: Arc::default(),
         }
     }

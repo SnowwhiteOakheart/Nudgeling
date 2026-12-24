@@ -6,11 +6,11 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, BlossomColor, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food,
-    Gesture, HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget,
-    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect,
-    StageToDaemon, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId,
-    WindowInteraction,
+    ActionOutcome, Activity, AlarmItem, BlossomColor, BoardResult, CarryState, DaemonToStage,
+    Descent, Expression, Food, Gesture, Hand, HideState, HorizontalDirection, InterruptReason,
+    Language, Locomotion, LookTarget, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, NeedBars,
+    QuietHours, ScreenPoint, ScreenRect, StageToDaemon, Temperament, Together, TouchKind,
+    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -360,12 +360,17 @@ fn stage_settings() {
             blossom_color: Some(BlossomColor::White),
             ui_language: UiLanguage::En,
             figure_language: Language::Fr,
+            temperament: Temperament::Lazy,
+            strict_needs: false,
+            reads_titles: true,
+            notices_typing: true,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
-            "blossom_color": "white", "ui_language": "en", "figure_language": "fr"
+            "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
+            "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true
         }),
     );
     assert_stage(
@@ -385,13 +390,109 @@ fn stage_settings() {
             blossom_color: Some(BlossomColor::Blue),
             ui_language: Some(UiLanguage::De),
             figure_language: Some(Language::Ja),
+            temperament: Some(Temperament::Shy),
+            strict_needs: Some(true),
+            reads_titles: None,
+            notices_typing: Some(false),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
-            "figure_language": "ja"
+            "figure_language": "ja", "temperament": "shy", "strict_needs": true,
+            "notices_typing": false
         }),
     );
+}
+
+#[test]
+fn activities() {
+    for (activity, name) in [
+        (Activity::Read, "read"),
+        (Activity::Tea, "tea"),
+        (Activity::Fish, "fish"),
+        (Activity::Sleep, "sleep"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::StartActivity { activity },
+            json!({"type": "start_activity", "activity": name}),
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::StopActivity,
+        json!({"type": "stop_activity"}),
+    );
+}
+
+#[test]
+fn inner_life_and_clocks() {
+    let needs = NeedBars {
+        rest: 80,
+        food: 50,
+        closeness: 40,
+        play: 30,
+        curiosity: 20,
+    };
+    assert_daemon(
+        &DaemonToStage::InnerLife {
+            needs,
+            feeling: "zufrieden".into(),
+            wish: Some("ein Apfel".into()),
+        },
+        json!({
+            "type": "inner_life",
+            "needs": {"rest": 80, "food": 50, "closeness": 40, "play": 30, "curiosity": 20},
+            "feeling": "zufrieden", "wish": "ein Apfel"
+        }),
+    );
+    assert_daemon(
+        &DaemonToStage::Clocks {
+            alarms: vec![AlarmItem {
+                id: 3,
+                text: "heute um 07:30".into(),
+            }],
+            pomodoro: None,
+        },
+        json!({"type": "clocks", "alarms": [{"id": 3, "text": "heute um 07:30"}]}),
+    );
+}
+
+#[test]
+fn doing_things_together() {
+    for (what, json) in [
+        (
+            Together::Timer { minutes: 10 },
+            json!({"kind": "timer", "minutes": 10}),
+        ),
+        (
+            Together::CancelAlarm { id: 3 },
+            json!({"kind": "cancel_alarm", "id": 3}),
+        ),
+        (
+            Together::Pomodoro { on: true },
+            json!({"kind": "pomodoro", "on": true}),
+        ),
+        (
+            Together::ShowHand {
+                hand: Hand::Scissors,
+            },
+            json!({"kind": "show_hand", "hand": "scissors"}),
+        ),
+        (Together::Coin, json!({"kind": "coin"})),
+        (Together::Dice, json!({"kind": "dice"})),
+        (Together::GuessNumber, json!({"kind": "guess_number"})),
+        (Together::Dance, json!({"kind": "dance"})),
+        (
+            Together::Activity {
+                activity: Activity::Tea,
+            },
+            json!({"kind": "activity", "activity": "tea"}),
+        ),
+    ] {
+        assert_stage(
+            &StageToDaemon::DoTogether { what },
+            json!({"type": "do_together", "what": json}),
+        );
+    }
 }
 
 #[test]
@@ -419,10 +520,19 @@ fn voice_status() {
             &DaemonToStage::VoiceStatus {
                 state,
                 can_listen: true,
+                thinks: false,
             },
-            json!({"type": "voice_status", "state": name, "can_listen": true}),
+            json!({"type": "voice_status", "state": name, "can_listen": true, "thinks": false}),
         );
     }
+    let old: DaemonToStage = serde_json::from_value(
+        json!({"type": "voice_status", "state": "ready", "can_listen": true}),
+    )
+    .expect("without the newer field");
+    assert!(matches!(
+        old,
+        DaemonToStage::VoiceStatus { thinks: true, .. }
+    ));
 }
 
 #[test]

@@ -21,6 +21,7 @@ pub mod layout;
 pub mod ledge;
 pub mod meal;
 pub mod options;
+pub mod pastime;
 pub mod paths;
 pub mod space;
 pub mod stage;

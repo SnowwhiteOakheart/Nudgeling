@@ -235,6 +235,16 @@ pub struct Game {
 }
 
 impl Game {
+    /// Thinks of a number; `None` without a source of randomness.
+    pub fn start(&mut self) -> Option<Event> {
+        self.secret = Some(Secret {
+            number: draw()?,
+            tries: 0,
+            patience: PATIENCE,
+        });
+        Some(Event::Started)
+    }
+
     /// What `text` does in the game, if anything.
     pub fn hear(&mut self, text: &str, language: Language) -> Option<Event> {
         let english = language != Language::De;
@@ -244,12 +254,7 @@ impl Game {
             .filter(|w| !w.is_empty())
             .collect();
         if asks_to_play(&words) || english && asks_to_play_in_english(&words) {
-            self.secret = Some(Secret {
-                number: draw()?,
-                tries: 0,
-                patience: PATIENCE,
-            });
-            return Some(Event::Started);
+            return self.start();
         }
         let secret = self.secret.as_mut()?;
         if gives_up(&words) || english && words.windows(2).any(|w| w == ["give", "up"]) {
@@ -367,6 +372,17 @@ fn draw() -> Option<u32> {
             return Some(u32::from(byte[0]) % HIGHEST + 1);
         }
     }
+}
+
+/// A number up to 99 in one word, German or English.
+pub(crate) fn number_word(word: &str) -> Option<u32> {
+    let index = |list: &[&str]| {
+        let at = list.iter().position(|x| !x.is_empty() && *x == word)?;
+        u32::try_from(at).ok()
+    };
+    number(word)
+        .or_else(|| index(&UNITS_EN))
+        .or_else(|| index(&TENS_EN).map(|n| n * 10))
 }
 
 /// "37" or "siebenunddreißig".

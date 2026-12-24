@@ -8,11 +8,12 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    BlossomColor, BoardResult, Food, Language, MemoryItem, MoodLabel, UiLanguage, VoiceState,
+    Activity, AlarmItem, BlossomColor, BoardResult, Food, Hand, Language, MemoryItem, MoodLabel,
+    NeedBars, Temperament, Together, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
-    Bond, FigureEntry, FoodView, Hours, Page, Question, Settings, SettingsChange, Ui, UiEvent,
-    UiInput, Voice,
+    Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange, Ui,
+    UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -40,6 +41,7 @@ fn input() -> UiInput {
         voice: Some(Voice {
             state: VoiceState::Ready,
             can_listen: true,
+            thinks: true,
         }),
         mood: Some(MoodLabel::Cheerful),
         bond: Some(Bond {
@@ -47,6 +49,21 @@ fn input() -> UiInput {
             days: 12,
             progress: 0.6,
         }),
+        inner: Some(InnerLife {
+            needs: NeedBars {
+                rest: 80,
+                food: 12,
+                closeness: 55,
+                play: 40,
+                curiosity: 100,
+            },
+            feeling: "Hat Hunger und denkt an Kuchen.".into(),
+            wish: Some("ein Stück Kuchen".into()),
+        }),
+        alarms: vec![AlarmItem {
+            id: 4,
+            text: "10:30 Pizza aus dem Ofen holen".into(),
+        }],
         memories: vec![
             MemoryItem {
                 id: 1,
@@ -116,12 +133,19 @@ fn open(input: UiInput, page: Page) -> Harness<'static, State> {
 }
 
 fn click(h: &mut Harness<'static, State>, label: &str) {
+    // Long pages scroll.
+    h.get_by_role_and_label(Role::Button, label).scroll_to_me();
+    h.run_ok();
     h.get_by_role_and_label(Role::Button, label).click();
     h.run_ok();
     h.run_steps(2);
 }
 
 fn switch(h: &mut Harness<'static, State>, label: &str) {
+    // Long pages scroll.
+    h.get_by_role_and_label(Role::CheckBox, label)
+        .scroll_to_me();
+    h.run_ok();
     h.get_by_role_and_label(Role::CheckBox, label).click();
     h.run_ok();
     h.run_steps(2);
@@ -179,6 +203,7 @@ fn every_voice_state_has_its_words() {
             input.voice = Some(Voice {
                 state,
                 can_listen: listens,
+                thinks: listens,
             });
             let h = open(input, Page::Voice);
             assert!(menu_rect(&h).height() > 200.0);
@@ -217,7 +242,7 @@ fn feeding_playing_and_dancing_close_the_menu() {
         ("Onigiri", UiEvent::FoodServed(Food::Onigiri)),
         ("Tee", UiEvent::FoodServed(Food::Tea)),
         ("Verstecken", UiEvent::HideAndSeek),
-        ("Tanzen", UiEvent::DanceRequested),
+        ("Tanzen", UiEvent::Together(Together::Dance)),
     ] {
         let mut h = open(input(), Page::Home);
         click(&mut h, label);
@@ -225,6 +250,82 @@ fn feeding_playing_and_dancing_close_the_menu() {
         assert!(!h.state().ui.is_menu_open());
         assert!(h.state().ui.rects().is_empty());
     }
+}
+
+#[test]
+fn timers_games_and_pastimes() {
+    let mut h = open(input(), Page::Home);
+    click(&mut h, "Zusammen: Timer, Spiele …");
+    assert_eq!(h.state().ui.page(), Page::Together);
+    click(&mut h, "10 min");
+    click(&mut h, "Wecker löschen: 10:30 Pizza aus dem Ofen holen");
+    switch(&mut h, "Pomodoro");
+    let rock = Together::ShowHand { hand: Hand::Rock };
+    click(&mut h, "Stein");
+    let expected = [
+        Together::Timer { minutes: 10 },
+        Together::CancelAlarm { id: 4 },
+        Together::Pomodoro { on: true },
+        rock,
+    ];
+    assert_eq!(events(&mut h), expected.map(UiEvent::Together));
+    assert!(h.state().ui.is_menu_open());
+    // These need the figure, not the menu.
+    let fish = Together::Activity {
+        activity: Activity::Fish,
+    };
+    for (label, what) in [("Zahl raten", Together::GuessNumber), ("Angeln", fish)] {
+        let mut h = open(input(), Page::Together);
+        click(&mut h, label);
+        assert_eq!(
+            events(&mut h),
+            [UiEvent::MenuClosed, UiEvent::Together(what)]
+        );
+    }
+}
+
+#[test]
+fn needs_are_named_for_screen_readers() {
+    let h = open(input(), Page::Home);
+    for bar in ["Energie: 80 %", "Satt: 12 %", "Neues: 100 %"] {
+        h.get_by_label(bar);
+    }
+    h.get_by_label("Wunsch: ein Stück Kuchen");
+}
+
+#[test]
+fn character_and_what_it_may_notice() {
+    let mut h = open(input(), Page::Figure);
+    click(&mut h, "Schüchtern");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            temperament: Some(Temperament::Shy),
+            ..SettingsChange::default()
+        })]
+    );
+    let mut h = open(input(), Page::Behaviour);
+    for label in [
+        "Fenstertitel ansehen",
+        "Tippen bemerken",
+        "Strenge Bedürfnisse",
+    ] {
+        switch(&mut h, label);
+    }
+    let mut all = SettingsChange::default();
+    for event in events(&mut h) {
+        let UiEvent::SettingsChanged(change) = event else {
+            panic!("{event:?}");
+        };
+        all.merge(&change);
+    }
+    let expected = SettingsChange {
+        reads_titles: Some(true),
+        notices_typing: Some(true),
+        strict_needs: Some(true),
+        ..SettingsChange::default()
+    };
+    assert_eq!(all, expected);
 }
 
 #[test]

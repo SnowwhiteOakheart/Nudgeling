@@ -9,7 +9,7 @@ use crate::controller::{Exploration, gesture_of};
 use crate::geom::from_point;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
-use crate::ui_model::{Bond, UiCommand, Voice};
+use crate::ui_model::{Bond, InnerLife, UiCommand, Voice};
 
 impl Stage {
     pub fn on_message(&mut self, message: DaemonToStage) {
@@ -123,8 +123,33 @@ impl Stage {
                 self.ui.settings = Some(message);
                 self.resize_figure(f32::from(figure_size).clamp(30.0, 300.0) / 100.0);
             }
-            M::VoiceStatus { state, can_listen } => {
-                self.ui.voice = Some(Voice { state, can_listen })
+            M::VoiceStatus {
+                state,
+                can_listen,
+                thinks,
+            } => {
+                self.ui.voice = Some(Voice {
+                    state,
+                    can_listen,
+                    thinks,
+                })
+            }
+            M::StartActivity { activity } => self.pastime.start(activity, c),
+            M::StopActivity => self.pastime.stop(c),
+            M::InnerLife {
+                needs,
+                feeling,
+                wish,
+            } => {
+                self.ui.inner = Some(InnerLife {
+                    needs,
+                    feeling,
+                    wish,
+                })
+            }
+            M::Clocks { alarms, pomodoro } => {
+                self.ui.alarms = alarms;
+                self.ui.pomodoro = pomodoro;
             }
             M::Memories { items } => self.ui.memories = items,
             M::SetMood(mood) => {

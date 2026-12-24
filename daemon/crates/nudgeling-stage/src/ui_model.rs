@@ -5,7 +5,9 @@
 //! which page the menu shows; it is told by [`UiCommand`]s.
 
 use glam::Vec2;
-use nudgeling_protocol::{DaemonToStage, Food, MemoryItem, MoodLabel, StageToDaemon, VoiceState};
+use nudgeling_protocol::{
+    AlarmItem, DaemonToStage, Food, MemoryItem, MoodLabel, NeedBars, StageToDaemon, VoiceState,
+};
 
 use crate::geom::Rect;
 
@@ -30,6 +32,10 @@ pub struct UiModel {
     pub voice: Option<Voice>,
     pub mood: Option<MoodLabel>,
     pub bond: Option<Bond>,
+    pub inner: Option<InnerLife>,
+    pub alarms: Vec<AlarmItem>,
+    /// How the pomodoro stands, if one runs.
+    pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,
     pub figures: Vec<Figure>,
     /// File name of the present model.
@@ -63,6 +69,15 @@ impl FoodInHand {
 pub struct Voice {
     pub state: VoiceState,
     pub can_listen: bool,
+    pub thinks: bool,
+}
+
+/// See [`DaemonToStage::InnerLife`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InnerLife {
+    pub needs: NeedBars,
+    pub feeling: String,
+    pub wish: Option<String>,
 }
 
 /// See [`DaemonToStage::Bond`].
@@ -112,11 +127,10 @@ pub enum UiEvent {
     MenuClosed,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
-    /// `forget_memory`, `request_dances`.
+    /// `forget_memory`, `request_dances`, `do_together`.
     Tell(StageToDaemon),
     FoodChosen(Food),
     HideAndSeekWanted,
-    DanceWanted,
     FigureChosen(String),
     /// Open the folder for own figures in the file manager.
     OpenFigureFolder,

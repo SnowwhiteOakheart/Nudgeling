@@ -1,7 +1,9 @@
 //! Texts of the menu and of the buttons in German and English. What the
 //! figure says comes from the daemon.
 
-use nudgeling_protocol::{BlossomColor, Food, Language, MoodLabel, UiLanguage};
+use nudgeling_protocol::{
+    Activity, BlossomColor, Food, Hand, Language, MoodLabel, Temperament, UiLanguage,
+};
 
 macro_rules! texts {
     ($($name:ident: $de:literal, $en:literal;)+) => {
@@ -33,6 +35,45 @@ texts! {
     FigureLanguage: "Sprache der Figur", "Language of the figure";
     Memories: "Erinnerungen", "Memories";
     TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";
+    Together: "Zusammen", "Together";
+    TogetherShort: "Timer, Spiele …", "Timers, games …";
+    Timer: "Timer", "Timer";
+    Pomodoro: "Pomodoro", "Pomodoro";
+    PomodoroHelp: "25 Minuten arbeiten, 5 Minuten Pause, und wieder von vorn.", "Work for 25 minutes, rest for 5, and again.";
+    CancelAlarm: "Wecker löschen", "Delete the alarm";
+    PlayARound: "Eine Runde spielen", "Play a round";
+    Rock: "Stein", "Rock";
+    Paper: "Papier", "Paper";
+    Scissors: "Schere", "Scissors";
+    Coin: "Münze", "Coin";
+    Dice: "Würfel", "Die";
+    GuessNumber: "Zahl raten", "Guess a number";
+    KeepItBusy: "Beschäftigen", "Keep it busy";
+    Read: "Lesen", "Read";
+    DrinkTea: "Tee trinken", "Drink tea";
+    Fish: "Angeln", "Fish";
+    Sleep: "Schlafen", "Sleep";
+    Rest: "Energie", "Energy";
+    Fullness: "Satt", "Fed";
+    Closeness: "Nähe", "Closeness";
+    Fun: "Spaß", "Fun";
+    Curiosity: "Neues", "News";
+    WishesFor: "Wunsch", "Wish";
+    Character: "Charakter", "Character";
+    CharacterHelp: "Bestimmt, was die Figur am liebsten tut.", "Decides what the figure likes to do.";
+    Curious: "Neugierig", "Curious";
+    Lazy: "Gemütlich", "Easygoing";
+    PlayfulKind: "Verspielt", "Playful";
+    Cuddly: "Anhänglich", "Cuddly";
+    Shy: "Schüchtern", "Shy";
+    ReadTitles: "Fenstertitel ansehen", "Look at window titles";
+    ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Die Titel werden nicht gespeichert.", "Tells roughly what you are doing. The titles are not stored.";
+    NoticeTyping: "Tippen bemerken", "Notice typing";
+    NoticeTypingHelp: "Zählt nur Tastendrücke, um dich nicht zu stören. Welche Tasten es sind, erfährt Nudgeling nie.", "Only counts key presses, so that it does not disturb you. Nudgeling never learns which keys.";
+    StrictNeeds: "Strenge Bedürfnisse", "Strict needs";
+    StrictNeedsHelp: "Die Figur kann hungern und sich vernachlässigt fühlen, und die Freundschaft lässt nach. Nur wenn du das möchtest.", "The figure can starve and feel neglected, and the friendship fades. Only if you want that.";
+    FixedPhrases: "Ohne Sprachmodell", "No language model";
+    FixedPhrasesHelp: "Es antwortet kein Sprachmodell. Feste Befehle gehen trotzdem, zum Beispiel „Timer 10 Minuten“, „Setz dich“ oder „Wirf eine Münze“.", "No language model answers. Fixed commands still work, such as “timer 10 minutes”, “sit down” or “flip a coin”.";
     NoConnection: "Keine Verbindung", "No connection";
     WakingUp: "Wird gerade wach …", "Waking up …";
     VoiceMissing: "Stimme fehlt", "Voice missing";
@@ -151,6 +192,39 @@ pub const fn food(food: Food) -> T {
         Food::Cake => T::Cake,
         Food::Onigiri => T::Onigiri,
         Food::Tea => T::Tea,
+    }
+}
+
+/// Name of a character.
+#[must_use]
+pub const fn temperament(temperament: Temperament) -> T {
+    match temperament {
+        Temperament::Curious => T::Curious,
+        Temperament::Lazy => T::Lazy,
+        Temperament::Playful => T::PlayfulKind,
+        Temperament::Cuddly => T::Cuddly,
+        Temperament::Shy => T::Shy,
+    }
+}
+
+/// Name of something it does for a while.
+#[must_use]
+pub const fn activity(activity: Activity) -> T {
+    match activity {
+        Activity::Read => T::Read,
+        Activity::Tea => T::DrinkTea,
+        Activity::Fish => T::Fish,
+        Activity::Sleep => T::Sleep,
+    }
+}
+
+/// Name of a hand of rock, paper, scissors.
+#[must_use]
+pub const fn hand(hand: Hand) -> T {
+    match hand {
+        Hand::Rock => T::Rock,
+        Hand::Paper => T::Paper,
+        Hand::Scissors => T::Scissors,
     }
 }
 

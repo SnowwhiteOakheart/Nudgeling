@@ -103,13 +103,16 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
-| `voice_status` | `off`, `loading`, `ready` or `failed`, and `can_listen` (there is speech recognition); after connecting and on change |
+| `voice_status` | `off`, `loading`, `ready` or `failed`, `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
+| `start_activity` / `stop_activity` | `read`, `tea`, `fish` or `sleep`: the stage sits the figure down with its things until it is told to stop (`pastime.rs`) |
+| `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
+| `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around |
@@ -134,9 +137,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
 | `change_settings` | switches changed in the menu (`ui/stage_menu.gd`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, a pastime |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu: the daemon shuts down |
-| `user_text` | chat input (until the LLM pipeline lands, `/…` runs console commands) |
+| `user_text` | chat input; `/…` runs console commands |
 
 ---
 
@@ -311,6 +315,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   Reading ahead and warming the cache stay local. Tested against a server in the test only, not yet against
   a real provider.
 
+### Without a language model ✅
+
+Language model, voice and ears start on their own (`voice.rs`); each may be missing (`llm.enabled = false` in `voice.toml`,
+nothing configured, or it failed). What the user says then goes to `Reflexes` (`reflexes.rs`): fixed phrases in German and
+English for timers and alarms, pomodoro, time and date, movements and pastimes (`body.rs`), rock-paper-scissors, number
+guessing, coin and dice, praise and scolding. Everything else gets a line that says what it understands. With a model the same reflexes act at once
+and the model only finds the words; if it fails or stays silent, the fixed line answers. Without a voice the words stand in the bubble.
+
 ### Conversation pipeline ✅ (Windows, verified)
 
 ```
@@ -456,20 +468,32 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 (`companion_state`). Works without a language model or voice.
 
 * **Bond**: +10 per day together, care (petting, talking, doing things) up to 60 points a day,
-  six levels, never drops. A day together starts at 4 a.m.
+  six levels, never drops (but see strict needs). A day together starts at 4 a.m.
 * **Presence**: from `DesktopAdapter::idle_time` (*that* there was input, never what). Greets on
   arrival (new day, days away, back after 20 min), suggests a break after 90 min of work.
   Without idle detection only touching or talking counts as an arrival.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
-  (gesture or stroll), paced by `initiative_drive`; `--temperament` shifts them.
+  (gesture, stroll or pastime), paced by `initiative_drive`. The character chosen in the menu (curious, easygoing, playful,
+  cuddly, shy) shifts them; `--temperament` is where it starts. They also pull at the mood, and a need only shrinks if
+  the action really happened. The menu shows them with a feeling and its reason.
+* **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
+  is for, how long it takes and what it says. Anything else it is asked for ends them.
+* **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
+* **Wishes**: one small thing at a time (a snack, a dance, a talk ...). Granted it is happy and the bond grows, otherwise
+  the wish fades within an hour, without consequences.
+* **Strict needs**: hunger can become starving, neglect shows in its words and the bond fades. **Off by default**, and only
+  the user can switch them on.
+* **What the user does** (`senses.rs`): the title of the window in use tells roughly what it is (code, video, game, writing ...),
+  for a remark at most every 45 min. Titles of private browser windows are ignored. A long stretch of typing earns a
+  remark too, and it does not start anything by itself while the user types.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
   bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache).
 
-Greetings, hints and idle actions pause for fullscreen apps, conversations, running actions and
+Greetings, hints, wishes and idle actions pause for fullscreen apps, conversations, running actions, in the quiet hours and
 when the user is away. Alarms and pomodoro always ring.
 
 ### Initiative engine ✅
@@ -582,6 +606,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
    Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable.
+   Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
+   the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks
+   are neither stored nor logged nor given to a model, and there is a switch as well.
 7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
 8. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.

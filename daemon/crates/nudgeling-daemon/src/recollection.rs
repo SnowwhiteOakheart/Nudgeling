@@ -253,13 +253,16 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
     if conversation.is_busy() {
         return;
     }
+    let Some(llm) = conversation.llm() else {
+        return;
+    };
     let Some(talk) = conversation.talk().take_finished() else {
         return;
     };
     if !allowed {
         return;
     }
-    let llm = conversation.llm().as_ref();
+    let llm = llm.as_ref();
     let language = conversation.language();
     let work = async {
         if write_episode(llm, memory, &talk, Local::now(), language).await? {

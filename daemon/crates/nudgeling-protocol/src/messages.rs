@@ -215,6 +215,50 @@ pub enum DaemonToStage {
         /// Language the figure speaks and understands.
         #[serde(default)]
         figure_language: Language,
+        /// Its character.
+        #[serde(default)]
+        temperament: Temperament,
+        /// It can starve and feel neglected, and the bond can fade.
+        #[serde(default)]
+        strict_needs: bool,
+        /// It looks at window titles to know what the user is up to.
+        #[serde(default)]
+        reads_titles: bool,
+        /// It notices that the user types, never what.
+        #[serde(default)]
+        notices_typing: bool,
+    },
+
+    /// Begin something that takes minutes, until [`Self::StopActivity`]. The
+    /// stage gives up on its own when the avatar is carried or walks; the
+    /// daemon knows about both.
+    StartActivity {
+        /// What.
+        activity: Activity,
+    },
+
+    /// End the activity, if there is one.
+    StopActivity,
+
+    /// How it feels, for the menu. Sent after connecting and on change.
+    InnerLife {
+        /// Its needs.
+        needs: NeedBars,
+        /// The mood and the reason for it.
+        feeling: String,
+        /// What it would like right now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wish: Option<String>,
+    },
+
+    /// Alarms, timers and the pomodoro, for the menu. Sent after connecting
+    /// and on change.
+    Clocks {
+        /// In the order they ring.
+        alarms: Vec<AlarmItem>,
+        /// Phase and time left; missing = none runs.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pomodoro: Option<String>,
     },
 
     /// How the voice is doing, for the menu. Sent after connecting and on
@@ -225,6 +269,10 @@ pub enum DaemonToStage {
         /// Whether there is speech recognition: without it the microphone
         /// switches do nothing.
         can_listen: bool,
+        /// Whether there is a language model: without one it only understands
+        /// fixed phrases.
+        #[serde(default = "yes")]
+        thinks: bool,
     },
 
     /// What it remembers, newest first. Answers
@@ -342,6 +390,30 @@ pub enum VoiceState {
     Ready,
     /// Not set up or not started; the log says why.
     Failed,
+}
+
+/// How well its needs are met, in percent: 100 = satisfied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NeedBars {
+    /// Sleep.
+    pub rest: u8,
+    /// Food.
+    pub food: u8,
+    /// Attention.
+    pub closeness: u8,
+    /// Games.
+    pub play: u8,
+    /// Something new.
+    pub curiosity: u8,
+}
+
+/// An alarm or timer of the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlarmItem {
+    /// For [`Together::CancelAlarm`].
+    pub id: u32,
+    /// When it rings and what it is about.
+    pub text: String,
 }
 
 /// One thing the buddy remembers.
@@ -729,6 +801,24 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_language: Option<Language>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        temperament: Option<Temperament>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        strict_needs: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reads_titles: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notices_typing: Option<bool>,
+    },
+
+    /// The user wants to do something with the avatar, chosen in the menu.
+    DoTogether {
+        /// What.
+        what: Together,
     },
 
     /// The user chose a model in the menu. The daemon remembers it and answers
@@ -767,6 +857,99 @@ pub enum StageToDaemon {
         /// Raw text.
         text: String,
     },
+}
+
+/// Something from the menu that the daemon does with the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Together {
+    /// Rings after this time.
+    Timer {
+        /// From now on.
+        minutes: u32,
+    },
+    /// Removes an alarm of [`DaemonToStage::Clocks`].
+    CancelAlarm {
+        /// Which one.
+        id: u32,
+    },
+    /// Starts or stops the pomodoro.
+    Pomodoro {
+        /// Start.
+        on: bool,
+    },
+    /// A round of rock, paper, scissors.
+    ShowHand {
+        /// The user's hand.
+        hand: Hand,
+    },
+    /// Tosses a coin.
+    Coin,
+    /// Rolls a die.
+    Dice,
+    /// Thinks of a number; the guesses come as [`StageToDaemon::UserText`].
+    GuessNumber,
+    /// Dances.
+    Dance,
+    /// The avatar should do this for a while.
+    Activity {
+        /// What.
+        activity: Activity,
+    },
+}
+
+/// A hand of rock, paper, scissors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hand {
+    /// Beats scissors.
+    Rock,
+    /// Beats rock.
+    Paper,
+    /// Beats paper.
+    Scissors,
+}
+
+/// Something the avatar does for minutes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Activity {
+    /// Reads a book.
+    Read,
+    /// Drinks a cup of tea.
+    Tea,
+    /// Fishes from the edge it sits on.
+    Fish,
+    /// Sleeps.
+    Sleep,
+}
+
+/// What sets one buddy's life apart from another's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Temperament {
+    /// Wanders about a lot.
+    #[default]
+    Curious,
+    /// Rests a lot.
+    Lazy,
+    /// Always up for something.
+    Playful,
+    /// Wants to be near the user.
+    Cuddly,
+    /// Quiet and patient.
+    Shy,
+}
+
+impl Temperament {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 5] = [
+        Self::Curious,
+        Self::Lazy,
+        Self::Playful,
+        Self::Cuddly,
+        Self::Shy,
+    ];
 }
 
 /// Why an action was interrupted on the stage side.

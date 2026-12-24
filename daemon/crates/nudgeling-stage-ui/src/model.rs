@@ -2,8 +2,8 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    BlossomColor, BoardResult, DaemonToStage, Food, Language, MemoryItem, MoodLabel, QuietHours,
-    StageToDaemon, UiLanguage, VoiceState,
+    AlarmItem, BlossomColor, BoardResult, DaemonToStage, Food, Language, MemoryItem, MoodLabel,
+    NeedBars, QuietHours, StageToDaemon, Temperament, Together, UiLanguage, VoiceState,
 };
 
 macro_rules! settings {
@@ -87,7 +87,15 @@ settings!(
     /// Language of the menu.
     ui_language: UiLanguage,
     /// Language of the figure.
-    figure_language: Language
+    figure_language: Language,
+    /// Its character.
+    temperament: Temperament,
+    /// It can starve and feel neglected.
+    strict_needs: bool,
+    /// Looks at the titles of windows.
+    reads_titles: bool,
+    /// Notices that the user types, never what.
+    notices_typing: bool
     ;
     /// Wears the blossom; `None` until the bond allows it.
     blossom: bool,
@@ -112,6 +120,10 @@ impl Default for Settings {
             needs_name: false,
             ui_language: UiLanguage::default(),
             figure_language: Language::default(),
+            temperament: Temperament::default(),
+            strict_needs: false,
+            reads_titles: false,
+            notices_typing: false,
             blossom: None,
             blossom_color: None,
         }
@@ -125,6 +137,19 @@ pub struct Voice {
     pub state: VoiceState,
     /// Whether there is speech recognition.
     pub can_listen: bool,
+    /// Whether a language model answers.
+    pub thinks: bool,
+}
+
+/// How it is (`inner_life`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InnerLife {
+    /// What it lacks.
+    pub needs: NeedBars,
+    /// How it feels and why.
+    pub feeling: String,
+    /// What it would like right now.
+    pub wish: Option<String>,
 }
 
 /// How close the two are (`bond`).
@@ -179,6 +204,12 @@ pub struct UiInput {
     pub mood: Option<MoodLabel>,
     /// Last `bond`.
     pub bond: Option<Bond>,
+    /// Last `inner_life`.
+    pub inner: Option<InnerLife>,
+    /// The alarms that are set.
+    pub alarms: Vec<AlarmItem>,
+    /// How the pomodoro stands, if one runs.
+    pub pomodoro: Option<String>,
     /// Last `memories`.
     pub memories: Vec<MemoryItem>,
     /// Models to choose from.
@@ -204,6 +235,9 @@ impl Default for UiInput {
             voice: None,
             mood: None,
             bond: None,
+            inner: None,
+            alarms: Vec::new(),
+            pomodoro: None,
             memories: Vec::new(),
             figures: Vec::new(),
             current_figure: String::new(),
@@ -226,8 +260,8 @@ pub enum UiEvent {
     MemoryForgotten(i64),
     /// Chose a model.
     FigureChosen(String),
-    /// Wants to see it dance.
-    DanceRequested,
+    /// Wants to do this together, or to see it done.
+    Together(Together),
     /// Wants the optional dances.
     MoreDancesRequested,
     /// Offers a snack.
@@ -283,7 +317,7 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(bool, u8, UiLanguage, Language);
+same_on_the_wire!(bool, u8, UiLanguage, Language, Temperament);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -363,6 +397,10 @@ mod tests {
             blossom_color: Some(BlossomColor::Blue),
             ui_language: UiLanguage::En,
             figure_language: Language::Ja,
+            temperament: Temperament::Shy,
+            strict_needs: true,
+            reads_titles: true,
+            notices_typing: false,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });

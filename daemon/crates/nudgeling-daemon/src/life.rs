@@ -3,7 +3,8 @@
 //! its fixed lines, lets it act by itself and rings the user's alarms.
 //!
 //! Proactive things (greetings, break hints, strolls) stay silent while a
-//! fullscreen application is active or a conversation is going on. Alarms are
+//! fullscreen application is active, a conversation is going on or the user is
+//! typing. In the quiet hours it sleeps and starts nothing by itself. Alarms are
 //! the user's own wish and always ring.
 
 use std::collections::HashSet;
@@ -12,18 +13,22 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use chrono::Local;
-use nudgeling_brain::companion::alarms::Alarm;
+use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
-use nudgeling_brain::companion::{Companion, CompanionState, Now, Opinion, Reaction, lines};
+use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::{
+    Companion, CompanionState, Now, Opinion, Reaction, Slumber, lines,
+};
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, DesktopIcon, WindowInfo};
 use nudgeling_protocol::{
-    ActionOutcome, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture,
-    HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, ScreenPoint,
-    ScreenRect, TouchKind, TouchZone, WindowId,
+    ActionOutcome, Activity, AlarmItem, BoardResult, CarryState, DaemonToStage, Descent,
+    Expression, Food, Gesture, HideState, HorizontalDirection, Language, Locomotion, LookTarget,
+    MoodLabel, ScreenPoint, ScreenRect, Together, TouchKind, TouchZone, WindowId,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -32,7 +37,10 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::body::Body;
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
+use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
+use crate::reflexes::Reflexes;
+use crate::senses::{Scene, Typing, Watcher};
 use crate::settings::{Settings, SharedSettings};
 
 /// Shared handle to the companion's state.
@@ -161,7 +169,7 @@ impl Bell {
 }
 
 /// How long a line stays readable.
-fn bubble_ms(text: &str) -> u32 {
+pub(crate) fn bubble_ms(text: &str) -> u32 {
     let chars = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
     chars.saturating_mul(70).clamp(2500, 12_000)
 }
@@ -243,6 +251,19 @@ pub struct Life {
     initiative: Arc<Mutex<Initiative>>,
     nudges: Option<(Arc<ActionRunner>, SharedSettings)>,
     notices: Arc<Mutex<Notices>>,
+    pastimes: Pastimes,
+    senses: Arc<Mutex<Senses>>,
+    /// What the menu shows of its inner life and its alarms.
+    shown: Arc<Mutex<[Option<DaemonToStage>; 2]>>,
+}
+
+/// What it notices of the user's work.
+#[derive(Debug, Default)]
+struct Senses {
+    watcher: Watcher,
+    typing: Typing,
+    /// Whether key presses are counted; `None` until it was asked for.
+    counts_keys: Option<bool>,
 }
 
 /// What it noticed on the desktop.
@@ -267,8 +288,12 @@ impl Life {
         conversation: Arc<OnceLock<Arc<Conversation>>>,
         companion: SharedCompanion,
     ) -> Self {
+        let percher = Percher::new(Arc::clone(&desktop), hub.clone());
         Self {
-            percher: Percher::new(Arc::clone(&desktop), hub.clone()),
+            pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
+            senses: Arc::default(),
+            shown: Arc::default(),
+            percher,
             desktop,
             hub,
             mood,
@@ -416,11 +441,16 @@ impl Life {
         self.notices.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Glances at a window that was not there before.
-    fn notice_windows(&self, may_look: bool) {
-        let Ok(windows) = self.desktop.get_visible_windows() else {
-            return;
-        };
+    /// Glances at a window that was not there before. Returns roughly what the
+    /// user is busy with, if `reads_titles`.
+    fn notice_windows(&self, may_look: bool, reads_titles: bool) -> Option<Scene> {
+        let windows = self.desktop.get_visible_windows().ok()?;
+        self.glance_at_new_ones(&windows, may_look);
+        let used = windows.iter().find(|w| reads_titles && w.is_foreground)?;
+        Scene::of(&used.title, &used.app_id)
+    }
+
+    fn glance_at_new_ones(&self, windows: &[WindowInfo], may_look: bool) {
         let mut notices = self.lock_notices();
         let known = notices
             .windows
@@ -644,6 +674,7 @@ impl Life {
             companion: Arc::clone(&self.companion),
             percher: self.percher.clone(),
             stage: Arc::clone(&self.stage),
+            pastimes: self.pastimes.clone(),
         }
     }
 
@@ -676,6 +707,108 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
+        *self.lock_shown() = [None, None];
+        self.pastimes.stage_connected();
+    }
+
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 2]> {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_senses(&self) -> MutexGuard<'_, Senses> {
+        self.senses.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Tells the menu how it is and which alarms are set, if that changed.
+    fn update_menu(&self, now: Now) {
+        let language = self.settings().ui_language;
+        let mood = self.lock_mood().snapshot().label;
+        let doing = self.pastimes.doing();
+        let news = {
+            let companion = lock(&self.companion);
+            let state = companion.state();
+            let time = Local::now();
+            let inner = DaemonToStage::InnerLife {
+                needs: companion.need_bars(),
+                feeling: companion
+                    .feeling(now, mood, doing)
+                    .text(language)
+                    .to_owned(),
+                wish: companion.wish(now).map(|w| w.name(language).to_owned()),
+            };
+            let clocks = DaemonToStage::Clocks {
+                alarms: state
+                    .alarms
+                    .iter()
+                    .map(|alarm| AlarmItem {
+                        id: alarm.id,
+                        text: alarm.summary(&time, language),
+                    })
+                    .collect(),
+                pomodoro: state.pomodoro.as_ref().map(|p| {
+                    let phase = match p.phase {
+                        Phase::Work => language.pick("Arbeit", "Work"),
+                        Phase::Break => language.pick("Pause", "Break"),
+                    };
+                    let left = language.pick("noch", "left:");
+                    format!("{phase}, {left} {} min", p.minutes_left(now.ms))
+                }),
+            };
+            [inner, clocks]
+        };
+        let mut shown = self.lock_shown();
+        for (shown, new) in shown.iter_mut().zip(news) {
+            if shown.as_ref() != Some(&new) {
+                self.hub.send(new.clone());
+                *shown = Some(new);
+            }
+        }
+    }
+
+    /// Its character and whether its needs are strict.
+    pub fn set_character(&self, temperament: Temperament, strict: bool) {
+        let mut companion = lock(&self.companion);
+        companion.set_temperament(temperament);
+        companion.set_strict(strict);
+    }
+
+    /// Its needs draw the mood, for the time since the last call.
+    pub fn needs_draw_the_mood(&self, passed: Duration) {
+        let pull = lock(&self.companion).pull(passed.as_secs_f32() / 60.0);
+        self.apply_mood(pull);
+    }
+
+    /// The user chose something to do together in the menu.
+    pub fn do_together(&self, reflexes: &Reflexes, what: Together) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        lock(&self.companion).rouse(now);
+        if let Some(reaction) = reflexes.together(what) {
+            self.react(reaction);
+        }
+    }
+
+    /// The user woke it: it gets up at once.
+    fn wake_up(&self) {
+        let sleeps = self.pastimes.doing() == Some(Activity::Sleep);
+        if sleeps && !lock(&self.companion).is_asleep() {
+            self.pastimes.stop();
+        }
+    }
+
+    /// Counts key presses if the user allows it. Never which keys.
+    fn feel_typing(&self, now: Now, wanted: bool) {
+        let mut senses = self.lock_senses();
+        if senses.counts_keys != Some(wanted) {
+            senses.counts_keys = Some(wanted);
+            senses.typing.forget();
+            if let Err(err) = self.desktop.watch_key_presses(wanted) {
+                tracing::debug!(%err, "typing goes unnoticed");
+            }
+        }
+        if wanted && let Ok(count) = self.desktop.key_presses() {
+            senses.typing.counted(now.ms, count);
+        }
     }
 
     /// How close it is to the user, for the menu.
@@ -710,7 +843,12 @@ impl Life {
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
-        let reaction = lock(&self.companion).touched(now, petted, sleepy, spot);
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            let sleepy = sleepy || companion.is_asleep();
+            let reaction = companion.touched(now, petted, sleepy, spot);
+            companion.take_granted().unwrap_or(reaction)
+        };
         self.react(reaction);
     }
 
@@ -718,7 +856,11 @@ impl Life {
     pub fn fed(&self, food: Food) {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
-        let reaction = lock(&self.companion).fed(now, food);
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            let reaction = companion.fed(now, food);
+            companion.take_granted().unwrap_or(reaction)
+        };
         self.react(reaction);
     }
 
@@ -726,6 +868,7 @@ impl Life {
     pub fn hid(&self, state: HideState) {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
+        self.pastimes.stop();
         let reaction = lock(&self.companion).hid(now, state);
         self.react(reaction);
     }
@@ -746,7 +889,11 @@ impl Life {
         let reaction = {
             let mut companion = lock(&self.companion);
             match state {
-                CarryState::PickedUp => companion.picked_up(now),
+                CarryState::PickedUp => {
+                    drop(companion);
+                    self.pastimes.stop();
+                    lock(&self.companion).picked_up(now)
+                }
                 CarryState::Landed => companion.landed(now, drop_px, spot),
             }
         };
@@ -775,13 +922,15 @@ impl Life {
 
     /// Shows a reaction; its line is dropped if a conversation is going on.
     pub fn react(&self, reaction: Reaction) {
+        self.wake_up();
         self.show(&reaction);
         let Some(line) = reaction.line else { return };
         if self.is_talking() {
             return;
         }
         self.bubble(&line, bubble_ms(&line));
-        if let Some(conversation) = self.conversation.get().cloned() {
+        let conversation = self.conversation.get().filter(|c| c.has_voice());
+        if let Some(conversation) = conversation.cloned() {
             tokio::spawn(async move {
                 if let Err(err) = conversation.say(&line).await {
                     tracing::warn!("cannot speak a fixed line: {err:#}");
@@ -834,7 +983,7 @@ impl Life {
     /// Speaks as soon as the conversation is free; `false` if it never was
     /// or there is no voice.
     async fn speak_when_free(&self, text: &str) -> bool {
-        let Some(conversation) = self.conversation.get() else {
+        let Some(conversation) = self.conversation.get().filter(|c| c.has_voice()) else {
             return false;
         };
         let deadline = Instant::now() + ALARM_PATIENCE;
@@ -854,6 +1003,8 @@ impl Life {
     /// Tells the user something they asked to be told. `false` if there was
     /// neither a stage nor a voice.
     async fn announce(&self, reaction: &Reaction) -> bool {
+        lock(&self.companion).rouse(Now::at(&Local::now()));
+        self.wake_up();
         self.show(reaction);
         let line = reaction.line.as_deref().unwrap_or_default();
         self.bubble(line, ALARM_BUBBLE_MS);
@@ -909,6 +1060,7 @@ impl Life {
         if let Some((runner, _)) = &self.nudges {
             runner.give_back(true);
         }
+        self.feel_typing(Now::at(&Local::now()), false);
         // Shut down before the user was told: it rings after the restart.
         if let Some(alarm) = bell.ringing.take() {
             lock(&self.companion).put_back_alarm(alarm);
@@ -927,6 +1079,11 @@ impl Life {
             if idle.is_some_and(|idle| idle <= ACTIVE_WITHIN) {
                 companion.user_active(now);
             }
+        }
+        let settings = self.settings();
+        self.feel_typing(now, settings.notices_typing);
+        if self.hub.connected_stages() > 0 {
+            self.update_menu(now);
         }
 
         if self.waits_for_voice() {
@@ -960,6 +1117,21 @@ impl Life {
         if let Some((runner, _)) = &self.nudges {
             runner.give_back(false);
         }
+        let quiet = is_quiet(
+            now.minute,
+            (settings.quiet_hours.from, settings.quiet_hours.to),
+        );
+        self.wake_up();
+        if let Some(topic) = self.pastimes.tick() {
+            let reaction = lock(&self.companion).remarks(topic);
+            if !quiet {
+                self.react(reaction);
+            }
+            return;
+        }
+        if has_stage && !stage.busy && self.sleep_or_wake(now, quiet, idle) {
+            return;
+        }
         let is_up = self.percher.is_peeking();
         let greets = is_up && !self.lock_notices().greeted;
         self.lock_notices().greeted = is_up;
@@ -976,26 +1148,50 @@ impl Life {
             return;
         }
         let lively = has_stage && self.may_be_lively(now);
-        self.notice_windows(lively && idle.is_none_or(|idle| idle < AWAY));
+        let scene = self.notice_windows(
+            lively && idle.is_none_or(|idle| idle < AWAY),
+            settings.reads_titles,
+        );
+        // In the quiet hours it answers but starts nothing.
+        if quiet {
+            let joy = lock(&self.companion).take_granted();
+            if let Some(joy) = joy {
+                self.react(joy);
+            }
+            return;
+        }
         let drive = self.lock_mood().initiative_drive();
-        let (reaction, idle_action) = {
+        let typing = self.lock_senses().typing.is_typing(now.ms);
+        let doing = self.pastimes.doing();
+        let (reaction, idea) = {
             let mut companion = lock(&self.companion);
             if idle.is_some() && !companion.user_present(now) {
                 return;
             }
-            let reaction = companion
-                .take_greeting(now)
-                .or_else(|| companion.take_level_up())
-                .or_else(|| companion.take_break_hint(now));
-            let idle_action = if reaction.is_none() && has_stage {
-                companion.take_idle(now, drive)
-            } else {
-                None
-            };
-            (reaction, idle_action)
+            let mut reaction = companion
+                .take_granted()
+                .or_else(|| companion.take_greeting(now))
+                .or_else(|| companion.take_level_up());
+            // Whoever types is thinking.
+            if reaction.is_none() && !typing {
+                reaction = companion
+                    .take_break_hint(now)
+                    .or_else(|| companion.take_complaint(now))
+                    .or_else(|| companion.take_wish(now));
+            }
+            let has_time = reaction.is_none() && has_stage && !typing && doing.is_none();
+            let idea = has_time.then(|| companion.take_idle(now, drive)).flatten();
+            (reaction, idea)
         };
         if let Some(reaction) = reaction {
             self.react(reaction);
+        } else if let Some(topic) = self.remark(now, scene, lively && !typing) {
+            let reaction = lock(&self.companion).remarks(topic);
+            self.react(reaction);
+            return;
+        }
+        if doing.is_some() {
+            return;
         }
         if self.percher.take_time_over() {
             if let Err(err) = self.explore(true, None) {
@@ -1004,53 +1200,131 @@ impl Life {
             }
             return;
         }
-        match idle_action {
-            Some(IdleAction::Gesture(gesture)) => {
-                self.hub.send(DaemonToStage::PlayGesture { gesture });
-            }
-            Some(IdleAction::Icon) if lively && !self.percher.is_sitting() => {
-                if let Err(why) = self.play_with_icon().await {
-                    tracing::debug!(why, "claps instead");
-                    self.hub.send(DaemonToStage::PlayGesture {
-                        gesture: Gesture::Clap,
-                    });
-                }
-            }
-            Some(IdleAction::Icon) => {
-                self.hub.send(DaemonToStage::PlayGesture {
-                    gesture: Gesture::Clap,
-                });
-            }
-            Some(IdleAction::Watch) if lively => self.watch(),
-            Some(IdleAction::Watch) => {}
-            Some(IdleAction::ComeCloser) if lively && !self.percher.is_sitting() => {
-                self.come_closer(stage);
-            }
-            Some(IdleAction::ComeCloser) => {
-                self.hub.send(DaemonToStage::PlayGesture {
-                    gesture: Gesture::Wave,
-                });
-            }
-            Some(IdleAction::Stroll { .. } | IdleAction::Sit { .. })
-                if self.percher.is_sitting() =>
-            {
-                if let Err(err) = self.explore(false, None) {
-                    tracing::debug!(%err, "comfortable where it is");
-                }
-            }
-            Some(IdleAction::Sit { share, seconds }) => self.sit_down(share, seconds),
-            Some(IdleAction::Stroll { share }) => {
-                if let Some(target) = stage.point(share) {
-                    self.hub.send(DaemonToStage::MoveAvatar {
-                        action_id: 0,
-                        target,
-                        locomotion: Locomotion::Walk,
-                        speed_px_per_s: STROLL_SPEED_PX,
-                    });
-                }
-            }
-            None => {}
+        if let Some(idea) = idea
+            && self.act(idea.action, stage, lively).await
+        {
+            lock(&self.companion).did(idea);
         }
+    }
+
+    /// What it says about what the user does, if anything.
+    fn remark(&self, now: Now, scene: Option<Scene>, may_talk: bool) -> Option<Topic> {
+        let mut senses = self.lock_senses();
+        let seen = senses.watcher.sees(now.ms, scene, may_talk);
+        seen.or_else(|| (may_talk && senses.typing.take_long(now.ms)).then_some(Topic::TypingLong))
+    }
+
+    /// Lies down or gets up when it is time; `true` while it sleeps or if
+    /// something changed.
+    fn sleep_or_wake(&self, now: Now, quiet: bool, idle: Option<Duration>) -> bool {
+        if !self.is_talking() {
+            let idle_ms = idle.map_or(0, |i| i64::try_from(i.as_millis()).unwrap_or(i64::MAX));
+            let slumber = lock(&self.companion).take_slumber(now, quiet, idle_ms);
+            match slumber {
+                Some(Slumber::Begins(words)) => {
+                    if self.percher.is_peeking() {
+                        self.percher.leave();
+                    }
+                    if let Err(err) = self.pastimes.start(Activity::Sleep, Duration::ZERO) {
+                        tracing::debug!(%err, "cannot sleep");
+                    }
+                    if let Some(reaction) = words {
+                        self.react(reaction);
+                    }
+                    return true;
+                }
+                Some(Slumber::Ends(reaction)) => {
+                    self.react(reaction);
+                    return true;
+                }
+                None => {}
+            }
+        }
+        lock(&self.companion).is_asleep()
+    }
+
+    /// Does what it feels like; `false` if it came to nothing.
+    async fn act(&self, action: IdleAction, stage: StageView, lively: bool) -> bool {
+        let instead = |gesture| {
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+            false
+        };
+        match action {
+            IdleAction::Gesture(gesture) => {
+                self.hub.send(DaemonToStage::PlayGesture { gesture });
+                true
+            }
+            IdleAction::Icon if lively && !self.percher.is_sitting() => {
+                match self.play_with_icon().await {
+                    Ok(()) => true,
+                    Err(why) => {
+                        tracing::debug!(why, "claps instead");
+                        instead(Gesture::Clap)
+                    }
+                }
+            }
+            IdleAction::Icon => instead(Gesture::Clap),
+            IdleAction::Watch => {
+                if lively {
+                    self.watch();
+                }
+                lively
+            }
+            IdleAction::ComeCloser if lively && !self.percher.is_sitting() => {
+                self.come_closer(stage);
+                true
+            }
+            IdleAction::ComeCloser => {
+                instead(Gesture::Wave);
+                true
+            }
+            IdleAction::Pastime { activity, seconds } => self.pass_time(activity, seconds),
+            IdleAction::Stroll { .. } | IdleAction::Sit { .. } if self.percher.is_sitting() => {
+                match self.explore(false, None) {
+                    Ok(_) => true,
+                    Err(err) => {
+                        tracing::debug!(%err, "comfortable where it is");
+                        false
+                    }
+                }
+            }
+            IdleAction::Sit { share, seconds } => self.sit_down(share, seconds),
+            IdleAction::Stroll { share } => {
+                let Some(target) = stage.point(share) else {
+                    return false;
+                };
+                self.hub.send(DaemonToStage::MoveAvatar {
+                    action_id: 0,
+                    target,
+                    locomotion: Locomotion::Walk,
+                    speed_px_per_s: STROLL_SPEED_PX,
+                });
+                true
+            }
+        }
+    }
+
+    /// Starts a pastime by itself, sometimes with a word about it.
+    fn pass_time(&self, activity: Activity, seconds: u16) -> bool {
+        /// It does not announce everything.
+        const TELLS: f32 = 0.35;
+        let length = Duration::from_secs(u64::from(seconds));
+        if let Err(err) = self.pastimes.start(activity, length) {
+            tracing::debug!(%err, ?activity, "nothing to do that with");
+            return false;
+        }
+        let words = {
+            let mut companion = lock(&self.companion);
+            if activity == Activity::Sleep {
+                companion.lie_down(Now::at(&Local::now()));
+            }
+            let tells = companion.roll() < TELLS;
+            tells.then(|| companion.remarks(Pastime::of(activity).begins))
+        };
+        if let Some(reaction) = words {
+            self.react(reaction);
+        }
+        true
     }
 
     /// Walks around on its window; how it gets down is up to its mood, or
@@ -1067,18 +1341,19 @@ impl Life {
     }
 
     /// Sits down on a window, or stretches if there is none to sit on.
-    fn sit_down(&self, share: f32, seconds: u16) {
-        if self.percher.is_sitting() {
-            return;
-        }
+    fn sit_down(&self, share: f32, seconds: u16) -> bool {
         let stay = Duration::from_secs(u64::from(seconds));
         match self.percher.sit(None, share, stay) {
-            Ok(window) => tracing::info!(window = %window.id, seconds, "sits down on a window"),
+            Ok(window) => {
+                tracing::info!(window = %window.id, seconds, "sits down on a window");
+                true
+            }
             Err(err) => {
                 tracing::debug!(%err, "nowhere to sit");
                 self.hub.send(DaemonToStage::PlayGesture {
                     gesture: Gesture::Stretch,
                 });
+                false
             }
         }
     }
@@ -1308,6 +1583,57 @@ mod tests {
         life.voice_loading();
         life.voice_settled();
         assert!(!life.waits_for_voice());
+    }
+
+    #[tokio::test]
+    async fn sleeps_in_the_quiet_hours_until_it_is_touched() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let mut now = Now::at(&Local::now());
+        now.ms += 4 * 60_000;
+        assert!(!life.sleep_or_wake(now, false, Some(Duration::ZERO)));
+        assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
+        assert_eq!(life.pastimes.doing(), Some(Activity::Sleep));
+        assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
+        life.touched(TouchKind::Tap, TouchZone::Body);
+        assert_eq!(life.pastimes.doing(), None);
+        assert!(!lock(life.companion()).is_asleep());
+    }
+
+    #[tokio::test]
+    async fn counts_keys_only_if_the_user_wants_it() {
+        let desktop = Arc::new(MockDesktop::new());
+        let life = life(Arc::clone(&desktop), memory());
+        let mut now = Now::at(&Local::now());
+        life.feel_typing(now, true);
+        desktop.press_keys(5);
+        now.ms += 1000;
+        life.feel_typing(now, true);
+        assert!(life.lock_senses().typing.is_typing(now.ms));
+        life.feel_typing(now, false);
+        assert!(!life.lock_senses().typing.is_typing(now.ms));
+        assert!(desktop.key_presses().is_err(), "nobody counts any more");
+    }
+
+    #[tokio::test]
+    async fn a_need_stays_if_nothing_came_of_it() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let stage = StageView::default();
+        // No window to sit on, no desktop to walk on.
+        for action in [
+            IdleAction::Sit {
+                share: 0.5,
+                seconds: 60,
+            },
+            IdleAction::Stroll { share: 0.5 },
+            IdleAction::Pastime {
+                activity: Activity::Fish,
+                seconds: 60,
+            },
+        ] {
+            assert!(!life.act(action, stage, true).await, "{action:?}");
+        }
+        let nod = IdleAction::Gesture(Gesture::Nod);
+        assert!(life.act(nod, stage, true).await);
     }
 
     #[test]

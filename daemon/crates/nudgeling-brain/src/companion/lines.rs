@@ -1,6 +1,7 @@
 //! Fixed lines, spoken without the language model, in every language the
 //! figure knows (`lines/*.json`).
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use super::Opinion;
@@ -10,6 +11,140 @@ use super::touch::TouchReaction;
 use crate::mood::XorShift;
 use nudgeling_protocol::{BoardResult, Descent, HideState, Language};
 use serde::Deserialize;
+
+/// Declares [`Topic`] and the list of all.
+macro_rules! topics {
+    ($($(#[$doc:meta])* $name:ident,)*) => {
+        /// What a line is about.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum Topic {
+            $($(#[$doc])* $name,)*
+        }
+
+        impl Topic {
+            /// All of them.
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+        }
+    };
+}
+
+topics! {
+    /// Answers a greeting.
+    Hello,
+    /// Answers a farewell.
+    Bye,
+    /// Answers thanks.
+    Welcome,
+    /// Was praised.
+    Praised,
+    /// Was scolded.
+    Scolded,
+    /// How it is: fine.
+    FeelHappy,
+    /// How it is: calm.
+    FeelCalm,
+    /// How it is: tired.
+    FeelSleepy,
+    /// How it is: bored.
+    FeelBored,
+    /// How it is: in a bad mood.
+    FeelGrumpy,
+    /// How it is: hungry.
+    FeelHungry,
+    /// Today's `{day}` and `{month}`.
+    Date,
+    /// An alarm is set for `{when}`.
+    TimerSet,
+    /// There are no alarms.
+    AlarmsNone,
+    /// The `{list}` of alarms.
+    AlarmsAre,
+    /// All alarms are removed.
+    AlarmsGone,
+    /// An alarm could not be set.
+    AlarmFailed,
+    /// A pomodoro starts.
+    PomodoroOn,
+    /// The pomodoro is stopped.
+    PomodoroOff,
+    /// Does not do it: tired.
+    RefuseTired,
+    /// Does not do it: bad mood.
+    RefuseGrumpy,
+    /// Does not do it: no desire.
+    RefuseNoDesire,
+    /// Not possible right now.
+    Cannot,
+    /// What it understands.
+    CanDo,
+    /// A joke.
+    Joke,
+    /// Did not understand.
+    NotUnderstood,
+    /// Asks for the user's hand.
+    RpsInvite,
+    /// It won a round.
+    RpsWon,
+    /// The user won a round.
+    RpsLost,
+    /// Begins to read.
+    Read,
+    /// Begins to drink tea.
+    Tea,
+    /// Begins to fish.
+    Fish,
+    /// Falls asleep.
+    Doze,
+    /// Stops reading.
+    ReadDone,
+    /// Finished its tea.
+    TeaDone,
+    /// Stops fishing.
+    FishDone,
+    /// Wants to be petted.
+    WishPetting,
+    /// Wants to talk.
+    WishTalk,
+    /// Wants to play.
+    WishPlay,
+    /// Wants to play hide and seek.
+    WishHide,
+    /// Wants an apple.
+    WishApple,
+    /// Wants cake.
+    WishCake,
+    /// Wants a rice ball.
+    WishOnigiri,
+    /// Wants tea.
+    WishTea,
+    /// A wish came true.
+    WishGranted,
+    /// The user watches something.
+    SeeVideo,
+    /// The user listens to music.
+    SeeMusic,
+    /// The user writes a program.
+    SeeCode,
+    /// The user plays a game.
+    SeeGame,
+    /// The user writes a text.
+    SeeWriting,
+    /// The user reads mail.
+    SeeMail,
+    /// The user has typed for long.
+    TypingLong,
+    /// Strict needs: hungry.
+    Hungry,
+    /// Strict needs: starving.
+    Starving,
+    /// Strict needs: got food at last.
+    Revived,
+    /// Strict needs: neglected.
+    Neglected,
+    /// Strict needs: alone for `{days}`.
+    LeftAlone,
+}
 
 /// The lines of one language. `{…}` are places for [`fill`]; of a list one is
 /// drawn.
@@ -118,6 +253,7 @@ pub struct Lines {
     pub guess_right: String,
     /// The user gave up; it was `{number}`.
     pub guess_was: String,
+    topics: BTreeMap<Topic, Vec<String>>,
 }
 
 /// In the order of [`Language::ALL`].
@@ -157,6 +293,17 @@ fn pick(rng: &mut XorShift, lines: &[String]) -> String {
 }
 
 impl Lines {
+    /// One of the lines about `topic`.
+    pub(super) fn about(&self, topic: Topic, rng: &mut XorShift) -> String {
+        let lines = self.topics.get(&topic);
+        lines.map_or_else(String::new, |lines| pick(rng, lines))
+    }
+
+    /// Words when a board game or a round ends in a draw.
+    pub(super) fn drawn(&self, rng: &mut XorShift) -> String {
+        pick(rng, &self.draw)
+    }
+
     /// Words for a greeting on day number `days`.
     pub(super) fn greeting(
         &self,
@@ -317,6 +464,20 @@ mod tests {
             serde_json::from_str::<Lines>(json)
                 .unwrap_or_else(|err| panic!("{}: {err}", language.name()));
             for (key, value) in read(json) {
+                if key == "topics" {
+                    // The languages may differ in how many lines they have.
+                    for topic in Topic::ALL {
+                        let lines = &of(language).topics[topic];
+                        assert!(!lines.is_empty(), "{language:?} {topic:?}");
+                        let wanted =
+                            places(&Value::from(of(Language::De).topics[topic][0].clone()));
+                        for line in lines {
+                            assert!(!line.is_empty(), "{language:?} {topic:?}");
+                            assert_eq!(places(&Value::from(line.clone())), wanted, "{line}");
+                        }
+                    }
+                    continue;
+                }
                 let words = match &value {
                     Value::Array(lines) => lines.iter().all(|l| l.as_str() != Some("")),
                     line => line.as_str() != Some(""),

@@ -311,6 +311,7 @@ impl DesktopAdapter for X11Desktop {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             idle_time: self.has_idle_time,
+            key_presses: false,
             ..Capabilities::FULL
         }
     }

@@ -12,6 +12,7 @@ pub(crate) mod camera;
 mod capture;
 mod child_job;
 mod icons;
+mod key_presses;
 mod message;
 mod test_window;
 
@@ -72,6 +73,7 @@ const OVERLAY_CLASS: &str = "NudgelingStage";
 #[derive(Debug)]
 pub struct Win32Desktop {
     excluded_pids: Mutex<HashSet<u32>>,
+    key_counter: Mutex<Option<key_presses::KeyCounter>>,
 }
 
 impl Default for Win32Desktop {
@@ -93,6 +95,7 @@ impl Win32Desktop {
         }
         Self {
             excluded_pids: Mutex::new(HashSet::new()),
+            key_counter: Mutex::default(),
         }
     }
 
@@ -364,6 +367,34 @@ impl DesktopAdapter for Win32Desktop {
         // SAFETY: `point` is a valid out pointer.
         unsafe { GetCursorPos(&raw mut point) }.map_err(|e| os_error(&e))?;
         Ok(ScreenPoint::new(point.x, point.y))
+    }
+
+    fn watch_key_presses(&self, on: bool) -> Result<()> {
+        let mut counter = self
+            .key_counter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !on {
+            *counter = None;
+        } else if counter.is_none() {
+            *counter = Some(key_presses::KeyCounter::start()?);
+        }
+        Ok(())
+    }
+
+    fn key_presses(&self) -> Result<u64> {
+        let counter = self
+            .key_counter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if counter.is_none() {
+            return Err(DesktopError::Unsupported {
+                backend: self.backend(),
+                operation: "key_presses",
+                hint: "nobody asked to count",
+            });
+        }
+        Ok(key_presses::KeyCounter::count())
     }
 
     fn idle_time(&self) -> Result<Duration> {

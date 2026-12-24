@@ -1,4 +1,6 @@
 //! Assembles the voice loop: servers, speaker, conversation, microphone.
+//! Each part starts on its own: without a language model it still speaks and
+//! obeys, without a voice it writes, without ears the user types.
 //!
 //! ```text
 //! mic ─► Vad (Silero) ─► CrispASR STT ─► Conversation::respond ─► llama-server (stream)
@@ -12,8 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::api_key;
-use crate::body::Body;
-use anyhow::{Context, bail};
+use anyhow::bail;
 use nudgeling_brain::anthropic::AnthropicProvider;
 use nudgeling_brain::companion::lines;
 use nudgeling_brain::embedding::EmbeddingClient;
@@ -30,11 +31,12 @@ use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
-use crate::conversation::{Conversation, ConversationParts};
+use crate::conversation::{Conversation, ConversationParts, Voice};
 use crate::eyes::Eyes;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::recollection;
+use crate::reflexes::Reflexes;
 use crate::servers::{self, ManagedServer};
 use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
@@ -46,10 +48,10 @@ use crate::wake_word::WakeWord;
 pub struct VoiceStack {
     /// The conversation (text entry point).
     pub conversation: Arc<Conversation>,
-    /// STT client (None without microphone).
+    /// STT client (None without microphone or speech recognition).
     pub stt: Option<SttClient>,
-    /// TTS client.
-    pub tts: TtsClient,
+    /// TTS client (None without a voice).
+    pub tts: Option<TtsClient>,
     servers: Vec<ManagedServer>,
     /// Ends with the stack.
     _upkeep: tokio::task::JoinSet<()>,
@@ -79,57 +81,82 @@ pub struct VoiceDeps {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms.
     pub companion: Option<SharedCompanion>,
-    /// Does what the user asks for.
-    pub body: Option<Body>,
+    /// Does what the user asks for, and answers without a language model.
+    pub reflexes: Reflexes,
     /// Have the language it speaks.
     pub settings: SharedSettings,
     /// Opened if the model can see.
     pub eyes: Eyes,
 }
 
-/// Starts servers (in parallel), the speaker and the conversation.
+/// A part that may be missing: says why in the log.
+fn or_without<T>(part: &str, started: anyhow::Result<T>) -> Option<T> {
+    started
+        .inspect_err(|err| tracing::warn!("no {part}: {err:#}"))
+        .ok()
+}
+
+/// Whether a part has everything it needs in `voice.toml`.
+fn is_ready(part: &str, lacks: Option<&str>) -> bool {
+    if let Some(what) = lacks {
+        tracing::warn!("no {part}: set {what} in voice.toml");
+    }
+    lacks.is_none()
+}
+
+/// Starts servers (in parallel), the speaker and the conversation. What cannot
+/// be started is left out.
 ///
 /// # Errors
-/// Incomplete config, server start failure or no audio output.
+/// If a client cannot be set up at all.
 pub async fn start(
     config: &VoiceConfig,
     data_dir: &Path,
     deps: VoiceDeps,
     with_stt: bool,
 ) -> anyhow::Result<VoiceStack> {
-    let missing = config.missing();
-    if !missing.is_empty() {
-        bail!("voice config incomplete, set: {}", missing.join(", "));
-    }
     let logs = data_dir.join("logs");
     let llm = async {
-        match servers::start_llm(&config.llm, &logs).await {
-            Err(err) if config.remote.is_allowed() => {
-                tracing::warn!("no local language model, using the remote one: {err:#}");
-                Ok(None)
-            }
-            other => other.map(Some),
+        if !config.llm.enabled {
+            tracing::info!("the language model is switched off in voice.toml");
+            return None;
         }
+        if !is_ready("local language model", config.llm_lacks()) {
+            return None;
+        }
+        or_without(
+            "local language model",
+            servers::start_llm(&config.llm, &logs).await,
+        )
     };
     let embedding = async {
         if config.embedding.model.is_empty() {
-            return Ok(None);
+            return None;
         }
-        let started = servers::start_embedding(&config.llm.server, &config.embedding, &logs).await;
-        if let Err(err) = &started {
-            tracing::warn!("memories are only found by words: {err:#}");
+        or_without(
+            "memories by meaning, only by words",
+            servers::start_embedding(&config.llm.server, &config.embedding, &logs).await,
+        )
+    };
+    let tts = async {
+        if !is_ready("voice", config.tts_lacks()) {
+            return None;
         }
-        Ok(started.ok())
+        or_without(
+            "voice",
+            servers::start_speech("tts", &config.tts, &config.language, data_dir).await,
+        )
     };
-    let tts = servers::start_speech("tts", &config.tts, &config.language, data_dir);
-    let (llm, tts, stt, embedding) = if with_stt {
-        let stt = servers::start_speech("stt", &config.stt, &config.language, data_dir);
-        let (l, t, s, e) = tokio::try_join!(llm, tts, stt, embedding)?;
-        (l, t, Some(s), e)
-    } else {
-        let (l, t, e) = tokio::try_join!(llm, tts, embedding)?;
-        (l, t, None, e)
+    let stt = async {
+        if !with_stt || !is_ready("speech recognition", config.stt_lacks()) {
+            return None;
+        }
+        or_without(
+            "speech recognition",
+            servers::start_speech("stt", &config.stt, &config.language, data_dir).await,
+        )
     };
+    let (llm, tts, stt, embedding) = tokio::join!(llm, tts, stt, embedding);
     let associations = embedding
         .as_ref()
         .map(|server| EmbeddingClient::new(&server.url, config.embedding.query_prefix.as_str()))
@@ -141,7 +168,14 @@ pub async fn start(
         upkeep.spawn(associations.clone().keep_up(Arc::clone(memory), model));
     }
 
-    let (speaker, playback) = Speaker::start()?;
+    let speaker = tts
+        .as_ref()
+        .and_then(|_| or_without("audio output", Speaker::start().map_err(Into::into)));
+    let (speaker, playback) = match speaker {
+        Some((speaker, playback)) => (Some(speaker), playback),
+        // Nothing is ever played.
+        None => (None, tokio::sync::mpsc::unbounded_channel().1),
+    };
     let can_see = !config.llm.mmproj.is_empty();
     let local_llm = llm
         .as_ref()
@@ -155,10 +189,17 @@ pub async fn start(
     let provider = {
         let (config, local) = (config.clone(), local_llm.clone());
         // The password store may ask the user to unlock it.
-        tokio::task::spawn_blocking(move || route(&config, local)).await??
+        tokio::task::spawn_blocking(move || route(&config, local)).await?
     };
     let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
-    let tts_client = TtsClient::new(&tts.url, voice)?;
+    let tts_client = tts
+        .as_ref()
+        .map(|server| TtsClient::new(&server.url, voice))
+        .transpose()?;
+    let voice = tts_client.clone().zip(speaker).map(|(tts, speaker)| Voice {
+        tts,
+        speaker: Arc::new(speaker),
+    });
     let stt_client = stt
         .as_ref()
         .map(|s| SttClient::new(&s.url))
@@ -172,15 +213,14 @@ pub async fn start(
             hub: deps.hub,
             llm: provider,
             local_llm,
-            tts: tts_client.clone(),
+            voice,
             persona: config.persona.clone(),
             settings: deps.settings,
             mood: deps.mood,
             memory: deps.memory,
             tools: deps.tools,
             companion: deps.companion,
-            body: deps.body,
-            speaker: Arc::new(speaker),
+            reflexes: deps.reflexes,
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,
             associations,
@@ -194,7 +234,7 @@ pub async fn start(
     }
     let all = llm
         .into_iter()
-        .chain([tts])
+        .chain(tts)
         .chain(stt)
         .chain(embedding)
         .collect();
@@ -211,11 +251,22 @@ pub async fn start(
 fn route(
     config: &VoiceConfig,
     local: Option<Arc<dyn LlmProvider>>,
+) -> Option<Arc<dyn LlmProvider>> {
+    if !config.llm.enabled || !config.remote.is_allowed() {
+        return local;
+    }
+    if !is_ready("remote language model", config.remote_lacks()) {
+        return local;
+    }
+    let routed = with_remote(config, local.clone());
+    or_without("remote language model", routed).or(local)
+}
+
+fn with_remote(
+    config: &VoiceConfig,
+    local: Option<Arc<dyn LlmProvider>>,
 ) -> anyhow::Result<Arc<dyn LlmProvider>> {
     let remote = &config.remote;
-    if !remote.is_allowed() {
-        return local.context("no local language model");
-    }
     let patience = Duration::from_secs(u64::from(remote.patience_secs.max(1)));
     let mut router = LlmRouter::new(remote.policy).with_patience(patience);
     if let Some(local) = local {
@@ -303,8 +354,8 @@ pub async fn self_test(
     }
 
     if test.roundtrip {
-        let Some(stt) = &stack.stt else {
-            bail!("no STT server")
+        let (Some(stt), Some(tts)) = (&stack.stt, &stack.tts) else {
+            bail!("no STT or no TTS server")
         };
         // Mix of commands, names, compounds and numbers that weak models garble.
         const GERMAN: [&str; 4] = [
@@ -332,7 +383,7 @@ pub async fn self_test(
                 format!("{name}, tanz mal!"),
                 format!("Sag mal, {name}, bist du müde?"),
             ] {
-                let pcm = stack.tts.synthesize(&sentence, language, None).await?;
+                let pcm = tts.synthesize(&sentence, language, None).await?;
                 let heard = stt
                     .transcribe(&pcm.samples, pcm.sample_rate, language)
                     .await?;
@@ -342,7 +393,7 @@ pub async fn self_test(
         }
         for sentence in sentences {
             let t = Instant::now();
-            let pcm = stack.tts.synthesize(sentence, language, None).await?;
+            let pcm = tts.synthesize(sentence, language, None).await?;
             let tts_ms = t.elapsed().as_millis();
             let t = Instant::now();
             let heard = stt
@@ -376,7 +427,10 @@ pub async fn self_test(
             tokio::spawn(async move { conversation.prime(&text).await });
             tokio::time::sleep(std::time::Duration::from_millis(340)).await;
         }
-        let report = stack.conversation.respond(turn).await?;
+        let report = stack.conversation.respond(turn).await;
+        if report.without_model && stack.conversation.thinks() {
+            bail!("the language model did not answer");
+        }
         println!("buddy: {}", report.reply);
         println!(
             "  first token {} ms, first audio {} ms, {} chunk(s){}",
@@ -398,7 +452,10 @@ pub async fn self_test(
     if let Some(memory) = &test.diary {
         let talk = stack.conversation.talk().take_all();
         let t = Instant::now();
-        let llm = stack.conversation.llm().as_ref();
+        let Some(llm) = stack.conversation.llm() else {
+            bail!("no language model for the diary")
+        };
+        let llm = llm.as_ref();
         let language = stack.conversation.language();
         let now = chrono::Local::now();
         let written = recollection::write_episode(llm, memory, &talk, now, language).await?;
@@ -634,9 +691,7 @@ pub fn spawn_microphone(
                                     };
                                     // Before too: the user may interrupt it.
                                     talked();
-                                    if let Err(e) = conversation.respond(&text).await {
-                                        tracing::warn!("turn failed: {e:#}");
-                                    }
+                                    conversation.respond(&text).await;
                                     talked();
                                 }
                                 None => tracing::debug!(%text, "ignored transcript"),

@@ -96,6 +96,11 @@ impl Front {
         output
     }
 
+    /// Turns the open menu to `page`; for pictures.
+    pub fn show_page(&mut self, page: ui::Page) {
+        self.ui.show_page(page);
+    }
+
     /// Whether something moves that needs every frame.
     pub fn is_lively(&self) -> bool {
         self.ui.wants_repaint_soon()
@@ -180,6 +185,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         voice: model.voice.map(|v| ui::Voice {
             state: v.state,
             can_listen: v.can_listen,
+            thinks: v.thinks,
         }),
         mood: model.mood,
         bond: model.bond.as_ref().map(|b| ui::Bond {
@@ -187,6 +193,13 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             days: b.days,
             progress: b.progress,
         }),
+        inner: model.inner.as_ref().map(|i| ui::InnerLife {
+            needs: i.needs,
+            feeling: i.feeling.clone(),
+            wish: i.wish.clone(),
+        }),
+        alarms: model.alarms.clone(),
+        pomodoro: model.pomodoro.clone(),
         memories: model.memories.clone(),
         figures: model
             .figures
@@ -210,7 +223,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
         E::FigureChosen(file) => UiEvent::FigureChosen(file),
-        E::DanceRequested => UiEvent::DanceWanted,
+        E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::MoreDancesRequested => UiEvent::Tell(StageToDaemon::RequestDances),
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,

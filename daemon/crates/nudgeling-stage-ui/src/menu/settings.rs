@@ -1,7 +1,7 @@
 //! The four pages of the settings.
 
 use egui::{Color32, Stroke, vec2};
-use nudgeling_protocol::{BlossomColor, VoiceState};
+use nudgeling_protocol::{BlossomColor, Temperament, VoiceState};
 
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
@@ -32,6 +32,7 @@ impl Menu {
         if widgets::link(ui, view.t(T::Language), spoken).clicked() {
             self.go(Page::Languages, events);
         }
+        self.character(ui, view, events);
         self.percent(
             ui,
             events,
@@ -70,6 +71,37 @@ impl Menu {
                 events.push(UiEvent::MoreDancesRequested);
             }
         }
+    }
+
+    fn character(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, view.t(T::Character), view.t(T::CharacterHelp));
+            ui.add_space(5.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            for row in Temperament::ALL.chunks(3) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    for &temperament in row {
+                        let name = view.t(text::temperament(temperament));
+                        let button = widgets::Button::new(name, Kind::Choice)
+                            .selected(view.settings.temperament == temperament)
+                            .text_size(13.0)
+                            .sized(ui, vec2(width, 28.0));
+                        if button.clicked() {
+                            self.change(
+                                SettingsChange {
+                                    temperament: Some(temperament),
+                                    ..SettingsChange::default()
+                                },
+                                events,
+                            );
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// Comes with the friendship.
@@ -189,6 +221,26 @@ impl Menu {
         if widgets::link(ui, view.t(T::ShowMemories), "").clicked() {
             self.go(Page::Memories, events);
         }
+        let mut change = SettingsChange::default();
+        let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
+            widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
+        };
+        change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
+        change.notices_typing = switch(
+            ui,
+            T::NoticeTyping,
+            T::NoticeTypingHelp,
+            settings.notices_typing,
+        );
+        change.strict_needs = switch(
+            ui,
+            T::StrictNeeds,
+            T::StrictNeedsHelp,
+            settings.strict_needs,
+        );
+        if change != SettingsChange::default() {
+            self.change(change, events);
+        }
     }
 
     fn quiet_hours(&mut self, ui: &mut egui::Ui, view: &View<'_>) {
@@ -242,6 +294,9 @@ impl Menu {
         let help = match voice.map(|v| v.state) {
             Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
             Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
+            Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
+                Some((T::FixedPhrasesHelp, DIM))
+            }
             Some(VoiceState::Ready) => (!listens).then_some((T::NoMicrophone, DIM)),
             Some(VoiceState::Off) | None => Some((T::VoiceDisabled, DIM)),
         };

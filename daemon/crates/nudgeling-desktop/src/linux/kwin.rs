@@ -345,6 +345,7 @@ impl DesktopAdapter for KWinDesktop {
     fn capabilities(&self) -> Capabilities {
         Capabilities {
             idle_time: false,
+            key_presses: false,
             capture: false,
             ..Capabilities::FULL
         }

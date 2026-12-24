@@ -1,6 +1,9 @@
 //! Spoken conversation: user text → streaming LLM → sentence chunks →
 //! TTS → speaker + lip-sync on the stage, with barge-in.
 //!
+//! Every part may be missing. Without a language model, or if it fails,
+//! [`Reflexes`] answer; without a voice the words stand in the speech bubble.
+//!
 //! Pipelining: the LLM keeps streaming while finished sentences are already
 //! synthesized and queued; the first sentence plays as soon as it exists.
 //! Visemes are sent to the stage when a clip *actually starts playing*
@@ -29,14 +32,12 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
-use crate::body::{self, Body};
-use crate::dice::Throw;
-use crate::guessing;
+use crate::body;
 use crate::ipc::StageHub;
-use crate::life::{self, SharedCompanion};
+use crate::life::{self, SharedCompanion, bubble_ms};
 use crate::plugins;
 use crate::recollection::Talk;
-use crate::rps::{self, Game};
+use crate::reflexes::{ForModel, Handled, Reflexes};
 use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
@@ -62,33 +63,41 @@ pub struct TurnReport {
     pub first_token: Option<Duration>,
     /// Barge-in or a newer turn cut this one short.
     pub interrupted: bool,
+    /// There was no language model or it failed: a fixed line instead.
+    pub without_model: bool,
+}
+
+/// How it is heard.
+#[derive(Debug, Clone)]
+pub struct Voice {
+    /// Turns text into speech.
+    pub tts: TtsClient,
+    /// Audio output.
+    pub speaker: Arc<Speaker>,
 }
 
 /// Shared state of the spoken conversation.
 #[derive(Debug)]
 pub struct Conversation {
     hub: StageHub,
-    llm: Arc<dyn LlmProvider>,
+    llm: Option<Arc<dyn LlmProvider>>,
     local_llm: Option<Arc<dyn LlmProvider>>,
-    tts: TtsClient,
+    voice: Option<Voice>,
     persona: PersonaConfig,
     settings: SharedSettings,
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
-    speaker: Arc<Speaker>,
     temperature: f32,
     max_tokens: u32,
     tools: Option<Arc<dyn VoiceTools>>,
     companion: Option<SharedCompanion>,
-    body: Option<Body>,
+    reflexes: Reflexes,
     associations: Option<Associations>,
     /// Last fixed line, told to the model once so it knows what an answer
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
     talk: Mutex<Talk>,
-    game: Mutex<Game>,
-    guessing: Mutex<guessing::Game>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
     current: Mutex<Option<(u64, CancellationToken)>>,
@@ -106,12 +115,12 @@ pub struct Conversation {
 pub struct ConversationParts {
     /// Stage fan-out.
     pub hub: StageHub,
-    /// LLM backend.
-    pub llm: Arc<dyn LlmProvider>,
+    /// LLM backend, if there is one.
+    pub llm: Option<Arc<dyn LlmProvider>>,
     /// The one on this machine; only it reads ahead, that costs nothing.
     pub local_llm: Option<Arc<dyn LlmProvider>>,
-    /// TTS client.
-    pub tts: TtsClient,
+    /// Without it, it only writes.
+    pub voice: Option<Voice>,
     /// Character.
     pub persona: PersonaConfig,
     /// Has the language it speaks.
@@ -120,8 +129,6 @@ pub struct ConversationParts {
     pub mood: Arc<Mutex<DefaultMoodEngine>>,
     /// Long-term memory.
     pub memory: Option<Arc<dyn MemoryStore>>,
-    /// Audio output.
-    pub speaker: Arc<Speaker>,
     /// Sampling temperature.
     pub temperature: f32,
     /// Max tokens per reply.
@@ -130,8 +137,9 @@ pub struct ConversationParts {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms, for the context note.
     pub companion: Option<SharedCompanion>,
-    /// Does what the user asks for without waiting for the model.
-    pub body: Option<Body>,
+    /// Does what the user asks for without waiting for the model, and answers
+    /// without one.
+    pub reflexes: Reflexes,
     /// Finds memories by meaning.
     pub associations: Option<Associations>,
 }
@@ -346,23 +354,20 @@ impl Conversation {
             hub: parts.hub,
             llm: parts.llm,
             local_llm: parts.local_llm,
-            tts: parts.tts,
+            voice: parts.voice,
             persona: parts.persona,
             settings: parts.settings,
             mood: parts.mood,
             memory: parts.memory,
-            speaker: parts.speaker,
             temperature: parts.temperature,
             max_tokens: parts.max_tokens,
             tools: parts.tools,
             companion: parts.companion,
-            body: parts.body,
+            reflexes: parts.reflexes,
             associations: parts.associations,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
-            game: Mutex::default(),
-            guessing: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
@@ -409,7 +414,19 @@ impl Conversation {
     /// `true` while audio is queued or playing.
     #[must_use]
     pub fn is_speaking(&self) -> bool {
-        !self.speaker.is_idle()
+        self.voice.as_ref().is_some_and(|v| !v.speaker.is_idle())
+    }
+
+    /// Whether it can be heard at all.
+    #[must_use]
+    pub const fn has_voice(&self) -> bool {
+        self.voice.is_some()
+    }
+
+    /// Whether a language model answers.
+    #[must_use]
+    pub const fn thinks(&self) -> bool {
+        self.llm.is_some()
     }
 
     /// `true` while a turn or a fixed line is prepared or spoken.
@@ -450,12 +467,16 @@ impl Conversation {
 
     /// Speaks without sound (tests).
     pub fn set_muted(&self, muted: bool) {
-        self.speaker.set_muted(muted);
+        if let Some(voice) = &self.voice {
+            voice.speaker.set_muted(muted);
+        }
     }
 
     /// How loud it speaks, in percent.
     pub fn set_volume(&self, percent: u8) {
-        self.speaker.set_volume(percent);
+        if let Some(voice) = &self.voice {
+            voice.speaker.set_volume(percent);
+        }
     }
 
     /// What was said since the last episode.
@@ -463,17 +484,17 @@ impl Conversation {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The language model.
-    pub(crate) const fn llm(&self) -> &Arc<dyn LlmProvider> {
-        &self.llm
+    /// The language model, if there is one.
+    pub(crate) const fn llm(&self) -> Option<&Arc<dyn LlmProvider>> {
+        self.llm.as_ref()
     }
 
     /// Queues synthesized speech; returns its clip id.
-    fn enqueue(&self, pcm: &Pcm, text: &str) -> u64 {
+    fn enqueue(&self, speaker: &Speaker, pcm: &Pcm, text: &str) -> u64 {
         let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
         self.lock_visemes()
             .insert(id, visemes::from_audio(pcm, text));
-        self.speaker.enqueue(id, pcm);
+        speaker.enqueue(id, pcm);
         id
     }
 
@@ -487,11 +508,14 @@ impl Conversation {
 
     /// Speaks a fixed line without the language model. Never cuts into a
     /// conversation: returns `false` if one is going on or starts before the
-    /// line is ready.
+    /// line is ready, or if it has no voice.
     ///
     /// # Errors
     /// TTS failure.
     pub async fn say(&self, text: &str) -> anyhow::Result<bool> {
+        let Some(voice) = &self.voice else {
+            return Ok(false);
+        };
         let cancel = CancellationToken::new();
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
         {
@@ -504,12 +528,12 @@ impl Conversation {
         let language = self.language().code();
         let pcm = tokio::select! {
             () = cancel.cancelled() => return Ok(false),
-            pcm = self.tts.synthesize(text, language, Some(self.style())) => pcm,
+            pcm = voice.tts.synthesize(text, language, Some(self.style())) => pcm,
         };
         let spoken = match pcm {
             Ok(_) if cancel.is_cancelled() => Ok(false),
             Ok(pcm) => {
-                let clip = self.enqueue(&pcm, text);
+                let clip = self.enqueue(&voice.speaker, &pcm, text);
                 tracing::debug!(clip, "fixed line queued");
                 *self
                     .last_line
@@ -533,7 +557,7 @@ impl Conversation {
         {
             token.cancel();
         }
-        for id in self.speaker.stop_all() {
+        for id in self.voice.iter().flat_map(|voice| voice.speaker.stop_all()) {
             self.hub
                 .send(DaemonToStage::StopSpeaking { utterance_id: id });
         }
@@ -703,83 +727,11 @@ impl Conversation {
 
     /// What was read in a window stays on this machine if a model here can
     /// answer; it is the one that did the reading.
-    fn model_for(&self, outside: bool) -> &Arc<dyn LlmProvider> {
+    fn model_for(&self, outside: bool) -> Option<&Arc<dyn LlmProvider>> {
         self.local_llm
             .as_ref()
             .filter(|_| outside)
-            .unwrap_or(&self.llm)
-    }
-
-    /// The games that run without the model; what it has to know about them.
-    fn play_along(&self, user_text: &str) -> Option<String> {
-        self.guess_along(user_text)
-            .or_else(|| self.show_hand(user_text))
-            .or_else(|| self.throw(user_text))
-    }
-
-    /// Tosses a coin or rolls dice.
-    fn throw(&self, user_text: &str) -> Option<String> {
-        let language = self.language();
-        let throw = Throw::hear(user_text, language)?;
-        if let Some(gesture) = throw.gesture() {
-            self.hub.send(DaemonToStage::PlayGesture { gesture });
-        }
-        self.hub.send(DaemonToStage::ShowBubble {
-            text: throw.bubble(language),
-            duration_ms: 4000,
-        });
-        Some(throw.note(language))
-    }
-
-    /// Takes a guess at the buddy's number.
-    fn guess_along(&self, user_text: &str) -> Option<String> {
-        let language = self.language();
-        let event = self
-            .guessing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .hear(user_text, language)?;
-        if let Some(gesture) = event.gesture() {
-            self.hub.send(DaemonToStage::PlayGesture { gesture });
-        }
-        self.hub.send(DaemonToStage::ShowBubble {
-            text: event.bubble(language),
-            duration_ms: 4000,
-        });
-        if let (guessing::Event::Found { .. }, Some(companion)) = (event, &self.companion) {
-            life::lock(companion).played(Now::at(&Local::now()));
-        }
-        Some(event.note(language))
-    }
-
-    /// Plays a round of rock-paper-scissors if the user showed a hand.
-    fn show_hand(&self, user_text: &str) -> Option<String> {
-        let language = self.language();
-        let round = {
-            let mut game = self.game.lock().unwrap_or_else(PoisonError::into_inner);
-            match game.hear(user_text, language) {
-                Some(round) => round,
-                None => {
-                    let waits = game.waits_for_hand();
-                    return waits.then(|| rps::invitation(language).to_owned());
-                }
-            }
-        };
-        tracing::info!(?round, "rock-paper-scissors");
-        self.hub.send(DaemonToStage::PlayGesture {
-            gesture: round.gesture(),
-        });
-        self.hub.send(DaemonToStage::ShowBubble {
-            text: lines::fill(
-                &lines::of(language).shows_hand,
-                &[("{hand}", round.buddy.name(language))],
-            ),
-            duration_ms: 4000,
-        });
-        if let Some(companion) = &self.companion {
-            life::lock(companion).played(Now::at(&Local::now()));
-        }
-        Some(round.note(language))
+            .or(self.llm.as_ref())
     }
 
     fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
@@ -810,20 +762,91 @@ impl Conversation {
         ChatMessage::text(Role::User, format!("{note}\n{user_text}"))
     }
 
+    /// Applies a stimulus and shows the mood if it changed.
+    fn feel(&self, stimulus: Stimulus) {
+        let changed = self
+            .mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply(stimulus);
+        if let Some(snapshot) = changed {
+            self.hub.send(DaemonToStage::SetMood(snapshot));
+        }
+    }
+
+    /// Nobody can hear it: the words stand in the bubble and count as heard.
+    fn write(&self, words: &str, all: &str) -> (u64, String) {
+        let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
+        self.lock_started().insert(id, Instant::now());
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: all.to_owned(),
+            duration_ms: bubble_ms(all),
+        });
+        (id, words.to_owned())
+    }
+
+    /// Waits until everything queued was heard, or the turn got cut.
+    async fn heard_out(&self, cancel: &CancellationToken) {
+        while !cancel.is_cancelled() && self.is_speaking() {
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                () = self.finished.notified() => {}
+                () = tokio::time::sleep(Duration::from_millis(250)) => {}
+            }
+        }
+    }
+
+    /// Ends `turn` with a fixed line, because no model answers.
+    async fn answer_alone(
+        &self,
+        turn: u64,
+        cancel: &CancellationToken,
+        user_text: &str,
+        handled: Option<Handled>,
+    ) -> TurnReport {
+        let line = self.reflexes.answer_after(user_text, handled).line;
+        self.write(&line, &line);
+        self.hub.send(DaemonToStage::SetExpression {
+            expression: Expression::Focused,
+            weight: 0.0,
+            fade_ms: 300,
+        });
+        let mut first_audio = None;
+        if let Some(voice) = &self.voice {
+            let started = Instant::now();
+            let language = self.language().code();
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                pcm = voice.tts.synthesize(&line, language, Some(self.style())) => match pcm {
+                    Ok(pcm) if !cancel.is_cancelled() => {
+                        self.enqueue(&voice.speaker, &pcm, &line);
+                        first_audio = Some(started.elapsed());
+                        self.heard_out(cancel).await;
+                    }
+                    Ok(_) => {}
+                    Err(e) => tracing::warn!(%e, "TTS failed, the line is only shown"),
+                },
+            }
+        }
+        self.clear_current(turn);
+        TurnReport {
+            reply: line,
+            chunks: 1,
+            first_audio,
+            first_token: None,
+            interrupted: cancel.is_cancelled(),
+            without_model: true,
+        }
+    }
+
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
-    ///
-    /// # Errors
-    /// LLM or TTS failures before anything was spoken.
-    pub async fn respond(self: &Arc<Self>, user_text: &str) -> anyhow::Result<TurnReport> {
+    pub async fn respond(self: &Arc<Self>, user_text: &str) -> TurnReport {
         self.interrupt();
         let cancel = CancellationToken::new();
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
         *self.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((turn, cancel.clone()));
         let started = Instant::now();
-        self.mood
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .apply(Stimulus::ConversationTurn);
+        self.feel(Stimulus::ConversationTurn);
         if let Some(companion) = &self.companion {
             life::lock(companion).talked(Now::at(&Local::now()));
         }
@@ -833,6 +856,14 @@ impl Conversation {
             fade_ms: 200,
         });
 
+        let tone = self.reflexes.hear_tone(user_text);
+        if let Some(stimulus) = tone.and_then(|reaction| reaction.stimulus) {
+            self.feel(stimulus);
+        }
+        if self.llm.is_none() {
+            let handled = self.reflexes.play_or_move(user_text);
+            return self.answer_alone(turn, &cancel, user_text, handled).await;
+        }
         let language = self.language();
         // Sent and stored identically, so the next turn hits the KV cache.
         let primed = self.lock_primed().take();
@@ -841,16 +872,15 @@ impl Conversation {
             _ => self.user_message(user_text).await,
         };
         let mut moved = None;
-        if let Some(note) = self.play_along(user_text) {
-            // At the end: what was read ahead stays valid.
-            let text = format!("\n{note}");
-            user_message.content.push(ContentPart::Text { text });
-        } else if let Some((body, ability)) = self
-            .body
-            .as_ref()
-            .and_then(|body| Some((body, body::hear(user_text, language)?)))
-        {
-            moved = Some(ability.exchange(&body.asked(ability), turn));
+        let handled = self.reflexes.play_or_move(user_text);
+        if let Some(handled) = &handled {
+            match &handled.for_model {
+                // At the end: what was read ahead stays valid.
+                ForModel::Note(note) => user_message.content.push(ContentPart::Text {
+                    text: format!("\n{note}"),
+                }),
+                ForModel::Moved(ability, answer) => moved = Some(ability.exchange(answer, turn)),
+            }
         } else if self.tools.is_some() && asks_to_remember(user_text) {
             let now = language.of_prompts().pick(REMEMBER_NOW, REMEMBER_NOW_EN);
             let text = format!("\n{now}");
@@ -865,6 +895,7 @@ impl Conversation {
         // to claim moves without calling it.
         let mut tool_exchange: Vec<ChatMessage> = moved.map(Vec::from).unwrap_or_default();
         request.messages.extend(tool_exchange.iter().cloned());
+        let moves = tool_exchange.len();
 
         // TTS worker: synthesizes sentences in order and queues them.
         let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<String>();
@@ -874,22 +905,33 @@ impl Conversation {
             tokio::spawn(async move {
                 let style = this.style();
                 let mut spoken: Vec<(u64, String)> = Vec::new();
+                let mut written = String::new();
                 while let Some(sentence) = sentence_rx.recv().await {
                     if cancel.is_cancelled() {
                         break;
                     }
+                    written.push_str(&sentence);
+                    written.push(' ');
+                    let Some(voice) = &this.voice else {
+                        spoken.push(this.write(&sentence, written.trim_end()));
+                        continue;
+                    };
                     let pcm = tokio::select! {
                         () = cancel.cancelled() => break,
-                        pcm = this.tts.synthesize(&sentence, language.code(), Some(style)) => pcm,
+                        pcm = voice.tts.synthesize(&sentence, language.code(), Some(style)) => pcm,
                     };
                     match pcm {
                         Ok(pcm) => {
                             if cancel.is_cancelled() {
                                 break;
                             }
-                            spoken.push((this.enqueue(&pcm, &sentence), sentence));
+                            let clip = this.enqueue(&voice.speaker, &pcm, &sentence);
+                            spoken.push((clip, sentence));
                         }
-                        Err(e) => tracing::warn!(%e, %sentence, "TTS failed, skipping sentence"),
+                        Err(e) => {
+                            tracing::warn!(%e, "TTS failed, the sentence is only shown");
+                            spoken.push(this.write(&sentence, &sentence));
+                        }
                     }
                 }
                 spoken
@@ -905,26 +947,17 @@ impl Conversation {
         // Something others wrote is in this turn: no more tools.
         let mut outside = false;
         for round in 0..=MAX_TOOL_ROUNDS {
-            let llm = self.model_for(outside);
+            let Some(llm) = self.model_for(outside) else {
+                break;
+            };
             let asked = tokio::select! {
                 () = cancel.cancelled() => break,
                 asked = llm.stream_chat(request.clone()) => asked,
             };
             let mut stream = match asked {
                 Ok(s) => s,
-                Err(e) if round == 0 => {
-                    drop(sentence_tx);
-                    let _ = worker.await;
-                    self.clear_current(turn);
-                    self.hub.send(DaemonToStage::SetExpression {
-                        expression: Expression::Neutral,
-                        weight: 1.0,
-                        fade_ms: 300,
-                    });
-                    return Err(e.into());
-                }
                 Err(e) => {
-                    tracing::warn!(%e, "follow-up after tool call failed");
+                    tracing::warn!(%e, round, "the language model does not answer");
                     break;
                 }
             };
@@ -1023,20 +1056,19 @@ impl Conversation {
         }
         drop(sentence_tx);
         let spoken = worker.await.unwrap_or_default();
+        // The model failed or had nothing to say: never leave the user without
+        // an answer.
+        let silent = !said_anything && spoken.is_empty() && tool_exchange.len() <= moves;
+        if silent && !cancel.is_cancelled() {
+            return self.answer_alone(turn, &cancel, user_text, handled).await;
+        }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
             weight: 0.0,
             fade_ms: 300,
         });
 
-        // Wait until everything queued was heard (or the turn got cut).
-        while !cancel.is_cancelled() && !self.speaker.is_idle() {
-            tokio::select! {
-                () = cancel.cancelled() => {}
-                () = self.finished.notified() => {}
-                () = tokio::time::sleep(Duration::from_millis(250)) => {}
-            }
-        }
+        self.heard_out(&cancel).await;
 
         let interrupted = cancel.is_cancelled();
         let started_map = self.lock_started();
@@ -1093,6 +1125,7 @@ impl Conversation {
             first_audio,
             first_token,
             interrupted,
+            without_model: false,
         };
         tracing::info!(
             first_token_ms = report.first_token.map(|d| d.as_millis()),
@@ -1101,7 +1134,7 @@ impl Conversation {
             interrupted,
             "turn finished"
         );
-        Ok(report)
+        report
     }
 }
 

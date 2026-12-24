@@ -143,6 +143,34 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Starts or stops counting key presses for [`Self::key_presses`]. Off until
+    /// somebody asks for it.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn watch_key_presses(&self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "watch_key_presses",
+            hint: "the buddy does not notice typing here",
+        })
+    }
+
+    /// A counter that rises with every key press in the session. Only *that*
+    /// somebody types is known: a backend must not even read which key it was.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default) or
+    /// does not count right now.
+    fn key_presses(&self) -> Result<u64> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "key_presses",
+            hint: "the buddy does not notice typing here",
+        })
+    }
+
     /// Picture of one window, taken only when the user agreed to it. May
     /// block.
     ///

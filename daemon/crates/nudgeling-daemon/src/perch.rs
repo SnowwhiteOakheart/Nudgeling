@@ -358,6 +358,12 @@ impl Percher {
         self.lock().sitting.is_some()
     }
 
+    /// Does it sit already, not only on its way?
+    #[must_use]
+    pub fn has_arrived(&self) -> bool {
+        self.lock().sitting.is_some_and(|s| s.arrived && !s.peeks)
+    }
+
     /// Sits down on `wanted` or any suitable window for `stay`. Returns the
     /// window. Must be called inside the tokio runtime.
     ///

@@ -83,6 +83,7 @@ mod tests {
             curiosity: 0.5,
             closeness: 0.5,
             play: 0.5,
+            food: 0.2,
         };
         let mut rng = XorShift::new(11);
         (0..1000)
@@ -111,6 +112,7 @@ mod tests {
             curiosity: 0.0,
             closeness: 0.0,
             play: 0.0,
+            food: 0.0,
         };
         let mut rng = XorShift::new(3);
         let mut will = Will::default();

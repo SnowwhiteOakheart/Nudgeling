@@ -15,6 +15,7 @@ use nudgeling_stage::app::{
     painter::{Painter, UiPicture},
 };
 use nudgeling_stage::{Monitor, Options, PointerEvent, Request, Stage};
+use nudgeling_stage_ui::Page;
 use serde_json::json;
 
 const STEP: f32 = 1.0 / 60.0;
@@ -173,7 +174,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Ich laufe jetzt ganz ohne Godot. Schön hier, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
-            "menu" => {
+            "menu" | "together" | "figure" | "behaviour" => {
+                s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
+                s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
+                s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
+                s.tell(json!({"type": "clocks", "alarms": [{"id": 1, "text": "18:30 Pizza aus dem Ofen holen"}], "pomodoro": "Arbeit, noch 12 min"}))?;
                 #[allow(clippy::cast_precision_loss)]
                 let at = {
                     let w = s.stage.window();
@@ -181,6 +186,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Vec2::new(w.x as f32, w.y as f32) + f.center()
                 };
                 s.click(MouseButton::Right, at);
+                s.play(0.3);
+                match name.as_str() {
+                    "together" => s.front.show_page(Page::Together),
+                    "figure" => s.front.show_page(Page::Figure),
+                    "behaviour" => s.front.show_page(Page::Behaviour),
+                    _ => {}
+                }
             }
             "sit" => {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
@@ -201,6 +213,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "push" => {
                 s.tell(json!({"type": "push_window", "action_id": 2, "window": 7, "window_rect": window, "direction": "right", "distance_px": 200, "duration_ms": 1500, "effort": 0.7}))?;
                 s.play(6.0);
+            }
+            "read" | "tea" | "sleep" => {
+                s.tell(json!({"type": "start_activity", "activity": name}))?;
+                s.play(5.2);
+            }
+            "fish" | "nap" | "book" => {
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
+                s.play(8.0);
+                let activity = match name.as_str() {
+                    "nap" => "sleep",
+                    "book" => "read",
+                    other => other,
+                };
+                s.tell(json!({"type": "start_activity", "activity": activity}))?;
+                s.play(3.0);
             }
             gesture => s.tell(json!({"type": "play_gesture", "gesture": gesture}))?,
         }

@@ -107,10 +107,24 @@ impl Throw {
     /// Throws if the user asked a figure that speaks `language` for it.
     #[must_use]
     pub fn hear(text: &str, language: Language) -> Option<Self> {
-        Some(match wish(text, language)? {
-            0 => Self::Coin(roll()? % 2 == 0),
-            dice => Self::Dice((0..dice).map(|_| roll()).collect::<Option<_>>()?),
-        })
+        match wish(text, language)? {
+            0 => Self::coin(),
+            dice => Self::dice(dice),
+        }
+    }
+
+    /// Tosses a coin; `None` without a source of randomness.
+    #[must_use]
+    pub fn coin() -> Option<Self> {
+        Some(Self::Coin(roll()? % 2 == 0))
+    }
+
+    /// Rolls this many dice; `None` without a source of randomness.
+    #[must_use]
+    pub fn dice(count: usize) -> Option<Self> {
+        Some(Self::Dice(
+            (0..count).map(|_| roll()).collect::<Option<_>>()?,
+        ))
     }
 
     fn result(&self, language: Language) -> String {
@@ -157,11 +171,8 @@ impl Throw {
     /// The same for the speech bubble, always right.
     #[must_use]
     pub fn bubble(&self, language: Language) -> String {
-        let result = self.result(language);
-        match self {
-            Self::Coin(_) => format!("🪙 {result}!"),
-            Self::Dice(_) => format!("🎲 {result}!"),
-        }
+        // No emoji: the fonts of the stage have neither coin nor die.
+        format!("{}!", self.result(language))
     }
 
     /// Goes with it.
@@ -219,8 +230,8 @@ mod tests {
         let dice = Throw::Dice(vec![2, 5]);
         assert!(dice.note(Language::De).contains("2 und 5, zusammen 7"));
         assert!(dice.note(Language::Fr).contains("2 et 5, 7 au total"));
-        assert_eq!(Throw::Coin(false).bubble(Language::De), "🪙 Zahl!");
-        assert_eq!(Throw::Coin(true).bubble(Language::En), "🪙 heads!");
+        assert_eq!(Throw::Coin(false).bubble(Language::De), "Zahl!");
+        assert_eq!(Throw::Coin(true).bubble(Language::En), "heads!");
         assert_eq!(Throw::Dice(vec![6, 6]).gesture(), Some(Gesture::Cheer));
         for _ in 0..50 {
             let Some(Throw::Dice(dice)) = Throw::hear("Wirf sechs Würfel", Language::De) else {

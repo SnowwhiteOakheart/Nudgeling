@@ -4,7 +4,9 @@ use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::memory::MemoryStore;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use nudgeling_protocol::{BlossomColor, DaemonToStage, Language, QuietHours, UiLanguage};
+use nudgeling_protocol::{
+    BlossomColor, DaemonToStage, Language, QuietHours, Temperament, UiLanguage,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::voice_config::VoiceConfig;
@@ -49,6 +51,15 @@ pub struct Settings {
     pub ui_language: UiLanguage,
     /// Language the figure speaks and understands.
     pub figure_language: Language,
+    /// Its character.
+    pub temperament: Temperament,
+    /// It can starve and feel neglected, and the bond fades. Off unless the
+    /// user wants it.
+    pub strict_needs: bool,
+    /// It looks at window titles to tell roughly what the user does.
+    pub reads_titles: bool,
+    /// It notices that the user types, never what.
+    pub notices_typing: bool,
 }
 
 /// The settings as everybody sees them, changes included.
@@ -98,6 +109,10 @@ impl Default for Settings {
             blossom_color: BlossomColor::Pink,
             ui_language: UiLanguage::De,
             figure_language: Language::De,
+            temperament: Temperament::default(),
+            strict_needs: false,
+            reads_titles: true,
+            notices_typing: true,
         }
     }
 }
@@ -185,6 +200,10 @@ impl Settings {
             blossom_color: gifts.blossom_colors.then_some(self.blossom_color),
             ui_language: self.ui_language,
             figure_language: self.figure_language,
+            temperament: self.temperament,
+            strict_needs: self.strict_needs,
+            reads_titles: self.reads_titles,
+            notices_typing: self.notices_typing,
         }
     }
 }
@@ -209,6 +228,7 @@ mod tests {
         assert_eq!(defaults.ui_language, UiLanguage::De);
         let load = || Settings::load(Some(&memory), defaults);
         assert_eq!(load(), defaults);
+        assert!(!defaults.strict_needs, "only if the user wants it");
         let on = Settings {
             ragdoll_falls: true,
             nudges_windows: true,
@@ -225,6 +245,10 @@ mod tests {
             blossom_color: BlossomColor::Blue,
             ui_language: UiLanguage::En,
             figure_language: Language::Ko,
+            temperament: Temperament::Shy,
+            strict_needs: true,
+            reads_titles: false,
+            notices_typing: false,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

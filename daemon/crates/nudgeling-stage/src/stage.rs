@@ -7,7 +7,6 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use glam::{Vec2, vec2};
-use nudgeling_figure::Gesture;
 use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_protocol::{
     CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
@@ -22,6 +21,7 @@ use crate::interaction::Interaction;
 use crate::layout::{Layout, Screen};
 use crate::meal::Meal;
 use crate::options::Options;
+use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::space::{Camera, Space};
 use crate::touch::Touch;
@@ -90,6 +90,7 @@ pub struct Stage {
     game: HideAndSeek,
     meal: Meal,
     icon_play: IconPlay,
+    pastime: Pastime,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -135,6 +136,7 @@ impl Stage {
             game: HideAndSeek::default(),
             meal: Meal::default(),
             icon_play: IconPlay::default(),
+            pastime: Pastime::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -217,11 +219,12 @@ impl Stage {
         self.controller.hidden_by()
     }
 
-    /// The figure's things: peg, hammer and rope, the blossom.
+    /// The figure's things: peg, hammer and rope, the blossom, a book ...
     #[must_use]
     pub fn props(&self) -> Vec<Prop> {
         let mut props = self.rig().props();
         props.extend_from_slice(self.controller.props());
+        props.extend_from_slice(self.pastime.props());
         props
     }
 
@@ -265,6 +268,8 @@ impl Stage {
         self.streamed_pointer = None;
         self.commands.push_back(UiCommand::CloseAnyQuestion);
         self.interaction.on_disconnected(&mut self.controller);
+        // Nobody would tell it when to stop.
+        self.pastime.stop(&mut self.controller);
         // Nobody would tell it when the window goes away.
         self.controller.leave_seat();
         self.outgoing.clear();
@@ -350,7 +355,6 @@ impl Stage {
                 self.meal.serve(food, &mut self.controller);
             }
             UiEvent::HideAndSeekWanted => self.game.start(&mut self.controller, &mut self.outgoing),
-            UiEvent::DanceWanted => self.controller.play(Gesture::Dance),
             UiEvent::FigureChosen(file) => {
                 self.is_model_fixed = false;
                 self.outgoing.push(StageToDaemon::AvatarChosen { file });
@@ -477,6 +481,8 @@ impl Stage {
         c.update(delta);
         self.handle_events();
         let c = &mut self.controller;
+        let hands_are_full = self.icon_play.is_playing() || self.game.is_playing();
+        self.pastime.update(delta, hands_are_full, c);
         self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
         // Last, so that hands and feet reach what was decided in this frame.

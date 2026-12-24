@@ -13,6 +13,9 @@
 //! * [`confirm`] — asks the user for permission.
 //! * [`apps`] — programs the user allows to be started.
 //! * [`session_token`] — secret a stage must present.
+//! * [`reflexes`] — what it does and answers without a language model.
+//! * [`pastimes`] — what it does for minutes at a time.
+//! * [`senses`] — that the user types, and roughly what they are busy with.
 //! * [`settings`] — switches of the user.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
@@ -33,11 +36,14 @@ pub mod guessing;
 pub mod interpolator;
 pub mod ipc;
 pub mod life;
+pub mod pastimes;
 pub mod paths;
 pub mod perch;
 pub mod plugins;
 pub mod recollection;
+pub mod reflexes;
 pub mod rps;
+pub mod senses;
 pub mod servers;
 pub mod session_token;
 pub mod settings;

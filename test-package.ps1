@@ -25,7 +25,7 @@ try {
     $null = $app.Handle # otherwise there is no exit code
     $log = Join-Path $data 'logs\nudgeling.log'
     $until = (Get-Date).AddSeconds(20)
-    while ((Get-Date) -lt $until -and -not (Select-String 'stage connected' $log -Quiet -ErrorAction SilentlyContinue)) {
+    while ((Get-Date) -lt $until -and -not ((Test-Path $log) -and (Select-String 'stage connected' $log -Quiet))) {
         Start-Sleep -Milliseconds 200
     }
     $stage = Get-Stage

@@ -188,6 +188,12 @@ impl Controller {
             .then_some(self.perch.window)
     }
 
+    /// Just sits there, on a window.
+    #[must_use]
+    pub fn is_at_rest(&self) -> bool {
+        self.perch.state == Perch::Seated && !self.is_carried() && !self.busy
+    }
+
     /// Sits or is on the way to a seat.
     #[must_use]
     pub fn is_seat_bound(&self) -> bool {

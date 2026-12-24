@@ -1,12 +1,12 @@
 //! The first page: talk, feed, play.
 
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
-use nudgeling_protocol::Food;
+use nudgeling_protocol::{Food, Together};
 
 use super::{Menu, Page, Sure, View, WIDTH};
 use crate::draw;
-use crate::model::{Bond, UiEvent};
-use crate::style::{ACCENT, BAD, CARD, DIM, HEART, RADIUS, TEXT};
+use crate::model::{Bond, InnerLife, UiEvent};
+use crate::style::{ACCENT, BAD, CARD, DIM, GOOD, HEART, RADIUS, SMALL_PX, TEXT, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
 
@@ -20,8 +20,15 @@ impl Menu {
             if let Some(bond) = &view.input.bond {
                 friendship(ui, view, bond);
             }
+            if let Some(inner) = &view.input.inner {
+                inner_life(ui, view, inner);
+            }
             self.snacks(ui, view, events);
             self.games(ui, view, events);
+            let link = widgets::link(ui, view.t(T::Together), view.t(T::TogetherShort));
+            if link.clicked() {
+                self.go(Page::Together, events);
+            }
         }
         self.foot(ui, view, events);
     }
@@ -105,7 +112,7 @@ impl Menu {
             }
             if tile(ui, view.t(T::Dance), width, |p, c| draw::dancer(p, c, 13.0)) {
                 self.close(events);
-                events.push(UiEvent::DanceRequested);
+                events.push(UiEvent::Together(Together::Dance));
             }
         });
     }
@@ -171,6 +178,53 @@ fn friendship(ui: &mut egui::Ui, view: &View<'_>, bond: &Bond) {
         let share = bond.progress.clamp(0.0, 1.0);
         let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * share, bar.height()));
         ui.painter().rect_filled(filled, round, HEART);
+    });
+}
+
+/// What it lacks, how it feels and what it would like.
+fn inner_life(ui: &mut egui::Ui, view: &View<'_>, inner: &InnerLife) {
+    /// Below this it shows (percent).
+    const LOW: u8 = 25;
+    let needs = inner.needs;
+    let bars = [
+        (T::Rest, needs.rest),
+        (T::Fullness, needs.food),
+        (T::Closeness, needs.closeness),
+        (T::Fun, needs.play),
+        (T::Curiosity, needs.curiosity),
+    ];
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        if !inner.feeling.is_empty() {
+            widgets::text(ui, &inner.feeling, TEXT, 13.0);
+        }
+        if let Some(wish) = &inner.wish {
+            let words = format!("{}: {wish}", view.t(T::WishesFor));
+            widgets::text(ui, &words, WAITING, 13.0);
+        }
+        ui.horizontal(|ui| {
+            let gap = 8.0;
+            ui.spacing_mut().item_spacing.x = gap;
+            let width = (WIDTH - gap * 4.0) / 5.0;
+            for (name, percent) in bars {
+                let name = view.t(name);
+                let (place, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+                let painter = ui.painter();
+                let font = FontId::proportional(SMALL_PX);
+                painter.text(place.left_top(), Align2::LEFT_TOP, name, font, DIM);
+                let bar = Rect::from_min_max(pos2(place.left(), place.bottom() - 5.0), place.max);
+                let round = CornerRadius::same(2);
+                painter.rect_filled(bar, round, egui::Color32::from_white_alpha(26));
+                let share = f32::from(percent.min(100)) / 100.0;
+                let size = vec2(bar.width() * share, bar.height());
+                let color = if percent < LOW { WAITING } else { GOOD };
+                painter.rect_filled(Rect::from_min_size(bar.min, size), round, color);
+                response.widget_info(|| {
+                    let label = format!("{name}: {percent} %");
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, label)
+                });
+            }
+        });
     });
 }
 

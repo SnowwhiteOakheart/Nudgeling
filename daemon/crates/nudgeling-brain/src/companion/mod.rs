@@ -11,28 +11,35 @@
 
 pub mod alarms;
 pub mod bond;
+pub mod feeling;
 pub mod habits;
 pub mod lines;
 pub mod needs;
+pub mod pastimes;
 pub mod presence;
 pub mod touch;
 pub mod will;
+pub mod wishes;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
 use nudgeling_protocol::{
-    BoardResult, Descent, Expression, Food, Gesture, HideState, Language, UiLanguage,
+    Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Language, MoodLabel,
+    NeedBars, UiLanguage,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
+use feeling::{Feeling, Pleasure};
 use habits::Habits;
-use lines::Lines;
-use needs::{Happening, IdleAction, Needs, Taste, Temperament};
+use lines::{Lines, Topic};
+use needs::{Character as _, Happening, Idea, Need, Needs, Taste, Temperament};
+use pastimes::Pastime;
 use presence::{Greeting, Presence};
 use touch::{TouchMemory, TouchReaction};
 use will::{Excuse, Will};
+use wishes::{Wish, Wishes};
 
 /// A new day together starts at this hour, not at midnight: somebody working
 /// late is still in the same day.
@@ -43,6 +50,33 @@ const GREETING_VALID_MS: i64 = 10 * 60_000;
 const HARD_LANDING_PX: u32 = 450;
 /// Share of small touches that get a spoken answer.
 const CHATTY_SHARE: f32 = 0.35;
+/// Woken by the user it stays up at least this long.
+const AWAKE_MS: i64 = 10 * 60_000;
+/// After the start it does not fall asleep at once.
+const FIRST_AWAKE_MS: i64 = 3 * 60_000;
+/// Alone for this long it falls asleep; very tired already after the second.
+const ALONE_MS: i64 = 20 * 60_000;
+const ALONE_TIRED_MS: i64 = 3 * 60_000;
+const VERY_TIRED: f32 = 0.9;
+/// The user counts as back with input within this time.
+const BACK_MS: i64 = 10_000;
+/// It does not wake up again before this time.
+const LEAST_SLEEP_MS: i64 = 60_000;
+/// Sent to bed it sleeps this long, even if the user goes on working.
+const SENT_TO_BED_MS: i64 = 20 * 60_000;
+/// Something nice or annoying colors its mood for this long.
+const FRESH_MS: i64 = 10 * 60_000;
+/// Strict needs: starving from this level on ...
+const STARVING: f32 = 0.97;
+/// ... and after this time on its feet it lies down.
+const COLLAPSES_AFTER_MS: i64 = 2 * 3_600_000;
+/// Strict needs: from this level on it complains, this often.
+const COMPLAINS: f32 = 0.8;
+const COMPLAINS_EVERY_MS: i64 = 30 * 60_000;
+/// Strict needs: what neglect costs the bond.
+const FADES_PER_COMPLAINT: u32 = 2;
+const FADES_PER_DAY: u32 = 5;
+const FADES_AT_MOST: u32 = 60;
 
 /// A moment as the companion sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +139,19 @@ pub struct CompanionState {
     pub pomodoro: Option<Pomodoro>,
     /// When it last saw the user (ms since the epoch, 0 = never).
     pub seen_ms: i64,
+    /// What it would like.
+    pub wishes: Wishes,
+    /// How long it has been starving (strict needs only).
+    pub starving_ms: i64,
+}
+
+/// It falls asleep or wakes up.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Slumber {
+    /// Lies down, maybe with words.
+    Begins(Option<Reaction>),
+    /// Wakes up by itself.
+    Ends(Reaction),
 }
 
 /// What it thinks of a program on the desktop.
@@ -149,6 +196,17 @@ pub struct Companion {
     level_up: Option<usize>,
     next_idle_ms: i64,
     dirty: bool,
+    /// See [`Self::set_strict`].
+    strict: bool,
+    asleep_since: Option<i64>,
+    /// Sent to bed: the user may go on working until then.
+    sleeps_until_ms: i64,
+    awake_until_ms: i64,
+    pleased: Option<(Pleasure, i64)>,
+    offended_ms: Option<i64>,
+    /// A wish came true and it has not said so yet.
+    granted: bool,
+    next_complaint_ms: i64,
 }
 
 impl Companion {
@@ -168,6 +226,60 @@ impl Companion {
             level_up: None,
             next_idle_ms: now.ms + 60_000,
             dirty: false,
+            strict: false,
+            asleep_since: None,
+            sleeps_until_ms: 0,
+            awake_until_ms: now.ms + FIRST_AWAKE_MS,
+            pleased: None,
+            offended_ms: None,
+            granted: false,
+            next_complaint_ms: now.ms + COMPLAINS_EVERY_MS,
+        }
+    }
+
+    /// It has this character from now on.
+    pub fn set_temperament(&mut self, temperament: Temperament) {
+        self.temperament = temperament;
+    }
+
+    /// Its character.
+    #[must_use]
+    pub const fn temperament(&self) -> Temperament {
+        self.temperament
+    }
+
+    /// Strict needs: it can starve until it lies down, says that it feels
+    /// neglected, and the bond fades. Off unless the user wants it; it never
+    /// dies and nothing is lost for good either way.
+    pub fn set_strict(&mut self, strict: bool) {
+        if self.strict && !strict {
+            self.state.needs.relax(self.temperament);
+            self.state.starving_ms = 0;
+            self.dirty = true;
+        }
+        self.strict = strict;
+    }
+
+    /// One of its lines about `topic`.
+    pub fn words(&mut self, topic: Topic) -> String {
+        self.lines().about(topic, &mut self.rng)
+    }
+
+    /// Words after a round of a quick game; `None` = a draw.
+    pub fn round_over(&mut self, user_won: Option<bool>) -> String {
+        match user_won {
+            Some(true) => self.words(Topic::RpsLost),
+            Some(false) => self.words(Topic::RpsWon),
+            None => self.lines().drawn(&mut self.rng),
+        }
+    }
+
+    /// A friendly remark about something it noticed.
+    pub fn remarks(&mut self, topic: Topic) -> Reaction {
+        Reaction {
+            face: Some((Expression::Happy, 3000)),
+            line: Some(self.words(topic)),
+            ..Reaction::default()
         }
     }
 
@@ -225,6 +337,11 @@ impl Companion {
         if first || gap >= presence::PAUSE_MS {
             let punctual = self.state.habits.is_punctual(now.minute);
             let visit = self.state.bond.visit(now.day);
+            if self.strict && visit.days_away > 1 {
+                let days = u32::try_from(visit.days_away - 1).unwrap_or(FADES_AT_MOST);
+                let lost = days.saturating_mul(FADES_PER_DAY).min(FADES_AT_MOST);
+                self.state.bond.fade(lost);
+            }
             if visit.new_day {
                 self.state.habits.arrived(now.minute);
                 self.dirty = true;
@@ -329,6 +446,15 @@ impl Companion {
         if now.ms - at > GREETING_VALID_MS {
             return None;
         }
+        if let (true, Greeting::LongAway { days }) = (self.strict, greeting) {
+            let line = self.words(Topic::LeftAlone);
+            return Some(Reaction {
+                stimulus: Some(Stimulus::UserGreeted),
+                face: Some((Expression::Sad, 4000)),
+                gesture: Some(Gesture::Sigh),
+                line: Some(lines::fill(&line, &[("{days}", &days.to_string())])),
+            });
+        }
         Some(Reaction {
             stimulus: Some(Stimulus::UserGreeted),
             face: Some((Expression::Happy, 2500)),
@@ -392,13 +518,17 @@ impl Companion {
         self.user_active(now);
         let kind = self
             .touch
-            .take(now.ms, petted, sleepy, self.temperament.is_patient());
+            .take(now.ms, petted, sleepy, self.temperament.minds_later());
         if matches!(kind, TouchReaction::Blush | TouchReaction::Melt) {
             self.care(now, Care::Pat);
             self.state.needs.happened(now, Happening::Petted);
+            self.pleased(now, Pleasure::Petted, Wish::Petting);
             if let Some(spot) = spot {
                 self.state.habits.spot_used(spot, 1.0);
             }
+        }
+        if matches!(kind, TouchReaction::Annoyed | TouchReaction::Sulk) {
+            self.offended_ms = Some(now.ms);
         }
         self.postpone_idle(now);
         let small = matches!(kind, TouchReaction::Blush | TouchReaction::Startle);
@@ -448,7 +578,9 @@ impl Companion {
         self.state.meals.drain(..old);
         let favorite = taste == Taste::Favorite;
         self.care(now, if favorite { Care::Treat } else { Care::Feed });
+        let was_starving = std::mem::take(&mut self.state.starving_ms) > 0;
         self.state.needs.happened(now, Happening::Fed);
+        self.pleased(now, Pleasure::Ate, Wish::Snack(food));
         self.postpone_idle(now);
         let (stimulus, expression, gesture) = match taste {
             Taste::Favorite => (
@@ -464,7 +596,11 @@ impl Companion {
             stimulus,
             face: Some((expression, 2500)),
             gesture,
-            line: Some(self.lines().eaten(taste, &mut self.rng)),
+            line: Some(if was_starving {
+                self.words(Topic::Revived)
+            } else {
+                self.lines().eaten(taste, &mut self.rng)
+            }),
         }
     }
 
@@ -507,14 +643,230 @@ impl Companion {
         self.greeting = None;
         self.care(now, Care::Talk);
         self.state.needs.happened(now, Happening::Talked);
+        self.pleased(now, Pleasure::Talked, Wish::Talk);
         self.postpone_idle(now);
     }
 
     /// They did something together (it moved a window for the user, danced ...).
     pub fn played(&mut self, now: Now) {
+        self.played_together(now, Wish::Play);
+    }
+
+    fn played_together(&mut self, now: Now, deed: Wish) {
         self.care(now, Care::Play);
         self.state.needs.happened(now, Happening::Played);
+        self.pleased(now, Pleasure::Played, deed);
         self.postpone_idle(now);
+    }
+
+    /// The user said something nice about it.
+    pub fn praised(&mut self, now: Now) -> Reaction {
+        self.pleased(now, Pleasure::Talked, Wish::Talk);
+        Reaction {
+            stimulus: Some(Stimulus::UserPraised),
+            face: Some((Expression::Happy, 3000)),
+            gesture: None,
+            line: Some(self.words(Topic::Praised)),
+        }
+    }
+
+    /// The user was rude to it.
+    pub fn scolded(&mut self, now: Now) -> Reaction {
+        self.offended_ms = Some(now.ms);
+        Reaction {
+            stimulus: Some(Stimulus::UserScolded),
+            face: Some((Expression::Sad, 3000)),
+            gesture: None,
+            line: Some(self.words(Topic::Scolded)),
+        }
+    }
+
+    /// Something nice happened; maybe it is what it wished for.
+    fn pleased(&mut self, now: Now, pleasure: Pleasure, deed: Wish) {
+        self.offended_ms = None;
+        if self.state.wishes.grant(now.ms, deed) {
+            self.care(now, Care::Wish);
+            self.granted = true;
+        }
+        self.pleased = Some(if self.granted {
+            (Pleasure::Wish, now.ms)
+        } else {
+            (pleasure, now.ms)
+        });
+    }
+
+    // --- Wishes, sleep, strict needs --------------------------------------------
+
+    /// What it wishes for.
+    #[must_use]
+    pub fn wish(&self, now: Now) -> Option<Wish> {
+        self.state.wishes.current(now.ms)
+    }
+
+    /// It thinks of a wish and tells the user, if it is time for one.
+    pub fn take_wish(&mut self, now: Now) -> Option<Reaction> {
+        if !self.user_present(now) || self.asleep_since.is_some() {
+            return None;
+        }
+        let levels = self.state.needs.levels;
+        let wish = self
+            .state
+            .wishes
+            .think(now.ms, levels, self.temperament, &mut self.rng)?;
+        self.dirty = true;
+        Some(Reaction {
+            face: Some((Expression::Happy, 4000)),
+            line: Some(self.words(wish.topic())),
+            ..Reaction::default()
+        })
+    }
+
+    /// Its joy about a wish that came true, once.
+    pub fn take_granted(&mut self) -> Option<Reaction> {
+        std::mem::take(&mut self.granted).then(|| Reaction {
+            stimulus: Some(Stimulus::UserPraised),
+            face: Some((Expression::Happy, 3500)),
+            gesture: Some(Gesture::Cheer),
+            line: Some(self.words(Topic::WishGranted)),
+        })
+    }
+
+    /// Sleeps because it is late, or because nobody is there.
+    #[must_use]
+    pub const fn is_asleep(&self) -> bool {
+        self.asleep_since.is_some()
+    }
+
+    /// The user sent it to bed.
+    pub fn lie_down(&mut self, now: Now) {
+        self.asleep_since = Some(now.ms);
+        self.sleeps_until_ms = now.ms + SENT_TO_BED_MS;
+        self.awake_until_ms = now.ms;
+    }
+
+    /// Lies down for lack of food; only a snack helps (strict needs).
+    #[must_use]
+    pub const fn is_exhausted(&self) -> bool {
+        self.strict && self.state.starving_ms >= COLLAPSES_AFTER_MS
+    }
+
+    /// Whether it falls asleep or wakes up now. `quiet`: these are the quiet
+    /// hours; `idle_ms`: time without input of the user.
+    pub fn take_slumber(&mut self, now: Now, quiet: bool, idle_ms: i64) -> Option<Slumber> {
+        let exhausted = self.is_exhausted();
+        let Some(since) = self.asleep_since else {
+            let rest = self.state.needs.levels.rest;
+            let alone = idle_ms >= ALONE_MS || (rest >= VERY_TIRED && idle_ms >= ALONE_TIRED_MS);
+            if !exhausted && (now.ms < self.awake_until_ms || !(quiet || alone)) {
+                return None;
+            }
+            self.asleep_since = Some(now.ms);
+            let topic = if exhausted {
+                Topic::Starving
+            } else {
+                Topic::Doze
+            };
+            // Nobody to tell, or it is time to be quiet.
+            let speaks = !quiet && self.user_present(now);
+            return Some(Slumber::Begins(speaks.then(|| Reaction {
+                line: Some(self.words(topic)),
+                ..Reaction::default()
+            })));
+        };
+        let slept_enough = now.ms - since >= LEAST_SLEEP_MS && now.ms >= self.sleeps_until_ms;
+        if exhausted || quiet || idle_ms > BACK_MS || !slept_enough {
+            return None;
+        }
+        self.asleep_since = None;
+        Some(Slumber::Ends(Reaction {
+            face: Some((Expression::Relaxed, 2600)),
+            gesture: Some(Gesture::Stretch),
+            ..Reaction::default()
+        }))
+    }
+
+    /// Woken, by the user or by something it has to tell; it stays up a while.
+    pub fn rouse(&mut self, now: Now) {
+        self.awake_until_ms = self.awake_until_ms.max(now.ms + AWAKE_MS);
+        self.sleeps_until_ms = 0;
+        if !self.is_exhausted() {
+            self.asleep_since = None;
+        }
+    }
+
+    /// Strict needs: it says what it misses, and the bond suffers.
+    pub fn take_complaint(&mut self, now: Now) -> Option<Reaction> {
+        if !self.strict || self.is_asleep() || now.ms < self.next_complaint_ms {
+            return None;
+        }
+        let levels = self.state.needs.levels;
+        let topic = if levels.food >= STARVING {
+            Topic::Starving
+        } else if levels.food >= COMPLAINS && levels.food >= levels.closeness {
+            Topic::Hungry
+        } else if levels.closeness >= COMPLAINS {
+            Topic::Neglected
+        } else {
+            return None;
+        };
+        self.next_complaint_ms = now.ms + COMPLAINS_EVERY_MS;
+        self.state.bond.fade(FADES_PER_COMPLAINT);
+        self.dirty = true;
+        Some(Reaction {
+            stimulus: Some(Stimulus::UserIgnored { minutes: 30.0 }),
+            face: Some((Expression::Sad, 5000)),
+            gesture: Some(Gesture::Sigh),
+            line: Some(self.words(topic)),
+        })
+    }
+
+    // --- How it feels -------------------------------------------------------------
+
+    /// How it feels and why. `doing`: what it is busy with.
+    #[must_use]
+    pub fn feeling(&self, now: Now, mood: MoodLabel, doing: Option<Activity>) -> Feeling {
+        let fresh = |at: i64| (0..FRESH_MS).contains(&(now.ms - at));
+        if self.is_exhausted() {
+            return Feeling::Exhausted;
+        }
+        if let Some(activity) = doing {
+            return Feeling::Busy(activity);
+        }
+        if self.offended_ms.is_some_and(fresh) {
+            return Feeling::Offended;
+        }
+        if let Some((pleasure, _)) = self.pleased.filter(|(_, at)| fresh(*at)) {
+            return Feeling::Pleased(pleasure);
+        }
+        self.state
+            .needs
+            .felt(self.temperament, self.strict)
+            .map_or(Feeling::Mood(mood), Feeling::Lacks)
+    }
+
+    /// How well its needs are met.
+    #[must_use]
+    pub fn need_bars(&self) -> NeedBars {
+        self.state.needs.bars()
+    }
+
+    /// Where its needs draw the mood within `minutes`: tired it gets sleepy,
+    /// without company bored, hungry grumpy.
+    #[must_use]
+    pub fn pull(&self, minutes: f32) -> Stimulus {
+        // The mood engine draws it back by about 8 % a minute.
+        const SPEED: f32 = 0.08;
+        let l = self.state.needs.levels;
+        let over = |level: f32| ((level - 0.4) / 0.6).clamp(0.0, 1.0);
+        let (tired, bored) = (over(l.rest), over(l.play));
+        let (lonely, hungry) = (over(l.closeness), over(l.food));
+        let hunger = if self.strict { 0.9 } else { 0.2 };
+        let step = SPEED * minutes.clamp(0.0, 5.0);
+        Stimulus::Custom {
+            energy: -step * (0.55 * tired + 0.2 * bored),
+            valence: -step * (0.2 * tired + 0.7 * bored + 0.4 * lonely + hunger * hungry),
+            playfulness: -step * (0.45 * tired + 0.5 * bored + 0.2 * hungry),
+        }
     }
 
     // --- Its own life ---------------------------------------------------------
@@ -544,7 +896,7 @@ impl Companion {
         self.user_active(now);
         // It counts once, however it ends.
         if state != HideState::Counting {
-            self.played(now);
+            self.played_together(now, Wish::Hide);
         }
         let (stimulus, gesture) = match state {
             HideState::Counting => (None, None),
@@ -582,16 +934,31 @@ impl Companion {
 
     /// Lets time pass for its needs.
     pub fn drift(&mut self, now: Now) {
-        self.state.needs.drift(now, self.temperament);
+        let before = self.state.needs.at_ms;
+        let asleep = self.is_asleep();
+        self.state
+            .needs
+            .drift(now, self.temperament, self.strict, asleep);
+        let food = self.state.needs.levels.food;
+        // Time without the program does not count, and neither does sleep.
+        let passed = now.ms - before;
+        if self.strict && food >= STARVING {
+            if !asleep && (0..ALONE_TIRED_MS).contains(&passed) {
+                self.state.starving_ms += passed;
+            }
+        } else {
+            self.state.starving_ms = 0;
+        }
     }
 
     fn postpone_idle(&mut self, now: Now) {
+        self.rouse(now);
         self.next_idle_ms = self.next_idle_ms.max(now.ms + 30_000);
     }
 
     /// Something it does by itself now, if it is time. `drive` (0..1, from the
     /// mood engine) makes it more or less busy.
-    pub fn take_idle(&mut self, now: Now, drive: f32) -> Option<IdleAction> {
+    pub fn take_idle(&mut self, now: Now, drive: f32) -> Option<Idea> {
         if now.ms < self.next_idle_ms {
             return None;
         }
@@ -603,8 +970,38 @@ impl Companion {
         Some(self.state.needs.choose(
             self.state.habits.favorite_spot(),
             self.state.bond.level(),
+            self.temperament,
             &mut self.rng,
         ))
+    }
+
+    /// It really did what [`Self::take_idle`] suggested.
+    pub fn did(&mut self, idea: Idea) {
+        self.state.needs.did(idea);
+    }
+
+    /// It stops doing `activity` after this share of the planned time.
+    pub fn pastime_over(&mut self, activity: Activity, share: f32) {
+        let pastime = Pastime::of(activity);
+        let share = share.clamp(0.0, 1.0);
+        self.state.needs.eased(pastime.need, pastime.ease * share);
+        if activity == Activity::Tea {
+            self.state.needs.eased(Need::Food, 0.1 * share);
+        }
+    }
+
+    /// How long it wants to do `activity` this time, in seconds.
+    pub fn pastime_length(&mut self, activity: Activity) -> u16 {
+        Pastime::of(activity).duration(&mut self.rng)
+    }
+
+    /// Removes all alarms; `false` if there were none.
+    pub fn cancel_all_alarms(&mut self) -> bool {
+        let ids: Vec<u32> = self.state.alarms.iter().map(|a| a.id).collect();
+        for id in &ids {
+            self.cancel_alarm(*id);
+        }
+        !ids.is_empty()
     }
 
     // --- Alarms ---------------------------------------------------------------
@@ -712,6 +1109,14 @@ impl Companion {
         if let Some(needs) = self.state.needs.prompt_note(at, language) {
             note.push(' ');
             note.push_str(&needs);
+        }
+        if let Some(wish) = self.wish(at) {
+            let label = if german {
+                "Du wünschst dir gerade"
+            } else {
+                "Right now you wish"
+            };
+            note.push_str(&format!(" {label}: {}.", wish.name(language)));
         }
         if let Some(next) = self.state.alarms.iter().next() {
             let label = if german {
@@ -966,5 +1371,127 @@ mod tests {
             hello.as_deref(),
             Some("Salut ! Quel plaisir de te rencontrer.")
         );
+    }
+
+    #[test]
+    fn a_granted_wish_makes_it_happy() {
+        let start = time(2, 14, 0);
+        let mut c = companion(&start);
+        c.user_active(Now::at(&start));
+        let mut now = Now::at(&start);
+        for m in 1..60 {
+            now = Now::at(&(start + TimeDelta::minutes(m)));
+            c.user_active(now);
+            if let Some(asks) = c.take_wish(now) {
+                assert!(asks.line.is_some());
+                break;
+            }
+        }
+        let wish = c.wish(now).expect("a wish");
+        let before = c.state().bond.points;
+        match wish {
+            Wish::Petting => drop(c.touched(now, true, false, None)),
+            Wish::Talk => c.talked(now),
+            Wish::Play => c.played(now),
+            Wish::Hide => drop(c.hid(now, HideState::Found)),
+            Wish::Snack(food) => drop(c.fed(now, food)),
+        }
+        assert!(c.state().bond.points >= before + 6);
+        assert!(c.take_granted().is_some());
+        assert_eq!((c.take_granted(), c.wish(now)), (None, None));
+        let feeling = c.feeling(now, MoodLabel::Calm, None);
+        assert_eq!(feeling, Feeling::Pleased(Pleasure::Wish));
+    }
+
+    #[test]
+    fn sleeps_when_it_is_late_or_nobody_is_there() {
+        let start = time(2, 23, 0);
+        let mut c = companion(&start);
+        let at = |m: i64| Now::at(&(start + TimeDelta::minutes(m)));
+        c.user_active(at(0));
+        assert_eq!(c.take_slumber(at(1), true, 0), None, "only just started");
+        assert_eq!(c.take_slumber(at(4), false, 60_000), None);
+        assert_eq!(c.take_slumber(at(4), true, 0), Some(Slumber::Begins(None)));
+        assert!(c.is_asleep());
+        assert_eq!(c.take_slumber(at(30), true, 0), None, "still late");
+        c.touched(at(31), true, true, None);
+        assert!(!c.is_asleep());
+        assert_eq!(c.take_slumber(at(35), true, 0), None, "you woke it");
+        assert!(c.take_slumber(at(42), true, 0).is_some());
+        assert!(matches!(
+            c.take_slumber(at(600), false, 500),
+            Some(Slumber::Ends(_))
+        ));
+        let alone = c.take_slumber(at(700), false, 25 * 60_000);
+        assert_eq!(alone, Some(Slumber::Begins(None)));
+    }
+
+    #[test]
+    fn neglect_only_hurts_with_strict_needs() {
+        let start = time(2, 8, 0);
+        let run = |strict: bool| {
+            let mut c = companion(&start);
+            c.set_strict(strict);
+            let mut said = 0;
+            for m in 0..600 {
+                let now = Now::at(&(start + TimeDelta::minutes(m)));
+                c.user_active(now);
+                c.drift(now);
+                said += usize::from(c.take_complaint(now).is_some());
+            }
+            (c, said)
+        };
+        let (kind, said) = run(false);
+        assert_eq!((said, kind.is_exhausted()), (0, false));
+        assert_eq!(kind.state().bond.points, 10);
+        let (mut harsh, said) = run(true);
+        assert!(said > 5, "{said}");
+        assert!(harsh.state().bond.points < 10 && harsh.is_exhausted());
+        let now = Now::at(&(start + TimeDelta::minutes(600)));
+        harsh.fed(now, Food::Onigiri);
+        assert!(!harsh.is_exhausted() && !harsh.is_asleep());
+        harsh.set_strict(false);
+        assert!(harsh.state().needs.levels.closeness <= 0.5);
+    }
+
+    #[test]
+    fn needs_draw_the_mood() {
+        use crate::mood::{DefaultMoodEngine, MoodEngine as _, Personality};
+        let mut c = companion(&time(2, 14, 0));
+        let mut settle = |rest: f32, play: f32| {
+            c.state.needs.levels.rest = rest;
+            c.state.needs.levels.play = play;
+            let personality = Personality {
+                volatility: 0.0,
+                ..Personality::default()
+            };
+            let mut mood = DefaultMoodEngine::new(personality, 1);
+            for _ in 0..240 {
+                mood.tick(std::time::Duration::from_secs(15));
+                mood.apply(c.pull(0.25));
+            }
+            mood.snapshot().label
+        };
+        assert!(matches!(
+            settle(0.1, 0.1),
+            MoodLabel::Cheerful | MoodLabel::Playful
+        ));
+        assert_eq!(settle(1.0, 0.1), MoodLabel::Sleepy);
+        assert_eq!(settle(0.2, 0.9), MoodLabel::Bored);
+    }
+
+    #[test]
+    fn says_why_it_feels_like_that() {
+        let start = time(2, 14, 0);
+        let mut c = companion(&start);
+        let now = Now::at(&start);
+        c.state.needs.levels.play = 0.65;
+        let feeling = c.feeling(now, MoodLabel::Bored, None);
+        assert_eq!(feeling, Feeling::Lacks(Need::Play));
+        assert!(feeling.text(UiLanguage::De).contains("weil keiner spielt"));
+        let busy = c.feeling(now, MoodLabel::Bored, Some(Activity::Read));
+        assert_eq!(busy.text(UiLanguage::En), "is reading");
+        c.scolded(now);
+        assert_eq!(c.feeling(now, MoodLabel::Calm, None), Feeling::Offended);
     }
 }

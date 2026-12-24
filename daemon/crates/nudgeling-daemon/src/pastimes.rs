@@ -1,0 +1,187 @@
+//! Runs what it does for minutes: reading, tea, fishing, sleeping. The brain
+//! says what it feels like ([`nudgeling_brain::companion::pastimes`]), the
+//! stage shows it, and this keeps the time in between.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use nudgeling_brain::companion::lines::Topic;
+use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_protocol::{Activity, DaemonToStage};
+use tokio::time::Instant;
+
+use crate::ipc::StageHub;
+use crate::life::{self, SharedCompanion};
+use crate::perch::{PerchError, Percher};
+
+/// It gives up on a window it does not reach within this time.
+const WAY_TO_THE_SEAT: Duration = Duration::from_secs(40);
+/// It stays seated a little after fishing.
+const PACK_UP: Duration = Duration::from_secs(20);
+
+#[derive(Debug, Clone, Copy)]
+struct Current {
+    activity: Activity,
+    asked: Instant,
+    /// Not yet while it is on its way to a window.
+    begun: Option<Instant>,
+    length: Duration,
+}
+
+/// What it is doing right now. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Pastimes {
+    hub: StageHub,
+    companion: SharedCompanion,
+    percher: Percher,
+    current: Arc<Mutex<Option<Current>>>,
+}
+
+impl Pastimes {
+    /// Nothing is going on yet.
+    #[must_use]
+    pub fn new(hub: StageHub, companion: SharedCompanion, percher: Percher) -> Self {
+        Self {
+            hub,
+            companion,
+            percher,
+            current: Arc::default(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Current>> {
+        self.current.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What it does.
+    #[must_use]
+    pub fn doing(&self) -> Option<Activity> {
+        self.lock().map(|c| c.activity)
+    }
+
+    /// Starts `activity` for `length`; what it did before ends. Must be called
+    /// inside the tokio runtime.
+    ///
+    /// # Errors
+    /// It needs a window to sit on and there is none.
+    pub fn start(&self, activity: Activity, length: Duration) -> Result<(), PerchError> {
+        self.stop();
+        let mut begun = Some(Instant::now());
+        if Pastime::of(activity).needs_window && !self.percher.has_arrived() {
+            if !self.percher.is_sitting() {
+                let stay = length + WAY_TO_THE_SEAT + PACK_UP;
+                self.percher.sit(None, 0.5, stay)?;
+            }
+            begun = None;
+        }
+        *self.lock() = Some(Current {
+            activity,
+            asked: Instant::now(),
+            begun,
+            length,
+        });
+        if begun.is_some() {
+            self.hub.send(DaemonToStage::StartActivity { activity });
+        }
+        tracing::info!(?activity, "starts a pastime");
+        Ok(())
+    }
+
+    /// Stops what it does, if anything.
+    pub fn stop(&self) -> Option<Activity> {
+        let current = self.lock().take()?;
+        if let Some(begun) = current.begun {
+            self.hub.send(DaemonToStage::StopActivity);
+            // Asleep it rests all the time, not only at the end.
+            if current.activity != Activity::Sleep {
+                let share = begun.elapsed().as_secs_f32() / current.length.as_secs_f32().max(1.0);
+                life::lock(&self.companion).pastime_over(current.activity, share);
+            }
+        }
+        Some(current.activity)
+    }
+
+    /// A new stage does not know yet what it does.
+    pub fn stage_connected(&self) {
+        let current = *self.lock();
+        if let Some(Current {
+            activity, begun, ..
+        }) = current
+            && begun.is_some()
+        {
+            self.hub.send(DaemonToStage::StartActivity { activity });
+        }
+    }
+
+    /// Goes on; call about once a second. Returns what it says when it is done.
+    pub fn tick(&self) -> Option<Topic> {
+        let current = (*self.lock())?;
+        let pastime = Pastime::of(current.activity);
+        let Some(begun) = current.begun else {
+            if self.percher.has_arrived() {
+                if let Some(current) = self.lock().as_mut() {
+                    current.begun = Some(Instant::now());
+                }
+                self.hub.send(DaemonToStage::StartActivity {
+                    activity: current.activity,
+                });
+            } else if !self.percher.is_sitting() || current.asked.elapsed() > WAY_TO_THE_SEAT {
+                self.stop();
+            }
+            return None;
+        };
+        if pastime.needs_window && !self.percher.is_sitting() {
+            self.stop();
+            return None;
+        }
+        // When it wakes up is up to the companion.
+        if current.activity == Activity::Sleep || begun.elapsed() < current.length {
+            return None;
+        }
+        self.stop();
+        Some(pastime.ends)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nudgeling_brain::companion::needs::Temperament;
+    use nudgeling_desktop::MockDesktop;
+
+    fn pastimes() -> Pastimes {
+        let hub = StageHub::new();
+        let companion = life::load_companion(None, Temperament::Curious, 1);
+        let percher = Percher::new(Arc::new(MockDesktop::new()), hub.clone());
+        Pastimes::new(hub, companion, percher)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reads_until_the_time_is_over() {
+        let pastimes = pastimes();
+        let minute = Duration::from_secs(60);
+        pastimes.start(Activity::Read, minute).expect("starts");
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.doing(), Some(Activity::Read));
+        tokio::time::advance(minute).await;
+        assert_eq!(pastimes.tick(), Some(Topic::ReadDone));
+        assert_eq!(pastimes.doing(), None);
+        // Something else comes up: no words about it.
+        pastimes.start(Activity::Tea, minute).expect("starts");
+        assert_eq!(pastimes.stop(), Some(Activity::Tea));
+        assert_eq!(pastimes.doing(), None);
+        // Sleep has no end of its own.
+        pastimes.start(Activity::Sleep, minute).expect("starts");
+        tokio::time::advance(minute * 9).await;
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.stop(), Some(Activity::Sleep));
+    }
+
+    #[tokio::test]
+    async fn fishes_only_from_a_window() {
+        let pastimes = pastimes();
+        let length = Duration::from_secs(60);
+        assert!(pastimes.start(Activity::Fish, length).is_err());
+        assert_eq!(pastimes.doing(), None);
+    }
+}

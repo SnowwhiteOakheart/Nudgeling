@@ -5,6 +5,7 @@
 mod home;
 mod pages;
 mod settings;
+mod together;
 
 use std::time::Duration;
 
@@ -51,11 +52,12 @@ pub enum Page {
     Languages,
     Memories,
     Board,
+    Together,
 }
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Home,
         Self::Figure,
         Self::Behaviour,
@@ -65,6 +67,7 @@ impl Page {
         Self::Languages,
         Self::Memories,
         Self::Board,
+        Self::Together,
     ];
     /// Pages of the settings with their names.
     const TABS: [(Self, T); 4] = [
@@ -92,6 +95,7 @@ impl Page {
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
             Self::Board => T::TicTacToe.get(language),
+            Self::Together => T::Together.get(language),
         }
     }
 }
@@ -407,6 +411,7 @@ impl Menu {
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
                 Page::Board => self.board(ui, view, events),
+                Page::Together => self.together(ui, view, events),
             }
         });
     }
@@ -501,7 +506,9 @@ fn describe_voice(
         Some((VoiceState::Loading, _)) => (T::WakingUp, WAITING),
         Some((VoiceState::Failed, _)) => (T::VoiceMissing, BAD),
         Some((VoiceState::Ready, listens)) => {
-            let text = if !listens || !settings.microphone {
+            let text = if voice.is_some_and(|v| !v.thinks) {
+                T::FixedPhrases
+            } else if !listens || !settings.microphone {
                 T::Ready
             } else if settings.needs_name {
                 T::ListensForName
@@ -581,8 +588,11 @@ mod tests {
         let ready = Some(Voice {
             state: VoiceState::Ready,
             can_listen: true,
+            thinks: true,
         });
         assert_eq!(describe_voice(true, ready, &settings).0, T::ListensForName);
+        let without = ready.map(|v| Voice { thinks: false, ..v });
+        assert_eq!(describe_voice(true, without, &settings).0, T::FixedPhrases);
         assert_eq!(describe_voice(false, ready, &settings).0, T::NoConnection);
         assert_eq!(describe_voice(true, None, &settings).0, T::VoiceOff);
     }

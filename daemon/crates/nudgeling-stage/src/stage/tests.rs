@@ -68,6 +68,10 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         blossom_color: None,
         ui_language: UiLanguage::De,
         figure_language: Language::De,
+        temperament: nudgeling_protocol::Temperament::Shy,
+        strict_needs: false,
+        reads_titles: true,
+        notices_typing: true,
     }
 }
 

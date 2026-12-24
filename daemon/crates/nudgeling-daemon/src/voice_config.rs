@@ -78,6 +78,8 @@ impl Default for EmbeddingConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct LlmServerConfig {
+    /// Without it the buddy only understands fixed phrases.
+    pub enabled: bool,
     /// Path to `llama-server` (empty = use an already running server at `port`).
     pub server: String,
     /// GGUF model.
@@ -299,6 +301,7 @@ impl Default for VoiceConfig {
 impl Default for LlmServerConfig {
     fn default() -> Self {
         Self {
+            enabled: true,
             server: String::new(),
             model: String::new(),
             mmproj: String::new(),
@@ -371,40 +374,47 @@ impl VoiceConfig {
         Ok(config)
     }
 
-    /// Human-readable list of missing settings (empty = complete).
+    /// What the local language model still needs, if anything.
     #[must_use]
-    pub fn missing(&self) -> Vec<String> {
-        let mut missing = Vec::new();
-        let mut need = |ok: bool, what: &str| {
-            if !ok {
-                missing.push(what.to_owned());
-            }
-        };
-        need(
-            !self.llm.server.is_empty() || self.llm.port != 0,
-            "llm.server or llm.port",
-        );
-        need(
-            self.llm.server.is_empty() || !self.llm.model.is_empty(),
-            "llm.model",
-        );
-        need(
-            !self.remote.is_allowed() || self.remote.first.is_complete(),
-            "remote.url and remote.model",
-        );
-        need(
-            !self.remote.is_allowed() || self.remote.more.iter().all(RemoteModel::is_complete),
-            "url and model of every remote.more",
-        );
-        need(
-            self.tts.server.is_empty() || !self.tts.model.is_empty(),
-            "tts.model",
-        );
-        need(
-            !self.microphone || self.stt.server.is_empty() || !self.stt.model.is_empty(),
-            "stt.model",
-        );
-        missing
+    pub const fn llm_lacks(&self) -> Option<&'static str> {
+        if self.llm.server.is_empty() && self.llm.port == 0 {
+            return Some("llm.server or llm.port");
+        }
+        if !self.llm.server.is_empty() && self.llm.model.is_empty() {
+            return Some("llm.model");
+        }
+        None
+    }
+
+    /// What the models of others still need, if they are allowed at all.
+    #[must_use]
+    pub fn remote_lacks(&self) -> Option<&'static str> {
+        if !self.remote.is_allowed() {
+            return None;
+        }
+        if !self.remote.first.is_complete() {
+            return Some("remote.url and remote.model");
+        }
+        let complete = self.remote.more.iter().all(RemoteModel::is_complete);
+        (!complete).then_some("url and model of every remote.more")
+    }
+
+    /// What the voice still needs.
+    #[must_use]
+    pub const fn tts_lacks(&self) -> Option<&'static str> {
+        if !self.tts.server.is_empty() && self.tts.model.is_empty() {
+            return Some("tts.model");
+        }
+        None
+    }
+
+    /// What the ears still need.
+    #[must_use]
+    pub const fn stt_lacks(&self) -> Option<&'static str> {
+        if !self.stt.server.is_empty() && self.stt.model.is_empty() {
+            return Some("stt.model");
+        }
+        None
     }
 }
 
@@ -481,22 +491,24 @@ mod tests {
             output: 500,
         };
         assert_eq!(small.price(), Some(price));
-        assert!(
-            config
-                .missing()
-                .contains(&"url and model of every remote.more".to_owned())
+        assert_eq!(
+            config.remote_lacks(),
+            Some("url and model of every remote.more")
         );
     }
 
     #[test]
     fn reports_missing_models() {
         let mut config = VoiceConfig::default();
+        assert!(config.llm.enabled);
         config.llm.server = "llama-server".into();
         config.tts.server = "crispasr".into();
         config.stt.server = "crispasr".into();
-        assert_eq!(
-            config.missing(),
-            vec!["llm.model", "tts.model", "stt.model"]
-        );
+        assert_eq!(config.llm_lacks(), Some("llm.model"));
+        assert_eq!(config.tts_lacks(), Some("tts.model"));
+        assert_eq!(config.stt_lacks(), Some("stt.model"));
+        // One of them ready does not depend on the others.
+        config.tts.model = "voice.gguf".into();
+        assert_eq!((config.tts_lacks(), config.remote_lacks()), (None, None));
     }
 }

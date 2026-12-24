@@ -155,15 +155,27 @@ fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) -> String {
 }
 
 impl Alarm {
+    /// When it rings, as the figure says it.
+    #[must_use]
+    pub fn when<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+        when(self.at_ms, now, lines::of(language))
+    }
+
     /// Short description for lists and the language model.
     #[must_use]
     pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
-        let (language, number, daily) = match language {
-            UiLanguage::De => (Language::De, "Nr.", "täglich"),
-            UiLanguage::En => (Language::En, "No.", "daily"),
+        let number = language.pick("Nr.", "No.");
+        format!("{number} {}, {}", self.id, self.summary(now, language))
+    }
+
+    /// The same without its number.
+    #[must_use]
+    pub fn summary<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
+        let (language, daily) = match language {
+            UiLanguage::De => (Language::De, "täglich"),
+            UiLanguage::En => (Language::En, "daily"),
         };
-        let when = when(self.at_ms, now, lines::of(language));
-        let mut out = format!("{number} {}, {when}", self.id);
+        let mut out = when(self.at_ms, now, lines::of(language));
         if self.daily {
             out.push_str(&format!(", {daily}"));
         }

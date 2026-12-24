@@ -14,6 +14,7 @@ struct MockState {
     cursor: ScreenPoint,
     fullscreen: bool,
     idle: Duration,
+    keys: Option<u64>,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
@@ -63,6 +64,13 @@ impl MockDesktop {
     /// Sets the reported time since the last input.
     pub fn set_idle_time(&self, idle: Duration) {
         self.lock().idle = idle;
+    }
+
+    /// Somebody presses this many keys.
+    pub fn press_keys(&self, count: u64) {
+        if let Some(keys) = &mut self.lock().keys {
+            *keys += count;
+        }
     }
 
     /// All positions passed to [`DesktopAdapter::set_window_position`].
@@ -142,6 +150,20 @@ impl DesktopAdapter for MockDesktop {
 
     fn idle_time(&self) -> Result<Duration> {
         Ok(self.lock().idle)
+    }
+
+    fn watch_key_presses(&self, on: bool) -> Result<()> {
+        let keys = &mut self.lock().keys;
+        *keys = on.then(|| keys.unwrap_or_default());
+        Ok(())
+    }
+
+    fn key_presses(&self) -> Result<u64> {
+        self.lock().keys.ok_or(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "key_presses",
+            hint: "nobody asked to count",
+        })
     }
 
     fn exclude_process(&self, process_id: u32) {

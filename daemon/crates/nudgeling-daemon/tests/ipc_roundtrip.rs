@@ -12,10 +12,12 @@ use nudgeling_daemon::actions::{ActionConfig, ActionRunner, InteractionKind, Win
 use nudgeling_daemon::body::{self, Answer};
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, Life};
+use nudgeling_daemon::reflexes::Reflexes;
+use nudgeling_daemon::settings::SharedSettings;
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, HorizontalDirection, InterruptReason, Language, PROTOCOL_VERSION,
-    ScreenPoint, ScreenRect, StageToDaemon, WindowId,
+    ActionOutcome, Activity, DaemonToStage, HorizontalDirection, InterruptReason, Language,
+    PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, WindowId,
 };
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -336,4 +338,58 @@ async fn next_seat(ws: &mut Ws) -> WindowId {
             return window;
         }
     }
+}
+
+/// Without voice and language model: a timer and a book from the menu.
+#[tokio::test]
+async fn does_things_together_without_a_model() {
+    let (daemon, hub, desk, shutdown) = start().await;
+    let mut ws = connect_stage(&daemon, &hub).await;
+    let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
+        Personality::default(),
+        1,
+    )));
+    let life = Life::new(
+        desk,
+        hub.clone(),
+        Arc::clone(&mood),
+        None,
+        Arc::default(),
+        life::load_companion(None, Temperament::Playful, 5),
+    );
+    life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
+    let reflexes = Reflexes::new(
+        hub.clone(),
+        Arc::clone(life.companion()),
+        Some(life.body()),
+        SharedSettings::default(),
+        mood,
+    );
+    tokio::spawn(life.clone().run(shutdown.clone()));
+
+    life.do_together(&reflexes, Together::Timer { minutes: 10 });
+    let id = loop {
+        if let DaemonToStage::Clocks { alarms, .. } = recv(&mut ws).await
+            && let [alarm] = &alarms[..]
+        {
+            assert!(!alarm.text.is_empty());
+            break alarm.id;
+        }
+    };
+    life.do_together(&reflexes, Together::CancelAlarm { id });
+    let activity = Activity::Read;
+    // Not in the mood the first time perhaps, but then it gives in.
+    for _ in 0..2 {
+        life.do_together(&reflexes, Together::Activity { activity });
+    }
+    let (mut reads, mut spoke, mut cleared) = (false, false, false);
+    while !(reads && spoke && cleared) {
+        match recv(&mut ws).await {
+            DaemonToStage::StartActivity { activity } => reads = activity == Activity::Read,
+            DaemonToStage::ShowBubble { text, .. } => spoke = !text.is_empty(),
+            DaemonToStage::Clocks { alarms, .. } => cleared = alarms.is_empty(),
+            _ => {}
+        }
+    }
+    shutdown.cancel();
 }

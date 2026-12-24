@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use chrono::Local;
-use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::needs::Temperament;
+use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
@@ -34,6 +34,7 @@ use crate::life::{self, Life};
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::recollection;
+use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
@@ -88,8 +89,9 @@ struct Ctx {
     settings: SharedSettings,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
-    /// How the voice is doing, and whether it has speech recognition.
-    voice: Arc<Mutex<(VoiceState, bool)>>,
+    voice: Arc<Mutex<VoiceNow>>,
+    /// What it does and answers without a language model.
+    reflexes: Reflexes,
     /// Whether the stage uses the leaner renderer.
     lean_graphics: Arc<watch::Sender<bool>>,
     shutdown: CancellationToken,
@@ -97,60 +99,86 @@ struct Ctx {
     conversation: Arc<OnceLock<Arc<Conversation>>>,
 }
 
+/// How the voice is doing.
+#[derive(Debug, Clone, Copy)]
+struct VoiceNow {
+    state: VoiceState,
+    /// It has speech recognition.
+    can_listen: bool,
+    /// A language model answers.
+    thinks: bool,
+}
+
+impl VoiceNow {
+    /// Neither voice nor ears nor model.
+    const fn without(state: VoiceState) -> Self {
+        Self {
+            state,
+            can_listen: false,
+            thinks: false,
+        }
+    }
+}
+
 impl Ctx {
-    /// Speaks a reply to `text` if the voice stack is running.
+    /// Answers `text`, with a fixed line as long as the voice stack is not
+    /// running.
     fn talk(&self, text: String) {
         match self.conversation.get() {
             Some(conversation) => {
                 let conversation = Arc::clone(conversation);
                 tokio::spawn(async move {
-                    if let Err(e) = conversation.respond(&text).await {
-                        tracing::warn!("turn failed: {e:#}");
-                    }
+                    conversation.respond(&text).await;
                 });
             }
             None => {
-                tracing::info!("voice loop not running; ignoring text");
-                self.hub.send(DaemonToStage::ShowBubble {
-                    text: speechless(self.voice().0, self.settings().ui_language).to_owned(),
-                    duration_ms: 6000,
+                life::lock(self.life.companion()).talked(Now::at(&Local::now()));
+                self.apply_mood(Stimulus::ConversationTurn);
+                let tone = self.reflexes.hear_tone(&text);
+                if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
+                    self.apply_mood(stimulus);
+                }
+                let mut reply = self.reflexes.answer(&text);
+                if !reply.understood && self.voice().state == VoiceState::Loading {
+                    waking_up(self.settings().ui_language).clone_into(&mut reply.line);
+                }
+                self.life.react(Reaction {
+                    line: Some(reply.line),
+                    ..Reaction::default()
                 });
             }
         }
     }
 
-    fn voice(&self) -> (VoiceState, bool) {
+    fn voice(&self) -> VoiceNow {
         *self.voice.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn send_voice(&self) {
-        let (state, can_listen) = self.voice();
-        self.hub
-            .send(DaemonToStage::VoiceStatus { state, can_listen });
+        let VoiceNow {
+            state,
+            can_listen,
+            thinks,
+        } = self.voice();
+        self.hub.send(DaemonToStage::VoiceStatus {
+            state,
+            can_listen,
+            thinks,
+        });
     }
 
-    fn set_voice(&self, state: VoiceState, can_listen: bool) {
-        *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = (state, can_listen);
+    fn set_voice(&self, now: VoiceNow) {
+        *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = now;
         self.send_voice();
     }
 }
 
-/// What it shows instead of an answer.
-const fn speechless(voice: VoiceState, language: UiLanguage) -> &'static str {
-    match voice {
-        VoiceState::Loading => language.pick(
-            "Einen Moment noch, ich werde gerade erst wach.",
-            "One moment, I am just waking up.",
-        ),
-        VoiceState::Off => language.pick(
-            "Meine Stimme ist ausgeschaltet, ich kann dir nicht antworten.",
-            "My voice is switched off, I cannot answer you.",
-        ),
-        VoiceState::Failed | VoiceState::Ready => language.pick(
-            "Ich kann gerade nicht reden. Schau mal in den Einstellungen unter Stimme nach.",
-            "I cannot talk right now. Have a look at the settings under Voice.",
-        ),
-    }
+/// What it shows while the language model loads, if it does not know better.
+const fn waking_up(language: UiLanguage) -> &'static str {
+    language.pick(
+        "Einen Moment noch, ich werde gerade erst wach.",
+        "One moment, I am just waking up.",
+    )
 }
 
 /// How `settings` want the microphone used.
@@ -250,10 +278,14 @@ async fn forget(ctx: &Ctx, id: i64) -> String {
 async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     if !config.enabled {
         tracing::info!("voice disabled in voice.toml");
-        ctx.set_voice(VoiceState::Off, false);
+        ctx.set_voice(VoiceNow::without(VoiceState::Off));
         return;
     }
-    ctx.set_voice(VoiceState::Loading, config.microphone);
+    ctx.set_voice(VoiceNow {
+        state: VoiceState::Loading,
+        can_listen: config.microphone,
+        thinks: config.llm.enabled,
+    });
     let apps = AppList::load_or_create(&data_dir.join("apps.toml")).unwrap_or_else(|err| {
         tracing::warn!("no programs can be started: {err:#}");
         AppList::default()
@@ -286,7 +318,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
             ctx.memory.clone(),
         ))),
         companion: Some(Arc::clone(ctx.life.companion())),
-        body: Some(ctx.life.body()),
+        reflexes: ctx.reflexes.clone(),
         settings: ctx.settings.clone(),
         eyes,
     };
@@ -301,7 +333,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
                 "voice disabled: {e:#} (config: {})",
                 data_dir.join("voice.toml").display()
             );
-            ctx.set_voice(VoiceState::Failed, false);
+            ctx.set_voice(VoiceNow::without(VoiceState::Failed));
             return;
         }
     };
@@ -329,8 +361,17 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         },
         _ => None,
     };
-    ctx.set_voice(VoiceState::Ready, mic.is_some());
-    tracing::info!("voice loop ready");
+    let now = VoiceNow {
+        state: if stack.conversation.has_voice() {
+            VoiceState::Ready
+        } else {
+            VoiceState::Failed
+        },
+        can_listen: mic.is_some(),
+        thinks: stack.conversation.thinks(),
+    };
+    ctx.set_voice(now);
+    tracing::info!(?now, "voice loop ready");
     ctx.shutdown.cancelled().await;
     drop(stack);
 }
@@ -364,6 +405,8 @@ impl Ctx {
                 }
             });
         }
+        self.life
+            .set_character(settings.temperament, settings.strict_needs);
         self.listening.send_replace(listening(&settings));
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
@@ -502,11 +545,23 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         Some(Ok(voice)) => Settings::from_config(voice),
         _ => Settings::default(),
     };
+    let defaults = Settings {
+        temperament: config.temperament,
+        ..defaults
+    };
     let stored = Settings::load(memory.as_deref(), defaults);
     let settings = SharedSettings::new(stored);
     let life = life.with_nudges(Arc::clone(&runner), settings.clone());
     life.set_language(stored.figure_language);
+    life.set_character(stored.temperament, stored.strict_needs);
     let ctx = Ctx {
+        reflexes: Reflexes::new(
+            hub.clone(),
+            Arc::clone(life.companion()),
+            Some(life.body()),
+            settings.clone(),
+            Arc::clone(&mood),
+        ),
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
         loading_dances: Arc::default(),
@@ -516,7 +571,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         mood,
         settings,
         listening: Arc::new(watch::Sender::new(listening(&stored))),
-        voice: Arc::new(Mutex::new((VoiceState::Off, false))),
+        voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
         lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
         memory,
         life,
@@ -574,7 +629,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         }
         Some(Err(err)) => {
             tracing::error!("voice disabled: {err:#}");
-            ctx.set_voice(VoiceState::Failed, false);
+            ctx.set_voice(VoiceNow::without(VoiceState::Failed));
         }
         None => {}
     }
@@ -680,6 +735,10 @@ async fn stage_event_loop(ctx: Ctx) {
                 blossom_color,
                 ui_language,
                 figure_language,
+                temperament,
+                strict_needs,
+                reads_titles,
+                notices_typing,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
@@ -699,6 +758,10 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.blossom_color = blossom_color.unwrap_or(s.blossom_color);
                     s.ui_language = ui_language.unwrap_or(s.ui_language);
                     s.figure_language = figure_language.unwrap_or(s.figure_language);
+                    s.temperament = temperament.unwrap_or(s.temperament);
+                    s.strict_needs = strict_needs.unwrap_or(s.strict_needs);
+                    s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
+                    s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {
@@ -755,9 +818,9 @@ async fn stage_event_loop(ctx: Ctx) {
                     Err(err) => tracing::debug!(%err, "falls to the floor"),
                 }
             }
+            StageToDaemon::DoTogether { what } => ctx.life.do_together(&ctx.reflexes, what),
             StageToDaemon::UserText { text } => {
-                ctx.apply_mood(Stimulus::ConversationTurn);
-                // Until the LLM pipeline lands, "/cmd" runs console commands.
+                // "/cmd" runs console commands.
                 if let Some(command) = text.strip_prefix('/') {
                     match console::parse(command) {
                         Ok(Some(cmd)) => {
@@ -867,6 +930,7 @@ async fn mood_ticker(ctx: Ctx) {
             gifts = ctx.life.gifts();
             ctx.hub.send(ctx.settings().for_stage(gifts));
         }
+        ctx.life.needs_draw_the_mood(MOOD_TICK);
         let changed = ctx
             .mood
             .lock()

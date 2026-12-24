@@ -5,59 +5,46 @@
 //! buddy's and only tells the model how the round went.
 
 use nudgeling_brain::companion::lines;
-use nudgeling_protocol::{Gesture, Language, UiLanguage};
+use nudgeling_protocol::{Gesture, Hand, Language, UiLanguage};
 
 /// After a round, a hand named within this many turns starts the next one.
 const PATIENCE: u8 = 2;
 /// A next round is only a few words long ("Nochmal, ich nehme Stein").
 const MAX_WORDS: usize = 6;
 
-/// A hand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Hand {
-    /// Beats scissors.
-    Rock,
-    /// Beats rock.
-    Paper,
-    /// Beats paper.
-    Scissors,
+/// Each one beats the one before it, the first beats the last.
+const HANDS: [Hand; 3] = [Hand::Rock, Hand::Paper, Hand::Scissors];
+
+/// German, English or in the figure's language.
+fn hand_from_word(word: &str, language: Language) -> Option<Hand> {
+    match word {
+        "stein" | "rock" => Some(Hand::Rock),
+        "papier" | "paper" => Some(Hand::Paper),
+        "schere" | "scissors" => Some(Hand::Scissors),
+        _ => HANDS.into_iter().find(|h| hand_name(*h, language) == word),
+    }
 }
 
-impl Hand {
-    /// Each one beats the one before it, the first beats the last.
-    const ALL: [Self; 3] = [Self::Rock, Self::Paper, Self::Scissors];
-
-    /// German, English or in the figure's language.
-    fn from_word(word: &str, language: Language) -> Option<Self> {
-        match word {
-            "stein" | "rock" => Some(Self::Rock),
-            "papier" | "paper" => Some(Self::Paper),
-            "schere" | "scissors" => Some(Self::Scissors),
-            _ => Self::ALL.into_iter().find(|h| h.name(language) == word),
+/// Fairly drawn; `None` without a source of randomness.
+fn draw() -> Option<Hand> {
+    loop {
+        let mut byte = [0_u8];
+        getrandom::fill(&mut byte).ok()?;
+        // 255 of the 256 values divide evenly.
+        if byte[0] < 255 {
+            return Some(HANDS[usize::from(byte[0] % 3)]);
         }
     }
+}
 
-    /// Fairly drawn; `None` without a source of randomness.
-    fn draw() -> Option<Self> {
-        loop {
-            let mut byte = [0_u8];
-            getrandom::fill(&mut byte).ok()?;
-            // 255 of the 256 values divide evenly.
-            if byte[0] < 255 {
-                return Some(Self::ALL[usize::from(byte[0] % 3)]);
-            }
-        }
-    }
-
-    /// Its name.
-    #[must_use]
-    pub fn name(self, language: Language) -> &'static str {
-        let lines = lines::of(language);
-        match self {
-            Self::Rock => &lines.rock,
-            Self::Paper => &lines.paper,
-            Self::Scissors => &lines.scissors,
-        }
+/// Its name.
+#[must_use]
+pub fn hand_name(hand: Hand, language: Language) -> &'static str {
+    let lines = lines::of(language);
+    match hand {
+        Hand::Rock => &lines.rock,
+        Hand::Paper => &lines.paper,
+        Hand::Scissors => &lines.scissors,
     }
 }
 
@@ -71,6 +58,25 @@ pub struct Round {
 }
 
 impl Round {
+    /// The user shows `hand`; the buddy's is drawn.
+    #[must_use]
+    pub fn against(hand: Hand) -> Option<Self> {
+        Some(Self {
+            user: hand,
+            buddy: draw()?,
+        })
+    }
+
+    /// Who won; `None` = a draw.
+    #[must_use]
+    pub const fn user_won(self) -> Option<bool> {
+        match (3 + self.user as u8 - self.buddy as u8) % 3 {
+            0 => None,
+            1 => Some(true),
+            _ => Some(false),
+        }
+    }
+
     /// Shows the buddy's hand.
     #[must_use]
     pub const fn gesture(self) -> Gesture {
@@ -85,18 +91,21 @@ impl Round {
     #[must_use]
     pub fn note(self, language: Language) -> String {
         let prompts = language.of_prompts();
-        let result = match (3 + self.user as u8 - self.buddy as u8) % 3 {
-            0 => prompts.pick("unentschieden", "a draw"),
-            1 => prompts.pick(
+        let result = match self.user_won() {
+            None => prompts.pick("unentschieden", "a draw"),
+            Some(true) => prompts.pick(
                 "der Nutzer hat gewonnen, du hast verloren",
                 "the user won, you lost",
             ),
-            _ => prompts.pick(
+            Some(false) => prompts.pick(
                 "du hast gewonnen, der Nutzer hat verloren",
                 "you won, the user lost",
             ),
         };
-        let (buddy, user) = (self.buddy.name(language), self.user.name(language));
+        let (buddy, user) = (
+            hand_name(self.buddy, language),
+            hand_name(self.user, language),
+        );
         match prompts {
             UiLanguage::De => format!(
                 "[Schere, Stein, Papier, eben gespielt: Du hast {buddy} gezeigt, der Nutzer {user}. \
@@ -152,16 +161,13 @@ impl Game {
                 return None;
             }
         }
-        let mut hands = rest.iter().filter_map(|w| Hand::from_word(w, language));
+        let mut hands = rest.iter().filter_map(|w| hand_from_word(w, language));
         let user = hands.next()?;
         if hands.any(|other| other != user) {
             return None;
         }
         self.open = PATIENCE;
-        Some(Round {
-            user,
-            buddy: Hand::draw()?,
-        })
+        Round::against(user)
     }
 }
 
@@ -169,9 +175,9 @@ impl Game {
 /// Schnack"), and the words without that name.
 fn without_name<'a>(words: &[&'a str], language: Language) -> (bool, Vec<&'a str>) {
     let is_name = |w: &[&str]| {
-        let hand = |w: &&str| Hand::from_word(w, language);
+        let hand = |w: &&str| hand_from_word(w, language);
         let hands: Vec<Hand> = w.iter().filter_map(hand).collect();
-        hands.len() == 3 && Hand::ALL.iter().all(|h| hands.contains(h))
+        hands.len() == 3 && HANDS.iter().all(|h| hands.contains(h))
     };
     if let Some(at) = words.windows(3).position(is_name) {
         return (true, [&words[..at], &words[at + 3..]].concat());
@@ -236,8 +242,8 @@ mod tests {
             let note = Round { user, buddy }.note(Language::De);
             assert!(note.contains(&format!("Ergebnis: {result}")), "{note}");
         }
-        let drawn: Vec<Hand> = (0..3000).filter_map(|_| Hand::draw()).collect();
-        for hand in Hand::ALL {
+        let drawn: Vec<Hand> = (0..3000).filter_map(|_| draw()).collect();
+        for hand in HANDS {
             let share = drawn.iter().filter(|h| **h == hand).count();
             assert!((800..1200).contains(&share), "{hand:?}: {share}");
         }
