@@ -241,6 +241,11 @@ pub enum DaemonToStage {
         position: ScreenPoint,
     },
 
+    /// The daemon can let clicks pass through the stage's window. From now on
+    /// the stage reports [`StageToDaemon::TakesClicks`] and needs no input
+    /// region of its own. After every `hello`, only where it works (Windows).
+    ClickSwitchReady,
+
     /// Change the look-at target of head and eyes.
     LookAt {
         /// Target to track.
@@ -558,6 +563,14 @@ pub enum StageToDaemon {
         button: MouseButton,
         /// Click position in physical desktop pixels.
         position: ScreenPoint,
+    },
+
+    /// Whether the pointer is on the avatar or its menu, so that the window has
+    /// to take clicks; otherwise they go to what is below. Sent on change and
+    /// about once a second, after [`DaemonToStage::ClickSwitchReady`].
+    TakesClicks {
+        /// The window takes clicks.
+        on: bool,
     },
 
     /// The user petted or tapped the avatar (left button without dragging, or

@@ -606,6 +606,7 @@ func _test_avatar_on_two_screens() -> void:
 		_check(Geometry2D.is_point_in_polygon(inside, with_menu), "clickable at %s" % inside)
 	for outside: Vector2 in [Vector2(450, 380), Vector2(450, 90), Vector2(260, 200), Vector2(600, 260)]:
 		_check(not Geometry2D.is_point_in_polygon(outside, with_menu), "free for others at %s" % outside)
+	_test_click_switch(clicks, avatar, space, list)
 	clicks._extra_controls = []
 	list.free()
 	# Every change of the region makes the avatar vanish for a moment.
@@ -976,6 +977,37 @@ func _covers(region: PackedVector2Array, needed: PackedVector2Array) -> bool:
 		if not Geometry2D.is_point_in_polygon(p, region):
 			return false
 	return region.size() > 2
+
+
+## The daemon switches the window: no region, only word about the pointer.
+func _test_click_switch(clicks: ClickThrough, avatar: AvatarController, space: StageSpace, list: Control) -> void:
+	var told: Array[bool] = []
+	var note: Callable = func(on: bool) -> void: told.append(on)
+	clicks.clicks_wanted.connect(note)
+	clicks.use_switch(true)
+	_check(clicks._applied.is_empty(), "no region that clips the picture")
+	list.show()
+	StageSpace.streamed_mouse = space.to_screen_px(list.position + list.size * 0.5)
+	clicks._process(0.2)
+	_check(told == [true], "takes clicks on the menu")
+	StageSpace.streamed_mouse = avatar.joint_px(Ragdoll.Joint.CHEST)
+	clicks._process(0.01)
+	_check(told == [true], "says it only once")
+	clicks._process(ClickThrough.REPEAT_S)
+	_check(told == [true, true], "repeats it now and then")
+	StageSpace.streamed_mouse = space.to_screen_px(list.position + list.size + Vector2(60.0, 0.0))
+	clicks._process(0.01)
+	_check(told == [true, true, false], "lets clicks pass at once beside it")
+	list.hide()
+	StageSpace.streamed_mouse = space.to_screen_px(list.position + list.size * 0.5)
+	clicks._process(0.2)
+	_check(told.count(true) == 2, "the closed menu is no obstacle")
+	_check(clicks._applied.is_empty(), "still no region")
+	StageSpace.streamed_mouse = Vector2.INF
+	clicks.clicks_wanted.disconnect(note)
+	clicks.use_switch(false)
+	clicks._process(0.2)
+	_check(not clicks._applied.is_empty(), "has a region again without the daemon")
 
 
 func _test_region() -> void:

@@ -9,12 +9,19 @@ extends Node
 ## clickable, so when nothing is clickable we pass a degenerate 1px region.
 ##
 ## On Windows the region also clips the picture, and every change of it makes
-## the avatar vanish for a moment. So it is a bit larger than needed and only
-## changes when the avatar reaches beyond it or needs far less for a while.
+## the avatar vanish for a moment. There the daemon switches the whole window
+## instead (`use_switch`): it takes clicks only while the pointer is on the
+## avatar or its menu. Until the daemon can, the region is a bit larger than
+## needed and only changes when the avatar reaches beyond it or needs far less
+## for a while.
 ##
 ## Platform notes: works on Windows, X11 and macOS. On Wayland support
 ## depends on Godot version/compositor (input region); see ARCHITECTURE.md
 ## for the fallback (shrink the overlay window to the avatar bounds).
+
+## The pointer came to the avatar or its menu, or left them. Repeated now and
+## then, in case somebody else changed the window.
+signal clicks_wanted(on: bool)
 
 @export var update_hz: float = 20.0
 ## While it just stands or sits there.
@@ -41,6 +48,10 @@ const BRIDGE_INTO_PX := 8.0
 const PANEL_SLACK_PX := 6.0
 ## Only shrink if the region is this much larger than needed.
 const SHRINK_RATIO := 1.3
+## The pointer counts as on the avatar this close to it (cells of the mask).
+const REACH_CELLS := 1
+## How often `clicks_wanted` is repeated (s).
+const REPEAT_S := 1.0
 
 var _avatar: AvatarController
 var _space: StageSpace
@@ -60,6 +71,12 @@ var _was_in_hand: bool = false
 var _was_lively: bool = false
 ## Menus, bubbles and lists that are open.
 var _panels: Array[Rect2] = []
+## The daemon switches the window, there is no region.
+var _is_switched: bool = false
+## What the avatar covers, for the pointer.
+var _reach: ClickMask
+var _takes_clicks: bool = true
+var _since_told: float = INF
 
 
 func setup(avatar: AvatarController, space: StageSpace, extra_controls: Array[Control]) -> void:
@@ -72,7 +89,15 @@ func _process(delta: float) -> void:
 	if _avatar == null:
 		return
 	_accum += delta
-	if _accum < 1.0 / (update_hz if _avatar.is_lively() else calm_hz):
+	var is_due: bool = _accum >= 1.0 / (update_hz if _avatar.is_lively() else calm_hz)
+	if _is_switched:
+		if is_due or _reach == null:
+			_accum = 0.0
+			_reach = _silhouette().grown(REACH_CELLS)
+			_panels = _open_panels()
+		_tell(catches(_space.to_local_px(StageSpace.mouse_px())), delta)
+		return
+	if not is_due:
 		return
 	_used_time += _accum
 	_since_growth += _accum
@@ -97,6 +122,43 @@ func _process(delta: float) -> void:
 		_used_time = SHRINK_CHECK_S - CALM_CHECK_S
 	_was_lively = _avatar.is_lively()
 	_update(needed)
+
+
+## From now on the daemon switches the window for clicks, or no longer.
+func use_switch(on: bool) -> void:
+	_since_told = INF
+	if on == _is_switched:
+		return
+	_is_switched = on
+	_region = null
+	_used = null
+	_reach = null
+	if on:
+		_apply(PackedVector2Array())
+
+
+## Does a click at `at` (window pixels) belong to the avatar or its menu?
+func catches(at: Vector2) -> bool:
+	if _avatar.is_in_hand():
+		return true
+	# A slider keeps the pointer until the button is up again.
+	if _takes_clicks and Input.get_mouse_button_mask() != 0:
+		return true
+	if _reach.has_point(at):
+		return true
+	for panel: Rect2 in _panels:
+		if panel.grow(PANEL_SLACK_PX).has_point(at):
+			return true
+	return false
+
+
+func _tell(takes_clicks: bool, delta: float) -> void:
+	_since_told += delta
+	if takes_clicks == _takes_clicks and _since_told < REPEAT_S:
+		return
+	_takes_clicks = takes_clicks
+	_since_told = 0.0
+	clicks_wanted.emit(takes_clicks)
 
 
 func _whole_window() -> PackedVector2Array:

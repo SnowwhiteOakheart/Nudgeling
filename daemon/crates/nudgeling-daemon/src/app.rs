@@ -591,6 +591,7 @@ fn open_memory(data_dir: &std::path::Path) -> Option<Arc<dyn MemoryStore>> {
 /// Handles messages that are not owned by a running action.
 async fn stage_event_loop(ctx: Ctx) {
     let mut events = ctx.hub.subscribe_events();
+    let mut stage_process = None;
     loop {
         let event = tokio::select! {
             () = ctx.shutdown.cancelled() => return,
@@ -608,9 +609,14 @@ async fn stage_event_loop(ctx: Ctx) {
                 screens,
                 ..
             } => {
+                stage_process = Some(process_id);
                 ctx.desktop.exclude_process(process_id);
                 if let Err(err) = ctx.desktop.hide_overlay_from_taskbar(process_id) {
                     tracing::debug!(%err, "overlay stays on the taskbar");
+                }
+                match ctx.desktop.set_overlay_takes_clicks(process_id, true) {
+                    Ok(()) => ctx.hub.send(DaemonToStage::ClickSwitchReady),
+                    Err(err) => tracing::debug!(%err, "the stage uses an input region"),
                 }
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
@@ -694,6 +700,13 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
+            StageToDaemon::TakesClicks { on } => {
+                if let Some(process_id) = stage_process
+                    && let Err(err) = ctx.desktop.set_overlay_takes_clicks(process_id, on)
+                {
+                    tracing::warn!(%err, on, "clicks of the overlay not switched");
+                }
+            }
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),

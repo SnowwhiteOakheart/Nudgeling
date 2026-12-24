@@ -102,6 +102,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
+| `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
@@ -122,6 +123,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
+| `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -248,17 +250,19 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   previous clip's pose. Per-bone `weights` blend parts of a clip towards the rest pose
   (`VrmAvatar.calm_roles`: legs 0.15, hips 0.3, fingers 0.35 for idle/talk/float).
 * **Overlay window:** just large enough for every pose, bubble and chat input; it moves with the
-  avatar across all monitors (`--screen=N` keeps it on one). Reason: on Windows the mouse
-  passthrough region also clips the picture, and **every region change makes the avatar vanish
-  for a frame or more**. In a moving window the region stays the same while walking;
-  the region
-  follows the silhouette (`BodyShape`: convex pieces around every bone, drawn into a `ClickMask` of
-  8 px cells), so the space below spread wings stays free. `ClickThrough` gives it some slack, more
-  while the avatar moves, and changes it only when a pose reaches beyond it. Menus and
-  bubbles are added as outlines of their own, so that the space between stays free, and are taken out as soon
-  as they close; a click beside the avatar counts for nobody. While the
-  user carries it, the region is the whole window: one change instead of one with every swing.
-  `WINDOW_FLAG_MOUSE_PASSTHROUGH` is no alternative: clicks do not reach other programs.
+  avatar across all monitors (`--screen=N` keeps it on one).
+* **Clicks:** what the avatar covers is its silhouette (`BodyShape`: convex pieces around every bone,
+  drawn into a `ClickMask` of 8 px cells) and the open menus and bubbles, so the space below spread
+  wings stays free. On Windows Godot's mouse passthrough region also clips the picture, and **every
+  region change makes the whole window, menu included, vanish for 30 to 140 ms** (measured). So there
+  is none: `ClickThrough` compares the pointer with the silhouette in every frame and tells the
+  daemon (`takes_clicks`), which switches `WS_EX_TRANSPARENT` on the window
+  (`set_overlay_takes_clicks`). The window has to be layered for clicks to reach other programs;
+  that is why Godot's own `WINDOW_FLAG_MOUSE_PASSTHROUGH` does not do. 123 switches in 45 s left
+  the picture alone.
+* **Without `click_switch_ready`** (no daemon, other systems) the region is still used. `ClickThrough`
+  gives it some slack, more while the avatar moves, and changes it only when a pose reaches beyond
+  it. While the user carries the avatar, it is the whole window.
 * Godot is only *system*-DPI aware. On a monitor with another scale Windows reports and draws
   converted pixels, which do not match the daemon's. `stage/run.cmd` sets
   `__COMPAT_LAYER=HIGHDPIAWARE` and passes `--real-pixels`; without it the stage stays on the
@@ -285,11 +289,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   mix of ARKit's 52 face shapes, overridable per model). Spring bones/MToon come from godot-vrm.
 * **IK:** `HumanoidIkModifier` (`SkeletonModifier3D`): analytic two-bone arm IK with elbow pole,
   clamped head look-at and spine lean, applied after the AnimationTree.
-* **Click-through:** `ClickThrough` projects the avatar AABB (+ visible UI such as the chat
-  input) to screen space, takes the convex hull, grows it by 8 px and sets
-  `DisplayServer.window_set_mouse_passthrough()` at 30 Hz. Everything outside the hull
-  passes through to the desktop. An empty polygon would make the *whole* window clickable,
-  so "nothing clickable" is encoded as a 1-px triangle.
+* **Region of the fallback:** `DisplayServer.window_set_mouse_passthrough()`. An empty polygon would
+  make the *whole* window clickable, so "nothing clickable" is encoded as a 1-px triangle.
 * **Natural behaviour** (pure modules in `scripts/avatar/`, checked by `tools/behaviour_test.gd`):
   `GazeAttention` (pointer / user / away), `Blinker`, `Breathing`, `GesturePose` (procedural
   poses on top of the running clip, so they work on any humanoid), `StrokeDetector` and

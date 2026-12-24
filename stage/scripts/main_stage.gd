@@ -107,6 +107,8 @@ func _ready() -> void:
 	interaction.setup(avatar, ipc, space)
 	var clickable_ui: Array[Control] = [menu, bubble]
 	click_through.setup(avatar, space, clickable_ui)
+	click_through.clicks_wanted.connect(func(on: bool) -> void: ipc.send("takes_clicks", {"on": on}))
+	ipc.disconnected.connect(click_through.use_switch.bind(false))
 
 	touch.setup(avatar, interaction, ipc, space)
 	hearts.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -460,6 +462,8 @@ func _on_message(type: String, msg: Dictionary) -> void:
 				StringName(str(msg.get("descent", ""))), str(msg.get("thought", "")))
 		"leave_seat":
 			avatar.leave_seat()
+		"click_switch_ready":
+			click_through.use_switch(true)
 		"cursor":
 			var at: Dictionary = msg.get("position", {})
 			StageSpace.streamed_mouse = Vector2(float(at.get("x", 0)), float(at.get("y", 0)))

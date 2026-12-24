@@ -158,6 +158,22 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             hint: "add a window rule for the overlay (skip taskbar)",
         })
     }
+
+    /// Lets the stage's overlay windows (those of `process_id`) take clicks or
+    /// pass all of them on to what is below, without redrawing them. Other
+    /// programs are left alone.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default),
+    /// [`DesktopError::WindowNotFound`] if the process has no overlay.
+    fn set_overlay_takes_clicks(&self, process_id: u32, takes_clicks: bool) -> Result<()> {
+        let _ = (process_id, takes_clicks);
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "set_overlay_takes_clicks",
+            hint: "the stage sets an input region instead",
+        })
+    }
 }
 
 /// Returns the best available adapter for the current platform.

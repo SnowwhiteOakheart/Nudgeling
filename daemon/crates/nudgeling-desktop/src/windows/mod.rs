@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, HWND, LPARAM, POINT, RECT,
+    COLORREF, ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, HWND, LPARAM, POINT, RECT,
 };
 use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -40,10 +40,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow,
     GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, SW_HIDE, SW_SHOWNA,
-    SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-    SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LWA_ALPHA, SW_HIDE,
+    SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use windows::core::BOOL;
 
@@ -443,6 +443,46 @@ impl DesktopAdapter for Win32Desktop {
         }
         Ok(())
     }
+
+    fn set_overlay_takes_clicks(&self, process_id: u32, takes_clicks: bool) -> Result<()> {
+        let mut is_found = false;
+        for hwnd in top_level_windows()? {
+            if window_pid(hwnd) != process_id || window_class(hwnd) != OVERLAY_CLASS {
+                continue;
+            }
+            is_found = true;
+            set_takes_clicks(hwnd, takes_clicks)?;
+        }
+        if is_found {
+            Ok(())
+        } else {
+            Err(DesktopError::WindowNotFound(WindowId(0)))
+        }
+    }
+}
+
+/// Clicks only pass on to other programs if the window is layered as well. It
+/// stays layered: changing just `WS_EX_TRANSPARENT` does not disturb the picture.
+fn set_takes_clicks(hwnd: HWND, takes_clicks: bool) -> Result<()> {
+    let style = ex_style(hwnd);
+    let layered = style | WS_EX_LAYERED.0;
+    let wanted = if takes_clicks {
+        layered & !WS_EX_TRANSPARENT.0
+    } else {
+        layered | WS_EX_TRANSPARENT.0
+    };
+    if style == wanted {
+        return Ok(());
+    }
+    // SAFETY: valid handle, no pointers.
+    unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted as isize) };
+    if style & WS_EX_LAYERED.0 == 0 {
+        // SAFETY: valid handle, no pointers. A layered window stays invisible
+        // until its opacity is set.
+        unsafe { SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA) }
+            .map_err(|e| map_window_error(to_id(hwnd), &e))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -464,6 +504,31 @@ mod tests {
         let err = desk
             .set_window_position(WindowId(0x1), ScreenPoint::new(0, 0))
             .expect_err("bogus handle");
+        assert!(matches!(err, DesktopError::WindowNotFound(_)));
+    }
+
+    #[test]
+    fn window_lets_clicks_through_and_takes_them_again() {
+        let window = TestWindow::spawn(
+            "nudgeling-desktop click test",
+            ScreenRect::new(240, 240, 200, 150),
+        )
+        .expect("spawn test window");
+        let hwnd = to_hwnd(window.id());
+        let before = ex_style(hwnd);
+        set_takes_clicks(hwnd, false).expect("pass on");
+        let both = WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0;
+        assert_eq!(ex_style(hwnd) & both, both);
+        set_takes_clicks(hwnd, true).expect("take");
+        assert_eq!(ex_style(hwnd), before | WS_EX_LAYERED.0);
+    }
+
+    #[test]
+    fn only_overlays_are_switched() {
+        // This process has no window of Godot's class.
+        let err = Win32Desktop::new()
+            .set_overlay_takes_clicks(std::process::id(), false)
+            .expect_err("no overlay");
         assert!(matches!(err, DesktopError::WindowNotFound(_)));
     }
 

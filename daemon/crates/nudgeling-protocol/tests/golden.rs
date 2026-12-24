@@ -326,6 +326,18 @@ fn cursor() {
 }
 
 #[test]
+fn click_switch() {
+    assert_daemon(
+        &DaemonToStage::ClickSwitchReady,
+        json!({"type": "click_switch_ready"}),
+    );
+    assert_stage(
+        &StageToDaemon::TakesClicks { on: true },
+        json!({"type": "takes_clicks", "on": true}),
+    );
+}
+
+#[test]
 fn stage_settings() {
     assert_daemon(
         &DaemonToStage::StageSettings {

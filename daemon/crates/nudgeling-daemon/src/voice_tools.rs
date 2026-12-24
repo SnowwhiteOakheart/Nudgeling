@@ -831,6 +831,15 @@ impl DesktopAdapter for RestrictedDesktop {
         self.inner.hide_overlay_from_taskbar(process_id)
     }
 
+    fn set_overlay_takes_clicks(
+        &self,
+        process_id: u32,
+        takes_clicks: bool,
+    ) -> nudgeling_desktop::Result<()> {
+        self.inner
+            .set_overlay_takes_clicks(process_id, takes_clicks)
+    }
+
     fn exclude_process(&self, process_id: u32) {
         self.inner.exclude_process(process_id);
     }
