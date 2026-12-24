@@ -69,4 +69,4 @@ File → Export → glTF 2.0, format **glTF Binary**; then
 ## From VRM
 
 `.vrm` files need no conversion. To change one in Blender: rename it to `.glb`, import it, name the bones as above,
-set the properties and export. `avatars/seed_san.glb` was made this way.
+set the properties and export.

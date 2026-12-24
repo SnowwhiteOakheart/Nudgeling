@@ -491,7 +491,7 @@ Never the window in use, a maximized or tiny one, or one hidden behind another.
 
 | Component | VRAM | RAM | Notes |
 |---|---|---|---|
-| Stage | 0.2 GB for the graphics driver, 0.3 GB with Seed-san | not measured | idle ~2 % of one processor core (Intel graphics) |
+| Stage | 0.2 GB for the graphics driver, 0.3 GB with a figure | not measured | idle ~2 % of one processor core (Intel graphics) |
 | LLM, e.g. 24–32B dense Q4_K_M | 15–19 GB | — | or MoE (e.g. 30B-A3B) with experts offloaded via `--n-cpu-moe` |
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |

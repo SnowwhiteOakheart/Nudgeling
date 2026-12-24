@@ -8,7 +8,6 @@ Thumbs.db
 # Figures: only those whose licence allows it are committed.
 /avatars/*.glb
 /avatars/*.vrm
-!/avatars/seed_san.glb
 !/avatars/jonas_berg.vrm
 !/avatars/mira_falk.vrm
 !/avatars/thorin_eisenbart.vrm

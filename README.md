@@ -21,7 +21,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md) and [AGENTS.md]
 
 builds `dist\Nudgeling`, a folder that runs without this repository. `Nudgeling.exe` starts figure and daemon together
 without a terminal; right-click the figure and choose "Beenden" (twice) to end both and the model servers. Its log is
-`%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Seed-san is packed as the figure; your
+`%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Mira Falk, Jonas Berg and Thorin Eisenbart are packed as figures; your
 own ones in the data directory are found as before.
 
 ## Quick start for development (Windows)
@@ -177,7 +177,7 @@ send and asks every time. Still, only install plugins you trust: like any progra
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
   by the same author and relicensed under MIT for this project.
 * Silero VAD weights by the Silero Team (MIT, `daemon/crates/nudgeling-voice/assets`).
-* Seed-san by VirtualCast, Inc. ([VRM Public License 1.0](https://vrm.dev/licenses/1.0/)), converted to GLB.
+* Figures Mira Falk, Jonas Berg and Thorin Eisenbart by Snowwhite Oakheart, see [avatars/README.md](avatars/README.md).
 * Animations by Quaternius (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
   versions used godot-vrm and the MToon shader by V-Sekai (MIT).
 

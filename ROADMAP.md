@@ -122,7 +122,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## The stage without an engine
 - ✅ Godot replaced by Rust: own loader, skeleton, IK, springs, ragdoll (`nudgeling-figure`), own renderer with wgpu, menu with
   egui. Checked with pictures without a window, a window beyond the edge of the desktop and the packaged program
-- ✅ Figures as GLB from Blender (docs/FIGURES.md), Seed-san converted
+- ✅ Figures as GLB from Blender (docs/FIGURES.md)
 - **Open:** a look at it on the real desktop, Linux (X11, Wayland) and macOS windows, real figures without VRM data
 
 ## Phase 8 — A playful companion

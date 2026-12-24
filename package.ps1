@@ -2,8 +2,9 @@
 # daemon together. Needs only cargo.
 param(
     [string]$Out = (Join-Path $PSScriptRoot 'dist\Nudgeling'),
-    # Figures to put in, if their licence allows it. Only Seed-san by default.
-    [string[]]$Avatars = @((Join-Path $PSScriptRoot 'avatars\seed_san.glb'))
+    # Figures to put in, if their licence allows it. The project's own by default.
+    [string[]]$Avatars = @('jonas_berg.vrm', 'mira_falk.vrm', 'thorin_eisenbart.vrm' |
+        ForEach-Object { Join-Path $PSScriptRoot "avatars\$_" })
 )
 $ErrorActionPreference = 'Stop'
 
