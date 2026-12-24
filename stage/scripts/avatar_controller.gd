@@ -76,6 +76,10 @@ const GET_UP_TIME := 0.9
 ## once the body lies nearly still (m/s).
 const TUMBLE_TIME := Vector2(0.8, 3.5)
 const LIES_STILL := 0.35
+## Broken off in a hop or crouch it comes down (body heights/s) and gets up
+## (1/s) this fast. A gesture itself is never faster.
+const HOP_SINKS := 3.0
+const SQUAT_RISES := 9.0
 
 const MOOD_EXPRESSIONS := {
 	&"cheerful": [&"happy", 0.35],
@@ -125,6 +129,10 @@ var _sleepiness: float = 0.0
 var _gesture: StringName = &""
 var _gesture_time: float = 0.0
 var _gesture_length: float = 0.0
+## Height of a hop (m) and bent knees of a gesture. Only for the picture:
+## `anchor_px` stays on the floor.
+var _hop: float = 0.0
+var _squat: float = 0.0
 
 var _carry: Carry = Carry.NONE
 var _body := CarryPhysics.new()
@@ -337,7 +345,7 @@ func _walk(delta: float) -> void:
 
 func _sync_position() -> void:
 	if space != null:
-		global_position = space.screen_to_world(anchor_px)
+		global_position = space.screen_to_world(anchor_px) + Vector3.UP * _hop
 	state_changed.emit()
 
 
@@ -822,8 +830,10 @@ func play_gesture(gesture: StringName) -> void:
 	if _perch == Perch.NONE and _moving:
 		# Not while walking: it stops for it.
 		stop_moving()
-	if _perch != Perch.NONE and gesture == &"dance":
+	if _perch != Perch.NONE and GesturePose.STANDING_ONLY.has(gesture):
 		gesture = &"cheer"
+	if _perch == Perch.NONE and GesturePose.FACES_USER.has(gesture):
+		rig.set_facing(0.0)
 	_gesture = gesture
 	_gesture_length = GesturePose.duration(gesture)
 	if gesture == &"dance":
@@ -869,11 +879,30 @@ func stop_gesture() -> void:
 		meal_over.emit(finished)
 
 
+## Hop and bent knees of the gesture, or what is left of them.
+func _update_offsets(delta: float) -> void:
+	var height: float = rig.get_height()
+	var hop: float = GesturePose.hop(_gesture, _gesture_time) * height
+	hop = maxf(hop, _hop - HOP_SINKS * height * delta)
+	if hop != _hop:
+		_hop = maxf(hop, 0.0)
+		_sync_position()
+	if _trip != null:
+		# Bends its knees itself.
+		_squat = 0.0
+		return
+	var squat: float = maxf(GesturePose.squat(_gesture, _gesture_time), _squat - SQUAT_RISES * delta)
+	if squat != _squat:
+		_squat = maxf(squat, 0.0)
+		rig.set_crouch(_squat)
+
+
 func _update_gesture(delta: float) -> void:
 	if _gesture == &"":
 		return
 	_gesture_time += delta
-	if busy or _moving or _gesture_time >= _gesture_length:
+	var lost_floor: bool = (is_carried() or _perch != Perch.NONE) and GesturePose.STANDING_ONLY.has(_gesture)
+	if busy or _moving or lost_floor or _gesture_time >= _gesture_length:
 		stop_gesture()
 	else:
 		rig.set_gesture(_gesture, _gesture_time)
@@ -945,7 +974,12 @@ func _update_look(delta: float) -> void:
 		return
 	var eyes: Vector3 = rig.get_eye_position()
 	var at: Vector3 = space.camera.global_position
+	var side: float = GesturePose.pointing_side(_gesture)
 	match _look_mode:
+		_ when side != 0.0:
+			at = eyes + Vector3(side * 0.8, -0.05, 1.0)
+		_ when _gesture == &"nod" or _gesture == &"shake_head":
+			pass
 		_ when _trip != null and _trip.look.is_finite():
 			at = space.screen_to_world(_seat + _trip.look, 0.1)
 		"cursor":
@@ -961,7 +995,8 @@ func _update_look(delta: float) -> void:
 	_gaze = _gaze.lerp(goal, 1.0 - exp(-GAZE_FOLLOW * delta)).normalized()
 	if _gaze.is_zero_approx():
 		_gaze = goal
-	rig.set_look_target(eyes + _gaze, 1.0)
+	# Seen from behind the user is nowhere to be looked at.
+	rig.set_look_target(eyes + _gaze, 1.0 - GesturePose.weight(_gesture, _gesture_time) if _gesture == &"turn_around" else 1.0)
 
 
 ## World point the relaxed avatar looks at: pointer, user or somewhere else.
@@ -1046,6 +1081,7 @@ func is_lively() -> bool:
 ## Screen-space bounding box of the avatar (desktop pixels).
 func screen_bounds() -> Rect2i:
 	var aabb: AABB = rig.get_world_aabb()
+	aabb.position.y -= _hop
 	var points := PackedVector2Array()
 	for i: int in 8:
 		points.append(space.world_to_screen(aabb.get_endpoint(i)))
@@ -1065,6 +1101,7 @@ func _process(delta: float) -> void:
 	_update_carry(delta)
 	space.aim_camera(anchor_px, delta)
 	_update_gesture(delta)
+	_update_offsets(delta)
 	_update_expressions(delta)
 	_update_breath(delta)
 	_update_look(delta)

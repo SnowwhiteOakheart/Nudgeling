@@ -24,6 +24,18 @@ const DURATIONS := {
 	&"paper": 3.4,
 	&"scissors": 3.4,
 	&"eat": 3.4,
+	&"raise_right_arm": 5.2,
+	&"raise_left_arm": 5.2,
+	&"raise_arms": 5.2,
+	&"point_left": 3.2,
+	&"point_right": 3.2,
+	&"nod": 1.65,
+	&"shake_head": 1.86,
+	&"clap": 2.5,
+	&"shrug": 2.2,
+	&"crouch": 3.0,
+	&"jump": 2.1,
+	&"turn_around": 1.8,
 }
 ## Eating (stage only): when the bites are taken.
 const BITES_S: Array[float] = [0.75, 1.55, 2.35]
@@ -34,10 +46,36 @@ const CHEWS_PER_S := 2.2
 ## Rock-paper-scissors: three beats with the fist, then the hand is shown.
 const HAND_GAME: Array[StringName] = [&"rock", &"paper", &"scissors"]
 const BEAT_S := 0.45
-const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think", &"rock", &"paper", &"scissors", &"eat"]
-const NO_HANDS: Array[StringName] = [&"nuzzle", &"sigh", &"dance"]
+const RIGHT_HAND_ONLY: Array[StringName] = [&"wave", &"yawn", &"rub_eyes", &"bow", &"think", &"rock", &"paper", &"scissors", &"eat", &"raise_right_arm", &"point_left"]
+## The avatar faces the user: its left hand is on the right of the screen.
+const LEFT_HAND_ONLY: Array[StringName] = [&"raise_left_arm", &"point_right"]
+const NO_HANDS: Array[StringName] = [&"nuzzle", &"sigh", &"dance", &"nod", &"shake_head", &"turn_around"]
 ## Poses with the elbows out to the sides instead of down and back.
 const ELBOWS_OUT: Array[StringName] = [&"stretch", &"heart"]
+const ARMS_UP: Array[StringName] = [&"raise_right_arm", &"raise_left_arm", &"raise_arms"]
+## Need the floor below the feet; sitting it cheers instead.
+const STANDING_ONLY: Array[StringName] = [&"dance", &"crouch", &"jump", &"turn_around"]
+## Turns to the user first.
+const FACES_USER: Array[StringName] = [
+	&"raise_right_arm", &"raise_left_arm", &"raise_arms", &"point_left", &"point_right", &"nod", &"shake_head",
+	&"clap", &"shrug", &"crouch", &"jump", &"turn_around",
+]
+## An arm swings sideways from hanging down to straight up or to the side
+## (radians above the horizontal) within this long.
+const ARM_DOWN := -1.3
+const ARM_UP := 1.3
+const ARM_SWING_S := 0.75
+## Three times each, see their durations.
+const NOD_S := 0.55
+const SHAKE_S := 0.62
+const CLAPS := 6
+const CLAP_S := 0.3
+const CLAPS_FROM_S := 0.35
+## One hop: winds up, is in the air from x to y, lands softly.
+const HOPS := 2
+const HOP_S := 1.05
+const HOP_AIR := Vector2(0.28, 0.78)
+const HOP_HEIGHT := 0.28
 
 
 static func is_known(kind: StringName) -> bool:
@@ -51,7 +89,7 @@ static func duration(kind: StringName) -> float:
 static func uses_hand(kind: StringName, is_left: bool) -> bool:
 	if NO_HANDS.has(kind) or not is_known(kind):
 		return false
-	return not (is_left and RIGHT_HAND_ONLY.has(kind))
+	return not (RIGHT_HAND_ONLY if is_left else LEFT_HAND_ONLY).has(kind)
 
 
 ## How far the pose is taken at `t` (0 resting, 1 there): eased in and out.
@@ -72,8 +110,14 @@ static func weight(kind: StringName, t: float) -> float:
 			fall = 0.6
 		&"rub_eyes":
 			rise = 0.7
-		&"yawn":
+		&"yawn", &"clap":
 			rise = 0.3
+		&"raise_right_arm", &"raise_left_arm", &"raise_arms", &"point_left", &"point_right":
+			rise = 0.25
+			fall = 0.25
+		&"nod", &"shake_head", &"jump", &"turn_around":
+			rise = 0.15
+			fall = 0.2
 	return minf(smoothstep(0.0, rise, t), smoothstep(0.0, fall, total - t))
 
 
@@ -115,6 +159,81 @@ static func eating_mouth(t: float) -> float:
 	return shut * (1.0 - smoothstep(2.9, 3.1, t))
 
 
+## Height of the feet above the floor in body heights.
+static func hop(kind: StringName, t: float) -> float:
+	if kind != &"jump" or t <= 0.0 or t >= HOPS * HOP_S:
+		return 0.0
+	var share: float = clampf(inverse_lerp(HOP_AIR.x, HOP_AIR.y, fmod(t, HOP_S)), 0.0, 1.0)
+	return HOP_HEIGHT * 4.0 * share * (1.0 - share)
+
+
+## How far the knees are bent, see `AvatarRig.set_crouch()`.
+static func squat(kind: StringName, t: float) -> float:
+	if t <= 0.0 or t >= duration(kind):
+		return 0.0
+	match kind:
+		&"crouch":
+			return 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t))
+		&"jump":
+			var now: float = fmod(t, HOP_S)
+			var winds_up: float = 0.8 * smoothstep(0.0, 0.2, now) * (1.0 - smoothstep(0.2, HOP_AIR.x + 0.04, now))
+			var lands: float = 0.6 * smoothstep(HOP_AIR.y - 0.04, HOP_AIR.y + 0.07, now) * (1.0 - smoothstep(HOP_AIR.y + 0.08, HOP_S, now))
+			# The legs are drawn up a little in the air.
+			return maxf(maxf(winds_up, lands), 0.35 * hop(kind, t) / HOP_HEIGHT)
+	return 0.0
+
+
+## Turn around its own axis on top of the facing, radians; ends at a full turn.
+static func turn(kind: StringName, t: float) -> float:
+	return TAU * smoothstep(0.1, 1.7, t) if kind == &"turn_around" else 0.0
+
+
+## Side of the screen it points at: -1 left, 1 right, 0 = it does not point.
+static func pointing_side(kind: StringName) -> float:
+	match kind:
+		&"point_left":
+			return -1.0
+		&"point_right":
+			return 1.0
+	return 0.0
+
+
+## How far the shoulders are raised, radians.
+static func shoulder_lift(kind: StringName, t: float) -> float:
+	if kind == &"shrug":
+		return 0.24 * weight(kind, t)
+	return 0.3 * arm_swing(kind, t) if ARMS_UP.has(kind) else 0.0
+
+
+## An arm on its way from hanging (0) to where it is held (1) and back.
+static func arm_swing(kind: StringName, t: float) -> float:
+	return smoothstep(0.0, ARM_SWING_S, t) * smoothstep(0.0, ARM_SWING_S, duration(kind) - t)
+
+
+## Distance between the clapping hands, 1 = widest.
+static func clap_gap(t: float) -> float:
+	var claps: float = clampf((t - CLAPS_FROM_S) / CLAP_S, 0.0, CLAPS)
+	return 0.5 + 0.5 * cos(claps * TAU)
+
+
+## Where the fingers and the palm point (skeleton space); empty = the hand
+## stays as the arm holds it.
+static func hand_aim(kind: StringName, is_left: bool, t: float) -> Array[Vector3]:
+	var out: float = 1.0 if is_left else -1.0
+	match kind:
+		&"raise_right_arm", &"raise_left_arm", &"raise_arms":
+			var angle: float = lerpf(ARM_DOWN, ARM_UP, arm_swing(kind, t))
+			return [Vector3(out * cos(angle), sin(angle), 0.0), Vector3(-out * 0.2, -0.2, 1.0)]
+		&"point_left", &"point_right":
+			var angle: float = lerpf(ARM_DOWN, 0.0, arm_swing(kind, t))
+			return [Vector3(out * cos(angle), sin(angle), 0.0), Vector3(-out * 0.2, -1.0, 0.4)]
+		&"clap":
+			return [Vector3(-out * 0.1, 0.75, 0.65), Vector3(-out, 0.0, 0.0)]
+		&"shrug":
+			return [Vector3(out, -0.1, 0.5), Vector3(0.0, 0.9, 0.5)]
+	return []
+
+
 ## Hand target in skeleton space; `height` = body height in skeleton units.
 static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3, hips: Vector3, height: float) -> Vector3:
 	var out: float = 1.0 if is_left else -1.0
@@ -147,7 +266,28 @@ static func hand_target(kind: StringName, is_left: bool, t: float, head: Vector3
 		&"bow":
 			var bent: float = bow_bend(t)
 			return hips + Vector3(0.02, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent) * height
+		&"raise_right_arm", &"raise_left_arm", &"raise_arms":
+			return _swung(out, lerpf(ARM_DOWN, ARM_UP, arm_swing(kind, t)), head, height)
+		&"point_left", &"point_right":
+			return _swung(out, lerpf(ARM_DOWN, 0.02, arm_swing(kind, t)), head, height)
+		&"clap":
+			return hips + Vector3(out * (0.016 + 0.085 * clap_gap(t)), 0.16, 0.17) * height
+		&"shrug":
+			return hips + Vector3(out * 0.22, 0.17, 0.09) * height
+		&"crouch":
+			# On its knees.
+			return hips + Vector3(out * 0.075, 0.03, 0.17) * height
+		&"jump":
+			# The arms swing up with the hop.
+			var up: float = hop(kind, t) / HOP_HEIGHT
+			return hips + Vector3(out * (0.15 + 0.09 * up), 0.02 + 0.22 * up, 0.04 + 0.03 * up) * height
 	return hips
+
+
+## Hand of a straight arm at `angle` above the horizontal, out of reach so
+## that the elbow stays straight.
+static func _swung(out: float, angle: float, head: Vector3, height: float) -> Vector3:
+	return head + Vector3(out * (0.09 + 0.5 * cos(angle)), -0.07 + 0.5 * sin(angle), 0.05) * height
 
 
 ## Extra head rotation (x = nod down, y = turn, z = tilt), radians.
@@ -171,6 +311,12 @@ static func head_tilt(kind: StringName, t: float) -> Vector3:
 		&"sigh":
 			var lift: float = sigh_lift(t)
 			return Vector3((-0.06 if lift > 0.0 else -0.16) * lift * w, 0.0, 0.0)
+		&"nod":
+			return Vector3(0.34 * (0.5 - 0.5 * cos(t / NOD_S * TAU)) * w, 0.0, 0.0)
+		&"shake_head":
+			return Vector3(0.0, 0.45 * sin(t / SHAKE_S * TAU) * w, 0.0)
+		&"shrug":
+			return Vector3(-0.04, 0.0, 0.2) * w
 	return Vector3.ZERO
 
 
@@ -188,4 +334,6 @@ static func spine_bend(kind: StringName, t: float) -> float:
 			return 0.55 * bow_bend(t) * w
 		&"sigh":
 			return -0.06 * sigh_lift(t) * w
+		&"crouch", &"jump":
+			return 0.22 * squat(kind, t)
 	return 0.0

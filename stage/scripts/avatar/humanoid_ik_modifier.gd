@@ -87,6 +87,7 @@ func _process_modification() -> void:
 		_solve_leg(skel, true, to_skel * left_sole_target, sole_weight)
 		_solve_leg(skel, false, to_skel * right_sole_target, sole_weight)
 	_breathe(skel)
+	_lift_shoulders(skel)
 	if look_weight > 0.001:
 		_look(skel, to_skel * look_target)
 	_tilt_head(skel)
@@ -167,12 +168,23 @@ func _breathe(skel: Skeleton3D) -> void:
 	_rotate_bone(skel, &"RightShoulder", model_forward, -BREATH_SHOULDER * breath)
 
 
+func _lift_shoulders(skel: Skeleton3D) -> void:
+	var lift: float = GesturePose.shoulder_lift(gesture, gesture_time)
+	if lift < 0.001:
+		return
+	if GesturePose.uses_hand(gesture, true):
+		_rotate_bone(skel, &"LeftShoulder", model_forward, lift)
+	if GesturePose.uses_hand(gesture, false):
+		_rotate_bone(skel, &"RightShoulder", model_forward, -lift)
+
+
 func _tilt_head(skel: Skeleton3D) -> void:
 	var tilt: Vector3 = GesturePose.head_tilt(gesture, gesture_time)
 	if posture != null:
 		tilt += posture.head
 	if tilt.is_zero_approx():
 		return
+	_rotate_bone(skel, &"Head", Vector3.UP, tilt.y)
 	_rotate_bone(skel, &"Head", _side_axis(), tilt.x)
 	_rotate_bone(skel, &"Head", model_forward, tilt.z)
 
@@ -212,9 +224,33 @@ func _pose_hands(skel: Skeleton3D) -> void:
 			pole = ELBOW_POLE_OUT * Vector3(1.0 if is_left else -1.0, 1.0, 1.0)
 		var target: Vector3 = GesturePose.hand_target(gesture, is_left, gesture_time, head_at, hips_at, body_height)
 		_solve_arm(skel, is_left, target, weight, pole)
+		var aim: Array[Vector3] = GesturePose.hand_aim(gesture, is_left, gesture_time)
+		if not aim.is_empty():
+			_aim_hand(skel, is_left, aim[0].normalized(), aim[1], weight)
 		var curls: Array[float] = FingerPose.curls(gesture, gesture_time)
 		if not curls.is_empty():
 			FingerPose.apply(skel, is_left, curls, weight)
+
+
+## Turns the hand from its rest (T-pose, palm down) to where fingers and palm
+## should point. The forearm takes half of the twist, as a real one does.
+func _aim_hand(skel: Skeleton3D, is_left: bool, fingers: Vector3, palm: Vector3, weight: float) -> void:
+	var hand: int = skel.find_bone(&"LeftHand" if is_left else &"RightHand")
+	var lower: int = skel.find_bone(&"LeftLowerArm" if is_left else &"RightLowerArm")
+	if hand < 0 or lower < 0:
+		return
+	var out: Vector3 = Vector3.RIGHT if is_left else Vector3.LEFT
+	var back: Vector3 = -(palm - fingers * palm.dot(fingers)).normalized()
+	var turned: Basis = Basis(fingers, back, fingers.cross(back)) * Basis(out, Vector3.UP, out.cross(Vector3.UP)).inverse()
+	var wanted: Quaternion = (turned * skel.get_bone_global_rest(hand).basis.orthonormalized()).get_rotation_quaternion()
+	var pose: Transform3D = skel.get_bone_global_pose(hand)
+	var forearm: Transform3D = skel.get_bone_global_pose(lower)
+	var along: Vector3 = (pose.origin - forearm.origin).normalized()
+	var change: Quaternion = wanted * pose.basis.get_rotation_quaternion().inverse()
+	var twist: float = wrapf(2.0 * atan2(Vector3(change.x, change.y, change.z).dot(along), change.w), -PI, PI)
+	skel.set_bone_global_pose(lower, Transform3D(Basis(along, twist * 0.5 * weight) * forearm.basis, forearm.origin))
+	pose = skel.get_bone_global_pose(hand)
+	skel.set_bone_global_pose(hand, Transform3D(Basis(pose.basis.get_rotation_quaternion().slerp(wanted, weight)), pose.origin))
 
 
 ## Hips down, feet stay.

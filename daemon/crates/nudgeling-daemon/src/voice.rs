@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::api_key;
+use crate::body::Body;
 use anyhow::{Context, bail};
 use nudgeling_brain::anthropic::AnthropicProvider;
 use nudgeling_brain::companion::lines;
@@ -78,6 +79,8 @@ pub struct VoiceDeps {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms.
     pub companion: Option<SharedCompanion>,
+    /// Does what the user asks for.
+    pub body: Option<Body>,
     /// Have the language it speaks.
     pub settings: SharedSettings,
     /// Opened if the model can see.
@@ -176,6 +179,7 @@ pub async fn start(
             memory: deps.memory,
             tools: deps.tools,
             companion: deps.companion,
+            body: deps.body,
             speaker: Arc::new(speaker),
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,

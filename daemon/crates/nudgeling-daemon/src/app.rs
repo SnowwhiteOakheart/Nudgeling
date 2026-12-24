@@ -266,7 +266,8 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         ctx.memory.clone(),
     )
     .with_settings(ctx.settings.clone())
-    .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
+    .with_companion(Arc::clone(ctx.life.companion()))
+    .with_body(ctx.life.body())
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
     .with_camera(
@@ -285,6 +286,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
             ctx.memory.clone(),
         ))),
         companion: Some(Arc::clone(ctx.life.companion())),
+        body: Some(ctx.life.body()),
         settings: ctx.settings.clone(),
         eyes,
     };

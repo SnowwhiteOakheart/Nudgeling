@@ -2,15 +2,19 @@
 //! stage and walks through all four push phases against a mock desktop.
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
+use nudgeling_brain::companion::needs::Temperament;
+use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
+use nudgeling_daemon::body::{self, Answer};
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
+use nudgeling_daemon::life::{self, Life};
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, HorizontalDirection, InterruptReason, PROTOCOL_VERSION,
+    ActionOutcome, DaemonToStage, HorizontalDirection, InterruptReason, Language, PROTOCOL_VERSION,
     ScreenPoint, ScreenRect, StageToDaemon, WindowId,
 };
 use tokio_tungstenite::tungstenite::Message;
@@ -260,4 +264,76 @@ async fn non_loopback_bind_is_refused() {
     )
     .await;
     assert!(result.is_err());
+}
+
+/// "Spring auf das nächste Fenster!" twice, then "Komm runter!".
+#[tokio::test]
+async fn moves_its_body_when_asked() {
+    let (daemon, hub, desk, shutdown) = start().await;
+    let editor = desk
+        .get_visible_windows()
+        .expect("windows")
+        .pop()
+        .expect("editor");
+    let next = WindowInfo {
+        id: WindowId(78),
+        rect: ScreenRect::new(1100, 400, 640, 480),
+        is_foreground: false,
+        ..editor
+    };
+    desk.insert_window(next);
+    // Low enough to sit on.
+    desk.set_window_position(WINDOW, ScreenPoint::new(300, 400))
+        .expect("move");
+    let mut ws = connect_stage(&daemon, &hub).await;
+    let life = Life::new(
+        desk,
+        hub.clone(),
+        Arc::new(Mutex::new(DefaultMoodEngine::new(
+            Personality::default(),
+            1,
+        ))),
+        None,
+        Arc::default(),
+        life::load_companion(None, Temperament::Playful, 5),
+    );
+    let screen = ScreenRect::new(0, 0, 1920, 1080);
+    life.stage_connected(screen);
+    life.percher().stage_connected(screen, vec![]);
+    life.avatar_state(ScreenPoint::new(600, 1080), false);
+    let body = life.body();
+    let ask = |text: &str| {
+        let ability = body::hear(text, Language::De).expect("understood");
+        // Not in the mood the first time perhaps, but then it gives in.
+        for _ in 0..2 {
+            match body.asked(ability) {
+                Answer::Does => return,
+                Answer::Refuses(_) => {}
+                Answer::Cannot(why) => panic!("{text}: {why}"),
+            }
+        }
+        panic!("{text}: refused twice");
+    };
+    let mut seats = Vec::new();
+    for _ in 0..2 {
+        ask("Spring auf das nächste Fenster!");
+        seats.push(next_seat(&mut ws).await);
+    }
+    assert_eq!(seats, [WINDOW, WindowId(78)], "the nearest, then the other");
+    assert!(life.percher().is_sitting());
+    ask("Komm runter!");
+    assert!(
+        !life.percher().is_sitting(),
+        "hops down, it had not arrived"
+    );
+    shutdown.cancel();
+}
+
+/// The next window it is sent to; everything else is skipped.
+async fn next_seat(ws: &mut Ws) -> WindowId {
+    loop {
+        if let DaemonToStage::SitOnWindow { window, .. } = recv(ws).await {
+            return window;
+        }
+    }
 }

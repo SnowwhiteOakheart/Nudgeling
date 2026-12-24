@@ -5,8 +5,11 @@ extends AvatarRig
 ## before a VRM model is installed.
 
 const HEIGHT := 1.6
+const LEG := 0.6
+const TORSO_BOTTOM := 0.24
 
 var _body: Node3D
+var _legs: Array[MeshInstance3D] = []
 var _torso: MeshInstance3D
 var _head: Node3D
 var _eyes: Array[MeshInstance3D] = []
@@ -34,6 +37,7 @@ var _breath: float = 0.0
 var _gesture: StringName = &""
 var _gesture_time: float = 0.0
 var _swing: float = 0.0
+var _crouch: float = 0.0
 
 
 func _ready() -> void:
@@ -48,8 +52,9 @@ func _ready() -> void:
 
 	for side: float in [-1.0, 1.0]:
 		var leg: MeshInstance3D = _capsule(0.07, 0.6, _cloth)
-		leg.position = Vector3(0.09 * side, 0.3, 0)
+		leg.position = Vector3(0.09 * side, LEG * 0.5, 0)
 		_body.add_child(leg)
+		_legs.append(leg)
 
 	_head = Node3D.new()
 	_head.position = Vector3(0, 1.32, 0)
@@ -148,6 +153,10 @@ func set_hand_targets(left: Transform3D, right: Transform3D, weight: float) -> v
 	_hand_weight = weight
 
 
+func set_crouch(amount: float) -> void:
+	_crouch = amount
+
+
 func set_effort_pose(lean: float, strain: float) -> void:
 	_lean = lean
 	_strain = strain
@@ -177,13 +186,18 @@ func set_swing(angle: float) -> void:
 func get_visible_aabb() -> AABB:
 	var box: AABB = get_world_aabb()
 	# Arms raised above the head and stretched to the sides.
-	return box.grow(0.35) if _gesture != &"" or _hand_weight > 0.0 else box
+	if _gesture == &"" and _hand_weight <= 0.0:
+		return box
+	box = box.grow(0.35)
+	box.position.x -= 0.2
+	box.size.x += 0.4
+	return box
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	# Facing: rotate around Y (0 = towards camera).
-	_body.rotation.y = lerp_angle(_body.rotation.y, _facing * PI * 0.5, minf(delta * 8.0, 1.0))
+	_body.rotation.y = _step_yaw(_facing, GesturePose.turn(_gesture, _gesture_time), delta)
 
 	# Body motion per state.
 	var bob: float = 0.0
@@ -198,6 +212,12 @@ func _process(delta: float) -> void:
 			bob = _breath * 0.008
 			if _gesture == &"dance":
 				bob = absf(sin(_time * 6.0)) * 0.06
+	# Shorter legs, so that the feet stay on the floor, until the torso touches it.
+	var sunk: float = minf(_crouch * HumanoidIkModifier.CROUCH.x * HEIGHT, TORSO_BOTTOM)
+	for leg: MeshInstance3D in _legs:
+		leg.scale.y = (LEG - sunk) / LEG
+		leg.position.y = (LEG + sunk) * 0.5
+	bob -= sunk
 	_body.rotation.z = _swing
 	# Hangs from the head: the feet swing, the head stays.
 	_body.position = Vector3(HEIGHT * sin(_swing), bob + HEIGHT * (1.0 - cos(_swing)), 0.0)
@@ -236,7 +256,7 @@ func _update_head(delta: float) -> void:
 	var dir: Vector3 = (local_target - _head.position).normalized()
 	var yaw: float = clampf(atan2(dir.x, dir.z), -0.9, 0.9) * _look_weight
 	var pitch: float = clampf(-asin(clampf(dir.y, -1.0, 1.0)), -0.5, 0.5) * _look_weight
-	_head.rotation = _head.rotation.lerp(Vector3(pitch + tilt.x, yaw, tilt.z), minf(delta * 8.0, 1.0))
+	_head.rotation = _head.rotation.lerp(Vector3(pitch + tilt.x, yaw + tilt.y, tilt.z), minf(delta * 8.0, 1.0))
 
 
 func _update_arms(delta: float) -> void:

@@ -66,7 +66,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 ## Phase 3 — Tools & desktop actions (2–3 weeks)
 - ✅ Tool registry with JSON schemas, risk tiers, confirmation by speech bubble, audit log (`audit`)
 - ✅ push/pull window (by name/focused), list windows, remember (Phase 2, `safe` tier)
-- ✅ Alarms, pomodoro and gestures as tools (`safe` tier)
+- ✅ Alarms, pomodoro and body moves as tools (`safe` tier)
 - ✅ Tools: launch allowlisted apps (`apps.toml`), forget
 - ✅ X11/EWMH adapter (`x11rb`), tested on Xvfb with a window manager played by the test
 - ✅ KWin script bridge (D-Bus via `zbus`), tested against a played KWin; **not yet run in a real Plasma session**
@@ -120,6 +120,22 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   **not yet with a real model**; bodies need the humanoid bone names of VRM
 - macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell GDExtension (needs a wlroots or Plasma
   session), multiple characters
+
+## Phase 8 — A playful companion
+She should feel like a living being: a Sim, but with a language model of her own.
+- ✅ Body on request: raises an arm, points, nods, claps, jumps, turns around, walks somewhere, jumps onto the next
+  window. The model always gets the whole list of what the body can do (`body.rs`), clear requests in German and
+  English work without it. She has a will of her own and sometimes says no, tired more often; asked again she does it
+- **Later:** plays with desktop icons. Picks one up, looks at it, says what she thinks of the program ("Hey, das Spiel
+  kenn ich", "Die App ist nicht so meins", "Die App ist Müll") and throws it into the recycle bin or puts it back.
+  Always only a drawn copy: files, shortcuts and their places are never touched. Open question: whether the real icon
+  can be hidden for that moment without a risk
+- **Later:** makes a window smaller to have room for herself and gives the size back afterwards. Never fullscreen games
+  or maximized windows
+- **Later:** hides behind a window and peeks over its edge ("Hey, ich bin auch noch da!")
+- **Later:** a livelier idle life without the language model: watches what the user does, comes closer, jumps, claps, glances at
+  a new window. Unasked things keep to the gates of phase 5 (switch, quiet hours, fullscreen, limits)
+- **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
 
 ## Ported from OtakuSoul's desktop pet
 

@@ -17,7 +17,9 @@ commands:
   pull <left|right> <px> [ms] <title...>    pull window whose title contains <title>
   expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
   look <cursor|user|forward>
-  gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance>
+  gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance|
+           raise_right_arm|raise_left_arm|raise_arms|point_left|point_right|nod|shake_head|
+           clap|shrug|crouch|jump|turn_around>
   sit [title...]                            sit down on a window
   stand                                     get up from it
   ragdoll <on|off>                          tumble physically when dropped

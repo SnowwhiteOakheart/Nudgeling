@@ -55,6 +55,9 @@ cargo run -p nudgeling-daemon -- run --no-stage                 # without; start
 
 A stage that crashes comes back; closing it ends the daemon as well.
 
+Ask it to move: "Heb deinen rechten Arm", "Dreh dich im Kreis", "Spring auf das nächste Fenster" or "Come here". It
+mostly does, but it has a will of its own; ask again and it gives in.
+
 Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command), give it a snack,
 play hide and seek or let it dance. "Einstellungen" has four pages (menu in German or English, see **System**):
 
