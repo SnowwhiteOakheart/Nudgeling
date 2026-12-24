@@ -1,0 +1,167 @@
+//! What the behaviour may ask of a figure, and what the renderer gets.
+
+use std::path::PathBuf;
+
+use glam::{Affine3A, Mat4, Vec3};
+
+/// Locomotion / body states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum BodyState {
+    #[default]
+    Idle,
+    Walk,
+    Float,
+    Strain,
+    /// Carried by the user.
+    Held,
+    /// Falls after being let go.
+    Fall,
+    /// Just landed.
+    Land,
+    /// Jumps up to a seat.
+    Jump,
+    Sit,
+    /// Hangs from its hands; hands and feet are placed by the controller.
+    Climb,
+}
+
+/// One frame of the figure, ready to be drawn.
+#[derive(Debug, Clone, Default)]
+pub struct Pose {
+    /// Model space -> world.
+    pub root: Affine3A,
+    /// Every node in model space (index = node of the model).
+    pub globals: Vec<Affine3A>,
+    /// Morph weights per mesh instance of the model.
+    pub morphs: Vec<Vec<f32>>,
+}
+
+impl Pose {
+    #[must_use]
+    pub fn node_to_world(&self, node: usize) -> Mat4 {
+        Mat4::from(self.root * self.globals[node])
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Aabb {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+impl Aabb {
+    #[must_use]
+    pub fn of(points: &[Vec3]) -> Option<Self> {
+        let first = *points.first()?;
+        Some(points.iter().fold(Self { min: first, max: first }, |b, p| Self { min: b.min.min(*p), max: b.max.max(*p) }))
+    }
+
+    #[must_use]
+    pub fn merge(self, other: Self) -> Self {
+        Self { min: self.min.min(other.min), max: self.max.max(other.max) }
+    }
+
+    #[must_use]
+    pub fn grow(self, by: f32) -> Self {
+        Self { min: self.min - by, max: self.max + by }
+    }
+
+    #[must_use]
+    pub fn corners(&self) -> [Vec3; 8] {
+        std::array::from_fn(|i| {
+            Vec3::new(
+                if i & 1 == 0 { self.min.x } else { self.max.x },
+                if i & 2 == 0 { self.min.y } else { self.max.y },
+                if i & 4 == 0 { self.min.z } else { self.max.z },
+            )
+        })
+    }
+}
+
+/// Everything the behaviour asks of a figure. World units are meters, the
+/// figure stands with its feet at `set_position`.
+///
+/// Names of expressions are those of the protocol (`happy`, `strain`, ...),
+/// of visemes `sil, aa, ih, ou, ee, oh`, of gestures `wave`, `stretch`, ...
+/// (snake case, as in the protocol; plus `eat`).
+pub trait Rig {
+    fn set_position(&mut self, feet: Vec3);
+    fn position(&self) -> Vec3;
+
+    /// Standing height.
+    fn height(&self) -> f32;
+    /// Height of the hands above the feet when the arms reach forward.
+    fn hand_height(&self) -> f32 {
+        self.height() * 0.62
+    }
+    /// Horizontal distance from the root to the hands when the arms reach forward.
+    fn reach(&self) -> f32 {
+        self.height() * 0.28
+    }
+    /// Height of the seat above the root while sitting.
+    fn seat_height(&self) -> f32 {
+        self.height() * 0.28
+    }
+    /// Height of the hips above the root while standing.
+    fn hips_height(&self) -> f32 {
+        self.height() * 0.53
+    }
+    /// Box for clicks and the bounds told to the daemon, world space.
+    fn world_aabb(&self) -> Aabb {
+        let (h, at) = (self.height(), self.position());
+        Aabb { min: at + Vec3::new(-h * 0.2, 0.0, -h * 0.1), max: at + Vec3::new(h * 0.2, h, h * 0.1) }
+    }
+    /// Box around everything drawn, stretched arms included.
+    fn visible_aabb(&self) -> Aabb {
+        self.world_aabb()
+    }
+    /// Convex pieces (points in world space) that together cover everything drawn.
+    fn shape(&self) -> Vec<Vec<Vec3>> {
+        vec![self.visible_aabb().corners().to_vec()]
+    }
+    fn eye_position(&self) -> Vec3 {
+        self.position() + Vec3::Y * self.height() * 0.9
+    }
+
+    /// -1 = faces screen-left, 1 = screen-right, 0 = the user.
+    fn set_facing(&mut self, direction: f32);
+    fn set_expression(&mut self, name: &str, weight: f32);
+    /// Sets this viseme and resets the others.
+    fn set_viseme(&mut self, name: &str, weight: f32);
+    fn set_look_target(&mut self, target: Vec3, weight: f32);
+    /// Palms in world space.
+    fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
+    /// Ankles in world space.
+    fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
+    /// 0 standing, 1 crouching, 1.6 squatting deeply; the feet stay.
+    fn set_crouch(&mut self, amount: f32);
+    /// Lean -1..1 (positive = into the facing direction), strain 0..1.
+    fn set_effort(&mut self, lean: f32, strain: f32);
+    fn set_body_state(&mut self, state: BodyState);
+    /// So that the steps match the way (m/s).
+    fn set_walk_speed(&mut self, meters_per_s: f32);
+    /// About -1 (out) .. 1 (in).
+    fn set_breath(&mut self, breath: f32);
+    /// Blossom in the hair (a name of the protocol's colors), `""` takes it out.
+    fn set_blossom(&mut self, color: &str);
+    /// More dances: `.vrma` files.
+    fn add_dances(&mut self, files: &[PathBuf]);
+    /// Chooses the clip of the next dance; its length in seconds, 0 if there is only the usual one.
+    fn choose_dance(&mut self) -> f32;
+    /// Running gesture and its time in seconds, `""` = none.
+    fn set_gesture(&mut self, gesture: &str, time: f32);
+    /// The body as a ragdoll in its present pose, moving with `velocity`.
+    fn make_ragdoll(&self, velocity: Vec3) -> Option<crate::ragdoll::Ragdoll>;
+    /// Lets the body follow the ragdoll by `weight`; `None` = not at all.
+    fn set_ragdoll(&mut self, doll: Option<&crate::ragdoll::Ragdoll>, weight: f32);
+    /// Pendulum angle in radians while carried (positive = feet to screen-right).
+    fn set_swing(&mut self, angle: f32);
+    fn set_talking(&mut self, talking: bool);
+    fn set_mood(&mut self, label: &str, energy: f32);
+
+    /// Advances animation, IK and springs and computes the pose.
+    fn update(&mut self, delta: f32);
+    fn pose(&self) -> &Pose;
+    /// The model that `pose` belongs to; the renderer uploads it once.
+    fn model(&self) -> &crate::Model;
+}

@@ -1,0 +1,18 @@
+[package]
+name = "nudgeling-figure"
+description = "The figure without a graphics card: GLB/VRM loading, skeleton, animation, springs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glam = { workspace = true }
+gltf = { workspace = true }
+image = { workspace = true, features = ["png"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

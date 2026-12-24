@@ -1,0 +1,20 @@
+[package]
+name = "nudgeling-render"
+description = "Draws the figure and its props with wgpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+nudgeling-figure = { workspace = true }
+bytemuck = { workspace = true }
+glam = { workspace = true }
+image = { workspace = true, features = ["png"] }
+pollster = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+wgpu = { workspace = true }
+
+[lints]
+workspace = true
