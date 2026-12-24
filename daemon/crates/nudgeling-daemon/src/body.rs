@@ -14,6 +14,7 @@ use chrono::Local;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::lines::{self, Topic};
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::progress::{Skill, Skills};
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
@@ -71,6 +72,8 @@ pub enum Move {
     Sit,
     /// Does this for some minutes.
     Pastime(Activity),
+    /// Throws a ball to the user.
+    Ball,
 }
 
 /// Something the body can do.
@@ -135,7 +138,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 32] = [
+pub const ABILITIES: [Ability; 34] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -168,6 +171,8 @@ pub const ABILITIES: [Ability; 32] = [
     pastime("drink_tea", Activity::Tea, "trinkst eine Tasse Tee", "drink a cup of tea"),
     pastime("go_fishing", Activity::Fish, "angelst von einer Fensterkante", "fish from the edge of a window"),
     pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
+    pastime("work_along", Activity::Work, "arbeitest an deinem kleinen Laptop mit", "work along on your small laptop"),
+    going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
 ];
 
 /// The ability with this name.
@@ -266,6 +271,7 @@ impl Ability {
         let mut companion = life::lock(companion);
         let topic = match (answer, self.what) {
             (Answer::Does, Move::Pastime(activity)) => Pastime::of(activity).begins,
+            (Answer::Does, Move::Ball) => Topic::BallInvite,
             (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
             (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
@@ -343,6 +349,9 @@ impl Body {
                 ) {
                     life::lock(&self.companion).played(now);
                 }
+                if ability.what == Move::Gesture(Gesture::Dance) {
+                    life::lock(&self.companion).danced(now, false);
+                }
                 Answer::Does
             }
             Err(why) => Answer::Cannot(why),
@@ -391,6 +400,10 @@ impl Body {
                 Ok(())
             }
             Move::Pastime(activity) => self.pass_time(activity),
+            Move::Ball => {
+                self.play_ball();
+                Ok(())
+            }
             Move::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 Ok(())
@@ -413,6 +426,53 @@ impl Body {
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// Gets down from its window first if it sits on one.
+    fn play_ball(&self) {
+        const PATIENCE: Duration = Duration::from_secs(12);
+        let skill = {
+            let companion = life::lock(&self.companion);
+            companion.state().skills.level(Skill::Ball)
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let ball = DaemonToStage::PlayBall {
+            skill: skill as f32 / Skills::TOP as f32,
+        };
+        if !self.percher.is_sitting() {
+            self.hub.send(ball);
+            return;
+        }
+        self.percher.leave();
+        let body = self.clone();
+        tokio::spawn(async move {
+            let since = tokio::time::Instant::now();
+            // It lands and gets up.
+            loop {
+                tokio::time::sleep(Duration::from_millis(700)).await;
+                if !body.percher.is_sitting() && !body.view().is_busy() {
+                    break;
+                }
+                if since.elapsed() > PATIENCE {
+                    return;
+                }
+            }
+            body.hub.send(ball);
+        });
+    }
+
+    /// Works beside the user for `length`.
+    pub fn works_along(&self, length: Duration) {
+        if let Err(err) = self.pastimes.start(Activity::Work, length) {
+            tracing::debug!(%err, "no laptop");
+        }
+    }
+
+    /// Puts the laptop away.
+    pub fn stops_work(&self) {
+        if self.pastimes.doing() == Some(Activity::Work) {
+            self.pastimes.stop();
         }
     }
 
@@ -472,6 +532,9 @@ impl Body {
         let descent = self.percher.explore(rolls, |high| {
             life::lock(&self.companion).at_the_edge(high, must, wanted)
         })?;
+        if descent.is_some() {
+            life::lock(&self.companion).climbed(Now::at(&Local::now()));
+        }
         tracing::info!(?descent, "walks around on the window");
         Ok(descent)
     }
@@ -566,6 +629,9 @@ const GERMAN: &[Phrase] = &[
     phrase("drink_tea", &["trink", "trinke"], &["trinken"], &[&["tee"]]),
     phrase("go_fishing", GO_DE, &["angeln", "fischen"], &[&["angeln", "fischen"]]),
     Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
+    phrase("play_ball", &["spiel", "spiele", "wirf", "fang", "hol"], &["spielen", "werfen", "fangen"], &[&["ball"]]),
+    phrase("work_along", &["hol", "hole", "nimm"], &["holen"], &[&["laptop"]]),
+    phrase("work_along", &["arbeite"], &["arbeiten"], &[&["mit"], &["mir"]]),
     phrase("sleep", GO_DE, &["schlafen"], &[&["schlafen", "bett"]]),
     phrase("sleep", &["leg", "lege"], &["hinlegen"], &[&["dich"], &["hin", "schlafen"]]),
     Phrase { most: 4, ..phrase("sleep", &["schlaf", "schlafe"], &[], &[]) },
@@ -618,6 +684,9 @@ const ENGLISH: &[Phrase] = &[
     phrase("drink_tea", &["drink", "have"], &["drink", "have"], &[&["tea"]]),
     phrase("go_fishing", GO_EN, GO_EN, &[&["fishing"]]),
     phrase("go_fishing", &["fish"], &["fish"], &[]),
+    phrase("play_ball", &["play", "throw", "catch", "get"], &["play", "throw", "catch"], &[&["ball", "catch"]]),
+    phrase("work_along", &["get", "take"], &["get"], &[&["laptop"]]),
+    phrase("work_along", &["work"], &["work"], &[&["with"], &["me"]]),
     phrase("sleep", GO_EN, GO_EN, &[&["sleep", "bed"]]),
     phrase("sleep", &["take"], &["take"], &[&["nap"]]),
     Phrase { most: 3, ..phrase("sleep", &["sleep"], &["sleep"], &[]) },

@@ -36,12 +36,12 @@ const RECYCLE_BIN: &str = "::{645FF040-5081-101B-9F08-00AA002F954E}";
 const PICTURE_SIDES: std::ops::RangeInclusive<u32> = 16..=256;
 
 /// COM on this thread for the time of one call.
-struct Com {
+pub(super) struct Com {
     is_ours: bool,
 }
 
 impl Com {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         // SAFETY: balanced in `drop` on the same thread, as `Com` stays in one
         // function. If the thread already uses COM in another way, that way is
         // fine as well and not ours to end.

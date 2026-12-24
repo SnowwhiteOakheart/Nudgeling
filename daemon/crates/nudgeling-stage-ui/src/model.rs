@@ -2,8 +2,9 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    AlarmItem, BlossomColor, BoardResult, DaemonToStage, Food, Language, MemoryItem, MoodLabel,
-    NeedBars, QuietHours, StageToDaemon, Temperament, Together, UiLanguage, VoiceState,
+    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
+    Language, MemoryItem, MoodLabel, NeedBars, QuietHours, SkillItem, StageToDaemon, TaskItem,
+    Temperament, Together, UiLanguage, VoiceState,
 };
 
 macro_rules! settings {
@@ -49,7 +50,7 @@ macro_rules! settings {
             /// Reads `stage_settings`; `None` for every other message.
             #[must_use]
             pub fn from_message(message: &DaemonToStage) -> Option<Self> {
-                let DaemonToStage::StageSettings { $($name,)+ $($optional,)+ } = message else {
+                let DaemonToStage::StageSettings { $($name,)+ $($optional,)+ accessories: _ } = message else {
                     return None;
                 };
                 Some(Self {
@@ -97,8 +98,18 @@ settings!(
     /// Notices that the user types, never what.
     notices_typing: bool,
     /// Window titles are stored and given to the language model.
-    remembers_titles: bool
+    remembers_titles: bool,
+    /// Dances when the computer plays music.
+    dances_along: bool,
+    /// Notices battery and load.
+    notices_computer: bool,
+    /// What it wears.
+    accessory: Accessory,
+    /// A friend visits now and then.
+    has_visitors: bool
     ;
+    /// Starts with the session; `None` where that is impossible.
+    starts_with_system: bool,
     /// Wears the blossom; `None` until the bond allows it.
     blossom: bool,
     /// Color of the blossom; `None` until the bond allows a choice.
@@ -127,6 +138,11 @@ impl Default for Settings {
             reads_titles: false,
             notices_typing: false,
             remembers_titles: false,
+            dances_along: false,
+            notices_computer: false,
+            accessory: Accessory::None,
+            has_visitors: false,
+            starts_with_system: None,
             blossom: None,
             blossom_color: None,
         }
@@ -153,6 +169,17 @@ pub struct InnerLife {
     pub feeling: String,
     /// What it would like right now.
     pub wish: Option<String>,
+}
+
+/// What it learned, caught and lived through (`album`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Album {
+    /// What it practises.
+    pub skills: Vec<SkillItem>,
+    /// What it fished.
+    pub catches: Vec<CatchItem>,
+    /// What happened for the first time.
+    pub firsts: Vec<FirstItem>,
 }
 
 /// How close the two are (`bond`).
@@ -209,6 +236,12 @@ pub struct UiInput {
     pub bond: Option<Bond>,
     /// Last `inner_life`.
     pub inner: Option<InnerLife>,
+    /// What it may wear so far.
+    pub accessories: Vec<Accessory>,
+    /// The user's list.
+    pub tasks: Vec<TaskItem>,
+    /// Last `album`.
+    pub album: Album,
     /// The alarms that are set.
     pub alarms: Vec<AlarmItem>,
     /// How the pomodoro stands, if one runs.
@@ -239,6 +272,9 @@ impl Default for UiInput {
             mood: None,
             bond: None,
             inner: None,
+            accessories: Vec::new(),
+            tasks: Vec::new(),
+            album: Album::default(),
             alarms: Vec::new(),
             pomodoro: None,
             memories: Vec::new(),
@@ -271,7 +307,13 @@ pub enum UiEvent {
     FoodServed(Food),
     /// Wants to play hide and seek.
     HideAndSeek,
-    /// A game of tic-tac-toe is over.
+    /// Puts something on the list of tasks.
+    TaskAdded(String),
+    /// Did one of the tasks.
+    TaskDone(u32),
+    /// Takes a task off the list.
+    TaskDropped(u32),
+    /// A game on the board is over.
     BoardGameOver(BoardResult),
     /// Pressed yes or no.
     ConfirmationAnswered {
@@ -320,7 +362,7 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(bool, u8, UiLanguage, Language, Temperament);
+same_on_the_wire!(bool, u8, UiLanguage, Language, Temperament, Accessory);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -405,11 +447,18 @@ mod tests {
             reads_titles: true,
             notices_typing: false,
             remembers_titles: true,
+            dances_along: true,
+            notices_computer: false,
+            starts_with_system: Some(false),
+            accessory: Accessory::Crown,
+            accessories: vec![Accessory::Crown],
+            has_visitors: false,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });
         assert_eq!(settings.blossom_color, Some(BlossomColor::Blue));
         assert_eq!(settings.ui_language, UiLanguage::En);
+        assert_eq!(settings.accessory, Accessory::Crown);
         let other = DaemonToStage::Dances { files: Vec::new() };
         assert_eq!(Settings::from_message(&other), None);
     }

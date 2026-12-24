@@ -13,7 +13,7 @@ const RADIUS_SHARE: f32 = 0.019;
 const PETALS: u8 = 5;
 const CENTER_COLOR: [f32; 4] = [1.0, 0.82, 0.3, 1.0];
 /// From the head bone to the middle of the head, compared to the height.
-const HEAD_MIDDLE: f32 = 0.05;
+pub(crate) const HEAD_MIDDLE: f32 = 0.05;
 
 /// Color of the petals at the root and at the tip.
 fn petals(color: &str) -> [[f32; 4]; 2] {
@@ -94,7 +94,7 @@ impl Blossom {
 }
 
 /// How far the outermost point of the head is from `middle` along `outward`.
-fn surface(
+pub(crate) fn surface(
     model: &Model,
     skeleton: &Skeleton,
     head: NodeId,

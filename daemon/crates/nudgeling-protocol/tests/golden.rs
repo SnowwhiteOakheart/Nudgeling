@@ -6,11 +6,12 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    ActionOutcome, Activity, AlarmItem, BlossomColor, BoardResult, CarryState, DaemonToStage,
-    Descent, Expression, Food, Gesture, Hand, HideState, HorizontalDirection, InterruptReason,
-    Language, Locomotion, LookTarget, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, NeedBars,
-    QuietHours, ScreenPoint, ScreenRect, StageToDaemon, Temperament, Together, TouchKind,
-    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
+    Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
+    CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
+    HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
+    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, QuietHours, ScreenPoint, ScreenRect,
+    SkillItem, StageToDaemon, TaskItem, Temperament, Together, TouchKind, TouchZone, UiLanguage,
+    Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -365,6 +366,12 @@ fn stage_settings() {
             reads_titles: true,
             notices_typing: true,
             remembers_titles: false,
+            dances_along: true,
+            notices_computer: true,
+            starts_with_system: Some(false),
+            accessory: Accessory::TopHat,
+            accessories: vec![Accessory::Glasses, Accessory::TopHat],
+            has_visitors: false,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
@@ -372,7 +379,9 @@ fn stage_settings() {
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false
+            "remembers_titles": false, "dances_along": true, "notices_computer": true,
+            "starts_with_system": false, "accessory": "top_hat",
+            "accessories": ["glasses", "top_hat"], "has_visitors": false
         }),
     );
     assert_stage(
@@ -397,12 +406,18 @@ fn stage_settings() {
             reads_titles: None,
             notices_typing: Some(false),
             remembers_titles: Some(true),
+            dances_along: Some(false),
+            notices_computer: None,
+            starts_with_system: Some(true),
+            accessory: Some(Accessory::PartyHat),
+            has_visitors: None,
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true
+            "notices_typing": false, "remembers_titles": true, "dances_along": false,
+            "starts_with_system": true, "accessory": "party_hat"
         }),
     );
 }
@@ -414,6 +429,7 @@ fn activities() {
         (Activity::Tea, "tea"),
         (Activity::Fish, "fish"),
         (Activity::Sleep, "sleep"),
+        (Activity::Work, "work"),
     ] {
         assert_daemon(
             &DaemonToStage::StartActivity { activity },
@@ -460,8 +476,91 @@ fn inner_life_and_clocks() {
 }
 
 #[test]
+fn music_and_ball() {
+    assert_daemon(
+        &DaemonToStage::Music {
+            beat: Some(MusicBeat {
+                period_ms: 500,
+                next_ms: 120,
+            }),
+        },
+        json!({"type": "music", "beat": {"period_ms": 500, "next_ms": 120}}),
+    );
+    assert_daemon(
+        &DaemonToStage::Music { beat: None },
+        json!({"type": "music"}),
+    );
+    assert_daemon(
+        &DaemonToStage::PlayBall { skill: 0.5 },
+        json!({"type": "play_ball", "skill": 0.5}),
+    );
+    for (state, name) in [
+        (BallState::Caught, "caught"),
+        (BallState::Missed, "missed"),
+        (BallState::Over, "over"),
+    ] {
+        assert_stage(
+            &StageToDaemon::Ball { state },
+            json!({"type": "ball", "state": name}),
+        );
+    }
+}
+
+#[test]
+fn tasks_and_album() {
+    assert_daemon(
+        &DaemonToStage::Tasks {
+            items: vec![TaskItem {
+                id: 2,
+                text: "Müll".into(),
+            }],
+        },
+        json!({"type": "tasks", "items": [{"id": 2, "text": "Müll"}]}),
+    );
+    assert_stage(
+        &StageToDaemon::AddTask {
+            text: "Müll".into(),
+        },
+        json!({"type": "add_task", "text": "Müll"}),
+    );
+    assert_stage(
+        &StageToDaemon::FinishTask { id: 2 },
+        json!({"type": "finish_task", "id": 2}),
+    );
+    assert_stage(
+        &StageToDaemon::DropTask { id: 2 },
+        json!({"type": "drop_task", "id": 2}),
+    );
+    let first = |title: &str, day: Option<&str>| FirstItem {
+        title: title.into(),
+        day: day.map(Into::into),
+    };
+    assert_daemon(
+        &DaemonToStage::Album {
+            skills: vec![SkillItem {
+                name: "Angeln".into(),
+                level: 2,
+                progress: 0.5,
+            }],
+            catches: vec![CatchItem {
+                name: "Stiefel".into(),
+                count: 3,
+            }],
+            firsts: vec![first("Tanz", Some("1.2.2026")), first("Ball", None)],
+        },
+        json!({
+            "type": "album",
+            "skills": [{"name": "Angeln", "level": 2, "progress": 0.5}],
+            "catches": [{"name": "Stiefel", "count": 3}],
+            "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}]
+        }),
+    );
+}
+
+#[test]
 fn doing_things_together() {
     for (what, json) in [
+        (Together::Ball, json!({"kind": "ball"})),
         (
             Together::Timer { minutes: 10 },
             json!({"kind": "timer", "minutes": 10}),

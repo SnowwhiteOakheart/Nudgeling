@@ -2,6 +2,8 @@
 //! play. The settings are one click further, on four short pages. The daemon
 //! keeps them; the menu shows what it reports and sends what the user changed.
 
+mod album;
+mod games;
 mod home;
 mod pages;
 mod settings;
@@ -16,11 +18,12 @@ use egui::{
 use nudgeling_protocol::{UiLanguage, VoiceState};
 
 use crate::draw;
+use crate::four::Four;
 use crate::model::{Settings, SettingsChange, UiEvent, UiInput, Voice};
 use crate::random::Random;
 use crate::style::{self, BACK, BAD, DIM, EDGE, GOOD, SMALL_PX, TEXT, WAITING};
 use crate::text::{self, T};
-use crate::tictactoe::{Board, Sign};
+use crate::tictactoe::Board;
 use crate::widgets::{self, Kind};
 
 const GAP: f32 = 14.0;
@@ -35,8 +38,6 @@ const FORGOTTEN_S: f64 = 45.0;
 const PAUSE_S: f64 = 0.35;
 /// A button that asks back waits this long for the second click (s).
 const SURE_S: f64 = 3.0;
-/// The figure thinks this long about its move (s).
-const THINK_S: f64 = 0.7;
 
 /// What the menu shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -53,11 +54,14 @@ pub enum Page {
     Memories,
     Board,
     Together,
+    Four,
+    Album,
+    Tasks,
 }
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Home,
         Self::Figure,
         Self::Behaviour,
@@ -68,6 +72,9 @@ impl Page {
         Self::Memories,
         Self::Board,
         Self::Together,
+        Self::Four,
+        Self::Album,
+        Self::Tasks,
     ];
     /// Pages of the settings with their names.
     const TABS: [(Self, T); 4] = [
@@ -81,6 +88,7 @@ impl Page {
         match self {
             Self::Figures | Self::Languages => Self::Figure,
             Self::Memories => Self::Behaviour,
+            Self::Four | Self::Tasks => Self::Together,
             _ => Self::Home,
         }
     }
@@ -96,6 +104,9 @@ impl Page {
             Self::Memories => T::Memories.get(language),
             Self::Board => T::TicTacToe.get(language),
             Self::Together => T::Together.get(language),
+            Self::Four => T::FourInARow.get(language),
+            Self::Album => T::Album.get(language),
+            Self::Tasks => T::Tasks.get(language),
         }
     }
 }
@@ -159,10 +170,9 @@ pub(crate) struct Menu {
     /// Sent, and not contradicted by the daemon yet.
     sent: SettingsChange,
     reported: Settings,
-    board: Board,
-    user_starts: bool,
-    thinking: bool,
-    think_since: Option<f64>,
+    board: games::Table<Board>,
+    four: games::Table<Four>,
+    new_task: String,
     random: Random,
 }
 
@@ -184,10 +194,9 @@ impl Menu {
             pauses: false,
             sent: SettingsChange::default(),
             reported: Settings::default(),
-            board: Board::default(),
-            user_starts: true,
-            thinking: false,
-            think_since: None,
+            board: games::Table::default(),
+            four: games::Table::default(),
+            new_task: String::new(),
             random: Random::seeded(),
         }
     }
@@ -412,6 +421,9 @@ impl Menu {
                 Page::Memories => self.memories(ui, view, events),
                 Page::Board => self.board(ui, view, events),
                 Page::Together => self.together(ui, view, events),
+                Page::Four => self.four(ui, view, events),
+                Page::Album => self.album(ui, view),
+                Page::Tasks => self.tasks(ui, view, events),
             }
         });
     }
@@ -468,27 +480,14 @@ impl Menu {
     }
 
     fn think(&mut self, ctx: &Context, now: f64, events: &mut Vec<UiEvent>) {
-        if !self.thinking {
-            return;
-        }
-        let left = THINK_S - (now - *self.think_since.get_or_insert(now));
-        if left > 0.0 {
-            ctx.request_repaint_after(Duration::from_secs_f64(left));
-            return;
-        }
-        let (luck, pick) = (self.random.unit(), self.random.unit());
-        if let Some(field) = self.board.choose(luck, pick) {
-            self.board.put(field, Sign::Avatar);
-        }
-        self.thinking = false;
-        self.after_move(events);
-        ctx.request_repaint();
-    }
-
-    fn after_move(&mut self, events: &mut Vec<UiEvent>) {
-        if let Some(result) = self.board.result() {
-            self.thinking = false;
-            events.push(UiEvent::BoardGameOver(result));
+        for (left, result) in [
+            self.board.think(now, &mut self.random),
+            self.four.think(now, &mut self.random),
+        ] {
+            if left > 0.0 {
+                ctx.request_repaint_after(Duration::from_secs_f64(left));
+            }
+            events.extend(result.map(UiEvent::BoardGameOver));
         }
     }
 }

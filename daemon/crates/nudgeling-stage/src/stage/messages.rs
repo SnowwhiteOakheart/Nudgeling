@@ -2,14 +2,14 @@
 
 use std::path::PathBuf;
 
-use nudgeling_protocol::{Activity, BlossomColor, DaemonToStage};
+use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
 use crate::geom::from_point;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
-use crate::ui_model::{Bond, InnerLife, UiCommand, Voice};
+use crate::ui_model::{Album, Bond, InnerLife, UiCommand, Voice};
 
 impl Stage {
     pub fn on_message(&mut self, message: DaemonToStage) {
@@ -110,6 +110,8 @@ impl Stage {
                 figure_size,
                 blossom,
                 blossom_color,
+                accessory,
+                ref accessories,
                 ..
             } => {
                 c.ragdoll_falls = ragdoll_falls;
@@ -120,6 +122,9 @@ impl Stage {
                     ""
                 };
                 c.rig_mut().set_blossom(self.blossom);
+                self.accessory = accessory_name(accessory);
+                c.rig_mut().set_accessory(self.accessory);
+                self.ui.accessories.clone_from(accessories);
                 self.ui.settings = Some(message);
                 self.resize_figure(f32::from(figure_size).clamp(30.0, 300.0) / 100.0);
             }
@@ -202,7 +207,27 @@ impl Stage {
                     self.requests.push(Request::LoadModel(path));
                 }
             }
+            // Its hands are busy with the ball.
+            M::PlayGesture { .. } if self.ball.is_playing() => {}
             M::PlayGesture { gesture } => c.play(gesture_of(gesture)),
+            M::PlayBall { skill } => {
+                self.bedtime.stop(c);
+                self.pastime.stop(c);
+                self.ball.start(skill, c, &mut self.outgoing);
+            }
+            M::Music { beat } => self.groove.set_beat(beat),
+            M::Tasks { items } => self.ui.tasks = items,
+            M::Album {
+                skills,
+                catches,
+                firsts,
+            } => {
+                self.ui.album = Album {
+                    skills,
+                    catches,
+                    firsts,
+                }
+            }
             M::ShowBubble { text, duration_ms } => {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
@@ -225,6 +250,17 @@ impl Stage {
             } => c.speak(utterance_id, frames),
             M::StopSpeaking { utterance_id } => c.stop_speaking(utterance_id),
         }
+    }
+}
+
+const fn accessory_name(accessory: Accessory) -> &'static str {
+    match accessory {
+        Accessory::None => "none",
+        Accessory::Glasses => "glasses",
+        Accessory::Headphones => "headphones",
+        Accessory::PartyHat => "party_hat",
+        Accessory::TopHat => "top_hat",
+        Accessory::Crown => "crown",
     }
 }
 

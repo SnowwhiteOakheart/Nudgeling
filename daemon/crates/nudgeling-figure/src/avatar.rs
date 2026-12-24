@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use glam::{Affine3A, Quat, Vec3};
 
+use crate::accessory::Head;
 use crate::blossom::Blossom;
 use crate::body::{Body, Role};
 use crate::bones::HumanBone as B;
@@ -55,6 +56,9 @@ pub struct Avatar {
     blossom: Option<Blossom>,
     /// Name of the color; empty without a blossom.
     blossom_color: String,
+    /// Measured once it wears something.
+    head: Option<Head>,
+    accessory: String,
     /// Nodes that move the meshes.
     bones: Vec<NodeId>,
     /// Around all bones as posed, model space.
@@ -120,6 +124,8 @@ impl Avatar {
             shape: BodyShape::new(&model, &skeleton),
             blossom: None,
             blossom_color: String::new(),
+            head: None,
+            accessory: String::new(),
             bones,
             outline: None,
             pose,
@@ -354,13 +360,24 @@ impl Rig for Avatar {
         color.clone_into(&mut self.blossom_color);
     }
 
+    fn set_accessory(&mut self, name: &str) {
+        if self.head.is_none() && !matches!(name, "" | "none") {
+            self.head = Head::measure(&self.model, &self.skeleton, self.height);
+        }
+        name.clone_into(&mut self.accessory);
+    }
+
     fn props(&self) -> Vec<Prop> {
-        match &self.blossom {
+        let mut props = match &self.blossom {
             Some(blossom) if !self.blossom_color.is_empty() => {
                 blossom.props(&self.blossom_color, &self.pose.globals, &self.pose.root)
             }
             _ => Vec::new(),
+        };
+        if let Some(head) = &self.head {
+            props.extend(head.props(&self.accessory, &self.pose.globals, &self.pose.root));
         }
+        props
     }
 
     fn add_dances(&mut self, files: &[PathBuf]) {

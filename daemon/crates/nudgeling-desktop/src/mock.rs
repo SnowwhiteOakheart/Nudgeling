@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
+use crate::{
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Power, ProcessorTime, Result,
+    WindowInfo,
+};
 
 #[derive(Debug, Default)]
 struct MockState {
@@ -15,6 +18,9 @@ struct MockState {
     fullscreen: bool,
     idle: Duration,
     keys: Option<u64>,
+    power: Option<Power>,
+    processors: ProcessorTime,
+    output: f32,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
@@ -64,6 +70,23 @@ impl MockDesktop {
     /// Sets the reported time since the last input.
     pub fn set_idle_time(&self, idle: Duration) {
         self.lock().idle = idle;
+    }
+
+    /// Sets the reported battery.
+    pub fn set_power(&self, power: Option<Power>) {
+        self.lock().power = power;
+    }
+
+    /// The processors work this much more of so much more time.
+    pub fn spend_processor_time(&self, busy: u64, total: u64) {
+        let time = &mut self.lock().processors;
+        time.busy += busy;
+        time.total += total;
+    }
+
+    /// Sets how loud the speakers play.
+    pub fn set_output_level(&self, level: f32) {
+        self.lock().output = level;
     }
 
     /// Somebody presses this many keys.
@@ -164,6 +187,18 @@ impl DesktopAdapter for MockDesktop {
             operation: "key_presses",
             hint: "nobody asked to count",
         })
+    }
+
+    fn power(&self) -> Result<Option<Power>> {
+        Ok(self.lock().power)
+    }
+
+    fn processor_time(&self) -> Result<ProcessorTime> {
+        Ok(self.lock().processors)
+    }
+
+    fn output_level(&self) -> Result<f32> {
+        Ok(self.lock().output)
     }
 
     fn exclude_process(&self, process_id: u32) {

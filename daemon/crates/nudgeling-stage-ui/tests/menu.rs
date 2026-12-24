@@ -8,12 +8,13 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Activity, AlarmItem, BlossomColor, BoardResult, Food, Hand, Language, MemoryItem, MoodLabel,
-    NeedBars, Temperament, Together, UiLanguage, VoiceState,
+    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food, Hand,
+    Language, MemoryItem, MoodLabel, NeedBars, SkillItem, TaskItem, Temperament, Together,
+    UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
-    Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange, Ui,
-    UiEvent, UiInput, Voice,
+    Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
+    Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -36,6 +37,7 @@ fn input() -> UiInput {
             },
             blossom: Some(true),
             blossom_color: Some(BlossomColor::Pink),
+            starts_with_system: Some(false),
             ..Settings::default()
         },
         voice: Some(Voice {
@@ -64,6 +66,38 @@ fn input() -> UiInput {
             id: 4,
             text: "10:30 Pizza aus dem Ofen holen".into(),
         }],
+        tasks: vec![TaskItem {
+            id: 7,
+            text: "Milch kaufen".into(),
+        }],
+        accessories: vec![Accessory::Glasses, Accessory::Headphones],
+        album: Album {
+            skills: vec![SkillItem {
+                name: "Angeln".into(),
+                level: 2,
+                progress: 0.4,
+            }],
+            catches: vec![
+                CatchItem {
+                    name: "Alter Stiefel".into(),
+                    count: 3,
+                },
+                CatchItem {
+                    name: String::new(),
+                    count: 0,
+                },
+            ],
+            firsts: vec![
+                FirstItem {
+                    title: "Zum ersten Mal zusammen getanzt".into(),
+                    day: Some("24.12.2026".into()),
+                },
+                FirstItem {
+                    title: "Zum ersten Mal zusammen Ball gespielt".into(),
+                    day: None,
+                },
+            ],
+        },
         memories: vec![
             MemoryItem {
                 id: 1,
@@ -255,7 +289,7 @@ fn feeding_playing_and_dancing_close_the_menu() {
 #[test]
 fn timers_games_and_pastimes() {
     let mut h = open(input(), Page::Home);
-    click(&mut h, "Zusammen: Timer, Spiele …");
+    click(&mut h, "Zusammen");
     assert_eq!(h.state().ui.page(), Page::Together);
     click(&mut h, "10 min");
     click(&mut h, "Wecker löschen: 10:30 Pizza aus dem Ofen holen");
@@ -753,4 +787,101 @@ fn a_question_goes_when_the_daemon_does_not_while_there_is_none() {
     h.state_mut().input.connected = false;
     h.run_steps(1);
     assert!(!h.state().ui.is_asking());
+}
+
+#[test]
+fn tasks_are_added_ticked_off_and_dropped() {
+    let mut h = open(input(), Page::Tasks);
+    h.get_by_role(Role::TextInput).focus();
+    h.run_ok();
+    h.get_by_role(Role::TextInput).type_text(" Blumen gießen ");
+    h.run_ok();
+    click(&mut h, "Aufgabe hinzufügen");
+    click(&mut h, "Erledigt: Milch kaufen");
+    click(&mut h, "Streichen: Milch kaufen");
+    assert_eq!(
+        events(&mut h),
+        [
+            UiEvent::TaskAdded("Blumen gießen".into()),
+            UiEvent::TaskDone(7),
+            UiEvent::TaskDropped(7),
+        ]
+    );
+    // Nothing is no task.
+    click(&mut h, "Aufgabe hinzufügen");
+    assert_eq!(events(&mut h), []);
+}
+
+#[test]
+fn the_album_keeps_secrets() {
+    let mut h = open(input(), Page::Home);
+    h.get_by_label_contains("Album").scroll_to_me();
+    h.run_ok();
+    h.get_by_label_contains("Album").click();
+    h.run_ok();
+    h.run_steps(2);
+    assert!(h.query_by_label("Alter Stiefel ×3").is_some());
+    assert!(h.query_by_label("?").is_some());
+    assert!(h.query_by_label("Angeln: 2").is_some());
+}
+
+#[test]
+fn four_in_a_row_is_played_to_its_end() {
+    let mut h = open(input(), Page::Four);
+    for turn in 0..42 {
+        let column = turn % 7 + 1;
+        let name = format!("Spalte {column}");
+        h.get_by_label_contains(&name).click();
+        h.run_ok();
+        for _ in 0..60 {
+            h.step();
+        }
+        if !h.state().events.is_empty() {
+            break;
+        }
+    }
+    let over = events(&mut h);
+    assert!(
+        matches!(over.as_slice(), [UiEvent::BoardGameOver(_)]),
+        "{over:?}"
+    );
+    click(&mut h, "Neue Runde");
+}
+
+#[test]
+fn accessories_and_the_new_switches() {
+    let mut h = open(input(), Page::Figure);
+    click(&mut h, "Kopfhörer");
+    assert!(h.query_by_role_and_label(Role::Button, "Krone").is_none());
+    let mut all = events(&mut h);
+    h.state_mut().ui.show_page(Page::Behaviour);
+    h.run_steps(4);
+    switch(&mut h, "Zu Musik tanzen");
+    switch(&mut h, "Akku und Auslastung bemerken");
+    h.state_mut().ui.show_page(Page::System);
+    h.run_steps(4);
+    switch(&mut h, "Mit Windows starten");
+    all.extend(events(&mut h));
+    let none = SettingsChange::default;
+    assert_eq!(
+        all,
+        [
+            changed(SettingsChange {
+                accessory: Some(Accessory::Headphones),
+                ..none()
+            }),
+            changed(SettingsChange {
+                dances_along: Some(true),
+                ..none()
+            }),
+            changed(SettingsChange {
+                notices_computer: Some(true),
+                ..none()
+            }),
+            changed(SettingsChange {
+                starts_with_system: Some(true),
+                ..none()
+            }),
+        ]
+    );
 }

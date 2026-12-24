@@ -24,7 +24,10 @@ pub use hyprland::HyprlandDesktop;
 pub use kwin::KWinDesktop;
 pub use x11::X11Desktop;
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, Power, ProcessorTime, Result,
+    WindowInfo,
+};
 
 /// Relevant session environment variables (separated for testability).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -157,6 +160,55 @@ impl DesktopAdapter for FallbackDesktop {
     }
 }
 
+/// The battery of the computer itself; `Some(None)` if there is none.
+#[allow(clippy::option_option)]
+pub(crate) fn power() -> Option<Option<Power>> {
+    let read = |path: std::path::PathBuf| {
+        std::fs::read_to_string(path)
+            .map(|text| text.trim().to_owned())
+            .ok()
+    };
+    for entry in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
+        let folder = entry.path();
+        let is_battery = read(folder.join("type")).is_some_and(|t| t == "Battery");
+        // Mice and keyboards have batteries as well.
+        if !is_battery || read(folder.join("scope")).is_some_and(|s| s == "Device") {
+            continue;
+        }
+        let Some(percent) = read(folder.join("capacity")).and_then(|c| c.parse::<u8>().ok()) else {
+            continue;
+        };
+        let status = read(folder.join("status")).unwrap_or_default();
+        return Some(Some(Power {
+            percent: percent.min(100),
+            is_plugged_in: status != "Discharging",
+        }));
+    }
+    Some(None)
+}
+
+/// From the first line of `/proc/stat`.
+pub(crate) fn processor_time() -> Option<ProcessorTime> {
+    parse_stat(&std::fs::read_to_string("/proc/stat").ok()?)
+}
+
+fn parse_stat(stat: &str) -> Option<ProcessorTime> {
+    let line = stat.lines().find_map(|line| line.strip_prefix("cpu "))?;
+    // user nice system idle iowait irq softirq steal; the rest is counted
+    // among them already.
+    let times: Vec<u64> = line
+        .split_whitespace()
+        .take(8)
+        .map_while(|t| t.parse().ok())
+        .collect();
+    let total: u64 = times.iter().sum();
+    let idle = times.get(3)? + times.get(4).unwrap_or(&0);
+    Some(ProcessorTime {
+        busy: total - idle,
+        total,
+    })
+}
+
 /// Lets the program of `command` end when the thread that starts it ends,
 /// however that happens.
 pub fn end_with_this_process(command: &mut std::process::Command) {
@@ -174,6 +226,14 @@ pub fn end_with_this_process(command: &mut std::process::Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_processor_time() {
+        let stat = "cpu  10 0 10 70 10 0 0 0 5 0\ncpu0 1 2 3 4\n";
+        let time = parse_stat(stat).expect("time");
+        assert_eq!((time.busy, time.total), (20, 100));
+        assert_eq!(parse_stat("intr 5"), None);
+    }
 
     #[test]
     fn classify_sessions() {

@@ -73,6 +73,12 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         reads_titles: true,
         notices_typing: true,
         remembers_titles: false,
+        dances_along: true,
+        notices_computer: true,
+        starts_with_system: None,
+        accessory: nudgeling_protocol::Accessory::None,
+        accessories: Vec::new(),
+        has_visitors: false,
     }
 }
 

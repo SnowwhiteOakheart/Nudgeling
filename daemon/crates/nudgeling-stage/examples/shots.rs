@@ -174,11 +174,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Ich laufe jetzt ganz ohne Godot. Schön hier, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
-            "menu" | "together" | "figure" | "behaviour" => {
+            "menu" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
                 s.tell(json!({"type": "clocks", "alarms": [{"id": 1, "text": "18:30 Pizza aus dem Ofen holen"}], "pomodoro": "Arbeit, noch 12 min"}))?;
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": true,
+                    "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480}, "volume": 100, "figure_size": 100,
+                    "barge_in": false, "needs_name": false, "starts_with_system": false, "accessories": ["glasses", "headphones", "party_hat"]}))?;
+                s.tell(json!({"type": "tasks", "items": [{"id": 1, "text": "Milch kaufen"}, {"id": 2, "text": "Den Antrag für die Bibliothek ausfüllen und abschicken"}]}))?;
+                s.tell(json!({"type": "album",
+                    "skills": [{"name": "Tanzen", "level": 3, "progress": 0.4}, {"name": "Angeln", "level": 1, "progress": 0.8}, {"name": "Ballspielen", "level": 0, "progress": 0.1}],
+                    "catches": [{"name": "Alter Stiefel", "count": 3}, {"name": "", "count": 0}, {"name": "Goldfisch", "count": 1}, {"name": "", "count": 0}],
+                    "firsts": [{"title": "Zusammen getanzt", "day": "24.12.2026"}, {"title": "Zusammen Ball gespielt"}]}))?;
                 #[allow(clippy::cast_precision_loss)]
                 let at = {
                     let w = s.stage.window();
@@ -191,6 +199,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "together" => s.front.show_page(Page::Together),
                     "figure" => s.front.show_page(Page::Figure),
                     "behaviour" => s.front.show_page(Page::Behaviour),
+                    "album" => s.front.show_page(Page::Album),
+                    "tasks" => s.front.show_page(Page::Tasks),
+                    "four" => s.front.show_page(Page::Four),
                     _ => {}
                 }
             }
@@ -214,7 +225,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "push_window", "action_id": 2, "window": 7, "window_rect": window, "direction": "right", "distance_px": 200, "duration_ms": 1500, "effort": 0.7}))?;
                 s.play(6.0);
             }
-            "read" | "tea" => {
+            "glasses" | "headphones" | "party_hat" | "top_hat" | "crown" => {
+                let settings = json!({
+                    "type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 160,
+                    "barge_in": false, "needs_name": false, "accessory": name, "accessories": [name]
+                });
+                s.tell(settings)?;
+                s.play(0.5);
+            }
+            "music" | "music2" | "music3" => {
+                let wait = match name.as_str() {
+                    "music" => 2.0,
+                    "music2" => 10.0,
+                    _ => 18.0,
+                };
+                for _ in 0..(wait / 2.0) as u8 {
+                    s.tell(json!({"type": "music", "beat": {"period_ms": 500, "next_ms": 500}}))?;
+                    s.play(2.0);
+                }
+            }
+            "ball" | "throw" => {
+                s.tell(json!({"type": "play_ball", "skill": 1.0}))?;
+                s.play(if name == "ball" { 0.0 } else { 0.9 });
+            }
+            "read" | "tea" | "work" => {
                 s.tell(json!({"type": "start_activity", "activity": name}))?;
                 s.play(5.2);
             }

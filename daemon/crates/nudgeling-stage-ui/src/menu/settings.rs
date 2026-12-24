@@ -1,7 +1,7 @@
 //! The four pages of the settings.
 
 use egui::{Color32, Stroke, vec2};
-use nudgeling_protocol::{BlossomColor, Temperament, VoiceState};
+use nudgeling_protocol::{Accessory, BlossomColor, Temperament, VoiceState};
 
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
@@ -58,6 +58,7 @@ impl Menu {
             );
         }
         self.blossom(ui, view, events);
+        self.accessory(ui, view, events);
         if input.offers_dances {
             let (_, load) = widgets::row(
                 ui,
@@ -146,6 +147,50 @@ impl Menu {
         });
     }
 
+    /// Comes with the friendship, one after the other.
+    fn accessory(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        let owned = &view.input.accessories;
+        if owned.is_empty() {
+            return;
+        }
+        let all: Vec<Accessory> = std::iter::once(Accessory::None)
+            .chain(owned.iter().copied())
+            .collect();
+        widgets::card(ui, |ui| {
+            let help = if owned.len() + 1 < Accessory::ALL.len() {
+                T::WearsHelp
+            } else {
+                T::WearsAllHelp
+            };
+            widgets::name_and_help(ui, view.t(T::Wears), view.t(help));
+            ui.add_space(5.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            for row in all.chunks(3) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    for &accessory in row {
+                        let name = view.t(text::accessory(accessory));
+                        let button = widgets::Button::new(name, Kind::Choice)
+                            .selected(view.settings.accessory == accessory)
+                            .text_size(13.0)
+                            .sized(ui, vec2(width, 28.0));
+                        if button.clicked() {
+                            self.change(
+                                SettingsChange {
+                                    accessory: Some(accessory),
+                                    ..SettingsChange::default()
+                                },
+                                events,
+                            );
+                        }
+                    }
+                });
+            }
+        });
+    }
+
     /// A slider that sends once it is let go.
     fn percent(
         &mut self,
@@ -225,6 +270,13 @@ impl Menu {
         let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
             widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
         };
+        change.dances_along = switch(ui, T::DanceAlong, T::DanceAlongHelp, settings.dances_along);
+        change.notices_computer = switch(
+            ui,
+            T::NoticeComputer,
+            T::NoticeComputerHelp,
+            settings.notices_computer,
+        );
         change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
         change.remembers_titles = widgets::switch(
             ui,
@@ -380,6 +432,23 @@ impl Menu {
                 }
             });
         });
+        if let Some(on) = view.settings.starts_with_system
+            && widgets::switch(
+                ui,
+                view.t(T::StartWithSystem),
+                view.t(T::StartWithSystemHelp),
+                on,
+                true,
+            )
+        {
+            self.change(
+                SettingsChange {
+                    starts_with_system: Some(!on),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
         let lean = view.settings.lean_graphics;
         if widgets::switch(
             ui,

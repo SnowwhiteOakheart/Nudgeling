@@ -17,6 +17,7 @@ use nudgeling_brain::mood::Personality;
 use nudgeling_daemon::app::{self, DaemonConfig};
 use nudgeling_daemon::paths::default_data_dir;
 use nudgeling_daemon::stage_process::StageCommand;
+use nudgeling_desktop::Autostart;
 use nudgeling_protocol::DEFAULT_IPC_PORT;
 use tracing_subscriber::EnvFilter;
 
@@ -89,6 +90,8 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
         .with_ansi(false)
         .with_writer(Mutex::new(log))
         .init();
+    // Somebody who tries it out elsewhere does not want it every morning.
+    let is_usual = data_dir == default_data_dir();
     let exe = std::env::current_exe()?;
     let stage = StageCommand::find(&exe, cli.port, logs)
         .context("`nudgeling-stage` is missing beside the program")?;
@@ -106,6 +109,7 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
         voice: !cli.no_voice,
         stage: Some(stage),
         needs_stage: true,
+        autostart: is_usual.then(|| Autostart::new("Nudgeling")),
     })
     .await
 }

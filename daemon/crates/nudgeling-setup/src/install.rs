@@ -8,6 +8,7 @@ use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, ensure};
+use nudgeling_desktop::Autostart;
 use tokio_util::sync::CancellationToken;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -33,6 +34,8 @@ pub struct Places {
     pub desktop: PathBuf,
     /// Name of the entry in the list of installed programs.
     pub key: String,
+    /// Lets it start with the user's session.
+    pub autostart: Autostart,
 }
 
 impl Places {
@@ -48,6 +51,7 @@ impl Places {
                 start_menu: installed::start_menu()?,
                 desktop: installed::desktop()?,
                 key: KEY.into(),
+                autostart: Autostart::new(KEY),
             })
         }
         #[cfg(not(windows))]
@@ -61,6 +65,7 @@ impl Places {
             start_menu: folder.join("start-menu"),
             desktop: folder.join("desktop"),
             key: key.into(),
+            autostart: Autostart::for_trying(&format!("{key}-autostart")),
         }
     }
 }
@@ -339,6 +344,11 @@ pub fn uninstall(folder: &Path, places: &Places) -> anyhow::Result<()> {
             }
         }
         let _ = std::fs::remove_file(places.desktop.join("Nudgeling.lnk"));
+        // The user may have let it start with Windows.
+        let started = places.autostart.program();
+        if started.is_some_and(|p| p.starts_with(folder)) {
+            places.autostart.set(None)?;
+        }
         nudgeling_desktop::windows::installed::unlist_program(&places.key)?;
     }
     #[cfg(not(windows))]
@@ -457,7 +467,10 @@ mod tests {
         assert_eq!(std::fs::read(folder.join(PROGRAM)).expect("file"), b"newer");
         assert!(!base.join("start-menu/Nudgeling einrichten.lnk").exists());
 
+        let autostart = &places.autostart;
+        autostart.set(Some(&folder.join(PROGRAM))).expect("set");
         uninstall(&folder, &places).expect("removed");
+        assert_eq!(autostart.program(), None);
         assert!(folder.join("avatars/mine.vrm").is_file(), "the user's own");
         assert_eq!(files_in(&folder).expect("folder").len(), 1);
         assert_eq!(files_in(&base.join("start-menu")).expect("menu").len(), 0);

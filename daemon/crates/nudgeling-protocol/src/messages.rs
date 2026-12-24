@@ -231,6 +231,57 @@ pub enum DaemonToStage {
         /// language model.
         #[serde(default)]
         remembers_titles: bool,
+        /// It dances when the computer plays music. Only how loud it is counts.
+        #[serde(default)]
+        dances_along: bool,
+        /// It notices the battery and how busy the computer is.
+        #[serde(default)]
+        notices_computer: bool,
+        /// It starts with the user's session. Missing where that is impossible.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        starts_with_system: Option<bool>,
+        /// What it wears.
+        #[serde(default)]
+        accessory: Accessory,
+        /// What the friendship brought to wear so far.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        accessories: Vec<Accessory>,
+        /// A friend comes to visit now and then.
+        #[serde(default)]
+        has_visitors: bool,
+    },
+
+    /// Music plays: move to it until this comes without a beat. Sent again
+    /// every few seconds, as no clock is exact.
+    Music {
+        /// Missing = it is over.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        beat: Option<MusicBeat>,
+    },
+
+    /// The user's list of tasks, for the menu. Sent after connecting and on
+    /// change.
+    Tasks {
+        /// Oldest first.
+        items: Vec<TaskItem>,
+    },
+
+    /// What it learned, caught and lived through, for the menu. Sent after
+    /// connecting and on change.
+    Album {
+        /// What it practises.
+        skills: Vec<SkillItem>,
+        /// What it fished.
+        catches: Vec<CatchItem>,
+        /// Things that happened for the first time, in the language of the
+        /// menu; those without a day are still to come.
+        firsts: Vec<FirstItem>,
+    },
+
+    /// Play ball with the user until [`StageToDaemon::Ball`] says it is over.
+    PlayBall {
+        /// How well it catches, `0.0..=1.0`.
+        skill: f32,
     },
 
     /// Begin something that takes minutes, until [`Self::StopActivity`]. The
@@ -380,6 +431,54 @@ pub struct WindowInteraction {
     pub duration_ms: u32,
     /// Perceived weight/effort `0.0..=1.0`; drives strain pose & expression.
     pub effort: f32,
+}
+
+/// The beat of the music.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MusicBeat {
+    /// From one beat to the next.
+    pub period_ms: u32,
+    /// From this message to the next beat.
+    pub next_ms: u32,
+}
+
+/// One of the user's tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskItem {
+    /// For [`StageToDaemon::FinishTask`] and [`StageToDaemon::DropTask`].
+    pub id: u32,
+    /// As the user wrote it.
+    pub text: String,
+}
+
+/// Something it gets better at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SkillItem {
+    /// In the language of the menu.
+    pub name: String,
+    /// From 0.
+    pub level: u8,
+    /// Way to the next level, `0.0..=1.0`.
+    pub progress: f32,
+}
+
+/// Something it fished.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatchItem {
+    /// In the language of the menu; empty as long as it never caught one.
+    pub name: String,
+    /// How many.
+    pub count: u32,
+}
+
+/// Something that happens for the first time once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstItem {
+    /// What.
+    pub title: String,
+    /// The day, written out; missing = still to come.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<String>,
 }
 
 /// Whether the buddy can talk.
@@ -820,6 +919,45 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remembers_titles: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dances_along: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        notices_computer: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        starts_with_system: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        accessory: Option<Accessory>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        has_visitors: Option<bool>,
+    },
+
+    /// Puts something on the list of tasks.
+    AddTask {
+        /// What.
+        text: String,
+    },
+
+    /// The user did one of [`DaemonToStage::Tasks`].
+    FinishTask {
+        /// Which one.
+        id: u32,
+    },
+
+    /// The user takes a task off the list without having done it.
+    DropTask {
+        /// Which one.
+        id: u32,
+    },
+
+    /// How the game of [`DaemonToStage::PlayBall`] goes.
+    Ball {
+        /// What happened.
+        state: BallState,
     },
 
     /// The user wants to do something with the avatar, chosen in the menu.
@@ -898,6 +1036,8 @@ pub enum Together {
     GuessNumber,
     /// Dances.
     Dance,
+    /// Plays ball.
+    Ball,
     /// The avatar should do this for a while.
     Activity {
         /// What.
@@ -929,6 +1069,8 @@ pub enum Activity {
     Fish,
     /// Sleeps.
     Sleep,
+    /// Works on a small laptop.
+    Work,
 }
 
 /// What sets one buddy's life apart from another's.
@@ -1005,6 +1147,49 @@ pub enum HideState {
     Found,
     /// Nobody found it, it came out by itself.
     NotFound,
+}
+
+/// Course of a game of ball.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BallState {
+    /// The avatar caught it.
+    Caught,
+    /// The avatar missed it.
+    Missed,
+    /// They stopped.
+    Over,
+}
+
+/// Something the avatar wears.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Accessory {
+    /// Nothing.
+    #[default]
+    None,
+    /// Glasses.
+    Glasses,
+    /// Headphones.
+    Headphones,
+    /// A pointed party hat.
+    PartyHat,
+    /// A top hat.
+    TopHat,
+    /// A crown.
+    Crown,
+}
+
+impl Accessory {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 6] = [
+        Self::None,
+        Self::Glasses,
+        Self::Headphones,
+        Self::PartyHat,
+        Self::TopHat,
+        Self::Crown,
+    ];
 }
 
 /// Color of the blossom in the avatar's hair.

@@ -120,16 +120,20 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready` or `failed`, `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea`, `fish` or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
+| `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
+| `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
+| `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
+| `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around |
@@ -147,14 +151,16 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `avatar_touched` | `tap` / `stroke` on `head` / `body` |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
-| `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.gd`), the daemon finds the words |
-| `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe in the menu (`tic_tac_toe.gd`) is over |
+| `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
+| `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row in the menu is over |
+| `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
+| `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
-| `change_settings` | switches changed in the menu (`ui/stage_menu.gd`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, a pastime |
+| `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, playing ball, a pastime |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu: the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -516,9 +522,17 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   something the user told it; holidays, birthdays and round days together once each.
 * **The user** (`profile.rs`): name, birthday (day and month, never the year) and a few favourites, told in passing or answered to
   one question a day (each at most twice). On this computer only; to read and delete in the menu with the other memories.
-* **Tasks** (`tasks.rs`): "Setz Milch auf die Liste", "Milch ist erledigt", "Was steht auf der Liste?".
+* **Tasks** (`tasks.rs`): "Setz Milch auf die Liste", "Milch ist erledigt", "Was steht auf der Liste?", or the page "Aufgaben".
 * **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
-  brings something for the collection; first times go into an album with their day.
+  brings something for the collection; first times go into an album with their day. The page "Album" shows all of it.
+  Every level of the bond brings something to wear (`accessory.rs` in `nudgeling-figure`, measured on the head of each figure).
+* **Working together**: it gets its laptop for the work phase of the pomodoro, when asked, and after the user typed for four
+  minutes (only the count of key presses decides); it puts it away in the break or when the typing stops.
+* **Music** (`around.rs`, `nudgeling-voice::beat`, Windows only): the meter of the sound output says *that* something is playing.
+  After 3 s it opens the output for listening, looks for a beat in the loudness (100 values a second, the last 8 s, nothing is
+  stored or passed on) and dances once it was steady for 6 s. Speech has none, so it closes again. After 6 s of silence it closes
+  too, because an open stream keeps the computer awake.
+* **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
@@ -631,7 +645,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 5. **Prompt-injection containment** ✅: a picture goes to the model in a request of its own without
    tools; only the answer comes back. After such a result (`Tool::outside`) every further tool call of
    the turn is refused, and later turns only see that it looked and what it said about it. The diary (`recollection.rs`) gets neither.
-6. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
+6. **Autostart** ✅: an entry of the current user (`HKCU\…\Run`, on Linux `~/.config/autostart`), only by the switch in the
+   menu, only for the usual data directory; uninstalling removes it.
+7. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
    says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
    Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",
@@ -644,9 +660,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    user's consent to more: title, program and time per day go to SQLite for 30 days (`windows_used`) and the longest used ones into
    the context of every turn, also to an online provider if one is configured. They are cut to one line of 120 characters without
    brackets and quotes and marked as data. Withdrawing the consent deletes all of them and the running talk.
-7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
+8. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
-8. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.
+9. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.
 
 ---
 

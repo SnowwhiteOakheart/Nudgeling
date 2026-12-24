@@ -12,10 +12,12 @@ use nudgeling_protocol::{
     CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
 };
 
+use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
 use crate::clicks::ClickSwitch;
 use crate::controller::{Controller, Event};
 use crate::geom::{Rect, to_point};
+use crate::groove::Groove;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
 use crate::interaction::Interaction;
@@ -93,6 +95,8 @@ pub struct Stage {
     icon_play: IconPlay,
     pastime: Pastime,
     bedtime: Bedtime,
+    groove: Groove,
+    ball: BallGame,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -106,6 +110,7 @@ pub struct Stage {
     ui: UiModel,
     is_menu_open: bool,
     blossom: &'static str,
+    accessory: &'static str,
     dances: Vec<PathBuf>,
     /// The command line named the model; only a choice in the menu changes it.
     is_model_fixed: bool,
@@ -140,6 +145,8 @@ impl Stage {
             icon_play: IconPlay::default(),
             pastime: Pastime::default(),
             bedtime: Bedtime::default(),
+            groove: Groove::default(),
+            ball: BallGame::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -149,6 +156,7 @@ impl Stage {
             ui: UiModel::default(),
             is_menu_open: false,
             blossom: "",
+            accessory: "",
             dances: Vec::new(),
             time: 0.0,
             calm_time: 0.0,
@@ -229,6 +237,7 @@ impl Stage {
         props.extend_from_slice(self.controller.props());
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
+        props.extend_from_slice(self.ball.props());
         props
     }
 
@@ -281,6 +290,8 @@ impl Stage {
         // Nobody would tell it when to stop.
         self.bedtime.stop(&mut self.controller);
         self.pastime.stop(&mut self.controller);
+        self.groove.set_beat(None);
+        self.ball.stop(&mut self.controller, &mut self.outgoing);
         // Nobody would tell it when the window goes away.
         self.controller.leave_seat();
         self.outgoing.clear();
@@ -321,6 +332,9 @@ impl Stage {
                     self.buttons.push(button);
                 }
                 if button == MouseButton::Left {
+                    if self.ball.hit(at, c) {
+                        return;
+                    }
                     if self.game.is_playing() {
                         self.game.find(c, &mut self.outgoing);
                     } else {
@@ -362,10 +376,14 @@ impl Stage {
             UiEvent::FoodChosen(food) => {
                 // A meal before ends first.
                 self.controller.stop_gesture();
+                self.ball.stop(&mut self.controller, &mut self.outgoing);
                 self.handle_events();
                 self.meal.serve(food, &mut self.controller);
             }
-            UiEvent::HideAndSeekWanted => self.game.start(&mut self.controller, &mut self.outgoing),
+            UiEvent::HideAndSeekWanted => {
+                self.ball.stop(&mut self.controller, &mut self.outgoing);
+                self.game.start(&mut self.controller, &mut self.outgoing);
+            }
             UiEvent::FigureChosen(file) => {
                 self.is_model_fixed = false;
                 self.outgoing.push(StageToDaemon::AvatarChosen { file });
@@ -492,10 +510,14 @@ impl Stage {
         c.update(delta);
         self.handle_events();
         let c = &mut self.controller;
-        let hands_are_full = self.icon_play.is_playing() || self.game.is_playing();
+        self.ball.update(delta, c, &mut self.outgoing);
+        let hands_are_full =
+            self.icon_play.is_playing() || self.game.is_playing() || self.ball.is_playing();
         self.bedtime.update(delta, hands_are_full, c);
         let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
+        let hands_are_full = hands_are_full || self.pastime.doing().is_some();
+        self.groove.update(delta, hands_are_full, c);
         self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
         // Last, so that hands and feet reach what was decided in this frame.
@@ -505,6 +527,8 @@ impl Stage {
         let is_lively = self.controller.is_lively()
             || self.is_menu_open
             || self.icon_play.is_playing()
+            || self.ball.is_playing()
+            || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
             0.0
@@ -553,6 +577,7 @@ impl Stage {
                     self.fit_window();
                     let rig = self.controller.rig_mut();
                     rig.set_blossom(self.blossom);
+                    rig.set_accessory(self.accessory);
                     rig.add_dances(&self.dances);
                 }
             }
@@ -582,11 +607,13 @@ impl Stage {
 
     fn update_clicks(&mut self, delta: f32) {
         let food = self.ui.food.map(|food| food.rect());
+        let ball = self.ball.target(&self.controller);
+        let panels: Vec<Rect> = self.panels.iter().copied().chain(ball).collect();
         let told = self.clicks.update(
             delta,
             &self.controller,
             food,
-            &self.panels,
+            &panels,
             !self.buttons.is_empty(),
         );
         if let Some(on) = told.filter(|_| self.tells_clicks) {
@@ -605,6 +632,7 @@ impl Stage {
             || c.is_carried()
             || c.is_eating()
             || self.icon_play.is_playing()
+            || self.ball.is_playing()
             || self.is_menu_open
             || self.game.is_playing();
         let state = (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on());

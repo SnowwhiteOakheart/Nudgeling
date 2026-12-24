@@ -28,6 +28,7 @@ pub struct Seen {
     pub gesture: String,
     pub mood: String,
     pub blossom: String,
+    pub accessory: String,
     pub dances: usize,
     pub talking: bool,
     pub tilt: f32,
@@ -91,6 +92,9 @@ impl Rig for TestRig {
     fn set_breath(&mut self, _: f32) {}
     fn set_blossom(&mut self, color: &str) {
         self.seen.borrow_mut().blossom = color.to_owned();
+    }
+    fn set_accessory(&mut self, name: &str) {
+        self.seen.borrow_mut().accessory = name.to_owned();
     }
     fn add_dances(&mut self, files: &[PathBuf]) {
         self.seen.borrow_mut().dances = files.len();

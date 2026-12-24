@@ -1,4 +1,4 @@
-//! What the figure does for minutes: reads, drinks tea, fishes (sleeping is in
+//! What the figure does for minutes: reads, drinks tea, fishes, types (sleeping is in
 //! `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
 //! sits already, on the floor there is a cushion), holds its things and lets
@@ -81,7 +81,7 @@ impl Pastime {
         self.doing
     }
 
-    /// Book, cup, rod and cushion.
+    /// Book, cup, rod, laptop and cushion.
     #[must_use]
     pub fn props(&self) -> &[Prop] {
         &self.props
@@ -139,6 +139,7 @@ impl Pastime {
                 let floor = self.is_sitting.then_some(self.place.y);
                 self.props.extend(rod(&body, self.time, out, floor));
             }
+            Activity::Work => self.props.extend(laptop(&body, self.time, out)),
             Activity::Sleep => {}
         }
     }
@@ -164,13 +165,13 @@ impl Pastime {
 }
 
 /// The figure as a frame of reference: body heights from between its eyes.
-struct Body {
+pub(crate) struct Body {
     frame: Affine3A,
     height: f32,
 }
 
 impl Body {
-    fn of(c: &Controller) -> Self {
+    pub(crate) fn of(c: &Controller) -> Self {
         let rig = c.rig();
         let height = rig.height();
         let (_, turn, _) = rig.pose().root.to_scale_rotation_translation();
@@ -181,7 +182,8 @@ impl Body {
         }
     }
 
-    fn at(&self, p: Vec3) -> Vec3 {
+    /// `p` in the world.
+    pub(crate) fn at(&self, p: Vec3) -> Vec3 {
         self.frame.transform_point3(p)
     }
 
@@ -229,6 +231,19 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 // The mouth meets the cup.
                 looks_at: (sips(time) > 0.0).then_some(Vec3::Z),
                 lean: 0.0,
+            }
+        }
+        Activity::Work => {
+            let base = laptop_at();
+            // The hands take turns; now and then it stops and thinks.
+            let types = 1.0 - smoothstep(7.0, 7.4, time % THINKS_S);
+            let tap = |phase: f32| 0.012 * types * ((time * 11.0 + phase).sin().max(0.0));
+            let slide = |phase: f32| 0.018 * types * (time * 2.3 + phase).sin();
+            Pose {
+                left: base.transform_point3(vec3(0.05 + slide(0.0), 0.026 + tap(0.0), -0.018)),
+                right: base.transform_point3(vec3(-0.05 + slide(1.4), 0.026 + tap(PI), -0.018)),
+                looks_at: Some(LAPTOP + vec3(0.0, 0.1, 0.1)),
+                lean: 0.12,
             }
         }
         Activity::Fish | Activity::Sleep => Pose {
@@ -330,6 +345,59 @@ fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
     props
 }
 
+// --- Laptop -------------------------------------------------------------------
+
+const LAPTOP: Vec3 = vec3(0.0, -0.315, 0.235);
+/// Stops typing for a moment this often (s).
+const THINKS_S: f32 = 8.6;
+const CASE: [f32; 4] = [0.72, 0.74, 0.79, 1.0];
+const KEYS: [f32; 4] = [0.22, 0.23, 0.28, 1.0];
+const SCREEN: [f32; 4] = [0.62, 0.84, 1.0, 1.0];
+const TEXT: [f32; 4] = [0.2, 0.33, 0.55, 1.0];
+
+/// Its keyboard lies in the xz plane, the reader is on the side of -z.
+fn laptop_at() -> Affine3A {
+    part(Vec3::ONE, Quat::from_rotation_x(-0.12), LAPTOP)
+}
+
+fn laptop(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+    let whole = laptop_at() * Affine3A::from_scale(Vec3::splat(out));
+    let cube = |of: Affine3A, size: Vec3, at: Vec3, color| {
+        body.prop(PropShape::Cube, of * part(size, Quat::IDENTITY, at), color)
+    };
+    let base = |size, at, color| cube(whole, size, at, color);
+    // The lid opens around the far edge.
+    let lid = whole
+        * part(
+            Vec3::ONE,
+            Quat::from_rotation_x(0.38),
+            vec3(0.0, 0.004, 0.066),
+        );
+    let mut props = vec![
+        base(vec3(0.2, 0.008, 0.132), Vec3::ZERO, CASE),
+        base(vec3(0.172, 0.003, 0.066), vec3(0.0, 0.004, 0.018), KEYS),
+        base(vec3(0.05, 0.002, 0.03), vec3(0.0, 0.0045, -0.042), KEYS),
+        cube(lid, vec3(0.2, 0.13, 0.005), vec3(0.0, 0.065, 0.0), CASE),
+        cube(
+            lid,
+            vec3(0.184, 0.112, 0.002),
+            vec3(0.0, 0.066, -0.003),
+            SCREEN,
+        ),
+    ];
+    // Lines of text grow while it types.
+    let written = (time * 0.55) % 5.0;
+    for line in 0..5_u8 {
+        let done = (written - f32::from(line)).clamp(0.0, 1.0);
+        if done > 0.02 {
+            let long = 0.13 * done * (0.65 + 0.35 * f32::from(line * 3 % 5) / 4.0);
+            let at = vec3(0.075 - long * 0.5, 0.106 - 0.019 * f32::from(line), -0.0045);
+            props.push(cube(lid, vec3(long, 0.007, 0.001), at, TEXT));
+        }
+    }
+    props
+}
+
 // --- Rod ----------------------------------------------------------------------
 
 const GRIP: Vec3 = vec3(0.09, -0.33, 0.18);
@@ -418,7 +486,12 @@ mod tests {
 
     #[test]
     fn sits_down_with_its_things_and_puts_them_away() {
-        for activity in [Activity::Read, Activity::Tea, Activity::Fish] {
+        for activity in [
+            Activity::Read,
+            Activity::Tea,
+            Activity::Fish,
+            Activity::Work,
+        ] {
             let (mut c, seen) = controller_and_rig();
             let mut p = Pastime::default();
             p.start(activity, &mut c);

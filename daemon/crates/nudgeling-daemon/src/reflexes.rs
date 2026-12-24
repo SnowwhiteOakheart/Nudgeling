@@ -7,6 +7,7 @@
 //! and English, the answers come in every language the figure speaks.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use chrono::{DateTime, Datelike as _, Local, TimeZone, Timelike as _};
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
@@ -25,6 +26,8 @@ use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 
+/// It works along for as long as the user does.
+const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
 const GAME_BUBBLE_MS: u32 = 4000;
 /// Longer sentences are no small talk.
 const SMALL_TALK_WORDS: usize = 6;
@@ -342,6 +345,7 @@ impl Reflexes {
                 self.show(None, rps::invitation(language).to_owned());
                 return Some(self.words(Topic::RpsInvite));
             }
+            "ball" => return Some(self.asked(body::ability("play_ball")?)?.line),
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),
@@ -437,6 +441,13 @@ impl Reflexes {
     }
 
     fn pomodoro(&self, on: bool) -> String {
+        if let Some(body) = &self.body {
+            if on {
+                body.works_along(WORK_PHASE);
+            } else {
+                body.stops_work();
+            }
+        }
         let mut companion = life::lock(&self.companion);
         if on {
             companion.start_pomodoro(Now::at(&Local::now()));
@@ -485,8 +496,10 @@ impl Reflexes {
                     Activity::Tea => "drink_tea",
                     Activity::Fish => "go_fishing",
                     Activity::Sleep => "sleep",
+                    Activity::Work => "work_along",
                 });
             }
+            Together::Ball => return self.moves("play_ball"),
         };
         Some(says(line))
     }
@@ -1198,7 +1211,7 @@ mod tests {
     fn has_an_answer_for_every_meaning() {
         let it = reflexes();
         for meaning in hearing::meanings() {
-            if body::ability(meaning).is_some() || meaning == "ball" || meaning == "work_along" {
+            if body::ability(meaning).is_some() || meaning == "ball" {
                 continue;
             }
             let line = it.answer_to(meaning, &Local::now());

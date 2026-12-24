@@ -1,14 +1,13 @@
-//! Pages below another one: figures, languages, memories and the board.
+//! Pages below another one: figures, languages and memories.
 
 use egui::{Stroke, vec2};
 use nudgeling_protocol::Language;
 
-use super::{Menu, Sure, View, WIDTH};
+use super::{Menu, Sure, View};
 use crate::draw;
 use crate::model::{SettingsChange, UiEvent};
-use crate::style::{ACCENT_HOVER, BAD, DIM, HEART, SMALL_PX, TEXT, TEXT_PX};
+use crate::style::{BAD, DIM, SMALL_PX, TEXT, TEXT_PX};
 use crate::text::{self, T};
-use crate::tictactoe::{Board, Sign};
 use crate::widgets::{self, Kind};
 
 impl Menu {
@@ -104,70 +103,6 @@ impl Menu {
             if clicked && self.confirmed(Sure::Forget(item.id)) {
                 events.push(UiEvent::MemoryForgotten(item.id));
             }
-        }
-    }
-
-    pub(super) fn board(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        let status = match self.board.result() {
-            Some(nudgeling_protocol::BoardResult::UserWon) => T::UserWon,
-            Some(nudgeling_protocol::BoardResult::AvatarWon) => T::AvatarWon,
-            Some(nudgeling_protocol::BoardResult::Draw) => T::Draw,
-            None if self.thinking => T::Thinking,
-            None => T::YourTurn,
-        };
-        ui.vertical_centered(|ui| ui.label(view.t(status)));
-        let (cell, gap) = (76.0, 6.0);
-        let mut chosen = None;
-        for row in 0..3 {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                ui.add_space((WIDTH - 3.0 * cell - 2.0 * gap) / 2.0 - gap);
-                let signs = self.board.fields;
-                for (field, sign) in signs.into_iter().enumerate().skip(row * 3).take(3) {
-                    let mark = match sign {
-                        Sign::Nobody => "",
-                        Sign::User => " ×",
-                        Sign::Avatar => " ○",
-                    };
-                    let name = format!("{} {}{mark}", view.t(T::Field), field + 1);
-                    let size = vec2(cell, cell);
-                    let button =
-                        widgets::icon_button(ui, &name, Kind::Normal, size, |p, r| match sign {
-                            Sign::User => {
-                                let stroke = Stroke::new(4.0, ACCENT_HOVER);
-                                draw::cross(p, r.center(), 15.0, stroke);
-                            }
-                            Sign::Avatar => {
-                                p.circle_stroke(r.center(), 17.0, Stroke::new(4.0, HEART));
-                            }
-                            Sign::Nobody => {}
-                        });
-                    if button.clicked() {
-                        chosen = Some(field);
-                    }
-                }
-            });
-        }
-        if let Some(field) = chosen
-            && !self.thinking
-            && self.board.put(field, Sign::User)
-        {
-            self.thinking = true;
-            self.think_since = Some(view.now);
-            self.after_move(events);
-            ui.ctx().request_repaint();
-        }
-        let again = ui.vertical_centered(|ui| {
-            widgets::Button::new(view.t(T::NewRound), Kind::Normal).show(ui)
-        });
-        if again.inner.clicked() {
-            // They take turns in starting.
-            self.board = Board::default();
-            self.user_starts = !self.user_starts;
-            self.thinking = !self.user_starts;
-            self.think_since = Some(view.now);
-            ui.ctx().request_repaint();
         }
     }
 }

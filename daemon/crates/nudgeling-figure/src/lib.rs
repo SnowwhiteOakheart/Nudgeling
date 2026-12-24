@@ -8,6 +8,7 @@
 //! through the trait [`rig::Rig`]; [`placeholder::model`] is a figure for it
 //! without any file.
 
+mod accessory;
 pub mod avatar;
 mod blossom;
 mod body;

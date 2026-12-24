@@ -164,6 +164,9 @@ pub trait Rig {
     fn set_breath(&mut self, breath: f32);
     /// Blossom in the hair (a name of the protocol's colors), `""` takes it out.
     fn set_blossom(&mut self, color: &str);
+    /// Something to wear on the head (a name of the protocol's accessories);
+    /// `""` and `none` take it off.
+    fn set_accessory(&mut self, name: &str);
     /// More dances: `.vrma` files.
     fn add_dances(&mut self, files: &[PathBuf]);
     /// Chooses the clip of the next dance; its length in seconds, 0 if there is only the usual one.
@@ -182,7 +185,7 @@ pub trait Rig {
     fn set_talking(&mut self, talking: bool);
     fn set_mood(&mut self, label: &str, energy: f32);
 
-    /// Small things it wears (the blossom), as posed by the last `update`.
+    /// Small things it wears (blossom, hat, glasses), as posed by the last `update`.
     fn props(&self) -> Vec<Prop> {
         Vec::new()
     }

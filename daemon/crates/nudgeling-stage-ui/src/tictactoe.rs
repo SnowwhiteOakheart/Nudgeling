@@ -15,6 +15,20 @@ pub enum Sign {
     Avatar,
 }
 
+/// What a game on a board needs. Fields have numbers; what they mean is up to
+/// the game.
+pub trait Rules {
+    /// `None` while the game is open.
+    fn result(&self) -> Option<BoardResult>;
+
+    /// Puts the sign of `who` on `field`; false if that is not possible.
+    fn put(&mut self, field: usize, who: Sign) -> bool;
+
+    /// Where the figure wants to go. `luck` and `pick` are chance in `0..1`:
+    /// whether it pays attention and which field it takes otherwise.
+    fn choose(&self, luck: f32, pick: f32) -> Option<usize>;
+}
+
 const LINES: [[usize; 3]; 8] = [
     [0, 1, 2],
     [3, 4, 5],
@@ -35,10 +49,8 @@ pub struct Board {
     pub fields: [Sign; 9],
 }
 
-impl Board {
-    /// `None` while the game is open.
-    #[must_use]
-    pub fn result(&self) -> Option<BoardResult> {
+impl Rules for Board {
+    fn result(&self) -> Option<BoardResult> {
         for [a, b, c] in LINES {
             let owner = self.fields[a];
             if owner != Sign::Nobody && owner == self.fields[b] && owner == self.fields[c] {
@@ -52,8 +64,7 @@ impl Board {
         (!self.fields.contains(&Sign::Nobody)).then_some(BoardResult::Draw)
     }
 
-    /// Puts the sign of `who` on `field`; false if that is not possible.
-    pub fn put(&mut self, field: usize, who: Sign) -> bool {
+    fn put(&mut self, field: usize, who: Sign) -> bool {
         if self.result().is_some() || self.fields.get(field) != Some(&Sign::Nobody) {
             return false;
         }
@@ -61,10 +72,7 @@ impl Board {
         true
     }
 
-    /// Where the figure wants to go. `luck` and `pick` are chance in `0..1`:
-    /// whether it pays attention and which free field it takes otherwise.
-    #[must_use]
-    pub fn choose(&self, luck: f32, pick: f32) -> Option<usize> {
+    fn choose(&self, luck: f32, pick: f32) -> Option<usize> {
         if let Some(win) = self.third(Sign::Avatar) {
             return Some(win);
         }
@@ -84,7 +92,9 @@ impl Board {
         let index = (pick * free.len() as f32) as usize;
         Some(free[index.min(free.len() - 1)])
     }
+}
 
+impl Board {
     /// The free field that completes a line of `who`.
     fn third(&self, who: Sign) -> Option<usize> {
         LINES.iter().find_map(|line| {

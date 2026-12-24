@@ -6,7 +6,8 @@
 
 use glam::Vec2;
 use nudgeling_protocol::{
-    AlarmItem, DaemonToStage, Food, MemoryItem, MoodLabel, NeedBars, StageToDaemon, VoiceState,
+    Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, MemoryItem, MoodLabel,
+    NeedBars, SkillItem, StageToDaemon, TaskItem, VoiceState,
 };
 
 use crate::geom::Rect;
@@ -34,6 +35,10 @@ pub struct UiModel {
     pub bond: Option<Bond>,
     pub inner: Option<InnerLife>,
     pub alarms: Vec<AlarmItem>,
+    pub tasks: Vec<TaskItem>,
+    pub album: Album,
+    /// What it may wear.
+    pub accessories: Vec<Accessory>,
     /// How the pomodoro stands, if one runs.
     pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,
@@ -42,6 +47,14 @@ pub struct UiModel {
     pub current_figure: String,
     /// The daemon can load more dances.
     pub offers_dances: bool,
+}
+
+/// See [`DaemonToStage::Album`].
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Album {
+    pub skills: Vec<SkillItem>,
+    pub catches: Vec<CatchItem>,
+    pub firsts: Vec<FirstItem>,
 }
 
 /// A snack in the figure's hand.

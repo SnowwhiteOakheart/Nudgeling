@@ -25,10 +25,17 @@ impl Menu {
             }
             self.snacks(ui, view, events);
             self.games(ui, view, events);
-            let link = widgets::link(ui, view.t(T::Together), view.t(T::TogetherShort));
-            if link.clicked() {
-                self.go(Page::Together, events);
-            }
+            ui.columns(2, |sides| {
+                if widgets::link(&mut sides[0], view.t(T::Together), "").clicked() {
+                    self.go(Page::Together, events);
+                }
+                let firsts = &view.input.album.firsts;
+                let seen = firsts.iter().filter(|f| f.day.is_some()).count();
+                let count = format!("{seen}/{}", firsts.len());
+                if widgets::link(&mut sides[1], view.t(T::Album), &count).clicked() {
+                    self.go(Page::Album, events);
+                }
+            });
         }
         self.foot(ui, view, events);
     }

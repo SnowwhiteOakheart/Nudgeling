@@ -311,6 +311,7 @@ async fn main() -> anyhow::Result<()> {
                 data_dir,
                 stage,
                 needs_stage: false,
+                autostart: None,
                 console: !no_console,
                 personality: Personality::default(),
                 temperament: temperament.into(),

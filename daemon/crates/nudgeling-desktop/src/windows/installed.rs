@@ -134,6 +134,31 @@ pub fn unlist_program(key: &str) -> Result<()> {
         .map_err(|err| failed(&err))
 }
 
+/// The command the entry `name` in `place` starts.
+pub(crate) fn autostart(place: &Path, name: &str) -> Option<String> {
+    let entries = CURRENT_USER.open(place.to_string_lossy()).ok()?;
+    entries.get_string(name).ok()
+}
+
+pub(crate) fn set_autostart(place: &Path, name: &str, program: Option<&Path>) -> Result<()> {
+    let write = || -> windows_registry::Result<()> {
+        let entries = CURRENT_USER.create(place.to_string_lossy())?;
+        match program {
+            Some(program) => entries.set_string(name, format!("\"{}\"", program.display())),
+            None if entries.get_string(name).is_ok() => entries.remove_value(name),
+            None => Ok(()),
+        }
+    };
+    write().map_err(|err| failed(&err))
+}
+
+/// Removes a key and everything in it.
+pub(crate) fn remove_key(place: &Path) -> Result<()> {
+    CURRENT_USER
+        .remove_tree(place.to_string_lossy())
+        .map_err(|err| failed(&err))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

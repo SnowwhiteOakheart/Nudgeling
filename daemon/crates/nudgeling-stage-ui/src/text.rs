@@ -2,7 +2,7 @@
 //! figure says comes from the daemon.
 
 use nudgeling_protocol::{
-    Activity, BlossomColor, Food, Hand, Language, MoodLabel, Temperament, UiLanguage,
+    Accessory, Activity, BlossomColor, Food, Hand, Language, MoodLabel, Temperament, UiLanguage,
 };
 
 macro_rules! texts {
@@ -36,7 +36,6 @@ texts! {
     Memories: "Erinnerungen", "Memories";
     TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";
     Together: "Zusammen", "Together";
-    TogetherShort: "Timer, Spiele …", "Timers, games …";
     Timer: "Timer", "Timer";
     Pomodoro: "Pomodoro", "Pomodoro";
     PomodoroHelp: "25 Minuten arbeiten, 5 Minuten Pause, und wieder von vorn.", "Work for 25 minutes, rest for 5, and again.";
@@ -48,11 +47,43 @@ texts! {
     Coin: "Münze", "Coin";
     Dice: "Würfel", "Die";
     GuessNumber: "Zahl raten", "Guess a number";
+    PlayBall: "Ball spielen", "Play ball";
+    FourInARow: "Vier gewinnt", "Four in a row";
+    Column: "Spalte", "Column";
     KeepItBusy: "Beschäftigen", "Keep it busy";
     Read: "Lesen", "Read";
     DrinkTea: "Tee trinken", "Drink tea";
     Fish: "Angeln", "Fish";
     Sleep: "Schlafen", "Sleep";
+    WorkAlong: "Mitarbeiten", "Work along";
+    Tasks: "Aufgaben", "Tasks";
+    NewTask: "Neue Aufgabe …", "New task …";
+    AddTask: "Aufgabe hinzufügen", "Add the task";
+    TaskDone: "Erledigt", "Done";
+    DropTask: "Streichen", "Remove";
+    NoTasks: "Nichts zu tun. Schön!", "Nothing to do. Nice!";
+    TasksHelp: "Du kannst auch einfach sagen: „Setz Milch kaufen auf die Liste“.", "You can also just say: “add buy milk to my list”.";
+    Album: "Album", "Album";
+    Skills: "Was es gelernt hat", "What it learned";
+    SkillsHelp: "Wächst mit der Übung.", "Grows with practice.";
+    Catches: "Geangelt", "Fished";
+    CatchesHelp: "Mit mehr Übung beißen seltenere Dinge an.", "With more practice rarer things bite.";
+    Firsts: "Erste Male", "First times";
+    Wears: "Zubehör", "To wear";
+    WearsHelp: "Mit der Freundschaft kommt mehr dazu.", "More comes with the friendship.";
+    WearsAllHelp: "Ihr habt alles gesammelt.", "You collected all of it.";
+    Nothing: "Nichts", "Nothing";
+    Glasses: "Brille", "Glasses";
+    Headphones: "Kopfhörer", "Headphones";
+    PartyHat: "Partyhut", "Party hat";
+    TopHat: "Zylinder", "Top hat";
+    Crown: "Krone", "Crown";
+    DanceAlong: "Zu Musik tanzen", "Dance to music";
+    DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
+    NoticeComputer: "Akku und Auslastung bemerken", "Notice battery and load";
+    NoticeComputerHelp: "Sagt Bescheid, wenn der Akku leer wird oder der Computer lange schwitzt.", "Tells you when the battery runs low or the computer works hard for long.";
+    StartWithSystem: "Mit Windows starten", "Start with Windows";
+    StartWithSystemHelp: "Ist gleich da, wenn du dich anmeldest.", "Is there as soon as you sign in.";
     Rest: "Energie", "Energy";
     Fullness: "Satt", "Fed";
     Closeness: "Nähe", "Closeness";
@@ -217,6 +248,7 @@ pub const fn activity(activity: Activity) -> T {
         Activity::Tea => T::DrinkTea,
         Activity::Fish => T::Fish,
         Activity::Sleep => T::Sleep,
+        Activity::Work => T::WorkAlong,
     }
 }
 
@@ -241,6 +273,19 @@ pub const fn mood(mood: MoodLabel) -> T {
         MoodLabel::Sleepy => T::Sleepy,
         MoodLabel::Bored => T::Bored,
         MoodLabel::Grumpy => T::Grumpy,
+    }
+}
+
+/// Name of something to wear.
+#[must_use]
+pub const fn accessory(accessory: Accessory) -> T {
+    match accessory {
+        Accessory::None => T::Nothing,
+        Accessory::Glasses => T::Glasses,
+        Accessory::Headphones => T::Headphones,
+        Accessory::PartyHat => T::PartyHat,
+        Accessory::TopHat => T::TopHat,
+        Accessory::Crown => T::Crown,
     }
 }
 

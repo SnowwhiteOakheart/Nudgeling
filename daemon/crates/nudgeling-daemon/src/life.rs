@@ -18,6 +18,7 @@ use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::progress::{First, Skill};
 use nudgeling_brain::companion::{
     Companion, CompanionState, Now, Opinion, Reaction, Slumber, lines,
 };
@@ -26,14 +27,17 @@ use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, DesktopIcon, WindowInfo};
 use nudgeling_protocol::{
-    ActionOutcome, Activity, AlarmItem, BoardResult, CarryState, DaemonToStage, Descent,
-    Expression, Food, Gesture, HideState, HorizontalDirection, Language, Locomotion, LookTarget,
-    MoodLabel, ScreenPoint, ScreenRect, Together, TouchKind, TouchZone, WindowId,
+    ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
+    DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, HideState, HorizontalDirection,
+    Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect, SkillItem, TaskItem,
+    Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
+use nudgeling_voice::beat::BeatListener;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
@@ -174,6 +178,50 @@ impl Bell {
     }
 }
 
+/// What it learned, caught and saw for the first time.
+fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
+    let names = &lines::of(match language {
+        UiLanguage::De => Language::De,
+        UiLanguage::En => Language::En,
+    })
+    .catches;
+    DaemonToStage::Album {
+        skills: Skill::ALL
+            .into_iter()
+            .map(|skill| SkillItem {
+                name: skill.name(language).to_owned(),
+                level: u8::try_from(state.skills.level(skill)).unwrap_or(u8::MAX),
+                progress: state.skills.progress(skill),
+            })
+            .collect(),
+        catches: names
+            .iter()
+            .enumerate()
+            .map(|(kind, name)| {
+                let count = state.catches.count(kind);
+                CatchItem {
+                    name: if count > 0 {
+                        name.clone()
+                    } else {
+                        String::new()
+                    },
+                    count,
+                }
+            })
+            .collect(),
+        firsts: First::ALL
+            .into_iter()
+            .map(|first| FirstItem {
+                title: first.title(language).to_owned(),
+                day: state.album.day(first).map(|day| {
+                    day.format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                        .to_string()
+                }),
+            })
+            .collect(),
+    }
+}
+
 /// How long a line stays readable.
 pub(crate) fn bubble_ms(text: &str) -> u32 {
     let chars = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
@@ -259,8 +307,10 @@ pub struct Life {
     notices: Arc<Mutex<Notices>>,
     pastimes: Pastimes,
     senses: Arc<Mutex<Senses>>,
+    /// Open while music plays.
+    ears: Arc<Mutex<Option<BeatListener>>>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 2]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 4]>>,
 }
 
 /// What it notices of the user's work.
@@ -271,6 +321,11 @@ struct Senses {
     usage: Usage,
     /// Whether key presses are counted; `None` until it was asked for.
     counts_keys: Option<bool>,
+    music: Music,
+    computer: Computer,
+    types_along: TypesAlong,
+    /// It said so already; not again before this.
+    next_song: Option<Instant>,
 }
 
 /// What it noticed on the desktop.
@@ -299,6 +354,7 @@ impl Life {
         Self {
             pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
             senses: Arc::default(),
+            ears: Arc::default(),
             shown: Arc::default(),
             percher,
             desktop,
@@ -746,11 +802,11 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [None, None];
+        *self.lock_shown() = [const { None }; 4];
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 2]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 4]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -793,7 +849,17 @@ impl Life {
                     format!("{phase}, {left} {} min", p.minutes_left(now.ms))
                 }),
             };
-            [inner, clocks]
+            let tasks = DaemonToStage::Tasks {
+                items: state
+                    .tasks
+                    .iter()
+                    .map(|task| TaskItem {
+                        id: task.id,
+                        text: task.text.clone(),
+                    })
+                    .collect(),
+            };
+            [inner, clocks, tasks, album(state, language)]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {
@@ -847,6 +913,125 @@ impl Life {
         }
         if wanted && let Ok(count) = self.desktop.key_presses() {
             senses.typing.counted(now.ms, count);
+        }
+    }
+
+    /// Dances as long as the computer plays music. Only how loud it is counts;
+    /// nothing of it is kept.
+    async fn hear_music(&self, now: Now, may_dance: bool) {
+        // Its own voice is no music.
+        let talks = self.is_talking();
+        let level = may_dance
+            .then(|| self.desktop.output_level().ok())
+            .flatten();
+        let level = level.map(|level| if talks { 0.0 } else { level });
+        let beat = self.lock_ears().as_ref().and_then(BeatListener::beat);
+        let step = self
+            .lock_senses()
+            .music
+            .goes_on(Instant::now(), level, beat);
+        match step {
+            Step::Wait => {}
+            Step::Open => match tokio::task::spawn_blocking(BeatListener::start).await {
+                Ok(Ok(listener)) => *self.lock_ears() = Some(listener),
+                failed => {
+                    tracing::debug!(?failed, "cannot hear the music");
+                    self.lock_senses().music.failed(Instant::now());
+                }
+            },
+            Step::Close { danced } => {
+                let listener = self.lock_ears().take();
+                // Waits for its thread.
+                tokio::task::spawn_blocking(move || drop(listener));
+                if danced {
+                    self.hub.send(DaemonToStage::Music { beat: None });
+                }
+            }
+            Step::Pause => self.hub.send(DaemonToStage::Music { beat: None }),
+            Step::Tell { beat, begins } => {
+                self.hub.send(DaemonToStage::Music { beat: Some(beat) });
+                if begins {
+                    self.begins_to_dance(now);
+                }
+            }
+        }
+    }
+
+    fn begins_to_dance(&self, now: Now) {
+        /// Not a word about every song.
+        const SONGS_EVERY: Duration = Duration::from_secs(60 * 60);
+        tracing::debug!("music, it dances along");
+        lock(&self.companion).danced(now, true);
+        let is_new = {
+            let mut senses = self.lock_senses();
+            let is_new = senses.next_song.is_none_or(|next| Instant::now() >= next);
+            if is_new {
+                senses.next_song = Some(Instant::now() + SONGS_EVERY);
+            }
+            is_new && !senses.typing.is_typing(now.ms)
+        };
+        if is_new {
+            let reaction = lock(&self.companion).remarks(Topic::MusicDance);
+            self.react(reaction);
+        }
+    }
+
+    fn lock_ears(&self) -> MutexGuard<'_, Option<BeatListener>> {
+        self.ears.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What it says about battery and processor, if anything.
+    fn look_at_computer(&self, now: Now, wanted: bool) -> Option<Topic> {
+        if !wanted || !self.lock_senses().computer.is_due(now.ms) {
+            return None;
+        }
+        let power = self.desktop.power().ok().flatten();
+        let time = self.desktop.processor_time().ok();
+        self.lock_senses().computer.sees(now.ms, power, time)
+    }
+
+    /// The ball came back, or they stopped playing.
+    pub fn played_ball(&self, state: BallState) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            match state {
+                BallState::Caught => companion.ball(now, true),
+                BallState::Missed => companion.ball(now, false),
+                BallState::Over => Some(companion.remarks(Topic::BallOver)),
+            }
+        };
+        if let Some(reaction) = reaction {
+            self.react(reaction);
+        }
+    }
+
+    /// The user gave it something to wear.
+    pub fn dressed(&self) {
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            companion.first(Now::at(&Local::now()), First::Dressed);
+            companion.remarks(Topic::WearsNew)
+        };
+        self.react(reaction);
+    }
+
+    /// The user put something on their list.
+    pub fn add_task(&self, text: &str) {
+        let line = lock(&self.companion).add_task(text);
+        self.react(Reaction {
+            face: Some((Expression::Happy, 1500)),
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
+    /// The user ticked something off.
+    pub fn finish_task(&self, id: u32) {
+        let reaction = lock(&self.companion).finish_task(Now::at(&Local::now()), id);
+        if let Some(reaction) = reaction {
+            self.react(reaction);
         }
     }
 
@@ -1100,6 +1285,8 @@ impl Life {
             runner.give_back(true);
         }
         self.feel_typing(Now::at(&Local::now()), false);
+        let ears = self.lock_ears().take();
+        drop(ears);
         // Shut down before the user was told: it rings after the restart.
         if let Some(alarm) = bell.ringing.take() {
             lock(&self.companion).put_back_alarm(alarm);
@@ -1145,6 +1332,7 @@ impl Life {
             }
             let phase = lock(&self.companion).take_pomodoro(now);
             if let Some(reaction) = phase {
+                self.follow_pomodoro();
                 self.announce(&reaction).await;
                 return;
             }
@@ -1161,7 +1349,21 @@ impl Life {
             now.minute,
             (settings.quiet_hours.from, settings.quiet_hours.to),
         );
+        let dances = settings.dances_along
+            && has_stage
+            && !quiet
+            && !self.desktop.is_fullscreen_active().unwrap_or(false);
+        self.hear_music(now, dances).await;
         self.wake_up();
+        let stretch = self.lock_senses().typing.stretch_ms(now.ms);
+        let works = self.pastimes.doing() == Some(Activity::Work);
+        if self
+            .lock_senses()
+            .types_along
+            .leaves(now.ms, stretch, works)
+        {
+            self.pastimes.stop();
+        }
         if let Some(reaction) = self.pastimes.tick() {
             if !quiet {
                 self.react(reaction);
@@ -1233,12 +1435,20 @@ impl Life {
         };
         if let Some(reaction) = reaction {
             self.react(reaction);
-        } else if let Some(topic) = self.remark(now, scene, lively && !typing) {
+        } else if let Some(topic) = self
+            .look_at_computer(now, settings.notices_computer)
+            .or_else(|| self.remark(now, scene, lively && !typing))
+        {
             let reaction = lock(&self.companion).remarks(topic);
             self.react(reaction);
             return;
         }
         if doing.is_some() {
+            return;
+        }
+        if lively && self.lock_senses().types_along.joins(now.ms, stretch) {
+            // Until the user stops, or an hour at most.
+            self.body().works_along(Duration::from_secs(3600));
             return;
         }
         if self.percher.take_time_over() {
@@ -1252,6 +1462,21 @@ impl Life {
             && self.act(idea.action, stage, lively).await
         {
             lock(&self.companion).did(idea);
+        }
+    }
+
+    /// Gets its laptop for work and puts it away for the break.
+    fn follow_pomodoro(&self) {
+        let left = {
+            let companion = lock(&self.companion);
+            let pomodoro = companion.state().pomodoro.as_ref();
+            pomodoro
+                .filter(|p| p.phase == Phase::Work)
+                .map(|p| p.minutes_left(Now::at(&Local::now()).ms))
+        };
+        match left.and_then(|minutes| u64::try_from(minutes).ok()) {
+            Some(minutes) => self.body().works_along(Duration::from_secs(minutes * 60)),
+            None => self.body().stops_work(),
         }
     }
 
@@ -1681,6 +1906,54 @@ mod tests {
         life.feel_typing(now, false);
         assert!(!life.lock_senses().typing.is_typing(now.ms));
         assert!(desktop.key_presses().is_err(), "nobody counts any more");
+    }
+
+    #[tokio::test]
+    async fn notices_the_battery() {
+        let desktop = Arc::new(MockDesktop::new());
+        let life = life(Arc::clone(&desktop), memory());
+        let mut now = Now::at(&Local::now());
+        desktop.set_power(Some(nudgeling_desktop::Power {
+            percent: 9,
+            is_plugged_in: false,
+        }));
+        assert_eq!(life.look_at_computer(now, false), None);
+        assert_eq!(life.look_at_computer(now, true), Some(Topic::BatteryLow));
+        now.ms += 60_000;
+        assert_eq!(life.look_at_computer(now, true), None);
+    }
+
+    #[tokio::test]
+    async fn gets_its_laptop_for_work_and_puts_it_away() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        lock(life.companion()).start_pomodoro(Now::at(&Local::now()));
+        life.follow_pomodoro();
+        assert_eq!(life.pastimes.doing(), Some(Activity::Work));
+        lock(life.companion()).stop_pomodoro();
+        life.follow_pomodoro();
+        assert_eq!(life.pastimes.doing(), None);
+    }
+
+    #[tokio::test]
+    async fn keeps_tasks_and_album() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        life.add_task("Milch kaufen");
+        life.played_ball(BallState::Caught);
+        life.dressed();
+        let id = {
+            let companion = lock(life.companion());
+            let state = companion.state();
+            assert!(state.album.day(First::Ball).is_some());
+            assert!(state.album.day(First::Dressed).is_some());
+            let DaemonToStage::Album { firsts, skills, .. } = album(state, UiLanguage::De) else {
+                panic!("the album");
+            };
+            assert!(firsts.iter().filter(|f| f.day.is_some()).count() >= 2);
+            assert_eq!(skills.len(), Skill::ALL.len());
+            state.tasks.iter().next().expect("the task").id
+        };
+        life.finish_task(id);
+        assert_eq!(lock(life.companion()).state().tasks.iter().len(), 0);
     }
 
     #[tokio::test]

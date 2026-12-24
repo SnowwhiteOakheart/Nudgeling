@@ -2,7 +2,7 @@
 //! strict needs, which are off by default.
 
 use chrono::NaiveDate;
-use nudgeling_protocol::UiLanguage;
+use nudgeling_protocol::{Accessory, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 /// Points for a new day together.
@@ -74,6 +74,34 @@ pub struct Gifts {
     pub blossom: bool,
     /// Good friends: the user may choose the color.
     pub blossom_colors: bool,
+    /// Level the bond reached at best.
+    pub level: usize,
+}
+
+impl Gifts {
+    /// What it may wear, nothing included. Empty before there is a choice.
+    #[must_use]
+    pub fn accessories(&self) -> Vec<Accessory> {
+        if self.level == 0 {
+            return Vec::new();
+        }
+        Accessory::ALL
+            .into_iter()
+            .filter(|a| level_for(*a) <= self.level)
+            .collect()
+    }
+}
+
+/// Level of the bond that brings something to wear.
+const fn level_for(accessory: Accessory) -> usize {
+    match accessory {
+        Accessory::None => 0,
+        Accessory::Glasses => 1,
+        Accessory::Headphones => 2,
+        Accessory::PartyHat => 3,
+        Accessory::TopHat => 4,
+        Accessory::Crown => 5,
+    }
 }
 
 /// Bond with the user.
@@ -116,6 +144,7 @@ impl Bond {
         Gifts {
             blossom: level >= BLOSSOM_LEVEL,
             blossom_colors: level >= COLORS_LEVEL,
+            level,
         }
     }
 
@@ -189,6 +218,18 @@ impl Bond {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_level_brings_something_to_wear() {
+        for level in 0..LEVELS.len() {
+            let gifts = Gifts {
+                level,
+                ..Gifts::default()
+            };
+            let expected = if level == 0 { 0 } else { level + 1 };
+            assert_eq!(gifts.accessories().len(), expected);
+        }
+    }
 
     fn day(d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 3, d).expect("date")

@@ -14,10 +14,10 @@ use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
+use nudgeling_desktop::{Autostart, DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem, QuietHours,
-    StageToDaemon, UiLanguage, VoiceState, WindowId,
+    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem,
+    QuietHours, StageToDaemon, UiLanguage, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -70,6 +70,8 @@ pub struct DaemonConfig {
     /// Without a figure there is no way to talk to the program or to end it:
     /// stop if the stage cannot be kept running.
     pub needs_stage: bool,
+    /// Entry that starts it with the user's session; `None`: not to be changed.
+    pub autostart: Option<Autostart>,
 }
 
 /// Shared handles used by command execution and event handling.
@@ -88,6 +90,7 @@ struct Ctx {
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
     settings: SharedSettings,
+    autostart: Option<Autostart>,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
     voice: Arc<Mutex<VoiceNow>>,
@@ -412,7 +415,8 @@ impl Ctx {
     /// Changes a setting, tells the stage and stores it.
     async fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
         let (before, settings) = self.settings.change(change);
-        self.hub.send(settings.for_stage(self.life.gifts()));
+        self.hub
+            .send(settings.for_stage(self.life.gifts(), self.starts_with_system()));
         if settings.ui_language != before.ui_language {
             self.hub.send(self.life.bond());
         }
@@ -445,6 +449,23 @@ impl Ctx {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
         }
         Ok(())
+    }
+
+    /// Whether this program starts with the user's session.
+    fn starts_with_system(&self) -> Option<bool> {
+        let entry = self.autostart.as_ref()?;
+        let this = std::env::current_exe().ok()?;
+        Some(entry.program().is_some_and(|program| program == this))
+    }
+
+    fn start_with_system(&self, on: bool) {
+        let Some(entry) = &self.autostart else { return };
+        let done = std::env::current_exe()
+            .map_err(anyhow::Error::from)
+            .and_then(|this| Ok(entry.set(on.then_some(this.as_path()))?));
+        if let Err(err) = done {
+            tracing::warn!(on, "start with the system not changed: {err:#}");
+        }
     }
 
     async fn send_memories(&self) -> anyhow::Result<()> {
@@ -597,6 +618,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         hub,
         mood,
         settings,
+        autostart: config.autostart.filter(Autostart::is_supported),
         listening: Arc::new(watch::Sender::new(listening(&stored))),
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
         lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
@@ -734,7 +756,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.runner.set_screens(overlay_rect, screens.clone());
                 ctx.life.percher().stage_connected(overlay_rect, screens);
                 ctx.life.stage_connected(overlay_rect);
-                ctx.hub.send(ctx.settings().for_stage(ctx.life.gifts()));
+                let is_on = ctx.starts_with_system();
+                ctx.hub
+                    .send(ctx.settings().for_stage(ctx.life.gifts(), is_on));
                 ctx.hub.send(ctx.life.bond());
                 ctx.send_voice();
                 ctx.send_dances();
@@ -767,7 +791,16 @@ async fn stage_event_loop(ctx: Ctx) {
                 reads_titles,
                 notices_typing,
                 remembers_titles,
+                dances_along,
+                notices_computer,
+                starts_with_system,
+                accessory,
+                has_visitors,
             } => {
+                if let Some(on) = starts_with_system {
+                    ctx.start_with_system(on);
+                }
+                let wore = ctx.settings().accessory;
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
@@ -791,10 +824,17 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
+                    s.dances_along = dances_along.unwrap_or(s.dances_along);
+                    s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
+                    s.accessory = accessory.unwrap_or(s.accessory);
+                    s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
+                }
+                if accessory.is_some_and(|new| new != wore && new != Accessory::None) {
+                    ctx.life.dressed();
                 }
             }
             StageToDaemon::AvatarChosen { file } => {
@@ -839,6 +879,10 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
+            StageToDaemon::Ball { state } => ctx.life.played_ball(state),
+            StageToDaemon::AddTask { text } => ctx.life.add_task(&text),
+            StageToDaemon::FinishTask { id } => ctx.life.finish_task(id),
+            StageToDaemon::DropTask { id } => life::lock(ctx.life.companion()).drop_task(id),
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::AvatarLetGo { seat } => {
@@ -957,7 +1001,8 @@ async fn mood_ticker(ctx: Ctx) {
         }
         if gifts != ctx.life.gifts() {
             gifts = ctx.life.gifts();
-            ctx.hub.send(ctx.settings().for_stage(gifts));
+            ctx.hub
+                .send(ctx.settings().for_stage(gifts, ctx.starts_with_system()));
         }
         ctx.life.needs_draw_the_mood(MOOD_TICK);
         let changed = ctx

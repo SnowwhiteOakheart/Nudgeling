@@ -1,0 +1,272 @@
+//! Things to wear on the head, made of a few simple shapes. Like the blossom
+//! they find out how large the head with its hair is, so they fit everybody.
+
+use std::f32::consts::{PI, TAU};
+
+use glam::{Affine3A, Quat, Vec3, vec3};
+
+use crate::blossom::{HEAD_MIDDLE, surface};
+use crate::bones::HumanBone;
+use crate::model::{Model, NodeId};
+use crate::rig::{Prop, PropShape};
+use crate::skeleton::Skeleton;
+
+const DARK: [f32; 4] = [0.13, 0.13, 0.17, 1.0];
+const GLASS: [f32; 4] = [0.75, 0.88, 1.0, 0.22];
+const RED: [f32; 4] = [0.8, 0.18, 0.22, 1.0];
+const GOLD: [f32; 4] = [1.0, 0.78, 0.24, 1.0];
+const PARTY: [[f32; 4]; 2] = [[0.95, 0.42, 0.6, 1.0], [0.99, 0.86, 0.35, 1.0]];
+const CUSHION: [f32; 4] = [0.42, 0.75, 0.9, 1.0];
+
+/// From the head bone up to the eyes, compared to the height, as most have it.
+const EYES_ABOVE: f32 = 0.0365;
+
+/// Measures of a head in rest, in the space of the head bone. The figure looks
+/// along +z, its left is +x.
+#[derive(Debug, Clone)]
+pub(crate) struct Head {
+    node: NodeId,
+    /// World -> head bone, in rest.
+    into: Affine3A,
+    middle: Vec3,
+    eyes: [Vec3; 2],
+    /// From the middle to the top and to the sides, hair included.
+    top: f32,
+    side: f32,
+    /// How far in front the face is at the height of the eyes.
+    front: f32,
+    /// Of a usual figure with a head like this.
+    height: f32,
+}
+
+impl Head {
+    /// `None` without a head bone.
+    pub(crate) fn measure(model: &Model, skeleton: &Skeleton, height: f32) -> Option<Self> {
+        let node = skeleton.bone(HumanBone::Head)?;
+        // Some have a larger head than others: the eyes tell.
+        let eyes_above = skeleton.bone(HumanBone::LeftEye).map_or(0.0, |eye| {
+            skeleton.rest_at(eye).y - skeleton.rest_at(node).y
+        });
+        let height = height * (eyes_above / (height * EYES_ABOVE)).clamp(1.0, 1.8);
+        let middle = skeleton.rest_at(node) + Vec3::Y * height * HEAD_MIDDLE;
+        let far = |from: Vec3, way: Vec3, usual: f32| {
+            surface(model, skeleton, node, from, way, height * 0.25)
+                .unwrap_or(height * usual)
+                .max(height * usual * 0.7)
+        };
+        let eye = |bone, side: f32| {
+            skeleton
+                .bone(bone)
+                .map_or(middle + vec3(side * 0.021, 0.0, 0.045) * height, |eye| {
+                    skeleton.rest_at(eye)
+                })
+        };
+        let eyes = [eye(HumanBone::LeftEye, 1.0), eye(HumanBone::RightEye, -1.0)];
+        let between = (eyes[0] + eyes[1]) * 0.5;
+        let start = vec3(middle.x, between.y, middle.z);
+        Some(Self {
+            node,
+            into: skeleton.rest_globals[node].inverse(),
+            middle,
+            eyes,
+            top: far(middle, Vec3::Y, 0.09),
+            // The wider side, lest one ear cup hides in the hair.
+            side: far(middle, Vec3::X, 0.065).max(far(middle, Vec3::NEG_X, 0.065)),
+            // Fringes hang over the face: from the eyes themselves.
+            front: (between.z - middle.z + height * 0.012)
+                .max(far(start - Vec3::Y * height * 0.012, Vec3::Z, 0.05).min(height * 0.085)),
+            height,
+        })
+    }
+
+    /// `name`: as in the protocol; nothing for others.
+    pub(crate) fn props(&self, name: &str, globals: &[Affine3A], root: &Affine3A) -> Vec<Prop> {
+        let whole = *root * globals[self.node] * self.into;
+        let scale = root.transform_vector3(Vec3::Y).length();
+        let mut wear = Wear {
+            whole,
+            unit: self.height,
+            scale,
+            props: Vec::new(),
+        };
+        match name {
+            "glasses" => self.glasses(&mut wear),
+            "headphones" => self.headphones(&mut wear),
+            "party_hat" => self.party_hat(&mut wear),
+            "top_hat" => self.top_hat(&mut wear),
+            "crown" => self.crown(&mut wear),
+            _ => {}
+        }
+        wear.props
+    }
+
+    /// On the head, tilted a little; how wide a hat has to be there.
+    fn on_top(&self, sinks: f32) -> Affine3A {
+        Affine3A::from_rotation_translation(
+            Quat::from_rotation_z(-0.1) * Quat::from_rotation_x(-0.06),
+            self.middle + Vec3::Y * (self.top - sinks * self.height),
+        )
+    }
+
+    fn glasses(&self, wear: &mut Wear) {
+        let h = self.height;
+        let apart = (self.eyes[0].x - self.eyes[1].x).abs().max(h * 0.036) * 0.5;
+        let radius = (apart * 0.84).min(h * 0.024);
+        let y = (self.eyes[0].y + self.eyes[1].y) * 0.5 - h * 0.002;
+        let z = self.middle.z + self.front + h * 0.004;
+        let x = self.middle.x;
+        for side in [1.0_f32, -1.0] {
+            let center = vec3(x + side * apart, y, z);
+            let ring = (0..=20_u8).map(|i| {
+                let (sin, cos) = (TAU * f32::from(i) / 20.0).sin_cos();
+                center + vec3(cos * radius, sin * radius, 0.0)
+            });
+            wear.tube(ring, 0.0024, DARK);
+            wear.part(
+                PropShape::Cylinder,
+                vec3(radius * 1.94, h * 0.001, radius * 1.94),
+                Quat::from_rotation_x(PI * 0.5),
+                center,
+                GLASS,
+            );
+            // Around the temple to the ear.
+            let hinge = center + vec3(side * radius, h * 0.004, 0.0);
+            let temple = vec3(
+                x + side * (apart + radius + h * 0.008),
+                y + h * 0.003,
+                z - h * 0.022,
+            );
+            let ear = vec3(x + side * h * 0.05, y, self.middle.z);
+            wear.tube([hinge, temple, ear], 0.002, DARK);
+        }
+        let inner = apart - radius;
+        wear.tube(
+            [
+                vec3(x + inner, y + h * 0.003, z),
+                vec3(x, y + h * 0.007, z + h * 0.001),
+                vec3(x - inner, y + h * 0.003, z),
+            ],
+            0.0022,
+            DARK,
+        );
+    }
+
+    fn headphones(&self, wear: &mut Wear) {
+        let h = self.height;
+        let ears = self.middle - Vec3::Y * h * 0.012;
+        let (wide, high) = (self.side + h * 0.006, self.top + h * 0.022);
+        let arch = (0..=18_u8).map(|i| {
+            let (sin, cos) = (PI * f32::from(i) / 18.0).sin_cos();
+            // Rounder than an ellipse, as hair is wide above the ears.
+            ears + vec3(cos * wide, sin.powf(0.8) * high, 0.0)
+        });
+        wear.tube(arch, 0.0055, DARK);
+        for side in [1.0_f32, -1.0] {
+            let at = ears + Vec3::X * side * wide;
+            let turn = Quat::from_rotation_z(PI * 0.5);
+            let disc = |r: f32, d: f32| vec3(h * r, h * d, h * r);
+            wear.part(PropShape::Cylinder, disc(0.05, 0.016), turn, at, DARK);
+            let inside = at - Vec3::X * side * h * 0.008;
+            wear.part(PropShape::Sphere, disc(0.054, 0.022), turn, inside, CUSHION);
+            let outside = at + Vec3::X * side * h * 0.008;
+            wear.part(PropShape::Sphere, disc(0.03, 0.01), turn, outside, CUSHION);
+        }
+    }
+
+    fn party_hat(&self, wear: &mut Wear) {
+        const RINGS: u8 = 14;
+        let h = self.height;
+        let place = self.on_top(0.014);
+        for ring in 0..RINGS {
+            let share = f32::from(ring) / f32::from(RINGS);
+            let wide = h * 0.075 * (1.0 - share);
+            let at = place.transform_point3(Vec3::Y * h * 0.11 * share);
+            let turn = Quat::from_mat3a(&place.matrix3);
+            let color = PARTY[usize::from(ring / 3 % 2)];
+            let size = vec3(wide, h * 0.0086, wide);
+            wear.part(PropShape::Cylinder, size, turn, at, color);
+        }
+        let tip = place.transform_point3(Vec3::Y * h * 0.112);
+        let size = Vec3::splat(h * 0.02);
+        wear.part(PropShape::Sphere, size, Quat::IDENTITY, tip, CUSHION);
+    }
+
+    fn top_hat(&self, wear: &mut Wear) {
+        let h = self.height;
+        let place = self.on_top(0.012);
+        let turn = Quat::from_mat3a(&place.matrix3);
+        for (wide, high, y, color) in [
+            (0.135, 0.005, 0.0, DARK),
+            (0.084, 0.085, 0.044, DARK),
+            (0.086, 0.014, 0.01, RED),
+            (0.09, 0.004, 0.087, DARK),
+        ] {
+            let at = place.transform_point3(Vec3::Y * h * y);
+            let size = vec3(wide, high, wide) * h;
+            wear.part(PropShape::Cylinder, size, turn, at, color);
+        }
+    }
+
+    fn crown(&self, wear: &mut Wear) {
+        const POINTS: u8 = 7;
+        let h = self.height;
+        let place = self.on_top(0.016);
+        let around = |angle: f32, r: f32, y: f32| {
+            place.transform_point3(vec3(angle.sin() * r, y, angle.cos() * r) * h)
+        };
+        for y in [0.0, 0.007, 0.014] {
+            let ring = (0..=24_u8).map(|i| around(TAU * f32::from(i) / 24.0, 0.04, y));
+            wear.tube(ring, 0.0045, GOLD);
+        }
+        let turn = Quat::from_mat3a(&place.matrix3);
+        for point in 0..POINTS {
+            let angle = TAU * f32::from(point) / f32::from(POINTS);
+            let half = TAU / f32::from(POINTS) * 0.42;
+            let tip = around(angle, 0.044, 0.044);
+            wear.tube(
+                [
+                    around(angle - half, 0.04, 0.014),
+                    tip,
+                    around(angle + half, 0.04, 0.014),
+                ],
+                0.0036,
+                GOLD,
+            );
+            wear.part(PropShape::Sphere, Vec3::splat(h * 0.012), turn, tip, GOLD);
+            let gem = around(angle, 0.0445, 0.007);
+            let color = if point % 2 == 0 { RED } else { CUSHION };
+            wear.part(PropShape::Sphere, Vec3::splat(h * 0.009), turn, gem, color);
+        }
+    }
+}
+
+/// Collects the parts, given in rest at the place of the head.
+struct Wear {
+    whole: Affine3A,
+    /// Height of the figure in rest, unit of the thickness of tubes.
+    unit: f32,
+    scale: f32,
+    props: Vec<Prop>,
+}
+
+impl Wear {
+    fn part(&mut self, shape: PropShape, size: Vec3, turn: Quat, at: Vec3, color: [f32; 4]) {
+        self.props.push(Prop {
+            shape,
+            transform: self.whole * Affine3A::from_scale_rotation_translation(size, turn, at),
+            color,
+        });
+    }
+
+    fn tube(&mut self, points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) {
+        let points = points.into_iter();
+        self.props.push(Prop {
+            shape: PropShape::Tube {
+                points: points.map(|p| self.whole.transform_point3(p)).collect(),
+                radius: radius * self.unit * self.scale,
+            },
+            transform: Affine3A::IDENTITY,
+            color,
+        });
+    }
+}

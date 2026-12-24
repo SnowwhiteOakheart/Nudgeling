@@ -16,6 +16,7 @@ mod icons;
 pub mod installed;
 mod key_presses;
 mod message;
+mod readings;
 mod test_window;
 
 pub use child_job::end_with_this_process;
@@ -55,7 +56,7 @@ pub use test_window::TestWindow;
 
 use crate::{
     BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, IconPicture, Picture,
-    Result, WindowInfo,
+    Power, ProcessorTime, Result, WindowInfo,
 };
 
 /// Window classes that belong to the shell and must never be touched.
@@ -414,6 +415,18 @@ impl DesktopAdapter for Win32Desktop {
         Ok(Duration::from_millis(u64::from(
             now.wrapping_sub(info.dwTime),
         )))
+    }
+
+    fn power(&self) -> Result<Option<Power>> {
+        readings::power().map_err(|e| os_error(&e))
+    }
+
+    fn processor_time(&self) -> Result<ProcessorTime> {
+        readings::processor_time().map_err(|e| os_error(&e))
+    }
+
+    fn output_level(&self) -> Result<f32> {
+        readings::output_level().map_err(|e| os_error(&e))
     }
 
     fn desktop_icons(&self) -> Result<Vec<DesktopIcon>> {

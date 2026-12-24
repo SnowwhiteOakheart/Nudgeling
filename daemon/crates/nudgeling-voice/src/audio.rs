@@ -50,6 +50,48 @@ fn mix_to_mono<T: Copy>(data: &[T], channels: usize, to_f32: impl Fn(T) -> f32) 
         .collect()
 }
 
+/// Hears what the speakers play: mono samples and their rate go to `hear` for
+/// as long as the stream lives. Only on Windows; elsewhere an output cannot be
+/// opened for listening.
+pub(crate) fn listen_to_output(
+    mut hear: impl FnMut(&[f32], u32) + Send + 'static,
+) -> Result<cpal::Stream, AudioError> {
+    if !cfg!(windows) {
+        return Err(AudioError::NoDevice("output for listening"));
+    }
+    let device = cpal::default_host()
+        .default_output_device()
+        .ok_or(AudioError::NoDevice("output"))?;
+    let supported = device
+        .default_output_config()
+        .map_err(device_err("output config"))?;
+    let format = supported.sample_format();
+    let config: StreamConfig = supported.config();
+    let (channels, rate) = (usize::from(config.channels), config.sample_rate);
+    let err_fn = |e: cpal::Error| tracing::debug!(%e, "listening to the speakers");
+    let stream = match format {
+        SampleFormat::F32 => device.build_input_stream::<f32, _, _>(
+            config,
+            move |data, _| hear(&mix_to_mono(data, channels, |s| s), rate),
+            err_fn,
+            None,
+        ),
+        SampleFormat::I16 => device.build_input_stream::<i16, _, _>(
+            config,
+            move |data, _| {
+                let to_f32 = |s| f32::from(s) / 32768.0;
+                hear(&mix_to_mono(data, channels, to_f32), rate);
+            },
+            err_fn,
+            None,
+        ),
+        other => return Err(AudioError::Format(other)),
+    }
+    .map_err(device_err("listening"))?;
+    stream.play().map_err(device_err("listening start"))?;
+    Ok(stream)
+}
+
 /// Running microphone capture. Stops when dropped.
 #[derive(Debug)]
 pub struct MicCapture {

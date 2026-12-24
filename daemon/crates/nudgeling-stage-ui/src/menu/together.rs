@@ -3,7 +3,7 @@
 use egui::{Stroke, vec2};
 use nudgeling_protocol::{Activity, Hand, Together};
 
-use super::{Menu, View};
+use super::{Menu, Page, View};
 use crate::draw;
 use crate::model::UiEvent;
 use crate::style::{DIM, SMALL_PX, TEXT, TEXT_PX};
@@ -21,6 +21,10 @@ impl Menu {
         view: &View<'_>,
         events: &mut Vec<UiEvent>,
     ) {
+        let open = view.input.tasks.len().to_string();
+        if widgets::link(ui, view.t(T::Tasks), &open).clicked() {
+            self.go(Page::Tasks, events);
+        }
         clocks(ui, view, events);
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, view.t(T::PlayARound), "");
@@ -34,26 +38,39 @@ impl Menu {
                 (view.t(T::Dice), Together::Dice),
             ];
             events.extend(choice(ui, &throws).map(UiEvent::Together));
-            // The guesses are typed or spoken.
-            let guess = [(view.t(T::GuessNumber), Together::GuessNumber)];
-            if let Some(guess) = choice(ui, &guess) {
+            // The guesses are typed or spoken, the ball flies over the desktop.
+            let outside = [
+                (view.t(T::GuessNumber), Together::GuessNumber),
+                (view.t(T::PlayBall), Together::Ball),
+            ];
+            if let Some(chosen) = choice(ui, &outside) {
                 self.close(events);
-                events.push(UiEvent::Together(guess));
+                events.push(UiEvent::Together(chosen));
+            }
+            let size = vec2(ui.available_width(), 30.0);
+            let four = widgets::Button::new(view.t(T::FourInARow), Kind::Inner)
+                .text_size(SMALL_PX + 1.0)
+                .sized(ui, size);
+            if four.clicked() {
+                self.go(Page::Four, events);
             }
         });
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, view.t(T::KeepItBusy), "");
             ui.add_space(5.0);
             ui.spacing_mut().item_spacing.y = GAP;
-            for pair in [
-                [Activity::Read, Activity::Tea],
-                [Activity::Fish, Activity::Sleep],
+            for row in [
+                &[Activity::Read, Activity::Tea, Activity::Fish] as &[_],
+                &[Activity::Work, Activity::Sleep],
             ] {
-                let pair = pair.map(|activity| {
-                    let name = view.t(text::activity(activity));
-                    (name, Together::Activity { activity })
-                });
-                if let Some(chosen) = choice(ui, &pair) {
+                let row: Vec<_> = row
+                    .iter()
+                    .map(|&activity| {
+                        let name = view.t(text::activity(activity));
+                        (name, Together::Activity { activity })
+                    })
+                    .collect();
+                if let Some(chosen) = choice(ui, &row) {
                     self.close(events);
                     events.push(UiEvent::Together(chosen));
                 }

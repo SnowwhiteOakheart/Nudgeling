@@ -22,6 +22,7 @@ pub struct Pastime {
     /// Only from the upper edge of a window.
     pub needs_window: bool,
     /// How much a temperament likes it, in the order of [`Temperament::ALL`].
+    /// 0: only together with the user.
     liked: [f32; Temperament::ALL.len()],
     /// Said at the beginning.
     pub begins: Topic,
@@ -31,7 +32,7 @@ pub struct Pastime {
 
 /// All of them.
 #[rustfmt::skip]
-pub const PASTIMES: [Pastime; 4] = [
+pub const PASTIMES: [Pastime; 5] = [
     Pastime {
         activity: Activity::Read, need: Need::Curiosity, ease: 0.7, seconds: (120, 300),
         needs_window: false, liked: [1.0, 0.6, 0.3, 0.6, 1.6],
@@ -52,6 +53,11 @@ pub const PASTIMES: [Pastime; 4] = [
         needs_window: false, liked: [0.3, 1.6, 0.2, 0.6, 0.5],
         begins: Topic::Doze, ends: Topic::Hello,
     },
+    Pastime {
+        activity: Activity::Work, need: Need::Closeness, ease: 0.5, seconds: (300, 1500),
+        needs_window: false, liked: [0.0; 5],
+        begins: Topic::WorkAlong, ends: Topic::WorkDone,
+    },
 ];
 
 impl Pastime {
@@ -63,6 +69,7 @@ impl Pastime {
             Activity::Tea => 1,
             Activity::Fish => 2,
             Activity::Sleep => 3,
+            Activity::Work => 4,
         };
         &PASTIMES[index]
     }

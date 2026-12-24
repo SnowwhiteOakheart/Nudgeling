@@ -21,6 +21,7 @@
 //! All methods are synchronous and fast (no blocking on other processes'
 //! message queues); they may be called directly from async tasks.
 
+mod autostart;
 mod camera;
 mod computer;
 mod error;
@@ -41,6 +42,7 @@ pub mod windows;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use autostart::Autostart;
 pub use camera::{Camera, CameraError, SystemCamera};
 pub use computer::{GraphicsCard, free_space, graphics_cards, speaks_german};
 pub use error::DesktopError;
@@ -48,7 +50,7 @@ pub use icon_picture::IconPicture;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
-pub use types::{BackendKind, Capabilities, DesktopIcon, WindowInfo};
+pub use types::{BackendKind, Capabilities, DesktopIcon, Power, ProcessorTime, WindowInfo};
 
 /// Tells the user about an error of a program without a terminal and waits until
 /// it is read. Elsewhere than on Windows it goes to stderr.
@@ -170,6 +172,50 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "key_presses",
             hint: "the buddy does not notice typing here",
+        })
+    }
+
+    /// Battery and power supply; `None` for a computer without a battery.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the system does not tell.
+    fn power(&self) -> Result<Option<Power>> {
+        #[cfg(target_os = "linux")]
+        if let Some(power) = linux::power() {
+            return Ok(power);
+        }
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "power",
+            hint: "the buddy does not notice the battery here",
+        })
+    }
+
+    /// Time all processors together spent working, and all of their time.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the system does not tell.
+    fn processor_time(&self) -> Result<ProcessorTime> {
+        #[cfg(target_os = "linux")]
+        if let Some(time) = linux::processor_time() {
+            return Ok(time);
+        }
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "processor_time",
+            hint: "the buddy does not notice how busy the computer is",
+        })
+    }
+
+    /// How loud the speakers play right now, `0.0..=1.0`. Nothing is recorded.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn output_level(&self) -> Result<f32> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "output_level",
+            hint: "the buddy does not dance to music here",
         })
     }
 

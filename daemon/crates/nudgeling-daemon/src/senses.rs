@@ -232,6 +232,13 @@ impl Typing {
         self.last_ms.is_some_and(|last| now_ms - last < TYPES_MS)
     }
 
+    /// How long the user has been typing, short pauses included.
+    #[must_use]
+    pub fn stretch_ms(&self, now_ms: i64) -> Option<i64> {
+        let last = self.last_ms?;
+        (now_ms - last <= PAUSE_MS).then_some(now_ms - self.since_ms)
+    }
+
     /// `true` once in the first pause after a long stretch.
     pub fn take_long(&mut self, now_ms: i64) -> bool {
         let Some(last) = self.last_ms else {

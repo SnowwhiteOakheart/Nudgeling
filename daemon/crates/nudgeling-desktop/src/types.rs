@@ -110,6 +110,36 @@ pub struct WindowInfo {
     pub is_foreground: bool,
 }
 
+/// The computer's battery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Power {
+    /// How full it is, `0..=100`.
+    pub percent: u8,
+    /// It is not needed right now.
+    pub is_plugged_in: bool,
+}
+
+/// Two readings tell how busy the processors were in between. The unit is up
+/// to the system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProcessorTime {
+    /// Time spent working.
+    pub busy: u64,
+    /// All time.
+    pub total: u64,
+}
+
+impl ProcessorTime {
+    /// Share of the time since `before` spent working, `0.0..=1.0`.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn load_since(self, before: Self) -> f32 {
+        let total = self.total.saturating_sub(before.total).max(1);
+        let busy = self.busy.saturating_sub(before.busy);
+        (busy as f64 / total as f64).min(1.0) as f32
+    }
+}
+
 /// An icon on the desktop.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DesktopIcon {
