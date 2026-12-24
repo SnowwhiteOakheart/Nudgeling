@@ -10,6 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use chrono::Local;
 use nudgeling_brain::companion::needs::Temperament;
+use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
@@ -235,17 +236,33 @@ async fn audit_text(ctx: &Ctx) -> String {
 /// What the menu shows of the memory, newest first.
 async fn memory_items(ctx: &Ctx) -> anyhow::Result<Vec<MemoryItem>> {
     const SHOWN: usize = 50;
+    let language = ctx.settings().ui_language;
+    let mut items: Vec<MemoryItem> = life::lock(ctx.life.companion())
+        .state()
+        .profile
+        .iter()
+        .map(|(about, text)| {
+            let (de, en) = about.names();
+            MemoryItem {
+                id: number_of(about),
+                text: format!("{}: {text}", language.pick(de, en)),
+            }
+        })
+        .collect();
     let Some(memory) = ctx.memory.clone() else {
-        return Ok(Vec::new());
+        return Ok(items);
     };
     let newest = tokio::task::spawn_blocking(move || memory.newest(SHOWN)).await??;
-    Ok(newest
-        .into_iter()
-        .map(|m| MemoryItem {
-            id: m.id,
-            text: m.content,
-        })
-        .collect())
+    items.extend(newest.into_iter().map(|m| MemoryItem {
+        id: m.id,
+        text: m.content,
+    }));
+    Ok(items)
+}
+
+/// What it knows about the user has numbers below zero in the menu.
+fn number_of(about: About) -> i64 {
+    -1 - about as i64
 }
 
 /// The newest memories with their numbers.
@@ -266,6 +283,10 @@ async fn memories_text(ctx: &Ctx) -> String {
 }
 
 async fn forget(ctx: &Ctx, id: i64) -> String {
+    if let Some(about) = About::ALL.into_iter().find(|a| number_of(*a) == id) {
+        life::lock(ctx.life.companion()).forget_user(Some(about));
+        return format!("{id} forgotten");
+    }
     let Some(memory) = ctx.memory.clone() else {
         return "error: no memory".to_owned();
     };

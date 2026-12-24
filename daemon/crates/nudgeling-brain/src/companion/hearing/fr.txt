@@ -1,0 +1,59 @@
+time|quelle heure est-il|il est quelle heure|dis-moi l'heure
+date|quel jour sommes-nous|quelle est la date d'aujourd'hui
+how_are_you|comment ça va|ça va|comment tu vas|comment te sens-tu
+can_do|qu'est-ce que tu sais faire|que peux-tu faire|aide
+joke|raconte-moi une blague|tu connais une blague|fais-moi rire
+story|raconte-moi une histoire|raconte-moi quelque chose|tu connais une histoire
+sing|chante-moi quelque chose|chante une chanson|tu sais chanter
+who_are_you|qui es-tu|comment tu t'appelles|tu es qui
+how_old|quel âge as-tu|tu as quel âge|quand es-tu né
+are_you_real|tu es réel|tu es un humain|tu es un robot
+what_doing|qu'est-ce que tu fais|tu fais quoi
+your_likes|qu'est-ce que tu aimes|quel est ton plat préféré|quelle est ta couleur préférée
+good_night|bonne nuit|dors bien|je vais me coucher|je vais au lit
+hello|bonjour|salut|coucou|bonsoir
+bye|au revoir|à plus tard|je dois y aller|à bientôt
+welcome|merci|merci beaucoup|c'est gentil
+praised|bien joué|je t'aime|tu es trop mignon|tu es le meilleur|je t'aime bien
+scolded|tu es bête|tu m'énerves|laisse-moi tranquille|tais-toi
+forgiven|je suis désolé|pardon|excuse-moi|je ne voulais pas
+what_to_do|qu'est-ce que je dois faire|que faire aujourd'hui|tu as une idée pour moi
+user_tired|je suis fatigué|je suis épuisé|j'ai besoin d'une pause|j'ai mal dormi
+user_sad|je suis triste|je ne me sens pas bien|je me sens seul|mauvaise journée
+user_stressed|je suis stressé|j'ai trop de travail|c'est trop pour moi|j'ai tellement à faire
+user_happy|je suis heureux|je suis de bonne humeur|quelle belle journée|j'ai réussi
+user_bored|je m'ennuie|c'est ennuyeux|je ne sais pas quoi faire
+user_hungry|j'ai faim|je meurs de faim
+user_sick|je suis malade|j'ai mal à la tête|j'ai de la fièvre
+encourage|motive-moi|encourage-moi|je n'ai pas envie|dis-moi quelque chose de gentil
+back|je suis de retour|me revoilà
+agree|oui|bien sûr|d'accord|exactement
+disagree|non|plutôt pas|pas question
+pomodoro_on|lance un pomodoro|je veux me concentrer
+pomodoro_off|arrête le pomodoro
+coin|pile ou face|lance une pièce
+dice|lance un dé|lance les dés
+guess|devine le nombre|pense à un nombre|jouons à deviner un nombre
+rps|pierre papier ciseaux|on joue|jouons à quelque chose
+ball|jouons au ballon|attrape le ballon|on joue à la balle
+tasks_are|qu'est-ce qu'il y a sur ma liste|montre-moi mes tâches|qu'est-ce que je dois encore faire
+work_along|travaille avec moi|travaillons ensemble|prends ton ordinateur
+know_name|comment je m'appelle|tu connais mon nom|qui suis-je
+about_user|que sais-tu de moi|qu'est-ce que tu sais sur moi
+forgot_user|oublie tout sur moi|oublie ce que tu sais de moi
+wave|fais-moi signe|fais coucou de la main
+dance|danse|danse pour moi|dansons
+jump|saute|fais un saut
+clap|applaudis|tape dans tes mains
+turn_around|tourne-toi|fais un tour sur toi-même
+stretch|étire-toi
+heart|fais un cœur|montre-moi un cœur
+cheer|réjouis-toi|crie hourra
+sit_down|assieds-toi|assieds-toi sur la fenêtre
+get_down|descends de là|descends de la fenêtre
+come_here|viens ici|viens vers moi|approche|où es-tu
+jump_to_next_window|saute sur l'autre fenêtre|change de fenêtre
+read_a_book|lis un livre|lis quelque chose
+drink_tea|bois un thé|prends un thé
+go_fishing|va pêcher|attrape un poisson
+sleep|va dormir|couche-toi|va au lit|repose-toi

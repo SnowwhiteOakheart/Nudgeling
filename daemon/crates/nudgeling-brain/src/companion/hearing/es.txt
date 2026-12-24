@@ -1,0 +1,59 @@
+time|qué hora es|dime la hora|sabes qué hora es
+date|qué día es hoy|qué fecha es hoy|a cuántos estamos
+how_are_you|cómo estás|qué tal|cómo te sientes|cómo te va
+can_do|qué sabes hacer|qué puedes hacer|ayuda
+joke|cuéntame un chiste|sabes un chiste|hazme reír
+story|cuéntame una historia|cuéntame algo|cuéntame un cuento
+sing|canta algo|canta una canción|sabes cantar
+who_are_you|quién eres|cómo te llamas|cuál es tu nombre
+how_old|cuántos años tienes|cuándo naciste
+are_you_real|eres real|eres un humano|eres un robot
+what_doing|qué haces|qué estás haciendo
+your_likes|qué te gusta|cuál es tu comida favorita|cuál es tu color favorito
+good_night|buenas noches|que descanses|me voy a la cama|me voy a dormir
+hello|hola|buenos días|buenas tardes
+bye|adiós|hasta luego|me tengo que ir|hasta mañana
+welcome|gracias|muchas gracias|qué amable
+praised|bien hecho|te quiero|eres muy lindo|eres el mejor|me gustas mucho
+scolded|eres tonto|me molestas|déjame en paz|cállate
+forgiven|lo siento|perdón|perdóname|no era mi intención
+what_to_do|qué hago|qué puedo hacer hoy|tienes una idea para mí
+user_tired|estoy cansado|estoy agotado|necesito un descanso|he dormido mal
+user_sad|estoy triste|no me siento bien|me siento solo|hoy es un mal día
+user_stressed|estoy estresado|tengo mucho que hacer|es demasiado para mí|no puedo con todo
+user_happy|estoy feliz|estoy de buen humor|qué buen día|lo he conseguido
+user_bored|me aburro|estoy aburrido|no sé qué hacer
+user_hungry|tengo hambre|me muero de hambre
+user_sick|estoy enfermo|me duele la cabeza|tengo fiebre
+encourage|anímame|motívame|no tengo ganas|dime algo bonito
+back|ya estoy aquí|he vuelto
+agree|sí|claro|de acuerdo|exacto
+disagree|no|mejor no|de ninguna manera
+pomodoro_on|empieza un pomodoro|quiero concentrarme
+pomodoro_off|para el pomodoro
+coin|cara o cruz|lanza una moneda
+dice|tira un dado|tira los dados
+guess|adivina el número|piensa en un número|juguemos a adivinar un número
+rps|piedra papel o tijera|juguemos a algo|jugamos
+ball|juguemos a la pelota|atrapa la pelota
+tasks_are|qué hay en mi lista|enséñame mis tareas|qué me falta por hacer
+work_along|trabaja conmigo|trabajemos juntos|coge tu portátil
+know_name|cómo me llamo|sabes mi nombre|quién soy
+about_user|qué sabes de mí|qué recuerdas de mí
+forgot_user|olvida todo sobre mí|olvida lo que sabes de mí
+wave|saluda con la mano|salúdame
+dance|baila|baila para mí|bailemos
+jump|salta|da un salto
+clap|aplaude|da palmas
+turn_around|date la vuelta|gira
+stretch|estírate
+heart|haz un corazón|enséñame un corazón
+cheer|celebra|grita hurra
+sit_down|siéntate|siéntate en la ventana
+get_down|baja de ahí|baja de la ventana
+come_here|ven aquí|ven conmigo|acércate|dónde estás
+jump_to_next_window|salta a la otra ventana|cambia de ventana
+read_a_book|lee un libro|lee algo
+drink_tea|bebe un té|tómate un té
+go_fishing|ve a pescar|pesca algo
+sleep|vete a dormir|acuéstate|a la cama|descansa

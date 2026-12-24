@@ -2,15 +2,16 @@
 //! figure knows (`lines/*.json`).
 
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
 use super::Opinion;
 use super::needs::Taste;
 use super::presence::Greeting;
+use super::speaker::Speaker;
 use super::touch::TouchReaction;
-use crate::mood::XorShift;
 use nudgeling_protocol::{BoardResult, Descent, HideState, Language};
 use serde::Deserialize;
+use serde_json::Value;
 
 /// Declares [`Topic`] and the list of all.
 macro_rules! topics {
@@ -144,6 +145,180 @@ topics! {
     Neglected,
     /// Strict needs: alone for `{days}`.
     LeftAlone,
+    /// Who it is.
+    WhoAreYou,
+    /// How old it is.
+    HowOld,
+    /// Whether it is real.
+    AreYouReal,
+    /// What it is doing.
+    WhatDoing,
+    /// What it likes.
+    YourLikes,
+    /// Wishes a good night.
+    GoodNight,
+    /// Accepts an apology.
+    Forgiven,
+    /// A tiny story.
+    Story,
+    /// A suggestion what to do.
+    WhatToDo,
+    /// Sings, sort of.
+    Sing,
+    /// The user is tired.
+    UserTired,
+    /// The user is sad.
+    UserSad,
+    /// The user has too much to do.
+    UserStressed,
+    /// The user is happy.
+    UserHappy,
+    /// The user is bored.
+    UserBored,
+    /// The user is hungry.
+    UserHungry,
+    /// The user is ill.
+    UserSick,
+    /// Encourages the user.
+    Encourage,
+    /// The user said yes.
+    Agree,
+    /// The user said no.
+    Disagree,
+    /// Thinks aloud, any time.
+    MuseAny,
+    /// Thinks aloud: morning.
+    MuseMorning,
+    /// Thinks aloud: evening.
+    MuseEvening,
+    /// Thinks aloud: night.
+    MuseNight,
+    /// Thinks aloud: monday.
+    MuseMonday,
+    /// Thinks aloud: friday.
+    MuseFriday,
+    /// Thinks aloud: weekend.
+    MuseWeekend,
+    /// Thinks aloud: winter.
+    MuseWinter,
+    /// Thinks aloud: spring.
+    MuseSpring,
+    /// Thinks aloud: summer.
+    MuseSummer,
+    /// Thinks aloud: autumn.
+    MuseAutumn,
+    /// New Year's Day.
+    NewYear,
+    /// Halloween.
+    Halloween,
+    /// Christmas.
+    Christmas,
+    /// A short word before a line: happy.
+    FlavorHappy,
+    /// A short word before a line: sleepy.
+    FlavorSleepy,
+    /// A short word before a line: shy.
+    FlavorShy,
+    /// A short word before a line: playful.
+    FlavorPlayful,
+    /// A short word before a line: cuddly.
+    FlavorCuddly,
+    /// A short word before a line: curious.
+    FlavorCurious,
+    /// A short word before a line: friend.
+    FlavorFriend,
+    /// Asks for the user's name.
+    AskName,
+    /// Asks for the user's birthday.
+    AskBirthday,
+    /// Asks for the user's food.
+    AskFood,
+    /// Asks for the user's color.
+    AskColor,
+    /// Asks for the user's music.
+    AskMusic,
+    /// Asks for the user's animal.
+    AskAnimal,
+    /// Asks for the user's hobby.
+    AskHobby,
+    /// It learned the `{answer}`.
+    Learned,
+    /// The user does not want to say.
+    AskDeclined,
+    /// Greets the user by `{name}`.
+    HelloName,
+    /// It is the user's birthday.
+    Birthday,
+    /// Comes back to the user's favourite food, `{what}`.
+    RecallFood,
+    /// Comes back to the user's favourite music, `{what}`.
+    RecallMusic,
+    /// Comes back to the user's favourite animal, `{what}`.
+    RecallAnimal,
+    /// Comes back to the user's favourite color, `{what}`.
+    RecallColor,
+    /// Comes back to the user's favourite hobby, `{what}`.
+    RecallHobby,
+    /// The user is `{name}`.
+    KnowName,
+    /// It knows nothing about the user yet.
+    KnowNothing,
+    /// What it knows: `{list}`.
+    AboutUser,
+    /// It forgot all about the user.
+    ForgotUser,
+    /// Begins to dance to music.
+    MusicDance,
+    /// The battery is almost empty.
+    BatteryLow,
+    /// The computer is plugged in.
+    BatteryCharging,
+    /// The battery is full.
+    BatteryFull,
+    /// The computer works hard.
+    LoadHigh,
+    /// `{task}` is on the list.
+    TaskAdded,
+    /// `{task}` is done.
+    TaskDone,
+    /// There is no such task.
+    TaskUnknown,
+    /// The `{list}` of tasks.
+    TasksAre,
+    /// Nothing to do.
+    TasksNone,
+    /// Reminds of a `{task}`.
+    TasksOpen,
+    /// Begins to work along.
+    WorkAlong,
+    /// Stops working.
+    WorkDone,
+    /// Reached `{level}` in `{skill}`.
+    SkillUp,
+    /// Caught a `{catch}` for the first time.
+    CatchNew,
+    /// Caught another `{catch}`.
+    CatchAgain,
+    /// `{days}` days together.
+    Anniversary,
+    /// Wants to play ball.
+    BallInvite,
+    /// Caught the ball.
+    BallCaught,
+    /// Missed the ball.
+    BallMissed,
+    /// Has enough of the ball.
+    BallOver,
+    /// Puts something on.
+    WearsNew,
+    /// Greets a visitor.
+    FriendComes,
+    /// Sees the visitor off.
+    FriendLeaves,
+    /// The visitor says something ...
+    FriendSays,
+    /// ... and this is the answer, in the same order.
+    FriendAnswers,
 }
 
 /// The lines of one language. `{…}` are places for [`fill`]; of a list one is
@@ -158,16 +333,16 @@ pub struct Lines {
     /// The bond reached the level that brings its colors.
     pub colors: String,
     /// Break suggestion.
-    pub break_hint: String,
+    break_hint: Vec<String>,
     /// A work phase ended.
-    pub pomodoro_break: String,
+    pomodoro_break: Vec<String>,
     /// A break ended.
-    pub pomodoro_work: String,
+    pomodoro_work: Vec<String>,
     first: String,
     long_away: String,
     punctual: Vec<String>,
     morning: Vec<String>,
-    new_day: String,
+    new_day: Vec<String>,
     back: Vec<String>,
     blush: Vec<String>,
     melt: Vec<String>,
@@ -253,6 +428,10 @@ pub struct Lines {
     pub guess_right: String,
     /// The user gave up; it was `{number}`.
     pub guess_was: String,
+    /// Names in the order of [`Skill::ALL`](super::progress::Skill::ALL).
+    pub skills: Vec<String>,
+    /// Everything it can catch, the most precious last.
+    pub catches: Vec<String>,
     topics: BTreeMap<Topic, Vec<String>>,
 }
 
@@ -270,13 +449,89 @@ const FILES: [&str; Language::ALL.len()] = [
     include_str!("lines/ko.json"),
 ];
 
+/// More lines of one language, by the names in the line files.
+pub type MoreLines = BTreeMap<String, Vec<String>>;
+
+/// Lines from content folders, see [`add`].
+static MORE: OnceLock<Vec<(Language, MoreLines)>> = OnceLock::new();
+/// Longest line and most lines per name that a folder may add.
+const MOST_CHARS: usize = 240;
+const MOST_LINES: usize = 500;
+
+/// Adds lines from outside. Only once and before anything is said; returns
+/// `false` if it is too late.
+pub fn add(more: Vec<(Language, MoreLines)>) -> bool {
+    MORE.set(more).is_ok()
+}
+
 /// The lines in `language`.
 #[must_use]
 pub fn of(language: Language) -> &'static Lines {
     // The files are part of the program; a test reads them all.
-    static ALL: LazyLock<[Lines; FILES.len()]> =
-        LazyLock::new(|| FILES.map(|json| serde_json::from_str(json).unwrap_or_default()));
+    static ALL: LazyLock<[Lines; FILES.len()]> = LazyLock::new(|| {
+        let more = MORE.get().map_or(&[][..], Vec::as_slice);
+        let mut languages = Language::ALL.into_iter();
+        FILES.map(|json| {
+            let own = languages.next();
+            let more = more.iter().filter(|(l, _)| Some(*l) == own);
+            with_more(json, more.map(|(_, more)| more)).unwrap_or_default()
+        })
+    });
     &ALL[language as usize]
+}
+
+/// Places like `{time}` in a line.
+fn places(line: &str) -> Vec<&str> {
+    let mut places: Vec<&str> = line
+        .split('{')
+        .skip(1)
+        .filter_map(|rest| rest.split_once('}'))
+        .map(|(name, _)| name)
+        .collect();
+    places.sort_unstable();
+    places
+}
+
+/// The lines in `json` and those of `more` that fit: they need the same
+/// places as the lines that are there.
+fn with_more<'a>(
+    json: &str,
+    more: impl Iterator<Item = &'a MoreLines>,
+) -> serde_json::Result<Lines> {
+    let mut all: Value = serde_json::from_str(json)?;
+    for (name, lines) in more.flatten() {
+        // Their order has a meaning.
+        let is_fixed = ["skills", "catches", "friend_says", "friend_answers"];
+        let is_topic = all["topics"].get(name).is_some();
+        let known = if is_topic {
+            all["topics"].get_mut(name)
+        } else {
+            all.get_mut(name)
+        };
+        let Some(known) = known
+            .and_then(Value::as_array_mut)
+            .filter(|_| !is_fixed.contains(&name.as_str()))
+        else {
+            tracing::warn!(name, "a content folder has lines nobody needs");
+            continue;
+        };
+        let wanted: Vec<String> = known
+            .first()
+            .and_then(Value::as_str)
+            .map(|line| places(line).into_iter().map(str::to_owned).collect())
+            .unwrap_or_default();
+        known.extend(
+            lines
+                .iter()
+                .filter(|line| {
+                    let line = line.trim();
+                    !line.is_empty() && line.chars().count() <= MOST_CHARS && places(line) == wanted
+                })
+                .take(MOST_LINES)
+                .map(|line| Value::from(line.trim())),
+        );
+    }
+    serde_json::from_value(all)
 }
 
 /// Puts values into the places of a line: `("{number}", "7")`.
@@ -287,21 +542,51 @@ pub fn fill(line: &str, values: &[(&str, &str)]) -> String {
     })
 }
 
-fn pick(rng: &mut XorShift, lines: &[String]) -> String {
-    let index = rng.next_index(lines.len());
-    lines.get(index).cloned().unwrap_or_default()
+fn pick(by: &mut Speaker, lines: &[String]) -> String {
+    by.choose(lines)
+}
+
+impl Topic {
+    /// The topic with this name in the line files.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        serde_json::from_value(Value::from(name)).ok()
+    }
 }
 
 impl Lines {
     /// One of the lines about `topic`.
-    pub(super) fn about(&self, topic: Topic, rng: &mut XorShift) -> String {
+    pub(super) fn about(&self, topic: Topic, by: &mut Speaker) -> String {
         let lines = self.topics.get(&topic);
-        lines.map_or_else(String::new, |lines| pick(rng, lines))
+        lines.map_or_else(String::new, |lines| pick(by, lines))
+    }
+
+    /// All lines about `topic`, for those that belong together in pairs.
+    #[must_use]
+    pub fn all_about(&self, topic: Topic) -> &[String] {
+        self.topics.get(&topic).map_or(&[], Vec::as_slice)
+    }
+
+    /// Suggests a break.
+    pub(super) fn break_hint(&self, by: &mut Speaker) -> String {
+        pick(by, &self.break_hint)
+    }
+
+    /// A phase of a pomodoro ended: work, or else the break.
+    pub(super) fn pomodoro(&self, was_work: bool, by: &mut Speaker) -> String {
+        pick(
+            by,
+            if was_work {
+                &self.pomodoro_break
+            } else {
+                &self.pomodoro_work
+            },
+        )
     }
 
     /// Words when a board game or a round ends in a draw.
-    pub(super) fn drawn(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.draw)
+    pub(super) fn drawn(&self, by: &mut Speaker) -> String {
+        pick(by, &self.draw)
     }
 
     /// Words for a greeting on day number `days`.
@@ -310,23 +595,23 @@ impl Lines {
         greeting: Greeting,
         punctual: bool,
         days: u32,
-        rng: &mut XorShift,
+        by: &mut Speaker,
     ) -> String {
         let with_days = |line: &str, days: i64| fill(line, &[("{days}", &days.to_string())]);
         match greeting {
             Greeting::First => self.first.clone(),
             Greeting::LongAway { days } => with_days(&self.long_away, days),
-            Greeting::Morning | Greeting::NewDay if punctual => pick(rng, &self.punctual),
-            Greeting::Morning => pick(rng, &self.morning),
-            Greeting::NewDay => with_days(&self.new_day, i64::from(days)),
-            Greeting::Back => pick(rng, &self.back),
+            Greeting::Morning | Greeting::NewDay if punctual => pick(by, &self.punctual),
+            Greeting::Morning => pick(by, &self.morning),
+            Greeting::NewDay => with_days(&pick(by, &self.new_day), i64::from(days)),
+            Greeting::Back => pick(by, &self.back),
         }
     }
 
     /// Words for a touch.
-    pub(super) fn touch(&self, reaction: TouchReaction, rng: &mut XorShift) -> String {
+    pub(super) fn touch(&self, reaction: TouchReaction, by: &mut Speaker) -> String {
         pick(
-            rng,
+            by,
             match reaction {
                 TouchReaction::Blush => &self.blush,
                 TouchReaction::Melt => &self.melt,
@@ -339,44 +624,44 @@ impl Lines {
     }
 
     /// Words after pushing a window for attention.
-    pub(super) fn nudged(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.nudged)
+    pub(super) fn nudged(&self, by: &mut Speaker) -> String {
+        pick(by, &self.nudged)
     }
 
     /// Words while peeking over a window.
-    pub(super) fn peeking(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.peeking)
+    pub(super) fn peeking(&self, by: &mut Speaker) -> String {
+        pick(by, &self.peeking)
     }
 
     /// The real icon is still there.
-    pub(super) fn icon_was_a_copy(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.icon_was_a_copy)
+    pub(super) fn icon_was_a_copy(&self, by: &mut Speaker) -> String {
+        pick(by, &self.icon_was_a_copy)
     }
 
     /// What it says about the program `name` on the desktop.
-    pub(super) fn icon(&self, opinion: Opinion, name: &str, rng: &mut XorShift) -> String {
+    pub(super) fn icon(&self, opinion: Opinion, name: &str, by: &mut Speaker) -> String {
         let lines = match opinion {
             Opinion::Good => &self.icon_good,
             Opinion::Fine => &self.icon_fine,
             Opinion::Trash => &self.icon_trash,
         };
-        fill(&pick(rng, lines), &[("{name}", name)])
+        fill(&pick(by, lines), &[("{name}", name)])
     }
 
     /// Words after making a window narrower.
-    pub(super) fn squeezed(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.squeezed)
+    pub(super) fn squeezed(&self, by: &mut Speaker) -> String {
+        pick(by, &self.squeezed)
     }
 
     /// Words for being lifted.
-    pub(super) fn picked_up(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.picked_up)
+    pub(super) fn picked_up(&self, by: &mut Speaker) -> String {
+        pick(by, &self.picked_up)
     }
 
     /// Words for hide and seek.
-    pub(super) fn hiding(&self, state: HideState, rng: &mut XorShift) -> String {
+    pub(super) fn hiding(&self, state: HideState, by: &mut Speaker) -> String {
         pick(
-            rng,
+            by,
             match state {
                 HideState::Counting => &self.counting,
                 HideState::Found => &self.found,
@@ -386,9 +671,9 @@ impl Lines {
     }
 
     /// Words at the end of a board game.
-    pub(super) fn board(&self, result: BoardResult, rng: &mut XorShift) -> String {
+    pub(super) fn board(&self, result: BoardResult, by: &mut Speaker) -> String {
         pick(
-            rng,
+            by,
             match result {
                 BoardResult::UserWon => &self.user_won,
                 BoardResult::AvatarWon => &self.avatar_won,
@@ -402,10 +687,10 @@ impl Lines {
         &self,
         descent: Option<Descent>,
         high: bool,
-        rng: &mut XorShift,
+        by: &mut Speaker,
     ) -> String {
         pick(
-            rng,
+            by,
             match (descent, high) {
                 (None, true) => &self.edge_high,
                 (None, false) => &self.edge_low,
@@ -417,9 +702,9 @@ impl Lines {
     }
 
     /// Words after a snack.
-    pub(super) fn eaten(&self, taste: Taste, rng: &mut XorShift) -> String {
+    pub(super) fn eaten(&self, taste: Taste, by: &mut Speaker) -> String {
         pick(
-            rng,
+            by,
             match taste {
                 Taste::Favorite => &self.favorite,
                 Taste::Fine => &self.fine,
@@ -430,30 +715,15 @@ impl Lines {
     }
 
     /// Words after a hard landing.
-    pub(super) fn dizzy(&self, rng: &mut XorShift) -> String {
-        pick(rng, &self.dizzy)
+    pub(super) fn dizzy(&self, by: &mut Speaker) -> String {
+        pick(by, &self.dizzy)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::progress::{Collection, Skill};
     use super::*;
-    use serde_json::Value;
-    use std::collections::BTreeMap;
-
-    /// Places like `{time}` in a line or all lines of a list.
-    fn places(value: &Value) -> Vec<String> {
-        let text = value.to_string();
-        let mut places: Vec<String> = text
-            .split('{')
-            .skip(1)
-            .filter_map(|rest| rest.split_once('}'))
-            .map(|(name, _)| name.to_owned())
-            .collect();
-        places.sort();
-        places
-    }
-
     #[test]
     fn every_language_has_every_line() {
         let read = |json: &str| -> BTreeMap<String, Value> {
@@ -469,11 +739,10 @@ mod tests {
                     for topic in Topic::ALL {
                         let lines = &of(language).topics[topic];
                         assert!(!lines.is_empty(), "{language:?} {topic:?}");
-                        let wanted =
-                            places(&Value::from(of(Language::De).topics[topic][0].clone()));
+                        let wanted = places(&of(Language::De).topics[topic][0]);
                         for line in lines {
                             assert!(!line.is_empty(), "{language:?} {topic:?}");
-                            assert_eq!(places(&Value::from(line.clone())), wanted, "{line}");
+                            assert_eq!(places(line), wanted, "{line}");
                         }
                     }
                     continue;
@@ -483,10 +752,52 @@ mod tests {
                     line => line.as_str() != Some(""),
                 };
                 assert!(words && value != Value::Array(vec![]), "{language:?} {key}");
-                assert_eq!(places(&value), places(&german[&key]), "{language:?} {key}");
+                let first = german[&key]
+                    .as_array()
+                    .map_or(&german[&key], |lines| &lines[0]);
+                let wanted = places(first.as_str().unwrap_or_default());
+                let all = value.as_array().cloned().unwrap_or_else(|| vec![value]);
+                for line in &all {
+                    assert_eq!(places(line.as_str().unwrap_or_default()), wanted, "{line}");
+                }
             }
+        }
+        for language in Language::ALL {
+            let lines = of(language);
+            assert_eq!(lines.skills.len(), Skill::ALL.len());
+            assert_eq!(lines.catches.len(), Collection::KINDS);
+            let talk = |topic| lines.all_about(topic).len();
+            assert_eq!(talk(Topic::FriendSays), talk(Topic::FriendAnswers));
         }
         assert_eq!(of(Language::En).rock, "rock");
         assert_eq!(of(Language::Ko).scissors, "가위");
+    }
+
+    #[test]
+    fn takes_only_lines_that_fit() {
+        let more: MoreLines = [
+            (
+                "joke",
+                vec!["A new one.".to_owned(), " ".to_owned(), "x".repeat(999)],
+            ),
+            (
+                "task_done",
+                vec!["No place".to_owned(), "Bye, {task}!".to_owned()],
+            ),
+            ("blush", vec!["Oh my.".to_owned()]),
+            ("rock", vec!["stone".to_owned()]),
+            ("catches", vec!["a shark".to_owned()]),
+            ("nonsense", vec!["?".to_owned()]),
+        ]
+        .into_iter()
+        .map(|(name, lines)| (name.to_owned(), lines))
+        .collect();
+        let lines = with_more(FILES[1], std::iter::once(&more)).expect("still readable");
+        let plain = of(Language::En);
+        let added = |topic| lines.topics[&topic].len() - plain.topics[&topic].len();
+        assert_eq!((added(Topic::Joke), added(Topic::TaskDone)), (1, 1));
+        assert_eq!(lines.blush.last().map(String::as_str), Some("Oh my."));
+        assert_eq!(lines.rock, "rock");
+        assert_eq!(lines.catches, plain.catches);
     }
 }

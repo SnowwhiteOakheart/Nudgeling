@@ -5,8 +5,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_protocol::{Activity, DaemonToStage};
 use tokio::time::Instant;
 
@@ -89,16 +89,23 @@ impl Pastimes {
 
     /// Stops what it does, if anything.
     pub fn stop(&self) -> Option<Activity> {
+        let (activity, _) = self.end()?;
+        Some(activity)
+    }
+
+    fn end(&self) -> Option<(Activity, Option<Reaction>)> {
         let current = self.lock().take()?;
+        let mut words = None;
         if let Some(begun) = current.begun {
             self.hub.send(DaemonToStage::StopActivity);
             // Asleep it rests all the time, not only at the end.
             if current.activity != Activity::Sleep {
                 let share = begun.elapsed().as_secs_f32() / current.length.as_secs_f32().max(1.0);
-                life::lock(&self.companion).pastime_over(current.activity, share);
+                let now = Now::at(&chrono::Local::now());
+                words = life::lock(&self.companion).pastime_done(now, current.activity, share);
             }
         }
-        Some(current.activity)
+        Some((current.activity, words))
     }
 
     /// A new stage does not know yet what it does.
@@ -114,7 +121,7 @@ impl Pastimes {
     }
 
     /// Goes on; call about once a second. Returns what it says when it is done.
-    pub fn tick(&self) -> Option<Topic> {
+    pub fn tick(&self) -> Option<Reaction> {
         let current = (*self.lock())?;
         let pastime = Pastime::of(current.activity);
         let Some(begun) = current.begun else {
@@ -138,8 +145,7 @@ impl Pastimes {
         if current.activity == Activity::Sleep || begun.elapsed() < current.length {
             return None;
         }
-        self.stop();
-        Some(pastime.ends)
+        self.end()?.1
     }
 }
 
@@ -164,7 +170,7 @@ mod tests {
         assert_eq!(pastimes.tick(), None);
         assert_eq!(pastimes.doing(), Some(Activity::Read));
         tokio::time::advance(minute).await;
-        assert_eq!(pastimes.tick(), Some(Topic::ReadDone));
+        assert!(pastimes.tick().is_some_and(|r| r.line.is_some()));
         assert_eq!(pastimes.doing(), None);
         // Something else comes up: no words about it.
         pastimes.start(Activity::Tea, minute).expect("starts");

@@ -337,7 +337,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 Language model, voice and ears start on their own (`voice.rs`); each may be missing (`llm.enabled = false` in `voice.toml`,
 nothing configured, or it failed). What the user says then goes to `Reflexes` (`reflexes.rs`): fixed phrases in German and
 English for timers and alarms, pomodoro, time and date, movements and pastimes (`body.rs`), rock-paper-scissors, number
-guessing, coin and dice, praise and scolding. Everything else gets a line that says what it understands. With a model the same reflexes act at once
+guessing, coin and dice, praise and scolding. Everything else gets a line that says what it understands.
+Without a model `hearing.rs` helps out in all ten languages: it compares the sentence with about 60 meanings and their example
+phrases (`hearing/*.txt`), by shared words and parts of words, rare ones counting more. No model, no graphics card. Below a clear
+match it stays silent rather than guess. New phrases go into the text files. With a model the same reflexes act at once
 and the model only finds the words; if it fails or stays silent, the fixed line answers. Without a voice the words stand in the bubble.
 
 ### Conversation pipeline ✅ (Windows, verified)
@@ -507,6 +510,15 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   for a remark at most every 45 min. Private browser windows and password managers are ignored.
   Only if the user agrees (`remembers_titles`, §9) titles and times are stored and part of the context note. A long stretch of typing earns a
   remark too, and it does not start anything by itself while the user types.
+* **Words** (`speaker.rs`, `lines/*.json`): it remembers the last 400 lines (as checksums) and says what it has not said, or not
+  said for longest. Three in ten friendly lines get a short word first that fits mood, character or friendship.
+* **Thoughts** (`diary.rs`, `calendar.rs`): every 18 to 40 minutes a thought about the hour, weekday or season, an open task, or
+  something the user told it; holidays, birthdays and round days together once each.
+* **The user** (`profile.rs`): name, birthday (day and month, never the year) and a few favourites, told in passing or answered to
+  one question a day (each at most twice). On this computer only; to read and delete in the menu with the other memories.
+* **Tasks** (`tasks.rs`): "Setz Milch auf die Liste", "Milch ist erledigt", "Was steht auf der Liste?".
+* **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
+  brings something for the collection; first times go into an album with their day.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.

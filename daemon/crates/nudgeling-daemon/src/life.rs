@@ -1162,8 +1162,7 @@ impl Life {
             (settings.quiet_hours.from, settings.quiet_hours.to),
         );
         self.wake_up();
-        if let Some(topic) = self.pastimes.tick() {
-            let reaction = lock(&self.companion).remarks(topic);
+        if let Some(reaction) = self.pastimes.tick() {
             if !quiet {
                 self.react(reaction);
             }
@@ -1200,7 +1199,10 @@ impl Life {
             }
             return;
         }
-        let drive = self.lock_mood().initiative_drive();
+        let (drive, mood) = {
+            let engine = self.lock_mood();
+            (engine.initiative_drive(), engine.snapshot().label)
+        };
         let typing = self.lock_senses().typing.is_typing(now.ms);
         let doing = self.pastimes.doing();
         let (reaction, idea) = {
@@ -1208,16 +1210,22 @@ impl Life {
             if idle.is_some() && !companion.user_present(now) {
                 return;
             }
+            companion.set_mood(mood);
             let mut reaction = companion
                 .take_granted()
                 .or_else(|| companion.take_greeting(now))
-                .or_else(|| companion.take_level_up());
+                .or_else(|| companion.take_level_up())
+                .or_else(|| companion.take_skill_up())
+                .or_else(|| companion.take_occasion(now));
             // Whoever types is thinking.
             if reaction.is_none() && !typing {
                 reaction = companion
                     .take_break_hint(now)
                     .or_else(|| companion.take_complaint(now))
                     .or_else(|| companion.take_wish(now));
+                if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
+                    reaction = companion.take_thought(now);
+                }
             }
             let has_time = reaction.is_none() && has_stage && !typing && doing.is_none();
             let idea = has_time.then(|| companion.take_idle(now, drive)).flatten();

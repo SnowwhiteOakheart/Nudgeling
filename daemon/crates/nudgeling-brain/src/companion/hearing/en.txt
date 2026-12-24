@@ -1,0 +1,59 @@
+time|what time is it|tell me the time|do you know how late it is|what's the time
+date|what day is it today|what's the date|which date do we have
+how_are_you|how are you|how do you feel|how's it going|are you all right|what's up|are you in a good mood
+can_do|what can you do|what are you able to do|how can you help me|what should i ask you|which games do you know
+joke|tell me a joke|do you know a joke|make me laugh|say something funny
+story|tell me a story|tell me something|do you know a story|tell me something interesting|do you know a fun fact
+sing|sing for me|can you sing|sing a song
+who_are_you|who are you|what's your name|what are you|introduce yourself
+how_old|how old are you|when is your birthday|when were you born
+are_you_real|are you real|are you human|are you a robot|are you an ai|are you alive
+what_doing|what are you doing|what are you up to|what keeps you busy|what have you been doing|what did you do today
+your_likes|what do you like|what's your favourite food|what's your favorite color|what do you enjoy
+good_night|good night|sleep well|i'm going to bed|i'm off to bed|sweet dreams
+hello|hello|hi there|good morning|good afternoon|hey you
+bye|goodbye|see you later|i have to go|i'm leaving now|take care|i'm off then
+welcome|thank you|thanks a lot|that was kind of you|many thanks
+praised|you did that very well|you are the best|you are so cute|i love you|i like you a lot|you are my best friend|you look pretty today
+scolded|you are stupid|you annoy me|leave me alone|be quiet|you get on my nerves
+forgiven|i'm sorry|excuse me|sorry i didn't mean to|forgive me|i didn't mean it
+what_to_do|what should i do|what shall i do today|do you have an idea for me|what could i do now|give me a tip
+user_tired|i'm tired|i'm exhausted|i need a break|i could fall asleep|i slept badly|i'm worn out
+user_sad|i'm sad|i don't feel good|i feel bad|i feel lonely|today is a bad day|i feel like crying|i'm so alone
+user_stressed|i'm stressed|i have so much to do|this is all too much for me|i'm under pressure|i can't do all of this|i'm annoyed|i have a lot of stress|i am so stressed out
+user_happy|i'm happy|today is a great day|i feel great|i'm in a good mood|i'm so glad|i made it|it worked|today was a good day|i am in a good mood
+user_bored|i'm bored|this is boring|i don't know what to do|nothing is going on here
+user_hungry|i'm hungry|i'm starving|my stomach is rumbling|i could eat something
+user_sick|i'm sick|i have a headache|i feel sick|i have a cold|i have a fever|my head hurts|my stomach hurts
+encourage|cheer me up|motivate me|i don't feel like it|i don't dare|i'm afraid of tomorrow|say something nice
+back|i'm back|here i am again|i'm home
+agree|yes|of course|sure|okay|exactly|that's right
+disagree|no|nope|rather not|no way|i don't want to
+pomodoro_on|start a pomodoro|i want to focus now|i want to concentrate on my work|help me focus
+pomodoro_off|stop the pomodoro|end the pomodoro
+coin|flip a coin|heads or tails|toss a coin
+dice|roll a die|roll the dice|let's roll dice
+guess|let's play guess the number|think of a number|i want to guess a number
+rps|let's play rock paper scissors|let's play something|shall we play a round|do you want to play something|will you play with me
+ball|let's play ball|get the ball|do you want to play ball|catch the ball|will you play ball with me
+tasks_are|what's on my list|what do i still have to do|show me my tasks|which tasks are left|read me the list|what is left on my list|what is still to do
+work_along|work with me|let's work together|get your laptop|type along
+know_name|what's my name|do you know my name|who am i
+about_user|what do you know about me|what do you remember about me|do you know me
+forgot_user|forget everything about me|forget what you know about me
+wave|wave at me|give me a wave|wave your hand
+dance|dance for me|let's dance|show me a dance|move to the music|can you dance|do you want to dance
+jump|jump for me|do a little jump|hop
+clap|clap your hands|applause please
+turn_around|turn around|spin around|show me all sides of you
+stretch|stretch yourself|have a stretch
+heart|make a heart|show me a heart
+cheer|cheer for me|cheer once
+sit_down|sit down|sit on the window|have a seat|make yourself comfortable
+get_down|get down from there|come down from the window|come back down
+come_here|come here|come to me|come closer|where are you
+jump_to_next_window|jump to the next window|change the window|go to another window
+read_a_book|read a book|read something|get yourself a book
+drink_tea|drink some tea|make yourself a tea|do you want to have tea
+go_fishing|go fishing|catch a fish|fish something|do you want to go fishing
+sleep|go to sleep|lie down|off to bed|take a nap|get some rest

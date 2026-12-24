@@ -11,12 +11,19 @@
 
 pub mod alarms;
 pub mod bond;
+mod calendar;
+mod diary;
 pub mod feeling;
 pub mod habits;
+pub mod hearing;
 pub mod lines;
 pub mod needs;
 pub mod pastimes;
 pub mod presence;
+pub mod profile;
+pub mod progress;
+mod speaker;
+pub mod tasks;
 pub mod touch;
 pub mod will;
 pub mod wishes;
@@ -37,6 +44,10 @@ use lines::{Lines, Topic};
 use needs::{Character as _, Happening, Idea, Need, Needs, Taste, Temperament};
 use pastimes::Pastime;
 use presence::{Greeting, Presence};
+use profile::{About, Profile};
+use progress::{Album, Collection, First, Skill, Skills};
+use speaker::Speaker;
+use tasks::TaskList;
 use touch::{TouchMemory, TouchReaction};
 use will::{Excuse, Will};
 use wishes::{Wish, Wishes};
@@ -77,6 +88,10 @@ const COMPLAINS_EVERY_MS: i64 = 30 * 60_000;
 const FADES_PER_COMPLAINT: u32 = 2;
 const FADES_PER_DAY: u32 = 5;
 const FADES_AT_MOST: u32 = 60;
+/// It thinks aloud for the first time so long after the start.
+const FIRST_THOUGHT_MS: i64 = 4 * 60_000;
+/// Share of greetings with the name of the user.
+const BY_NAME: f32 = 0.4;
 
 /// A moment as the companion sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +158,22 @@ pub struct CompanionState {
     pub wishes: Wishes,
     /// How long it has been starving (strict needs only).
     pub starving_ms: i64,
+    /// Checksums of what it said lately, so that it does not repeat itself.
+    pub said: Vec<u32>,
+    /// What it knows about the user.
+    pub profile: Profile,
+    /// Last day it asked the user something.
+    pub asked_on: Option<NaiveDate>,
+    /// What it congratulated on, on which day (one bit each).
+    pub celebrated: Option<(NaiveDate, u8)>,
+    /// The user's tasks.
+    pub tasks: TaskList,
+    /// What it practises.
+    pub skills: Skills,
+    /// What it caught while fishing.
+    pub catches: Collection,
+    /// First times.
+    pub album: Album,
 }
 
 /// It falls asleep or wakes up.
@@ -191,6 +222,9 @@ pub struct Companion {
     touch: TouchMemory,
     will: Will,
     rng: XorShift,
+    speaker: Speaker,
+    /// For the way it talks.
+    mood: MoodLabel,
     met: bool,
     greeting: Option<(i64, Greeting, bool)>,
     level_up: Option<usize>,
@@ -207,14 +241,21 @@ pub struct Companion {
     /// A wish came true and it has not said so yet.
     granted: bool,
     next_complaint_ms: i64,
+    next_thought_ms: i64,
+    /// Its last question and when it asked.
+    asked: Option<(About, i64)>,
+    skill_up: Option<(Skill, usize)>,
 }
 
 impl Companion {
     /// Continues from a stored state. `seed` makes its choices reproducible.
     #[must_use]
     pub fn new(state: CompanionState, temperament: Temperament, seed: u64, now: Now) -> Self {
+        let speaker = Speaker::new(seed ^ 0x5bd1_e995, &state.said);
         Self {
             state,
+            speaker,
+            mood: MoodLabel::Calm,
             language: Language::default(),
             temperament,
             presence: Presence::new(now.ms),
@@ -234,6 +275,9 @@ impl Companion {
             offended_ms: None,
             granted: false,
             next_complaint_ms: now.ms + COMPLAINS_EVERY_MS,
+            next_thought_ms: now.ms + FIRST_THOUGHT_MS,
+            asked: None,
+            skill_up: None,
         }
     }
 
@@ -262,7 +306,7 @@ impl Companion {
 
     /// One of its lines about `topic`.
     pub fn words(&mut self, topic: Topic) -> String {
-        self.lines().about(topic, &mut self.rng)
+        self.lines().about(topic, &mut self.speaker)
     }
 
     /// Words after a round of a quick game; `None` = a draw.
@@ -270,7 +314,7 @@ impl Companion {
         match user_won {
             Some(true) => self.words(Topic::RpsLost),
             Some(false) => self.words(Topic::RpsWon),
-            None => self.lines().drawn(&mut self.rng),
+            None => self.lines().drawn(&mut self.speaker),
         }
     }
 
@@ -278,7 +322,10 @@ impl Companion {
     pub fn remarks(&mut self, topic: Topic) -> Reaction {
         Reaction {
             face: Some((Expression::Happy, 3000)),
-            line: Some(self.words(topic)),
+            line: {
+                let line = self.words(topic);
+                Some(self.flavored(line))
+            },
             ..Reaction::default()
         }
     }
@@ -306,7 +353,10 @@ impl Companion {
 
     /// The state if it changed since the last call.
     pub fn take_unsaved(&mut self) -> Option<CompanionState> {
-        std::mem::take(&mut self.dirty).then(|| self.state.clone())
+        std::mem::take(&mut self.dirty).then(|| {
+            self.state.said = self.speaker.said();
+            self.state.clone()
+        })
     }
 
     /// The state could not be stored: offer it again.
@@ -318,8 +368,17 @@ impl Companion {
         if let Some(level) = self.state.bond.care(now.day, care) {
             self.level_up = Some(level);
         }
+        self.note_friendship(now);
         self.state.habits.did(care);
         self.dirty = true;
+    }
+
+    fn note_friendship(&mut self, now: Now) {
+        for (level, first) in [(2, First::Friends), (4, First::BestFriends)] {
+            if self.state.bond.level() >= level {
+                self.first(now, first);
+            }
+        }
     }
 
     // --- Presence -----------------------------------------------------------
@@ -333,6 +392,7 @@ impl Companion {
             now.ms - self.state.seen_ms
         };
         let first = !std::mem::replace(&mut self.met, true);
+        self.first(now, First::Met);
         // Only an arrival counts as a visit, not a day changing mid-work.
         if first || gap >= presence::PAUSE_MS {
             let punctual = self.state.habits.is_punctual(now.minute);
@@ -349,6 +409,7 @@ impl Companion {
             if visit.level_up.is_some() {
                 self.level_up = visit.level_up;
             }
+            self.note_friendship(now);
             if let Some(greeting) = presence::greeting_for(visit, gap, now.hour()) {
                 self.greeting = Some((now.ms, greeting, punctual));
             }
@@ -375,7 +436,7 @@ impl Companion {
                 playfulness: -0.1,
             }),
             face: Some((Expression::Happy, 2500)),
-            line: Some(self.lines().nudged(&mut self.rng)),
+            line: Some(self.lines().nudged(&mut self.speaker)),
             ..Reaction::default()
         }
     }
@@ -384,7 +445,7 @@ impl Companion {
     pub fn peeking(&mut self) -> Reaction {
         Reaction {
             face: Some((Expression::Happy, 4000)),
-            line: Some(self.lines().peeking(&mut self.rng)),
+            line: Some(self.lines().peeking(&mut self.speaker)),
             ..Reaction::default()
         }
     }
@@ -393,7 +454,7 @@ impl Companion {
     pub fn threw_away(&mut self) -> Reaction {
         Reaction {
             face: Some((Expression::Happy, 2500)),
-            line: Some(self.lines().icon_was_a_copy(&mut self.rng)),
+            line: Some(self.lines().icon_was_a_copy(&mut self.speaker)),
             ..Reaction::default()
         }
     }
@@ -407,7 +468,7 @@ impl Companion {
         };
         Reaction {
             face: Some((face, 3500)),
-            line: Some(self.lines().icon(opinion, name, &mut self.rng)),
+            line: Some(self.lines().icon(opinion, name, &mut self.speaker)),
             ..Reaction::default()
         }
     }
@@ -417,7 +478,7 @@ impl Companion {
         Reaction {
             face: Some((Expression::Happy, 3000)),
             gesture: Some(Gesture::Dance),
-            line: Some(self.lines().squeezed(&mut self.rng)),
+            line: Some(self.lines().squeezed(&mut self.speaker)),
             ..Reaction::default()
         }
     }
@@ -455,6 +516,18 @@ impl Companion {
                 line: Some(lines::fill(&line, &[("{days}", &days.to_string())])),
             });
         }
+        let name = self.state.profile.name().map(str::to_owned);
+        // By name now and then; a long absence deserves its own words.
+        let by_name = name.filter(|_| {
+            !matches!(greeting, Greeting::LongAway { .. }) && self.speaker.roll() < BY_NAME
+        });
+        let line = match by_name {
+            Some(name) => lines::fill(&self.words(Topic::HelloName), &[("{name}", &name)]),
+            None => {
+                self.lines()
+                    .greeting(greeting, punctual, self.state.bond.days, &mut self.speaker)
+            }
+        };
         Some(Reaction {
             stimulus: Some(Stimulus::UserGreeted),
             face: Some((Expression::Happy, 2500)),
@@ -463,12 +536,7 @@ impl Companion {
             } else {
                 Gesture::Wave
             }),
-            line: Some(self.lines().greeting(
-                greeting,
-                punctual,
-                self.state.bond.days,
-                &mut self.rng,
-            )),
+            line: Some(line),
         })
     }
 
@@ -506,7 +574,7 @@ impl Companion {
             stimulus: None,
             face: Some((Expression::Relaxed, 3000)),
             gesture: Some(Gesture::Stretch),
-            line: Some(lines.break_hint.clone()),
+            line: Some(lines.break_hint(&mut self.speaker)),
         })
     }
 
@@ -523,6 +591,7 @@ impl Companion {
             self.care(now, Care::Pat);
             self.state.needs.happened(now, Happening::Petted);
             self.pleased(now, Pleasure::Petted, Wish::Petting);
+            self.first(now, First::Petted);
             if let Some(spot) = spot {
                 self.state.habits.spot_used(spot, 1.0);
             }
@@ -533,6 +602,14 @@ impl Companion {
         self.postpone_idle(now);
         let small = matches!(kind, TouchReaction::Blush | TouchReaction::Startle);
         let speaks = !small || self.rng.next_f32() < CHATTY_SHARE;
+        let line = speaks.then(|| {
+            let line = self.lines().touch(kind, &mut self.speaker);
+            if matches!(kind, TouchReaction::Blush | TouchReaction::Melt) {
+                self.flavored(line)
+            } else {
+                line
+            }
+        });
         let (stimulus, face, gesture) = match kind {
             TouchReaction::Blush => (Stimulus::Petted, (Expression::Happy, 2200), None),
             TouchReaction::Melt => (
@@ -565,7 +642,7 @@ impl Companion {
             stimulus: Some(stimulus),
             face: Some(face),
             gesture,
-            line: speaks.then(|| self.lines().touch(kind, &mut self.rng)),
+            line,
         }
     }
 
@@ -581,6 +658,7 @@ impl Companion {
         let was_starving = std::mem::take(&mut self.state.starving_ms) > 0;
         self.state.needs.happened(now, Happening::Fed);
         self.pleased(now, Pleasure::Ate, Wish::Snack(food));
+        self.first(now, First::Fed);
         self.postpone_idle(now);
         let (stimulus, expression, gesture) = match taste {
             Taste::Favorite => (
@@ -599,7 +677,8 @@ impl Companion {
             line: Some(if was_starving {
                 self.words(Topic::Revived)
             } else {
-                self.lines().eaten(taste, &mut self.rng)
+                let line = self.lines().eaten(taste, &mut self.speaker);
+                self.flavored(line)
             }),
         }
     }
@@ -613,7 +692,7 @@ impl Companion {
             face: Some((Expression::Surprised, 1500)),
             gesture: None,
             line: (self.rng.next_f32() < CHATTY_SHARE)
-                .then(|| self.lines().picked_up(&mut self.rng)),
+                .then(|| self.lines().picked_up(&mut self.speaker)),
         }
     }
 
@@ -632,7 +711,7 @@ impl Companion {
             stimulus: Some(Stimulus::Startled),
             face: Some((Expression::Sad, 2200)),
             gesture: None,
-            line: Some(self.lines().dizzy(&mut self.rng)),
+            line: Some(self.lines().dizzy(&mut self.speaker)),
         }
     }
 
@@ -642,6 +721,7 @@ impl Companion {
         // They are talking already, a late "hello" would be odd.
         self.greeting = None;
         self.care(now, Care::Talk);
+        self.first(now, First::Talked);
         self.state.needs.happened(now, Happening::Talked);
         self.pleased(now, Pleasure::Talked, Wish::Talk);
         self.postpone_idle(now);
@@ -654,6 +734,7 @@ impl Companion {
 
     fn played_together(&mut self, now: Now, deed: Wish) {
         self.care(now, Care::Play);
+        self.first(now, First::Played);
         self.state.needs.happened(now, Happening::Played);
         self.pleased(now, Pleasure::Played, deed);
         self.postpone_idle(now);
@@ -661,12 +742,21 @@ impl Companion {
 
     /// The user said something nice about it.
     pub fn praised(&mut self, now: Now) -> Reaction {
+        self.made_happy(now, Topic::Praised)
+    }
+
+    /// They made up again; what it says to that.
+    pub fn reconciled(&mut self, now: Now) -> Reaction {
+        self.made_happy(now, Topic::Forgiven)
+    }
+
+    fn made_happy(&mut self, now: Now, topic: Topic) -> Reaction {
         self.pleased(now, Pleasure::Talked, Wish::Talk);
         Reaction {
             stimulus: Some(Stimulus::UserPraised),
             face: Some((Expression::Happy, 3000)),
             gesture: None,
-            line: Some(self.words(Topic::Praised)),
+            line: Some(self.words(topic)),
         }
     }
 
@@ -686,6 +776,7 @@ impl Companion {
         self.offended_ms = None;
         if self.state.wishes.grant(now.ms, deed) {
             self.care(now, Care::Wish);
+            self.first(now, First::Wish);
             self.granted = true;
         }
         self.pleased = Some(if self.granted {
@@ -716,7 +807,10 @@ impl Companion {
         self.dirty = true;
         Some(Reaction {
             face: Some((Expression::Happy, 4000)),
-            line: Some(self.words(wish.topic())),
+            line: {
+                let line = self.words(wish.topic());
+                Some(self.flavored(line))
+            },
             ..Reaction::default()
         })
     }
@@ -887,7 +981,7 @@ impl Companion {
         let descent = wanted.or_else(|| self.state.needs.dares(high, must, &mut self.rng));
         (
             descent,
-            self.lines().at_the_edge(descent, high, &mut self.rng),
+            self.lines().at_the_edge(descent, high, &mut self.speaker),
         )
     }
 
@@ -897,6 +991,8 @@ impl Companion {
         // It counts once, however it ends.
         if state != HideState::Counting {
             self.played_together(now, Wish::Hide);
+            self.first(now, First::Hid);
+            self.practised(Skill::Games);
         }
         let (stimulus, gesture) = match state {
             HideState::Counting => (None, None),
@@ -907,7 +1003,7 @@ impl Companion {
             stimulus,
             face: Some((Expression::Happy, 2500)),
             gesture,
-            line: Some(self.lines().hiding(state, &mut self.rng)),
+            line: Some(self.lines().hiding(state, &mut self.speaker)),
         }
     }
 
@@ -915,6 +1011,10 @@ impl Companion {
     pub fn finished_board(&mut self, now: Now, result: BoardResult) -> Reaction {
         self.user_active(now);
         self.played(now);
+        self.practised(Skill::Games);
+        if result == BoardResult::AvatarWon {
+            self.first(now, First::Won);
+        }
         let (stimulus, gesture, face) = match result {
             BoardResult::UserWon => (None, Some(Gesture::Bow), Expression::Surprised),
             BoardResult::AvatarWon => (
@@ -928,7 +1028,7 @@ impl Companion {
             stimulus,
             face: Some((face, 2500)),
             gesture,
-            line: Some(self.lines().board(result, &mut self.rng)),
+            line: Some(self.lines().board(result, &mut self.speaker)),
         }
     }
 
@@ -981,7 +1081,7 @@ impl Companion {
     }
 
     /// It stops doing `activity` after this share of the planned time.
-    pub fn pastime_over(&mut self, activity: Activity, share: f32) {
+    fn pastime_over(&mut self, activity: Activity, share: f32) {
         let pastime = Pastime::of(activity);
         let share = share.clamp(0.0, 1.0);
         self.state.needs.eased(pastime.need, pastime.ease * share);
@@ -1062,18 +1162,19 @@ impl Companion {
         Some(match finished {
             Phase::Work => {
                 self.care(now, Care::Pomodoro);
+                self.first(now, First::Worked);
                 Reaction {
                     stimulus: Some(Stimulus::TaskSucceeded),
                     face: Some((Expression::Happy, 2500)),
                     gesture: Some(Gesture::Cheer),
-                    line: Some(lines.pomodoro_break.clone()),
+                    line: Some(lines.pomodoro(true, &mut self.speaker)),
                 }
             }
             Phase::Break => Reaction {
                 stimulus: None,
                 face: Some((Expression::Happy, 1500)),
                 gesture: Some(Gesture::Wave),
-                line: Some(lines.pomodoro_work.clone()),
+                line: Some(lines.pomodoro(false, &mut self.speaker)),
             },
         })
     }
@@ -1117,6 +1218,32 @@ impl Companion {
                 "Right now you wish"
             };
             note.push_str(&format!(" {label}: {}.", wish.name(language)));
+        }
+        let about: Vec<String> = self
+            .state
+            .profile
+            .iter()
+            .map(|(about, text)| {
+                let (de, en) = about.names();
+                format!("{}: {text}", if german { de } else { en })
+            })
+            .collect();
+        if !about.is_empty() {
+            let label = if german {
+                "Über den Nutzer weißt du"
+            } else {
+                "You know about the user"
+            };
+            note.push_str(&format!(" {label}: {}.", about.join("; ")));
+        }
+        let tasks: Vec<&str> = self.state.tasks.iter().map(|t| t.text.as_str()).collect();
+        if !tasks.is_empty() {
+            let label = if german {
+                "Aufgaben des Nutzers"
+            } else {
+                "The user's tasks"
+            };
+            note.push_str(&format!(" {label}: {}.", tasks.join("; ")));
         }
         if let Some(next) = self.state.alarms.iter().next() {
             let label = if german {

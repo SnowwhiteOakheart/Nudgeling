@@ -152,6 +152,8 @@ She should feel like a living being: a Sim, but with a language model of her own
   Windows only). Both can be switched off. **Not yet watched on the real desktop**
 - ✅ Remembers window titles for 30 days and tells the language model, only with the user's consent
 - ✅ Goes to bed: fetches a bed from beyond the edge, hops in, pulls the blanket up, z Z z, and slowly fades
+- ✅ More to say without a language model: 140 occasions in ten languages (five or six lines each in German and English, about three
+  in the others) without repeating itself soon; understands free wording by examples; small talk with questions of its own
 - ⏳ Ideas for later: skills that grow with practice, an album of firsts, playing ball, rewards for the upper bond levels,
   anniversaries, battery and load of the computer
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.

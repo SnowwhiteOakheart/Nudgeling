@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use chrono::{DateTime, Datelike as _, Local, TimeZone, Timelike as _};
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::hearing;
 use nudgeling_brain::companion::lines::{self, Topic, fill};
+use nudgeling_brain::companion::profile::Heard;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Together};
@@ -146,13 +148,91 @@ impl Reflexes {
         if let Some(throw) = Throw::hear(text, language) {
             return Some(self.threw(&throw));
         }
-        let body = self.body.as_ref()?;
-        let ability = body::hear(text, language)?;
-        let answer = body.asked(ability);
+        body::hear(text, language)
+            .and_then(|ability| self.asked(ability))
+            .or_else(|| self.task(text))
+            .or_else(|| self.listens(text))
+    }
+
+    fn asked(&self, ability: &'static Ability) -> Option<Handled> {
+        let answer = self.body.as_ref()?.asked(ability);
         let line = ability.line(&answer, &self.companion);
         Some(Handled {
             for_model: ForModel::Moved(ability, answer),
             line,
+        })
+    }
+
+    /// The user's list of tasks.
+    fn task(&self, text: &str) -> Option<Handled> {
+        let mut companion = life::lock(&self.companion);
+        let wish = hear_task(text)?;
+        // "Das ist erledigt" may be about anything.
+        let is_known = |text| companion.state().tasks.meant(text).is_some();
+        if let TaskWish::Done(text) = &wish
+            && !is_known(text)
+        {
+            return None;
+        }
+        let german = companion.language() == Language::De;
+        let (line, note) = match wish {
+            TaskWish::Add(text) => (
+                companion.add_task(&text),
+                if german {
+                    "(Steht schon auf der Aufgabenliste. Sag nur kurz Bescheid.)"
+                } else {
+                    "(It is on the list of tasks already. Just say so.)"
+                },
+            ),
+            TaskWish::Done(text) => {
+                let reaction = companion.finish_task_called(Now::at(&Local::now()), &text);
+                (
+                    reaction.line.unwrap_or_default(),
+                    if german {
+                        "(Die Aufgabe ist abgehakt. Freu dich kurz mit.)"
+                    } else {
+                        "(The task is ticked off. Be happy about it, briefly.)"
+                    },
+                )
+            }
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line,
+        })
+    }
+
+    /// Something about the user, told by the way or as an answer.
+    fn listens(&self, text: &str) -> Option<Handled> {
+        let now = Now::at(&Local::now());
+        let mut companion = life::lock(&self.companion);
+        let language = companion.language();
+        let text = if companion.asked(now).is_some() {
+            match hearing::meaning(text, language) {
+                Some("disagree") => language.of_prompts().pick("nein", "no"),
+                None if hear(text).is_none() => text,
+                _ => return None,
+            }
+        } else {
+            text
+        };
+        let (heard, reaction) = companion.listens(now, text)?;
+        let german = language == Language::De;
+        let note = match heard {
+            Heard::Learned(about, what) => {
+                let (de, en) = about.names();
+                if german {
+                    format!("(Du hast es dir gemerkt. {de}: {what}. Geh kurz darauf ein.)")
+                } else {
+                    format!("(You remember it now. {en}: {what}. Say something short about it.)")
+                }
+            }
+            Heard::Declined(_) if german => "(Das ist in Ordnung, frag nicht nach.)".to_owned(),
+            Heard::Declined(_) => "(That is fine, do not insist.)".to_owned(),
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note),
+            line: reaction.line.unwrap_or_default(),
         })
     }
 
@@ -220,10 +300,68 @@ impl Reflexes {
     /// Alarms, questions and small talk.
     fn obey(&self, text: &str) -> Option<String> {
         let now = Local::now();
-        let line = match hear(text)? {
-            Order::Alarm { wish, text } => self.set_alarm(wish, &text, &now),
+        let order = hear(text);
+        // Keywords are only sure about clocks.
+        let sure = order.as_ref().is_some_and(Order::is_about_clocks);
+        if !sure && let Some(line) = self.understand(text, &now) {
+            return Some(line);
+        }
+        self.follow(order?, &now)
+    }
+
+    /// Does or answers what `text` means.
+    fn understand(&self, text: &str, now: &DateTime<Local>) -> Option<String> {
+        // Like the keywords also in German and English.
+        let meaning = [self.language(), Language::De, Language::En]
+            .into_iter()
+            .find_map(|language| hearing::meaning(text, language))?;
+        tracing::debug!(meaning, "understood without a model");
+        self.answer_to(meaning, now)
+    }
+
+    fn answer_to(&self, meaning: &str, now: &DateTime<Local>) -> Option<String> {
+        if let Some(ability) = body::ability(meaning) {
+            return Some(self.asked(ability)?.line);
+        }
+        let moment = Now::at(now);
+        let order = match meaning {
+            "time" => Order::Time,
+            "date" => Order::Date,
+            "how_are_you" => Order::HowAreYou,
+            "pomodoro_on" => Order::Pomodoro(true),
+            "pomodoro_off" => Order::Pomodoro(false),
+            "coin" => return Some(self.threw(&Throw::coin()?).line),
+            "dice" => return Some(self.threw(&Throw::dice(1)?).line),
+            "guess" => {
+                let event = self.games().guessing.start()?;
+                return Some(self.guessed(event).line);
+            }
+            "rps" => {
+                let language = self.language();
+                self.games().hands.invite();
+                self.show(None, rps::invitation(language).to_owned());
+                return Some(self.words(Topic::RpsInvite));
+            }
+            "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
+            "know_name" => return Some(life::lock(&self.companion).says_name()),
+            "about_user" => return Some(life::lock(&self.companion).says_profile()),
+            "forgot_user" => {
+                let mut companion = life::lock(&self.companion);
+                companion.forget_user(None);
+                return Some(companion.words(Topic::ForgotUser));
+            }
+            "forgiven" => return life::lock(&self.companion).reconciled(moment).line,
+            "back" => Order::Say(Topic::Hello),
+            _ => Order::Say(Topic::named(meaning)?),
+        };
+        self.follow(order, now)
+    }
+
+    fn follow(&self, order: Order, now: &DateTime<Local>) -> Option<String> {
+        let line = match order {
+            Order::Alarm { wish, text } => self.set_alarm(wish, &text, now),
             Order::UnclearAlarm => self.words(Topic::AlarmFailed),
-            Order::ListAlarms => self.list_alarms(&now),
+            Order::ListAlarms => self.list_alarms(now),
             Order::ClearAlarms => {
                 let mut companion = life::lock(&self.companion);
                 let topic = if companion.cancel_all_alarms() {
@@ -250,7 +388,7 @@ impl Reflexes {
                 let label = mood.snapshot().label;
                 drop(mood);
                 let mut companion = life::lock(&self.companion);
-                let feeling = companion.feeling(Now::at(&now), label, None);
+                let feeling = companion.feeling(Now::at(now), label, None);
                 companion.words(feeling.topic())
             }
             Order::Say(topic) => self.words(topic),
@@ -384,6 +522,74 @@ enum Order {
     Date,
     HowAreYou,
     Say(Topic),
+}
+
+impl Order {
+    const fn is_about_clocks(&self) -> bool {
+        matches!(
+            self,
+            Self::Alarm { .. }
+                | Self::UnclearAlarm
+                | Self::ListAlarms
+                | Self::ClearAlarms
+                | Self::Pomodoro(_)
+        )
+    }
+}
+
+/// What the user wants with their list of tasks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TaskWish {
+    Add(String),
+    Done(String),
+}
+
+/// "Setz Milch auf die Liste", "Milch ist erledigt", "add milk to my list".
+fn hear_task(text: &str) -> Option<TaskWish> {
+    /// What stands before and after the task.
+    #[rustfmt::skip]
+    const ADDS: &[(&str, &[&str])] = &[
+        ("neue aufgabe", &[""]), ("aufgabe:", &[""]), ("new task", &[""]), ("task:", &[""]),
+        ("setz ", ON_THE_LIST), ("setze ", ON_THE_LIST), ("schreib ", ON_THE_LIST),
+        ("schreibe ", ON_THE_LIST), ("pack ", ON_THE_LIST), ("tu ", ON_THE_LIST), ("notier ", ON_THE_LIST),
+        ("notiere ", ON_THE_LIST), ("add ", ON_THE_LIST), ("put ", ON_THE_LIST),
+    ];
+    #[rustfmt::skip]
+    const ON_THE_LIST: &[&str] = &[
+        " auf die liste", " auf meine liste", " auf die aufgabenliste", " auf meine aufgabenliste",
+        " auf die to-do-liste", " auf meine to-do-liste", " auf die todo-liste", " auf meine todo-liste",
+        " to the list", " to my list", " on the list", " on my list", " to my tasks",
+        " to my to-do list", " on my to-do list", " to my todo list",
+    ];
+    #[rustfmt::skip]
+    const DONE: &[(&str, &str)] = &[
+        ("", " ist erledigt"), ("", " ist fertig"), ("", " ist geschafft"), ("ich habe ", " erledigt"),
+        ("ich hab ", " erledigt"), ("ich habe ", " gemacht"), ("ich hab ", " gemacht"), ("hak ", " ab"),
+        ("hake ", " ab"), ("streich ", " von der liste"), ("", " is done"), ("", " is finished"),
+        ("i finished ", ""), ("i have finished ", ""), ("i did ", ""), ("check off ", ""), ("cross off ", ""),
+    ];
+    let text = text.trim().trim_end_matches(['.', '!']);
+    let lower = text.to_lowercase();
+    // Lower case may take another number of bytes.
+    if lower.len() != text.len() || text.contains('?') {
+        return None;
+    }
+    let between = |start: &str, end: &str| {
+        let inner = lower.strip_prefix(start)?.strip_suffix(end)?;
+        let from = start.len();
+        let task = text.get(from..from + inner.len())?;
+        let task = task.trim_matches([' ', ':', ',', '"', '„', '“']);
+        (!task.is_empty()).then(|| task.to_owned())
+    };
+    let mut adds = ADDS
+        .iter()
+        .flat_map(|(start, ends)| ends.iter().map(move |end| (start, end)));
+    if let Some(task) = adds.find_map(|(start, end)| between(start, end)) {
+        return Some(TaskWish::Add(task));
+    }
+    DONE.iter()
+        .find_map(|(start, end)| between(start, end))
+        .map(TaskWish::Done)
 }
 
 /// Lower-case words; a colon or point between digits belongs to the word.
@@ -966,6 +1172,60 @@ mod tests {
         ] {
             assert_eq!(hear(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn hears_tasks() {
+        let add = |t: &str| Some(TaskWish::Add(t.into()));
+        let done = |t: &str| Some(TaskWish::Done(t.into()));
+        for (text, wish) in [
+            (
+                "Setz Müll rausbringen auf die Liste!",
+                add("Müll rausbringen"),
+            ),
+            ("Neue Aufgabe: Milch kaufen", add("Milch kaufen")),
+            ("Add buy milk to my list", add("buy milk")),
+            ("Milch kaufen ist erledigt.", done("Milch kaufen")),
+            ("Ich hab den Müll erledigt", done("den Müll")),
+            ("Setz dich hin", None),
+            ("Was steht auf der Liste?", None),
+        ] {
+            assert_eq!(hear_task(text), wish, "{text}");
+        }
+    }
+
+    #[test]
+    fn has_an_answer_for_every_meaning() {
+        let it = reflexes();
+        for meaning in hearing::meanings() {
+            if body::ability(meaning).is_some() || meaning == "ball" || meaning == "work_along" {
+                continue;
+            }
+            let line = it.answer_to(meaning, &Local::now());
+            let line = line.unwrap_or_default();
+            assert!(!line.is_empty() && !line.contains('{'), "{meaning}: {line}");
+        }
+    }
+
+    #[test]
+    fn gets_to_know_the_user() {
+        let it = reflexes();
+        assert!(it.answer("Ich heiße Kim").line.contains("Kim"));
+        assert!(
+            it.answer("Weißt du noch, wie ich heiße?")
+                .line
+                .contains("Kim")
+        );
+        assert!(
+            it.answer("Setz Müll rausbringen auf die Liste")
+                .line
+                .contains("Müll")
+        );
+        assert!(it.answer("Was muss ich noch machen?").line.contains("Müll"));
+        assert!(it.answer("Der Müll ist erledigt").understood);
+        assert!(!it.answer("Der Müll ist erledigt").understood);
+        assert!(it.answer("Vergiss alles über mich").understood);
+        assert!(!it.answer("Weißt du, wie ich heiße?").line.contains("Kim"));
     }
 
     fn reflexes() -> Reflexes {

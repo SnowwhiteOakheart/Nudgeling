@@ -111,7 +111,10 @@ If OtakuSoul is installed, the runtime paths are detected automatically. With a 
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
 lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 Minuten", "Setz dich", "Lies ein Buch",
-"Spiel Schere, Stein, Papier mit mir", "Wirf eine Münze". Without a voice it writes into its speech bubble.
+"Spiel Schere, Stein, Papier mit mir", "Wirf eine Münze". It also gets the gist of other wordings ("Ich bräuchte mal eine
+kurze Pause"), in all its languages, asks a small question now and then and remembers your name, birthday and favourites
+("Ich heiße Kim", "Was weißt du über mich?", "Vergiss alles über mich"). It keeps a list of tasks: "Setz Müll rausbringen auf die
+Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubble.
 
 With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
 halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.

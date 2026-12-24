@@ -1,0 +1,59 @@
+time|wie spät ist es|wie viel uhr haben wir|sag mir die uhrzeit|weißt du wie spät es ist
+date|welcher tag ist heute|welches datum haben wir|den wievielten haben wir heute
+how_are_you|wie geht es dir|wie fühlst du dich|na wie läuft's bei dir|was macht die laune|geht es dir gut|bist du gut drauf
+can_do|was kannst du alles|was für sachen kannst du|womit kannst du mir helfen|was soll ich dich fragen|welche spiele kennst du
+joke|erzähl mir einen witz|kennst du einen witz|bring mich zum lachen|sag was lustiges
+story|erzähl mir eine geschichte|erzähl mir was|kennst du eine geschichte|weißt du was interessantes|erzähl mir was spannendes
+sing|sing mir was vor|kannst du singen|sing ein lied
+who_are_you|wer bist du|wie heißt du|was bist du eigentlich|stell dich mal vor|wie ist dein name
+how_old|wie alt bist du|wann hast du geburtstag|wann wurdest du geboren
+are_you_real|bist du echt|bist du ein mensch|bist du ein roboter|bist du eine ki|lebst du wirklich|bist du lebendig
+what_doing|was machst du gerade|was treibst du so|was tust du da|womit bist du beschäftigt|was hast du gemacht|was hast du heute erlebt
+your_likes|was magst du|was ist dein lieblingsessen|was ist deine lieblingsfarbe|was machst du gern|was gefällt dir
+good_night|gute nacht|schlaf gut|ich geh jetzt ins bett|ich geh schlafen|träum schön
+hello|hallo|na du|guten morgen|grüß dich|schönen guten tag
+bye|tschüss|bis später|ich muss los|ich geh dann mal|mach's gut|ich bin dann weg
+welcome|danke schön|vielen dank|das war lieb von dir|danke dir
+praised|das hast du toll gemacht|du bist die beste|du bist so süß|ich hab dich lieb|ich mag dich sehr|du bist mein bester freund|du siehst heute hübsch aus
+scolded|du bist blöd|du nervst mich|lass mich in ruhe|sei still|du gehst mir auf die nerven
+forgiven|es tut mir leid|entschuldigung|sorry das wollte ich nicht|verzeih mir|war nicht so gemeint
+what_to_do|was soll ich machen|was soll ich heute tun|hast du eine idee für mich|was könnte ich jetzt machen|gib mir einen tipp
+user_tired|ich bin müde|ich bin total kaputt|ich brauche mal eine pause|ich brauch mal ne pause|ich könnte einschlafen|ich hab schlecht geschlafen|ich bin erschöpft
+user_sad|ich bin traurig|mir geht es nicht gut|mir geht's schlecht|ich fühle mich einsam|heute ist ein schlechter tag|ich könnte heulen|ich bin so allein
+user_stressed|ich bin gestresst|ich hab so viel zu tun|das ist mir alles zu viel|ich hab stress|ich schaff das alles nicht|ich bin genervt|ich habe viel stress|ich bin total im stress
+user_happy|ich bin glücklich|heute ist ein toller tag|mir geht's super|ich hab gute laune|ich freu mich so|ich hab es geschafft|es hat geklappt|heute war ein guter tag|ich bin gut gelaunt
+user_bored|mir ist langweilig|ich langweile mich|ich weiß nicht was ich machen soll|hier ist nichts los
+user_hungry|ich hab hunger|ich bin hungrig|mein magen knurrt|ich könnte was essen|ich habe einen riesigen hunger
+user_sick|ich bin krank|ich hab kopfweh|ich hab kopfschmerzen|mir ist schlecht|ich bin erkältet|ich hab fieber|mein kopf tut weh|mir tut der bauch weh
+encourage|mach mir mut|motivier mich|ich hab keine lust|ich trau mich nicht|ich hab angst vor morgen|sag mir was nettes
+back|ich bin wieder da|da bin ich wieder|bin zurück|ich bin zu hause
+agree|ja|na klar|gerne|einverstanden|genau|stimmt
+disagree|nein|nö|lieber nicht|auf keinen fall|keine lust
+pomodoro_on|starte einen pomodoro|ich will mich jetzt konzentrieren|ich möchte konzentriert arbeiten|hilf mir beim konzentrieren
+pomodoro_off|beende den pomodoro|hör mit dem pomodoro auf
+coin|wirf eine münze|kopf oder zahl|entscheide du mit einer münze
+dice|würfel mal|wirf einen würfel|lass uns würfeln
+guess|lass uns zahlenraten spielen|denk dir eine zahl aus|ich will eine zahl raten
+rps|lass uns schere stein papier spielen|schnick schnack schnuck|spielen wir eine runde|lass uns was spielen|wollen wir was spielen|spielst du mit mir|hast du lust auf ein spiel
+ball|lass uns ball spielen|hol den ball|willst du ball spielen|fang den ball|magst du mit mir ball spielen|wollen wir ball spielen
+tasks_are|was steht auf meiner liste|was muss ich noch machen|zeig mir meine aufgaben|welche aufgaben habe ich noch|lies mir die liste vor|was ist noch auf der liste|was ist noch zu tun
+work_along|arbeite mit mir|lass uns zusammen arbeiten|hol deinen laptop|tipp mit
+know_name|wie heiße ich|weißt du wie ich heiße|kennst du meinen namen|wer bin ich
+about_user|was weißt du über mich|was hast du dir über mich gemerkt|kennst du mich
+forgot_user|vergiss alles über mich|vergiss was du über mich weißt
+wave|wink mal|wink mir zu|sag hallo mit der hand
+dance|tanz mal|tanz für mich|lass uns tanzen|zeig mir einen tanz|beweg dich zur musik|kannst du tanzen|tanzt du mal|hast du lust zu tanzen
+jump|spring mal|hüpf mal|mach einen hüpfer
+clap|klatsch mal|klatsch in die hände|applaus bitte
+turn_around|dreh dich mal|dreh dich im kreis|zeig dich von allen seiten
+stretch|streck dich mal|mach dich mal lang
+heart|mach ein herz|zeig mir ein herz
+cheer|juble mal|freu dich mal
+sit_down|setz dich hin|setz dich auf das fenster|nimm platz|mach es dir bequem
+get_down|komm da runter|geh vom fenster runter|komm wieder runter
+come_here|komm her|komm zu mir|komm mal näher|wo bist du
+jump_to_next_window|spring auf das nächste fenster|wechsel das fenster|geh auf ein anderes fenster
+read_a_book|lies ein buch|lies was|hol dir ein buch
+drink_tea|trink einen tee|mach dir einen tee|willst du einen tee trinken
+go_fishing|geh angeln|fang einen fisch|angel mal was|hast du lust zu angeln
+sleep|geh schlafen|leg dich hin|ab ins bett|mach ein nickerchen|ruh dich aus

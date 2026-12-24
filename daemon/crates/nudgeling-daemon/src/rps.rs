@@ -144,6 +144,11 @@ impl Game {
         self.open == PATIENCE
     }
 
+    /// A hand counts from now on without naming the game.
+    pub const fn invite(&mut self) {
+        self.open = PATIENCE;
+    }
+
     /// Plays a round if `text` names the user's hand in a game.
     pub fn hear(&mut self, text: &str, language: Language) -> Option<Round> {
         let lower = text.to_lowercase();

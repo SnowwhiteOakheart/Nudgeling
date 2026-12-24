@@ -1,0 +1,315 @@
+//! What grows over weeks: skills that get better with practice, what it caught
+//! while fishing, and an album of first times.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use nudgeling_protocol::UiLanguage;
+use serde::{Deserialize, Serialize};
+
+use crate::mood::XorShift;
+
+/// Practice at which each level starts.
+const LEVELS: [u32; 6] = [0, 4, 12, 30, 60, 110];
+
+/// Something it gets better at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Skill {
+    /// Bites better fish.
+    Fishing,
+    /// Dances.
+    Dancing,
+    /// Reads books.
+    Reading,
+    /// Board games, guessing, rock-paper-scissors, hide and seek.
+    Games,
+    /// Gets down from windows.
+    Climbing,
+    /// Catches the ball.
+    Ball,
+}
+
+impl Skill {
+    /// In the order of the names in the line files.
+    pub const ALL: [Self; 6] = [
+        Self::Fishing,
+        Self::Dancing,
+        Self::Reading,
+        Self::Games,
+        Self::Climbing,
+        Self::Ball,
+    ];
+
+    /// For the menu.
+    #[must_use]
+    pub const fn name(self, language: UiLanguage) -> &'static str {
+        match self {
+            Self::Fishing => language.pick("Angeln", "Fishing"),
+            Self::Dancing => language.pick("Tanzen", "Dancing"),
+            Self::Reading => language.pick("Lesen", "Reading"),
+            Self::Games => language.pick("Spiele", "Games"),
+            Self::Climbing => language.pick("Klettern", "Climbing"),
+            Self::Ball => language.pick("Ballspielen", "Ball"),
+        }
+    }
+}
+
+/// How much it practised.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Skills(BTreeMap<Skill, u32>);
+
+impl Skills {
+    /// Highest level.
+    pub const TOP: usize = LEVELS.len() - 1;
+
+    /// `0..=TOP`.
+    #[must_use]
+    pub fn level(&self, skill: Skill) -> usize {
+        let practice = self.0.get(&skill).copied().unwrap_or(0);
+        LEVELS.iter().rposition(|l| practice >= *l).unwrap_or(0)
+    }
+
+    /// Way to the next level, `0.0..=1.0`.
+    #[must_use]
+    pub fn progress(&self, skill: Skill) -> f32 {
+        let level = self.level(skill);
+        let practice = self.0.get(&skill).copied().unwrap_or(0);
+        LEVELS.get(level + 1).map_or(1.0, |next| {
+            #[allow(clippy::cast_precision_loss)]
+            let share = (practice - LEVELS[level]) as f32 / (next - LEVELS[level]) as f32;
+            share
+        })
+    }
+
+    /// The new level if it rose.
+    pub(super) fn practise(&mut self, skill: Skill) -> Option<usize> {
+        let before = self.level(skill);
+        let practice = self.0.entry(skill).or_default();
+        *practice = practice.saturating_add(1);
+        let after = self.level(skill);
+        (after > before).then_some(after)
+    }
+}
+
+/// Kinds of things it can catch, in the order of the line files, with how
+/// often they bite and how much more with every level.
+const CATCHES: [(f32, f32); 12] = [
+    (1.0, -0.12),
+    (1.0, 0.0),
+    (1.0, -0.12),
+    (0.35, 0.05),
+    (0.6, 0.05),
+    (0.8, 0.0),
+    (0.9, -0.12),
+    (0.4, 0.08),
+    (0.3, 0.08),
+    (0.12, 0.05),
+    (0.08, 0.05),
+    (0.02, 0.03),
+];
+
+/// What it caught so far: kind and how often.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Collection(BTreeMap<u8, u32>);
+
+impl Collection {
+    /// Kinds there are.
+    pub const KINDS: usize = CATCHES.len();
+
+    /// How often it caught this kind.
+    #[must_use]
+    pub fn count(&self, kind: usize) -> u32 {
+        u8::try_from(kind)
+            .ok()
+            .and_then(|kind| self.0.get(&kind))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Something bites: which kind, and whether it is the first of it.
+    pub(super) fn catch(&mut self, level: usize, rng: &mut XorShift) -> (usize, bool) {
+        #[allow(clippy::cast_precision_loss)]
+        let chance = |(often, more): (f32, f32)| (often + more * level as f32).max(0.02);
+        let mut roll = rng.next_f32() * CATCHES.into_iter().map(chance).sum::<f32>();
+        let kind = CATCHES
+            .into_iter()
+            .position(|c| {
+                roll -= chance(c);
+                roll < 0.0
+            })
+            .unwrap_or(0);
+        #[allow(clippy::cast_possible_truncation)]
+        let count = self.0.entry(kind as u8).or_default();
+        *count = count.saturating_add(1);
+        (kind, *count == 1)
+    }
+}
+
+/// Something that happened for the first time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum First {
+    /// They met.
+    Met,
+    /// Was petted.
+    Petted,
+    /// They talked.
+    Talked,
+    /// Got a snack.
+    Fed,
+    /// Played something.
+    Played,
+    /// Hide and seek.
+    Hid,
+    /// Won on the board.
+    Won,
+    /// Got down from a window.
+    Climbed,
+    /// Caught something.
+    Caught,
+    /// Danced to music.
+    Danced,
+    /// A wish came true.
+    Wish,
+    /// Played ball.
+    Ball,
+    /// Finished a pomodoro together.
+    Worked,
+    /// Ticked off a task.
+    Task,
+    /// A friend came by.
+    Visit,
+    /// Put something on.
+    Dressed,
+    /// Learned the user's name.
+    Name,
+    /// Celebrated the user's birthday.
+    Birthday,
+    /// Became friends.
+    Friends,
+    /// Became best friends.
+    BestFriends,
+}
+
+impl First {
+    /// All of them, in the order of the album.
+    pub const ALL: [Self; 20] = [
+        Self::Met,
+        Self::Petted,
+        Self::Talked,
+        Self::Name,
+        Self::Fed,
+        Self::Played,
+        Self::Hid,
+        Self::Won,
+        Self::Climbed,
+        Self::Caught,
+        Self::Danced,
+        Self::Wish,
+        Self::Ball,
+        Self::Worked,
+        Self::Task,
+        Self::Dressed,
+        Self::Visit,
+        Self::Birthday,
+        Self::Friends,
+        Self::BestFriends,
+    ];
+
+    /// For the menu.
+    #[must_use]
+    pub const fn title(self, language: UiLanguage) -> &'static str {
+        match self {
+            Self::Met => language.pick("Kennengelernt", "We met"),
+            Self::Petted => language.pick("Zum ersten Mal gestreichelt", "First petting"),
+            Self::Talked => language.pick("Das erste Gespräch", "First talk"),
+            Self::Fed => language.pick("Der erste Snack", "First snack"),
+            Self::Played => language.pick("Das erste Spiel", "First game"),
+            Self::Hid => language.pick("Zum ersten Mal Verstecken", "First hide and seek"),
+            Self::Won => language.pick("Mein erster Sieg", "My first win"),
+            Self::Climbed => language.pick("Vom ersten Fenster geklettert", "Down from a window"),
+            Self::Caught => language.pick("Der erste Fang", "First catch"),
+            Self::Danced => language.pick("Zu deiner Musik getanzt", "Danced to your music"),
+            Self::Wish => language.pick("Der erste erfüllte Wunsch", "First wish granted"),
+            Self::Ball => language.pick("Zum ersten Mal Ball gespielt", "First ball game"),
+            Self::Worked => language.pick("Zusammen gearbeitet", "Worked together"),
+            Self::Task => language.pick("Die erste Aufgabe erledigt", "First task done"),
+            Self::Visit => language.pick("Der erste Besuch", "First visitor"),
+            Self::Dressed => language.pick("Zum ersten Mal schick gemacht", "Dressed up"),
+            Self::Name => language.pick("Deinen Namen gelernt", "Learned your name"),
+            Self::Birthday => language.pick("Dein Geburtstag", "Your birthday"),
+            Self::Friends => language.pick("Freunde geworden", "Became friends"),
+            Self::BestFriends => language.pick("Beste Freunde geworden", "Became best friends"),
+        }
+    }
+}
+
+/// First times and their days.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Album(BTreeMap<First, NaiveDate>);
+
+impl Album {
+    /// When it happened.
+    #[must_use]
+    pub fn day(&self, first: First) -> Option<NaiveDate> {
+        self.0.get(&first).copied()
+    }
+
+    /// `true` if it is new.
+    pub(super) fn note(&mut self, first: First, day: NaiveDate) -> bool {
+        let mut is_new = false;
+        self.0.entry(first).or_insert_with(|| {
+            is_new = true;
+            day
+        });
+        is_new
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn practice_makes_perfect() {
+        let mut skills = Skills::default();
+        let ups: Vec<usize> = (0..200)
+            .filter_map(|_| skills.practise(Skill::Fishing))
+            .collect();
+        assert_eq!(ups, [1, 2, 3, 4, 5]);
+        assert_eq!(skills.level(Skill::Fishing), Skills::TOP);
+        assert!((skills.progress(Skill::Fishing) - 1.0).abs() < 1e-6);
+        assert_eq!(skills.level(Skill::Ball), 0);
+    }
+
+    #[test]
+    fn the_better_it_fishes_the_rarer_the_catch() {
+        let rare = |level| {
+            let mut rng = XorShift::new(5);
+            let mut all = Collection::default();
+            for _ in 0..3000 {
+                all.catch(level, &mut rng);
+            }
+            (7..Collection::KINDS).map(|k| all.count(k)).sum::<u32>()
+        };
+        assert!(rare(5) > rare(0) * 3 / 2);
+        let mut all = Collection::default();
+        let mut rng = XorShift::new(5);
+        let (kind, is_new) = all.catch(0, &mut rng);
+        assert!(is_new && all.count(kind) == 1);
+    }
+
+    #[test]
+    fn a_first_time_is_only_once() {
+        let day = |d| NaiveDate::from_ymd_opt(2026, 3, d).expect("date");
+        let mut album = Album::default();
+        assert!(album.note(First::Fed, day(1)));
+        assert!(!album.note(First::Fed, day(2)));
+        assert_eq!(album.day(First::Fed), Some(day(1)));
+        assert_eq!(album.day(First::Won), None);
+    }
+}

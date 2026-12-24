@@ -370,7 +370,7 @@ pub async fn self_test(
             Language::De => GERMAN,
             _ => [
                 own.blossom.as_str(),
-                &own.break_hint,
+                &own.colors,
                 &own.agree_in_bubble,
                 &own.level_up,
             ],

@@ -1,0 +1,59 @@
+time|que horas são|me diz as horas|sabe que horas são
+date|que dia é hoje|qual é a data de hoje
+how_are_you|como você está|tudo bem|como vai|como se sente
+can_do|o que você sabe fazer|o que você pode fazer|ajuda
+joke|conta uma piada|sabe uma piada|me faz rir
+story|conta uma história|me conta alguma coisa
+sing|canta alguma coisa|canta uma música|sabe cantar
+who_are_you|quem é você|como você se chama|qual é o seu nome
+how_old|quantos anos você tem|quando você nasceu
+are_you_real|você é real|você é humano|você é um robô
+what_doing|o que você está fazendo|o que você faz
+your_likes|do que você gosta|qual é a sua comida favorita|qual é a sua cor favorita
+good_night|boa noite|durma bem|vou para a cama|vou dormir
+hello|oi|olá|bom dia|boa tarde
+bye|tchau|até logo|tenho que ir|até amanhã
+welcome|obrigado|obrigada|muito obrigado|que gentil
+praised|muito bem|eu te amo|você é tão fofo|você é o melhor|gosto muito de você
+scolded|você é burro|você me irrita|me deixa em paz|cala a boca
+forgiven|desculpa|me perdoa|foi sem querer|sinto muito
+what_to_do|o que eu faço|o que posso fazer hoje|tem uma ideia para mim
+user_tired|estou cansado|estou exausto|preciso de uma pausa|dormi mal
+user_sad|estou triste|não me sinto bem|me sinto sozinho|hoje é um dia ruim
+user_stressed|estou estressado|tenho muita coisa para fazer|é demais para mim|não dou conta
+user_happy|estou feliz|estou de bom humor|que dia bom|eu consegui
+user_bored|estou entediado|que tédio|não sei o que fazer
+user_hungry|estou com fome|estou morrendo de fome
+user_sick|estou doente|estou com dor de cabeça|estou com febre
+encourage|me anima|me motiva|não tenho vontade|diz algo legal
+back|voltei|cheguei
+agree|sim|claro|combinado|exato
+disagree|não|melhor não|de jeito nenhum
+pomodoro_on|começa um pomodoro|quero me concentrar
+pomodoro_off|para o pomodoro
+coin|cara ou coroa|joga uma moeda
+dice|joga um dado|joga os dados
+guess|adivinha o número|pensa em um número|vamos jogar de adivinhar o número
+rps|pedra papel tesoura|vamos jogar alguma coisa|vamos jogar
+ball|vamos jogar bola|pega a bola
+tasks_are|o que tem na minha lista|mostra as minhas tarefas|o que ainda tenho que fazer
+work_along|trabalha comigo|vamos trabalhar juntos|pega o seu notebook
+know_name|qual é o meu nome|sabe o meu nome|quem sou eu
+about_user|o que você sabe sobre mim|o que você lembra de mim
+forgot_user|esquece tudo sobre mim|esquece o que sabe de mim
+wave|acena para mim|dá um tchauzinho com a mão
+dance|dança|dança para mim|vamos dançar
+jump|pula|dá um pulo
+clap|bate palmas|aplaude
+turn_around|dá uma volta|gira
+stretch|se estica|se espreguiça
+heart|faz um coração|me mostra um coração
+cheer|comemora|grita viva
+sit_down|senta|senta na janela
+get_down|desce daí|desce da janela
+come_here|vem aqui|vem cá|chega mais perto|onde você está
+jump_to_next_window|pula para a outra janela|muda de janela
+read_a_book|lê um livro|lê alguma coisa
+drink_tea|toma um chá|bebe um chá
+go_fishing|vai pescar|pesca alguma coisa
+sleep|vai dormir|deita|já para a cama|descansa

@@ -1,0 +1,59 @@
+time|che ore sono|che ora è|dimmi l'ora
+date|che giorno è oggi|qual è la data di oggi|quanti ne abbiamo oggi
+how_are_you|come stai|come va|come ti senti|tutto bene
+can_do|cosa sai fare|cosa puoi fare|aiuto
+joke|raccontami una barzelletta|sai una barzelletta|fammi ridere
+story|raccontami una storia|raccontami qualcosa
+sing|canta qualcosa|canta una canzone|sai cantare
+who_are_you|chi sei|come ti chiami|qual è il tuo nome
+how_old|quanti anni hai|quando sei nato
+are_you_real|sei reale|sei un essere umano|sei un robot
+what_doing|cosa fai|cosa stai facendo|che fai di bello
+your_likes|cosa ti piace|qual è il tuo piatto preferito|qual è il tuo colore preferito
+good_night|buonanotte|dormi bene|vado a letto|vado a dormire
+hello|ciao|buongiorno|buonasera|salve
+bye|arrivederci|a dopo|devo andare|a domani
+welcome|grazie|grazie mille|che gentile
+praised|ben fatto|ti voglio bene|sei così carino|sei il migliore|mi piaci molto
+scolded|sei stupido|mi dai fastidio|lasciami in pace|stai zitto
+forgiven|mi dispiace|scusa|perdonami|non volevo
+what_to_do|cosa devo fare|cosa faccio oggi|hai un'idea per me
+user_tired|sono stanco|sono esausto|ho bisogno di una pausa|ho dormito male
+user_sad|sono triste|non mi sento bene|mi sento solo|oggi è una brutta giornata
+user_stressed|sono stressato|ho troppo da fare|è troppo per me|non ce la faccio
+user_happy|sono felice|sono di buon umore|che bella giornata|ce l'ho fatta
+user_bored|mi annoio|sono annoiato|non so cosa fare
+user_hungry|ho fame|muoio di fame
+user_sick|sono malato|ho mal di testa|ho la febbre
+encourage|incoraggiami|motivami|non ho voglia|dimmi qualcosa di bello
+back|sono tornato|eccomi di nuovo
+agree|sì|certo|d'accordo|esatto
+disagree|no|meglio di no|assolutamente no
+pomodoro_on|avvia un pomodoro|voglio concentrarmi
+pomodoro_off|ferma il pomodoro
+coin|testa o croce|lancia una moneta
+dice|tira un dado|lancia i dadi
+guess|indovina il numero|pensa a un numero|giochiamo a indovinare un numero
+rps|sasso carta forbici|giochiamo a qualcosa|giochiamo
+ball|giochiamo a palla|prendi la palla
+tasks_are|cosa c'è nella mia lista|mostrami le mie attività|cosa devo ancora fare
+work_along|lavora con me|lavoriamo insieme|prendi il tuo portatile
+know_name|come mi chiamo|sai il mio nome|chi sono
+about_user|cosa sai di me|cosa ricordi di me
+forgot_user|dimentica tutto di me|dimentica quello che sai di me
+wave|salutami con la mano|fai ciao
+dance|balla|balla per me|balliamo
+jump|salta|fai un salto
+clap|applaudi|batti le mani
+turn_around|girati|fai una giravolta
+stretch|stiracchiati
+heart|fai un cuore|mostrami un cuore
+cheer|esulta|fai festa
+sit_down|siediti|siediti sulla finestra
+get_down|scendi da lì|scendi dalla finestra
+come_here|vieni qui|vieni da me|avvicinati|dove sei
+jump_to_next_window|salta sull'altra finestra|cambia finestra
+read_a_book|leggi un libro|leggi qualcosa
+drink_tea|bevi un tè|prendi un tè
+go_fishing|vai a pescare|pesca qualcosa
+sleep|vai a dormire|sdraiati|a letto|riposati
