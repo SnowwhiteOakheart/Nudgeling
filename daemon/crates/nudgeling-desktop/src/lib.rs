@@ -22,6 +22,7 @@
 //! message queues); they may be called directly from async tasks.
 
 mod camera;
+mod computer;
 mod error;
 mod mock;
 mod types;
@@ -41,6 +42,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub use camera::{Camera, CameraError, SystemCamera};
+pub use computer::{GraphicsCard, free_space, graphics_cards, speaks_german};
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;
 pub use mock::MockDesktop;

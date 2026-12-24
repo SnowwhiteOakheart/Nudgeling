@@ -1,0 +1,37 @@
+[package]
+name = "nudgeling-setup"
+description = "Setup assistant and installer of Nudgeling: chooses, downloads and checks the models."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+nudgeling-brain.workspace = true
+nudgeling-daemon.workspace = true
+nudgeling-desktop.workspace = true
+nudgeling-protocol.workspace = true
+nudgeling-stage-ui.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+eframe.workspace = true
+futures-util.workspace = true
+image = { workspace = true, features = ["png"] }
+reqwest.workspace = true
+rfd.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+# With pictures, see `examples/pages.rs`.
+egui_kittest = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[lints]
+workspace = true

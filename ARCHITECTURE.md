@@ -52,6 +52,21 @@ model servers; if the stage cannot be kept running, the program says so and ends
 `Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
 folder above it (examples and tests of a checkout).
 
+A third program, `nudgeling-setup`, runs only before the first start and when the user opens it again. It writes what the
+daemon reads (`voice.toml`, settings and figure in the memory, the key in the password store) and downloads models and
+model servers; it never talks to daemon or stage and refuses to work while they run. `nudgeling` opens it when there is no
+`voice.toml`. `Nudgeling-Setup.exe` is the same program with an archive of the package at its end (archive, its length,
+a mark), written by `nudgeling-setup --pack`.
+
+* **Downloads** (`catalog.rs`, `download.rs`): fixed versions with size and SHA-256, HTTPS only. A file is loaded as
+  `.part`, continued with a range request and gets its name only when the checksum is right. Archives are unpacked beside
+  their folder and renamed at the end. Models that `voice.toml` names already are used where they are.
+* **What fits** (`Plan::recommended`): the measured graphics memory of each model plus 1.5 GB for everything else.
+* **Vulkan**: the servers may take the slow card in the processor, so the assistant asks them how they count the cards and
+  writes the number as `card`; the daemon passes it on as `GGML_VK_VISIBLE_DEVICES`.
+* **Installation** (`install.rs`): per user, listed in `installed.txt`; removing deletes only what is listed there. As a
+  program cannot delete itself, a copy in the folder for temporary files does it.
+
 ---
 
 ## 2. Rust workspace (`daemon/`)
@@ -66,9 +81,11 @@ folder above it (examples and tests of a checkout).
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
 | `nudgeling-stage-ui` ✅ | Menu, bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
+| `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 
 Dependency direction: `protocol ← desktop`, `protocol ← brain`,
-`{protocol, desktop, brain} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`. Daemon and stage share only the protocol. `brain` and `desktop` never depend on each other.
+`{protocol, desktop, brain} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
+`{desktop, brain, daemon, stage-ui} ← setup`. Daemon and stage share only the protocol. `brain` and `desktop` never depend on each other.
 
 ---
 

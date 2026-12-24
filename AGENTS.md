@@ -8,6 +8,7 @@ before changing anything structural.
 1. **Process boundary is sacred.** AI, audio, vision, memory, tools and OS window control live
    in the daemon. The stage (`nudgeling-stage` and the crates it uses) only renders, animates and reports input,
    in a process of its own. It never touches windows other than its own and runs no models.
+   `nudgeling-setup` is a third process that only prepares files for the daemon.
 2. **Rust only.** No Python, no engine, no web view: not in the runtime, not in build steps, not in tooling scripts.
 3. **The protocol is a contract.** Any change to `nudgeling-protocol` message shapes requires:
    updated golden tests (`tests/golden.rs`), a matching change in `nudgeling-stage` in the same
@@ -46,6 +47,12 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 
 ```powershell
 .\test-package.ps1        # start, second start, "Beenden"; own port and data directory
+```
+```powershell
+.\test-setup.ps1          # install, start, remove; own folders and registry entry
+```
+```powershell
+cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
 ```
 
 Tests must not disturb the user: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
@@ -102,8 +109,10 @@ daemon/                     Rust workspace
   crates/nudgeling-stage-ui/    menu, speech bubble, games (egui)
   crates/nudgeling-stage/       the stage: behaviour, connection, window (`app/`)
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
-package.ps1                 builds dist/Nudgeling, the program for users
+  crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
+package.ps1                 builds dist/Nudgeling, the program for users, and its installer
 test-package.ps1            checks it, invisibly
+test-setup.ps1              checks the installer, invisibly
 avatars/                    figures that are part of the program; own ones are not committed
 docs/FIGURES.md             how to make a figure in Blender
 ```

@@ -96,6 +96,10 @@ pub struct LlmServerConfig {
     pub temperature: f32,
     /// Max tokens per reply.
     pub max_tokens: u32,
+    /// Which graphics card a Vulkan build uses, as it counts them; without it
+    /// the build decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<u32>,
 }
 
 /// How a provider wants to be asked.
@@ -248,6 +252,9 @@ pub struct SpeechServerConfig {
     pub voice: String,
     /// Loopback port.
     pub port: u16,
+    /// See [`LlmServerConfig::card`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<u32>,
 }
 
 /// Who it is unless `voice.toml` says otherwise.
@@ -310,6 +317,7 @@ impl Default for LlmServerConfig {
             n_cpu_moe: 0,
             temperature: 0.8,
             max_tokens: 320,
+            card: None,
         }
     }
 }
@@ -402,6 +410,9 @@ impl VoiceConfig {
     /// What the voice still needs.
     #[must_use]
     pub const fn tts_lacks(&self) -> Option<&'static str> {
+        if self.tts.server.is_empty() && self.tts.port == 0 {
+            return Some("tts.server or tts.port");
+        }
         if !self.tts.server.is_empty() && self.tts.model.is_empty() {
             return Some("tts.model");
         }
@@ -411,6 +422,9 @@ impl VoiceConfig {
     /// What the ears still need.
     #[must_use]
     pub const fn stt_lacks(&self) -> Option<&'static str> {
+        if self.stt.server.is_empty() && self.stt.port == 0 {
+            return Some("stt.server or stt.port");
+        }
         if !self.stt.server.is_empty() && self.stt.model.is_empty() {
             return Some("stt.model");
         }
@@ -510,5 +524,8 @@ mod tests {
         // One of them ready does not depend on the others.
         config.tts.model = "voice.gguf".into();
         assert_eq!((config.tts_lacks(), config.remote_lacks()), (None, None));
+        // Port 0 switches it off.
+        config.stt = SpeechServerConfig::default();
+        assert_eq!(config.stt_lacks(), Some("stt.server or stt.port"));
     }
 }

@@ -78,15 +78,25 @@ async fn wait_healthy(
     }
 }
 
+/// What to start.
+#[derive(Clone, Copy)]
+struct Program<'a> {
+    exe: &'a str,
+    /// Working directory.
+    folder: Option<&'a Path>,
+    /// Graphics card, see [`LlmServerConfig::card`].
+    card: Option<u32>,
+}
+
 async fn spawn(
     name: &'static str,
-    exe: &str,
+    program: Program<'_>,
     args: &[String],
-    cwd: Option<&Path>,
     port: u16,
     log_dir: &Path,
     timeout: Duration,
 ) -> anyhow::Result<ManagedServer> {
+    let Program { exe, folder, card } = program;
     let url = base_url(port);
     std::fs::create_dir_all(log_dir)?;
     let log_path = log_dir.join(format!("{name}.log"));
@@ -112,8 +122,12 @@ async fn spawn(
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .stdin(Stdio::null());
-    if let Some(dir) = cwd {
+    if let Some(dir) = folder {
         command.current_dir(dir);
+    }
+    if let Some(card) = card {
+        // Otherwise a build for Vulkan may take the slow card in the processor.
+        command.env("GGML_VK_VISIBLE_DEVICES", card.to_string());
     }
     #[cfg(windows)]
     {
@@ -164,9 +178,12 @@ pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<
     }
     spawn(
         "llm",
-        &cfg.server,
+        Program {
+            exe: &cfg.server,
+            folder: None,
+            card: cfg.card,
+        },
         &args,
-        None,
         cfg.port,
         log_dir,
         Duration::from_secs(240),
@@ -206,7 +223,12 @@ pub async fn start_embedding(
     ]
     .map(str::to_owned);
     let timeout = Duration::from_secs(60);
-    spawn("embedding", exe, &args, None, cfg.port, log_dir, timeout).await
+    let program = Program {
+        exe,
+        folder: None,
+        card: None,
+    };
+    spawn("embedding", program, &args, cfg.port, log_dir, timeout).await
 }
 
 /// Starts a CrispASR server (TTS or STT depending on `cfg.backend`).
@@ -242,9 +264,12 @@ pub async fn start_speech(
     }
     spawn(
         name,
-        &cfg.server,
+        Program {
+            exe: &cfg.server,
+            folder: Some(&voice_dir),
+            card: cfg.card,
+        },
         &args,
-        Some(&voice_dir),
         cfg.port,
         &data_dir.join("logs"),
         Duration::from_secs(120),

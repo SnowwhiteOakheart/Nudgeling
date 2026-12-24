@@ -20,6 +20,11 @@ use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_protocol::DEFAULT_IPC_PORT;
 use tracing_subscriber::EnvFilter;
 
+const SETUP: &str = if cfg!(windows) {
+    "nudgeling-setup.exe"
+} else {
+    "nudgeling-setup"
+};
 /// A log larger than this starts afresh.
 const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 
@@ -46,6 +51,10 @@ fn main() {
     let cli = Cli::parse();
     let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
     let logs = data_dir.join("logs");
+    let is_new = !data_dir.join("voice.toml").exists();
+    if is_new && !cli.no_voice && !cli.unattended && open_assistant(&data_dir) {
+        return;
+    }
     if let Err(err) = run(&cli, data_dir, &logs) {
         tracing::error!("{err:#}");
         if !cli.unattended {
@@ -53,6 +62,20 @@ fn main() {
         }
         std::process::exit(1);
     }
+}
+
+/// On the first start the setup assistant comes first; it starts this program
+/// when it is done. `false` if there is none beside the program.
+fn open_assistant(data_dir: &Path) -> bool {
+    let beside = std::env::current_exe().map(|exe| exe.with_file_name(SETUP));
+    beside.is_ok_and(|setup| {
+        setup.is_file()
+            && std::process::Command::new(setup)
+                .arg("--data-dir")
+                .arg(data_dir)
+                .spawn()
+                .is_ok()
+    })
 }
 
 #[tokio::main]

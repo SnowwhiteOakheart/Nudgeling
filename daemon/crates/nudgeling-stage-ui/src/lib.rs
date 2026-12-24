@@ -14,7 +14,7 @@ pub mod style;
 pub mod text;
 pub mod tictactoe;
 mod ui;
-mod widgets;
+pub mod widgets;
 
 pub use bubble::{Question, place as place_bubble};
 pub use menu::{Page, page_height, place as place_menu};

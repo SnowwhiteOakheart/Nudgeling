@@ -10,6 +10,7 @@ members = [
     "crates/nudgeling-render",
     "crates/nudgeling-stage",
     "crates/nudgeling-stage-ui",
+    "crates/nudgeling-setup",
 ]
 
 [workspace.package]
@@ -27,6 +28,7 @@ nudgeling-voice = { path = "crates/nudgeling-voice" }
 nudgeling-figure = { path = "crates/nudgeling-figure" }
 nudgeling-render = { path = "crates/nudgeling-render" }
 nudgeling-stage-ui = { path = "crates/nudgeling-stage-ui" }
+nudgeling-daemon = { path = "crates/nudgeling-daemon" }
 
 # Async runtime & networking
 tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "io-std", "process", "fs"] }
@@ -87,6 +89,12 @@ egui-wgpu = "0.38"
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "wayland", "x11"] }
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "1"
+
+# Window of the setup assistant, its folder dialog, archives
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wayland", "wgpu", "x11"] }
+rfd = "0.18"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+windows-registry = "0.101"
 
 # Errors & diagnostics
 thiserror = "2.0"

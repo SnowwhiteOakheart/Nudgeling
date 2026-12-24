@@ -58,6 +58,14 @@ pub fn find(variable: &str, host: Option<&str>) -> Option<String> {
     })
 }
 
+/// Stores the key of the first remote model. Blocks.
+///
+/// # Errors
+/// No password store.
+pub fn save(key: &str) -> anyhow::Result<()> {
+    store(SERVICE, None, Some(key))
+}
+
 /// Asks for the key (without showing it) and stores it. An empty line removes
 /// the stored one. Returns whether there is a key now.
 ///

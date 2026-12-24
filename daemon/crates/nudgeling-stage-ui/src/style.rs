@@ -52,7 +52,7 @@ pub const RADIUS: CornerRadius = CornerRadius::same(9);
 const STRONG: &str = "strong";
 
 /// Font of the title: semibold where the system has one.
-pub(crate) fn title_font(ctx: &Context) -> FontId {
+pub fn title_font(ctx: &Context) -> FontId {
     let strong = FontFamily::Name(STRONG.into());
     let known = ctx.fonts_mut(|fonts| fonts.definitions().families.contains_key(&strong));
     let family = if known {

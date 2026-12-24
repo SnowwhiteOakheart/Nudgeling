@@ -12,7 +12,7 @@ use crate::style::{
 };
 
 /// Shadow below panels.
-pub(crate) fn shadow() -> Shadow {
+pub fn shadow() -> Shadow {
     Shadow {
         offset: [0, 4],
         blur: 16,
@@ -23,7 +23,7 @@ pub(crate) fn shadow() -> Shadow {
 
 /// Looks of a button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Normal,
     Accent,
     /// On a card.
@@ -57,7 +57,7 @@ impl Kind {
 /// A button with a centered caption; `draw` can replace the caption.
 #[derive(Debug)]
 #[must_use]
-pub(crate) struct Button<'a> {
+pub struct Button<'a> {
     label: &'a str,
     kind: Kind,
     enabled: bool,
@@ -68,7 +68,7 @@ pub(crate) struct Button<'a> {
 
 impl<'a> Button<'a> {
     /// `label` is shown and is the name for screen readers.
-    pub(crate) fn new(label: &'a str, kind: Kind) -> Self {
+    pub fn new(label: &'a str, kind: Kind) -> Self {
         Self {
             label,
             kind,
@@ -79,22 +79,22 @@ impl<'a> Button<'a> {
         }
     }
 
-    pub(crate) fn enabled(mut self, enabled: bool) -> Self {
+    pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
     }
 
-    pub(crate) fn selected(mut self, selected: bool) -> Self {
+    pub fn selected(mut self, selected: bool) -> Self {
         self.selected = Some(selected);
         self
     }
 
-    pub(crate) fn text_size(mut self, size: f32) -> Self {
+    pub fn text_size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
 
-    pub(crate) fn color(mut self, color: Color32) -> Self {
+    pub fn color(mut self, color: Color32) -> Self {
         self.color = Some(color);
         self
     }
@@ -110,18 +110,18 @@ impl<'a> Button<'a> {
     }
 
     /// As large as the caption.
-    pub(crate) fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(self, ui: &mut Ui) -> Response {
         let size = self.natural(ui);
         self.sized(ui, size)
     }
 
-    pub(crate) fn sized(self, ui: &mut Ui, size: Vec2) -> Response {
+    pub fn sized(self, ui: &mut Ui, size: Vec2) -> Response {
         let (rect, response) = ui.allocate_exact_size(size, self.sense());
         self.paint(ui, rect, response)
     }
 
     /// At a fixed place, outside the layout.
-    pub(crate) fn at(self, ui: &mut Ui, rect: Rect) -> Response {
+    pub fn at(self, ui: &mut Ui, rect: Rect) -> Response {
         let id = ui.scope_id().with(("button", self.label));
         let response = ui.interact(rect, id, self.sense());
         self.paint(ui, rect, response)
@@ -165,7 +165,7 @@ fn info(response: &Response, enabled: bool, selected: Option<bool>, label: &str)
 }
 
 /// A button whose face `paint` draws; `label` only names it.
-pub(crate) fn icon_button(
+pub fn icon_button(
     ui: &mut Ui,
     label: &str,
     kind: Kind,
@@ -181,7 +181,7 @@ pub(crate) fn icon_button(
 }
 
 /// A block on a card, full width.
-pub(crate) fn card<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> (Rect, R) {
+pub fn card<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> (Rect, R) {
     let width = ui.available_width();
     let frame = egui::Frame::new()
         .fill(CARD)
@@ -195,7 +195,7 @@ pub(crate) fn card<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> (Rect,
 }
 
 /// A wrapped line of text.
-pub(crate) fn text(ui: &mut Ui, words: &str, color: Color32, size: f32) {
+pub fn text(ui: &mut Ui, words: &str, color: Color32, size: f32) {
     ui.add(
         egui::Label::new(egui::RichText::new(words).size(size).color(color))
             .wrap_mode(egui::TextWrapMode::Wrap),
@@ -203,7 +203,7 @@ pub(crate) fn text(ui: &mut Ui, words: &str, color: Color32, size: f32) {
 }
 
 /// Name and explanation, one below the other.
-pub(crate) fn name_and_help(ui: &mut Ui, title: &str, help: &str) {
+pub fn name_and_help(ui: &mut Ui, title: &str, help: &str) {
     ui.spacing_mut().item_spacing.y = 1.0;
     text(ui, title, TEXT, TEXT_PX);
     if !help.is_empty() {
@@ -212,7 +212,7 @@ pub(crate) fn name_and_help(ui: &mut Ui, title: &str, help: &str) {
 }
 
 /// Name and explanation with a control of width `room` at the right.
-pub(crate) fn row<R>(
+pub fn row<R>(
     ui: &mut Ui,
     title: &str,
     help: &str,
@@ -235,7 +235,7 @@ pub(crate) fn row<R>(
 
 /// A setting that is on or off; the whole row can be clicked. True when
 /// the user switched it.
-pub(crate) fn switch(ui: &mut Ui, title: &str, help: &str, on: bool, enabled: bool) -> bool {
+pub fn switch(ui: &mut Ui, title: &str, help: &str, on: bool, enabled: bool) -> bool {
     let size = vec2(38.0, 22.0);
     let (rect, place) = row(ui, title, help, size.x, |ui| {
         ui.allocate_exact_size(size, Sense::hover()).0
@@ -269,15 +269,15 @@ pub(crate) fn switch(ui: &mut Ui, title: &str, help: &str, on: bool, enabled: bo
 
 /// What happened to a slider this frame.
 #[derive(Debug, Default)]
-pub(crate) struct Slid {
+pub struct Slid {
     /// The value under the pointer while it is held or clicked.
-    pub(crate) value: Option<u8>,
+    pub value: Option<u8>,
     /// The user let go.
-    pub(crate) released: bool,
+    pub released: bool,
 }
 
 /// A setting in percent, on a card.
-pub(crate) fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) -> Slid {
+pub fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) -> Slid {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             text(ui, title, TEXT, TEXT_PX);
@@ -324,7 +324,7 @@ pub(crate) fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step:
 }
 
 /// A row that leads to another page; `now` shows what is chosen there.
-pub(crate) fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
+pub fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
     let size = vec2(ui.available_width(), 42.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let painter = ui.painter();

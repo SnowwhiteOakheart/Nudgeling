@@ -11,7 +11,9 @@
 pub(crate) mod camera;
 mod capture;
 mod child_job;
+pub(crate) mod computer;
 mod icons;
+pub mod installed;
 mod key_presses;
 mod message;
 mod test_window;

@@ -24,6 +24,22 @@ without a terminal; right-click the figure and choose "Beenden" (twice) to end b
 `%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Mira Falk, Jonas Berg and Thorin Eisenbart are packed as figures; your
 own ones in the data directory are found as before.
 
+It also builds `dist\Nudgeling-Setup.exe`, one file to give to others. It installs for the current user only (no
+administrator needed) and then opens the setup assistant, which asks
+
+* what it thinks with: Gemma 4 12B (two sizes), Qwen3.5 4B, a provider on the internet with your own key, or nothing.
+  What suits the memory of the graphics card is recommended;
+* large or small voice, or none, and whether it listens;
+* figure, language and what it may do and notice.
+
+Only after the summary, with sources, sizes and licences, does it download. Every file is checked against a fixed
+checksum, and an interrupted download goes on where it stopped. Without an NVIDIA card (driver 580 or later) the models
+run through Vulkan, which is little tested. "Nudgeling einrichten" in the start menu opens the assistant again, for
+example for another model; the old `voice.toml` is kept beside the new one. Windows' list of programs removes Nudgeling;
+memories, settings and figures stay, the models if you want.
+
+The installer is not signed, so Windows warns about an unknown publisher.
+
 ## Quick start for development (Windows)
 
 ```powershell
@@ -85,9 +101,11 @@ keyboard or mouse input, never what; everything stays in the local database.
 ## Voice
 
 The daemon runs llama.cpp (`llama-server`) and CrispASR (speech in and out) as local child
-processes — no cloud, no Python. On first start it writes `%LOCALAPPDATA%\Nudgeling\voice.toml`;
+processes — no cloud, no Python. The setup assistant above fills in everything:
+`cargo run --release -p nudgeling-setup`. By hand: on first start the daemon writes `%LOCALAPPDATA%\Nudgeling\voice.toml`;
 fill in the model paths (LLM GGUF + optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model).
-If OtakuSoul is installed, the runtime paths are detected automatically.
+If OtakuSoul is installed, the runtime paths are detected automatically. With a Vulkan build, `card = 1` in `[llm]`,
+`[tts]` and `[stt]` picks the graphics card (`llama-server --list-devices` counts them); without it the build decides.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
 lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 Minuten", "Setz dich", "Lies ein Buch",

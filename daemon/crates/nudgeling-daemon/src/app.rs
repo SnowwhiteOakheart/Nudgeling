@@ -190,8 +190,11 @@ const fn listening(settings: &Settings) -> Listening {
     }
 }
 
+/// The long-term memory in the data directory.
+pub const MEMORY_FILE: &str = "memory.sqlite3";
+
 /// Fact with the file name of the chosen model.
-const AVATAR_KEY: &str = "avatar";
+pub const AVATAR_KEY: &str = "avatar";
 
 /// A plain file name, nothing that leads to another folder.
 fn is_file_name(name: &str) -> bool {
@@ -663,7 +666,7 @@ fn open_memory(data_dir: &std::path::Path) -> Option<Arc<dyn MemoryStore>> {
     let result = std::fs::create_dir_all(data_dir)
         .map_err(anyhow::Error::from)
         .and_then(|()| {
-            SqliteMemoryStore::open(data_dir.join("memory.sqlite3")).map_err(anyhow::Error::from)
+            SqliteMemoryStore::open(data_dir.join(MEMORY_FILE)).map_err(anyhow::Error::from)
         });
     match result {
         Ok(store) => {

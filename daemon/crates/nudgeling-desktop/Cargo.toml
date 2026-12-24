@@ -18,6 +18,9 @@ rustix.workspace = true
 x11rb.workspace = true
 zbus.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
@@ -27,11 +30,15 @@ features = [
     "Media_MediaProperties",
     "Storage_Streams",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
     "Win32_Graphics_Gdi",
     "Win32_Storage_Xps",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
     "Win32_System_JobObjects",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemInformation",

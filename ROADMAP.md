@@ -102,7 +102,10 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): no multisampling, the processor's own graphics
 - ~~MessagePack codec option~~ dropped: JSON costs the stage 2–5 µs per message
 - ✅ One program on Windows: `package.ps1` builds a folder, `Nudgeling.exe` starts and ends everything
-- Packaging: installer (MSIX/WiX) with icon and third-party notices, Linux AppImage/Flatpak
+- ✅ Installer and setup assistant for Windows (`nudgeling-setup`): recommends and downloads models that fit the graphics
+  card, sets up figure and settings, installs and removes the program. Vulkan **only tried on an NVIDIA card**, not on
+  AMD or Intel
+- Packaging: a certificate against the warning of Windows, program icon and third-party notices, Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion
