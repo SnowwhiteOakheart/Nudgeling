@@ -232,6 +232,12 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
 
+### 4.4 Desktop icons
+
+* `desktop_icons` and `icon_picture` ask the shell (`IFolderView2`, `IShellItemImageFactory`) for names, places and
+  pictures; nothing is written. `Life::play_with_icon` picks one that no window covers and sends its picture
+  (`play_with_icon`); `IconPlay` in the stage moves the copy, egui draws it. Names stay on the machine.
+
 ---
 
 ## 5. Stage (`nudgeling-stage` and the crates it uses)

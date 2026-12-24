@@ -303,6 +303,13 @@ impl Controller {
         self.rig.set_hand_targets(left, right, weight);
     }
 
+    /// Both hands in front of the body, desktop pixels.
+    pub fn hold_in_front(&mut self, left: Vec2, right: Vec2, weight: f32) {
+        let depth = self.rig.height() * 0.16;
+        let [left, right] = [left, right].map(|at| self.space.screen_to_world(at, depth));
+        self.rig.set_hand_targets(left, right, weight);
+    }
+
     pub fn set_effort(&mut self, lean: f32, strain: f32) {
         self.rig.set_effort(lean, strain);
         self.rig.set_body_state(if strain > 0.05 {

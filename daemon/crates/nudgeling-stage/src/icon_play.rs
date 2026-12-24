@@ -80,7 +80,7 @@ impl IconPlay {
         let at = hold(c);
         let grip = vec2(c.height_px() * SIZE * 0.5, 0.0);
         // It faces the viewer: its left hand is on the right.
-        c.set_hands_px(at + grip, at - grip, holds);
+        c.hold_in_front(at + grip, at - grip, holds);
         let is_looking = (FETCH_S..FETCH_S + LOOK_S * 0.75).contains(&time);
         c.set_look_target(if is_looking {
             LookTarget::Screen {

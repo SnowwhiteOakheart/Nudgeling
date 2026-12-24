@@ -49,7 +49,7 @@ cargo run --release -p nudgeling-stage
 The avatar uses all monitors; add `-- --screen=0` to keep it on one.
 
 Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
-`bond`, `memories`, `forget 12`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
+`bond`, `memories`, `forget 12`, `gesture wave`, `peek`, `icon`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 
 ```powershell
 cargo build -p nudgeling-stage                                  # the daemon looks for it beside itself

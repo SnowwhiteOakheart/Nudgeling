@@ -130,10 +130,10 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Body on request: raises an arm, points, nods, claps, jumps, turns around, walks somewhere, jumps onto the next
   window. The model always gets the whole list of what the body can do (`body.rs`), clear requests in German and
   English work without it. She has a will of her own and sometimes says no, tired more often; asked again she does it
-- **Later:** plays with desktop icons. Picks one up, looks at it, says what she thinks of the program ("Hey, das Spiel
-  kenn ich", "Die App ist nicht so meins", "Die App ist Müll") and throws it into the recycle bin or puts it back.
-  Always only a drawn copy: files, shortcuts and their places are never touched. Open question: whether the real icon
-  can be hidden for that moment without a risk
+- ✅ Plays with desktop icons, console `icon`: fetches a copy of one, looks at it, says what she thinks of the program (always the
+  same about the same one) and throws the copy towards the recycle bin or puts it back. Files, shortcuts and their places
+  are never touched, only names, places and pictures are read. The real icon stays visible: hiding it would need
+  interference with the Explorer. Windows only, **not yet watched on the real desktop**
 - ✅ Makes a window narrower to have room for herself (at most a third, never below 480 px) and gives the size back after a
   minute or when the program ends. Never fullscreen games, maximized windows or windows of a fixed size; a window the user
   changed meanwhile stays as it is. If the daemon crashes in that minute, the window stays narrow. Windows only
