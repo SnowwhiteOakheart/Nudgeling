@@ -1,0 +1,655 @@
+//! The menu and the bubble, clicked without a GPU.
+
+use std::path::Path;
+use std::time::Duration;
+
+use egui::accesskit::Role;
+use egui::{Key, Pos2, Rect, pos2, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use nudgeling_protocol::{
+    BlossomColor, BoardResult, Food, Language, MemoryItem, MoodLabel, UiLanguage, VoiceState,
+};
+use nudgeling_stage_ui::{
+    Bond, FigureEntry, FoodView, Hours, Page, Question, Settings, SettingsChange, Ui, UiEvent,
+    UiInput, Voice,
+};
+
+struct State {
+    ui: Ui,
+    input: UiInput,
+    events: Vec<UiEvent>,
+    styled: bool,
+}
+
+fn input() -> UiInput {
+    UiInput {
+        connected: true,
+        settings: Settings {
+            microphone: true,
+            volume: 80,
+            figure_size: 100,
+            quiet_hours: Hours {
+                from: 1320,
+                to: 480,
+            },
+            blossom: Some(true),
+            blossom_color: Some(BlossomColor::Pink),
+            ..Settings::default()
+        },
+        voice: Some(Voice {
+            state: VoiceState::Ready,
+            can_listen: true,
+        }),
+        mood: Some(MoodLabel::Cheerful),
+        bond: Some(Bond {
+            title: "gute Freunde".into(),
+            days: 12,
+            progress: 0.6,
+        }),
+        memories: vec![
+            MemoryItem {
+                id: 1,
+                text: "Trinkt am liebsten Tee.".into(),
+            },
+            MemoryItem {
+                id: 2,
+                text: "Hat eine Monstera, die viel Licht braucht, und einen Bruder namens Max."
+                    .into(),
+            },
+        ],
+        figures: vec![
+            FigureEntry {
+                file: "a.glb".into(),
+                title: "Mia".into(),
+            },
+            FigureEntry {
+                file: "b.glb".into(),
+                title: "Kai".into(),
+            },
+        ],
+        current_figure: "a.glb".into(),
+        offers_dances: true,
+        version: "0.1.0".into(),
+        ..UiInput::default()
+    }
+}
+
+fn harness(input: UiInput) -> Harness<'static, State> {
+    let asian = [
+        "C:/Windows/Fonts/YuGothM.ttc",
+        "C:/Windows/Fonts/msyh.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+    ];
+    let mut builder = Harness::builder().with_size(vec2(1280.0, 720.0));
+    if !asian.iter().any(|path| Path::new(path).exists()) {
+        builder = builder.allow_missing_glyphs();
+    }
+    let state = State {
+        ui: Ui::new(),
+        input,
+        events: Vec::new(),
+        styled: false,
+    };
+    builder.build_ui_state(
+        |ui, state: &mut State| {
+            let ctx = ui.ctx().clone();
+            if !std::mem::replace(&mut state.styled, true) {
+                state.ui.apply_style(&ctx);
+            }
+            let events = state.ui.show(&ctx, &state.input);
+            state.events.extend(events);
+        },
+        state,
+    )
+}
+
+fn open(input: UiInput, page: Page) -> Harness<'static, State> {
+    let mut h = harness(input);
+    h.state_mut().ui.open_menu();
+    h.run_ok();
+    h.state_mut().ui.show_page(page);
+    h.run_steps(4);
+    h.state_mut().events.clear();
+    h
+}
+
+fn click(h: &mut Harness<'static, State>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run_ok();
+    h.run_steps(2);
+}
+
+fn switch(h: &mut Harness<'static, State>, label: &str) {
+    h.get_by_role_and_label(Role::CheckBox, label).click();
+    h.run_ok();
+    h.run_steps(2);
+}
+
+fn events(h: &mut Harness<'static, State>) -> Vec<UiEvent> {
+    std::mem::take(&mut h.state_mut().events)
+}
+
+fn changed(change: SettingsChange) -> UiEvent {
+    UiEvent::SettingsChanged(change)
+}
+
+fn menu_rect(h: &Harness<'static, State>) -> Rect {
+    let rects = h.state().ui.rects();
+    assert_eq!(rects.len(), 1, "{rects:?}");
+    rects[0]
+}
+
+#[test]
+fn every_page_in_every_language_stays_on_the_screen() {
+    let bodies = [(0.0, 0.0), (1160.0, 0.0), (0.0, 420.0), (1160.0, 420.0)];
+    for language in [UiLanguage::De, UiLanguage::En] {
+        for (x, y) in bodies {
+            let mut input = input();
+            input.settings.ui_language = language;
+            input.body = Rect::from_min_size(pos2(x, y), vec2(120.0, 300.0));
+            input.anchor = input.body.center_top();
+            let area = input.area;
+            let mut h = open(input, Page::Home);
+            for page in Page::ALL {
+                h.state_mut().ui.show_page(page);
+                h.run_steps(4);
+                let rect = menu_rect(&h);
+                assert!(
+                    area.expand(0.5).contains_rect(rect),
+                    "{language:?} {page:?} {rect:?}"
+                );
+                assert!(rect.width() > 340.0 && rect.height() > 80.0, "{page:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_voice_state_has_its_words() {
+    for state in [
+        VoiceState::Off,
+        VoiceState::Loading,
+        VoiceState::Ready,
+        VoiceState::Failed,
+    ] {
+        for listens in [true, false] {
+            let mut input = input();
+            input.voice = Some(Voice {
+                state,
+                can_listen: listens,
+            });
+            let h = open(input, Page::Voice);
+            assert!(menu_rect(&h).height() > 200.0);
+        }
+    }
+}
+
+#[test]
+fn long_lists_scroll() {
+    let mut input = input();
+    input.memories = (0..40)
+        .map(|id| MemoryItem {
+            id,
+            text: format!("Erinnerung Nummer {id} mit etwas mehr Text dahinter."),
+        })
+        .collect();
+    let area = input.area;
+    let mut h = open(input, Page::Home);
+    let short = menu_rect(&h).height();
+    h.state_mut().ui.show_page(Page::Memories);
+    h.run_steps(6);
+    let rect = menu_rect(&h);
+    assert!(area.contains_rect(rect), "{rect:?}");
+    // A longer page grows the panel again after a short one, up to its limit.
+    assert!(
+        rect.height() > 430.0 && rect.height() < 520.0,
+        "{rect:?} {short}"
+    );
+}
+
+#[test]
+fn feeding_playing_and_dancing_close_the_menu() {
+    for (label, event) in [
+        ("Apfel", UiEvent::FoodServed(Food::Apple)),
+        ("Kuchen", UiEvent::FoodServed(Food::Cake)),
+        ("Onigiri", UiEvent::FoodServed(Food::Onigiri)),
+        ("Tee", UiEvent::FoodServed(Food::Tea)),
+        ("Verstecken", UiEvent::HideAndSeek),
+        ("Tanzen", UiEvent::DanceRequested),
+    ] {
+        let mut h = open(input(), Page::Home);
+        click(&mut h, label);
+        assert_eq!(events(&mut h), [UiEvent::MenuClosed, event]);
+        assert!(!h.state().ui.is_menu_open());
+        assert!(h.state().ui.rects().is_empty());
+    }
+}
+
+#[test]
+fn chat_is_sent_with_enter_and_with_the_arrow() {
+    for enter in [true, false] {
+        let mut h = open(input(), Page::Home);
+        h.get_by_role(Role::TextInput).type_text("Hallo du");
+        h.run_ok();
+        if enter {
+            h.key_press(Key::Enter);
+            h.run_ok();
+        } else {
+            click(&mut h, "Senden");
+        }
+        assert_eq!(
+            events(&mut h),
+            [UiEvent::MenuClosed, UiEvent::Text("Hallo du".into())]
+        );
+    }
+}
+
+#[test]
+fn escape_goes_back_and_then_closes() {
+    let mut h = open(input(), Page::Memories);
+    for page in [Page::Behaviour, Page::Home] {
+        h.key_press(Key::Escape);
+        h.run_ok();
+        assert_eq!(h.state().ui.page(), page);
+    }
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
+}
+
+#[test]
+fn close_button_timeout_and_toggle_report_closing() {
+    let mut h = open(input(), Page::Home);
+    click(&mut h, "Schließen");
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
+
+    let mut h = open(input(), Page::Home);
+    // A step is a quarter of a second.
+    h.run_steps(190);
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
+
+    let mut h = open(input(), Page::Home);
+    h.state_mut().ui.toggle_menu();
+    h.run_ok();
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
+}
+
+#[test]
+fn settings_pages_are_reached_and_left() {
+    let mut h = open(input(), Page::Home);
+    click(&mut h, "Einstellungen");
+    assert_eq!(h.state().ui.page(), Page::Figure);
+    for (tab, page) in [
+        ("Verhalten", Page::Behaviour),
+        ("Stimme", Page::Voice),
+        ("System", Page::System),
+        ("Figur", Page::Figure),
+    ] {
+        click(&mut h, tab);
+        assert_eq!(h.state().ui.page(), page);
+    }
+    click(&mut h, "Figur: Mia");
+    assert_eq!(h.state().ui.page(), Page::Figures);
+    click(&mut h, "Zurück");
+    click(&mut h, "Sprache: Deutsch");
+    assert_eq!(h.state().ui.page(), Page::Languages);
+    click(&mut h, "Zurück");
+    click(&mut h, "Verhalten");
+    click(&mut h, "Erinnerungen ansehen");
+    assert_eq!(events(&mut h), [UiEvent::MemoriesRequested]);
+}
+
+#[test]
+fn a_switch_stays_and_sends_only_itself() {
+    let mut h = open(input(), Page::Behaviour);
+    switch(&mut h, "Fenster anstupsen");
+    switch(&mut h, "Fenster anstupsen");
+    let on = |value| {
+        changed(SettingsChange {
+            nudges_windows: Some(value),
+            ..SettingsChange::default()
+        })
+    };
+    // The daemon has not answered, the switch still moved.
+    assert_eq!(events(&mut h), [on(true), on(false)]);
+    switch(&mut h, "Gespräche merken");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            remembers_talks: Some(true),
+            ..SettingsChange::default()
+        })]
+    );
+}
+
+#[test]
+fn voice_switches_and_their_dependence_on_the_microphone() {
+    let mut h = open(input(), Page::Voice);
+    switch(&mut h, "Nur auf Namen hören");
+    switch(&mut h, "Unterbrechen erlauben");
+    switch(&mut h, "Mikrofon");
+    assert_eq!(events(&mut h).len(), 3);
+    // The microphone is off now.
+    switch(&mut h, "Unterbrechen erlauben");
+    assert_eq!(events(&mut h), []);
+}
+
+#[test]
+fn a_slider_sends_once_it_is_let_go() {
+    let mut h = open(input(), Page::Voice);
+    let rect = h.get_by_role_and_label(Role::Slider, "Lautstärke").rect();
+    let at = |share: f32| {
+        pos2(
+            rect.left() + 8.0 + share * (rect.width() - 16.0),
+            rect.center().y,
+        )
+    };
+    h.hover_at(at(0.8));
+    h.drag_at(at(0.8));
+    h.run_steps(2);
+    h.hover_at(at(0.25));
+    h.run_steps(2);
+    assert_eq!(events(&mut h), []);
+    h.drop_at(at(0.25));
+    h.run_steps(3);
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            volume: Some(25),
+            ..SettingsChange::default()
+        })]
+    );
+}
+
+#[test]
+fn quiet_hours_are_sent_after_a_pause() {
+    let mut h = open(input(), Page::Behaviour);
+    h.get_by_label("Beginn später").click();
+    h.run_steps(3);
+    h.run_steps(4);
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            quiet_hours: Some(Hours {
+                from: 1380,
+                to: 480
+            }),
+            ..SettingsChange::default()
+        })]
+    );
+    h.get_by_label("Ende früher").click_accesskit();
+    h.step();
+    // Closing sends what waits.
+    h.state_mut().ui.close_menu();
+    h.run_steps(2);
+    let ends = changed(SettingsChange {
+        quiet_hours: Some(Hours {
+            from: 1380,
+            to: 420,
+        }),
+        ..SettingsChange::default()
+    });
+    assert_eq!(events(&mut h), [ends, UiEvent::MenuClosed]);
+}
+
+#[test]
+fn figure_blossom_and_dances() {
+    let mut h = open(input(), Page::Figure);
+    switch(&mut h, "Stoffpuppe");
+    click(&mut h, "Blau");
+    switch(&mut h, "Blüte im Haar");
+    assert_eq!(
+        events(&mut h),
+        [
+            changed(SettingsChange {
+                ragdoll_falls: Some(true),
+                ..SettingsChange::default()
+            }),
+            changed(SettingsChange {
+                blossom_color: Some(BlossomColor::Blue),
+                ..SettingsChange::default()
+            }),
+            changed(SettingsChange {
+                blossom: Some(false),
+                ..SettingsChange::default()
+            }),
+        ]
+    );
+    assert!(h.query_by_label("Blau").is_none());
+    click(&mut h, "Laden …");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::MoreDancesRequested]
+    );
+}
+
+#[test]
+fn no_blossom_before_the_bond_allows_it() {
+    let mut input = input();
+    input.settings.blossom = None;
+    input.offers_dances = false;
+    let h = open(input, Page::Figure);
+    assert!(h.query_by_label("Blüte im Haar").is_none());
+    assert!(h.query_by_label("Laden …").is_none());
+}
+
+#[test]
+fn choosing_a_figure_and_a_language() {
+    let mut h = open(input(), Page::Figures);
+    click(&mut h, "Kai");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::FigureChosen("b.glb".into())]
+    );
+    let mut h = open(input(), Page::Figures);
+    click(&mut h, "Eigene Figuren hinzufügen …");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::OpenFiguresFolder]
+    );
+    let mut h = open(input(), Page::Languages);
+    click(&mut h, "日本語");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            figure_language: Some(Language::Ja),
+            ..SettingsChange::default()
+        })]
+    );
+}
+
+#[test]
+fn the_menu_language_changes_at_once() {
+    let mut h = open(input(), Page::System);
+    click(&mut h, "English");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            ui_language: Some(UiLanguage::En),
+            ..SettingsChange::default()
+        })]
+    );
+    switch(&mut h, "Lean graphics");
+    click(&mut h, "Open");
+    assert_eq!(events(&mut h).len(), 3);
+}
+
+#[test]
+fn forgetting_and_quitting_ask_back() {
+    let mut h = open(input(), Page::Memories);
+    click(&mut h, "Vergessen: Trinkt am liebsten Tee.");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Vergessen?");
+    assert_eq!(events(&mut h), [UiEvent::MemoryForgotten(1)]);
+
+    let mut h = open(input(), Page::Home);
+    click(&mut h, "Beenden");
+    // The question is void after a while.
+    h.run_steps(14);
+    assert!(h.query_by_label("Wirklich beenden?").is_none());
+    click(&mut h, "Beenden");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Wirklich beenden?");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::QuitRequested]
+    );
+}
+
+#[test]
+fn without_a_daemon_only_quitting_is_left() {
+    let mut h = open(input(), Page::Voice);
+    h.state_mut().input.connected = false;
+    h.run_steps(3);
+    assert_eq!(h.state().ui.page(), Page::Home);
+    assert!(h.query_by_label("Apfel").is_none());
+    assert!(h.query_by_label("Einstellungen").is_none());
+    assert!(h.query_by_label("Beenden").is_some());
+    assert!(h.query_by_label("Keine Verbindung").is_some());
+}
+
+#[test]
+fn tic_tac_toe_is_played_to_its_end() {
+    let mut h = open(input(), Page::Home);
+    click(&mut h, "Tic-Tac-Toe");
+    for _ in 0..9 {
+        let free = (1..=9)
+            .map(|n| format!("Feld {n}"))
+            .find(|name| h.query_by_label(name).is_some());
+        let Some(free) = free else { break };
+        click(&mut h, &free);
+        h.run_steps(4);
+        if !h.state().events.is_empty() {
+            break;
+        }
+    }
+    let over = events(&mut h);
+    assert!(
+        matches!(
+            over[..],
+            [UiEvent::BoardGameOver(
+                BoardResult::UserWon | BoardResult::AvatarWon | BoardResult::Draw
+            )]
+        ),
+        "{over:?}"
+    );
+    // In the next round the figure starts.
+    click(&mut h, "Neue Runde");
+    h.run_steps(4);
+    let taken = (1..=9)
+        .filter(|n| h.query_by_label(&format!("Feld {n} ○")).is_some())
+        .count();
+    assert_eq!(taken, 1);
+}
+
+#[test]
+fn a_question_is_answered_only_after_the_guard() {
+    let mut h = harness(input());
+    h.state_mut().ui.ask(Question {
+        id: 7,
+        text: "Darf ich das Fenster schieben?".into(),
+        timeout: Duration::from_secs(60),
+    });
+    // One frame each, a quarter of a second apart.
+    h.step();
+    h.step();
+    h.get_by_label("Ja").click_accesskit();
+    h.step();
+    assert!(h.state().events.is_empty());
+    h.run_steps(2);
+    h.state_mut()
+        .ui
+        .show_bubble("ignored", Duration::from_secs(5));
+    h.state_mut().ui.close_question(8);
+    h.run_steps(1);
+    assert!(h.state().ui.is_asking());
+    assert_eq!(h.state().ui.rects().len(), 1);
+    click(&mut h, "Ja");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::ConfirmationAnswered {
+            id: 7,
+            accepted: true
+        }]
+    );
+    assert!(h.state().ui.rects().is_empty());
+}
+
+#[test]
+fn bubbles_end_by_time_or_click_and_stay_inside() {
+    let mut h = harness(input());
+    let area = h.state().input.area;
+    h.state_mut().ui.show_bubble(
+        &"Ein sehr langer Satz. ".repeat(200),
+        Duration::from_secs(3),
+    );
+    h.run_steps(2);
+    let rects = h.state().ui.rects();
+    assert!(area.contains_rect(rects[0]), "{rects:?}");
+    h.run_steps(14);
+    assert!(h.state().ui.rects().is_empty());
+
+    h.state_mut()
+        .ui
+        .show_bubble("Hallo!", Duration::from_secs(30));
+    h.run_steps(2);
+    let middle: Pos2 = h.state().ui.rects()[0].center();
+    h.hover_at(middle);
+    h.drag_at(middle);
+    h.drop_at(middle);
+    h.run_steps(2);
+    assert!(h.state().ui.rects().is_empty());
+}
+
+#[test]
+fn hearts_and_food_are_never_clickable() {
+    let mut h = harness(input());
+    h.state_mut().ui.burst_hearts(pos2(600.0, 400.0), 20);
+    h.state_mut().ui.set_food(Some(FoodView {
+        food: Food::Cake,
+        center: pos2(600.0, 500.0),
+        figure_height: 300.0,
+        left: 0.5,
+    }));
+    assert_eq!(h.state().ui.hearts(), 12);
+    assert!(h.state().ui.wants_repaint_soon());
+    h.run_steps(12);
+    assert_eq!(h.state().ui.hearts(), 0);
+    assert!(h.state().ui.rects().is_empty());
+    h.state_mut().ui.set_food(None);
+    assert!(!h.state().ui.wants_repaint_soon());
+}
+
+#[test]
+fn a_longer_page_is_inside_from_its_first_frame() {
+    let mut input = input();
+    input.body = Rect::from_min_size(pos2(0.0, 420.0), vec2(120.0, 300.0));
+    let area = input.area;
+    let mut h = open(input, Page::Home);
+    h.state_mut().ui.show_page(Page::Figure);
+    h.step();
+    let rect = menu_rect(&h);
+    assert!(area.expand(0.5).contains_rect(rect), "{rect:?}");
+}
+
+#[test]
+fn a_question_goes_when_the_daemon_does_not_while_there_is_none() {
+    let question = Question {
+        id: 1,
+        text: "?".into(),
+        timeout: Duration::from_secs(60),
+    };
+    let mut input = input();
+    input.connected = false;
+    let mut h = harness(input);
+    h.state_mut().ui.ask(question);
+    h.run_steps(3);
+    assert!(h.state().ui.is_asking());
+    h.state_mut().input.connected = true;
+    h.run_steps(1);
+    h.state_mut().input.connected = false;
+    h.run_steps(1);
+    assert!(!h.state().ui.is_asking());
+}

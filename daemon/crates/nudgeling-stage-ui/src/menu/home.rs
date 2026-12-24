@@ -1,0 +1,193 @@
+//! The first page: talk, feed, play.
+
+use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
+use nudgeling_protocol::Food;
+
+use super::{Menu, Page, Sure, View, WIDTH};
+use crate::draw;
+use crate::model::{Bond, UiEvent};
+use crate::style::{ACCENT, BAD, CARD, DIM, HEART, RADIUS, TEXT};
+use crate::text::{self, T};
+use crate::widgets::{self, Kind};
+
+const FOODS: [Food; 4] = [Food::Apple, Food::Cake, Food::Onigiri, Food::Tea];
+
+impl Menu {
+    pub(super) fn home(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        ui.spacing_mut().item_spacing.y = 12.0;
+        if view.input.connected {
+            self.talk(ui, view, events);
+            if let Some(bond) = &view.input.bond {
+                friendship(ui, view, bond);
+            }
+            self.snacks(ui, view, events);
+            self.games(ui, view, events);
+        }
+        self.foot(ui, view, events);
+    }
+
+    fn talk(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let mut submit = false;
+        ui.horizontal(|ui| {
+            let send = vec2(40.0, 36.0);
+            let id = Id::unique("nudgeling-chat");
+            let focused = ui.memory(|m| m.has_focus(id));
+            let line = egui::Frame::new()
+                .fill(CARD)
+                .corner_radius(RADIUS)
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(ui, |ui| {
+                    let width = WIDTH - send.x - 6.0 - 24.0;
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.typed)
+                            .id(id)
+                            .frame(egui::Frame::NONE)
+                            .desired_width(width)
+                            .hint_text(egui::RichText::new(view.t(T::SaySomething)).color(DIM)),
+                    )
+                });
+            if focused {
+                ui.painter().rect_stroke(
+                    line.response.rect,
+                    RADIUS,
+                    Stroke::new(1.5, ACCENT),
+                    StrokeKind::Inside,
+                );
+            }
+            let edit = line.inner;
+            if std::mem::take(&mut self.just_opened) {
+                edit.request_focus();
+            }
+            if edit.changed() {
+                self.used = Some(view.now);
+            }
+            submit = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            submit |= widgets::icon_button(ui, view.t(T::Send), Kind::Accent, send, |p, r| {
+                draw::send(p, r.center(), 8.0);
+            })
+            .clicked();
+        });
+        if submit {
+            let typed = std::mem::take(&mut self.typed);
+            self.close(events);
+            if !typed.trim().is_empty() {
+                events.push(UiEvent::Text(typed));
+            }
+        }
+    }
+
+    fn snacks(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        ui.horizontal(|ui| {
+            let width = (WIDTH - 18.0) / 4.0;
+            for food in FOODS {
+                let name = view.t(text::food(food));
+                if tile(ui, name, width, |p, c| draw::food(p, c, 13.0, food)) {
+                    self.close(events);
+                    events.push(UiEvent::FoodServed(food));
+                }
+            }
+        });
+    }
+
+    fn games(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        ui.horizontal(|ui| {
+            let width = (WIDTH - 12.0) / 3.0;
+            if tile(ui, view.t(T::HideAndSeek), width, |p, c| {
+                draw::peek(p, c, 13.0)
+            }) {
+                self.close(events);
+                events.push(UiEvent::HideAndSeek);
+            }
+            if tile(ui, view.t(T::TicTacToe), width, |p, c| {
+                draw::board(p, c, 13.0)
+            }) {
+                self.go(Page::Board, events);
+            }
+            if tile(ui, view.t(T::Dance), width, |p, c| draw::dancer(p, c, 13.0)) {
+                self.close(events);
+                events.push(UiEvent::DanceRequested);
+            }
+        });
+    }
+
+    fn foot(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        ui.horizontal(|ui| {
+            let height = 30.0;
+            if view.input.connected {
+                let name = view.t(T::Settings);
+                let width = ui
+                    .painter()
+                    .layout_no_wrap(name.to_owned(), FontId::proportional(14.0), TEXT)
+                    .size()
+                    .x;
+                let size = vec2(width + 40.0, height);
+                let settings = widgets::icon_button(ui, name, Kind::Flat, size, |p, r| {
+                    draw::gear(p, pos2(r.left() + 15.0, r.center().y), 7.0, TEXT);
+                    let at = pos2(r.left() + 29.0, r.center().y);
+                    p.text(
+                        at,
+                        Align2::LEFT_CENTER,
+                        name,
+                        FontId::proportional(14.0),
+                        TEXT,
+                    );
+                });
+                if settings.clicked() {
+                    self.go(Page::Figure, events);
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let asks = self.asks(Sure::Quit);
+                let (name, color) = if asks {
+                    (view.t(T::ReallyQuit), BAD)
+                } else {
+                    (view.t(T::Quit), TEXT)
+                };
+                let quit = widgets::Button::new(name, Kind::Flat).color(color).show(ui);
+                if quit.clicked() && self.confirmed(Sure::Quit) {
+                    self.close(events);
+                    events.push(UiEvent::QuitRequested);
+                }
+            });
+        });
+    }
+}
+
+/// How close the two are.
+fn friendship(ui: &mut egui::Ui, view: &View<'_>, bond: &Bond) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (heart, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
+            draw::heart(ui.painter(), heart.center(), 6.0, HEART, Stroke::NONE);
+            let line = text::together(view.language, &bond.title, bond.days);
+            ui.label(egui::RichText::new(line).size(13.0).color(HEART));
+        });
+        let (bar, _) = ui.allocate_exact_size(vec2(WIDTH, 6.0), Sense::hover());
+        let round = CornerRadius::same(3);
+        ui.painter()
+            .rect_filled(bar, round, egui::Color32::from_white_alpha(26));
+        let share = bond.progress.clamp(0.0, 1.0);
+        let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * share, bar.height()));
+        ui.painter().rect_filled(filled, round, HEART);
+    });
+}
+
+/// A picture with its name below.
+fn tile(
+    ui: &mut egui::Ui,
+    name: &str,
+    width: f32,
+    picture: impl FnOnce(&egui::Painter, egui::Pos2),
+) -> bool {
+    let size = vec2(width, 60.0);
+    widgets::icon_button(ui, name, Kind::Normal, size, |p, r| {
+        picture(p, pos2(r.center().x, r.top() + 22.0));
+        let at = pos2(r.center().x, r.bottom() - 11.0);
+        let font = FontId::proportional(13.0);
+        p.with_clip_rect(draw::square(r.center(), width * 0.5))
+            .text(at, Align2::CENTER_CENTER, name, font, TEXT);
+    })
+    .clicked()
+}

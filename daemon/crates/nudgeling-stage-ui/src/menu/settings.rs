@@ -1,0 +1,347 @@
+//! The four pages of the settings.
+
+use egui::{Color32, Stroke, vec2};
+use nudgeling_protocol::{BlossomColor, VoiceState};
+
+use super::{Menu, Page, View, WIDTH};
+use crate::draw;
+use crate::model::{Hours, SettingsChange, UiEvent};
+use crate::style::{BAD, DIM, SMALL_PX, TEXT};
+use crate::text::{self, T};
+use crate::widgets::{self, Kind};
+
+const COLORS: [BlossomColor; 4] = [
+    BlossomColor::Pink,
+    BlossomColor::White,
+    BlossomColor::Yellow,
+    BlossomColor::Blue,
+];
+
+impl Menu {
+    pub(super) fn figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let input = view.input;
+        let title = input
+            .figures
+            .iter()
+            .find(|f| f.file == input.current_figure)
+            .map_or(input.current_figure.as_str(), |f| &f.title);
+        if widgets::link(ui, view.t(T::Figure), title).clicked() {
+            self.go(Page::Figures, events);
+        }
+        let spoken = text::spoken_name(view.settings.figure_language);
+        if widgets::link(ui, view.t(T::Language), spoken).clicked() {
+            self.go(Page::Languages, events);
+        }
+        self.percent(
+            ui,
+            events,
+            view.t(T::Size),
+            view.settings.figure_size,
+            (60, 160, 10),
+            |change, value| change.figure_size = Some(value),
+        );
+        if widgets::switch(
+            ui,
+            view.t(T::RagDoll),
+            view.t(T::RagDollHelp),
+            view.settings.ragdoll_falls,
+            true,
+        ) {
+            let on = !view.settings.ragdoll_falls;
+            self.change(
+                SettingsChange {
+                    ragdoll_falls: Some(on),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        self.blossom(ui, view, events);
+        if input.offers_dances {
+            let (_, load) = widgets::row(
+                ui,
+                view.t(T::MoreDances),
+                view.t(T::MoreDancesHelp),
+                80.0,
+                |ui| widgets::Button::new(view.t(T::Load), Kind::Inner).sized(ui, vec2(80.0, 30.0)),
+            );
+            if load.clicked() {
+                self.close(events);
+                events.push(UiEvent::MoreDancesRequested);
+            }
+        }
+    }
+
+    /// Comes with the friendship.
+    fn blossom(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let Some(worn) = view.settings.blossom else {
+            return;
+        };
+        if widgets::switch(ui, view.t(T::Blossom), view.t(T::BlossomHelp), worn, true) {
+            self.change(
+                SettingsChange {
+                    blossom: Some(!worn),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        let Some(chosen) = view.settings.blossom_color.filter(|_| worn) else {
+            return;
+        };
+        widgets::row(ui, view.t(T::BlossomColor), "", 4.0 * 28.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for color in COLORS {
+                let name = view.t(text::blossom(color));
+                let dot = widgets::icon_button(ui, name, Kind::Flat, vec2(28.0, 28.0), |p, r| {
+                    if color == chosen {
+                        p.circle_stroke(r.center(), 11.0, Stroke::new(1.5, TEXT));
+                        draw::blossom(p, r.center(), 8.0, color);
+                    } else {
+                        p.circle_filled(r.center(), 7.0, draw::blossom_colors(color)[0]);
+                    }
+                });
+                if dot.clicked() {
+                    self.change(
+                        SettingsChange {
+                            blossom_color: Some(color),
+                            ..SettingsChange::default()
+                        },
+                        events,
+                    );
+                }
+            }
+        });
+    }
+
+    /// A slider that sends once it is let go.
+    fn percent(
+        &mut self,
+        ui: &mut egui::Ui,
+        events: &mut Vec<UiEvent>,
+        title: &str,
+        value: u8,
+        (from, to, step): (u8, u8, u8),
+        set: impl Fn(&mut SettingsChange, u8),
+    ) {
+        let slid = widgets::slider(ui, title, value, (from, to), step);
+        if let Some(value) = slid.value {
+            set(&mut self.pending, value);
+        }
+        if slid.released {
+            self.send_pending(events);
+        }
+    }
+
+    pub(super) fn behaviour(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+    ) {
+        let settings = &view.settings;
+        if widgets::switch(
+            ui,
+            view.t(T::NudgeWindows),
+            view.t(T::NudgeWindowsHelp),
+            settings.nudges_windows,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    nudges_windows: Some(!settings.nudges_windows),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        self.quiet_hours(ui, view);
+        if widgets::switch(
+            ui,
+            view.t(T::RememberTalks),
+            view.t(T::RememberTalksHelp),
+            settings.remembers_talks,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    remembers_talks: Some(!settings.remembers_talks),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        if widgets::link(ui, view.t(T::ShowMemories), "").clicked() {
+            self.go(Page::Memories, events);
+        }
+    }
+
+    fn quiet_hours(&mut self, ui: &mut egui::Ui, view: &View<'_>) {
+        let hours = view.settings.quiet_hours;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, view.t(T::QuietHours), view.t(T::QuietHoursHelp));
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let edges = [
+                    (false, hours.from, T::FromEarlier, T::FromLater),
+                    (true, hours.to, T::ToEarlier, T::ToLater),
+                ];
+                for (end, minutes, earlier, later) in edges {
+                    if end {
+                        ui.label(egui::RichText::new(view.t(T::Until)).color(DIM));
+                    }
+                    let mut step = 0;
+                    if step_button(ui, view.t(earlier), "−") {
+                        step = 23;
+                    }
+                    ui.allocate_ui_with_layout(
+                        vec2(52.0, 28.0),
+                        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                        |ui| ui.label(text::clock(view.language, minutes)),
+                    );
+                    if step_button(ui, view.t(later), "+") {
+                        step = 1;
+                    }
+                    if step != 0 {
+                        let moved = (minutes / 60 + step) % 24 * 60;
+                        let mut next: Hours = hours;
+                        if end {
+                            next.to = moved;
+                        } else {
+                            next.from = moved;
+                        }
+                        self.pending.quiet_hours = Some(next);
+                        self.pending_since = Some(view.now);
+                        self.pauses = true;
+                        ui.ctx().request_repaint();
+                    }
+                }
+            });
+        });
+    }
+
+    pub(super) fn voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let voice = view.input.voice;
+        let listens = voice.is_some_and(|v| v.can_listen);
+        let help = match voice.map(|v| v.state) {
+            Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
+            Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
+            Some(VoiceState::Ready) => (!listens).then_some((T::NoMicrophone, DIM)),
+            Some(VoiceState::Off) | None => Some((T::VoiceDisabled, DIM)),
+        };
+        if let Some((help, color)) = help {
+            let color: Color32 = color;
+            widgets::card(ui, |ui| widgets::text(ui, view.t(help), color, SMALL_PX));
+        }
+        let settings = &view.settings;
+        self.percent(
+            ui,
+            events,
+            view.t(T::Volume),
+            settings.volume,
+            (0, 100, 5),
+            |change, value| change.volume = Some(value),
+        );
+        let mut change = SettingsChange::default();
+        if widgets::switch(
+            ui,
+            view.t(T::Microphone),
+            view.t(T::MicrophoneHelp),
+            settings.microphone,
+            listens,
+        ) {
+            change.microphone = Some(!settings.microphone);
+        }
+        // Without an open microphone there is nothing to switch.
+        let open = listens && settings.microphone;
+        if widgets::switch(
+            ui,
+            view.t(T::NeedsName),
+            view.t(T::NeedsNameHelp),
+            settings.needs_name,
+            open,
+        ) {
+            change.needs_name = Some(!settings.needs_name);
+        }
+        if widgets::switch(
+            ui,
+            view.t(T::BargeIn),
+            view.t(T::BargeInHelp),
+            settings.barge_in,
+            open,
+        ) {
+            change.barge_in = Some(!settings.barge_in);
+        }
+        if change != SettingsChange::default() {
+            self.change(change, events);
+        }
+    }
+
+    pub(super) fn system(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, view.t(T::MenuLanguage), view.t(T::MenuLanguageHelp));
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let width = (WIDTH - 24.0 - 6.0) / 2.0;
+                for (language, name) in text::UI_LANGUAGES {
+                    let button = widgets::Button::new(name, Kind::Choice)
+                        .selected(view.language == language)
+                        .sized(ui, vec2(width, 30.0));
+                    if button.clicked() {
+                        self.change(
+                            SettingsChange {
+                                ui_language: Some(language),
+                                ..SettingsChange::default()
+                            },
+                            events,
+                        );
+                        ui.ctx().request_repaint();
+                    }
+                }
+            });
+        });
+        let lean = view.settings.lean_graphics;
+        if widgets::switch(
+            ui,
+            view.t(T::LeanGraphics),
+            view.t(T::LeanGraphicsHelp),
+            lean,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    lean_graphics: Some(!lean),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        let (_, open) = widgets::row(
+            ui,
+            view.t(T::DataFolder),
+            view.t(T::DataFolderHelp),
+            80.0,
+            |ui| widgets::Button::new(view.t(T::Open), Kind::Inner).sized(ui, vec2(80.0, 30.0)),
+        );
+        if open.clicked() {
+            self.close(events);
+            events.push(UiEvent::OpenDataFolder);
+        }
+        let version = format!("Nudgeling {}", view.input.version);
+        widgets::text(ui, &version, DIM, SMALL_PX);
+    }
+}
+
+fn step_button(ui: &mut egui::Ui, name: &str, sign: &str) -> bool {
+    widgets::icon_button(ui, name, Kind::Inner, vec2(28.0, 28.0), |p, r| {
+        let stroke = Stroke::new(1.8, TEXT);
+        let c = r.center();
+        p.line_segment([c - vec2(5.0, 0.0), c + vec2(5.0, 0.0)], stroke);
+        if sign == "+" {
+            p.line_segment([c - vec2(0.0, 5.0), c + vec2(0.0, 5.0)], stroke);
+        }
+    })
+    .clicked()
+}

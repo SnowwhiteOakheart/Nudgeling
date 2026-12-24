@@ -1,0 +1,234 @@
+//! Texts of the menu and of the buttons in German and English. What the
+//! figure says comes from the daemon.
+
+use nudgeling_protocol::{BlossomColor, Food, Language, MoodLabel, UiLanguage};
+
+macro_rules! texts {
+    ($($name:ident: $de:literal, $en:literal;)+) => {
+        /// A text of the program.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[allow(missing_docs)]
+        pub enum T { $($name,)+ }
+
+        impl T {
+            /// Every text.
+            pub const ALL: &[T] = &[$(T::$name,)+];
+
+            /// The text in `language`.
+            #[must_use]
+            pub const fn get(self, language: UiLanguage) -> &'static str {
+                match self { $(T::$name => language.pick($de, $en),)+ }
+            }
+        }
+    };
+}
+
+texts! {
+    Settings: "Einstellungen", "Settings";
+    Figure: "Figur", "Figure";
+    Behaviour: "Verhalten", "Behavior";
+    VoiceTab: "Stimme", "Voice";
+    System: "System", "System";
+    ChooseFigure: "Figur wählen", "Choose a figure";
+    FigureLanguage: "Sprache der Figur", "Language of the figure";
+    Memories: "Erinnerungen", "Memories";
+    TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";
+    NoConnection: "Keine Verbindung", "No connection";
+    WakingUp: "Wird gerade wach …", "Waking up …";
+    VoiceMissing: "Stimme fehlt", "Voice missing";
+    Ready: "Bereit", "Ready";
+    ListensForName: "Hört auf seinen Namen", "Listens for its name";
+    Listening: "Hört zu", "Listening";
+    VoiceOff: "Stimme aus", "Voice off";
+    Cheerful: "gut gelaunt", "cheerful";
+    Playful: "verspielt", "playful";
+    Excited: "aufgeregt", "excited";
+    Calm: "entspannt", "relaxed";
+    Sleepy: "müde", "tired";
+    Bored: "gelangweilt", "bored";
+    Grumpy: "mürrisch", "grumpy";
+    SaySomething: "Sag etwas …", "Say something …";
+    Send: "Senden", "Send";
+    Apple: "Apfel", "Apple";
+    Cake: "Kuchen", "Cake";
+    Onigiri: "Onigiri", "Onigiri";
+    Tea: "Tee", "Tea";
+    HideAndSeek: "Verstecken", "Hide and seek";
+    Dance: "Tanzen", "Dance";
+    Quit: "Beenden", "Quit";
+    ReallyQuit: "Wirklich beenden?", "Really quit?";
+    Back: "Zurück", "Back";
+    Close: "Schließen", "Close";
+    UserWon: "Du hast gewonnen!", "You won!";
+    AvatarWon: "Ich hab gewonnen!", "I won!";
+    Draw: "Unentschieden.", "It's a draw.";
+    NewRound: "Neue Runde", "New round";
+    Thinking: "Hm, lass mich überlegen …", "Hm, let me think …";
+    YourTurn: "Du bist dran (×)", "Your turn (×)";
+    Field: "Feld", "Field";
+    AddFigures: "Eigene Figuren hinzufügen …", "Add your own figures …";
+    AddFiguresHelp: "Lege .glb- oder .vrm-Dateien in den Ordner, dann stehen sie hier.", "Put .glb or .vrm files into the folder, then they show up here.";
+    Language: "Sprache", "Language";
+    FigureLanguageHelp: "So spricht und schreibt die Figur, und so versteht sie dich.", "The figure speaks and writes it, and understands you in it.";
+    Size: "Größe", "Size";
+    RagDoll: "Stoffpuppe", "Rag doll";
+    RagDollHelp: "Hängt und fällt schlaff, statt sich abzufangen.", "Hangs and falls limply instead of catching itself.";
+    Blossom: "Blüte im Haar", "Blossom in the hair";
+    BlossomHelp: "Dein Freundschaftsgeschenk.", "Your gift of friendship.";
+    BlossomColor: "Farbe der Blüte", "Color of the blossom";
+    Pink: "Rosa", "Pink";
+    White: "Weiß", "White";
+    Yellow: "Gelb", "Yellow";
+    Blue: "Blau", "Blue";
+    Load: "Laden …", "Load …";
+    MoreDances: "Mehr Tänze", "More dances";
+    MoreDancesHelp: "Acht zusätzliche Tänze aus dem Internet. Quelle und Lizenz siehst du vorher.", "Eight more dances from the internet. You see source and license first.";
+    NudgeWindows: "Fenster anstupsen", "Nudge windows";
+    NudgeWindowsHelp: "Schiebt aus Langeweile mal ein Fenster, höchstens zweimal pro Stunde.", "Pushes a window out of boredom, at most twice an hour.";
+    Until: "bis", "to";
+    FromEarlier: "Beginn früher", "Start earlier";
+    FromLater: "Beginn später", "Start later";
+    ToEarlier: "Ende früher", "End earlier";
+    ToLater: "Ende später", "End later";
+    QuietHours: "Ruhezeit", "Quiet hours";
+    QuietHoursHelp: "Dann meldet es sich nicht von selbst. Gleiche Zeiten heißen: keine Ruhezeit.", "It does not speak up by itself then. Equal times mean no quiet hours.";
+    RememberTalks: "Gespräche merken", "Remember conversations";
+    RememberTalksHelp: "Schreibt auf diesem Computer auf, worüber ihr redet.", "Writes down on this computer what you talk about.";
+    ShowMemories: "Erinnerungen ansehen", "Look at memories";
+    NothingYet: "Noch nichts. Erzähl mir etwas!", "Nothing yet. Tell me something!";
+    Forget: "Vergessen", "Forget";
+    ReallyForget: "Vergessen?", "Forget?";
+    ModelsLoading: "Die Modelle werden geladen. Das dauert ein paar Augenblicke.", "The models are loading. This takes a few moments.";
+    VoiceFailed: "Die Stimme konnte nicht starten. Pfade und Modelle stehen in voice.toml, der Grund im Ordner logs (System → Datenordner öffnen).", "The voice could not start. Paths and models are in voice.toml, the reason is in the folder logs (System → open the data folder).";
+    NoMicrophone: "Kein Mikrofon gefunden oder in voice.toml ausgeschaltet. Schreiben geht immer.", "No microphone found or switched off in voice.toml. Typing always works.";
+    VoiceDisabled: "Die Stimme ist in voice.toml ausgeschaltet.", "The voice is switched off in voice.toml.";
+    Volume: "Lautstärke", "Volume";
+    Microphone: "Mikrofon", "Microphone";
+    MicrophoneHelp: "Aus heißt: Das Gerät ist geschlossen.", "Off means: the device is closed.";
+    NeedsName: "Nur auf Namen hören", "Only when called by name";
+    NeedsNameHelp: "Antwortet erst, wenn du es beim Namen rufst.", "Answers only after you call it by its name.";
+    BargeIn: "Unterbrechen erlauben", "Allow interrupting";
+    BargeInHelp: "Du kannst dazwischenreden. Ohne Headset besser aus.", "You can cut in. Better off without a headset.";
+    MenuLanguage: "Sprache des Menüs", "Language of the menu";
+    MenuLanguageHelp: "Die Figur hat ihre eigene, unter Figur.", "The figure has its own, under Figure.";
+    LeanGraphics: "Sparsame Grafik", "Lean graphics";
+    LeanGraphicsHelp: "Braucht weniger Speicher und sieht etwas anders aus. Startet die Figur neu.", "Needs less memory and looks slightly different. Restarts the figure.";
+    Open: "Öffnen", "Open";
+    DataFolder: "Datenordner", "Data folder";
+    DataFolderHelp: "Eigene Figuren, voice.toml, apps.toml und Protokolle.", "Your own figures, voice.toml, apps.toml and logs.";
+    Yes: "Ja", "Yes";
+    No: "Nein", "No";
+}
+
+/// Languages of the menu, each by its own name.
+pub const UI_LANGUAGES: [(UiLanguage, &str); 2] =
+    [(UiLanguage::De, "Deutsch"), (UiLanguage::En, "English")];
+
+/// A language of the figure by its own name.
+#[must_use]
+pub const fn spoken_name(language: Language) -> &'static str {
+    match language {
+        Language::De => "Deutsch",
+        Language::En => "English",
+        Language::Fr => "Français",
+        Language::Es => "Español",
+        Language::It => "Italiano",
+        Language::Pt => "Português",
+        Language::Ru => "Русский",
+        Language::Zh => "中文",
+        Language::Ja => "日本語",
+        Language::Ko => "한국어",
+    }
+}
+
+/// Name of a snack.
+#[must_use]
+pub const fn food(food: Food) -> T {
+    match food {
+        Food::Apple => T::Apple,
+        Food::Cake => T::Cake,
+        Food::Onigiri => T::Onigiri,
+        Food::Tea => T::Tea,
+    }
+}
+
+/// Name of a mood.
+#[must_use]
+pub const fn mood(mood: MoodLabel) -> T {
+    match mood {
+        MoodLabel::Cheerful => T::Cheerful,
+        MoodLabel::Playful => T::Playful,
+        MoodLabel::Excited => T::Excited,
+        MoodLabel::Calm => T::Calm,
+        MoodLabel::Sleepy => T::Sleepy,
+        MoodLabel::Bored => T::Bored,
+        MoodLabel::Grumpy => T::Grumpy,
+    }
+}
+
+/// Name of a color of the blossom.
+#[must_use]
+pub const fn blossom(color: BlossomColor) -> T {
+    match color {
+        BlossomColor::Pink => T::Pink,
+        BlossomColor::White => T::White,
+        BlossomColor::Yellow => T::Yellow,
+        BlossomColor::Blue => T::Blue,
+    }
+}
+
+/// The line about the friendship, without the heart.
+#[must_use]
+pub fn together(language: UiLanguage, title: &str, days: u32) -> String {
+    let mut letters = title.chars();
+    let title: String = letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default();
+    let word = match (language, days) {
+        (UiLanguage::De, 1) => "Tag zusammen",
+        (UiLanguage::De, _) => "Tage zusammen",
+        (UiLanguage::En, 1) => "day together",
+        (UiLanguage::En, _) => "days together",
+    };
+    format!("{title} · {days} {word}")
+}
+
+/// A full hour of the day.
+#[must_use]
+pub fn clock(language: UiLanguage, minutes: u16) -> String {
+    let hour = minutes / 60;
+    match language {
+        UiLanguage::De => format!("{hour} Uhr"),
+        UiLanguage::En => format!("{hour}:00"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_text_exists_in_every_language() {
+        for (language, name) in UI_LANGUAGES {
+            assert!(!name.is_empty());
+            for text in T::ALL {
+                assert!(!text.get(language).trim().is_empty(), "{text:?}");
+            }
+        }
+        for language in Language::ALL {
+            assert!(!spoken_name(language).is_empty());
+        }
+    }
+
+    #[test]
+    fn friendship_and_hours_are_worded() {
+        assert_eq!(
+            together(UiLanguage::De, "gute Freunde", 1),
+            "Gute Freunde · 1 Tag zusammen"
+        );
+        assert_eq!(together(UiLanguage::En, "", 2), " · 2 days together");
+        assert_eq!(clock(UiLanguage::De, 1320), "22 Uhr");
+        assert_eq!(clock(UiLanguage::En, 480), "8:00");
+    }
+}

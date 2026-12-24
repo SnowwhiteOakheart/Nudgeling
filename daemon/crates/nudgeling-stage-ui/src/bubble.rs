@@ -1,0 +1,216 @@
+//! Speech bubble next to the figure's head. Shows one text for a while and
+//! follows the figure; a click closes it. Can also ask a yes/no question.
+
+use std::time::Duration;
+
+use egui::{
+    Area, Context, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
+    pos2, vec2,
+};
+use nudgeling_protocol::UiLanguage;
+
+use crate::model::{UiEvent, UiInput};
+use crate::style::{INK, PAPER};
+use crate::text::T;
+use crate::widgets::{self, Kind};
+
+const GAP: f32 = 10.0;
+const TEXT_WIDTH: f32 = 270.0;
+const TEXT_SIZE: f32 = 15.0;
+const PADDING: Vec2 = vec2(14.0, 10.0);
+const BUTTON: Vec2 = vec2(76.0, 34.0);
+const ROW_GAP: f32 = 10.0;
+const FADE_S: f64 = 0.2;
+/// Buttons only work after this time, so that a click meant for the window
+/// below does not hit a bubble that just popped up.
+const GUARD_S: f64 = 0.7;
+
+/// Something the figure wants permission for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Question {
+    /// Sent back with the answer.
+    pub id: u64,
+    /// What it wants to do.
+    pub text: String,
+    /// Void after this time.
+    pub timeout: Duration,
+}
+
+#[derive(Debug)]
+struct Shown {
+    text: String,
+    duration: f64,
+    question: Option<u64>,
+    /// Time of the first frame it was on screen.
+    since: Option<f64>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Bubble {
+    shown: Option<Shown>,
+    pub(crate) rect: Option<Rect>,
+    pub(crate) moving: bool,
+}
+
+/// Top-left corner for a bubble of `size`: above `anchor`, else beside the
+/// body; always inside `area`.
+#[must_use]
+pub fn place(size: Vec2, anchor: Pos2, body: Rect, area: Rect) -> Pos2 {
+    let mut at = pos2(anchor.x - size.x * 0.5, anchor.y - size.y - GAP);
+    if at.y < area.top() {
+        at = pos2(body.right() + GAP, body.top());
+        if at.x + size.x > area.right() {
+            at.x = body.left() - size.x - GAP;
+        }
+    }
+    let max = (area.max - size).max(area.min);
+    at.clamp(area.min, max)
+}
+
+impl Bubble {
+    pub(crate) fn show_text(&mut self, text: &str, duration: Duration) {
+        if self.asking() {
+            return;
+        }
+        self.shown = (!text.trim().is_empty() && !duration.is_zero()).then(|| Shown {
+            text: text.to_owned(),
+            duration: duration.as_secs_f64(),
+            question: None,
+            since: None,
+        });
+        self.rect = None;
+    }
+
+    pub(crate) fn ask(&mut self, question: Question) {
+        self.close_any_question();
+        self.show_text(&question.text, question.timeout);
+        if let Some(shown) = &mut self.shown {
+            shown.question = Some(question.id);
+        }
+    }
+
+    pub(crate) fn asking(&self) -> bool {
+        self.shown.as_ref().is_some_and(|s| s.question.is_some())
+    }
+
+    pub(crate) fn close_question(&mut self, id: u64) {
+        if self.shown.as_ref().is_some_and(|s| s.question == Some(id)) {
+            self.close();
+        }
+    }
+
+    pub(crate) fn close_any_question(&mut self) {
+        if self.asking() {
+            self.close();
+        }
+    }
+
+    fn close(&mut self) {
+        self.shown = None;
+        self.rect = None;
+    }
+
+    pub(crate) fn show(
+        &mut self,
+        ctx: &Context,
+        input: &UiInput,
+        language: UiLanguage,
+        events: &mut Vec<UiEvent>,
+    ) {
+        self.moving = false;
+        let now = ctx.input(|i| i.time);
+        let Some(shown) = &mut self.shown else { return };
+        let age = now - *shown.since.get_or_insert(now);
+        let left = shown.duration - age;
+        if left <= 0.0 {
+            self.close();
+            return;
+        }
+        let question = shown.question;
+
+        // Short lines stay on one line, long ones wrap at a fixed width.
+        let width = TEXT_WIDTH.min(input.area.width() - 2.0 * PADDING.x);
+        let galley = ctx.fonts_mut(|fonts| {
+            fonts.layout(
+                shown.text.clone(),
+                FontId::proportional(TEXT_SIZE),
+                INK,
+                width,
+            )
+        });
+        let buttons = if question.is_some() {
+            vec2(2.0 * BUTTON.x + 6.0, BUTTON.y + ROW_GAP)
+        } else {
+            Vec2::ZERO
+        };
+        let room = input.area.height() - 2.0 * PADDING.y - buttons.y;
+        let text_size = vec2(galley.size().x.ceil(), galley.size().y.ceil().min(room));
+        let content = vec2(text_size.x.max(buttons.x), text_size.y + buttons.y);
+        let size = content + 2.0 * PADDING;
+        let at = place(size, input.anchor, input.body, input.area);
+        let rect = Rect::from_min_size(at, size);
+        self.rect = Some(rect);
+
+        let opacity = (left / FADE_S).clamp(0.0, 1.0) as f32;
+        let guarded = age < GUARD_S;
+        let mut answer = None;
+        let mut clicked = false;
+        Area::new(Id::unique("nudgeling-bubble"))
+            .order(Order::Foreground)
+            .fixed_pos(at)
+            .constrain(false)
+            .fade_in(false)
+            .show(ctx, |ui| {
+                ui.multiply_opacity(opacity);
+                ui.set_min_size(size);
+                let back = ui.interact(rect, ui.scope_id().with("paper"), Sense::click());
+                clicked = back.clicked();
+                let painter = ui.painter();
+                let radius = CornerRadius::same(16);
+                painter.add(widgets::shadow().as_shape(rect, radius));
+                painter.rect_filled(rect, radius, PAPER);
+                let edge = Stroke::new(1.0, INK.gamma_multiply(0.25));
+                painter.rect_stroke(rect, radius, edge, StrokeKind::Inside);
+                let text_rect = Rect::from_min_size(rect.min + PADDING, text_size);
+                painter
+                    .with_clip_rect(text_rect)
+                    .galley(text_rect.min, galley, INK);
+                ui.interact(text_rect, ui.scope_id().with("text"), Sense::hover())
+                    .widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, &shown.text)
+                    });
+                if question.is_none() {
+                    return;
+                }
+                let yes = Rect::from_min_size(rect.max - PADDING - BUTTON, BUTTON);
+                let no = yes.translate(vec2(-BUTTON.x - 6.0, 0.0));
+                for (place, accepts, kind, label) in [
+                    (no, false, Kind::Normal, T::No),
+                    (yes, true, Kind::Accent, T::Yes),
+                ] {
+                    let button = widgets::Button::new(label.get(language), kind)
+                        .enabled(!guarded)
+                        .at(ui, place);
+                    if button.clicked() {
+                        answer = Some(accepts);
+                    }
+                }
+            });
+
+        if let (Some(id), Some(accepted)) = (question, answer) {
+            events.push(UiEvent::ConfirmationAnswered { id, accepted });
+            self.close();
+        } else if question.is_none() && clicked {
+            self.close();
+        } else if left <= FADE_S {
+            self.moving = true;
+            ctx.request_repaint();
+        } else {
+            let mut wake = left - FADE_S;
+            if question.is_some() && guarded {
+                wake = wake.min(GUARD_S - age);
+            }
+            ctx.request_repaint_after(Duration::from_secs_f64(wake.max(0.0)));
+        }
+    }
+}

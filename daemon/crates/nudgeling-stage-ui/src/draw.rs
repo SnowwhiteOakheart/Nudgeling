@@ -1,0 +1,274 @@
+//! Small pictures painted from shapes, so that they look the same with every
+//! font. All fit into the square of half side `r` around `c`.
+
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
+use nudgeling_protocol::{BlossomColor, Food};
+
+use crate::style::{ACCENT_HOVER, HEART, INK, TEXT};
+
+fn at(c: Pos2, r: f32, x: f32, y: f32) -> Pos2 {
+    pos2(c.x + x * r, c.y + y * r)
+}
+
+fn polygon(p: &Painter, c: Pos2, r: f32, points: &[(f32, f32)], fill: Color32) {
+    let points = points.iter().map(|&(x, y)| at(c, r, x, y)).collect();
+    p.add(Shape::convex_polygon(points, fill, Stroke::NONE));
+}
+
+fn line(p: &Painter, c: Pos2, r: f32, points: &[(f32, f32)], stroke: Stroke) {
+    let points = points.iter().map(|&(x, y)| at(c, r, x, y)).collect();
+    p.add(Shape::line(points, stroke));
+}
+
+/// Outline of a heart around `c`, `half` wide to each side.
+pub(crate) fn heart_points(c: Pos2, half: f32) -> Vec<Pos2> {
+    (0..24)
+        .map(|i| {
+            let a = std::f32::consts::TAU * i as f32 / 24.0;
+            let x = 16.0 * a.sin().powi(3);
+            let y =
+                13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos();
+            c + vec2(x, -y) * (half / 16.0)
+        })
+        .collect()
+}
+
+/// A filled heart; the shape is not convex, so it is a fan around the middle.
+pub(crate) fn heart(p: &Painter, c: Pos2, half: f32, fill: Color32, edge: Stroke) {
+    if half < 0.5 {
+        return;
+    }
+    let points = heart_points(c, half);
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(c, fill);
+    for &point in &points {
+        mesh.colored_vertex(point, fill);
+    }
+    let n = points.len() as u32;
+    for i in 0..n {
+        mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    p.add(mesh);
+    p.add(Shape::closed_line(points, edge));
+}
+
+pub(crate) fn food(p: &Painter, c: Pos2, r: f32, what: Food) {
+    let brown = Color32::from_rgb(0x8a, 0x5a, 0x3b);
+    let leaf = Color32::from_rgb(0x6c, 0xc0, 0x6a);
+    let cream = Color32::from_rgb(0xff, 0xf3, 0xdc);
+    match what {
+        Food::Apple => {
+            let red = Color32::from_rgb(0xe8, 0x4a, 0x4a);
+            p.circle_filled(at(c, r, -0.28, 0.15), 0.62 * r, red);
+            p.circle_filled(at(c, r, 0.28, 0.15), 0.62 * r, red);
+            let stem = Stroke::new(0.16 * r, brown);
+            line(p, c, r, &[(0.0, -0.35), (0.08, -0.85)], stem);
+            polygon(
+                p,
+                c,
+                r,
+                &[(0.1, -0.65), (0.45, -0.95), (0.7, -0.75), (0.4, -0.55)],
+                leaf,
+            );
+            p.circle_filled(
+                at(c, r, -0.42, -0.08),
+                0.13 * r,
+                Color32::from_white_alpha(120),
+            );
+        }
+        Food::Cake => {
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.85, -0.05), (0.85, -0.05), (0.85, 0.75), (-0.85, 0.75)],
+                cream,
+            );
+            let jam = Stroke::new(0.16 * r, HEART);
+            line(p, c, r, &[(-0.85, 0.35), (0.85, 0.35)], jam);
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.85, -0.3), (0.85, -0.3), (0.85, 0.02), (-0.85, 0.02)],
+                HEART,
+            );
+            p.circle_filled(
+                at(c, r, 0.0, -0.52),
+                0.24 * r,
+                Color32::from_rgb(0xe8, 0x3a, 0x4a),
+            );
+        }
+        Food::Onigiri => {
+            let rice = Color32::from_rgb(0xfa, 0xfa, 0xf4);
+            polygon(
+                p,
+                c,
+                r,
+                &[
+                    (-0.2, -0.8),
+                    (0.2, -0.8),
+                    (0.9, 0.45),
+                    (0.7, 0.75),
+                    (-0.7, 0.75),
+                    (-0.9, 0.45),
+                ],
+                rice,
+            );
+            let nori = Color32::from_rgb(0x2f, 0x4a, 0x3a);
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.35, 0.15), (0.35, 0.15), (0.35, 0.78), (-0.35, 0.78)],
+                nori,
+            );
+        }
+        Food::Tea => {
+            let cup = Color32::from_rgb(0xd9, 0xe2, 0xff);
+            p.circle_stroke(at(c, r, 0.6, 0.2), 0.28 * r, Stroke::new(0.14 * r, cup));
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.75, -0.1), (0.6, -0.1), (0.4, 0.75), (-0.55, 0.75)],
+                cup,
+            );
+            let tea = Color32::from_rgb(0x9c, 0xc4, 0x6a);
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.68, -0.1), (0.53, -0.1), (0.5, 0.08), (-0.65, 0.08)],
+                tea,
+            );
+            let steam = Stroke::new(0.09 * r, Color32::from_white_alpha(150));
+            line(
+                p,
+                c,
+                r,
+                &[(-0.35, -0.3), (-0.22, -0.55), (-0.35, -0.85)],
+                steam,
+            );
+            line(
+                p,
+                c,
+                r,
+                &[(0.15, -0.3), (0.28, -0.55), (0.15, -0.85)],
+                steam,
+            );
+        }
+    }
+}
+
+/// Two eyes peeking: hide and seek.
+pub(crate) fn peek(p: &Painter, c: Pos2, r: f32) {
+    for x in [-0.45, 0.45] {
+        p.circle_filled(at(c, r, x, -0.1), 0.38 * r, TEXT);
+        p.circle_filled(at(c, r, x + 0.1, -0.08), 0.18 * r, INK);
+    }
+    let edge = Stroke::new(0.18 * r, ACCENT_HOVER);
+    line(p, c, r, &[(-1.0, 0.45), (1.0, 0.45)], edge);
+}
+
+/// The board of tic-tac-toe.
+pub(crate) fn board(p: &Painter, c: Pos2, r: f32) {
+    let grid = Stroke::new(0.12 * r, TEXT);
+    for v in [-0.3, 0.3] {
+        line(p, c, r, &[(v, -0.85), (v, 0.85)], grid);
+        line(p, c, r, &[(-0.85, v), (0.85, v)], grid);
+    }
+    cross(
+        p,
+        at(c, r, -0.6, -0.6),
+        0.16 * r,
+        Stroke::new(0.12 * r, ACCENT_HOVER),
+    );
+    p.circle_stroke(c, 0.18 * r, Stroke::new(0.12 * r, HEART));
+}
+
+/// A dancing figure.
+pub(crate) fn dancer(p: &Painter, c: Pos2, r: f32) {
+    let limb = Stroke::new(0.2 * r, HEART);
+    p.circle_filled(at(c, r, 0.05, -0.68), 0.26 * r, TEXT);
+    line(p, c, r, &[(0.05, -0.38), (-0.1, 0.2)], limb);
+    line(
+        p,
+        c,
+        r,
+        &[
+            (-0.75, -0.55),
+            (-0.35, -0.15),
+            (0.0, -0.25),
+            (0.45, -0.3),
+            (0.8, -0.75),
+        ],
+        limb,
+    );
+    line(p, c, r, &[(-0.1, 0.2), (-0.45, 0.55), (-0.3, 0.95)], limb);
+    line(p, c, r, &[(-0.1, 0.2), (0.4, 0.45), (0.8, 0.4)], limb);
+}
+
+/// A cross, as for closing.
+pub(crate) fn cross(p: &Painter, c: Pos2, r: f32, stroke: Stroke) {
+    line(p, c, r, &[(-1.0, -1.0), (1.0, 1.0)], stroke);
+    line(p, c, r, &[(-1.0, 1.0), (1.0, -1.0)], stroke);
+}
+
+/// `‹` (`dir` = -1) or `›` (1).
+pub(crate) fn chevron(p: &Painter, c: Pos2, r: f32, dir: f32, stroke: Stroke) {
+    line(
+        p,
+        c,
+        r,
+        &[(-0.5 * dir, -1.0), (0.5 * dir, 0.0), (-0.5 * dir, 1.0)],
+        stroke,
+    );
+}
+
+/// The arrow of the send button.
+pub(crate) fn send(p: &Painter, c: Pos2, r: f32) {
+    polygon(p, c, r, &[(-0.8, -0.8), (1.0, 0.0), (-0.35, -0.1)], TEXT);
+    polygon(p, c, r, &[(-0.35, 0.1), (1.0, 0.0), (-0.8, 0.8)], TEXT);
+}
+
+/// The settings cog.
+pub(crate) fn gear(p: &Painter, c: Pos2, r: f32, color: Color32) {
+    for i in 0..8 {
+        let (sin, cos) = (std::f32::consts::TAU * i as f32 / 8.0).sin_cos();
+        line(
+            p,
+            c,
+            r,
+            &[(0.5 * cos, 0.5 * sin), (cos, sin)],
+            Stroke::new(0.3 * r, color),
+        );
+    }
+    p.circle_stroke(c, 0.52 * r, Stroke::new(0.3 * r, color));
+}
+
+/// Petal and inner color of the blossom.
+pub(crate) fn blossom_colors(color: BlossomColor) -> [Color32; 2] {
+    let rgb = Color32::from_rgb;
+    match color {
+        BlossomColor::Pink => [rgb(255, 158, 194), rgb(255, 219, 235)],
+        BlossomColor::White => [rgb(219, 224, 240), rgb(255, 255, 255)],
+        BlossomColor::Yellow => [rgb(255, 184, 64), rgb(255, 235, 140)],
+        BlossomColor::Blue => [rgb(107, 140, 250), rgb(199, 222, 255)],
+    }
+}
+
+pub(crate) fn blossom(p: &Painter, c: Pos2, r: f32, color: BlossomColor) {
+    let [petal, inner] = blossom_colors(color);
+    for i in 0..5 {
+        let (sin, cos) = (std::f32::consts::TAU * i as f32 / 5.0 - 1.57).sin_cos();
+        p.circle_filled(at(c, r, 0.55 * cos, 0.55 * sin), 0.45 * r, petal);
+    }
+    p.circle_filled(c, 0.42 * r, inner);
+    p.circle_filled(c, 0.22 * r, Color32::from_rgb(255, 209, 77));
+}
+
+/// The square around `c` of half side `r`.
+pub(crate) fn square(c: Pos2, r: f32) -> Rect {
+    Rect::from_center_size(c, vec2(2.0 * r, 2.0 * r))
+}

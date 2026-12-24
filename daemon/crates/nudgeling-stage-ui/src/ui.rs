@@ -1,0 +1,186 @@
+//! The whole user interface of the stage.
+
+use std::time::Duration;
+
+use egui::{Context, Id, LayerId, Order, Pos2, Rect};
+
+use crate::bubble::{Bubble, Question};
+use crate::draw;
+use crate::hearts::Hearts;
+use crate::menu::{Menu, Page};
+use crate::model::{FoodView, UiEvent, UiInput};
+use crate::random::Random;
+use crate::style;
+
+/// Size of the snack compared to the figure's height.
+const FOOD_SHARE: f32 = 0.085;
+
+/// Menu, speech bubble, hearts and snack.
+#[derive(Debug)]
+pub struct Ui {
+    menu: Menu,
+    bubble: Bubble,
+    hearts: Hearts,
+    food: Option<FoodView>,
+    events: Vec<UiEvent>,
+    random: Random,
+    last_time: Option<f64>,
+    connected: bool,
+}
+
+impl Default for Ui {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ui {
+    /// Nothing on screen.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            menu: Menu::new(),
+            bubble: Bubble::default(),
+            hearts: Hearts::default(),
+            food: None,
+            events: Vec::new(),
+            random: Random::seeded(),
+            last_time: None,
+            connected: false,
+        }
+    }
+
+    /// Sets look and fonts, see [`style::apply`].
+    pub fn apply_style(&self, ctx: &Context) {
+        style::apply(ctx);
+    }
+
+    /// Draws everything for this frame and returns what the user did since
+    /// the last one.
+    pub fn show(&mut self, ctx: &Context, input: &UiInput) -> Vec<UiEvent> {
+        let now = ctx.input(|i| i.time);
+        let dt = self
+            .last_time
+            .map_or(0.0, |last| (now - last).clamp(0.0, 0.25)) as f32;
+        self.last_time = Some(now);
+        if std::mem::replace(&mut self.connected, input.connected) && !input.connected {
+            // Nobody waits for the answer any more.
+            self.bubble.close_any_question();
+        }
+        self.menu.show(ctx, input, &mut self.events);
+        let language = self.menu.language(input);
+        self.bubble.show(ctx, input, language, &mut self.events);
+        if let Some(view) = self.food {
+            paint_food(ctx, view);
+        }
+        self.hearts.show(ctx, dt);
+        std::mem::take(&mut self.events)
+    }
+
+    /// Says something; ignored while a question is open. An empty text or no
+    /// time takes the bubble away.
+    pub fn show_bubble(&mut self, text: &str, duration: Duration) {
+        self.bubble.show_text(text, duration);
+    }
+
+    /// Asks for permission with two buttons.
+    pub fn ask(&mut self, question: Question) {
+        self.bubble.ask(question);
+    }
+
+    /// Takes the question `id` off the screen.
+    pub fn close_question(&mut self, id: u64) {
+        self.bubble.close_question(id);
+    }
+
+    /// Takes back whatever is asked.
+    pub fn close_any_question(&mut self) {
+        self.bubble.close_any_question();
+    }
+
+    /// A question waits for its answer.
+    #[must_use]
+    pub fn is_asking(&self) -> bool {
+        self.bubble.asking()
+    }
+
+    /// A few hearts rise around `at`.
+    pub fn burst_hearts(&mut self, at: Pos2, amount: usize) {
+        self.hearts.burst(at, amount, &mut self.random);
+    }
+
+    /// Hearts in the air.
+    #[must_use]
+    pub fn hearts(&self) -> usize {
+        self.hearts.count()
+    }
+
+    /// Opens the menu on its first page.
+    pub fn open_menu(&mut self) {
+        self.menu.open();
+    }
+
+    /// Closes it; reported as [`UiEvent::MenuClosed`].
+    pub fn close_menu(&mut self) {
+        self.menu.close(&mut self.events);
+    }
+
+    /// Opens or closes it, as a right click on the figure does.
+    pub fn toggle_menu(&mut self) {
+        if self.menu.is_open() {
+            self.close_menu();
+        } else {
+            self.open_menu();
+        }
+    }
+
+    /// Whether the menu is on screen.
+    #[must_use]
+    pub fn is_menu_open(&self) -> bool {
+        self.menu.is_open()
+    }
+
+    /// The page the menu shows.
+    #[must_use]
+    pub fn page(&self) -> Page {
+        self.menu.page()
+    }
+
+    /// Goes to a page of the open menu, for demos and screenshots.
+    pub fn show_page(&mut self, page: Page) {
+        self.menu.go(page, &mut self.events);
+    }
+
+    /// The snack in the figure's hand, or none.
+    pub fn set_food(&mut self, food: Option<FoodView>) {
+        self.food = food;
+    }
+
+    /// Everything clickable that is visible; the overlay takes clicks there.
+    #[must_use]
+    pub fn rects(&self) -> Vec<Rect> {
+        self.menu
+            .rect()
+            .into_iter()
+            .chain(self.bubble.rect)
+            .collect()
+    }
+
+    /// The menu is open or something moves: keep the frame rate up. Deadlines
+    /// (bubble, menu timeouts) are asked for through egui's repaint requests
+    /// and measured with its input time; the host has to honor both.
+    #[must_use]
+    pub fn wants_repaint_soon(&self) -> bool {
+        self.hearts.count() > 0 || self.food.is_some() || self.bubble.moving || self.menu.busy()
+    }
+}
+
+fn paint_food(ctx: &Context, view: FoodView) {
+    let size = (view.figure_height * FOOD_SHARE).max(8.0);
+    let half = size * 0.5 * view.left.clamp(0.0, 1.0);
+    if half < 0.5 {
+        return;
+    }
+    let layer = LayerId::new(Order::Foreground, Id::unique("nudgeling-food"));
+    draw::food(&ctx.layer_painter(layer), view.center, half, view.food);
+}

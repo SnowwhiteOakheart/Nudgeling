@@ -2148,12 +2148,11 @@ dependencies = [
 name = "nudgeling-stage"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
  "glam",
  "nudgeling-figure",
  "nudgeling-protocol",
- "serde",
  "serde_json",
- "thiserror 2.0.24",
  "tracing",
  "tungstenite",
 ]
@@ -2165,8 +2164,6 @@ dependencies = [
  "egui",
  "egui_kittest",
  "nudgeling-protocol",
- "serde",
- "tracing",
 ]
 
 [[package]]

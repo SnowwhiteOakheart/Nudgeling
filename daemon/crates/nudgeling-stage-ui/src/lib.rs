@@ -1,1 +1,24 @@
-//! See Cargo.toml.
+//! Menu, speech bubble and small drawings of the stage (egui).
+//!
+//! The crate draws and reports; it talks to nobody. The stage fills
+//! [`UiInput`] every frame, calls [`Ui::show`] and acts on the [`UiEvent`]s.
+//! All positions are egui points inside the overlay window.
+
+mod bubble;
+mod draw;
+mod hearts;
+mod menu;
+mod model;
+mod random;
+pub mod style;
+pub mod text;
+pub mod tictactoe;
+mod ui;
+mod widgets;
+
+pub use bubble::{Question, place as place_bubble};
+pub use menu::{Page, page_height, place as place_menu};
+pub use model::{
+    Bond, FigureEntry, FoodView, Hours, Settings, SettingsChange, UiEvent, UiInput, Voice,
+};
+pub use ui::Ui;
