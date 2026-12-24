@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::{
     AuditEntry, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore,
-    NewMemory, migrations, now_ms,
+    NewMemory, WindowUse, migrations, now_ms,
 };
 
 const DEFAULT_LIMIT: usize = 8;
@@ -179,6 +179,17 @@ fn merge(words: &mut Vec<Memory>, meaning: Vec<Memory>) {
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
     words.extend(scored.into_iter().map(|(_, memory)| memory));
+}
+
+/// Windows are kept for this many days.
+const WINDOW_DAYS: i64 = 30;
+
+fn row_to_window(row: &rusqlite::Row<'_>) -> rusqlite::Result<WindowUse> {
+    Ok(WindowUse {
+        title: row.get(0)?,
+        app: row.get(1)?,
+        total_ms: row.get(2)?,
+    })
 }
 
 impl MemoryStore for SqliteMemoryStore {
@@ -374,6 +385,51 @@ impl MemoryStore for SqliteMemoryStore {
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
+
+    fn note_window(&self, day: i64, title: &str, app: &str, ms: i64) -> Result<(), MemoryError> {
+        let conn = self.lock();
+        conn.execute(
+            "INSERT INTO windows_used (day, title, app, total_ms, last_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(day, title, app) DO UPDATE
+             SET total_ms = total_ms + excluded.total_ms, last_ms = excluded.last_ms",
+            params![day, title, app, ms, now_ms()],
+        )?;
+        conn.execute(
+            "DELETE FROM windows_used WHERE day <= ?1",
+            params![day - WINDOW_DAYS],
+        )?;
+        Ok(())
+    }
+
+    fn windows_of(&self, day: i64, limit: usize) -> Result<Vec<WindowUse>, MemoryError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT title, app, total_ms FROM windows_used WHERE day = ?1
+             ORDER BY total_ms DESC LIMIT ?2",
+        )?;
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = stmt.query_map(params![day, limit], row_to_window)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn window_in_use(&self, within_ms: i64) -> Result<Option<WindowUse>, MemoryError> {
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT title, app, total_ms FROM windows_used WHERE last_ms >= ?1
+                 ORDER BY last_ms DESC LIMIT 1",
+                params![now_ms() - within_ms],
+                row_to_window,
+            )
+            .optional()?)
+    }
+
+    fn forget_windows(&self) -> Result<(), MemoryError> {
+        self.lock()
+            .execute_batch("PRAGMA secure_delete = ON; DELETE FROM windows_used;")?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -392,6 +448,29 @@ mod tests {
             importance,
             tags: vec!["test".into()],
         }
+    }
+
+    #[test]
+    fn windows_add_up_grow_old_and_are_forgotten() {
+        let s = store();
+        for (day, title, ms) in [
+            (1, "alt", 5),
+            (31, "Brief", 10),
+            (31, "Film", 15),
+            (31, "Brief", 10),
+        ] {
+            s.note_window(day, title, "app", ms).expect("note");
+        }
+        let used = s.windows_of(31, 5).expect("windows");
+        let used: Vec<_> = used
+            .iter()
+            .map(|w| (w.title.as_str(), w.total_ms))
+            .collect();
+        assert_eq!(used, [("Brief", 20), ("Film", 15)]);
+        assert!(s.windows_of(1, 5).expect("windows").is_empty(), "too old");
+        assert!(s.window_in_use(60_000).expect("window").is_some());
+        s.forget_windows().expect("forget");
+        assert_eq!(s.window_in_use(60_000).expect("window"), None);
     }
 
     #[test]

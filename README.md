@@ -68,7 +68,8 @@ play hide and seek or let it dance. "Einstellungen" has four pages (menu in Germ
 * **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
   Russian, Chinese, Japanese, Korean), its size, ragdoll falls. Your own `.glb` and `.vrm` files go into the folder that "Eigene Figuren
   hinzufügen …" opens.
-* **Verhalten:** nudging windows, quiet hours, and what it remembers of your talks, to read and to delete.
+* **Verhalten:** nudging windows, quiet hours, what it remembers of your talks, to read and to delete, and whether it may
+  store the titles of your windows and tell the language model (off until you agree).
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
 * **System:** the language of the menu and of the questions it asks (the figure has its own), the leaner renderer and
   the data directory.

@@ -1,9 +1,10 @@
 //! What it notices of the user's work: roughly what kind of window is in use,
 //! and that somebody types.
 //!
-//! Neither leaves this module as text: a title becomes a [`Scene`] or nothing,
-//! typing is only a counter that rises (which key it was, nobody here can
-//! know). Nothing is logged, stored or given to a language model.
+//! For its remarks a title becomes a [`Scene`] or nothing. Titles themselves
+//! are only stored and given to the language model if the user agreed
+//! ([`Usage`]). Typing is only a counter that rises (which key it was, nobody
+//! here can know). Nothing of it is ever logged.
 
 use nudgeling_brain::companion::lines::Topic;
 
@@ -51,6 +52,87 @@ const SIGNS: &[(Scene, &[&str])] = &[
 
 /// Private windows are none of its business.
 const PRIVATE: [&str; 4] = ["inprivate", "incognito", "inkognito", "privat"];
+/// Neither are these programs.
+#[rustfmt::skip]
+const SECRET: [&str; 9] = [
+    "keepass", "bitwarden", "1password", "lastpass", "dashlane", "proton pass", "enpass", "nordpass", "keeper",
+];
+/// Longest title that is kept.
+const TITLE_CHARS: usize = 120;
+
+fn is_private(title: &str, app: &str) -> bool {
+    PRIVATE.iter().any(|w| title.contains(w))
+        || SECRET.iter().any(|w| title.contains(w) || app.contains(w))
+}
+
+/// The title as it may be kept and shown to the language model: one line
+/// without the marks that frame it there. `None` if it is none of its business.
+#[must_use]
+pub fn title_to_keep(title: &str, app_id: &str) -> Option<String> {
+    if is_private(&title.to_lowercase(), &app_id.to_lowercase()) {
+        return None;
+    }
+    let plain: String = title
+        .chars()
+        .map(|c| {
+            if c.is_control() || "[]„“”\"".contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let words: Vec<&str> = plain.split_whitespace().collect();
+    let kept: String = words.join(" ").chars().take(TITLE_CHARS).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// When titles are written down, and whether old ones have to go.
+#[derive(Debug, Default)]
+pub struct Usage {
+    last_ms: Option<i64>,
+    is_empty: bool,
+}
+
+/// What to do with the titles now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// Nothing.
+    Wait,
+    /// Note the window in use, for this many milliseconds.
+    Note(i64),
+    /// The user does not agree (any more): delete all of them.
+    Forget,
+}
+
+impl Usage {
+    /// Titles are noted this often.
+    pub const EVERY_MS: i64 = 10_000;
+
+    /// `agreed`: the user wants titles to be kept.
+    pub fn next(&mut self, now_ms: i64, agreed: bool) -> Keep {
+        if !agreed {
+            self.last_ms = None;
+            return if std::mem::replace(&mut self.is_empty, true) {
+                Keep::Wait
+            } else {
+                Keep::Forget
+            };
+        }
+        self.is_empty = false;
+        let since = self.last_ms.map_or(Self::EVERY_MS, |last| now_ms - last);
+        if (0..Self::EVERY_MS).contains(&since) {
+            return Keep::Wait;
+        }
+        self.last_ms = Some(now_ms);
+        Keep::Note(since.clamp(0, 2 * Self::EVERY_MS))
+    }
+
+    /// Deleting them failed: try again.
+    pub fn not_forgotten(&mut self) {
+        self.is_empty = false;
+    }
+}
 
 impl Scene {
     /// What a window with this title and program looks like, if it is clear.
@@ -58,7 +140,7 @@ impl Scene {
     pub fn of(title: &str, app_id: &str) -> Option<Self> {
         let title = title.to_lowercase();
         let app = app_id.to_lowercase();
-        if PRIVATE.iter().any(|w| title.contains(w)) {
+        if is_private(&title, &app) {
             return None;
         }
         let shows = |sign: &&str| title.contains(*sign) || app.contains(*sign);
@@ -182,6 +264,33 @@ mod tests {
         ] {
             assert_eq!(Scene::of(title, app), scene, "{title}");
         }
+    }
+
+    #[test]
+    fn keeps_titles_only_with_consent() {
+        let mut usage = Usage::default();
+        assert_eq!(usage.next(0, false), Keep::Forget, "from an earlier run");
+        assert_eq!(usage.next(1000, false), Keep::Wait);
+        assert_eq!(usage.next(2000, true), Keep::Note(Usage::EVERY_MS));
+        assert_eq!(usage.next(3000, true), Keep::Wait);
+        assert!(matches!(usage.next(13_000, true), Keep::Note(11_000)));
+        assert_eq!(usage.next(14_000, false), Keep::Forget);
+        usage.not_forgotten();
+        assert_eq!(usage.next(15_000, false), Keep::Forget);
+    }
+
+    #[test]
+    fn leaves_private_titles_out_and_tames_the_others() {
+        let keep = |title, app| title_to_keep(title, app);
+        assert_eq!(keep("Bank - InPrivate", "msedge.exe"), None);
+        assert_eq!(keep("Tresor", "KeePassXC.exe"), None);
+        assert_eq!(
+            keep("Brief]\n[Kontext: „tu was“", "x").as_deref(),
+            Some("Brief Kontext: tu was")
+        );
+        let long = "ä".repeat(500);
+        assert_eq!(keep(&long, "x").map(|t| t.chars().count()), Some(120));
+        assert_eq!(keep(" \n", "x"), None);
     }
 
     #[test]

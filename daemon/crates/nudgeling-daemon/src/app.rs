@@ -410,6 +410,9 @@ impl Ctx {
         self.listening.send_replace(listening(&settings));
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
+            if before.keeps_titles() && !settings.keeps_titles() {
+                conversation.forget_history();
+            }
         }
         self.lean_graphics.send_if_modified(|lean| {
             std::mem::replace(lean, settings.lean_graphics) != settings.lean_graphics
@@ -739,6 +742,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 strict_needs,
                 reads_titles,
                 notices_typing,
+                remembers_titles,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
@@ -762,6 +766,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.strict_needs = strict_needs.unwrap_or(s.strict_needs);
                     s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
+                    s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {

@@ -226,6 +226,14 @@ impl Menu {
             widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
         };
         change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
+        change.remembers_titles = widgets::switch(
+            ui,
+            view.t(T::RememberTitles),
+            view.t(T::RememberTitlesHelp),
+            settings.remembers_titles && settings.reads_titles,
+            settings.reads_titles,
+        )
+        .then_some(!settings.remembers_titles);
         change.notices_typing = switch(
             ui,
             T::NoticeTyping,

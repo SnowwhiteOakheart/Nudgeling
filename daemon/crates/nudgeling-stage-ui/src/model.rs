@@ -95,7 +95,9 @@ settings!(
     /// Looks at the titles of windows.
     reads_titles: bool,
     /// Notices that the user types, never what.
-    notices_typing: bool
+    notices_typing: bool,
+    /// Window titles are stored and given to the language model.
+    remembers_titles: bool
     ;
     /// Wears the blossom; `None` until the bond allows it.
     blossom: bool,
@@ -124,6 +126,7 @@ impl Default for Settings {
             strict_needs: false,
             reads_titles: false,
             notices_typing: false,
+            remembers_titles: false,
             blossom: None,
             blossom_color: None,
         }
@@ -401,6 +404,7 @@ mod tests {
             strict_needs: true,
             reads_titles: true,
             notices_typing: false,
+            remembers_titles: true,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });

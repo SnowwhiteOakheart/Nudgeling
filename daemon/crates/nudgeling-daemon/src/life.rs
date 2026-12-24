@@ -40,7 +40,7 @@ use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::reflexes::Reflexes;
-use crate::senses::{Scene, Typing, Watcher};
+use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
 
 /// Shared handle to the companion's state.
@@ -60,6 +60,12 @@ const ALARM_BUBBLE_MS: u32 = 20_000;
 /// Longest wait for the voice to load before things are only shown.
 const VOICE_PATIENCE: Duration = Duration::from_secs(120);
 const STROLL_SPEED_PX: f32 = 160.0;
+
+/// Running number of the day, for the windows in use.
+#[must_use]
+pub fn today() -> i64 {
+    i64::from(chrono::Datelike::num_days_from_ce(&Local::now()))
+}
 
 /// Locks the companion; a poisoned lock is still usable.
 pub fn lock(companion: &SharedCompanion) -> MutexGuard<'_, Companion> {
@@ -262,6 +268,7 @@ pub struct Life {
 struct Senses {
     watcher: Watcher,
     typing: Typing,
+    usage: Usage,
     /// Whether key presses are counted; `None` until it was asked for.
     counts_keys: Option<bool>,
 }
@@ -448,6 +455,38 @@ impl Life {
         self.glance_at_new_ones(&windows, may_look);
         let used = windows.iter().find(|w| reads_titles && w.is_foreground)?;
         Scene::of(&used.title, &used.app_id)
+    }
+
+    /// Writes down what window is in use, if the user agreed; deletes all of it
+    /// as soon as they do not.
+    async fn keep_titles(&self, now: Now, agreed: bool, idle: Option<Duration>) {
+        let Some(memory) = self.memory.clone() else {
+            return;
+        };
+        let keep = self.lock_senses().usage.next(now.ms, agreed);
+        let done = match keep {
+            Keep::Wait => return,
+            Keep::Forget => tokio::task::spawn_blocking(move || memory.forget_windows()).await,
+            Keep::Note(_) if idle.is_some_and(|idle| idle >= AWAY) => return,
+            Keep::Note(ms) => {
+                let windows = self.desktop.get_visible_windows().unwrap_or_default();
+                let Some((title, app)) = windows
+                    .into_iter()
+                    .find(|w| w.is_foreground)
+                    .and_then(|w| Some((title_to_keep(&w.title, &w.app_id)?, w.app_id)))
+                else {
+                    return;
+                };
+                let day = today();
+                tokio::task::spawn_blocking(move || memory.note_window(day, &title, &app, ms)).await
+            }
+        };
+        if !matches!(done, Ok(Ok(()))) {
+            tracing::warn!(?keep, "window titles not kept or deleted");
+            if keep == Keep::Forget {
+                self.lock_senses().usage.not_forgotten();
+            }
+        }
     }
 
     fn glance_at_new_ones(&self, windows: &[WindowInfo], may_look: bool) {
@@ -1082,6 +1121,7 @@ impl Life {
         }
         let settings = self.settings();
         self.feel_typing(now, settings.notices_typing);
+        self.keep_titles(now, settings.keeps_titles(), idle).await;
         if self.hub.connected_stages() > 0 {
             self.update_menu(now);
         }
@@ -1532,6 +1572,27 @@ mod tests {
         // Being touched counts as attention.
         life.touched(TouchKind::Tap, TouchZone::Head);
         assert_eq!(life.may_nudge(), Err(Gate::NotLonely));
+    }
+
+    #[tokio::test]
+    async fn keeps_titles_only_while_the_user_agrees() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.insert_window(window(2, 0, true));
+        let memory = memory();
+        let life = life(desktop, Arc::clone(&memory));
+        let mut now = Now::at(&Local::now());
+        let day = today();
+        let kept = || memory.windows_of(day, 9).expect("windows");
+        memory.note_window(day, "alt", "x", 1).expect("note");
+        life.keep_titles(now, false, None).await;
+        assert!(kept().is_empty(), "left over from before");
+        life.keep_titles(now, true, None).await;
+        assert_eq!(kept()[0].title, "w2");
+        now.ms += 60_000;
+        life.keep_titles(now, true, Some(AWAY)).await;
+        assert_eq!(kept()[0].total_ms, Usage::EVERY_MS, "nobody was there");
+        life.keep_titles(now, false, None).await;
+        assert!(kept().is_empty());
     }
 
     #[tokio::test]

@@ -146,6 +146,8 @@ She should feel like a living being: a Sim, but with a language model of her own
   tea and fishes for minutes. Strict needs (starving, a fading bond) exist but are off until the user wants them
 - ✅ Notices roughly what the user does by the window title, and *that* they type (key presses are counted, never which;
   Windows only). Both can be switched off. **Not yet watched on the real desktop**
+- ✅ Remembers window titles for 30 days and tells the language model, only with the user's consent
+- ✅ Goes to bed: fetches a bed from beyond the edge, hops in, pulls the blanket up, z Z z, and slowly fades
 - ⏳ Ideas for later: skills that grow with practice, an album of firsts, playing ball, rewards for the upper bond levels,
   anniversaries, battery and load of the computer
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.

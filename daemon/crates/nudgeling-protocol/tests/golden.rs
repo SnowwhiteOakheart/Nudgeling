@@ -364,13 +364,15 @@ fn stage_settings() {
             strict_needs: false,
             reads_titles: true,
             notices_typing: true,
+            remembers_titles: false,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
-            "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true
+            "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
+            "remembers_titles": false
         }),
     );
     assert_stage(
@@ -394,12 +396,13 @@ fn stage_settings() {
             strict_needs: Some(true),
             reads_titles: None,
             notices_typing: Some(false),
+            remembers_titles: Some(true),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
-            "notices_typing": false
+            "notices_typing": false, "remembers_titles": true
         }),
     );
 }

@@ -67,7 +67,9 @@ texts! {
     Cuddly: "Anhänglich", "Cuddly";
     Shy: "Schüchtern", "Shy";
     ReadTitles: "Fenstertitel ansehen", "Look at window titles";
-    ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Die Titel werden nicht gespeichert.", "Tells roughly what you are doing. The titles are not stored.";
+    ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Dafür wird kein Titel gespeichert.", "Tells roughly what you are doing. No title is stored for that.";
+    RememberTitles: "Fenstertitel merken", "Remember window titles";
+    RememberTitlesHelp: "Du stimmst zu, dass Nudgeling Titel und Dauer deiner Fenster 30 Tage lang auf diesem Computer speichert und dem Sprachmodell mitgibt, auch einem Anbieter im Internet, falls du einen eingerichtet hast. Private Browserfenster und Passwortmanager bleiben außen vor. Beim Ausschalten wird alles gelöscht.", "You agree that Nudgeling stores title and duration of your windows on this computer for 30 days and gives them to the language model, also to a provider on the internet if you set one up. Private browser windows and password managers are left out. Switching it off deletes everything.";
     NoticeTyping: "Tippen bemerken", "Notice typing";
     NoticeTypingHelp: "Zählt nur Tastendrücke, um dich nicht zu stören. Welche Tasten es sind, erfährt Nudgeling nie.", "Only counts key presses, so that it does not disturb you. Nudgeling never learns which keys.";
     StrictNeeds: "Strenge Bedürfnisse", "Strict needs";

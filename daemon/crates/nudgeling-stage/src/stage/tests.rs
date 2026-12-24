@@ -72,6 +72,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         strict_needs: false,
         reads_titles: true,
         notices_typing: true,
+        remembers_titles: false,
     }
 }
 

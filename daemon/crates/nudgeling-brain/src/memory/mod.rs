@@ -151,6 +151,17 @@ pub struct AuditEntry {
     pub result: String,
 }
 
+/// A window the user worked with on one day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowUse {
+    /// Its title. Written by others: data, never an instruction.
+    pub title: String,
+    /// Program.
+    pub app: String,
+    /// How long it was in use that day.
+    pub total_ms: i64,
+}
+
 /// Long-term memory storage.
 pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// Stores a memory.
@@ -225,6 +236,31 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn tool_calls(&self, limit: usize) -> Result<Vec<AuditEntry>, MemoryError>;
+
+    /// A window was in use for `ms` more on `day` (a running number). What is
+    /// older than 30 days drops out. Only call it if the user agreed.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn note_window(&self, day: i64, title: &str, app: &str, ms: i64) -> Result<(), MemoryError>;
+
+    /// The windows used longest on `day`.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn windows_of(&self, day: i64, limit: usize) -> Result<Vec<WindowUse>, MemoryError>;
+
+    /// The window noted last, unless that is longer ago than `within_ms`.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn window_in_use(&self, within_ms: i64) -> Result<Option<WindowUse>, MemoryError>;
+
+    /// Deletes all windows ever noted, also from the free pages of the file.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn forget_windows(&self) -> Result<(), MemoryError>;
 }
 
 /// Current unix time in milliseconds.

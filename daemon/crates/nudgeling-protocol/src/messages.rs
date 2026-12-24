@@ -227,6 +227,10 @@ pub enum DaemonToStage {
         /// It notices that the user types, never what.
         #[serde(default)]
         notices_typing: bool,
+        /// The user agreed that window titles are stored and given to the
+        /// language model.
+        #[serde(default)]
+        remembers_titles: bool,
     },
 
     /// Begin something that takes minutes, until [`Self::StopActivity`]. The
@@ -813,6 +817,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notices_typing: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remembers_titles: Option<bool>,
     },
 
     /// The user wants to do something with the avatar, chosen in the menu.

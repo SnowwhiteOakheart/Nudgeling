@@ -103,14 +103,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready` or `failed`, `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea`, `fish` or `sleep`: the stage sits the figure down with its things until it is told to stop (`pastime.rs`) |
+| `start_activity` / `stop_activity` | `read`, `tea`, `fish` or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
@@ -480,12 +480,15 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
+  The stage plays it (`bedtime.rs`): walks off the right edge, comes back pushing a bed into the lower right corner, hops in,
+  pulls the blanket up, z Z z. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
 * **Wishes**: one small thing at a time (a snack, a dance, a talk ...). Granted it is happy and the bond grows, otherwise
   the wish fades within an hour, without consequences.
 * **Strict needs**: hunger can become starving, neglect shows in its words and the bond fades. **Off by default**, and only
   the user can switch them on.
 * **What the user does** (`senses.rs`): the title of the window in use tells roughly what it is (code, video, game, writing ...),
-  for a remark at most every 45 min. Titles of private browser windows are ignored. A long stretch of typing earns a
+  for a remark at most every 45 min. Private browser windows and password managers are ignored.
+  Only if the user agrees (`remembers_titles`, §9) titles and times are stored and part of the context note. A long stretch of typing earns a
   remark too, and it does not start anything by itself while the user types.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
@@ -608,7 +611,10 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    vision requests so images never leave the machine; memories are inspectable/deletable.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
    the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks
-   are neither stored nor logged nor given to a model, and there is a switch as well.
+   are neither stored nor logged nor given to a model, and there is a switch as well. A second switch, **off by default**, is the
+   user's consent to more: title, program and time per day go to SQLite for 30 days (`windows_used`) and the longest used ones into
+   the context of every turn, also to an online provider if one is configured. They are cut to one line of 120 characters without
+   brackets and quotes and marked as data. Withdrawing the consent deletes all of them and the running talk.
 7. **Audit log** ✅: every tool invocation (args, tier, decision, result) in SQLite, console `audit`; the last
    5000. Of memories and window titles it only notes that the tool ran, so forgetting really forgets.
 8. **Initiative gates**: see §6 — fullscreen protection, typing protection, quiet hours.

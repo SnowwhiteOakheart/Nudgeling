@@ -60,6 +60,9 @@ pub struct Settings {
     pub reads_titles: bool,
     /// It notices that the user types, never what.
     pub notices_typing: bool,
+    /// The user agreed that window titles are stored and given to the language
+    /// model. Off until then.
+    pub remembers_titles: bool,
 }
 
 /// The settings as everybody sees them, changes included.
@@ -113,11 +116,18 @@ impl Default for Settings {
             strict_needs: false,
             reads_titles: true,
             notices_typing: true,
+            remembers_titles: false,
         }
     }
 }
 
 impl Settings {
+    /// The user agreed that window titles are kept and given to the model.
+    #[must_use]
+    pub const fn keeps_titles(&self) -> bool {
+        self.reads_titles && self.remembers_titles
+    }
+
     /// What counts as long as the user has not changed anything in the menu:
     /// `voice.toml` has a say in it.
     #[must_use]
@@ -204,6 +214,7 @@ impl Settings {
             strict_needs: self.strict_needs,
             reads_titles: self.reads_titles,
             notices_typing: self.notices_typing,
+            remembers_titles: self.remembers_titles,
         }
     }
 }
@@ -228,7 +239,8 @@ mod tests {
         assert_eq!(defaults.ui_language, UiLanguage::De);
         let load = || Settings::load(Some(&memory), defaults);
         assert_eq!(load(), defaults);
-        assert!(!defaults.strict_needs, "only if the user wants it");
+        let unasked = defaults.strict_needs || defaults.remembers_titles;
+        assert!(!unasked, "only if the user wants it");
         let on = Settings {
             ragdoll_falls: true,
             nudges_windows: true,
@@ -249,6 +261,7 @@ mod tests {
             strict_needs: true,
             reads_titles: false,
             notices_typing: false,
+            remembers_titles: true,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

@@ -74,6 +74,18 @@ const MIGRATIONS: &[&str] = &[
         result   TEXT NOT NULL
     );
     ",
+    // v3: titles of the windows in use, only if the user agreed.
+    r"
+    CREATE TABLE windows_used (
+        day      INTEGER NOT NULL,
+        title    TEXT    NOT NULL,
+        app      TEXT    NOT NULL,
+        total_ms INTEGER NOT NULL,
+        last_ms  INTEGER NOT NULL,
+        PRIMARY KEY (day, title, app)
+    );
+    CREATE INDEX idx_windows_used_last ON windows_used(last_ms);
+    ",
 ];
 
 /// Highest schema version known to this build.
