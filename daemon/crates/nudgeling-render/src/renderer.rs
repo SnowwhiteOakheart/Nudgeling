@@ -1,0 +1,181 @@
+//! Puts a frame together.
+
+use nudgeling_figure::Model;
+use nudgeling_figure::rig::{Pose, Prop};
+use wgpu::{
+    BindGroup, BindGroupDescriptor, BindGroupEntry, BufferUsages, Color, CommandEncoder, Device,
+    LoadOp, Operations, Queue, RenderPassColorAttachment, RenderPassDepthStencilAttachment,
+    RenderPassDescriptor, StoreOp, TextureFormat, TextureView,
+};
+
+use crate::buffer::Cached;
+use crate::figure::Figure;
+use crate::pipelines::Pipelines;
+use crate::props::Props;
+use crate::scene::{Camera, Frame, Lights};
+use crate::targets::Targets;
+
+/// Draws one figure and its props. Does not own the window.
+#[derive(Debug)]
+pub struct Renderer {
+    device: Device,
+    queue: Queue,
+    samples: u32,
+    pipelines: Pipelines,
+    targets: Option<Targets>,
+    frame: Cached,
+    frame_group: BindGroup,
+    figure: Option<Figure>,
+    props: Props,
+}
+
+impl Renderer {
+    /// `target_format` is that of the view given to [`Self::draw`]; use a
+    /// format without sRGB (`*Unorm`) if egui draws onto it afterwards.
+    /// `sample_count` (1 or 4) is only used inside, the target has one sample.
+    #[must_use]
+    pub fn new(
+        device: &Device,
+        queue: &Queue,
+        target_format: TextureFormat,
+        sample_count: u32,
+    ) -> Self {
+        let samples = if sample_count > 1 { 4 } else { 1 };
+        let pipelines = Pipelines::new(device, target_format, samples);
+        let frame = Cached::new(device, "frame", BufferUsages::UNIFORM, size_of::<Frame>());
+        let frame_group = device.create_bind_group(&BindGroupDescriptor {
+            label: Some("frame"),
+            layout: &pipelines.frame,
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: frame.buffer.as_entire_binding(),
+            }],
+        });
+        Self {
+            device: device.clone(),
+            queue: queue.clone(),
+            samples,
+            pipelines,
+            targets: None,
+            frame,
+            frame_group,
+            figure: None,
+            props: Props::new(device),
+        }
+    }
+
+    /// Puts a figure in the place of the former one.
+    pub fn upload(&mut self, model: &Model) {
+        // First gives the memory of the old one back.
+        self.figure = None;
+        self.figure = Figure::new(&self.device, &self.queue, &self.pipelines, model);
+    }
+
+    /// Size of the target in pixels. Has to be called before the first [`Self::draw`].
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        let size = (width.clamp(1, limit), height.clamp(1, limit));
+        if self.targets.as_ref().is_none_or(|t| t.size != size) {
+            self.targets = None;
+            self.targets = Some(Targets::new(
+                &self.device,
+                &self.pipelines.finish_group,
+                size,
+                self.samples,
+            ));
+        }
+    }
+
+    /// Fills the whole target, transparent where there is nothing.
+    ///
+    /// Without a `pose` (or with one of another model) only the props are
+    /// drawn. A pose without morph weights uses those of the file. Submit the
+    /// encoder before drawing again: the buffers hold one frame only.
+    pub fn draw(
+        &mut self,
+        encoder: &mut CommandEncoder,
+        target: &TextureView,
+        camera: &Camera,
+        pose: Option<&Pose>,
+        props: &[Prop],
+        lights: &Lights,
+    ) {
+        let Some(targets) = &self.targets else {
+            tracing::warn!("the renderer has no size yet");
+            return;
+        };
+        let scale = pose.map_or(1.0, |p| p.root.matrix3.determinant().abs().cbrt());
+        let frame = Frame::new(camera, lights, targets.size, self.samples, scale);
+        self.frame
+            .write(&self.device, &self.queue, bytemuck::bytes_of(&frame));
+        self.props
+            .set(&self.device, &self.queue, props, camera.position);
+        let figure = match (&mut self.figure, pose) {
+            (Some(figure), Some(pose)) => figure
+                .set(&self.device, &self.queue, pose)
+                .then_some(&*figure),
+            _ => None,
+        };
+
+        let anything = figure.is_some() || !self.props.is_empty();
+        if anything {
+            let mut pass = begin(encoder, targets);
+            pass.set_bind_group(0, &self.frame_group, &[]);
+            if let Some(figure) = figure {
+                figure.draw_solid(&mut pass, &self.pipelines);
+            }
+            self.props.draw(&mut pass, &self.pipelines.prop, false);
+            if let Some(figure) = figure {
+                figure.draw_blended(&mut pass, &self.pipelines);
+            }
+            self.props.draw(&mut pass, &self.pipelines.prop_blend, true);
+        }
+
+        let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+            label: Some("finish"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations {
+                    load: LoadOp::Clear(Color::TRANSPARENT),
+                    store: StoreOp::Store,
+                },
+            })],
+            ..RenderPassDescriptor::default()
+        });
+        if anything {
+            pass.set_pipeline(&self.pipelines.finish);
+            pass.set_bind_group(0, &targets.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}
+
+fn begin<'e>(encoder: &'e mut CommandEncoder, targets: &Targets) -> wgpu::RenderPass<'e> {
+    let (view, resolve_target, store) = match &targets.samples {
+        Some(samples) => (samples, Some(&targets.resolved), StoreOp::Discard),
+        None => (&targets.resolved, None, StoreOp::Store),
+    };
+    encoder.begin_render_pass(&RenderPassDescriptor {
+        label: Some("figure"),
+        color_attachments: &[Some(RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target,
+            ops: Operations {
+                load: LoadOp::Clear(Color::TRANSPARENT),
+                store,
+            },
+        })],
+        depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
+            view: &targets.depth,
+            depth_ops: Some(Operations {
+                load: LoadOp::Clear(1.0),
+                store: StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        ..RenderPassDescriptor::default()
+    })
+}
