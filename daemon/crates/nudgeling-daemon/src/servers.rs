@@ -32,6 +32,12 @@ impl ManagedServer {
     }
 }
 
+/// Models that think before they answer keep the user waiting for seconds and
+/// use up the few tokens of a spoken answer, so that nothing is said at all.
+/// As a variable, since a llama-server too old for the option would refuse to
+/// start with an argument it does not know. Other servers ignore it.
+const NO_THINKING: (&str, &str) = ("LLAMA_ARG_REASONING", "off");
+
 fn base_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
 }
@@ -102,6 +108,7 @@ async fn spawn(
     let mut command = Command::new(exe);
     command
         .args(args)
+        .env(NO_THINKING.0, NO_THINKING.1)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
         .stdin(Stdio::null());

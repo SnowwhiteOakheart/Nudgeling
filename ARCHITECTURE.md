@@ -324,7 +324,9 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
-  already running server is used when no executable is configured. They and a stage started with
+  already running server is used when no executable is configured. The model is started without thinking
+  (`LLAMA_ARG_REASONING=off`): with it Gemma 4 12B needed 3.8 instead of 0.8 s to the first sentence and 4 of 10 answers
+  stayed empty; a server that already runs keeps its own setting. They and a stage started with
   `--stage` end even when the daemon is killed (`child.rs`: job object on Windows, parent death signal on Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
