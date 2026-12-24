@@ -19,8 +19,8 @@ pub struct Front {
     scale: f32,
 }
 
-impl Front {
-    pub fn new() -> Self {
+impl Default for Front {
+    fn default() -> Self {
         let ctx = Context::default();
         let ui = ui::Ui::new();
         ui.apply_style(&ctx);
@@ -29,6 +29,12 @@ impl Front {
             ui,
             scale: 0.0,
         }
+    }
+}
+
+impl Front {
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Carries out what the stage wants, draws the UI and tells the stage what

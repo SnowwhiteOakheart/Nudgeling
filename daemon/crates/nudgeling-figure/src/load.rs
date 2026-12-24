@@ -193,8 +193,8 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
                 repeat,
             };
             while out.width.max(out.height) > MAX_TEXTURE
-                && out.width % 2 == 0
-                && out.height % 2 == 0
+                && out.width.is_multiple_of(2)
+                && out.height.is_multiple_of(2)
             {
                 out = halved(&out);
             }
