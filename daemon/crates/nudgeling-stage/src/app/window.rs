@@ -1,0 +1,442 @@
+//! The overlay window: transparent, without a frame, above all others.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::ipc::{Client, IpcEvent};
+use crate::{Options, PointerEvent, Request, Stage};
+use anyhow::Context as _;
+use egui_winit::winit;
+use glam::Vec2;
+use nudgeling_figure::avatar::Avatar;
+use nudgeling_protocol::{MouseButton, ScreenRect};
+use nudgeling_render::gpu::{Gpu, GpuError};
+use winit::application::ApplicationHandler;
+use winit::dpi::{PhysicalPosition, PhysicalSize};
+use winit::event::{ElementState, StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::window::{Window, WindowId, WindowLevel};
+
+use super::front::Front;
+use super::painter::{Painter, UiPicture};
+use super::platform;
+
+/// How often to look for other monitors.
+const LOOK_FOR_MONITORS: Duration = Duration::from_secs(2);
+/// The click switch is repeated, in case somebody else changed the window.
+const REPEAT_CLICKS: Duration = Duration::from_secs(1);
+/// A longer pause (standby) is no movement.
+const LONGEST_STEP_S: f32 = 0.1;
+/// The graphics card may come back this often (driver update).
+const NEW_CARDS: u32 = 5;
+
+/// Wakes the loop.
+#[derive(Debug)]
+enum Wake {
+    Message,
+    Loaded(PathBuf, Option<Box<Avatar>>),
+}
+
+pub fn run(options: Options) -> anyhow::Result<()> {
+    let event_loop = EventLoop::<Wake>::with_user_event().build()?;
+    let mut app = App {
+        proxy: event_loop.create_proxy(),
+        options: Some(options),
+        running: None,
+        failure: None,
+    };
+    event_loop.run_app(&mut app)?;
+    app.failure.map_or(Ok(()), Err)
+}
+
+struct App {
+    proxy: EventLoopProxy<Wake>,
+    options: Option<Options>,
+    running: Option<Running>,
+    failure: Option<anyhow::Error>,
+}
+
+struct Running {
+    stage: Stage,
+    front: Front,
+    client: Client,
+    window: Arc<Window>,
+    /// `None` while the graphics card is gone.
+    graphics: Option<(Gpu, Painter)>,
+    input: egui_winit::State,
+    is_lean: bool,
+    cards: u32,
+    only_monitor: Option<ScreenRect>,
+    /// Where the window was told to be.
+    placed: Option<ScreenRect>,
+    passes_clicks: Option<bool>,
+    clicks_told: Instant,
+    monitors_seen: Instant,
+    last: Instant,
+    next: Instant,
+    /// Buttons the UI got.
+    held_by_ui: Vec<MouseButton>,
+    is_shown: bool,
+}
+
+impl ApplicationHandler<Wake> for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(options) = self.options.take() else {
+            return;
+        };
+        match Running::start(event_loop, options, &self.proxy) {
+            Ok(running) => self.running = Some(running),
+            Err(err) => self.fail(event_loop, err),
+        }
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, _: StartCause) {
+        let Some(running) = &mut self.running else {
+            return;
+        };
+        if Instant::now() >= running.next
+            && let Err(err) = running.frame(event_loop, &self.proxy)
+        {
+            self.fail(event_loop, err);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(running) = &self.running {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(running.next));
+        }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, event: Wake) {
+        let Some(running) = &mut self.running else {
+            return;
+        };
+        match event {
+            Wake::Message => running.receive(),
+            Wake::Loaded(path, avatar) => {
+                running.stage.model_loaded(&path, avatar.map(|a| a as _));
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if let Some(running) = &mut self.running {
+            running.on_window(event_loop, &event);
+        }
+    }
+}
+
+impl App {
+    fn fail(&mut self, event_loop: &ActiveEventLoop, err: anyhow::Error) {
+        tracing::error!("{err:#}");
+        self.failure = Some(err);
+        event_loop.exit();
+    }
+}
+
+impl Running {
+    fn start(
+        event_loop: &ActiveEventLoop,
+        mut options: Options,
+        proxy: &EventLoopProxy<Wake>,
+    ) -> anyhow::Result<Self> {
+        options.moves_window = !platform::on_wayland();
+        let rig = super::first_rig(options.start_model().as_deref())?;
+        let (url, is_lean) = (options.url.clone(), options.lean_graphics);
+        let only_monitor = options.monitor;
+        let stage = Stage::new(options, platform::monitors(event_loop, only_monitor), rig);
+
+        let place = stage.window();
+        let attributes = Window::default_attributes()
+            .with_title("Nudgeling")
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_resizable(false)
+            .with_active(false)
+            .with_visible(false)
+            .with_window_level(WindowLevel::AlwaysOnTop)
+            .with_position(PhysicalPosition::new(place.x, place.y))
+            .with_inner_size(size_of(place));
+        let window = Arc::new(event_loop.create_window(platform::decorate(attributes))?);
+        // Nothing may be clicked before the first picture.
+        platform::pass_clicks(&window, true);
+        let graphics = graphics(&window, is_lean)?;
+
+        let wake = proxy.clone();
+        let client = Client::start(
+            &url,
+            stage.hello(),
+            Box::new(move || drop(wake.send_event(Wake::Message))),
+        )
+        .context("no thread for the connection")?;
+        let front = Front::new();
+        let input = egui_winit::State::new(
+            front.ctx.clone(),
+            egui::ViewportId::ROOT,
+            &*window,
+            None,
+            None,
+            None,
+        );
+        let now = Instant::now();
+        Ok(Self {
+            stage,
+            front,
+            client,
+            window,
+            graphics: Some(graphics),
+            input,
+            is_lean,
+            cards: 0,
+            only_monitor,
+            placed: None,
+            passes_clicks: Some(true),
+            clicks_told: now,
+            monitors_seen: now,
+            last: now,
+            next: now,
+            held_by_ui: Vec::new(),
+            is_shown: false,
+        })
+    }
+
+    fn receive(&mut self) {
+        for event in self.client.poll() {
+            match event {
+                IpcEvent::Connected => self.stage.on_connected(),
+                IpcEvent::Disconnected => self.stage.on_disconnected(),
+                IpcEvent::Message(message) => self.stage.on_message(message),
+            }
+        }
+    }
+
+    fn on_window(&mut self, event_loop: &ActiveEventLoop, event: &WindowEvent) {
+        let answer = self.input.on_window_event(&self.window, event);
+        if answer.repaint {
+            self.next = Instant::now();
+        }
+        match event {
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    winit::event::MouseButton::Left => MouseButton::Left,
+                    winit::event::MouseButton::Right => MouseButton::Right,
+                    winit::event::MouseButton::Middle => MouseButton::Middle,
+                    _ => return,
+                };
+                self.on_button(button, *state == ElementState::Pressed);
+            }
+            WindowEvent::CursorMoved { .. } => {
+                if let Some(at) = self.pointer() {
+                    self.stage.on_pointer(PointerEvent::Moved, at);
+                }
+            }
+            // Windows resizes it on a monitor with another scale.
+            WindowEvent::ScaleFactorChanged { .. }
+            | WindowEvent::Resized(_)
+            | WindowEvent::Moved(_) => {
+                self.placed = None;
+            }
+            WindowEvent::CloseRequested => event_loop.exit(),
+            _ => {}
+        }
+    }
+
+    fn on_button(&mut self, button: MouseButton, is_down: bool) {
+        let Some(at) = self.pointer() else { return };
+        if is_down {
+            let window = self.stage.window();
+            #[allow(clippy::cast_precision_loss)]
+            let local = at - Vec2::new(window.x as f32, window.y as f32);
+            if self.front.catches(local) {
+                self.held_by_ui.push(button);
+                self.stage.hold_pointer(button, true);
+            } else {
+                self.stage.on_pointer(PointerEvent::Pressed(button), at);
+            }
+        } else if self.held_by_ui.contains(&button) {
+            self.held_by_ui.retain(|b| *b != button);
+            self.stage.hold_pointer(button, false);
+        } else {
+            self.stage.on_pointer(PointerEvent::Released(button), at);
+        }
+    }
+
+    /// Desktop pixels.
+    fn pointer(&self) -> Option<Vec2> {
+        if platform::on_wayland() {
+            let at = self.front.ctx.pointer_latest_pos()?;
+            let window = self.stage.window();
+            #[allow(clippy::cast_precision_loss)]
+            let corner = Vec2::new(window.x as f32, window.y as f32);
+            return Some(corner + Vec2::new(at.x, at.y) * self.front.ctx.pixels_per_point());
+        }
+        platform::pointer()
+    }
+
+    fn frame(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        proxy: &EventLoopProxy<Wake>,
+    ) -> anyhow::Result<()> {
+        let now = Instant::now();
+        if now - self.monitors_seen > LOOK_FOR_MONITORS {
+            self.monitors_seen = now;
+            self.stage
+                .set_monitors(platform::monitors(event_loop, self.only_monitor));
+        }
+        let delta = (now - self.last).as_secs_f32().min(LONGEST_STEP_S);
+        self.last = now;
+        let pointer = if platform::on_wayland() {
+            None
+        } else {
+            platform::pointer()
+        };
+        self.stage.update(delta, pointer);
+        self.place();
+        self.switch_clicks(now);
+
+        let raw = self.input.take_egui_input(&self.window);
+        let output = self.front.frame(&mut self.stage, raw);
+        self.input
+            .handle_platform_output(&self.window, output.platform_output);
+        let picture = UiPicture {
+            shapes: self
+                .front
+                .ctx
+                .tessellate(output.shapes, output.pixels_per_point),
+            textures: output.textures_delta,
+            pixels_per_point: output.pixels_per_point,
+        };
+        self.paint(&picture)?;
+
+        for message in self.stage.take_outgoing() {
+            self.client.send(message);
+        }
+        for request in self.stage.take_requests() {
+            match request {
+                Request::LoadModel(path) => load(path, proxy.clone()),
+                Request::OpenFolder(path) => {
+                    let opened =
+                        std::fs::create_dir_all(&path).and_then(|()| platform::open_folder(&path));
+                    if let Err(err) = opened {
+                        tracing::warn!(%err, path = %path.display(), "folder not opened");
+                    }
+                }
+                Request::Quit => event_loop.exit(),
+            }
+        }
+        let pause = if self.front.is_lively() {
+            0.0
+        } else {
+            self.stage.frame_time()
+        };
+        // Drawing waits for the monitor; a bit early is right on time.
+        self.next = now + Duration::from_secs_f32((pause - 0.002).max(0.004));
+        Ok(())
+    }
+
+    fn paint(&mut self, picture: &UiPicture) -> anyhow::Result<()> {
+        if self.graphics.is_none() {
+            self.renew_graphics()?;
+            // The new card knows no font yet; the next frame brings all of it.
+            return Ok(());
+        }
+        let Some((gpu, painter)) = &mut self.graphics else {
+            return Ok(());
+        };
+        let place = size_of(self.stage.window());
+        gpu.resize(place.width, place.height);
+        match gpu.acquire() {
+            Ok(Some(target)) => {
+                painter.paint(&gpu.card, &target.view, gpu.size(), &self.stage, picture);
+                gpu.present(target);
+                if !self.is_shown {
+                    self.is_shown = true;
+                    self.window.set_visible(true);
+                }
+            }
+            Ok(None) => {}
+            Err(err @ (GpuError::DeviceLost | GpuError::SurfaceLost)) => {
+                tracing::warn!(%err, "drawing starts anew");
+                self.graphics = None;
+            }
+            Err(err) => return Err(err.into()),
+        }
+        Ok(())
+    }
+
+    /// After a driver update or when the card was unplugged.
+    fn renew_graphics(&mut self) -> anyhow::Result<()> {
+        self.cards += 1;
+        anyhow::ensure!(
+            self.cards <= NEW_CARDS,
+            "the graphics card fails again and again"
+        );
+        self.graphics = Some(graphics(&self.window, self.is_lean)?);
+        // egui only sends changes of its textures: it has to start over.
+        let ui = std::mem::replace(&mut self.front, Front::new());
+        drop(ui);
+        self.input = egui_winit::State::new(
+            self.front.ctx.clone(),
+            egui::ViewportId::ROOT,
+            &*self.window,
+            None,
+            None,
+            None,
+        );
+        Ok(())
+    }
+
+    fn place(&mut self) {
+        let place = self.stage.window();
+        if self.placed == Some(place) {
+            return;
+        }
+        let before = self.placed.replace(place);
+        if before.is_none_or(|b| (b.width, b.height) != (place.width, place.height))
+            && self.window.inner_size() != size_of(place)
+        {
+            let _ = self.window.request_inner_size(size_of(place));
+        }
+        self.window
+            .set_outer_position(PhysicalPosition::new(place.x, place.y));
+    }
+
+    fn switch_clicks(&mut self, now: Instant) {
+        let pass = !self.stage.takes_clicks();
+        if self.passes_clicks != Some(pass) || now - self.clicks_told > REPEAT_CLICKS {
+            platform::pass_clicks(&self.window, pass);
+            self.passes_clicks = Some(pass);
+            self.clicks_told = now;
+        }
+    }
+}
+
+fn graphics(window: &Arc<Window>, is_lean: bool) -> anyhow::Result<(Gpu, Painter)> {
+    let size = window.inner_size();
+    let gpu = Gpu::new(Arc::clone(window), size.width, size.height)?;
+    let painter = Painter::new(&gpu.card, gpu.format(), is_lean);
+    Ok((gpu, painter))
+}
+
+fn size_of(place: ScreenRect) -> PhysicalSize<u32> {
+    PhysicalSize::new(
+        place.width.max(1).unsigned_abs(),
+        place.height.max(1).unsigned_abs(),
+    )
+}
+
+/// Reading a figure takes a moment, she goes on moving meanwhile.
+fn load(path: PathBuf, proxy: EventLoopProxy<Wake>) {
+    std::thread::spawn(move || {
+        let avatar = match super::load(&path) {
+            Ok(avatar) => Some(Box::new(avatar)),
+            Err(err) => {
+                tracing::error!(path = %path.display(), "the figure cannot be read: {err:#}");
+                None
+            }
+        };
+        drop(proxy.send_event(Wake::Loaded(path, avatar)));
+    });
+}

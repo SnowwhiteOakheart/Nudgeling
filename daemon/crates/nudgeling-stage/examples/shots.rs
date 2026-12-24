@@ -1,0 +1,199 @@
+//! Plays a scene without a window and saves what the user would see:
+//! `cargo run --release -p nudgeling-stage --example shots -- <folder> <scene>... [options of the stage]`
+
+use std::path::Path;
+use std::time::Duration;
+
+use egui::{Event, PointerButton, RawInput, pos2, vec2};
+use glam::Vec2;
+use nudgeling_protocol::{DaemonToStage, MouseButton, ScreenRect};
+use nudgeling_render::gpu::Card;
+use nudgeling_render::offscreen::Offscreen;
+use nudgeling_stage::app::{
+    first_rig,
+    front::Front,
+    painter::{Painter, UiPicture},
+};
+use nudgeling_stage::{Monitor, Options, PointerEvent, Request, Stage};
+use serde_json::json;
+
+const STEP: f32 = 1.0 / 60.0;
+
+struct Scene {
+    stage: Stage,
+    front: Front,
+    painter: Painter,
+    card: Card,
+    pending: Vec<Event>,
+    picture: UiPicture,
+}
+
+impl Scene {
+    fn tell(&mut self, message: serde_json::Value) -> Result<(), serde_json::Error> {
+        self.stage
+            .on_message(serde_json::from_value::<DaemonToStage>(message)?);
+        Ok(())
+    }
+
+    fn play(&mut self, seconds: f32) {
+        let mut left = seconds;
+        while left > 0.0 {
+            left -= STEP;
+            self.stage.update(STEP, Some(Vec2::new(1200.0, 500.0)));
+            let window = self.stage.window();
+            let points = self.stage.ui().scale.max(0.1);
+            #[allow(clippy::cast_precision_loss)]
+            let size = vec2(window.width as f32, window.height as f32) / points;
+            let input = RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), size)),
+                events: std::mem::take(&mut self.pending),
+                predicted_dt: STEP,
+                ..RawInput::default()
+            };
+            let output = self.front.frame(&mut self.stage, input);
+            self.picture.shapes = self
+                .front
+                .ctx
+                .tessellate(output.shapes, output.pixels_per_point);
+            self.picture.textures.append(output.textures_delta);
+            self.picture.pixels_per_point = output.pixels_per_point;
+            for request in self.stage.take_requests() {
+                if let Request::LoadModel(path) = request {
+                    let rig = nudgeling_stage::app::load(&path)
+                        .ok()
+                        .map(|a| Box::new(a) as _);
+                    self.stage.model_loaded(&path, rig);
+                }
+            }
+            for message in self.stage.take_outgoing() {
+                println!(
+                    "  -> {}",
+                    serde_json::to_string(&message)
+                        .unwrap_or_default()
+                        .chars()
+                        .take(150)
+                        .collect::<String>()
+                );
+            }
+            std::thread::sleep(Duration::from_micros(200));
+        }
+    }
+
+    fn click(&mut self, button: MouseButton, at: Vec2) {
+        self.stage.on_pointer(PointerEvent::Pressed(button), at);
+        self.play(0.05);
+        self.stage.on_pointer(PointerEvent::Released(button), at);
+    }
+
+    /// Clicks into the UI, in points of the window.
+    #[allow(dead_code)]
+    fn click_ui(&mut self, x: f32, y: f32) {
+        let pos = pos2(x, y);
+        self.pending.push(Event::PointerMoved(pos));
+        for pressed in [true, false] {
+            self.pending.push(Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            self.play(0.05);
+        }
+    }
+
+    fn save(&mut self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+        let window = self.stage.window();
+        let size = (window.width.unsigned_abs(), window.height.unsigned_abs());
+        let texture = self.card.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.painter
+            .paint(&self.card, &view, size, &self.stage, &self.picture);
+        self.picture.textures = egui::TexturesDelta::default();
+        Offscreen::read(&self.card, &texture)?
+            .over([96, 122, 140])
+            .save(path)?;
+        println!("{} {window:?}", path.display());
+        Ok(())
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (given, names): (Vec<String>, Vec<String>) =
+        args.into_iter().partition(|a| a.starts_with("--"));
+    let options = Options::parse(given);
+    let mut names = names.into_iter();
+    let folder = names.next().ok_or("which folder?")?;
+    let folder = Path::new(&folder);
+    std::fs::create_dir_all(folder)?;
+    for name in names {
+        println!("{name}");
+        let monitor = Monitor {
+            rect: ScreenRect::new(0, 0, 1920, 1080),
+            floor: 1040.0,
+            scale: 1.0,
+            is_primary: true,
+        };
+        let rig = first_rig(options.start_model().as_deref())?;
+        let card = Card::headless(wgpu::PowerPreference::LowPower)?;
+        let painter = Painter::new(
+            &card,
+            wgpu::TextureFormat::Rgba8Unorm,
+            options.lean_graphics,
+        );
+        let mut s = Scene {
+            stage: Stage::new(options.clone(), vec![monitor], rig),
+            front: Front::new(),
+            painter,
+            card,
+            pending: Vec::new(),
+            picture: UiPicture::default(),
+        };
+        s.stage.on_connected();
+        s.play(1.5);
+        let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
+        match name.as_str() {
+            "idle" => {}
+            "walk" => {
+                s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 300, "y": 1040}, "locomotion": "walk"}))?;
+                s.play(0.9);
+            }
+            "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Ich laufe jetzt ganz ohne Godot. Schön hier, oder?", "duration_ms": 8000}))?,
+            "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
+            "menu" => {
+                #[allow(clippy::cast_precision_loss)]
+                let at = {
+                    let w = s.stage.window();
+                    let f = s.stage.ui().figure;
+                    Vec2::new(w.x as f32, w.y as f32) + f.center()
+                };
+                s.click(MouseButton::Right, at);
+            }
+            "sit" => {
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
+                s.play(8.0);
+            }
+            "push" => {
+                s.tell(json!({"type": "push_window", "action_id": 2, "window": 7, "window_rect": window, "direction": "right", "distance_px": 200, "duration_ms": 1500, "effort": 0.7}))?;
+                s.play(6.0);
+            }
+            gesture => s.tell(json!({"type": "play_gesture", "gesture": gesture}))?,
+        }
+        s.play(1.1);
+        s.save(&folder.join(format!("{name}.png")))?;
+    }
+    Ok(())
+}

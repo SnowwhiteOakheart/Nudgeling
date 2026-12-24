@@ -149,20 +149,24 @@ impl Offscreen {
         lights: &Lights,
     ) -> Result<Picture, ShotError> {
         self.draw(camera, pose, props, lights);
-        let (width, height) = (self.texture.width(), self.texture.height());
+        Self::read(&self.card, &self.texture)
+    }
+
+    /// Fetches a picture (`Rgba8Unorm`, `COPY_SRC`) from the card.
+    pub fn read(card: &Card, texture: &wgpu::Texture) -> Result<Picture, ShotError> {
+        let (width, height) = (texture.width(), texture.height());
         let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = self.card.device.create_buffer(&BufferDescriptor {
+        let buffer = card.device.create_buffer(&BufferDescriptor {
             label: Some("picture"),
             size: u64::from(row) * u64::from(height),
             usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self
-            .card
+        let mut encoder = card
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
         encoder.copy_texture_to_buffer(
-            self.texture.as_image_copy(),
+            texture.as_image_copy(),
             TexelCopyBufferInfo {
                 buffer: &buffer,
                 layout: TexelCopyBufferLayout {
@@ -177,13 +181,15 @@ impl Offscreen {
                 depth_or_array_layers: 1,
             },
         );
-        self.card.queue.submit([encoder.finish()]);
+        card.queue.submit([encoder.finish()]);
         let (send, receive) = std::sync::mpsc::channel();
         buffer.map_async(MapMode::Read, .., move |result| {
             // Nobody listens any more if waiting failed.
             let _ = send.send(result);
         });
-        self.wait()?;
+        card.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| ShotError::Read(e.to_string()))?;
         let read = |e: &dyn std::fmt::Display| ShotError::Read(e.to_string());
         receive
             .recv()

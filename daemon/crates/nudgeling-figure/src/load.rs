@@ -18,6 +18,9 @@ use crate::model::{
 /// Larger files are no figures.
 const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
+/// The figure is some hundred pixels high: more is only a waste of memory.
+const MAX_TEXTURE: u32 = 1024;
+
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
     #[error("cannot read the file: {0}")]
@@ -183,17 +186,53 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
     match image::load_from_memory(data) {
         Ok(picture) => {
             let picture = picture.into_rgba8();
-            Texture {
+            let mut out = Texture {
                 width: picture.width(),
                 height: picture.height(),
                 rgba: picture.into_raw(),
                 repeat,
+            };
+            while out.width.max(out.height) > MAX_TEXTURE
+                && out.width % 2 == 0
+                && out.height % 2 == 0
+            {
+                out = halved(&out);
             }
+            out
         }
         Err(error) => {
             tracing::warn!(%error, "a texture of the figure cannot be read");
             white()
         }
+    }
+}
+
+/// Half the size. Visible texels count more than invisible ones, whose color
+/// would show at the edges.
+#[allow(clippy::cast_possible_truncation)]
+fn halved(from: &Texture) -> Texture {
+    let (width, height) = (from.width / 2, from.height / 2);
+    let row = from.width as usize * 4;
+    let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
+    for lines in from.rgba.chunks_exact(row * 2) {
+        for x in (0..row).step_by(8) {
+            let four = [x, x + 4, row + x, row + x + 4];
+            let weights = four.map(|i| u32::from(lines[i + 3]) + 1);
+            let sum: u32 = weights.iter().sum();
+            for c in 0..3 {
+                let color: u32 = (0..4)
+                    .map(|i| u32::from(lines[four[i] + c]) * weights[i])
+                    .sum();
+                rgba.push(((color + sum / 2) / sum) as u8);
+            }
+            rgba.push(((sum - 4 + 2) / 4) as u8);
+        }
+    }
+    Texture {
+        width,
+        height,
+        rgba,
+        repeat: from.repeat,
     }
 }
 
@@ -441,7 +480,45 @@ fn read_primitive(
         out.morphs.push(morph);
     }
     out.morphs.resize_with(morphs, Morph::default);
+    compact(&mut out);
     Ok(Some(out))
+}
+
+/// Drops points that no triangle uses: some files share all points of a mesh
+/// between its surfaces.
+fn compact(p: &mut Primitive) {
+    let mut to = vec![u32::MAX; p.positions.len()];
+    let mut used = Vec::new();
+    for i in &mut p.indices {
+        let place = &mut to[*i as usize];
+        if *place == u32::MAX {
+            *place = u32::try_from(used.len()).unwrap_or(u32::MAX);
+            used.push(*i as usize);
+        }
+        *i = *place;
+    }
+    fn pick<T: Copy>(from: &mut Vec<T>, used: &[usize]) {
+        if !from.is_empty() {
+            *from = used.iter().map(|i| from[*i]).collect();
+        }
+    }
+    pick(&mut p.positions, &used);
+    pick(&mut p.normals, &used);
+    pick(&mut p.uvs, &used);
+    pick(&mut p.colors, &used);
+    pick(&mut p.joints, &used);
+    pick(&mut p.weights, &used);
+    for morph in &mut p.morphs {
+        let kept: Vec<usize> = (0..morph.vertices.len())
+            .filter(|i| to[morph.vertices[*i] as usize] != u32::MAX)
+            .collect();
+        pick(&mut morph.vertices, &kept);
+        pick(&mut morph.positions, &kept);
+        pick(&mut morph.normals, &kept);
+        for vertex in &mut morph.vertices {
+            *vertex = to[*vertex as usize];
+        }
+    }
 }
 
 fn normalized(w: Vec4) -> Vec4 {
@@ -989,5 +1066,57 @@ fn linear(c: f32) -> f32 {
         c / 12.92
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unused_points_go_and_the_picture_stays() {
+        let mut p = Primitive {
+            positions: (0..6)
+                .map(|i| Vec3::X * [0.0, 1.0, 2.0, 3.0, 4.0, 5.0][i])
+                .collect(),
+            indices: vec![5, 1, 3],
+            morphs: vec![Morph {
+                vertices: vec![0, 3],
+                positions: vec![Vec3::X, Vec3::Y],
+                normals: vec![Vec3::ZERO; 2],
+            }],
+            ..Primitive::default()
+        };
+        compact(&mut p);
+        let corners: Vec<f32> = p
+            .indices
+            .iter()
+            .map(|i| p.positions[*i as usize].x)
+            .collect();
+        assert_eq!(corners, [5.0, 1.0, 3.0]);
+        assert_eq!(
+            (p.positions.len(), &p.morphs[0].vertices[..]),
+            (3, &[2][..])
+        );
+        assert_eq!(p.morphs[0].positions, [Vec3::Y]);
+    }
+
+    #[test]
+    fn a_smaller_texture_does_not_take_over_invisible_colors() {
+        let small = halved(&Texture {
+            width: 2,
+            height: 2,
+            rgba: [
+                [255, 0, 0, 255],
+                [0, 255, 0, 0],
+                [0, 255, 0, 0],
+                [0, 255, 0, 0],
+            ]
+            .concat(),
+            repeat: true,
+        });
+        assert_eq!((small.width, small.height), (1, 1));
+        assert!(small.rgba[0] > 250 && small.rgba[1] < 5);
+        assert_eq!(small.rgba[3], 64);
     }
 }

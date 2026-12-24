@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use nudgeling_protocol::DEFAULT_IPC_PORT;
+use nudgeling_protocol::{DEFAULT_IPC_PORT, ScreenRect};
 
 use crate::figures::Figures;
 
@@ -27,6 +27,8 @@ pub struct Options {
     /// The system lets the window choose its place. Not on Wayland: there it
     /// covers one monitor. Set by the app.
     pub moves_window: bool,
+    /// Pretends that this is the only monitor (tests put it out of sight).
+    pub monitor: Option<ScreenRect>,
 }
 
 impl Default for Options {
@@ -41,6 +43,7 @@ impl Default for Options {
             lean_graphics: false,
             headless: false,
             moves_window: true,
+            monitor: None,
         }
     }
 }
@@ -64,6 +67,7 @@ impl Options {
                 },
                 // -1 = all of them.
                 "--screen" => options.screen = value.parse().ok(),
+                "--monitor" => options.monitor = rect(value),
                 "--ragdoll" => options.ragdoll_falls = true,
                 "--lean" | "gl_compatibility" => options.lean_graphics = true,
                 "--headless" => options.headless = true,
@@ -85,6 +89,15 @@ impl Options {
             .clone()
             .or_else(chosen)
             .or_else(|| self.figures.first_bundled())
+    }
+}
+
+/// `x,y,width,height`
+fn rect(value: &str) -> Option<ScreenRect> {
+    let numbers: Vec<i32> = value.split(',').map_while(|n| n.parse().ok()).collect();
+    match numbers[..] {
+        [x, y, width, height] => Some(ScreenRect::new(x, y, width, height)),
+        _ => None,
     }
 }
 
@@ -114,5 +127,7 @@ mod tests {
         );
         assert_eq!(o.url, Options::default().url);
         assert_eq!(parse("--screen=-1").screen, None);
+        let own = parse("--monitor=-20000,0,800,600").monitor;
+        assert_eq!(own, Some(ScreenRect::new(-20000, 0, 800, 600)));
     }
 }
