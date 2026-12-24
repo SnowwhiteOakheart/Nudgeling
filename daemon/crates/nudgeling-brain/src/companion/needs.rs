@@ -200,6 +200,8 @@ pub enum IdleAction {
     ComeCloser,
     /// Looks at what the user does.
     Watch,
+    /// Plays with an icon of the desktop.
+    Icon,
     /// Sits down on a window for a while.
     Sit {
         /// Where on the edge (0 left .. 1 right).
@@ -410,6 +412,9 @@ impl Needs {
             }
             _ => {
                 ease(&mut l.play, 0.25);
+                if rng.next_f32() < 0.35 {
+                    return IdleAction::Icon;
+                }
                 IdleAction::Gesture(one_of(
                     rng,
                     &[Gesture::Dance, Gesture::Cheer, Gesture::Jump, Gesture::Clap],
@@ -571,7 +576,7 @@ mod tests {
                     strolls += 1;
                 }
                 IdleAction::Watch => watched += 1,
-                IdleAction::ComeCloser => {}
+                IdleAction::ComeCloser | IdleAction::Icon => {}
                 IdleAction::Gesture(g) => assert_ne!(g, Gesture::Heart, "needs a closer bond"),
                 IdleAction::Sit { share, seconds } => {
                     assert!((0.0..=1.0).contains(&share) && (60..=240).contains(&seconds));

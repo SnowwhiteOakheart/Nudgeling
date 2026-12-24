@@ -1,22 +1,28 @@
 //! Between the stage (physical pixels) and the UI (egui points).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::geom::Rect;
 use crate::ui_model::{UiCommand, UiEvent};
 use crate::{Stage, ui_model};
-use egui::{Context, FullOutput, Pos2, RawInput, pos2};
+use egui::{
+    Color32, ColorImage, Context, FullOutput, Id, LayerId, Order, Pos2, RawInput, TextureHandle,
+    TextureOptions, pos2, vec2,
+};
 use nudgeling_protocol::StageToDaemon;
 use nudgeling_stage_ui as ui;
 
 /// Hearts per stroke.
 const HEARTS: usize = 3;
 
-#[derive(Debug)]
+#[allow(missing_debug_implementations)]
 pub struct Front {
     pub ctx: Context,
     ui: ui::Ui,
     scale: f32,
+    /// Picture of the icon it plays with.
+    icon: Option<(Arc<[u32]>, TextureHandle)>,
 }
 
 impl Default for Front {
@@ -28,6 +34,7 @@ impl Default for Front {
             ctx,
             ui,
             scale: 0.0,
+            icon: None,
         }
     }
 }
@@ -57,11 +64,23 @@ impl Front {
             left: f.left,
         }));
         let shown = shown(model, points);
+        self.show_icon(model.icon.as_ref());
+        let icon = self.icon.as_ref().map(|(_, texture)| texture.id());
+        let place = model.icon.as_ref().map(|i| {
+            let side = vec2(i.size, i.size) / points;
+            let rect = egui::Rect::from_center_size(to_points(i.center, points), side);
+            (rect, Color32::WHITE.gamma_multiply(i.alpha))
+        });
         let mut events = Vec::new();
-        let output = self
-            .ctx
-            .clone()
-            .run_ui(input, |ui| events.extend(self.ui.show(ui.ctx(), &shown)));
+        let output = self.ctx.clone().run_ui(input, |ui| {
+            if let (Some(icon), Some((rect, tint))) = (icon, place) {
+                let all = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                ui.ctx()
+                    .layer_painter(LayerId::new(Order::Background, Id::unique("icon")))
+                    .image(icon, rect, all, tint);
+            }
+            events.extend(self.ui.show(ui.ctx(), &shown));
+        });
         for event in events {
             if let Some(event) = translate(event) {
                 stage.on_ui(event);
@@ -86,6 +105,29 @@ impl Front {
     pub fn catches(&self, at: glam::Vec2) -> bool {
         let at = to_points(at, self.ctx.pixels_per_point());
         self.ctx.egui_is_using_pointer() || self.ui.rects().iter().any(|r| r.contains(at))
+    }
+
+    /// Brings the picture of the icon to the card, or forgets it.
+    fn show_icon(&mut self, icon: Option<&ui_model::IconInHand>) {
+        let Some(icon) = icon else {
+            self.icon = None;
+            return;
+        };
+        let copy = &icon.copy;
+        if self
+            .icon
+            .as_ref()
+            .is_some_and(|(pixels, _)| Arc::ptr_eq(pixels, &copy.pixels))
+        {
+            return;
+        }
+        let pixels = copy.pixels.iter().map(|p| {
+            let [a, r, g, b] = p.to_be_bytes();
+            Color32::from_rgba_premultiplied(r, g, b, a)
+        });
+        let image = ColorImage::new([copy.side; 2], pixels.collect());
+        let texture = self.ctx.load_texture("icon", image, TextureOptions::LINEAR);
+        self.icon = Some((Arc::clone(&copy.pixels), texture));
     }
 
     fn obey(&mut self, command: UiCommand) {

@@ -105,3 +105,23 @@ pub struct WindowInfo {
     /// Window currently has keyboard focus.
     pub is_foreground: bool,
 }
+
+/// An icon on the desktop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopIcon {
+    /// Its label.
+    pub name: String,
+    /// About where its picture is, physical desktop pixels.
+    pub rect: ScreenRect,
+    /// The system's recycle bin.
+    pub is_recycle_bin: bool,
+}
+
+/// Picture of an icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IconPicture {
+    /// Pixels per row and rows.
+    pub side: u16,
+    /// `0xAARRGGBB`, multiplied by alpha, rows from the top.
+    pub pixels: Vec<u32>,
+}

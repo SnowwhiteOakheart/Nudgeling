@@ -472,6 +472,15 @@ fn sitting_on_windows() {
         json!({"type": "leave_seat", "window": 4242, "window_gone": true}),
     );
     assert_daemon(
+        &DaemonToStage::PlayWithIcon {
+            side: 1,
+            pixels: vec![0xFF00_0001],
+            at: seat,
+            bin: None,
+        },
+        json!({"type": "play_with_icon", "side": 1, "pixels": [4_278_190_081_u32], "at": {"x": 640, "y": 300}}),
+    );
+    assert_daemon(
         &DaemonToStage::PeekOverWindow {
             window,
             rect: ScreenRect::new(600, 300, 800, 500),

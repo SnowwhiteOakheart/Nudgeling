@@ -1026,6 +1026,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 Err(err) => format!("error: {err}"),
             }
         }
+        ConsoleCommand::Icon => match ctx.life.play_with_icon().await {
+            Ok(()) => "plays with an icon".to_owned(),
+            Err(why) => format!("error: {why}"),
+        },
         ConsoleCommand::Peek => match ctx.life.percher().peek(0.5, SIT_ON_COMMAND) {
             Ok(window) => format!("hides behind '{}'", window.title),
             Err(err) => format!("error: {err}"),

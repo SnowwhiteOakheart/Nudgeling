@@ -15,11 +15,11 @@ use chrono::Local;
 use nudgeling_brain::companion::alarms::Alarm;
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
-use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction, lines};
+use nudgeling_brain::companion::{Companion, CompanionState, Now, Opinion, Reaction, lines};
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, WindowInfo};
+use nudgeling_desktop::{DesktopAdapter, DesktopIcon, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture,
     HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, ScreenPoint,
@@ -168,6 +168,8 @@ fn bubble_ms(text: &str) -> u32 {
 
 /// How far it pushes a window for attention.
 const NUDGE_PX: i32 = 60;
+/// Pixels per row and rows of an icon's picture.
+const ICON_SIDE: u16 = 64;
 /// How much room it makes for itself.
 const SQUEEZE_PX: i32 = 260;
 const PEEK_FOR: Duration = Duration::from_secs(12);
@@ -195,6 +197,32 @@ fn nudge_target(windows: &[WindowInfo], overlay: ScreenRect) -> Option<&WindowIn
             && !windows[..i].iter().any(|above| covers(&above.rect, r));
         fits.then_some(w)
     })
+}
+
+fn middle(r: &ScreenRect) -> ScreenPoint {
+    ScreenPoint::new(r.x + r.width / 2, r.y + r.height / 2)
+}
+
+/// One of the icons no window covers, except the recycle bin.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn pick_icon<'a>(
+    icons: &'a [DesktopIcon],
+    windows: &[WindowInfo],
+    roll: f32,
+) -> Option<&'a DesktopIcon> {
+    let is_free = |icon: &&DesktopIcon| {
+        let at = middle(&icon.rect);
+        let covers =
+            |r: &ScreenRect| (r.x..r.right()).contains(&at.x) && (r.y..r.bottom()).contains(&at.y);
+        !icon.is_recycle_bin && !windows.iter().any(|w| covers(&w.rect))
+    };
+    let free: Vec<&DesktopIcon> = icons.iter().filter(is_free).collect();
+    let index = (roll.clamp(0.0, 1.0) * free.len() as f32) as usize;
+    free.get(index.min(free.len().checked_sub(1)?)).copied()
 }
 
 /// Handles needed to live. Cheap to clone.
@@ -456,6 +484,61 @@ impl Life {
                 },
             });
         });
+    }
+
+    /// Fetches a copy of an icon it can see, says what it thinks of it and throws
+    /// the copy away or puts it back.
+    ///
+    /// # Errors
+    /// Why it does not.
+    pub async fn play_with_icon(&self) -> Result<(), &'static str> {
+        let stage = *self.lock_stage();
+        let (_, x) = stage.place().ok_or("no stage")?;
+        if stage.busy || self.percher.is_sitting() {
+            return Err("busy with something else");
+        }
+        let desktop = Arc::clone(&self.desktop);
+        let roll = lock(&self.companion).roll();
+        // The shell may take its time.
+        let found = tokio::task::spawn_blocking(move || {
+            let windows = desktop.get_visible_windows().ok()?;
+            let icons = desktop.desktop_icons().ok()?;
+            let icon = pick_icon(&icons, &windows, roll)?;
+            let picture = desktop.icon_picture(&icon.name, ICON_SIDE).ok()??;
+            let bin = icons
+                .iter()
+                .find(|i| i.is_recycle_bin)
+                .map(|i| middle(&i.rect));
+            Some((icon.clone(), picture, bin))
+        });
+        let (icon, picture, bin) = found.await.ok().flatten().ok_or("no icon in sight")?;
+        let opinion = Opinion::of(&icon.name);
+        let at = middle(&icon.rect);
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: at,
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: STROLL_SPEED_PX,
+        });
+        #[allow(clippy::cast_precision_loss)]
+        let way = Duration::from_secs_f32((at.x - x).abs() as f32 / STROLL_SPEED_PX);
+        let life = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(way.min(Duration::from_secs(30)) + Duration::from_millis(400)).await;
+            if life.lock_stage().busy || life.is_talking() {
+                return;
+            }
+            life.hub.send(DaemonToStage::PlayWithIcon {
+                side: picture.side,
+                pixels: picture.pixels,
+                at,
+                bin: bin.filter(|_| opinion == Opinion::Trash),
+            });
+            tokio::time::sleep(Duration::from_millis(1600)).await;
+            let reaction = lock(&life.companion).judged(opinion, &icon.name);
+            life.react(reaction);
+        });
+        Ok(())
     }
 
     /// Looks at the window the user works in.
@@ -916,6 +999,19 @@ impl Life {
             Some(IdleAction::Gesture(gesture)) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
             }
+            Some(IdleAction::Icon) if lively && !self.percher.is_sitting() => {
+                if let Err(why) = self.play_with_icon().await {
+                    tracing::debug!(why, "claps instead");
+                    self.hub.send(DaemonToStage::PlayGesture {
+                        gesture: Gesture::Clap,
+                    });
+                }
+            }
+            Some(IdleAction::Icon) => {
+                self.hub.send(DaemonToStage::PlayGesture {
+                    gesture: Gesture::Clap,
+                });
+            }
             Some(IdleAction::Watch) if lively => self.watch(),
             Some(IdleAction::Watch) => {}
             Some(IdleAction::ComeCloser) if lively && !self.percher.is_sitting() => {
@@ -1057,6 +1153,42 @@ mod tests {
             is_maximized: false,
             is_foreground: foreground,
         }
+    }
+
+    #[test]
+    fn plays_only_with_icons_in_sight() {
+        let icon = |name: &str, x, is_recycle_bin| DesktopIcon {
+            name: name.into(),
+            rect: ScreenRect::new(x, 0, 48, 48),
+            is_recycle_bin,
+        };
+        let icons = [
+            icon("bin", 0, true),
+            icon("a", 100, false),
+            icon("b", 200, false),
+        ];
+        let name =
+            |windows: &[WindowInfo], roll| pick_icon(&icons, windows, roll).map(|i| i.name.clone());
+        assert_eq!(name(&[], 0.0).as_deref(), Some("a"));
+        assert_eq!(name(&[], 1.0).as_deref(), Some("b"));
+        let cover = |width| WindowInfo {
+            id: WindowId(1),
+            title: String::new(),
+            app_id: String::new(),
+            process_id: 1,
+            rect: ScreenRect::new(90, 0, width, 500),
+            is_maximized: false,
+            is_foreground: false,
+        };
+        assert_eq!(name(&[cover(80)], 0.0).as_deref(), Some("b"));
+        assert_eq!(name(&[cover(800)], 0.0), None);
+        // Its opinion does not change, and it has more than one.
+        assert_eq!(Opinion::of("Editor"), Opinion::of("editor"));
+        let opinions = [
+            "Editor", "Mail", "Musik", "Spiel", "Karten", "Foto", "Rechner",
+        ]
+        .map(Opinion::of);
+        assert!(opinions.contains(&Opinion::Trash) && opinions.contains(&Opinion::Good));
     }
 
     #[test]

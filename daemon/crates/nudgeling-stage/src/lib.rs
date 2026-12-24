@@ -14,6 +14,7 @@ pub mod controller;
 pub mod figures;
 pub mod geom;
 pub mod hide_and_seek;
+pub mod icon_play;
 pub mod interaction;
 pub mod ipc;
 pub mod layout;

@@ -7,6 +7,7 @@ use nudgeling_protocol::{BlossomColor, DaemonToStage};
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
 use crate::geom::from_point;
+use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
 use crate::ui_model::{Bond, UiCommand, Voice};
 
@@ -83,6 +84,19 @@ impl Stage {
                 window_gone: true, ..
             } => c.leave_seat(),
             M::LeaveSeat { .. } => c.stop_peeking(),
+            M::PlayWithIcon {
+                side,
+                pixels,
+                at,
+                bin,
+            } => {
+                let copy = Copy {
+                    side: side.into(),
+                    pixels: pixels.into(),
+                };
+                let (from, bin) = places(at, bin);
+                self.icon_play.start(copy, from, bin, c);
+            }
             M::PeekOverWindow { window, rect, spot } => {
                 c.peek_over(window, rect, from_point(spot));
             }

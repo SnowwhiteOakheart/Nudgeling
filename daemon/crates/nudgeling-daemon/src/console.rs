@@ -101,6 +101,8 @@ pub enum ConsoleCommand {
     Nudges(Option<bool>),
     /// Hide behind a window and peek over its edge.
     Peek,
+    /// Play with an icon of the desktop.
+    Icon,
     /// Open or close the microphone.
     Microphone(bool),
     /// Switch the leaner renderer on or off; restarts the stage.
@@ -218,6 +220,7 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             _ => return err("usage: explore [down|jump|climb|rope]"),
         }),
         "peek" => ConsoleCommand::Peek,
+        "icon" => ConsoleCommand::Icon,
         "stand" => ConsoleCommand::Stand,
         "audit" => ConsoleCommand::Audit,
         "memories" => ConsoleCommand::Memories,
@@ -468,6 +471,7 @@ mod tests {
         assert!(parse("quiet 25:00 07:00").is_err());
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
         assert_eq!(parse("peek").expect("ok"), Some(ConsoleCommand::Peek));
+        assert_eq!(parse("icon").expect("ok"), Some(ConsoleCommand::Icon));
         assert_eq!(
             parse("pomodoro start").expect("ok"),
             Some(ConsoleCommand::Pomodoro(true))

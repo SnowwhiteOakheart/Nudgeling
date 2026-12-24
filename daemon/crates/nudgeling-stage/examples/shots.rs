@@ -186,6 +186,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
                 s.play(8.0);
             }
+            "icon" => {
+                let pixels: Vec<u32> = (0..64 * 64)
+                    .map(|i| if (i / 64 / 8 + i % 64 / 8) % 2 == 0 { 0xFFFF_8000 } else { 0xFF20_60FF })
+                    .collect();
+                s.tell(json!({"type": "play_with_icon", "side": 64, "pixels": pixels, "at": {"x": 1500, "y": 300}}))?;
+                s.play(1.5);
+            }
             "peek" => {
                 // The window it hides behind is not part of the picture.
                 s.tell(json!({"type": "peek_over_window", "window": 7, "rect": window, "spot": {"x": 1000, "y": 600}}))?;

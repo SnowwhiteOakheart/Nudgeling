@@ -12,6 +12,8 @@ use crate::geom::Rect;
 /// Everything that is to be shown. Filled anew by every `Stage::update`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct UiModel {
+    /// Copy of a desktop icon it plays with.
+    pub icon: Option<IconInHand>,
     /// Connected to the daemon. Without it there is nothing to change.
     pub online: bool,
     /// The figure; the menu is placed beside it, the bubble above it.
@@ -122,4 +124,13 @@ pub enum UiEvent {
     OpenDataFolder,
     /// End the whole program.
     QuitWanted,
+}
+
+/// Copy of a desktop icon, window pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IconInHand {
+    pub copy: crate::icon_play::Copy,
+    pub center: Vec2,
+    pub size: f32,
+    pub alpha: f32,
 }

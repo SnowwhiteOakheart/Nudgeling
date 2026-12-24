@@ -17,6 +17,7 @@ use crate::clicks::ClickSwitch;
 use crate::controller::{Controller, Event};
 use crate::geom::{Rect, to_point};
 use crate::hide_and_seek::HideAndSeek;
+use crate::icon_play::IconPlay;
 use crate::interaction::Interaction;
 use crate::layout::{Layout, Screen};
 use crate::meal::Meal;
@@ -88,6 +89,7 @@ pub struct Stage {
     touch: Touch,
     game: HideAndSeek,
     meal: Meal,
+    icon_play: IconPlay,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -132,6 +134,7 @@ impl Stage {
             touch: Touch::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
+            icon_play: IconPlay::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -474,12 +477,14 @@ impl Stage {
         c.update(delta);
         self.handle_events();
         let c = &mut self.controller;
+        self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
 
         self.update_ui();
-        let is_lively = self.controller.is_lively() || self.is_menu_open;
+        let is_lively =
+            self.controller.is_lively() || self.is_menu_open || self.icon_play.is_playing();
         self.calm_time = if is_lively {
             0.0
         } else {
@@ -539,6 +544,7 @@ impl Stage {
         ui.figure = Rect::from(c.screen_bounds()).moved(-c.space.window().min);
         ui.area = c.space.visible_area(c.anchor);
         ui.food = self.meal.view(c);
+        ui.icon = self.icon_play.view(c);
         let feet = c.anchor - vec2(0.0, 2.0);
         let index = c.space.layout.index_at(feet);
         let screen = c.space.layout.screens()[index].rect;
@@ -577,6 +583,7 @@ impl Stage {
         let busy = c.busy
             || c.is_carried()
             || c.is_eating()
+            || self.icon_play.is_playing()
             || self.is_menu_open
             || self.game.is_playing();
         let state = (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on());

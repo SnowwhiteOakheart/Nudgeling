@@ -44,7 +44,7 @@ pub use error::DesktopError;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
-pub use types::{BackendKind, Capabilities, WindowInfo};
+pub use types::{BackendKind, Capabilities, DesktopIcon, IconPicture, WindowInfo};
 
 /// Tells the user about an error of a program without a terminal and waits until
 /// it is read. Elsewhere than on Windows it goes to stderr.
@@ -153,6 +153,32 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "capture_window",
             hint: "the buddy cannot look at windows here",
+        })
+    }
+
+    /// The icons on the desktop. Only looks; may block.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn desktop_icons(&self) -> Result<Vec<DesktopIcon>> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "desktop_icons",
+            hint: "the buddy does not see icons here",
+        })
+    }
+
+    /// Picture of the icon with this name, `side` pixels wide and high. May
+    /// block.
+    ///
+    /// # Errors
+    /// As for [`Self::desktop_icons`].
+    fn icon_picture(&self, name: &str, side: u16) -> Result<Option<IconPicture>> {
+        let _ = (name, side);
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "icon_picture",
+            hint: "the buddy does not see icons here",
         })
     }
 

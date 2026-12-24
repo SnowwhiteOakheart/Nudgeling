@@ -107,6 +107,33 @@ pub struct CompanionState {
     pub seen_ms: i64,
 }
 
+/// What it thinks of a program on the desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opinion {
+    /// Likes it.
+    Good,
+    /// Can stay.
+    Fine,
+    /// Wants to throw it away.
+    Trash,
+}
+
+impl Opinion {
+    /// Always the same about the same program.
+    #[must_use]
+    pub fn of(name: &str) -> Self {
+        let sum = name
+            .to_lowercase()
+            .bytes()
+            .fold(7u32, |sum, b| sum.wrapping_mul(31).wrapping_add(b.into()));
+        match (sum ^ (sum >> 13)) % 10 {
+            0..=3 => Self::Good,
+            4..=6 => Self::Fine,
+            _ => Self::Trash,
+        }
+    }
+}
+
 /// The companion's inner life.
 #[derive(Debug)]
 pub struct Companion {
@@ -241,6 +268,20 @@ impl Companion {
         Reaction {
             face: Some((Expression::Happy, 4000)),
             line: Some(self.lines().peeking(&mut self.rng)),
+            ..Reaction::default()
+        }
+    }
+
+    /// It has a look at an icon of the desktop.
+    pub fn judged(&mut self, opinion: Opinion, name: &str) -> Reaction {
+        let face = match opinion {
+            Opinion::Good => Expression::Happy,
+            Opinion::Fine => Expression::Neutral,
+            Opinion::Trash => Expression::Angry,
+        };
+        Reaction {
+            face: Some((face, 3500)),
+            line: Some(self.lines().icon(opinion, name, &mut self.rng)),
             ..Reaction::default()
         }
     }

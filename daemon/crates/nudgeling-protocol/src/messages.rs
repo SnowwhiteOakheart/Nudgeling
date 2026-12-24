@@ -112,6 +112,20 @@ pub enum DaemonToStage {
         window_gone: bool,
     },
 
+    /// Fetch a copy of a desktop icon, look at it and get rid of it. Only the
+    /// picture is played with.
+    PlayWithIcon {
+        /// Pixels per row and rows of the picture.
+        side: u16,
+        /// `0xAARRGGBB`, multiplied by alpha, rows from the top.
+        pixels: Vec<u32>,
+        /// Where the icon is.
+        at: ScreenPoint,
+        /// The recycle bin, to throw the copy there; missing = it goes back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bin: Option<ScreenPoint>,
+    },
+
     /// Go behind a window and peek over its upper edge until `leave_seat`. Sent
     /// again when the window moves. The stage names the window as its seat in
     /// [`StageToDaemon::AvatarState`] while it peeks.

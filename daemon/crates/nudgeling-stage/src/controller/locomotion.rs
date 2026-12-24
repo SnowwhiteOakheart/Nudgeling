@@ -78,6 +78,11 @@ impl Controller {
         }
     }
 
+    #[must_use]
+    pub fn is_walking(&self) -> bool {
+        self.walk.is_moving
+    }
+
     pub fn stop_moving(&mut self) {
         self.walk.is_moving = false;
         self.rig.set_body_state(BodyState::Idle);

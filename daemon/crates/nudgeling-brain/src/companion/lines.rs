@@ -3,6 +3,7 @@
 
 use std::sync::LazyLock;
 
+use super::Opinion;
 use super::needs::Taste;
 use super::presence::Greeting;
 use super::touch::TouchReaction;
@@ -42,6 +43,9 @@ pub struct Lines {
     nudged: Vec<String>,
     peeking: Vec<String>,
     squeezed: Vec<String>,
+    icon_good: Vec<String>,
+    icon_fine: Vec<String>,
+    icon_trash: Vec<String>,
     picked_up: Vec<String>,
     counting: Vec<String>,
     found: Vec<String>,
@@ -194,6 +198,16 @@ impl Lines {
     /// Words while peeking over a window.
     pub(super) fn peeking(&self, rng: &mut XorShift) -> String {
         pick(rng, &self.peeking)
+    }
+
+    /// What it says about the program `name` on the desktop.
+    pub(super) fn icon(&self, opinion: Opinion, name: &str, rng: &mut XorShift) -> String {
+        let lines = match opinion {
+            Opinion::Good => &self.icon_good,
+            Opinion::Fine => &self.icon_fine,
+            Opinion::Trash => &self.icon_trash,
+        };
+        fill(&pick(rng, lines), &[("{name}", name)])
     }
 
     /// Words after making a window narrower.
