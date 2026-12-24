@@ -28,6 +28,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
+use crate::body::Body;
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
 use crate::perch::{PerchError, Percher};
@@ -89,13 +90,37 @@ pub fn load_companion(
 
 /// Where the avatar is, as last reported by the stage.
 #[derive(Debug, Clone, Copy, Default)]
-struct StageView {
+pub(crate) struct StageView {
     overlay: Option<ScreenRect>,
     anchor_x: Option<i32>,
     busy: bool,
 }
 
 impl StageView {
+    #[cfg(test)]
+    pub(crate) const fn at(overlay: ScreenRect, x: i32, busy: bool) -> Self {
+        Self {
+            overlay: Some(overlay),
+            anchor_x: Some(x),
+            busy,
+        }
+    }
+
+    /// It does something that must not be cut short.
+    pub(crate) const fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    /// Where it stands, desktop pixels.
+    pub(crate) const fn x(&self) -> Option<i32> {
+        self.anchor_x
+    }
+
+    /// The whole desktop and where it stands on it.
+    pub(crate) fn place(&self) -> Option<(ScreenRect, i32)> {
+        Some((self.overlay?, self.anchor_x?))
+    }
+
     /// Position on the floor, 0 left .. 1 right.
     #[allow(clippy::cast_precision_loss)]
     fn spot(&self) -> Option<f32> {
@@ -327,6 +352,19 @@ impl Life {
     #[must_use]
     pub const fn companion(&self) -> &SharedCompanion {
         &self.companion
+    }
+
+    /// Its body, for requests of the user.
+    #[must_use]
+    pub fn body(&self) -> Body {
+        Body {
+            desktop: Arc::clone(&self.desktop),
+            hub: self.hub.clone(),
+            mood: Arc::clone(&self.mood),
+            companion: Arc::clone(&self.companion),
+            percher: self.percher.clone(),
+            stage: Arc::clone(&self.stage),
+        }
     }
 
     /// Seats it on windows.
@@ -705,12 +743,7 @@ impl Life {
         must: bool,
         wanted: Option<Descent>,
     ) -> Result<Option<Descent>, PerchError> {
-        let rolls = lock(&self.companion).rolls();
-        let descent = self.percher.explore(rolls, |high| {
-            lock(&self.companion).at_the_edge(high, must, wanted)
-        })?;
-        tracing::info!(?descent, "walks around on the window");
-        Ok(descent)
+        self.body().explore(must, wanted)
     }
 
     /// Sits down on a window, or stretches if there is none to sit on.

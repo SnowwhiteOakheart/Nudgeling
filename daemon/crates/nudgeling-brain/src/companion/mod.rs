@@ -16,6 +16,7 @@ pub mod lines;
 pub mod needs;
 pub mod presence;
 pub mod touch;
+pub mod will;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
 use nudgeling_protocol::{
@@ -31,6 +32,7 @@ use lines::Lines;
 use needs::{Happening, IdleAction, Needs, Taste, Temperament};
 use presence::{Greeting, Presence};
 use touch::{TouchMemory, TouchReaction};
+use will::{Excuse, Will};
 
 /// A new day together starts at this hour, not at midnight: somebody working
 /// late is still in the same day.
@@ -113,6 +115,7 @@ pub struct Companion {
     temperament: Temperament,
     presence: Presence,
     touch: TouchMemory,
+    will: Will,
     rng: XorShift,
     met: bool,
     greeting: Option<(i64, Greeting, bool)>,
@@ -131,6 +134,7 @@ impl Companion {
             temperament,
             presence: Presence::new(now.ms),
             touch: TouchMemory::default(),
+            will: Will::default(),
             rng: XorShift::new(seed),
             met: false,
             greeting: None,
@@ -230,6 +234,19 @@ impl Companion {
             line: Some(self.lines().nudged(&mut self.rng)),
             ..Reaction::default()
         }
+    }
+
+    /// The user asks it to do something: `None` = it does it. `hard`: takes
+    /// strength, not just a nod; `grumpy`: it is in a bad mood.
+    pub fn excuse(&mut self, now: Now, hard: bool, grumpy: bool) -> Option<Excuse> {
+        self.will.excuse(
+            now.ms,
+            hard,
+            grumpy,
+            self.state.needs.levels,
+            self.temperament,
+            &mut self.rng,
+        )
     }
 
     /// The greeting that is due, once.

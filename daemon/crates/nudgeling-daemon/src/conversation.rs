@@ -19,7 +19,7 @@ use nudgeling_brain::llm::{
 };
 use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_protocol::{DaemonToStage, Expression, Gesture, Language, MoodLabel, VisemeFrame};
+use nudgeling_protocol::{DaemonToStage, Expression, Language, MoodLabel, VisemeFrame};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::TtsClient;
@@ -29,6 +29,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
+use crate::body::{self, Body};
 use crate::dice::Throw;
 use crate::guessing;
 use crate::ipc::StageHub;
@@ -79,6 +80,7 @@ pub struct Conversation {
     max_tokens: u32,
     tools: Option<Arc<dyn VoiceTools>>,
     companion: Option<SharedCompanion>,
+    body: Option<Body>,
     associations: Option<Associations>,
     /// Last fixed line, told to the model once so it knows what an answer
     /// like "danke" refers to.
@@ -128,6 +130,8 @@ pub struct ConversationParts {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms, for the context note.
     pub companion: Option<SharedCompanion>,
+    /// Does what the user asks for without waiting for the model.
+    pub body: Option<Body>,
     /// Finds memories by meaning.
     pub associations: Option<Associations>,
 }
@@ -160,8 +164,8 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
-    Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist kein Wecker gestellt. Wenn der Nutzer \
-    dich bittet zu tanzen, zu winken oder dich zu strecken, rufe play_gesture auf. \
+    Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist \
+    kein Wecker gestellt. \
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
@@ -171,8 +175,7 @@ const TOOL_GUIDE_EN: &str = "\n\nTools: when the user asks you to push, pull or 
     to remember something, ALWAYS call remember before you answer; never claim to have remembered \
     something without calling remember. Never claim to have moved a window without calling \
     move_window in THIS answer. For alarms, timers and reminders at a time call set_alarm; without \
-    that call no alarm is set. When the user asks you to dance, wave or stretch, call play_gesture. \
-    If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
+    that call no alarm is set. If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
     comment on the result briefly and naturally.";
 
 /// Added to an explicit request: early in a conversation the model promised to
@@ -196,168 +199,6 @@ fn asks_to_remember(text: &str) -> bool {
                 | ["t", "forget"]
         )
     })
-}
-
-/// What the user can ask the body for: gesture, imperatives and infinitive.
-const MOVES: [(Gesture, &[&str], &str, &str); 5] = [
-    (
-        Gesture::Dance,
-        &["tanz", "tanze", "dance"],
-        "tanzen",
-        "tanzt",
-    ),
-    (
-        Gesture::Wave,
-        &["wink", "winke", "wave"],
-        "winken",
-        "winkst",
-    ),
-    (
-        Gesture::Bow,
-        &["verbeug", "verbeuge"],
-        "verbeugen",
-        "verbeugst dich",
-    ),
-    (
-        Gesture::Stretch,
-        &["streck", "strecke"],
-        "strecken",
-        "streckst dich",
-    ),
-    (Gesture::Cheer, &["jubel", "juble"], "jubeln", "jubelst"),
-];
-
-/// Recognises "Tanz mal!", "Kannst du tanzen?" and "Can you dance?". The model
-/// often only claims to do it, so the body starts without waiting for it.
-/// Returns the gesture and a note for the model.
-fn asked_move(text: &str, language: Language) -> Option<(Gesture, String)> {
-    if language == Language::De {
-        let (gesture, now) = asked_in_german(text)?;
-        let note = format!(
-            "[Du {now} schon, dein Körper macht es gerade. Rufe play_gesture nicht auf, sag nur \
-             einen kurzen Satz dazu.]"
-        );
-        return Some((gesture, note));
-    }
-    let (gesture, now) = asked_in_english(text)
-        .or_else(|| asked_in_german(text).map(|(gesture, _)| (gesture, "are already doing it")))?;
-    let note = format!(
-        "[You {now}, your body does it right now. Do not call play_gesture, only say one short \
-         sentence about it.]"
-    );
-    Some((gesture, note))
-}
-
-fn asked_in_english(text: &str) -> Option<(Gesture, &'static str)> {
-    const MOVES: [(Gesture, &str, &str); 5] = [
-        (Gesture::Dance, "dance", "are already dancing"),
-        (Gesture::Wave, "wave", "are already waving"),
-        (Gesture::Bow, "bow", "are already bowing"),
-        (Gesture::Stretch, "stretch", "are already stretching"),
-        (Gesture::Cheer, "cheer", "are already cheering"),
-    ];
-    const BEFORE: [&str; 17] = [
-        "please",
-        "now",
-        "and",
-        "then",
-        "hey",
-        "hi",
-        "hello",
-        "ok",
-        "okay",
-        "so",
-        "yes",
-        "again",
-        "just",
-        "come",
-        "on",
-        "nudgeling",
-        "s",
-    ];
-    /// Longer sentences are about something else.
-    const MAX_WORDS: usize = 9;
-    let lower = text.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
-    let no_request = [
-        "not", "don", "never", "no", "stop", "without", "why", "how", "when", "where", "did",
-    ];
-    if words.len() > MAX_WORDS || has(&no_request) {
-        return None;
-    }
-    MOVES.iter().find_map(|(gesture, word, now)| {
-        let at = words.iter().position(|w| w == word)?;
-        let before = at.checked_sub(1).map(|i| words[i]);
-        let commanded = before.is_none_or(|w| BEFORE.contains(&w));
-        let asked = has(&["can", "could", "would", "will"])
-            && before.is_some_and(|w| matches!(w, "you" | "please" | "to" | "a"));
-        let shown = has(&["do", "show"]) && before == Some("a");
-        (commanded || asked || shown).then_some((*gesture, *now))
-    })
-}
-
-fn asked_in_german(text: &str) -> Option<(Gesture, &'static str)> {
-    const BEFORE: [&str; 17] = [
-        "bitte",
-        "mal",
-        "los",
-        "komm",
-        "jetzt",
-        "und",
-        "dann",
-        "doch",
-        "hey",
-        "hallo",
-        "ok",
-        "okay",
-        "so",
-        "ja",
-        "nochmal",
-        "nudgeling",
-        "please",
-    ];
-    const ASKS: [&str; 10] = [
-        "kannst",
-        "könntest",
-        "kannste",
-        "sollst",
-        "solltest",
-        "würdest",
-        "willst",
-        "magst",
-        "lass",
-        "darfst",
-    ];
-    let lower = text.to_lowercase();
-    let words: Vec<&str> = lower
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .collect();
-    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
-    if has(&[
-        "nicht", "nie", "kein", "keine", "keinen", "ohne", "stopp", "hör",
-    ]) {
-        return None;
-    }
-    MOVES
-        .iter()
-        .find_map(|(gesture, imperatives, infinitive, now)| {
-            let commanded = words.iter().enumerate().any(|(i, w)| {
-                imperatives.contains(w)
-                    && (i == 0
-                        || BEFORE.contains(&words[i - 1])
-                        || (*gesture == Gesture::Dance && has(&["zeig", "mach", "führ"])))
-            });
-            let asked = words.contains(infinitive)
-                && has(&ASKS)
-                && has(&["du", "kannste", "uns", "dich"])
-                && !has(&["ich", "wo", "wann", "warum", "wie"]);
-            (commanded || asked).then_some((*gesture, *now))
-        })
 }
 
 /// Without this the model makes up what a window shows (seen with
@@ -442,7 +283,8 @@ fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'sta
     match tool {
         "move_window" => Some(&lines.will_do),
         "remember" => Some(&lines.will_remember),
-        "set_alarm" | "play_gesture" => Some(&lines.all_right),
+        // Not for the body: it may not feel like it.
+        "set_alarm" => Some(&lines.all_right),
         "launch_app" | "forget" | "look_at_window" | "look_through_camera" => {
             Some(&lines.agree_in_bubble)
         }
@@ -514,6 +356,7 @@ impl Conversation {
             max_tokens: parts.max_tokens,
             tools: parts.tools,
             companion: parts.companion,
+            body: parts.body,
             associations: parts.associations,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
@@ -717,6 +560,9 @@ impl Conversation {
         if let Some(tools) = &self.tools {
             prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
             let specs = tools.specs();
+            if specs.iter().any(|t| t.name == body::TOOL) {
+                prompt.push_str(&body::guide(prompts));
+            }
             for (tool, guide) in [
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
                 (
@@ -994,18 +840,17 @@ impl Conversation {
             Some((text, message)) if text == user_text => message,
             _ => self.user_message(user_text).await,
         };
+        let mut moved = None;
         if let Some(note) = self.play_along(user_text) {
             // At the end: what was read ahead stays valid.
             let text = format!("\n{note}");
             user_message.content.push(ContentPart::Text { text });
-        } else if let Some((gesture, note)) = asked_move(user_text, language) {
-            tracing::info!(?gesture, "moves as asked");
-            self.hub.send(DaemonToStage::PlayGesture { gesture });
-            if let (Gesture::Dance, Some(companion)) = (gesture, &self.companion) {
-                life::lock(companion).played(Now::at(&Local::now()));
-            }
-            let text = format!("\n{note}");
-            user_message.content.push(ContentPart::Text { text });
+        } else if let Some((body, ability)) = self
+            .body
+            .as_ref()
+            .and_then(|body| Some((body, body::hear(user_text, language)?)))
+        {
+            moved = Some(ability.exchange(&body.asked(ability), turn));
         } else if self.tools.is_some() && asks_to_remember(user_text) {
             let now = language.of_prompts().pick(REMEMBER_NOW, REMEMBER_NOW_EN);
             let text = format!("\n{now}");
@@ -1016,6 +861,10 @@ impl Conversation {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
         let mut request = self.request(user_message.clone(), self.max_tokens);
+        // As if the model had called the tool: told in words instead, it learns
+        // to claim moves without calling it.
+        let mut tool_exchange: Vec<ChatMessage> = moved.map(Vec::from).unwrap_or_default();
+        request.messages.extend(tool_exchange.iter().cloned());
 
         // TTS worker: synthesizes sentences in order and queues them.
         let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<String>();
@@ -1053,7 +902,6 @@ impl Conversation {
         let mut first_token = None;
         let mut full_text = String::new();
         let mut said_anything = false;
-        let mut tool_exchange: Vec<ChatMessage> = Vec::new();
         // Something others wrote is in this turn: no more tools.
         let mut outside = false;
         for round in 0..=MAX_TOOL_ROUNDS {
@@ -1307,71 +1155,6 @@ mod tests {
         ] {
             assert!(!asks_to_remember(text), "{text}");
         }
-    }
-
-    #[test]
-    fn hears_when_it_should_move() {
-        for text in [
-            "Tanz!",
-            "Tanz mal für mich",
-            "Bitte tanze",
-            "Kannst du tanzen?",
-            "Lass uns tanzen",
-            "Zeig mir einen Tanz",
-            "Hey Nudgeling, tanz mal!",
-        ] {
-            assert_eq!(
-                asked_move(text, Language::De).map(|m| m.0),
-                Some(Gesture::Dance),
-                "{text}"
-            );
-        }
-        assert_eq!(
-            asked_move("Wink mal", Language::De).map(|m| m.0),
-            Some(Gesture::Wave)
-        );
-        assert_eq!(
-            asked_move("Verbeuge dich", Language::De).map(|m| m.0),
-            Some(Gesture::Bow)
-        );
-        for text in [
-            "Tanz nicht!",
-            "Hör auf zu tanzen",
-            "Der Tanz war schön",
-            "Ich war gestern tanzen",
-            "Kannst du mir sagen, wo ich tanzen lernen kann?",
-            "Ich winke dir",
-        ] {
-            assert_eq!(asked_move(text, Language::De), None, "{text}");
-        }
-    }
-
-    #[test]
-    fn hears_english_unless_it_speaks_german() {
-        let moves = |text, language| asked_move(text, language).map(|m| m.0);
-        for (text, gesture) in [
-            ("Dance!", Gesture::Dance),
-            ("Can you dance for me?", Gesture::Dance),
-            ("Could you please wave?", Gesture::Wave),
-            ("Show me a bow", Gesture::Bow),
-            ("Let's dance!", Gesture::Dance),
-            ("Do a dance", Gesture::Dance),
-            ("Tanz mal", Gesture::Dance),
-        ] {
-            assert_eq!(moves(text, Language::En), Some(gesture), "{text}");
-        }
-        for text in [
-            "Don't dance!",
-            "The dance was nice",
-            "Did you wave at me?",
-            "A heat wave is coming",
-        ] {
-            assert_eq!(moves(text, Language::En), None, "{text}");
-        }
-        assert_eq!(moves("Can you stretch?", Language::De), None);
-        let (_, note) = asked_move("Dance!", Language::Fr).expect("a move");
-        assert!(note.starts_with("[You are already dancing"), "{note}");
-        assert!(asks_to_remember("Please don't forget my birthday"));
     }
 
     #[test]

@@ -452,6 +452,30 @@ pub enum Gesture {
     Paper,
     /// The same with two fingers.
     Scissors,
+    /// Holds up its own right arm.
+    RaiseRightArm,
+    /// Holds up its own left arm.
+    RaiseLeftArm,
+    /// Holds up both arms.
+    RaiseArms,
+    /// Points to the left side of the screen.
+    PointLeft,
+    /// Points to the right side of the screen.
+    PointRight,
+    /// Nods.
+    Nod,
+    /// Shakes its head.
+    ShakeHead,
+    /// Claps its hands.
+    Clap,
+    /// Shrugs its shoulders.
+    Shrug,
+    /// Squats down and gets up again.
+    Crouch,
+    /// Hops on the spot.
+    Jump,
+    /// Turns around once.
+    TurnAround,
 }
 
 /// Where head and eyes should look.

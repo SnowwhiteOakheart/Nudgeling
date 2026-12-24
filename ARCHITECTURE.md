@@ -112,7 +112,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `voice_status` | `off`, `loading`, `ready` or `failed`, and `can_listen` (there is speech recognition); after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
@@ -400,7 +400,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
   talks while walking over), `list_windows`, `remember` (long-term memory), `set_alarm`, `list_alarms`,
-  `cancel_alarm`, `pomodoro`, `play_gesture`. llama-server streams
+  `cancel_alarm`, `pomodoro`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
   arrives. Tool calls and results stay in the history, trimmed by whole turns: with only the spoken
@@ -408,6 +408,16 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   `voice-test --test-window` restricts the tools to a daemon-owned window (`RestrictedDesktop`).
   Verified: "schieb das Testfenster ein ordentliches Stück nach rechts" → +350 px, "ein kleines
   Stück nach links" → −150 px, "ich heiße Alex und liebe Monstera … merk dir das" → stored.
+* **Body** (`body.rs`): `ABILITIES` is the one list of what the body can do on request (gestures,
+  walking, jumping onto the nearest other window, getting down). The tool `use_body`, the paragraph
+  about the body in the system prompt and the direct recognition of requests come from it, so the
+  model always knows its body and does not promise anything else. Clear requests in German and English
+  ("Heb deinen rechten Arm!") start at once without waiting for the model. It finds them in the
+  history as a `use_body` call with its result: told in plain words instead, it copied the pattern
+  and claimed later moves without calling the tool. Everything else goes through the tool. Before each move the buddy's own will has a
+  say (`companion/will.rs`, no model involved): a small chance to refuse, larger when tired, grumpy or
+  lazy by temperament. It then yawns, shrugs or shakes its head, and the model is told why. Asked again
+  within three minutes it gives in. Alarms, windows and memory are not subject to it.
 * **KV-cache-friendly prompt**: the system prompt is static (persona, context and tool rules);
   mood hint and recalled memories go into a `[Kontext: …]` block at the start of each user
   message and are stored in the history exactly as sent, so every turn only appends to an

@@ -24,6 +24,10 @@ const STATE_SIT := &"sit"
 ## Hangs from its hands; hands and feet are placed by the controller.
 const STATE_CLIMB := &"climb"
 
+## Smoothed facing (radians) and the turn of a gesture on top of it.
+var _yaw: float = 0.0
+var _turn: float = 0.0
+
 
 ## Standing height in meters.
 func get_height() -> float:
@@ -181,3 +185,14 @@ func set_talking(_talking: bool) -> void:
 ## idle animation variants.
 func set_mood_style(_label: StringName, _energy: float) -> void:
 	pass
+
+
+## Rotation around the vertical axis for this frame. `turn` is applied as it
+## is, as a full turn is no way at all for `lerp_angle`.
+func _step_yaw(facing: float, turn: float, delta: float) -> float:
+	if turn == 0.0 and _turn != 0.0:
+		# Over, or broken off: from there back the short way.
+		_yaw = wrapf(_yaw + _turn, -PI, PI)
+	_turn = turn
+	_yaw = lerp_angle(_yaw, facing * PI * 0.5, minf(delta * 8.0, 1.0))
+	return _yaw + _turn

@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_blinks()
 	_test_breath()
 	_test_gestures()
+	_test_body_gestures()
 	_test_falling()
 	_test_bubble_place()
 	_test_bubble_question()
@@ -36,6 +37,7 @@ func _initialize() -> void:
 	_test_hide_and_seek()
 	_test_avatar_on_two_screens()
 	_test_sitting()
+	_test_gestures_on_avatar()
 	_test_window_trips()
 	print("behaviour_test: %d checks, %d failed" % [_checks, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -156,6 +158,78 @@ func _test_gestures() -> void:
 		_check(GesturePose.weight(kind, total * 0.45) > 0.95, "%s is fully taken" % kind)
 	_check(not GesturePose.uses_hand(&"wave", true) and GesturePose.uses_hand(&"wave", false), "waves with the right hand")
 	_check(not GesturePose.is_known(&"nope"), "unknown gestures are rejected")
+
+
+## Arms, head, hops and turns on request.
+func _test_body_gestures() -> void:
+	var head := Vector3(0.0, 1.4, 0.0)
+	var hips := Vector3(0.0, 0.85, 0.0)
+	# Gesture -> [left hand, right hand].
+	var hands: Dictionary[StringName, Array] = {
+		&"raise_right_arm": [false, true], &"raise_left_arm": [true, false], &"raise_arms": [true, true],
+		&"point_left": [false, true], &"point_right": [true, false], &"nod": [false, false], &"shake_head": [false, false],
+		&"clap": [true, true], &"shrug": [true, true], &"crouch": [true, true], &"jump": [true, true], &"turn_around": [false, false],
+	}
+	for kind: StringName in hands:
+		_check(GesturePose.is_known(kind) and GesturePose.duration(kind) >= 1.5, "%s is known" % kind)
+		_check(GesturePose.uses_hand(kind, true) == hands[kind][0] and GesturePose.uses_hand(kind, false) == hands[kind][1], "%s uses the right hands" % kind)
+		_check(FingerPose.curls(kind, 1.0).is_empty() != (hands[kind][0] or hands[kind][1]), "%s has fingers for its hands" % kind)
+		var total: float = GesturePose.duration(kind)
+		for t: float in [0.0, total]:
+			_check(GesturePose.hop(kind, t) == 0.0 and GesturePose.squat(kind, t) == 0.0 and GesturePose.head_tilt(kind, t).is_zero_approx()
+				and GesturePose.spine_bend(kind, t) == 0.0 and GesturePose.shoulder_lift(kind, t) == 0.0, "%s is at rest at %.1f" % [kind, t])
+	var middle: float = GesturePose.duration(&"raise_arms") * 0.5
+	for is_left: bool in [true, false]:
+		var out: float = 1.0 if is_left else -1.0
+		var up: Vector3 = GesturePose.hand_target(&"raise_arms", is_left, middle, head, hips, 1.6)
+		_check(up.y > head.y + 0.3 and up.x * out > 0.12, "a raised hand is beside and above the head: %s" % up)
+		var low: Vector3 = GesturePose.hand_target(&"raise_arms", is_left, 0.05, head, hips, 1.6)
+		_check(low.y < hips.y and low.x * out > 0.12, "it starts hanging: %s" % low)
+		_check(GesturePose.hand_aim(&"raise_arms", is_left, middle)[1].z > 0.9, "shows its palm")
+		var beside: Vector3 = GesturePose.hand_target(&"shrug", is_left, 1.1, head, hips, 1.6)
+		_check(beside.x * out > 0.3 and GesturePose.hand_aim(&"shrug", is_left, 1.1)[1].y > 0.5, "shrugs with the palms up")
+	# The left of the screen is the avatar's right, -X.
+	for kind: StringName in [&"point_left", &"point_right"] as Array[StringName]:
+		var side: float = -1.0 if kind == &"point_left" else 1.0
+		var at: Vector3 = GesturePose.hand_target(kind, side > 0.0, 1.6, head, hips, 1.6)
+		_check(at.x * side > 0.8 and absf(at.y - head.y) < 0.2, "%s to the side: %s" % [kind, at])
+		_check(GesturePose.pointing_side(kind) == side, "%s: looks there too" % kind)
+		_check(GesturePose.hand_aim(kind, side > 0.0, 1.6)[0].x * side > 0.99, "%s with the finger" % kind)
+	_check(GesturePose.pointing_side(&"wave") == 0.0, "waving is not pointing")
+	var nods: int = _peaks(&"nod", func(t: float) -> float: return GesturePose.head_tilt(&"nod", t).x)
+	_check(nods == 3, "nods three times, not %d" % nods)
+	var shakes: int = _peaks(&"shake_head", func(t: float) -> float: return GesturePose.head_tilt(&"shake_head", t).y)
+	_check(shakes == 3 and GesturePose.head_tilt(&"shake_head", 0.8).y * GesturePose.head_tilt(&"shake_head", 1.1).y < 0.0, "shakes its head to both sides, %d times" % shakes)
+	var claps: int = _peaks(&"clap", func(t: float) -> float: return -GesturePose.hand_target(&"clap", true, t, head, hips, 1.6).x)
+	_check(claps == 6, "claps six times, not %d" % claps)
+	for i: int in 50:
+		_check(GesturePose.hand_target(&"clap", true, i * 0.05, head, hips, 1.6).x > 0.02, "the hands do not cross")
+	var hops: int = _peaks(&"jump", func(t: float) -> float: return GesturePose.hop(&"jump", t))
+	_check(hops == 2, "hops twice, not %d times" % hops)
+	for i: int in 2:
+		var from: float = i * GesturePose.HOP_S
+		var high: float = GesturePose.hop(&"jump", from + (GesturePose.HOP_AIR.x + GesturePose.HOP_AIR.y) * 0.5)
+		_check(is_equal_approx(high, GesturePose.HOP_HEIGHT) and high >= 0.25 and high <= 0.3, "highest in the middle")
+		_check(GesturePose.hop(&"jump", from + GesturePose.HOP_AIR.x) == 0.0 and GesturePose.hop(&"jump", from + GesturePose.HOP_AIR.y + 0.001) == 0.0, "back on the floor")
+		_check(GesturePose.squat(&"jump", from + 0.2) > 0.6 and GesturePose.squat(&"jump", from + GesturePose.HOP_AIR.y + 0.07) > 0.4, "winds up and lands softly")
+	_check(GesturePose.squat(&"crouch", 1.5) > 1.2 and GesturePose.hop(&"crouch", 1.5) == 0.0, "squats down")
+	var last: float = 0.0
+	for i: int in 37:
+		var angle: float = GesturePose.turn(&"turn_around", i * 0.05)
+		_check(angle >= last and angle - last < 0.4, "turns on evenly")
+		last = angle
+	_check(GesturePose.turn(&"turn_around", 0.0) == 0.0 and is_equal_approx(last, TAU), "one full turn")
+
+
+## How often `value` of the time is highest for a moment.
+func _peaks(kind: StringName, value: Callable) -> int:
+	var count: int = 0
+	var step: float = 0.01
+	for i: int in range(1, int(GesturePose.duration(kind) / step)):
+		var now: float = value.call(i * step)
+		if now > float(value.call((i - 1) * step)) + 0.00001 and now >= float(value.call((i + 1) * step)) and now > float(value.call(0.0)) + 0.02:
+			count += 1
+	return count
 
 
 func _test_falling() -> void:
@@ -828,6 +902,98 @@ func _test_sitting() -> void:
 	_check(not avatar.is_seat_bound() and avatar.anchor_px.y == 1290.0, "changes its mind on the way")
 	avatar.free()
 	camera.free()
+
+
+## What a gesture does with the whole body, and that nothing of it remains.
+func _test_gestures_on_avatar() -> void:
+	var camera := Camera3D.new()
+	var space := StageSpace.new(camera, 190.0, 30.0)
+	space.set_layout(_two_screens(), Rect2i(-2400, 0, 4960, 1599))
+	var avatar := AvatarController.new()
+	root.add_child(camera)
+	root.add_child(avatar)
+	avatar.setup(space)
+	var rig: PlaceholderAvatar = avatar.rig as PlaceholderAvatar
+	var feet: Vector2 = avatar.anchor_px
+	var ground: float = avatar.global_position.y
+	var bounds: Rect2i = avatar.screen_bounds()
+	avatar.play_gesture(&"jump")
+	var highest: float = 0.0
+	for i: int in 60 * 3:
+		_step(avatar)
+		highest = maxf(highest, avatar.global_position.y - ground)
+		_check(avatar.anchor_px == feet and avatar.screen_bounds() == bounds, "a hop is only for the picture")
+	_check(highest > 0.25 * rig.get_height() and highest < 0.3 * rig.get_height(), "hops %.2f m high" % highest)
+	_check(not avatar.is_gesturing() and avatar.global_position.y == ground and rig._crouch == 0.0, "stands again after it")
+
+	# Broken off in the middle, in every way.
+	for kind: StringName in [&"jump", &"crouch", &"turn_around"] as Array[StringName]:
+		for how: String in ["stop", "pick_up", "walk", "push"]:
+			var what: String = "%s, %s" % [kind, how]
+			avatar.teleport(feet)
+			avatar.play_gesture(kind)
+			for i: int in 32 if kind == &"jump" else 60:
+				_step(avatar)
+			match kind:
+				&"jump":
+					_check(avatar.global_position.y > ground + 0.3, "is in the air: %s" % what)
+				&"crouch":
+					_check(rig._crouch > 1.0, "is down: %s" % what)
+				&"turn_around":
+					_check(cos(rig._body.rotation.y) < -0.5, "shows its back: %s" % what)
+			match how:
+				"stop":
+					avatar.stop_gesture()
+				"pick_up":
+					avatar.pick_up()
+					avatar.carry_to(feet, feet)
+				"walk":
+					avatar.move_to(feet - Vector2(30.0, 0.0), "walk", 200.0)
+				"push":
+					avatar.busy = true
+			var steps: int = 20 if how == "stop" else 90
+			for i: int in steps:
+				_step(avatar)
+			_check(not avatar.is_gesturing() and avatar._hop == 0.0 and avatar._squat == 0.0 and rig._crouch == 0.0, "nothing remains: %s" % what)
+			_check(is_equal_approx(avatar.global_position.y, space.screen_to_world(avatar.anchor_px).y), "stands where it should: %s" % what)
+			avatar.busy = false
+			avatar.let_go()
+			for i: int in 120:
+				_step(avatar)
+			if how != "walk":
+				_check(cos(rig._body.rotation.y) > 0.99, "faces the user again: %s" % what)
+
+	avatar.move_to(feet - Vector2(60.0, 0.0), "walk", 200.0)
+	_run(avatar, 1.0)
+	avatar.play_gesture(&"point_left")
+	for i: int in 60:
+		_step(avatar)
+	_check(cos(rig._body.rotation.y) > 0.99, "turns to the user before it points")
+	_check(avatar._gaze.x < -0.3, "looks where it points")
+	avatar.play_gesture(&"turn_around")
+	for i: int in 60 * 2:
+		_step(avatar)
+	_check(not avatar.is_gesturing() and cos(rig._body.rotation.y) > 0.99, "faces the user after a full turn")
+
+	_seat_at(avatar, Vector2(1500, 700))
+	for kind: StringName in [&"jump", &"crouch", &"turn_around", &"dance"] as Array[StringName]:
+		avatar.play_gesture(kind)
+		_check(avatar._gesture == &"cheer", "cheers on its seat instead: %s" % kind)
+		_run(avatar, 0.5)
+		_check(avatar._hop == 0.0 and rig._crouch == 0.0, "stays on its seat: %s" % kind)
+		avatar.stop_gesture()
+	for kind: StringName in [&"raise_right_arm", &"raise_left_arm", &"raise_arms", &"point_left", &"point_right", &"nod", &"shake_head", &"clap", &"shrug"] as Array[StringName]:
+		avatar.play_gesture(kind)
+		_check(avatar._gesture == kind and avatar.seated_on() == 7, "works while sitting: %s" % kind)
+		avatar.stop_gesture()
+	avatar.free()
+	camera.free()
+
+
+## One frame of the avatar and its figure.
+func _step(avatar: AvatarController) -> void:
+	avatar._process(1.0 / 60.0)
+	avatar.rig._process(1.0 / 60.0)
 
 
 ## Gets up on a window, walks to its corner and comes down in every way.

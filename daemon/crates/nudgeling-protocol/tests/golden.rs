@@ -501,6 +501,18 @@ fn play_gesture_and_bubble() {
         (Gesture::Rock, "rock"),
         (Gesture::Paper, "paper"),
         (Gesture::Scissors, "scissors"),
+        (Gesture::RaiseRightArm, "raise_right_arm"),
+        (Gesture::RaiseLeftArm, "raise_left_arm"),
+        (Gesture::RaiseArms, "raise_arms"),
+        (Gesture::PointLeft, "point_left"),
+        (Gesture::PointRight, "point_right"),
+        (Gesture::Nod, "nod"),
+        (Gesture::ShakeHead, "shake_head"),
+        (Gesture::Clap, "clap"),
+        (Gesture::Shrug, "shrug"),
+        (Gesture::Crouch, "crouch"),
+        (Gesture::Jump, "jump"),
+        (Gesture::TurnAround, "turn_around"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

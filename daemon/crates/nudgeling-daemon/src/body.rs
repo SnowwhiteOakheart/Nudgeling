@@ -1,0 +1,843 @@
+//! What the buddy can do with its body when it is asked, by the user directly
+//! or by the language model through the tool [`TOOL`].
+//!
+//! [`ABILITIES`] is the one list: the tool, the system prompt and the direct
+//! recognition of requests ([`hear`]) all come from it, so the model always
+//! knows what the body can do. Whether it feels like it is up to its own will
+//! ([`Companion::excuse`](nudgeling_brain::companion::Companion::excuse)), not
+//! to the model.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use chrono::Local;
+use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::will::Excuse;
+use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
+use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
+use nudgeling_desktop::DesktopAdapter;
+use nudgeling_protocol::{
+    DaemonToStage, Descent, Gesture, Language, Locomotion, MoodLabel, ScreenPoint, UiLanguage,
+};
+use serde_json::json;
+
+use crate::ipc::StageHub;
+use crate::life::{self, SharedCompanion, StageView};
+use crate::perch::{PerchError, Percher};
+
+/// Name of the tool for the language model.
+pub const TOOL: &str = "use_body";
+/// How long it stays on a window it was sent to.
+const STAY: Duration = Duration::from_secs(10 * 60);
+const WALK_SPEED_PX: f32 = 220.0;
+/// Length of a walk to one side.
+const WALK_PX: i32 = 450;
+/// It keeps this far from the ends of the desktop.
+const MARGIN_PX: i32 = 80;
+/// Shorter ways do not count as going somewhere.
+const LEAST_WALK_PX: i32 = 40;
+/// Longer sentences are about something else.
+const MAX_WORDS: usize = 12;
+
+/// Where it walks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// Some steps to the left.
+    Left,
+    /// Some steps to the right.
+    Right,
+    /// To the middle of the desktop.
+    Middle,
+    /// To the mouse pointer.
+    Pointer,
+}
+
+/// What the body does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Move {
+    /// A gesture on the spot.
+    Gesture(Gesture),
+    /// Walks on the floor.
+    Walk(Way),
+    /// Jumps onto the nearest other window.
+    NextWindow,
+    /// Gets down from the window it sits on.
+    GetDown,
+}
+
+/// Something the body can do.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ability {
+    /// Name for the model.
+    pub name: &'static str,
+    /// What happens.
+    pub what: Move,
+    /// Takes strength: tired it would rather not.
+    hard: bool,
+    /// "Du …" and "You …" while it does it.
+    german: &'static str,
+    english: &'static str,
+}
+
+const fn gesture(
+    name: &'static str,
+    gesture: Gesture,
+    hard: bool,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what: Move::Gesture(gesture),
+        hard,
+        german,
+        english,
+    }
+}
+
+const fn going(
+    name: &'static str,
+    what: Move,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what,
+        hard: true,
+        german,
+        english,
+    }
+}
+
+/// Everything it can do on request.
+#[rustfmt::skip]
+pub const ABILITIES: [Ability; 27] = [
+    gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
+    gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
+    gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
+    gesture("point_left", Gesture::PointLeft, false, "zeigst nach links", "point to the left"),
+    gesture("point_right", Gesture::PointRight, false, "zeigst nach rechts", "point to the right"),
+    gesture("wave", Gesture::Wave, false, "winkst", "wave"),
+    gesture("nod", Gesture::Nod, false, "nickst", "nod"),
+    gesture("shake_head", Gesture::ShakeHead, false, "schüttelst den Kopf", "shake your head"),
+    gesture("shrug", Gesture::Shrug, false, "zuckst mit den Schultern", "shrug your shoulders"),
+    gesture("clap", Gesture::Clap, false, "klatschst", "clap your hands"),
+    gesture("bow", Gesture::Bow, false, "verbeugst dich", "bow"),
+    gesture("heart", Gesture::Heart, false, "formst ein Herz", "form a heart"),
+    gesture("think", Gesture::Think, false, "denkst sichtbar nach", "think visibly"),
+    gesture("sigh", Gesture::Sigh, false, "seufzt", "sigh"),
+    gesture("yawn", Gesture::Yawn, false, "gähnst", "yawn"),
+    gesture("stretch", Gesture::Stretch, false, "streckst dich", "stretch"),
+    gesture("cheer", Gesture::Cheer, false, "jubelst", "cheer"),
+    gesture("dance", Gesture::Dance, true, "tanzt", "dance"),
+    gesture("jump", Gesture::Jump, true, "hüpfst auf der Stelle", "jump on the spot"),
+    gesture("crouch", Gesture::Crouch, true, "gehst in die Hocke", "squat down"),
+    gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal im Kreis", "turn around once"),
+    going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
+    going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
+    going("walk_to_middle", Move::Walk(Way::Middle), "gehst in die Mitte", "walk to the middle"),
+    going("come_here", Move::Walk(Way::Pointer), "kommst zum Mauszeiger des Nutzers", "come to the user's mouse pointer"),
+    going("jump_to_next_window", Move::NextWindow, "springst auf das nächste Fenster und setzt dich darauf", "jump onto the next window and sit down on it"),
+    going("get_down", Move::GetDown, "kommst vom Fenster herunter", "get down from the window"),
+];
+
+/// The ability with this name.
+#[must_use]
+pub fn ability(name: &str) -> Option<&'static Ability> {
+    let name = name.trim();
+    ABILITIES.iter().find(|a| a.name.eq_ignore_ascii_case(name))
+}
+
+/// The tool for the model.
+#[must_use]
+pub fn spec() -> ToolSpec {
+    let names: Vec<&str> = ABILITIES.iter().map(|a| a.name).collect();
+    ToolSpec {
+        name: TOOL.into(),
+        description: "Do something with your own body. This is everything your body can do.".into(),
+        parameters: json!({
+            "type": "object",
+            "properties": {"action": {"type": "string", "enum": names}},
+            "required": ["action"]
+        }),
+    }
+}
+
+/// What the body can do, for the system prompt.
+#[must_use]
+pub fn guide(language: UiLanguage) -> String {
+    let list: Vec<String> = ABILITIES
+        .iter()
+        .map(|a| format!("{} (du {})", a.name, a.german))
+        .collect();
+    match language {
+        UiLanguage::De => format!(
+            " Dein Körper: Du hast wirklich einen und bewegst ihn mit use_body. Du kannst: {}. \
+             Will der Nutzer, dass du etwas davon tust, oder willst du selbst nicken, zeigen oder dich \
+             sonst bewegen, rufe IMMER ZUERST use_body auf; ohne diesen \
+             Aufruf in DIESER Antwort bewegst du dich nicht. Anderes (Handstand, Salto …) kann dein Körper nicht, sag \
+             das dann ehrlich. Du hast einen eigenen Willen: Ob du gerade Lust hast, steht im \
+             Ergebnis.",
+            list.join(", ")
+        ),
+        UiLanguage::En => format!(
+            " Your body: you really have one and move it with use_body. You can: {}. If the user \
+             wants you to do one of these, or you want to nod, point or move yourself, ALWAYS call use_body FIRST; without that call in THIS answer \
+             you do not move. Your body can do nothing else (handstand, somersault …), say so honestly then. You have a will \
+             of your own: the result tells whether you feel like it.",
+            ABILITIES
+                .iter()
+                .map(|a| format!("{} (you {})", a.name, a.english))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+/// What came of a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// It does it right now.
+    Does,
+    /// It does not feel like it.
+    Refuses(Excuse),
+    /// Not possible right now, and why.
+    Cannot(&'static str),
+}
+
+const fn excuse_words(excuse: Excuse) -> &'static str {
+    match excuse {
+        Excuse::Tired => "you are too tired for that right now",
+        Excuse::Grumpy => "you are in a bad mood and do not want to",
+        Excuse::NoDesire => "you just do not feel like it",
+    }
+}
+
+impl Ability {
+    /// What became of a request that the model did not handle itself, as if it
+    /// had called the tool. `turn` makes the call's id unique.
+    #[must_use]
+    pub fn exchange(&self, answer: &Answer, turn: u64) -> [ChatMessage; 2] {
+        let id = format!("body-{turn}");
+        let call = ToolCallRequest {
+            id: id.clone(),
+            name: TOOL.into(),
+            arguments: json!({"action": self.name}),
+            signature: None,
+        };
+        [
+            ChatMessage::assistant_tool_calls("", vec![call]),
+            ChatMessage::tool_result(id, self.result(answer)),
+        ]
+    }
+
+    /// Result of the tool call.
+    #[must_use]
+    pub fn result(&self, answer: &Answer) -> String {
+        match answer {
+            Answer::Does => format!("you now {}. Say one short sentence", self.english),
+            Answer::Refuses(excuse) => format!(
+                "not done: {}. Say so briefly in your own way",
+                excuse_words(*excuse)
+            ),
+            Answer::Cannot(why) => format!("not done: {why}"),
+        }
+    }
+}
+
+/// Moves the buddy on request. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Body {
+    pub(crate) desktop: Arc<dyn DesktopAdapter>,
+    pub(crate) hub: StageHub,
+    pub(crate) mood: Arc<Mutex<DefaultMoodEngine>>,
+    pub(crate) companion: SharedCompanion,
+    pub(crate) percher: Percher,
+    pub(crate) stage: Arc<Mutex<StageView>>,
+}
+
+impl Body {
+    /// The user wants it to do something: it does, if it can and feels like it.
+    #[must_use]
+    pub fn asked(&self, ability: &Ability) -> Answer {
+        if let Err(why) = self.can(ability.what) {
+            return Answer::Cannot(why);
+        }
+        let now = Now::at(&Local::now());
+        let grumpy = {
+            let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
+            mood.snapshot().label == MoodLabel::Grumpy
+        };
+        let excuse = life::lock(&self.companion).excuse(now, ability.hard, grumpy);
+        if let Some(excuse) = excuse {
+            tracing::info!(ability = ability.name, ?excuse, "does not want to");
+            self.hub.send(DaemonToStage::PlayGesture {
+                gesture: match excuse {
+                    Excuse::Tired => Gesture::Yawn,
+                    Excuse::Grumpy => Gesture::ShakeHead,
+                    Excuse::NoDesire => Gesture::Shrug,
+                },
+            });
+            return Answer::Refuses(excuse);
+        }
+        match self.does(ability.what) {
+            Ok(()) => {
+                tracing::info!(ability = ability.name, "moves as asked");
+                if matches!(
+                    ability.what,
+                    Move::Gesture(Gesture::Dance) | Move::NextWindow
+                ) {
+                    life::lock(&self.companion).played(now);
+                }
+                Answer::Does
+            }
+            Err(why) => Answer::Cannot(why),
+        }
+    }
+
+    fn view(&self) -> StageView {
+        *self.stage.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn can(&self, what: Move) -> Result<(), &'static str> {
+        if self.view().is_busy() {
+            return Err("you are busy with something else");
+        }
+        let sits = self.percher.is_sitting();
+        match what {
+            Move::GetDown if !sits => Err("you are standing on the floor already"),
+            Move::Gesture(
+                Gesture::Dance | Gesture::Jump | Gesture::Crouch | Gesture::TurnAround,
+            ) if sits => Err("you are sitting on a window and have to get down first"),
+            _ => Ok(()),
+        }
+    }
+
+    fn does(&self, what: Move) -> Result<(), &'static str> {
+        match what {
+            Move::Gesture(gesture) => {
+                self.hub.send(DaemonToStage::PlayGesture { gesture });
+                Ok(())
+            }
+            Move::Walk(way) => self.walk(way),
+            Move::NextWindow => match self.percher.sit_on_next(self.view().x(), STAY) {
+                Ok(_) => Ok(()),
+                Err(PerchError::NoSeat) => {
+                    Err("there is no other window with a free upper edge and room above it")
+                }
+                Err(err) => {
+                    tracing::debug!(%err, "cannot jump onto a window");
+                    Err("you cannot get onto a window right now")
+                }
+            },
+            Move::GetDown => {
+                if let Err(err) = self.explore(true, None) {
+                    tracing::debug!(%err, "hops down instead");
+                    self.percher.leave();
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn walk(&self, way: Way) -> Result<(), &'static str> {
+        const UNKNOWN: &str = "you do not know where you are";
+        let (overlay, x) = self.view().place().ok_or(UNKNOWN)?;
+        let wanted = match way {
+            Way::Left => x - WALK_PX,
+            Way::Right => x + WALK_PX,
+            Way::Middle => overlay.x + overlay.width / 2,
+            Way::Pointer => {
+                let pointer = self.desktop.get_cursor_position();
+                pointer.map_err(|_| "you cannot see the mouse pointer")?.x
+            }
+        };
+        let (from, to) = (overlay.x + MARGIN_PX, overlay.right() - MARGIN_PX);
+        let target = wanted.clamp(from.min(to), to.max(from));
+        if (target - x).abs() < LEAST_WALK_PX {
+            return Err("you are there already");
+        }
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            // The stage puts it onto its floor.
+            target: ScreenPoint::new(target, overlay.bottom()),
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: WALK_SPEED_PX,
+        });
+        Ok(())
+    }
+
+    /// Walks around on its window; how it gets down is up to its mood, or
+    /// `wanted`. `must`: it does not stay.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn explore(
+        &self,
+        must: bool,
+        wanted: Option<Descent>,
+    ) -> Result<Option<Descent>, PerchError> {
+        let rolls = life::lock(&self.companion).rolls();
+        let descent = self.percher.explore(rolls, |high| {
+            life::lock(&self.companion).at_the_edge(high, must, wanted)
+        })?;
+        tracing::info!(?descent, "walks around on the window");
+        Ok(descent)
+    }
+}
+
+/// How the user asks for an ability in one language.
+struct Phrase {
+    ability: &'static str,
+    /// First words of a command.
+    commands: &'static [&'static str],
+    /// Verb of a question ("Kannst du …?").
+    infinitives: &'static [&'static str],
+    /// One word of every group has to be there.
+    needs: &'static [&'static [&'static str]],
+    /// Longest command; for words that mean something else as well.
+    most: usize,
+}
+
+const fn phrase(
+    ability: &'static str,
+    commands: &'static [&'static str],
+    infinitives: &'static [&'static str],
+    needs: &'static [&'static [&'static str]],
+) -> Phrase {
+    Phrase {
+        ability,
+        commands,
+        infinitives,
+        needs,
+        most: MAX_WORDS,
+    }
+}
+
+const JUMP_DE: &[&str] = &["spring", "springe", "hüpf", "hüpfe", "kletter", "klettere"];
+const JUMPING_DE: &[&str] = &["springen", "hüpfen", "klettern"];
+const LIFT_DE: &[&str] = &["heb", "hebe", "streck", "strecke", "nimm", "reck", "recke"];
+const LIFTING_DE: &[&str] = &[
+    "heben",
+    "hochheben",
+    "strecken",
+    "hochstrecken",
+    "hochnehmen",
+];
+const GO_DE: &[&str] = &["geh", "gehe", "lauf", "laufe"];
+const GOING_DE: &[&str] = &["gehen", "laufen"];
+const DOWN_DE: &[&str] = &["runter", "herunter", "hinunter"];
+const ARM_DE: &[&str] = &["arm", "hand"];
+const ARMS_DE: &[&str] = &["arme", "hände"];
+const RIGHT_DE: &[&str] = &["rechten", "rechte"];
+const LEFT_DE: &[&str] = &["linken", "linke"];
+
+/// The first one that fits counts: special ones before general ones.
+#[rustfmt::skip]
+const GERMAN: &[Phrase] = &[
+    phrase("raise_right_arm", LIFT_DE, LIFTING_DE, &[RIGHT_DE, ARM_DE]),
+    phrase("raise_left_arm", LIFT_DE, LIFTING_DE, &[LEFT_DE, ARM_DE]),
+    phrase("raise_right_arm", RIGHT_DE, &[], &[ARM_DE, &["hoch"]]),
+    phrase("raise_left_arm", LEFT_DE, &[], &[ARM_DE, &["hoch"]]),
+    phrase("raise_arms", LIFT_DE, LIFTING_DE, &[ARMS_DE]),
+    phrase("raise_arms", ARMS_DE, &[], &[&["hoch"]]),
+    phrase("raise_right_arm", &["heb", "hebe"], &["heben", "hochheben"], &[ARM_DE]),
+    phrase("get_down", JUMP_DE, JUMPING_DE, &[DOWN_DE]),
+    phrase("get_down", &["komm", "komme", "geh", "gehe"], &["runterkommen", "herunterkommen"], &[DOWN_DE]),
+    phrase("get_down", &[], &["runterkommen", "herunterkommen", "runterspringen", "runterklettern"], &[]),
+    phrase("jump_to_next_window", JUMP_DE, JUMPING_DE, &[&["fenster"]]),
+    phrase("jump", &["spring", "springe", "hüpf", "hüpfe"], &["springen", "hüpfen"], &[]),
+    phrase("point_left", &["zeig", "zeige", "deute"], &["zeigen", "deuten"], &[&["links"]]),
+    phrase("point_right", &["zeig", "zeige", "deute"], &["zeigen", "deuten"], &[&["rechts"]]),
+    phrase("walk_left", GO_DE, GOING_DE, &[&["links"]]),
+    phrase("walk_right", GO_DE, GOING_DE, &[&["rechts"]]),
+    phrase("walk_to_middle", GO_DE, GOING_DE, &[&["mitte"]]),
+    phrase("crouch", GO_DE, GOING_DE, &[&["hocke", "knie"]]),
+    phrase("crouch", &["hock", "hocke", "duck", "ducke"], &["hocken", "hinhocken", "ducken"], &[&["dich"]]),
+    phrase("come_here", &["komm", "komme"], &["kommen", "herkommen"], &[&["her", "hierher", "herkommen"]]),
+    phrase("come_here", &["komm", "komme"], &["kommen"], &[&["zu"], &["mir"]]),
+    phrase("shake_head", &["schüttel", "schüttle", "schüttele"], &["schütteln"], &[&["kopf"]]),
+    phrase("shrug", &["zuck", "zucke"], &["zucken"], &[&["schultern", "achseln"]]),
+    phrase("clap", &["klatsch", "klatsche"], &["klatschen"], &[]),
+    phrase("turn_around", &["dreh", "drehe"], &["drehen", "umdrehen"], &[&["dich"]]),
+    Phrase { most: 3, ..phrase("nod", &["nick", "nicke"], &["nicken"], &[]) },
+    phrase("dance", &["tanz", "tanze", "dance"], &["tanzen"], &[]),
+    phrase("wave", &["wink", "winke", "wave"], &["winken"], &[]),
+    phrase("bow", &["verbeug", "verbeuge"], &["verbeugen"], &[]),
+    phrase("stretch", &["streck", "strecke"], &["strecken"], &[]),
+    phrase("cheer", &["jubel", "juble"], &["jubeln"], &[]),
+];
+
+const LIFT_EN: &[&str] = &["raise", "lift"];
+const PUT_EN: &[&str] = &["put", "hold"];
+const ARM_EN: &[&str] = &["arm", "hand"];
+const ARMS_EN: &[&str] = &["arms", "hands"];
+const UP_EN: &[&str] = &["up"];
+const GO_EN: &[&str] = &["walk", "go"];
+const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
+
+/// In English command and infinitive are the same word.
+#[rustfmt::skip]
+const ENGLISH: &[Phrase] = &[
+    phrase("raise_right_arm", LIFT_EN, LIFT_EN, &[&["right"], ARM_EN]),
+    phrase("raise_left_arm", LIFT_EN, LIFT_EN, &[&["left"], ARM_EN]),
+    phrase("raise_right_arm", PUT_EN, PUT_EN, &[&["right"], ARM_EN, UP_EN]),
+    phrase("raise_left_arm", PUT_EN, PUT_EN, &[&["left"], ARM_EN, UP_EN]),
+    phrase("raise_arms", LIFT_EN, LIFT_EN, &[ARMS_EN]),
+    phrase("raise_arms", PUT_EN, PUT_EN, &[ARMS_EN, UP_EN]),
+    phrase("raise_arms", ARMS_EN, &[], &[UP_EN]),
+    phrase("raise_right_arm", LIFT_EN, LIFT_EN, &[ARM_EN]),
+    phrase("get_down", &["jump", "hop", "climb", "get", "come"], &["jump", "hop", "climb", "get", "come"], &[&["down"]]),
+    phrase("jump_to_next_window", JUMP_EN, JUMP_EN, &[&["window"]]),
+    phrase("jump", &["jump", "hop"], &["jump", "hop"], &[]),
+    phrase("point_left", &["point"], &["point"], &[&["left"]]),
+    phrase("point_right", &["point"], &["point"], &[&["right"]]),
+    phrase("walk_left", GO_EN, GO_EN, &[&["left"]]),
+    phrase("walk_right", GO_EN, GO_EN, &[&["right"]]),
+    phrase("walk_to_middle", GO_EN, GO_EN, &[&["middle", "center", "centre"]]),
+    Phrase { most: 5, ..phrase("come_here", &["come"], &["come"], &[&["here", "over"]]) },
+    phrase("shake_head", &["shake"], &["shake"], &[&["head"]]),
+    phrase("shrug", &["shrug"], &["shrug"], &[]),
+    phrase("clap", &["clap"], &["clap"], &[]),
+    phrase("crouch", &["crouch", "squat", "duck"], &["crouch", "squat", "duck"], &[]),
+    phrase("turn_around", &["turn", "spin"], &["turn", "spin"], &[&["around"]]),
+    phrase("nod", &["nod"], &["nod"], &[]),
+    phrase("dance", &["dance"], &["dance"], &[]),
+    phrase("wave", &["wave"], &["wave"], &[]),
+    phrase("bow", &["bow"], &["bow"], &[]),
+    phrase("stretch", &["stretch"], &["stretch"], &[]),
+    phrase("cheer", &["cheer"], &["cheer"], &[]),
+];
+
+/// Recognises "Heb deinen rechten Arm!", "Kannst du tanzen?" and "Can you
+/// dance?". The model often only claims to do it, so the body starts without
+/// waiting for it. Everything else is left to the model.
+#[must_use]
+pub fn hear(text: &str, language: Language) -> Option<&'static Ability> {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() || words.len() > MAX_WORDS {
+        return None;
+    }
+    let phrase = if language == Language::De {
+        hear_german(&words)
+    } else {
+        hear_english(&words).or_else(|| hear_german(&words))
+    };
+    ability(phrase?.ability)
+}
+
+fn has(words: &[&str], list: &[&str]) -> bool {
+    words.iter().any(|w| list.contains(w))
+}
+
+impl Phrase {
+    fn fits(&self, words: &[&str]) -> bool {
+        self.needs.iter().all(|group| has(words, group))
+    }
+}
+
+fn hear_german(words: &[&str]) -> Option<&'static Phrase> {
+    const BEFORE: [&str; 19] = [
+        "bitte",
+        "mal",
+        "los",
+        "komm",
+        "jetzt",
+        "und",
+        "dann",
+        "doch",
+        "hey",
+        "hallo",
+        "ok",
+        "okay",
+        "so",
+        "ja",
+        "nochmal",
+        "nudgeling",
+        "please",
+        "nun",
+        "bitteschön",
+    ];
+    const ASKS: [&str; 10] = [
+        "kannst",
+        "könntest",
+        "kannste",
+        "sollst",
+        "solltest",
+        "würdest",
+        "willst",
+        "magst",
+        "lass",
+        "darfst",
+    ];
+    const NO: [&str; 8] = [
+        "nicht", "nie", "kein", "keine", "keinen", "ohne", "stopp", "hör",
+    ];
+    if has(words, &NO) {
+        return None;
+    }
+    GERMAN.iter().find(|phrase| {
+        if !phrase.fits(words) {
+            return false;
+        }
+        let commanded = words.len() <= phrase.most
+            && words.iter().enumerate().any(|(i, w)| {
+                phrase.commands.contains(w)
+                    && (i == 0
+                        || BEFORE.contains(&words[i - 1])
+                        || (phrase.ability == "dance" && has(words, &["zeig", "mach", "führ"])))
+            });
+        let asked = has(words, phrase.infinitives)
+            && has(words, &ASKS)
+            && has(words, &["du", "kannste", "uns", "dich"])
+            && !has(words, &["ich", "wo", "wann", "warum", "wie"]);
+        commanded || asked
+    })
+}
+
+fn hear_english(words: &[&str]) -> Option<&'static Phrase> {
+    const BEFORE: [&str; 17] = [
+        "please",
+        "now",
+        "and",
+        "then",
+        "hey",
+        "hi",
+        "hello",
+        "ok",
+        "okay",
+        "so",
+        "yes",
+        "again",
+        "just",
+        "come",
+        "on",
+        "nudgeling",
+        "s",
+    ];
+    const NO: [&str; 12] = [
+        "not", "don", "never", "no", "stop", "without", "why", "how", "when", "where", "did",
+        "ahead",
+    ];
+    if has(words, &NO) {
+        return None;
+    }
+    ENGLISH.iter().find(|phrase| {
+        if !phrase.fits(words) {
+            return false;
+        }
+        words.iter().enumerate().any(|(i, w)| {
+            let before = i.checked_sub(1).map(|i| words[i]);
+            let commanded = phrase.commands.contains(w)
+                && words.len() <= phrase.most
+                && before.is_none_or(|w| BEFORE.contains(&w));
+            let verb = phrase.infinitives.contains(w);
+            let asked = verb
+                && has(words, &["can", "could", "would", "will"])
+                && before.is_some_and(|w| matches!(w, "you" | "please" | "to" | "a"));
+            let shown = verb && has(words, &["do", "show"]) && before == Some("a");
+            commanded || asked || shown
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nudgeling_brain::companion::needs::Temperament;
+    use nudgeling_brain::mood::Personality;
+    use nudgeling_desktop::MockDesktop;
+    use nudgeling_protocol::ScreenRect;
+
+    fn heard(text: &str, language: Language) -> Option<&'static str> {
+        hear(text, language).map(|a| a.name)
+    }
+
+    #[test]
+    fn every_phrase_names_an_ability() {
+        for phrase in GERMAN.iter().chain(ENGLISH) {
+            assert!(ability(phrase.ability).is_some(), "{}", phrase.ability);
+        }
+        let mut names: Vec<_> = ABILITIES.iter().map(|a| a.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), ABILITIES.len());
+        // The model hears of every one, in the tool and in the prompt.
+        let tool = spec().parameters.to_string();
+        for ability in &ABILITIES {
+            assert!(tool.contains(ability.name));
+            assert!(guide(UiLanguage::De).contains(ability.german));
+            assert!(guide(UiLanguage::En).contains(ability.english));
+        }
+    }
+
+    #[test]
+    fn hears_when_it_should_move() {
+        for (text, name) in [
+            ("Tanz!", "dance"),
+            ("Tanz mal für mich", "dance"),
+            ("Bitte tanze", "dance"),
+            ("Kannst du tanzen?", "dance"),
+            ("Lass uns tanzen", "dance"),
+            ("Zeig mir einen Tanz", "dance"),
+            ("Hey Nudgeling, tanz mal!", "dance"),
+            ("Wink mal", "wave"),
+            ("Verbeuge dich", "bow"),
+            ("Streck dich mal", "stretch"),
+            ("Heb deinen rechten Arm", "raise_right_arm"),
+            ("Heb mal die linke Hand!", "raise_left_arm"),
+            ("Kannst du bitte deinen linken Arm heben?", "raise_left_arm"),
+            ("Heb den Arm", "raise_right_arm"),
+            ("Hebe beide Arme", "raise_arms"),
+            ("Hände hoch!", "raise_arms"),
+            ("Rechten Arm hoch!", "raise_right_arm"),
+            ("Zeig nach links", "point_left"),
+            ("Nick mal", "nod"),
+            ("Schüttel den Kopf", "shake_head"),
+            ("Zuck mit den Schultern", "shrug"),
+            ("Klatsch in die Hände", "clap"),
+            ("Spring!", "jump"),
+            ("Spring auf das nächste Fenster", "jump_to_next_window"),
+            (
+                "Kannst du auf ein anderes Fenster springen?",
+                "jump_to_next_window",
+            ),
+            ("Spring runter vom Fenster", "get_down"),
+            ("Komm runter", "get_down"),
+            ("Komm her", "come_here"),
+            ("Komm mal zu mir", "come_here"),
+            ("Geh in die Mitte", "walk_to_middle"),
+            ("Geh bitte nach rechts", "walk_right"),
+            ("Geh in die Hocke", "crouch"),
+            ("Dreh dich im Kreis", "turn_around"),
+        ] {
+            assert_eq!(heard(text, Language::De), Some(name), "{text}");
+        }
+        for text in [
+            "Tanz nicht!",
+            "Hör auf zu tanzen",
+            "Der Tanz war schön",
+            "Ich war gestern tanzen",
+            "Kannst du mir sagen, wo ich tanzen lernen kann?",
+            "Ich winke dir",
+            "Nick ist mein bester Freund",
+            "Heb das Fenster auf",
+            "Schieb das Fenster nach links",
+            "Mein rechter Arm tut weh",
+            "Komm, erzähl mir was",
+            "Dreh die Musik lauter",
+            "Can you stretch?",
+            "",
+        ] {
+            assert_eq!(heard(text, Language::De), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn hears_english_unless_it_speaks_german() {
+        for (text, name) in [
+            ("Dance!", "dance"),
+            ("Can you dance for me?", "dance"),
+            ("Could you please wave?", "wave"),
+            ("Show me a bow", "bow"),
+            ("Let's dance!", "dance"),
+            ("Do a dance", "dance"),
+            ("Tanz mal", "dance"),
+            ("Raise your right arm", "raise_right_arm"),
+            ("Can you lift your left hand?", "raise_left_arm"),
+            ("Put your hands up", "raise_arms"),
+            ("Hands up!", "raise_arms"),
+            ("Jump to the next window", "jump_to_next_window"),
+            ("Jump!", "jump"),
+            ("Get down from there", "get_down"),
+            ("Come here", "come_here"),
+            ("Please turn around", "turn_around"),
+            ("Shake your head", "shake_head"),
+            ("Go to the left", "walk_left"),
+        ] {
+            assert_eq!(heard(text, Language::En), Some(name), "{text}");
+        }
+        for text in [
+            "Don't dance!",
+            "The dance was nice",
+            "Did you wave at me?",
+            "A heat wave is coming",
+            "Move the window left",
+            "Raise your voice",
+            "Go right ahead",
+        ] {
+            assert_eq!(heard(text, Language::En), None, "{text}");
+        }
+    }
+
+    fn body(desktop: Arc<MockDesktop>) -> Body {
+        let hub = StageHub::new();
+        Body {
+            percher: Percher::new(desktop.clone(), hub.clone()),
+            desktop,
+            hub,
+            mood: Arc::new(Mutex::new(DefaultMoodEngine::new(
+                Personality::default(),
+                1,
+            ))),
+            companion: life::load_companion(None, Temperament::Playful, 5),
+            stage: Arc::default(),
+        }
+    }
+
+    fn get(name: &str) -> &'static Ability {
+        ability(name).expect("known")
+    }
+
+    #[test]
+    fn mostly_does_it_and_gives_in_when_asked_again() {
+        let body = body(Arc::new(MockDesktop::new()));
+        let mut refused = 0;
+        for _ in 0..300 {
+            match body.asked(get("raise_right_arm")) {
+                Answer::Does => {}
+                Answer::Refuses(_) => {
+                    refused += 1;
+                    assert_eq!(body.asked(get("raise_right_arm")), Answer::Does);
+                }
+                Answer::Cannot(why) => panic!("{why}"),
+            }
+        }
+        assert!((1..60).contains(&refused), "{refused}");
+    }
+
+    #[test]
+    fn says_what_is_not_possible() {
+        let body = body(Arc::new(MockDesktop::new()));
+        assert!(matches!(body.asked(get("get_down")), Answer::Cannot(_)));
+        assert!(body.does(Move::NextWindow).is_err());
+        assert!(body.does(Move::Walk(Way::Left)).is_err(), "no stage yet");
+        *body.stage.lock().expect("lock") =
+            StageView::at(ScreenRect::new(-1000, 0, 2000, 800), 900, false);
+        assert!(body.does(Move::Walk(Way::Left)).is_ok());
+        assert!(body.does(Move::Walk(Way::Right)).is_err(), "at the end");
+        *body.stage.lock().expect("lock") =
+            StageView::at(ScreenRect::new(-1000, 0, 2000, 800), 0, true);
+        assert!(matches!(body.asked(get("nod")), Answer::Cannot(_)), "busy");
+    }
+
+    #[test]
+    fn tells_the_model_what_happened() {
+        let nod = get("nod");
+        let no = Answer::Refuses(Excuse::Tired);
+        assert!(nod.result(&no).contains("too tired"));
+        assert!(nod.result(&Answer::Does).starts_with("you now nod"));
+        let [call, result] = nod.exchange(&Answer::Does, 7);
+        assert_eq!(call.tool_calls[0].name, TOOL);
+        assert_eq!(call.tool_calls[0].arguments, json!({"action": "nod"}));
+        assert_eq!(
+            result.tool_call_id.as_deref(),
+            Some(call.tool_calls[0].id.as_str())
+        );
+    }
+}

@@ -181,6 +181,23 @@ fn find_seat(
     Some((index, ledge.from + along as i32))
 }
 
+/// The nearest seat to `x` on another window than `current`.
+fn find_next(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    current: Option<WindowId>,
+    x: i32,
+) -> Option<(usize, i32)> {
+    (0..windows.len())
+        .filter(|&index| Some(windows[index].id) != current)
+        .flat_map(|index| {
+            ledges(windows, index, screens, HEADROOM_PX)
+                .into_iter()
+                .map(move |ledge| (index, x.clamp(ledge.from, ledge.to)))
+        })
+        .min_by_key(|(_, seat)| (seat - x).abs())
+}
+
 /// A corner of the window where one can look and get down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Corner {
@@ -340,6 +357,19 @@ impl Percher {
     ) -> Result<WindowInfo, PerchError> {
         self.sit_where(stay, |windows, screens| {
             find_seat(windows, screens, wanted, roll)
+        })
+    }
+
+    /// Sits down on the nearest window but the one it sits on. `x` is where it
+    /// stands. Returns the window. Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn sit_on_next(&self, x: Option<i32>, stay: Duration) -> Result<WindowInfo, PerchError> {
+        let current = self.lock().sitting.map(|s| s.window);
+        self.sit_where(stay, |windows, screens| {
+            let x = x.or_else(|| screens.first().map(|s| s.x + s.width / 2));
+            find_next(windows, screens, current, x?)
         })
     }
 
@@ -624,6 +654,23 @@ mod tests {
         let picked = find_seat(&[active.clone(), other], &[SCREEN], None, 0.5);
         assert_eq!(picked.map(|(i, _)| i), Some(1));
         assert!(find_seat(&[active], &[SCREEN], None, 0.5).is_some());
+    }
+
+    #[test]
+    fn the_next_window_is_the_nearest_other_one() {
+        let windows = [
+            window(1, ScreenRect::new(0, 400, 600, 300)),
+            window(2, ScreenRect::new(1300, 400, 600, 300)),
+            window(3, ScreenRect::new(700, 500, 500, 300)),
+        ];
+        let next = |current, x| find_next(&windows, &[SCREEN], current, x);
+        assert_eq!(next(None, 200), Some((0, 200)));
+        assert_eq!(next(Some(WindowId(1)), 200), Some((2, 760)));
+        assert_eq!(next(Some(WindowId(3)), 1100).map(|(i, _)| i), Some(1));
+        assert_eq!(
+            find_next(&windows[..1], &[SCREEN], Some(WindowId(1)), 0),
+            None
+        );
     }
 
     #[test]

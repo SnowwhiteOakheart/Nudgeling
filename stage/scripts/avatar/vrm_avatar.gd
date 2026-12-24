@@ -79,6 +79,8 @@ const DEFAULT_MOTION_CLIPS := {
 	&"fall": MOTION_DIR + "ual_fall.vrma",
 	&"land": MOTION_DIR + "ual_land.vrma",
 	&"dance": MOTION_DIR + "ual_dance.vrma",
+	# Small steps on the spot while it turns around.
+	&"step": MOTION_DIR + "ual_walk.vrma",
 	&"jump": MOTION_DIR + "ual_jump.vrma",
 	&"sit": MOTION_DIR + "ual_sit.vrma",
 }
@@ -101,6 +103,8 @@ const GRIP_HEIGHT := 0.85
 @export_range(0.0, 1.0) var calm_leg_weight: float = 0.15
 ## How much of the finger curl the hands keep in calm roles.
 @export_range(0.0, 1.0) var calm_finger_weight: float = 0.35
+## The same for the legs while stepping on the spot.
+const STEP_LEG_WEIGHT := 0.5
 
 const LEG_BONES: Array[StringName] = [
 	&"LeftUpperLeg", &"LeftLowerLeg", &"LeftFoot", &"LeftToes",
@@ -177,18 +181,20 @@ func _setup_body_motions() -> void:
 	body_player.name = "BodyMotions"
 	add_child(body_player)
 	var library := AnimationLibrary.new()
-	var calm: Dictionary = _calm_weights()
-	var built: Dictionary = {}  # "path|calm" -> Animation (shared by roles)
+	var calm: Dictionary = _calm_weights(calm_leg_weight)
+	var built: Dictionary = {}  # "path|weights" -> Animation (shared by roles)
 	for role: Variant in motion_clips.keys():
 		var path: String = str(motion_clips[role])
 		var is_calm: bool = calm_roles.has(StringName(str(role)))
-		var cache_key: String = "%s|%s" % [path, is_calm]
+		var weights: Dictionary = calm if is_calm else {}
+		if role == &"step":
+			weights = _calm_weights(STEP_LEG_WEIGHT)
+		var cache_key: String = "%s|%s" % [path, weights.hash()]
 		if not built.has(cache_key):
 			if not FileAccess.file_exists(path):
 				push_warning("VrmAvatar: motion clip missing: %s" % path)
 				continue
-			built[cache_key] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node),
-				calm if is_calm else {})
+			built[cache_key] = VrmaClip.build(path, skeleton, body_player.get_node(body_player.root_node), weights)
 		var anim: Animation = built[cache_key]
 		if anim != null:
 			if ONE_SHOT_ROLES.has(StringName(str(role))):
@@ -254,13 +260,13 @@ func _measure_seat() -> float:
 
 ## Per-bone weights for calm roles: legs nearly straight, hips height and tilt
 ## mostly at rest, fingers half open; arms, spine and head play fully.
-func _calm_weights() -> Dictionary:
+func _calm_weights(legs: float) -> Dictionary:
 	var weights: Dictionary = {
 		&"Hips": 0.3,
-		VrmaClip.HIPS_POSITION: calm_leg_weight,
+		VrmaClip.HIPS_POSITION: legs,
 	}
 	for bone: StringName in LEG_BONES:
-		weights[String(bone)] = calm_leg_weight
+		weights[String(bone)] = legs
 	for i: int in skeleton.get_bone_count():
 		var bone_name: String = skeleton.get_bone_name(i)
 		for marker: String in FINGER_MARKERS:
@@ -328,6 +334,8 @@ func _play_body_motion() -> void:
 	if _body_state == STATE_IDLE:
 		if _gesture == &"dance":
 			role = _dance
+		elif _gesture == &"turn_around":
+			role = &"step"
 		elif _talking:
 			role = &"talk"
 	var anim_name := StringName("body/" + String(role))
@@ -659,7 +667,7 @@ func _process(delta: float) -> void:
 	_update_posture(delta)
 	if _model != null:
 		_hanger.rotation.z = _swing
-		_model.rotation.y = lerp_angle(_model.rotation.y, _facing * PI * 0.5, minf(delta * 8.0, 1.0))
+		_model.rotation.y = _step_yaw(_facing, GesturePose.turn(_gesture, ik.gesture_time if ik != null else 0.0), delta)
 
 
 func _update_posture(delta: float) -> void:
@@ -671,7 +679,7 @@ func _update_posture(delta: float) -> void:
 	ik.dangle = move_toward(ik.dangle, 1.0 if sits else 0.0, delta * 2.0)
 	ik.dangle_time += delta
 	if body_player != null:
-		var calm: bool = (idle and not _talking and _gesture != &"dance") or sits
+		var calm: bool = (idle and not _talking and _gesture != &"dance" and _gesture != &"turn_around") or sits
 		var tempo: float = _posture.clip_speed if calm else 1.0
 		if _body_state == STATE_WALK:
 			tempo = clampf(_walk_speed / maxf(_clip_walk_speed, 0.1), WALK_TEMPO.x, WALK_TEMPO.y)

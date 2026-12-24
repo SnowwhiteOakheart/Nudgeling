@@ -32,6 +32,15 @@ const GESTURES := {
 	&"paper": OPEN,
 	&"scissors": SCISSORS,
 	&"eat": SOFT,
+	&"raise_right_arm": OPEN,
+	&"raise_left_arm": OPEN,
+	&"raise_arms": OPEN,
+	&"point_left": POINTING,
+	&"point_right": POINTING,
+	&"clap": OPEN,
+	&"shrug": OPEN,
+	&"crouch": SOFT,
+	&"jump": SOFT,
 }
 
 

@@ -12,9 +12,10 @@ use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
+use nudgeling_daemon::body::Body;
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
-use nudgeling_daemon::life::{self, SharedCompanion};
+use nudgeling_daemon::life::{self, Life, SharedCompanion};
 use nudgeling_daemon::settings::{Settings, SharedSettings};
 use nudgeling_daemon::stage_process::{self, StageCommand};
 use nudgeling_daemon::tools::VoiceTools;
@@ -206,6 +207,7 @@ type TestTools = (
     Option<Arc<dyn MemoryStore>>,
     Option<Box<dyn std::any::Any + Send>>,
     Option<WindowId>,
+    Option<Body>,
 );
 
 /// Tools for `voice-test --test-window`: a daemon-owned window is the only
@@ -214,6 +216,7 @@ fn test_tools(
     hub: &StageHub,
     companion: &SharedCompanion,
     settings: &SharedSettings,
+    mood: &Arc<Mutex<DefaultMoodEngine>>,
     eyes: Eyes,
 ) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
@@ -237,21 +240,37 @@ fn test_tools(
             hub.clone(),
             ActionConfig::default(),
         ));
+        let body = Life::new(
+            Arc::clone(&desktop),
+            hub.clone(),
+            Arc::clone(mood),
+            None,
+            Arc::default(),
+            Arc::clone(companion),
+        )
+        .body();
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
             .with_settings(settings.clone())
-            .with_companion(Arc::clone(companion), hub.clone())
+            .with_companion(Arc::clone(companion))
+            .with_body(body.clone())
             .with_eyes(Some((eyes, hub.clone())));
         let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
             Arc::new(toolbox),
             Confirmer::new(hub.clone()),
             Some(Arc::clone(&memory)),
         ));
-        Ok((Some(tools), Some(memory), Some(Box::new(window)), Some(id)))
+        Ok((
+            Some(tools),
+            Some(memory),
+            Some(Box::new(window)),
+            Some(id),
+            Some(body),
+        ))
     }
     #[cfg(not(windows))]
     {
-        let _ = (hub, companion, settings, eyes);
-        Ok((None, Some(memory), None, None))
+        let _ = (hub, companion, settings, mood, eyes);
+        Ok((None, Some(memory), None, None, None))
     }
 }
 
@@ -333,10 +352,14 @@ async fn main() -> anyhow::Result<()> {
             let companion = life::load_companion(None, Temperament::default(), 1);
             life::lock(&companion).set_language(settings.get().figure_language);
             let eyes = Eyes::default();
-            let (tools, memory, _window, window_id) = if test_window {
-                test_tools(&hub, &companion, &settings, eyes.clone())?
+            let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
+                Personality::default(),
+                1,
+            )));
+            let (tools, memory, _window, window_id, body) = if test_window {
+                test_tools(&hub, &companion, &settings, &mood, eyes.clone())?
             } else {
-                (None, None, None, None)
+                (None, None, None, None, None)
             };
             let diary = if diary {
                 Some(match &memory {
@@ -348,13 +371,11 @@ async fn main() -> anyhow::Result<()> {
             };
             let deps = VoiceDeps {
                 hub,
-                mood: Arc::new(Mutex::new(DefaultMoodEngine::new(
-                    Personality::default(),
-                    1,
-                ))),
+                mood,
                 memory: memory.clone(),
                 tools,
                 companion: Some(companion),
+                body,
                 settings,
                 eyes,
             };

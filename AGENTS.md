@@ -40,6 +40,8 @@ godot --headless --path stage --script res://tools/behaviour_test.gd
 godot --headless --path stage --check-only --script res://scripts/<file>.gd
 # Pictures of every page of the menu, drawn outside the screen:
 godot --path stage --position -9000,-9000 --resolution 64x64 --script res://tools/menu_shots.gd -- --out=C:/some/folder
+# Pictures of gestures, off screen as well; options in the head of the file
+godot --path stage --position -9000,-9000 --resolution 64x64 --fixed-fps 60 --script res://tools/gesture_shots.gd -- --out=C:/some/folder
 ```
 
 The packaged program (after `package.ps1`), without anything on the desktop:

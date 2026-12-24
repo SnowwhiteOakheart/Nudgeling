@@ -5,7 +5,7 @@
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, store a memory about the user, keep the user's alarms (which only
-//! make the buddy say something) or play a gesture. Nothing closes windows,
+//! make the buddy say something) or move its own body. Nothing closes windows,
 //! types or reads files.
 
 use std::collections::VecDeque;
@@ -19,15 +19,13 @@ use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo};
-use nudgeling_protocol::{
-    ActionOutcome, DaemonToStage, Gesture, HorizontalDirection, Language, UiLanguage,
-};
+use nudgeling_protocol::{ActionOutcome, DaemonToStage, HorizontalDirection, Language, UiLanguage};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
-use crate::console::parse_gesture;
+use crate::body::{self, Body};
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
@@ -45,8 +43,9 @@ pub struct DesktopTools {
     desktop: Arc<dyn DesktopAdapter>,
     runner: Arc<ActionRunner>,
     memory: Option<Arc<dyn MemoryStore>>,
-    companion: Option<(SharedCompanion, StageHub)>,
+    companion: Option<SharedCompanion>,
     percher: Option<Percher>,
+    body: Option<Body>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
     camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
@@ -90,6 +89,7 @@ impl DesktopTools {
             memory,
             companion: None,
             percher: None,
+            body: None,
             apps: None,
             eyes: None,
             camera: None,
@@ -210,10 +210,10 @@ impl DesktopTools {
         })
     }
 
-    /// Adds the tools around the buddy itself: alarms, pomodoro, gestures.
+    /// Adds the user's alarms and the pomodoro.
     #[must_use]
-    pub fn with_companion(mut self, companion: SharedCompanion, hub: StageHub) -> Self {
-        self.companion = Some((companion, hub));
+    pub fn with_companion(mut self, companion: SharedCompanion) -> Self {
+        self.companion = Some(companion);
         self
     }
 
@@ -221,6 +221,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_percher(mut self, percher: Percher) -> Self {
         self.percher = Some(percher);
+        self
+    }
+
+    /// Adds moving its own body.
+    #[must_use]
+    pub fn with_body(mut self, body: Body) -> Self {
+        self.body = Some(body);
         self
     }
 
@@ -484,16 +491,12 @@ impl DesktopTools {
         }
     }
 
-    fn play_gesture(companion: &SharedCompanion, hub: &StageHub, args: &Value) -> String {
-        let name = args.get("gesture").and_then(Value::as_str).unwrap_or("");
-        let Some(gesture) = parse_gesture(name) else {
-            return format!("error: unknown gesture '{name}'");
-        };
-        hub.send(DaemonToStage::PlayGesture { gesture });
-        if gesture == Gesture::Dance {
-            life::lock(companion).played(Now::at(&Local::now()));
+    fn use_body(body: &Body, args: &Value) -> String {
+        let name = args.get("action").and_then(Value::as_str).unwrap_or("");
+        match body::ability(name) {
+            Some(ability) => ability.result(&body.asked(ability)),
+            None => "not done: your body cannot do that".into(),
         }
-        format!("you now do it: {name}")
     }
 
     fn companion_specs(language: Language) -> Vec<ToolSpec> {
@@ -538,15 +541,6 @@ impl DesktopTools {
                     "type": "object",
                     "properties": {"action": {"type": "string", "enum": ["start", "stop"]}},
                     "required": ["action"]
-                }),
-            },
-            ToolSpec {
-                name: "play_gesture".into(),
-                description: "Do something with your body.".into(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {"gesture": {"type": "string", "enum": ["dance", "wave", "stretch", "cheer", "bow", "heart", "think", "sigh", "yawn"]}},
-                    "required": ["gesture"]
                 }),
             },
         ]
@@ -640,7 +634,7 @@ impl DesktopTools {
         };
         let runner = Arc::clone(&self.runner);
         let title = window.title.clone();
-        let companion = self.companion.as_ref().map(|(c, _)| Arc::clone(c));
+        let companion = self.companion.clone();
         tokio::spawn(async move {
             match runner.execute(action).await {
                 Ok(report) => {
@@ -782,6 +776,9 @@ impl ToolBox for DesktopTools {
         if self.percher.is_some() {
             tools.push(Tool::safe(Self::sit_spec()));
         }
+        if self.body.is_some() {
+            tools.push(Tool::safe(body::spec()));
+        }
         tools.extend(self.confirm_tools());
         tools
     }
@@ -808,11 +805,14 @@ impl ToolBox for DesktopTools {
             ("move_window", _) => self.move_window(args),
             ("list_windows", _) => self.list_windows(),
             ("remember", _) => self.remember(args),
-            ("set_alarm", Some((companion, _))) => Self::set_alarm(companion, args),
-            ("list_alarms", Some((companion, _))) => Self::list_alarms(companion),
-            ("cancel_alarm", Some((companion, _))) => Self::cancel_alarm(companion, args),
-            ("pomodoro", Some((companion, _))) => Self::pomodoro(companion, args),
-            ("play_gesture", Some((companion, hub))) => Self::play_gesture(companion, hub, args),
+            ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
+            ("list_alarms", Some(companion)) => Self::list_alarms(companion),
+            ("cancel_alarm", Some(companion)) => Self::cancel_alarm(companion, args),
+            ("pomodoro", Some(companion)) => Self::pomodoro(companion, args),
+            (body::TOOL, _) => match &self.body {
+                Some(body) => Self::use_body(body, args),
+                None => "error: you have no body".into(),
+            },
             (other, _) => format!("error: unknown tool '{other}'"),
         }
     }
@@ -1025,7 +1025,7 @@ mod tests {
         let (tools, _, _) = tools();
         assert!(!tools.tools().iter().any(|t| t.spec.name == "set_alarm"));
         let companion = life::load_companion(None, Temperament::Curious, 1);
-        let tools = tools.with_companion(companion, StageHub::new());
+        let tools = tools.with_companion(companion);
         assert!(tools.tools().iter().any(|t| t.spec.name == "set_alarm"));
 
         let r = tools
@@ -1052,10 +1052,7 @@ mod tests {
         assert!(!r.contains("Tee!") && r.contains("Nr. 2"), "{r}");
         let r = tools.call("pomodoro", &json!({"action": "stop"})).await;
         assert!(r.starts_with("error"), "{r}");
-        let r = tools
-            .call("play_gesture", &json!({"gesture": "dance"}))
-            .await;
-        assert!(r.contains("dance"), "{r}");
+        assert!(!tools.tools().iter().any(|t| t.spec.name == body::TOOL));
     }
 
     #[tokio::test]
