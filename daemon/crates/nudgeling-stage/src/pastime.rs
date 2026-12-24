@@ -1,13 +1,14 @@
-//! What the figure does for minutes: reads, drinks tea, fishes, sleeps. The
+//! What the figure does for minutes: reads, drinks tea, fishes (sleeping is in
+//! `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
 //! sits already, on the floor there is a cushion), holds its things and lets
 //! go of them while it has something else to do.
 
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 use glam::{Affine3A, Quat, Vec3, vec3};
 use nudgeling_figure::rig::{BodyState, Prop, PropShape};
-use nudgeling_protocol::{Activity, Expression, LookTarget};
+use nudgeling_protocol::{Activity, LookTarget};
 
 use crate::controller::Controller;
 use crate::geom::{lerp, move_toward, smoothstep, to_point};
@@ -20,7 +21,6 @@ const CUSHION_S: f32 = 0.3;
 const FACING: f32 = 0.22;
 /// How far the feet of the sitting figure are below its place (body heights).
 const FEET_HANG: f32 = 0.1;
-const EYES_MS: u32 = 700;
 
 const COVER: [f32; 4] = [0.66, 0.26, 0.24, 1.0];
 const PAPER: [f32; 4] = [0.97, 0.94, 0.86, 1.0];
@@ -44,7 +44,8 @@ pub struct Pastime {
     /// It put the figure onto the cushion.
     is_sitting: bool,
     has_hands: bool,
-    eyes_shut: bool,
+    /// The cushion lifts the figure.
+    is_raised: bool,
     props: Vec<Prop>,
 }
 
@@ -59,7 +60,7 @@ struct Pose {
 }
 
 impl Pastime {
-    /// Begins with `activity` as soon as the figure has time.
+    /// Begins with `activity` as soon as the figure has time. Not for sleeping.
     pub fn start(&mut self, activity: Activity, c: &mut Controller) {
         if self.doing != Some(activity) {
             self.stop(c);
@@ -105,8 +106,9 @@ impl Pastime {
         let cushion = if self.is_sitting { 1.0 } else { 0.0 };
         self.cushion = move_toward(self.cushion, cushion, delta / CUSHION_S);
         let share = smoothstep(0.0, 1.0, self.cushion);
-        c.lift(share * FEET_HANG * c.rig().height());
-        if self.cushion > 0.0 {
+        if self.cushion > 0.0 || self.is_raised {
+            self.is_raised = self.cushion > 0.0;
+            c.offset(Vec3::Y * share * FEET_HANG * c.rig().height());
             self.props.extend(cushion_at(self.place, share, c));
         }
         // A gesture needs the hands.
@@ -117,8 +119,6 @@ impl Pastime {
             return;
         };
         self.time += delta;
-        let shut = activity == Activity::Sleep && holds;
-        self.shut_eyes(shut, c);
         let body = Body::of(c);
         let pose = pose(activity, self.time);
         let out = smoothstep(0.0, 1.0, self.out);
@@ -143,17 +143,8 @@ impl Pastime {
         }
     }
 
-    fn shut_eyes(&mut self, shut: bool, c: &mut Controller) {
-        if self.eyes_shut != shut {
-            self.eyes_shut = shut;
-            let weight = if shut { 1.0 } else { 0.0 };
-            c.set_expression(Expression::Blink, weight, EYES_MS);
-        }
-    }
-
-    /// Free hands, open eyes.
+    /// Free hands.
     fn let_go(&mut self, c: &mut Controller) {
-        self.shut_eyes(false, c);
         if std::mem::take(&mut self.has_hands) {
             let at = c.rig().position();
             c.rig_mut().set_hand_targets(at, at, 0.0);
@@ -240,22 +231,12 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 lean: 0.0,
             }
         }
-        Activity::Fish => Pose {
+        Activity::Fish | Activity::Sleep => Pose {
             left: GRIP,
             right: GRIP - ROD_WAY.normalize() * 0.08,
             looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
             lean: 0.12,
         },
-        Activity::Sleep => {
-            // Slow breaths.
-            let breath = (time * TAU / 4.6).sin();
-            Pose {
-                left: vec3(0.05, -0.4, 0.13),
-                right: vec3(-0.05, -0.4, 0.13),
-                looks_at: Some(vec3(0.12, -0.42 + 0.03 * breath, 0.6)),
-                lean: 0.28 - 0.03 * breath,
-            }
-        }
     }
 }
 
@@ -437,20 +418,14 @@ mod tests {
 
     #[test]
     fn sits_down_with_its_things_and_puts_them_away() {
-        for activity in [
-            Activity::Read,
-            Activity::Tea,
-            Activity::Fish,
-            Activity::Sleep,
-        ] {
+        for activity in [Activity::Read, Activity::Tea, Activity::Fish] {
             let (mut c, seen) = controller_and_rig();
             let mut p = Pastime::default();
             p.start(activity, &mut c);
             play(&mut p, &mut c, 30.0);
             assert_eq!(seen.borrow().state, BodyState::Sit, "{activity:?}");
             assert!((seen.borrow().hands.2 - 1.0).abs() < 1e-3);
-            let cushion = 2;
-            assert_eq!(p.props().len() == cushion, activity == Activity::Sleep);
+            assert!(p.props().len() > 2, "more than the cushion");
             for prop in p.props() {
                 assert!(prop.transform.is_finite());
             }

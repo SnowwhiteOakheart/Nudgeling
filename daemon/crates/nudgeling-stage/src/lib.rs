@@ -7,6 +7,7 @@
 //! [`ipc::Client`] is the link to the daemon.
 
 pub mod app;
+pub mod bedtime;
 pub mod body;
 pub mod click_mask;
 pub mod clicks;

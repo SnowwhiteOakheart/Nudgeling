@@ -30,6 +30,7 @@ pub struct Seen {
     pub blossom: String,
     pub dances: usize,
     pub talking: bool,
+    pub tilt: f32,
 }
 
 #[derive(Debug)]
@@ -124,6 +125,9 @@ impl Rig for TestRig {
     }
     fn set_ragdoll(&mut self, _: Option<&Ragdoll>, _: f32) {}
     fn set_swing(&mut self, _: f32) {}
+    fn set_tilt(&mut self, angle: f32) {
+        self.seen.borrow_mut().tilt = angle;
+    }
     fn set_talking(&mut self, talking: bool) {
         self.seen.borrow_mut().talking = talking;
     }

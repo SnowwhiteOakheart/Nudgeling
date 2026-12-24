@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use nudgeling_protocol::{BlossomColor, DaemonToStage};
+use nudgeling_protocol::{Activity, BlossomColor, DaemonToStage};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -134,8 +134,20 @@ impl Stage {
                     thinks,
                 })
             }
-            M::StartActivity { activity } => self.pastime.start(activity, c),
-            M::StopActivity => self.pastime.stop(c),
+            M::StartActivity {
+                activity: Activity::Sleep,
+            } => {
+                self.pastime.stop(c);
+                self.bedtime.start();
+            }
+            M::StartActivity { activity } => {
+                self.bedtime.stop(c);
+                self.pastime.start(activity, c);
+            }
+            M::StopActivity => {
+                self.bedtime.stop(c);
+                self.pastime.stop(c);
+            }
             M::InnerLife {
                 needs,
                 feeling,

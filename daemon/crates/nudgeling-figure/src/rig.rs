@@ -23,6 +23,8 @@ pub enum BodyState {
     Sit,
     /// Hangs from its hands; hands and feet are placed by the controller.
     Climb,
+    /// Lies in bed, see [`Rig::set_tilt`].
+    Lie,
 }
 
 /// One frame of the figure, ready to be drawn.
@@ -174,6 +176,9 @@ pub trait Rig {
     fn set_ragdoll(&mut self, doll: Option<&crate::ragdoll::Ragdoll>, weight: f32);
     /// Pendulum angle in radians while carried (positive = feet to screen-right).
     fn set_swing(&mut self, angle: f32);
+    /// Tips the whole figure over around its feet, in radians (positive = head
+    /// to screen-right).
+    fn set_tilt(&mut self, angle: f32);
     fn set_talking(&mut self, talking: bool);
     fn set_mood(&mut self, label: &str, energy: f32);
 

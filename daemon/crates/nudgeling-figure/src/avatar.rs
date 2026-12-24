@@ -74,6 +74,7 @@ pub struct Avatar {
     yaw: f32,
     turn: f32,
     swing: f32,
+    tilt: f32,
 }
 
 impl Avatar {
@@ -133,6 +134,7 @@ impl Avatar {
             yaw: 0.0,
             turn: 0.0,
             swing: 0.0,
+            tilt: 0.0,
             model,
             skeleton,
             body,
@@ -159,7 +161,10 @@ impl Avatar {
     /// Model space -> world. Swings around the grip point while carried.
     fn root(&self) -> Affine3A {
         let grip = Vec3::Y * self.height * GRIP_HEIGHT;
-        Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), self.position + grip)
+        let tilted =
+            Affine3A::from_rotation_translation(Quat::from_rotation_z(-self.tilt), self.position);
+        tilted
+            * Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), grip)
             * Affine3A::from_rotation_translation(Quat::from_rotation_y(self.yaw()), -grip)
     }
 
@@ -180,7 +185,7 @@ impl Avatar {
             BodyState::Jump => Role::Jump,
             BodyState::Sit => Role::Sit,
             // Hands and feet are placed by the controller.
-            BodyState::Climb => Role::Idle,
+            BodyState::Climb | BodyState::Lie => Role::Idle,
         };
         self.body.play(role);
     }
@@ -253,6 +258,16 @@ impl Rig for Avatar {
         self.ik
             .rest_points
             .map_or(self.height * 0.53, |p| p[Joint::Hips.index()].y)
+    }
+
+    fn world_aabb(&self) -> Aabb {
+        let h = self.height;
+        let upright = Aabb {
+            min: Vec3::new(-h * 0.2, 0.0, -h * 0.1),
+            max: Vec3::new(h * 0.2, h, h * 0.1),
+        };
+        let turn = Quat::from_rotation_z(-self.tilt);
+        Aabb::of(&upright.corners().map(|p| self.position + turn * p)).unwrap_or(upright)
     }
 
     fn visible_aabb(&self) -> Aabb {
@@ -395,6 +410,10 @@ impl Rig for Avatar {
 
     fn set_swing(&mut self, angle: f32) {
         self.swing = angle;
+    }
+
+    fn set_tilt(&mut self, angle: f32) {
+        self.tilt = angle;
     }
 
     fn set_talking(&mut self, talking: bool) {

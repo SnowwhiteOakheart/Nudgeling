@@ -214,15 +214,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "push_window", "action_id": 2, "window": 7, "window_rect": window, "direction": "right", "distance_px": 200, "duration_ms": 1500, "effort": 0.7}))?;
                 s.play(6.0);
             }
-            "read" | "tea" | "sleep" => {
+            "read" | "tea" => {
                 s.tell(json!({"type": "start_activity", "activity": name}))?;
                 s.play(5.2);
             }
-            "fish" | "nap" | "book" => {
+            // Pushes the bed in, hops, lies, pulls the blanket up, sleeps, fades.
+            "bed" | "hop" | "lie" | "cover" | "sleep" | "asleep" => {
+                s.tell(json!({"type": "start_activity", "activity": "sleep"}))?;
+                s.play(match name.as_str() {
+                    "bed" => 3.8,
+                    "hop" => 5.3,
+                    "lie" => 5.75,
+                    "cover" => 6.5,
+                    "sleep" => 26.0,
+                    _ => 75.0,
+                });
+            }
+            "fish" | "book" => {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
                 s.play(8.0);
                 let activity = match name.as_str() {
-                    "nap" => "sleep",
                     "book" => "read",
                     other => other,
                 };

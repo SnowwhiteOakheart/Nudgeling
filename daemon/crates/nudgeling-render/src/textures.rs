@@ -57,10 +57,16 @@ impl<'a> Textures<'a> {
             }],
         });
         let shader = device.create_shader_module(wgpu::include_wgsl!("shaders/mip.wgsl"));
-        let pipeline = |fragment, format| {
+        let pipeline = |fragment, format: TextureFormat| {
             let options = PipelineCompilationOptions::default();
             crate::pipelines::full_picture(
-                device, "mipmap", &shader, fragment, &layout, format, options,
+                device,
+                "mipmap",
+                &shader,
+                fragment,
+                &layout,
+                format.into(),
+                options,
             )
         };
         let sampler = |mode| {

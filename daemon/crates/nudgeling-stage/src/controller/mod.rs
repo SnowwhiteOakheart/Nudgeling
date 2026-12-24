@@ -18,7 +18,7 @@ pub use trip::Exploration;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use glam::{Vec2, vec2};
+use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Joint;
 use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_protocol::ScreenRect;
@@ -66,8 +66,8 @@ pub struct Controller {
     /// Waits until the figure stands still.
     next_rig: Option<Box<dyn Rig>>,
     events: Vec<Event>,
-    /// See [`Self::lift`].
-    lifted: f32,
+    /// See [`Self::offset`].
+    offset: Vec3,
     /// Seconds since the start; f64, because it runs all day.
     time: f64,
     walk: locomotion::Walk,
@@ -113,7 +113,7 @@ impl Controller {
             wanted_model: None,
             next_rig: None,
             events: Vec::new(),
-            lifted: 0.0,
+            offset: Vec3::ZERO,
             time: 0.0,
             walk: locomotion::Walk::default(),
             face: face::Face::default(),

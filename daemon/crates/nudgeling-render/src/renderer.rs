@@ -28,6 +28,7 @@ pub struct Renderer {
     figure: Option<Figure>,
     props: Props,
     hidden_by: Option<[i32; 4]>,
+    opacity: f64,
 }
 
 impl Renderer {
@@ -63,6 +64,7 @@ impl Renderer {
             figure: None,
             props: Props::new(device),
             hidden_by: None,
+            opacity: 1.0,
         }
     }
 
@@ -77,6 +79,11 @@ impl Renderer {
     /// if something stood in front of the figure there.
     pub fn hide_behind(&mut self, rect: Option<[i32; 4]>) {
         self.hidden_by = rect;
+    }
+
+    /// How much of the whole picture shows, `0.0..=1.0`.
+    pub fn set_opacity(&mut self, opacity: f32) {
+        self.opacity = f64::from(opacity.clamp(0.0, 1.0));
     }
 
     /// Size of the target in pixels. Has to be called before the first [`Self::draw`].
@@ -154,6 +161,13 @@ impl Renderer {
         });
         if anything {
             pass.set_pipeline(&self.pipelines.finish);
+            let share = self.opacity;
+            pass.set_blend_constant(Color {
+                r: share,
+                g: share,
+                b: share,
+                a: share,
+            });
             pass.set_bind_group(0, &targets.group, &[]);
             for [x, y, w, h] in around(self.hidden_by, targets.size) {
                 pass.set_scissor_rect(x, y, w, h);

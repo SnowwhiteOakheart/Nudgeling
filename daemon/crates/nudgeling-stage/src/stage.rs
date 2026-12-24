@@ -12,6 +12,7 @@ use nudgeling_protocol::{
     CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
 };
 
+use crate::bedtime::Bedtime;
 use crate::clicks::ClickSwitch;
 use crate::controller::{Controller, Event};
 use crate::geom::{Rect, to_point};
@@ -91,6 +92,7 @@ pub struct Stage {
     meal: Meal,
     icon_play: IconPlay,
     pastime: Pastime,
+    bedtime: Bedtime,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -137,6 +139,7 @@ impl Stage {
             meal: Meal::default(),
             icon_play: IconPlay::default(),
             pastime: Pastime::default(),
+            bedtime: Bedtime::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -225,7 +228,14 @@ impl Stage {
         let mut props = self.rig().props();
         props.extend_from_slice(self.controller.props());
         props.extend_from_slice(self.pastime.props());
+        props.extend_from_slice(self.bedtime.props());
         props
+    }
+
+    /// How much of figure and things is left, `0.0..=1.0`: asleep it fades.
+    #[must_use]
+    pub fn opacity(&self) -> f32 {
+        self.bedtime.opacity()
     }
 
     /// Seconds until the next frame is due: the figure mostly just stands
@@ -269,6 +279,7 @@ impl Stage {
         self.commands.push_back(UiCommand::CloseAnyQuestion);
         self.interaction.on_disconnected(&mut self.controller);
         // Nobody would tell it when to stop.
+        self.bedtime.stop(&mut self.controller);
         self.pastime.stop(&mut self.controller);
         // Nobody would tell it when the window goes away.
         self.controller.leave_seat();
@@ -482,6 +493,8 @@ impl Stage {
         self.handle_events();
         let c = &mut self.controller;
         let hands_are_full = self.icon_play.is_playing() || self.game.is_playing();
+        self.bedtime.update(delta, hands_are_full, c);
+        let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
         self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
@@ -489,8 +502,10 @@ impl Stage {
         c.rig_mut().update(delta);
 
         self.update_ui();
-        let is_lively =
-            self.controller.is_lively() || self.is_menu_open || self.icon_play.is_playing();
+        let is_lively = self.controller.is_lively()
+            || self.is_menu_open
+            || self.icon_play.is_playing()
+            || self.bedtime.is_lively();
         self.calm_time = if is_lively {
             0.0
         } else {

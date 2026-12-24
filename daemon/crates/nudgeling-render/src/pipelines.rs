@@ -323,6 +323,20 @@ fn finish(device: &Device, group: &BindGroupLayout, target: TextureFormat) -> Re
         constants: &constants,
         ..PipelineCompilationOptions::default()
     };
+    // Nothing is behind the picture; the constant is how much of it shows.
+    let share = wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Constant,
+        dst_factor: wgpu::BlendFactor::Zero,
+        operation: wgpu::BlendOperation::Add,
+    };
+    let target = ColorTargetState {
+        format: target,
+        blend: Some(wgpu::BlendState {
+            color: share,
+            alpha: share,
+        }),
+        write_mask: ColorWrites::ALL,
+    };
     full_picture(
         device,
         "finish",
@@ -341,7 +355,7 @@ pub(crate) fn full_picture(
     shader: &ShaderModule,
     fragment: &str,
     group: &BindGroupLayout,
-    target: TextureFormat,
+    target: ColorTargetState,
     compilation_options: PipelineCompilationOptions<'_>,
 ) -> RenderPipeline {
     let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
@@ -365,11 +379,7 @@ pub(crate) fn full_picture(
             module: shader,
             entry_point: Some(fragment),
             compilation_options,
-            targets: &[Some(ColorTargetState {
-                format: target,
-                blend: None,
-                write_mask: ColorWrites::ALL,
-            })],
+            targets: &[Some(target)],
         }),
         multiview_mask: None,
         cache: None,
