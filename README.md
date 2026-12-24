@@ -3,21 +3,26 @@
 A local, open-source 3D AI companion that lives on your desktop — it talks, remembers,
 has moods, and can physically **push and pull your real windows** around.
 
-* `daemon/` — Rust companion daemon (AI, memory, mood, OS window control, IPC server)
-* `stage/` — Godot 4 transparent overlay (avatar rendering, animation, IK, click-through)
+Everything is Rust, without a game engine, in two processes:
+
+* the **daemon** (AI, memory, mood, OS window control, IPC server)
+* the **stage**, a transparent overlay (figure, animation, IK, menu), drawn with [wgpu](https://wgpu.rs) and
+  [egui](https://github.com/emilk/egui)
+
+Figures are GLB files, for example from Blender: [docs/FIGURES.md](docs/FIGURES.md). VRM files work as well.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md) and [AGENTS.md](AGENTS.md).
 
 ## The program (Windows)
 
 ```powershell
-.\package.ps1 -Godot <path to Godot 4.8>     # needs cargo; no export templates
+.\package.ps1     # needs cargo
 ```
 
 builds `dist\Nudgeling`, a folder that runs without this repository. `Nudgeling.exe` starts figure and daemon together
 without a terminal; right-click the figure and choose "Beenden" (twice) to end both and the model servers. Its log is
-`%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Of the models only Seed-san (CC0) is packed, if it is in
-`stage\avatars`; your own ones in the data directory are found as before.
+`%LOCALAPPDATA%\Nudgeling\logs\nudgeling.log`. Seed-san is packed as the figure; your
+own ones in the data directory are found as before.
 
 ## Quick start for development (Windows)
 
@@ -38,19 +43,18 @@ cargo run -p nudgeling-daemon -- demo-sit --down rope           # and abseils fr
 …then start the stage in a second terminal:
 
 ```powershell
-stage\run.cmd        # needs godot in the PATH, or set GODOT to its exe
+cargo run --release -p nudgeling-stage
 ```
 
-The avatar uses all monitors; add `--screen=0` to keep it on one. Started directly with
-`godot --path stage`, it stays on the primary monitor on Windows (Godot does not see the real
-pixels of monitors with another scale; `run.cmd` fixes that).
+The avatar uses all monitors; add `-- --screen=0` to keep it on one.
 
 Interactive daemon (console commands: `help`, `windows`, `push right 400 <title>`, `expr happy`, `mood`,
 `bond`, `memories`, `forget 12`, `gesture wave`, `alarm 25 Tee`, `alarm daily 7:30`, `pomodoro start`):
 
 ```powershell
-cargo run -p nudgeling-daemon                                   # starts the stage too (Godot: PATH, GODOT or --godot)
-cargo run -p nudgeling-daemon -- run --no-stage                 # without; start it yourself with stage\run.cmd
+cargo build -p nudgeling-stage                                  # the daemon looks for it beside itself
+cargo run -p nudgeling-daemon                                   # starts the stage too
+cargo run -p nudgeling-daemon -- run --no-stage                 # without; start it yourself
 ```
 
 A stage that crashes comes back; closing it ends the daemon as well.
@@ -62,7 +66,7 @@ Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a
 play hide and seek or let it dance. "Einstellungen" has four pages (menu in German or English, see **System**):
 
 * **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
-  Russian, Chinese, Japanese, Korean), its size, ragdoll falls. Your own `.vrm` files go into the folder that "Eigene Figuren
+  Russian, Chinese, Japanese, Korean), its size, ragdoll falls. Your own `.glb` and `.vrm` files go into the folder that "Eigene Figuren
   hinzufügen …" opens.
 * **Verhalten:** nudging windows, quiet hours, and what it remembers of your talks, to read and to delete.
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
@@ -173,7 +177,9 @@ send and asks every time. Still, only install plugins you trust: like any progra
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
   by the same author and relicensed under MIT for this project.
 * Silero VAD weights by the Silero Team (MIT, `daemon/crates/nudgeling-voice/assets`).
-* godot-vrm and the MToon shader by V-Sekai (MIT), animations by Quaternius (CC0).
+* Seed-san by VirtualCast, Inc. ([VRM Public License 1.0](https://vrm.dev/licenses/1.0/)), converted to GLB.
+* Animations by Quaternius (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
+  versions used godot-vrm and the MToon shader by V-Sekai (MIT).
 
 ## License
 

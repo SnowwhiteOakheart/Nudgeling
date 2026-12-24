@@ -6,11 +6,11 @@ before changing anything structural.
 ## Golden rules
 
 1. **Process boundary is sacred.** AI, audio, vision, memory, tools and OS window control live
-   in `daemon/` (Rust). `stage/` (Godot) only renders, animates and reports input. Never add
-   OS window manipulation or model inference to GDScript, never add rendering to Rust.
-2. **No Python.** Not in the runtime, not in build steps, not in tooling scripts.
+   in the daemon. The stage (`nudgeling-stage` and the crates it uses) only renders, animates and reports input,
+   in a process of its own. It never touches windows other than its own and runs no models.
+2. **Rust only.** No Python, no engine, no web view: not in the runtime, not in build steps, not in tooling scripts.
 3. **The protocol is a contract.** Any change to `nudgeling-protocol` message shapes requires:
-   updated golden tests (`tests/golden.rs`), a matching change in `stage/scripts/` in the same
+   updated golden tests (`tests/golden.rs`), a matching change in `nudgeling-stage` in the same
    change set, and a `PROTOCOL_VERSION` bump if it is not purely additive.
 4. **Never crash on missing platform support.** Return `DesktopError::Unsupported` and expose
    it via `Capabilities`; the daemon must degrade gracefully.
@@ -32,16 +32,14 @@ cargo clippy -p nudgeling-desktop -p nudgeling-protocol --target x86_64-unknown-
 cargo run -p nudgeling-daemon -- demo-push            # Windows: real window, own test window
 ```
 
-Stage (Godot 4.8 stable):
+What the user would see, without a window (see the head of each file):
 
 ```powershell
-godot --headless --path stage --import
-godot --headless --path stage --script res://tools/behaviour_test.gd
-godot --headless --path stage --check-only --script res://scripts/<file>.gd
-# Pictures of every page of the menu, drawn outside the screen:
-godot --path stage --position -9000,-9000 --resolution 64x64 --script res://tools/menu_shots.gd -- --out=C:/some/folder
-# Pictures of gestures, off screen as well; options in the head of the file
-godot --path stage --position -9000,-9000 --resolution 64x64 --fixed-fps 60 --script res://tools/gesture_shots.gd -- --out=C:/some/folder
+cargo run --release -p nudgeling-stage --example shots -- C:/some/folder idle walk talk menu sit push wave
+cargo run --release -p nudgeling-render --example shot -- <model.glb> <out.png>       # one figure, close up
+cargo run -p nudgeling-figure --example inspect -- <model.glb>                        # what the loader found
+# The real window, beyond the edge of the desktop:
+cargo run -p nudgeling-stage -- --monitor=-20000,0,1920,1080
 ```
 
 The packaged program (after `package.ps1`), without anything on the desktop:
@@ -51,7 +49,8 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 ```
 
 Tests must not disturb the user: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
-message box), always with a port and data directory of their own. Captures need a visible figure: say so before.
+message box), always with a port and data directory of their own. Look at pictures from the examples above instead of
+showing something on the desktop.
 
 Report honestly which of these you could not run.
 
@@ -59,10 +58,11 @@ Report honestly which of these you could not run.
 
 * Edition 2024, MSRV 1.89, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
 * Errors: `thiserror` enums in library crates (`nudgeling-*` except the binary), `anyhow` only in
-  `nudgeling-daemon` application code (`app.rs`, `main.rs`, `ipc.rs`). Never `unwrap()`/`expect()`
+  application code (`app.rs`, `main.rs`, `ipc.rs` of the daemon, `app/` of the stage). Never `unwrap()`/`expect()`
   outside tests; `todo!()`/`unimplemented!()` are denied.
 * Every public item has a doc comment; every `unsafe` block has a `// SAFETY:` comment
-  explaining why the invariants hold. Keep `unsafe` inside `nudgeling-desktop` platform modules.
+  explaining why the invariants hold. Keep `unsafe` inside `nudgeling-desktop` platform modules
+  and `app/platform.rs` of the stage.
 * Platform code lives in `#[cfg(...)]` modules (`windows/`, `linux/`, `macos/`), never as
   scattered `cfg` attributes inside shared logic.
 * Async: `tokio`. Blocking work (SQLite, model loading, file IO) goes through
@@ -80,22 +80,14 @@ Report honestly which of these you could not run.
   justify heavy ones (e.g. `reqwest`, `ort`) in the PR description.
 * Naming: crates `nudgeling-*`; modules snake_case; protocol JSON is `snake_case`.
 
-## GDScript conventions (Godot 4.8+)
+## Stage conventions
 
-* Static typing everywhere: typed vars, params, returns, loop variables
-  (`for x: int in ...`), typed arrays. Project warnings for untyped code are enabled.
-* One `class_name` per reusable script; scene-root scripts may stay anonymous.
-* Tabs for indentation, `snake_case` functions/vars, `PascalCase` classes, `UPPER_CASE`
-  consts, private members prefixed with `_`.
-* Order inside a script: `class_name`/`extends`, doc comment (`##`), signals, enums,
-  consts, `@export`s, public vars, private vars, `@onready`, lifecycle callbacks, public
-  methods, private methods.
-* Avatar-specific code only in `AvatarRig` subclasses (`scripts/avatar/`). Controllers talk
-  to the `AvatarRig` interface only.
-* IPC: all outgoing integer fields must be `int(...)` (Godot JSON parses numbers as float).
-  Dispatch on the `type` string in `main_stage.gd`; unknown types → `push_warning`, never crash.
-* No blocking calls in `_process`; heavy work in threads or the daemon.
-* Keep `.tscn` files minimal and hand-editable; build procedural content in code.
+* Behaviour (`nudgeling-stage` outside of `app/`) knows neither window nor graphics card, so that tests can play it.
+* It moves the figure through the `Rig` trait only. Everything about bones, clips and springs stays in
+  `nudgeling-figure`, everything about the card in `nudgeling-render`, the menu in `nudgeling-stage-ui`.
+* Units: metres in the figure and the world, physical desktop pixels in the behaviour, egui points only in the UI.
+* No blocking calls in the drawing loop; figures are read on a thread.
+* Unknown messages of the daemon are a warning, never a crash.
 
 ## Repository layout
 
@@ -105,15 +97,15 @@ daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
   crates/nudgeling-desktop/     DesktopAdapter + platform backends
   crates/nudgeling-brain/       LLM routing, memory, mood
+  crates/nudgeling-figure/      loads GLB/VRM, skeleton, clips, IK, springs, ragdoll, gestures
+  crates/nudgeling-render/      draws figure and props (wgpu)
+  crates/nudgeling-stage-ui/    menu, speech bubble, games (egui)
+  crates/nudgeling-stage/       the stage: behaviour, connection, window (`app/`)
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
 package.ps1                 builds dist/Nudgeling, the program for users
 test-package.ps1            checks it, invisibly
-stage/                      Godot 4 project
-  scenes/MainStage.tscn
-  scripts/                  ipc_client, avatar_controller, window_interaction_rig, click_through, …
-  scripts/ui/               menu, speech bubble, their look (`UiStyle`)
-  scripts/avatar/           AvatarRig + implementations, IK modifier
-  avatars/                  user-supplied models (not committed)
+avatars/                    figures that are part of the program; own ones are not committed
+docs/FIGURES.md             how to make a figure in Blender
 ```
 
 ## Commits

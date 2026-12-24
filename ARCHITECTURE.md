@@ -27,10 +27,10 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 │        └──────────────────────────────┬────────────────────────────────────────────┘   │
 └───────────────────────────────────────┼─────────────────────────────────────────────────┘
                                         │ WebSocket, JSON (loopback :47800)
-┌───────────────────────────────────────┼──── Godot 4 overlay stage (stage/) ─────────────┐
-│  IpcClient ✅ → MainStage router ✅ → AvatarController ✅ → AvatarRig (VRM 🟡 / placeholder ✅)│
-│                                      → WindowInteractionRig ✅ (4-phase push/pull)       │
-│                                      → ClickThrough ✅ (passthrough polygon)             │
+┌───────────────────────────────────────┼──── nudgeling-stage (own process) ──────────────┐
+│  ipc::Client ✅ → Stage (behaviour) ✅ → dyn Rig: nudgeling-figure ✅ (clips, IK, springs)  │
+│                         │                        │ pose, props                           │
+│   nudgeling-stage-ui ✅ (egui) ──▶ app/ ✅ (winit) ◀──── nudgeling-render ✅ (wgpu)       │
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -44,13 +44,13 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 
 Why two processes: crash isolation (a GPU/driver crash of the renderer never
 loses conversation state), independent restarts, the stage can be replaced
-(e.g. Bevy, Unity) without touching AI code, and the daemon can run headless.
+without touching AI code, and the daemon can run headless.
 
 For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal) runs the daemon and starts the stage
 as a child. "Beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
 model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
-`Nudgeling.exe` and `stage/` with the engine, the packed project (`nudgeling-stage.pck`, found by its name) and
-`avatars/`. `StageCommand::find` looks there first, then for the project of the checkout.
+`Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
+folder above it (examples and tests of a checkout).
 
 ---
 
@@ -62,9 +62,13 @@ model servers; if the stage cannot be kept running, the program says so and ends
 | `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop` |
 | `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
 | `nudgeling-daemon` ✅ | Orchestration + CLI | `IpcServer`, `StageHub`, `ActionRunner`, `interpolator::run_push`, console, `run` / `list-windows` / `demo-push` |
+| `nudgeling-figure` ✅ | The figure without a picture | `Model`, `load_file`, `Rig`, `Avatar`, `Motion`, `Ragdoll`, `Gesture` |
+| `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
+| `nudgeling-stage-ui` ✅ | Menu, bubble, games | `Ui`, `UiInput`, `UiEvent` |
+| `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 
 Dependency direction: `protocol ← desktop`, `protocol ← brain`,
-`{protocol, desktop, brain} ← daemon`. `brain` and `desktop` never depend on each other.
+`{protocol, desktop, brain} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`. Daemon and stage share only the protocol. `brain` and `desktop` never depend on each other.
 
 ---
 
@@ -73,8 +77,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * Transport: WebSocket on `127.0.0.1:47800` (loopback only; bind to anything else is refused).
 * Encoding: one JSON object per text frame, internally tagged: `{"type":"push_window", ...}`.
   The `Codec` trait isolates encoding (messages avoid `untagged`/`flatten` to stay format-agnostic).
-  There is no MessagePack: Godot reads a cursor message in 2 µs and a window move in 5 µs, at most 60 times a second,
-  and has no reader for MessagePack of its own.
+  There is no MessagePack: reading JSON takes microseconds, at most 60 times a second.
 * Handshake: daemon sends `hello`; stage must answer `hello` (with `protocol_version`,
   `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed.
   Version mismatch → close on both sides.
@@ -82,12 +85,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   `nudgeling-protocol/tests/golden.rs` pin every variant's JSON shape.
 * Coordinates: **physical desktop pixels** (virtual desktop space). Window rects are the
   *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
-* Godot counts screen pixels from the top-left of *all* monitors, Win32 from the primary one;
-  the stage converts at its edge (`StageSpace.desktop_origin()`, `mouse_px()`).
+* Both sides are per-monitor DPI aware, so their pixels are the same.
 * Pushed windows may cross to a neighbouring monitor only if it shows their title bar at the
   same height (`horizontal_range` in `actions.rs`); otherwise they stay on their own.
-* GDScript caveat: Godot's JSON parser yields floats; the stage casts all integer fields
-  with `int()` before sending (serde rejects `7.0` for `u64`).
 
 ### Messages
 
@@ -179,7 +179,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 
 ### Win32 specifics (`nudgeling-desktop/src/windows`)
 
-* Per-monitor DPI awareness v2 at startup → physical pixels match Godot started by `run.cmd`.
+* Per-monitor DPI awareness v2 at startup → physical pixels, the same as in the stage.
 * Visible frame via `DWMWA_EXTENDED_FRAME_BOUNDS`; moves compensate the invisible
   resize border (verified: frame x=249 vs outer x=240).
 * `SetWindowPos(… SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER)` → a hung target
@@ -191,14 +191,13 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
   so development never touches the user's windows.
 
-### 4.2 Carrying and ragdoll (`ragdoll.gd`, `ragdoll_pose.gd`)
+### 4.2 Carrying and ragdoll (`nudgeling-figure::ragdoll`)
 
 * With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
   following is with the switch on (menu or `ragdoll on`, stored in the memory database).
 * Grabbing the avatar picks the nearest of hands, feet, head, shoulders, hip joints and collar; the rest of
   the body dangles from it. The body is a small Verlet simulation of 12 points (120 Hz, no physics engine).
 * Let go it tumbles to the floor and then gets up.
-* Models without the needed humanoid bones and the placeholder use the older pendulum pose.
 
 ### 4.1 Sitting on windows (`perch.rs`)
 
@@ -221,82 +220,49 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
   corner is free. `seated_on` stays set until it is down, so the daemon keeps following the window.
   `LedgeTrip` is the timeline (pure), `Rope` the rope (Verlet), `AbseilKit` shows peg, hammer and
   rope. Meanwhile the stage window is as tall as the rope is long. Console `explore [down|jump|climb|rope]`,
-  end-to-end `demo-sit --down <way>`, captures `--gesture=explore_rope`.
+  end-to-end `demo-sit --down <way>`.
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
   end-to-end test `demo-sit` (`--dropped`: let go above it).
 
 ---
 
-## 5. Stage (`stage/`, Godot 4.8)
+## 5. Stage (`nudgeling-stage` and the crates it uses)
 
-* `project.godot`: borderless, transparent, always-on-top, per-pixel transparency,
-  `viewport/transparent_background`, Forward+ on Vulkan. Verified on Windows 11 / Godot 4.8-rc1 (and earlier 4.7.2) /
-  NVIDIA: the overlay starts, connects, runs the full push handshake against the daemon and
-  reports no script errors. With Seed-san (VRM 1.0, via vendored godot-vrm) the captured
-  frames (`-- --capture-dir=…`) show the model loading, facing the edge, floating at window
-  height and reaching the edge with both arms via `HumanoidIkModifier`. Not reviewed yet:
-  click-through on the live desktop, how clearly the spine lean reads, the strain face from
-  the front.
-* **Body motions:** VRM Animation clips (`.vrma`, read without importing, so that
-  they are also there in the packed project) are retargeted at load time by `VrmaClip`: humanoid mapping from the
-  `VRMC_vrm_animation` extension, per bone `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`,
-  hips height scaled by the hips ratio, horizontal root motion dropped. `VrmAvatar` plays them
-  on an `AnimationPlayer` with cross-fades (idle, walk, talk; float/strain reuse idle while IK owns
-  the arms); the IK modifier runs after the animation. Clips: Quaternius UAL starter set (CC0).
-  Note: Godot 4.8 updates global bone poses on the next frame, so checks must await a frame.
-  Pitfalls handled in `VrmaClip`: position tracks are multiplied by `Skeleton3D.motion_scale`
-  (godot-vrm sets it to the hips height), so hips keys are divided by it; every humanoid bone
-  gets a track (rest pose if the clip lacks it), otherwise cross-fades leave bones in the
-  previous clip's pose. Per-bone `weights` blend parts of a clip towards the rest pose
-  (`VrmAvatar.calm_roles`: legs 0.15, hips 0.3, fingers 0.35 for idle/talk/float).
-* **Overlay window:** just large enough for every pose, bubble and chat input; it moves with the
-  avatar across all monitors (`--screen=N` keeps it on one).
-* **Clicks:** what the avatar covers is its silhouette (`BodyShape`: convex pieces around every bone,
-  drawn into a `ClickMask` of 8 px cells) and the open menus and bubbles, so the space below spread
-  wings stays free. On Windows Godot's mouse passthrough region also clips the picture, and **every
-  region change makes the whole window, menu included, vanish for 30 to 140 ms** (measured). So there
-  is none: `ClickThrough` compares the pointer with the silhouette in every frame and tells the
-  daemon (`takes_clicks`), which switches `WS_EX_TRANSPARENT` on the window
-  (`set_overlay_takes_clicks`). The window has to be layered for clicks to reach other programs;
-  that is why Godot's own `WINDOW_FLAG_MOUSE_PASSTHROUGH` does not do. 123 switches in 45 s left
-  the picture alone.
-* **Without `click_switch_ready`** (no daemon, other systems) the region is still used. `ClickThrough`
-  gives it some slack, more while the avatar moves, and changes it only when a pose reaches beyond
-  it. While the user carries the avatar, it is the whole window.
-* Godot is only *system*-DPI aware. On a monitor with another scale Windows reports and draws
-  converted pixels, which do not match the daemon's. `stage/run.cmd` sets
-  `__COMPAT_LAYER=HIGHDPIAWARE` and passes `--real-pixels`; without it the stage stays on the
-  primary monitor.
-* Menu and bubble (`scripts/ui/`) are sized for a monitor at 100 % and built anew for the scale of the monitor the
-  avatar is on (`UiStyle.scale_at`), as other programs do. The window has room for the largest scale.
-* Wayland lets no window choose its place, so there the overlay covers one monitor **minus 1 px
-  in height** (avoids exclusive fullscreen, which would break transparency).
-* The default clear colour must stay `(0, 0, 0, 0)`, otherwise Windows can add it on top of the
-  desktop as a grey haze around the avatar. Viewport captures show neither haze nor flicker,
-  only the composited screen does.
+* **Behaviour** (`Stage`): takes messages, pointer and time, moves the figure through the `Rig` trait and says where the
+  window has to be. It knows neither window nor card, so tests and the example `shots` play whole scenes without them.
+* **Program** (`app/`): `window.rs` runs winit's loop: connection → behaviour → window → UI → picture. It sleeps until the
+  next frame (`Stage::frame_time`, longer when nothing happens). `headless.rs` does the same without a window.
+* **Files:** GLB, also with the VRM 0.x or 1.0 extension. Plain files say who is who by bone names and custom properties
+  (docs/FIGURES.md). Textures are halved down to 1024 px, points no triangle uses are dropped.
+* **Order in the figure** (`Avatar`): clips with cross-fades → breathing, gestures, posture → IK (two bones per limb, look-at,
+  spine lean) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
+  `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`; the built-in ones are in the program itself.
+* **Without a usable file** a simple figure built in code (`placeholder`) goes through the same clips.
+* **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
+  a second pass, 4x multisampling, one sample with "Sparsame Grafik". Skinning on the card, face shapes on the processor.
+  The result has **premultiplied alpha** in a target without sRGB conversion; egui draws on top of it.
+* **Transparency on Windows:** only DirectX 12 with a DirectComposition swap chain (`DxgiFromVisual`) offers premultiplied
+  alpha; Vulkan does not. The window has no redirection bitmap, otherwise Windows shows black.
+* **Overlay window:** just large enough for every pose, bubble and menu; it moves with the figure across all monitors
+  (`--screen=N` keeps it on one). It stays hidden until the first picture. Class `NudgelingStage`, by which the daemon
+  knows it.
+* **Clicks:** what the figure covers is its silhouette (`BodyShape`: convex pieces around every bone, drawn into a
+  `ClickMask` of 8 px cells) and the open panels of the UI. The stage compares it with the pointer in every frame and
+  switches `WS_EX_TRANSPARENT` on its window. The window has to be layered for clicks to reach other programs. The daemon
+  can do the same (`set_overlay_takes_clicks`); both use the same bits.
+* **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.
+* **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
+  exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.
 * **Monitors:** `DesktopLayout` knows each monitor's rect and floor line (top of the taskbar).
   Monitors that touch side by side form a walkway; where their floors differ the avatar floats
   along a short ramp on the monitor with the deeper floor, never through the invisible corner.
   Stacked monitors are reached by floating, teleporting or being carried. The layout is checked
   every 2 s, so plugging or rearranging monitors needs no restart.
-* **Screen ↔ world:** perspective camera on +Z looking at the avatar plane `z = 0`, where a
-  pixel always maps to the same world point (`pixels_per_meter`). The camera follows the avatar
-  and its frustum is shifted the other way, so the avatar is seen from the front everywhere
-  instead of being distorted at the edges of a wide desktop. Conversions: `StageSpace`.
-* **Avatar abstraction:** `AvatarRig` (interface) ← `PlaceholderAvatar` (procedural, no assets) /
-  `VrmAvatar` (godot-vrm models; works for humanoid PBR glTF too). Expressions are mapped by
-  protocol name → blend-shape candidates (VRM 1.0 presets, VRM 0.x/VRoid names, else a
-  mix of ARKit's 52 face shapes, overridable per model). Spring bones/MToon come from godot-vrm.
-* **IK:** `HumanoidIkModifier` (`SkeletonModifier3D`): analytic two-bone arm IK with elbow pole,
-  clamped head look-at and spine lean, applied after the AnimationTree.
-* **Region of the fallback:** `DisplayServer.window_set_mouse_passthrough()`. An empty polygon would
-  make the *whole* window clickable, so "nothing clickable" is encoded as a 1-px triangle.
-* **Natural behaviour** (pure modules in `scripts/avatar/`, checked by `tools/behaviour_test.gd`):
-  `GazeAttention` (pointer / user / away), `Blinker`, `Breathing`, `GesturePose` (procedural
-  poses on top of the running clip, so they work on any humanoid), `StrokeDetector` and
-  `CarryPhysics` (swinging while carried, falling, landing on the floor line).
-* **Touch** (`AvatarTouch`): click = tap, wiggling the pointer over the avatar = stroke, dragging =
-  carry. `-- --gesture=<name|fall>` and `--bubble=<text>` show things without a daemon.
+* **Screen ↔ world:** perspective camera on +Z looking at the plane `z = 0` of the figure, where a
+  pixel always maps to the same world point. The camera follows the figure and its frustum is shifted the other way, so
+  it is seen from the front everywhere instead of being distorted at the edges of a wide desktop.
+* **Lost card** (driver update, unplugged): the stage opens the card anew, at most five times; then it ends and the daemon
+  starts it again.
 
 ---
 
@@ -511,7 +477,7 @@ Never the window in use, a maximized or tiny one, or one hidden behind another.
 
 | Component | VRAM | RAM | Notes |
 |---|---|---|---|
-| Godot stage (VRM, MToon, small overlay window) | 0.4–1.0 GB | 0.3 GB | idle ~1–2 % GPU; `max_fps` 60, low-power idle later |
+| Stage | 0.2 GB for the graphics driver, 0.3 GB with Seed-san | not measured | idle ~2 % of one processor core (Intel graphics) |
 | LLM, e.g. 24–32B dense Q4_K_M | 15–19 GB | — | or MoE (e.g. 30B-A3B) with experts offloaded via `--n-cpu-moe` |
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |

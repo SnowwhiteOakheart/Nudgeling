@@ -99,16 +99,14 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Native Gemini and Anthropic providers; routing by cost or measured latency, with a limit on the wait for the first
   word. Tested against servers in the test, **not yet with a real key**
 - ✅ Crash recovery: the daemon starts the stage and brings it back after a crash
-- ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): with OpenGL it takes 547 instead of 1200 MB of memory and about 240 MB
-  less video memory and looks slightly different; the overlay stays transparent on Windows. **Open:** Linux. No leak in 8 minutes with 40 changes of the figure
+- ✅ Leaner stage as a switch in the menu ("Sparsame Grafik", console `lean on`): no multisampling, the processor's own graphics
 - ~~MessagePack codec option~~ dropped: JSON costs the stage 2–5 µs per message
 - ✅ One program on Windows: `package.ps1` builds a folder, `Nudgeling.exe` starts and ends everything
-- Packaging: installer (MSIX/WiX) with icon and third-party notices, Godot release template instead of the editor
-  binary, Linux AppImage/Flatpak
+- Packaging: installer (MSIX/WiX) with icon and third-party notices, Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion
-- ✅ Choosing the figure in the menu, own `.vrm` files without importing them
+- ✅ Choosing the figure in the menu, own `.glb` and `.vrm` files
 - ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**
@@ -118,8 +116,14 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM
-- macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell GDExtension (needs a wlroots or Plasma
+- macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell (needs a wlroots or Plasma
   session), multiple characters
+
+## The stage without an engine
+- ✅ Godot replaced by Rust: own loader, skeleton, IK, springs, ragdoll (`nudgeling-figure`), own renderer with wgpu, menu with
+  egui. Checked with pictures without a window, a window beyond the edge of the desktop and the packaged program
+- ✅ Figures as GLB from Blender (docs/FIGURES.md), Seed-san converted
+- **Open:** a look at it on the real desktop, Linux (X11, Wayland) and macOS windows, real figures without VRM data
 
 ## Phase 8 — A playful companion
 She should feel like a living being: a Sim, but with a language model of her own.

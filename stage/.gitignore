@@ -1,8 +1,0 @@
-.godot/
-*.import
-/android/
-/export/
-avatars/*.vrm
-avatars/*.glb
-avatars/*.gltf
-!avatars/README.md
