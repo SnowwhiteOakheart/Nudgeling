@@ -38,12 +38,12 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetShellWindow,
-    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow,
+    GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LWA_ALPHA, SW_HIDE,
     SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
     SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_EX_APPWINDOW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 use windows::core::BOOL;
 
@@ -320,45 +320,11 @@ impl DesktopAdapter for Win32Desktop {
     }
 
     fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()> {
-        let hwnd = to_hwnd(id);
-        if !window_exists(hwnd) {
-            return Err(DesktopError::WindowNotFound(id));
-        }
-        // SAFETY: plain queries on a valid handle.
-        if unsafe { IsIconic(hwnd) }.as_bool() {
-            return Err(DesktopError::WindowStateRefused {
-                window: id,
-                reason: "minimized",
-            });
-        }
-        // SAFETY: as above.
-        if unsafe { IsZoomed(hwnd) }.as_bool() {
-            return Err(DesktopError::WindowStateRefused {
-                window: id,
-                reason: "maximized",
-            });
-        }
+        place(id, top_left, None)
+    }
 
-        // Compensate for invisible borders: the caller addresses the
-        // visible frame, SetWindowPos the full window rect.
-        let outer = window_rect(hwnd).map_err(|e| map_window_error(id, &e))?;
-        let frame = visible_frame(hwnd).map_err(|e| map_window_error(id, &e))?;
-        let x = top_left.x - (frame.left - outer.left);
-        let y = top_left.y - (frame.top - outer.top);
-
-        // SAFETY: valid handle; no pointers involved.
-        unsafe {
-            SetWindowPos(
-                hwnd,
-                None,
-                x,
-                y,
-                0,
-                0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-            )
-        }
-        .map_err(|e| map_window_error(id, &e))
+    fn set_window_rect(&self, id: WindowId, rect: ScreenRect) -> Result<()> {
+        place(id, rect.origin(), Some((rect.width, rect.height)))
     }
 
     fn is_fullscreen_active(&self) -> Result<bool> {
@@ -463,6 +429,49 @@ impl DesktopAdapter for Win32Desktop {
 
 /// Clicks only pass on to other programs if the window is layered as well. It
 /// stays layered: changing just `WS_EX_TRANSPARENT` does not disturb the picture.
+/// Moves the visible frame of a window, and resizes it to `size`.
+fn place(id: WindowId, top_left: ScreenPoint, size: Option<(i32, i32)>) -> Result<()> {
+    let hwnd = to_hwnd(id);
+    if !window_exists(hwnd) {
+        return Err(DesktopError::WindowNotFound(id));
+    }
+    let refused = |reason| Err(DesktopError::WindowStateRefused { window: id, reason });
+    // SAFETY: plain query on a valid handle.
+    if unsafe { IsIconic(hwnd) }.as_bool() {
+        return refused("minimized");
+    }
+    // SAFETY: as above.
+    if unsafe { IsZoomed(hwnd) }.as_bool() {
+        return refused("maximized");
+    }
+    // SAFETY: as above.
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) };
+    if size.is_some() && style & WS_THICKFRAME.0 as isize == 0 {
+        return refused("of a fixed size");
+    }
+
+    // Compensate for invisible borders: the caller addresses the
+    // visible frame, SetWindowPos the full window rect.
+    let outer = window_rect(hwnd).map_err(|e| map_window_error(id, &e))?;
+    let frame = visible_frame(hwnd).map_err(|e| map_window_error(id, &e))?;
+    let x = top_left.x - (frame.left - outer.left);
+    let y = top_left.y - (frame.top - outer.top);
+    let border = |outer: i32, frame: i32| outer - frame;
+    let (width, height) = size.map_or((0, 0), |(width, height)| {
+        (
+            width + border(outer.right - outer.left, frame.right - frame.left),
+            height + border(outer.bottom - outer.top, frame.bottom - frame.top),
+        )
+    });
+    let mut flags = SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    if size.is_none() {
+        flags |= SWP_NOSIZE;
+    }
+    // SAFETY: valid handle; no pointers involved.
+    unsafe { SetWindowPos(hwnd, None, x, y, width, height, flags) }
+        .map_err(|e| map_window_error(id, &e))
+}
+
 fn set_takes_clicks(hwnd: HWND, takes_clicks: bool) -> Result<()> {
     let style = ex_style(hwnd);
     let layered = style | WS_EX_LAYERED.0;
@@ -553,5 +562,17 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_eq!(last, target);
+
+        let smaller = ScreenRect::new(260, 220, 330, 300);
+        desk.set_window_rect(window.id(), smaller).expect("resize");
+        let mut last = ScreenRect::default();
+        for _ in 0..50 {
+            last = desk.window_info(window.id()).expect("info").rect;
+            if last == smaller {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(last, smaller, "the visible frame, without its border");
     }
 }

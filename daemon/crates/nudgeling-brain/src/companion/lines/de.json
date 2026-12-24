@@ -18,6 +18,8 @@
   "sulk": ["Hmpf. Ich rede nicht mehr mit dir.", "Pff. Stups doch jemand anderen."],
   "woken": ["Mh? Ich hab nur kurz die Augen zugemacht.", "Bin wach. Fast."],
   "nudged": ["Hallo? Ich bin auch noch da!", "Hihi, das stand im Weg.", "Mir ist langweilig. Magst du kurz reden?"],
+  "peeking": ["Hey, ich bin auch noch da!", "Kuckuck!", "Psst, hier hinten!"],
+  "squeezed": ["So, jetzt hab ich Platz!", "Das bisschen brauchst du doch nicht, oder? Kriegst du gleich wieder."],
   "picked_up": ["Hui, wohin geht's?", "Lass mich runter!"],
   "counting": ["Augen zu! Ich versteck mich!", "Nicht gucken! Drei, zwei, eins …"],
   "found": ["Oh nein, gefunden!", "Hihi, du hast mich!"],

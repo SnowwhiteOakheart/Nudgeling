@@ -155,6 +155,21 @@ impl Menu {
                 events,
             );
         }
+        if widgets::switch(
+            ui,
+            view.t(T::Lively),
+            view.t(T::LivelyHelp),
+            settings.lively,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    lively: Some(!settings.lively),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
         self.quiet_hours(ui, view);
         if widgets::switch(
             ui,

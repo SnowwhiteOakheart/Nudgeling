@@ -40,6 +40,8 @@ pub struct Lines {
     sulk: Vec<String>,
     woken: Vec<String>,
     nudged: Vec<String>,
+    peeking: Vec<String>,
+    squeezed: Vec<String>,
     picked_up: Vec<String>,
     counting: Vec<String>,
     found: Vec<String>,
@@ -187,6 +189,16 @@ impl Lines {
     /// Words after pushing a window for attention.
     pub(super) fn nudged(&self, rng: &mut XorShift) -> String {
         pick(rng, &self.nudged)
+    }
+
+    /// Words while peeking over a window.
+    pub(super) fn peeking(&self, rng: &mut XorShift) -> String {
+        pick(rng, &self.peeking)
+    }
+
+    /// Words after making a window narrower.
+    pub(super) fn squeezed(&self, rng: &mut XorShift) -> String {
+        pick(rng, &self.squeezed)
     }
 
     /// Words for being lifted.

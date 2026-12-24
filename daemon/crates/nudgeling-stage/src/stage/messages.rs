@@ -26,6 +26,7 @@ impl Stage {
                 | M::PushWindow(_)
                 | M::PullWindow(_)
                 | M::SitOnWindow { .. }
+                | M::PeekOverWindow { .. }
                 | M::Avatar { .. }
         ) {
             self.game.cancel(c);
@@ -78,7 +79,13 @@ impl Stage {
                 };
                 c.explore(window, plan);
             }
-            M::LeaveSeat { .. } => c.leave_seat(),
+            M::LeaveSeat {
+                window_gone: true, ..
+            } => c.leave_seat(),
+            M::LeaveSeat { .. } => c.stop_peeking(),
+            M::PeekOverWindow { window, rect, spot } => {
+                c.peek_over(window, rect, from_point(spot));
+            }
             M::ClickSwitchReady => {
                 self.tells_clicks = true;
                 self.clicks.repeat();

@@ -224,6 +224,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
   end-to-end test `demo-sit` (`--dropped`: let go above it).
 
+### 4.3 Peeking and making room
+
+* `Percher::peek` picks a free edge like for sitting and sends `peek_over_window` (again when the window moves). The stage
+  walks around the window, goes behind it, rises and reports the window as its seat. The overlay stays in front of all
+  windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
+* `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
+  `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
+
 ---
 
 ## 5. Stage (`nudgeling-stage` and the crates it uses)

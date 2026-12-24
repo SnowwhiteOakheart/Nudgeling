@@ -42,6 +42,8 @@ pub(super) enum Perch {
     Drop,
     /// Walks around on it or gets down.
     Explore,
+    /// Hides behind it (`peek.rs`).
+    Peek,
 }
 
 impl Perch {
@@ -182,7 +184,8 @@ impl Controller {
     /// The window it sits on or walks around on.
     #[must_use]
     pub fn seated_on(&self) -> Option<WindowId> {
-        matches!(self.perch.state, Perch::Seated | Perch::Explore).then_some(self.perch.window)
+        (matches!(self.perch.state, Perch::Seated | Perch::Explore) || self.is_up_behind())
+            .then_some(self.perch.window)
     }
 
     /// Sits or is on the way to a seat.
@@ -201,9 +204,9 @@ impl Controller {
         self.perch.seat + vec2(0.0, self.height_px() * REACH)
     }
 
-    fn hold_edge(&mut self, weight: f32) {
+    pub(super) fn hold_edge(&mut self, width: f32, weight: f32) {
         self.perch.hands_on_edge = true;
-        let grip = vec2(self.height_px() * GRIP_WIDTH, 0.0);
+        let grip = vec2(self.height_px() * width, 0.0);
         // It faces the viewer: its left hand is on the right.
         let [left, right] =
             [grip, -grip].map(|g| self.space.screen_to_world(self.perch.seat + g, GRIP_DEPTH));
@@ -223,7 +226,11 @@ impl Controller {
 
     pub(super) fn update_perch(&mut self, delta: f32) {
         self.update_trip(delta);
-        if self.perch.hands_on_edge && !(Perch::Jump..=Perch::PullUp).contains(&self.perch.state) {
+        self.update_peek(delta);
+        if self.perch.hands_on_edge
+            && !(Perch::Jump..=Perch::PullUp).contains(&self.perch.state)
+            && self.perch.state != Perch::Peek
+        {
             self.perch.hands_on_edge = false;
             self.set_hands_px(self.anchor, self.anchor, 0.0);
         }
@@ -234,7 +241,7 @@ impl Controller {
                 self.perch.jump_time += delta;
                 self.anchor = self.hang_anchor();
                 self.sync_position();
-                self.hold_edge(1.0);
+                self.hold_edge(GRIP_WIDTH, 1.0);
                 if self.perch.jump_time >= HANG_TIME {
                     self.perch.state = Perch::PullUp;
                     self.perch.jump_time = 0.0;
@@ -248,7 +255,7 @@ impl Controller {
                     .hang_anchor()
                     .lerp(self.seat_anchor(), smoothstep(0.0, 1.0, lift));
                 self.sync_position();
-                self.hold_edge(1.0 - smoothstep(0.8, 1.0, lift));
+                self.hold_edge(GRIP_WIDTH, 1.0 - smoothstep(0.8, 1.0, lift));
                 // The legs are up before the hands let go.
                 if lift >= 0.55 && before < 0.55 * PULL_UP_TIME {
                     self.rig.set_body_state(BodyState::Sit);
@@ -286,7 +293,7 @@ impl Controller {
         self.anchor = self.perch.jump_from.lerp(to, smoothstep(0.0, 1.0, share)) - vec2(0.0, arc);
         self.sync_position();
         if self.perch.climbs {
-            self.hold_edge(smoothstep(0.55, 0.95, share));
+            self.hold_edge(GRIP_WIDTH, smoothstep(0.55, 0.95, share));
         }
         if share < 1.0 {
             return;

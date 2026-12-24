@@ -99,6 +99,8 @@ pub enum ConsoleCommand {
     Ragdoll(bool),
     /// Allow pushing windows unasked, or tell what holds it back.
     Nudges(Option<bool>),
+    /// Hide behind a window and peek over its edge.
+    Peek,
     /// Open or close the microphone.
     Microphone(bool),
     /// Switch the leaner renderer on or off; restarts the stage.
@@ -215,6 +217,7 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["rope"] => ExploreWish::Down(Some(Descent::Rope)),
             _ => return err("usage: explore [down|jump|climb|rope]"),
         }),
+        "peek" => ConsoleCommand::Peek,
         "stand" => ConsoleCommand::Stand,
         "audit" => ConsoleCommand::Audit,
         "memories" => ConsoleCommand::Memories,
@@ -464,6 +467,7 @@ mod tests {
         );
         assert!(parse("quiet 25:00 07:00").is_err());
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
+        assert_eq!(parse("peek").expect("ok"), Some(ConsoleCommand::Peek));
         assert_eq!(
             parse("pomodoro start").expect("ok"),
             Some(ConsoleCommand::Pomodoro(true))

@@ -18,6 +18,8 @@
   "sulk": ["Hmph. I'm not talking to you anymore.", "Pff. Go poke somebody else."],
   "woken": ["Mh? I only closed my eyes for a second.", "I'm awake. Almost."],
   "nudged": ["Hello? I'm still here!", "Hihi, that was in my way.", "I'm bored. Want to talk for a bit?"],
+  "peeking": ["Hey, I'm still here too!", "Peekaboo!", "Psst, back here!"],
+  "squeezed": ["There, now I have some room!", "You don't need that bit, do you? You'll get it back soon."],
   "picked_up": ["Whee, where are we going?", "Let me down!"],
   "counting": ["Close your eyes! I'm going to hide!", "No peeking! Three, two, one …"],
   "found": ["Oh no, you found me!", "Hihi, you got me!"],

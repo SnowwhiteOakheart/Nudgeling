@@ -13,7 +13,7 @@
 use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError};
-use nudgeling_protocol::{ScreenPoint, WindowId};
+use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
@@ -65,6 +65,9 @@ impl Easing {
 /// What to move, where and how.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PushPlan {
+    /// The window is squeezed instead of moved: only the pushed edge gives way,
+    /// from this rect on.
+    pub squeeze: Option<ScreenRect>,
     /// Window to move.
     pub window: WindowId,
     /// Start position (visible frame top-left).
@@ -154,6 +157,21 @@ impl PushPlan {
         )
     }
 
+    /// The window when its pushed edge has come as far as `position`.
+    #[must_use]
+    pub fn squeezed(&self, from: ScreenRect, position: ScreenPoint) -> ScreenRect {
+        let gone = position.x - self.start.x;
+        let mut rect = from;
+        if self.end.x > self.start.x {
+            // Its left edge moves to the right.
+            rect.x += gone;
+            rect.width -= gone;
+        } else {
+            rect.width += gone;
+        }
+        rect
+    }
+
     fn drift_tolerance(&self) -> f32 {
         let distance =
             f64::from((self.end.x - self.start.x).abs() + (self.end.y - self.start.y).abs());
@@ -198,7 +216,12 @@ pub async fn run_push(
         let elapsed = started.elapsed().min(plan.duration);
         let (position, progress) = plan.position_at(elapsed);
         if position != last_commanded || ticks == 0 {
-            desktop.set_window_position(plan.window, position)?;
+            match plan.squeeze {
+                Some(from) => {
+                    desktop.set_window_rect(plan.window, plan.squeezed(from, position))?
+                }
+                None => desktop.set_window_position(plan.window, position)?,
+            }
         }
 
         let dt = (elapsed - last_time).as_secs_f32();
@@ -219,7 +242,14 @@ pub async fn run_push(
         });
 
         if verify && ticks.is_multiple_of(DRIFT_CHECK_EVERY) {
-            let actual = desktop.window_info(plan.window)?.rect.origin();
+            let mut actual = desktop.window_info(plan.window)?.rect.origin();
+            if let Some(from) = plan.squeeze {
+                // Where the pushed edge would have brought the whole window.
+                let rect = desktop.window_info(plan.window)?.rect;
+                let wanted = plan.squeezed(from, position);
+                let off = (rect.x - wanted.x).abs() + (rect.right() - wanted.right()).abs();
+                actual = ScreenPoint::new(position.x + off, position.y + rect.y - from.y);
+            }
             #[allow(clippy::cast_precision_loss)]
             let drift = ((actual.x - position.x).abs() + (actual.y - position.y).abs()) as f32;
             if drift > tolerance {
@@ -265,6 +295,7 @@ mod tests {
     #[test]
     fn position_is_function_of_time() {
         let plan = PushPlan {
+            squeeze: None,
             window: WindowId(1),
             start: ScreenPoint::new(100, 50),
             end: ScreenPoint::new(500, 50),
@@ -304,6 +335,7 @@ mod tests {
     async fn run_push_reaches_end() {
         let desk = mock_with_window();
         let plan = PushPlan {
+            squeeze: None,
             window: WindowId(9),
             start: ScreenPoint::new(100, 100),
             end: ScreenPoint::new(400, 100),
@@ -332,6 +364,7 @@ mod tests {
     async fn run_push_can_be_cancelled() {
         let desk = mock_with_window();
         let plan = PushPlan {
+            squeeze: None,
             window: WindowId(9),
             start: ScreenPoint::new(100, 100),
             end: ScreenPoint::new(400, 100),
@@ -355,6 +388,7 @@ mod tests {
     async fn missing_window_fails() {
         let desk = MockDesktop::new();
         let plan = PushPlan {
+            squeeze: None,
             window: WindowId(404),
             start: ScreenPoint::new(0, 0),
             end: ScreenPoint::new(10, 0),

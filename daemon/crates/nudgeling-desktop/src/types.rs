@@ -51,6 +51,8 @@ pub struct Capabilities {
     pub enumerate_windows: bool,
     /// [`crate::DesktopAdapter::set_window_position`] works.
     pub move_windows: bool,
+    /// [`crate::DesktopAdapter::set_window_rect`] works.
+    pub resize_windows: bool,
     /// [`crate::DesktopAdapter::is_fullscreen_active`] works.
     pub detect_fullscreen: bool,
     /// [`crate::DesktopAdapter::get_cursor_position`] works.
@@ -66,6 +68,7 @@ impl Capabilities {
     pub const FULL: Self = Self {
         enumerate_windows: true,
         move_windows: true,
+        resize_windows: true,
         detect_fullscreen: true,
         cursor_position: true,
         idle_time: true,
@@ -76,6 +79,7 @@ impl Capabilities {
     pub const NONE: Self = Self {
         enumerate_windows: false,
         move_windows: false,
+        resize_windows: false,
         detect_fullscreen: false,
         cursor_position: false,
         idle_time: false,

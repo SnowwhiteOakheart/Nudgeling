@@ -50,6 +50,7 @@ impl Touch {
         Rect::from(c.screen_bounds())
             .grow(EDGE_PX)
             .contains(pointer)
+            && !c.is_covered(pointer)
     }
 
     #[must_use]

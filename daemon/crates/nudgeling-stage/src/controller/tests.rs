@@ -578,3 +578,69 @@ fn turns_into_another_model_once_it_stands() {
         c.space.screen_to_world(c.anchor, 0.0)
     );
 }
+
+#[test]
+fn peeks_over_a_window_and_comes_out_again() {
+    let mut c = controller();
+    let floor = c.anchor.y;
+    // Reaches down to the floor, so it has to go around it.
+    let rect = ScreenRect::new(1000, 900, 900, 700);
+    c.teleport(vec2(1500.0, floor));
+    c.peek_over(WINDOW, rect, vec2(1300.0, 900.0));
+    assert_eq!(c.hidden_by(), None, "still in front of it");
+    while c.hidden_by().is_none() {
+        run(&mut c, DT);
+        assert!(c.seated_on().is_none());
+    }
+    let beside = c.anchor.x;
+    assert!(
+        !(1000.0..=1900.0).contains(&beside),
+        "went around: {beside}"
+    );
+    run(&mut c, 8.0);
+    assert_eq!(c.seated_on(), Some(WINDOW));
+    assert_eq!(c.anchor.x, 1300.0);
+    let top = c.anchor.y - c.height_px();
+    assert!(top < 900.0 && c.anchor.y > 900.0, "only its head: {top}");
+    assert!(c.is_covered(vec2(1300.0, 950.0)) && !c.is_covered(vec2(1300.0, 890.0)));
+
+    // The user moves the window.
+    c.peek_over(
+        WINDOW,
+        ScreenRect::new(1100, 850, 900, 700),
+        vec2(1400.0, 850.0),
+    );
+    run(&mut c, 0.1);
+    assert_eq!(c.anchor.x, 1400.0);
+    c.stop_peeking();
+    run(&mut c, 0.1);
+    assert_eq!(c.seated_on(), None);
+    run(&mut c, 9.0);
+    assert!(c.is_free() && c.hidden_by().is_none());
+    assert_eq!(c.anchor, vec2(beside, floor));
+}
+
+#[test]
+fn does_not_hide_behind_a_closed_window_or_in_the_hand() {
+    for by_hand in [false, true] {
+        let mut c = controller();
+        c.peek_over(
+            WINDOW,
+            ScreenRect::new(1000, 900, 900, 700),
+            vec2(1300.0, 900.0),
+        );
+        run(&mut c, 12.0);
+        assert!(c.hidden_by().is_some());
+        if by_hand {
+            c.pick_up(c.anchor);
+            assert_eq!(c.hidden_by(), None);
+            c.let_go();
+        } else {
+            c.leave_seat();
+        }
+        assert_eq!(c.hidden_by(), None);
+        run(&mut c, 4.0);
+        assert!(c.is_free());
+        assert_eq!(c.anchor.y, c.space.layout.floor_at(c.anchor));
+    }
+}

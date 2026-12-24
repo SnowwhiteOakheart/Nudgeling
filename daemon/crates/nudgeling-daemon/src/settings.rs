@@ -23,6 +23,8 @@ pub struct Settings {
     pub ragdoll_falls: bool,
     /// Bored, it may push a window a little to get attention.
     pub nudges_windows: bool,
+    /// It comes closer, watches and jumps about by itself.
+    pub lively: bool,
     /// The microphone may listen (if `voice.toml` has one at all).
     pub microphone: bool,
     /// It writes down what conversations were about (`recollection.rs`).
@@ -80,6 +82,7 @@ impl Default for Settings {
         Self {
             ragdoll_falls: false,
             nudges_windows: false,
+            lively: true,
             microphone: true,
             remembers_talks: true,
             lean_graphics: false,
@@ -169,6 +172,7 @@ impl Settings {
         DaemonToStage::StageSettings {
             ragdoll_falls: self.ragdoll_falls,
             nudges_windows: self.nudges_windows,
+            lively: self.lively,
             microphone: self.microphone,
             remembers_talks: self.remembers_talks,
             lean_graphics: self.lean_graphics,
@@ -208,6 +212,7 @@ mod tests {
         let on = Settings {
             ragdoll_falls: true,
             nudges_windows: true,
+            lively: false,
             microphone: false,
             remembers_talks: false,
             lean_graphics: true,

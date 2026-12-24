@@ -236,6 +236,30 @@ impl Companion {
         }
     }
 
+    /// It peeks over a window.
+    pub fn peeking(&mut self) -> Reaction {
+        Reaction {
+            face: Some((Expression::Happy, 4000)),
+            line: Some(self.lines().peeking(&mut self.rng)),
+            ..Reaction::default()
+        }
+    }
+
+    /// It made a window narrower to have room.
+    pub fn squeezed(&mut self) -> Reaction {
+        Reaction {
+            face: Some((Expression::Happy, 3000)),
+            gesture: Some(Gesture::Dance),
+            line: Some(self.lines().squeezed(&mut self.rng)),
+            ..Reaction::default()
+        }
+    }
+
+    /// A die for small decisions (0..1).
+    pub fn roll(&mut self) -> f32 {
+        self.rng.next_f32()
+    }
+
     /// The user asks it to do something: `None` = it does it. `hard`: takes
     /// strength, not just a nod; `grumpy`: it is in a bad mood.
     pub fn excuse(&mut self, now: Now, hard: bool, grumpy: bool) -> Option<Excuse> {

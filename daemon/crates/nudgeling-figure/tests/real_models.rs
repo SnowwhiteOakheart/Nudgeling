@@ -1,4 +1,4 @@
-//! Loads the models lying in `stage/avatars` (not part of the repository).
+//! Loads the models lying in `avatars`.
 
 use std::path::Path;
 
@@ -7,7 +7,7 @@ use nudgeling_figure::HumanBone;
 #[test]
 fn models_at_hand_load_completely() {
     let dir = std::env::var_os("NUDGELING_TEST_AVATARS").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../stage/avatars"),
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../avatars"),
         Into::into,
     );
     let Ok(files) = std::fs::read_dir(dir) else {

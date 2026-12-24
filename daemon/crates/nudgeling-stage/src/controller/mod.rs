@@ -6,6 +6,7 @@ mod carry;
 mod face;
 mod gesture;
 mod locomotion;
+mod peek;
 mod perch;
 #[cfg(test)]
 mod tests;
@@ -73,6 +74,7 @@ pub struct Controller {
     carry: carry::Carrying,
     perch: perch::Perching,
     trip: trip::Exploring,
+    peek: peek::Peeking,
 }
 
 impl fmt::Debug for Controller {
@@ -116,6 +118,7 @@ impl Controller {
             carry: carry::Carrying::default(),
             perch: perch::Perching::default(),
             trip: trip::Exploring::default(),
+            peek: peek::Peeking::default(),
         };
         controller.space.aim(anchor, None);
         controller.sync_position();
@@ -205,7 +208,7 @@ impl Controller {
             || self.is_carried()
             || self.is_gesturing()
             || self.time - self.perch.moved_at < SEAT_RIDE_S
-            || self.perch.state.is_acrobatic()
+            || (self.perch.state.is_acrobatic() && !self.is_up_behind())
             || self.is_talking()
     }
 

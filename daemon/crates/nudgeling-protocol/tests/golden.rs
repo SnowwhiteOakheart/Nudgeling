@@ -1,7 +1,7 @@
 //! Golden wire-format tests.
 //!
 //! These pin the exact JSON produced for every message variant. The GDScript
-//! client (`stage/scripts/ipc_client.gd`) depends on these shapes; if a test
+//! client (`nudgeling-stage`) depends on these shapes; if a test
 //! here fails, either fix the regression or bump `PROTOCOL_VERSION` and update
 //! the stage in the same change.
 
@@ -344,6 +344,7 @@ fn stage_settings() {
         &DaemonToStage::StageSettings {
             ragdoll_falls: true,
             nudges_windows: false,
+            lively: true,
             microphone: true,
             remembers_talks: true,
             lean_graphics: true,
@@ -361,7 +362,7 @@ fn stage_settings() {
             figure_language: Language::Fr,
         },
         json!({
-            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
+            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr"
@@ -371,6 +372,7 @@ fn stage_settings() {
         &StageToDaemon::ChangeSettings {
             ragdoll_falls: None,
             nudges_windows: None,
+            lively: None,
             microphone: Some(false),
             remembers_talks: None,
             lean_graphics: None,
@@ -456,8 +458,29 @@ fn sitting_on_windows() {
         json!({"type": "seat_moved", "window": 4242, "seat": {"x": 640, "y": 300}}),
     );
     assert_daemon(
-        &DaemonToStage::LeaveSeat { window },
+        &DaemonToStage::LeaveSeat {
+            window,
+            window_gone: false,
+        },
         json!({"type": "leave_seat", "window": 4242}),
+    );
+    assert_daemon(
+        &DaemonToStage::LeaveSeat {
+            window,
+            window_gone: true,
+        },
+        json!({"type": "leave_seat", "window": 4242, "window_gone": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::PeekOverWindow {
+            window,
+            rect: ScreenRect::new(600, 300, 800, 500),
+            spot: seat,
+        },
+        json!({
+            "type": "peek_over_window", "window": 4242, "spot": {"x": 640, "y": 300},
+            "rect": {"x": 600, "y": 300, "width": 800, "height": 500}
+        }),
     );
 }
 

@@ -18,6 +18,8 @@
   "sulk": ["Hum. Ya no te hablo.", "Pff. Vete a molestar a otra persona."],
   "woken": ["¿Eh? Solo he cerrado los ojos un momento.", "No estoy durmiendo. Casi."],
   "nudged": ["¿Hola? ¡Que sigo aquí!", "Jiji, eso estaba en medio.", "Me aburro. ¿Hablamos un rato?"],
+  "peeking": ["¡Oye, que yo también estoy aquí!", "¡Cucú!", "¡Psst, aquí detrás!"],
+  "squeezed": ["¡Listo, ahora tengo sitio!", "Ese trocito no lo necesitas, ¿no? Te lo devuelvo enseguida."],
   "picked_up": ["¡Uy! ¿Adónde vamos?", "¡Bájame!"],
   "counting": ["¡Cierra los ojos! ¡Me voy a esconder!", "¡No mires! Tres, dos, uno …"],
   "found": ["¡Oh, no, me has encontrado!", "¡Jiji, me pillaste!"],

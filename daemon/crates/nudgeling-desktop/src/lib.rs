@@ -100,6 +100,21 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
     /// * [`DesktopError::Unsupported`] — backend cannot move windows.
     fn set_window_position(&self, id: WindowId, top_left: ScreenPoint) -> Result<()>;
 
+    /// Moves and resizes a window so that its **visible frame** becomes `rect`.
+    /// Only for windows whose size the user can change as well.
+    ///
+    /// # Errors
+    /// As for [`Self::set_window_position`]; [`DesktopError::Unsupported`] by
+    /// default.
+    fn set_window_rect(&self, id: WindowId, rect: ScreenRect) -> Result<()> {
+        let _ = (id, rect);
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "set_window_rect",
+            hint: "windows keep their size here",
+        })
+    }
+
     /// `true` if the foreground window covers its whole monitor
     /// (games, videos, presentations). Used to suppress proactive actions.
     ///

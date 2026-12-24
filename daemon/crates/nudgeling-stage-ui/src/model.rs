@@ -66,6 +66,8 @@ settings!(
     ragdoll_falls: bool,
     /// Pushes windows when bored.
     nudges_windows: bool,
+    /// Comes closer, watches and jumps about by itself.
+    lively: bool,
     /// The microphone is open.
     microphone: bool,
     /// Writes down conversations.
@@ -99,6 +101,7 @@ impl Default for Settings {
         Self {
             ragdoll_falls: false,
             nudges_windows: false,
+            lively: false,
             microphone: false,
             remembers_talks: false,
             lean_graphics: false,
@@ -347,6 +350,7 @@ mod tests {
         let message = DaemonToStage::StageSettings {
             ragdoll_falls: true,
             nudges_windows: false,
+            lively: true,
             microphone: true,
             remembers_talks: false,
             lean_graphics: false,

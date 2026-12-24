@@ -84,7 +84,9 @@ texts! {
     MoreDances: "Mehr Tänze", "More dances";
     MoreDancesHelp: "Acht zusätzliche Tänze aus dem Internet. Quelle und Lizenz siehst du vorher.", "Eight more dances from the internet. You see source and license first.";
     NudgeWindows: "Fenster anstupsen", "Nudge windows";
-    NudgeWindowsHelp: "Schiebt aus Langeweile mal ein Fenster, höchstens zweimal pro Stunde.", "Pushes a window out of boredom, at most twice an hour.";
+    NudgeWindowsHelp: "Schiebt mal ein Fenster, macht es kurz schmaler oder lugt dahinter hervor, höchstens zweimal pro Stunde.", "Pushes a window, makes it narrower for a while or peeks over it, at most twice an hour.";
+    Lively: "Lebhaft", "Lively";
+    LivelyHelp: "Kommt von selbst näher, schaut dir zu und bemerkt neue Fenster.", "Comes closer by itself, watches you and notices new windows.";
     Until: "bis", "to";
     FromEarlier: "Beginn früher", "Start earlier";
     FromLater: "Beginn später", "Start later";

@@ -667,6 +667,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::ChangeSettings {
                 ragdoll_falls,
                 nudges_windows,
+                lively,
                 microphone,
                 remembers_talks,
                 lean_graphics,
@@ -683,6 +684,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
+                    s.lively = lively.unwrap_or(s.lively);
                     s.microphone = microphone.unwrap_or(s.microphone);
                     s.remembers_talks = remembers_talks.unwrap_or(s.remembers_talks);
                     s.lean_graphics = lean_graphics.unwrap_or(s.lean_graphics);
@@ -1024,6 +1026,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 Err(err) => format!("error: {err}"),
             }
         }
+        ConsoleCommand::Peek => match ctx.life.percher().peek(0.5, SIT_ON_COMMAND) {
+            Ok(window) => format!("hides behind '{}'", window.title),
+            Err(err) => format!("error: {err}"),
+        },
         ConsoleCommand::Audit => audit_text(ctx).await,
         ConsoleCommand::Memories => memories_text(ctx).await,
         ConsoleCommand::Forget(id) => forget(ctx, id).await,

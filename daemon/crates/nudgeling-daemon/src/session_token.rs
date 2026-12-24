@@ -86,7 +86,7 @@ impl fmt::Debug for SessionToken {
 }
 
 /// Where the stage looks for the token of the daemon on `port`
-/// (`stage/scripts/ipc_client.gd` builds the same path).
+/// (the stage (`ipc.rs`) builds the same path).
 #[must_use]
 pub fn token_file(port: u16) -> PathBuf {
     crate::paths::default_data_dir().join(format!("session-{port}.token"))

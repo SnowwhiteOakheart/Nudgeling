@@ -264,6 +264,10 @@ fn find_landing(
 /// The current seat.
 #[derive(Debug, Clone, Copy)]
 struct Sitting {
+    /// Hides behind the window and peeks over its edge instead of sitting on it.
+    peeks: bool,
+    /// Visible frame of the window when the stage was last told.
+    rect: ScreenRect,
     /// Tells an old follower that its seat was given up.
     turn: u64,
     window: WindowId,
@@ -281,6 +285,16 @@ struct Sitting {
     trip_until: Option<Instant>,
     /// Width of the window when it started to walk around on it.
     width: Option<i32>,
+}
+
+impl Sitting {
+    const fn peek(&self) -> DaemonToStage {
+        DaemonToStage::PeekOverWindow {
+            window: self.window,
+            rect: self.rect,
+            spot: self.seat,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -355,7 +369,7 @@ impl Percher {
         roll: f32,
         stay: Duration,
     ) -> Result<WindowInfo, PerchError> {
-        self.sit_where(stay, |windows, screens| {
+        self.sit_where(stay, false, |windows, screens| {
             find_seat(windows, screens, wanted, roll)
         })
     }
@@ -367,7 +381,7 @@ impl Percher {
     /// See [`PerchError`].
     pub fn sit_on_next(&self, x: Option<i32>, stay: Duration) -> Result<WindowInfo, PerchError> {
         let current = self.lock().sitting.map(|s| s.window);
-        self.sit_where(stay, |windows, screens| {
+        self.sit_where(stay, false, |windows, screens| {
             let x = x.or_else(|| screens.first().map(|s| s.x + s.width / 2));
             find_next(windows, screens, current, x?)
         })
@@ -380,12 +394,15 @@ impl Percher {
     /// # Errors
     /// See [`PerchError`].
     pub fn catch(&self, at: ScreenPoint, stay: Duration) -> Result<WindowInfo, PerchError> {
-        self.sit_where(stay, |windows, screens| find_landing(windows, screens, at))
+        self.sit_where(stay, false, |windows, screens| {
+            find_landing(windows, screens, at)
+        })
     }
 
     fn sit_where(
         &self,
         stay: Duration,
+        peeks: bool,
         find: impl FnOnce(&[WindowInfo], &[ScreenRect]) -> Option<(usize, i32)>,
     ) -> Result<WindowInfo, PerchError> {
         if self.hub.connected_stages() == 0 {
@@ -398,6 +415,8 @@ impl Percher {
         let now = Instant::now();
         state.turns += 1;
         let sitting = Sitting {
+            peeks,
+            rect: window.rect,
             turn: state.turns,
             window: window.id,
             offset: x - window.rect.x,
@@ -411,16 +430,41 @@ impl Percher {
             width: None,
         };
         state.sitting = Some(sitting);
-        self.hub.send(DaemonToStage::SitOnWindow {
-            window: window.id,
-            seat: sitting.seat,
+        self.hub.send(if peeks {
+            sitting.peek()
+        } else {
+            DaemonToStage::SitOnWindow {
+                window: window.id,
+                seat: sitting.seat,
+            }
         });
         drop(state);
         tokio::spawn(self.clone().follow(sitting.turn));
         Ok(window)
     }
 
-    /// It has sat long enough and wants to get down. Says so once.
+    /// Hides it behind a window; it peeks over the edge for `stay`. `roll`
+    /// (0..1) decides where.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn peek(&self, roll: f32, stay: Duration) -> Result<WindowInfo, PerchError> {
+        if self.is_sitting() {
+            return Err(PerchError::OnItsWay);
+        }
+        self.sit_where(stay, true, |windows, screens| {
+            find_seat(windows, screens, None, roll)
+        })
+    }
+
+    /// Whether it looks over the edge of a window right now.
+    #[must_use]
+    pub fn is_peeking(&self) -> bool {
+        self.lock().sitting.is_some_and(|s| s.peeks && s.arrived)
+    }
+
+    /// `true` once after it has sat long enough: somebody has to decide how it
+    /// gets down.
     #[must_use]
     pub fn take_time_over(&self) -> bool {
         let mut state = self.lock();
@@ -453,7 +497,7 @@ impl Percher {
         } = &mut *state;
         let sitting = sitting
             .as_mut()
-            .filter(|s| s.arrived)
+            .filter(|s| s.arrived && !s.peeks)
             .ok_or(PerchError::NotSitting)?;
         let now = Instant::now();
         if sitting.trip_until.is_some_and(|until| now < until) {
@@ -501,6 +545,7 @@ impl Percher {
         if let Some(sitting) = was {
             self.hub.send(DaemonToStage::LeaveSeat {
                 window: sitting.window,
+                window_gone: self.desktop.window_info(sitting.window).is_err(),
             });
         }
         was.is_some()
@@ -532,7 +577,7 @@ impl Percher {
         };
         let now = Instant::now();
         if now >= sitting.until {
-            if !sitting.arrived || sitting.asked {
+            if !sitting.arrived || sitting.asked || sitting.peeks {
                 return Keep::Leave("sat long enough");
             }
             // Nobody decides how it gets down? Then it hops.
@@ -571,7 +616,13 @@ impl Percher {
         }
         match &mut state.sitting {
             Some(current) if current.turn == turn => {
-                if seat != current.seat {
+                if current.peeks {
+                    if seat != current.seat || window.rect != current.rect {
+                        current.seat = seat;
+                        current.rect = window.rect;
+                        self.hub.send(current.peek());
+                    }
+                } else if seat != current.seat {
                     current.seat = seat;
                     self.hub.send(DaemonToStage::SeatMoved {
                         window: current.window,
@@ -710,6 +761,8 @@ mod tests {
     fn seat(percher: &Percher) {
         let now = Instant::now();
         percher.lock().sitting = Some(Sitting {
+            peeks: false,
+            rect: ScreenRect::default(),
             turn: 1,
             window: WindowId(1),
             offset: 300,
@@ -722,6 +775,33 @@ mod tests {
             trip_until: None,
             width: None,
         });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn peeks_over_a_window_for_a_while() {
+        let (percher, desktop) = percher();
+        seat(&percher);
+        assert!(percher.peek(0.5, Duration::from_secs(9)).is_err(), "sits");
+        if let Some(sitting) = &mut percher.lock().sitting {
+            sitting.peeks = true;
+        }
+        assert!(!percher.is_peeking(), "on its way");
+        percher.stage_seated(Some(WindowId(1)));
+        assert!(percher.is_peeking());
+        assert!(
+            percher
+                .explore((0.0, 0.0), |_| (None, String::new()))
+                .is_err()
+        );
+        let turn = 1;
+        let mut rect = desktop.window_info(WindowId(1)).expect("window").rect;
+        rect.height += 40;
+        desktop.set_window_rect(WindowId(1), rect).expect("resize");
+        assert_eq!(percher.keep_seat(turn, true), Keep::Stay);
+        assert_eq!(percher.lock().sitting.map(|s| s.rect), Some(rect));
+        tokio::time::advance(Duration::from_secs(61)).await;
+        assert!(matches!(percher.keep_seat(turn, false), Keep::Leave(_)));
+        assert!(!percher.take_time_over(), "needs no way down");
     }
 
     #[tokio::test(start_paused = true)]

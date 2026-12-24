@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use nudgeling_protocol::{ScreenPoint, WindowId};
+use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 
 use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
@@ -115,6 +115,14 @@ impl DesktopAdapter for MockDesktop {
         Ok(())
     }
 
+    fn set_window_rect(&self, id: WindowId, rect: ScreenRect) -> Result<()> {
+        self.set_window_position(id, rect.origin())?;
+        if let Some(window) = self.lock().windows.iter_mut().find(|w| w.id == id) {
+            window.rect = rect;
+        }
+        Ok(())
+    }
+
     fn is_fullscreen_active(&self) -> Result<bool> {
         Ok(self.lock().fullscreen)
     }
@@ -135,7 +143,6 @@ impl DesktopAdapter for MockDesktop {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nudgeling_protocol::ScreenRect;
 
     fn window(id: u64, pid: u32) -> WindowInfo {
         WindowInfo {

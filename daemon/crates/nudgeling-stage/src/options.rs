@@ -50,7 +50,7 @@ impl Default for Options {
 
 impl Options {
     /// Reads the arguments without the program's name. What it does not know
-    /// it leaves out: some are meant for the Godot stage.
+    /// it leaves out.
     #[must_use]
     pub fn parse(args: impl IntoIterator<Item = String>) -> Self {
         let mut options = Self::default();

@@ -35,6 +35,8 @@ pub enum InteractionKind {
     Push,
     /// Drag the window behind the avatar.
     Pull,
+    /// Pushes one edge inwards: the window gets narrower for a while.
+    Squeeze,
 }
 
 /// A requested window interaction.
@@ -134,6 +136,7 @@ pub struct ActionRunner {
     next_id: AtomicU64,
     busy: AtomicBool,
     screens: std::sync::Mutex<Vec<ScreenRect>>,
+    borrowed: std::sync::Mutex<Option<Borrowed>>,
 }
 
 /// Clears the busy flag on drop.
@@ -143,6 +146,41 @@ impl Drop for BusyGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
+}
+
+/// How long a squeezed window stays narrow.
+const KEEPS_ROOM: Duration = Duration::from_secs(60);
+/// A window is never squeezed below this width.
+const LEAST_WIDTH_PX: i32 = 480;
+
+/// A window that is narrower for a while.
+#[derive(Debug, Clone, Copy)]
+struct Borrowed {
+    window: WindowId,
+    was: ScreenRect,
+    /// How it was left.
+    now: ScreenRect,
+    until: tokio::time::Instant,
+}
+
+/// How much of `wanted` a window of this width gives: at most a third.
+fn squeeze_room(width: i32, wanted: i32) -> i32 {
+    wanted
+        .abs()
+        .min(width / 3)
+        .min(width - LEAST_WIDTH_PX)
+        .max(0)
+}
+
+/// The same up to rounding by the window itself (terminals: whole letters).
+fn is_near(a: &ScreenRect, b: &ScreenRect) -> bool {
+    let off = [
+        a.x - b.x,
+        a.y - b.y,
+        a.right() - b.right(),
+        a.bottom() - b.bottom(),
+    ];
+    off.iter().all(|d| d.abs() <= 24)
 }
 
 /// Height of the strip at the top of a window that must stay visible, so the
@@ -189,6 +227,7 @@ impl ActionRunner {
             next_id: AtomicU64::new(1),
             busy: AtomicBool::new(false),
             screens: std::sync::Mutex::new(Vec::new()),
+            borrowed: std::sync::Mutex::default(),
         }
     }
 
@@ -264,8 +303,22 @@ impl ActionRunner {
             .into());
         }
 
+        let squeezes = action.kind == InteractionKind::Squeeze;
+        if squeezes && !caps.resize_windows {
+            return Err(ActionError::Unsupported(DesktopError::Unsupported {
+                backend: self.desktop.backend(),
+                operation: "set_window_rect",
+                hint: "windows keep their size here",
+            }));
+        }
+
         let action_id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let end = self.target_position(&info, &action);
+        let end = if squeezes {
+            let dx = action.direction.sign() * squeeze_room(info.rect.width, action.distance_px);
+            ScreenPoint::new(info.rect.x + dx, info.rect.y)
+        } else {
+            self.target_position(&info, &action)
+        };
         let distance_px = (end.x - info.rect.x).abs();
         let interaction = WindowInteraction {
             action_id,
@@ -280,7 +333,10 @@ impl ActionRunner {
         // Subscribe before announcing so no reply can be missed.
         let mut events = self.hub.subscribe_events();
         self.hub.send(match action.kind {
-            InteractionKind::Push => DaemonToStage::PushWindow(interaction),
+            // Looks the same.
+            InteractionKind::Push | InteractionKind::Squeeze => {
+                DaemonToStage::PushWindow(interaction)
+            }
             InteractionKind::Pull => DaemonToStage::PullWindow(interaction),
         });
 
@@ -320,6 +376,7 @@ impl ActionRunner {
         let cancel = CancellationToken::new();
         let watcher = tokio::spawn(watch_interrupts(events, action_id, cancel.clone()));
         let plan = PushPlan {
+            squeeze: squeezes.then_some(info.rect),
             window: action.window,
             start: info.rect.origin(),
             end,
@@ -331,20 +388,39 @@ impl ActionRunner {
         };
         let hub = self.hub.clone();
         let size = info.rect;
+        let rect_at = |position| {
+            if squeezes {
+                plan.squeezed(size, position)
+            } else {
+                size.with_origin(position)
+            }
+        };
+        let mut last = size;
         let mut ticks: u32 = 0;
         let move_started = tokio::time::Instant::now();
         let result = interpolator::run_push(&plan, self.desktop.as_ref(), &cancel, |tick| {
             ticks = ticks.saturating_add(1);
+            last = rect_at(tick.position);
             hub.send(DaemonToStage::WindowMoved {
                 action_id,
                 window: action.window,
-                window_rect: size.with_origin(tick.position),
+                window_rect: last,
                 progress: tick.progress,
                 velocity_px_per_s: tick.velocity_px_per_s,
             });
         })
         .await;
         watcher.abort();
+        if squeezes && last != size {
+            let stays = matches!(result, Ok(PushOutcome::Completed { .. }));
+            *self.lock_borrowed() = Some(Borrowed {
+                window: action.window,
+                was: size,
+                now: last,
+                until: tokio::time::Instant::now()
+                    + if stays { KEEPS_ROOM } else { Duration::ZERO },
+            });
+        }
         let moved_for = move_started.elapsed();
 
         // Phase 4: release.
@@ -366,6 +442,39 @@ impl ActionRunner {
                 self.release(action_id, ActionOutcome::Failed);
                 Err(err.into())
             }
+        }
+    }
+
+    fn lock_borrowed(&self) -> std::sync::MutexGuard<'_, Option<Borrowed>> {
+        self.borrowed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A window is narrower than the user left it.
+    #[must_use]
+    pub fn has_room(&self) -> bool {
+        self.lock_borrowed().is_some()
+    }
+
+    /// Gives a squeezed window its size back when its time is over, or right
+    /// `now`. If the user changed or maximized it meanwhile, it is left alone.
+    pub fn give_back(&self, now: bool) {
+        let due = |b: &mut Borrowed| now || tokio::time::Instant::now() >= b.until;
+        let Some(borrowed) = self.lock_borrowed().take_if(due) else {
+            return;
+        };
+        let is_untouched = self
+            .desktop
+            .window_info(borrowed.window)
+            .is_ok_and(|info| !info.is_maximized && is_near(&info.rect, &borrowed.now));
+        if !is_untouched {
+            tracing::debug!(window = %borrowed.window, "the user changed the window, it stays");
+            return;
+        }
+        match self.desktop.set_window_rect(borrowed.window, borrowed.was) {
+            Ok(()) => tracing::info!(window = %borrowed.window, "window has its size back"),
+            Err(err) => tracing::warn!(%err, "cannot give the window its size back"),
         }
     }
 
@@ -476,6 +585,54 @@ mod tests {
             .expect("push");
         assert_eq!(report.outcome, ActionOutcome::Completed);
         assert_eq!(report.final_position, ScreenPoint::new(1200, 100));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_squeezed_window_gets_its_size_back() {
+        let was = window(false).rect;
+        let squeeze = |direction| WindowAction {
+            kind: InteractionKind::Squeeze,
+            direction,
+            ..push(200)
+        };
+        for direction in [HorizontalDirection::Left, HorizontalDirection::Right] {
+            let desk = Arc::new(MockDesktop::new());
+            let mut info = window(false);
+            info.rect.width = 900;
+            let was = ScreenRect { width: 900, ..was };
+            let id = info.id;
+            desk.insert_window(info);
+            let r = runner(Arc::clone(&desk));
+            r.execute(squeeze(direction)).await.expect("squeeze");
+            let now = desk.window_info(id).expect("window").rect;
+            assert_eq!(now.width, 700);
+            // Only the pushed edge gave way.
+            if direction == HorizontalDirection::Left {
+                assert_eq!(now.x, was.x);
+            } else {
+                assert_eq!(now.right(), was.right());
+            }
+            r.give_back(false);
+            assert!(r.has_room(), "not yet");
+            tokio::time::advance(KEEPS_ROOM).await;
+            r.give_back(false);
+            assert_eq!(desk.window_info(id).expect("window").rect, was);
+            assert!(!r.has_room());
+
+            // What the user changed meanwhile stays.
+            r.execute(squeeze(direction)).await.expect("squeeze");
+            let own = ScreenRect::new(50, 60, 800, 500);
+            desk.set_window_rect(id, own).expect("resize");
+            r.give_back(true);
+            assert_eq!(desk.window_info(id).expect("window").rect, own);
+        }
+    }
+
+    #[test]
+    fn small_windows_are_not_squeezed() {
+        assert_eq!(squeeze_room(1200, 260), 260);
+        assert_eq!(squeeze_room(600, 260), 120);
+        assert_eq!(squeeze_room(300, 260), 0);
     }
 
     #[tokio::test]

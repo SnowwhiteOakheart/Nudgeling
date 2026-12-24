@@ -1,5 +1,5 @@
 //! The figures the tests move: the built-in one and those lying in
-//! `stage/avatars` (not part of the repository).
+//! `avatars`.
 
 use std::path::Path;
 use std::sync::OnceLock;
@@ -15,7 +15,7 @@ pub fn avatars() -> Vec<(String, Avatar)> {
             avatar(nudgeling_figure::placeholder::model()),
         )];
         let dir = std::env::var_os("NUDGELING_TEST_AVATARS").map_or_else(
-            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../stage/avatars"),
+            || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../avatars"),
             Into::into,
         );
         for path in std::fs::read_dir(dir)

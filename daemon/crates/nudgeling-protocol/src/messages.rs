@@ -12,6 +12,10 @@ pub type ActionId = u64;
 // Daemon -> Stage
 // ---------------------------------------------------------------------------
 
+const fn yes() -> bool {
+    true
+}
+
 /// Messages sent from the daemon to the stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -101,8 +105,23 @@ pub enum DaemonToStage {
 
     /// Get up from the window and return to the floor.
     LeaveSeat {
-        /// Window it sits on.
+        /// Window it sits on or peeks over.
         window: WindowId,
+        /// The window is closed: nothing left to hide behind.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        window_gone: bool,
+    },
+
+    /// Go behind a window and peek over its upper edge until `leave_seat`. Sent
+    /// again when the window moves. The stage names the window as its seat in
+    /// [`StageToDaemon::AvatarState`] while it peeks.
+    PeekOverWindow {
+        /// Window to hide behind.
+        window: WindowId,
+        /// Visible frame of the window; it covers the avatar there.
+        rect: ScreenRect,
+        /// Place on its upper edge.
+        spot: ScreenPoint,
     },
 
     /// Final phase: release the window and return to idle.
@@ -147,6 +166,9 @@ pub enum DaemonToStage {
         ragdoll_falls: bool,
         /// The buddy may push a window when it is bored.
         nudges_windows: bool,
+        /// It comes closer, watches and jumps about by itself.
+        #[serde(default = "yes")]
+        lively: bool,
         /// The microphone is open.
         microphone: bool,
         /// It writes down what conversations were about.
@@ -654,6 +676,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         nudges_windows: Option<bool>,
+        /// See `stage_settings`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lively: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         microphone: Option<bool>,

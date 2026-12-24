@@ -196,6 +196,10 @@ pub enum IdleAction {
         /// Target.
         share: f32,
     },
+    /// Goes to where the user works and says hello.
+    ComeCloser,
+    /// Looks at what the user does.
+    Watch,
     /// Sits down on a window for a while.
     Sit {
         /// Where on the edge (0 left .. 1 right).
@@ -245,6 +249,10 @@ fn grow(level: &mut f32, by: f32, most: f32) {
 
 fn ease(level: &mut f32, by: f32) {
     *level = (*level - by).clamp(0.0, 1.0);
+}
+
+fn one_of(rng: &mut XorShift, gestures: &[Gesture]) -> Gesture {
+    gestures[rng.next_index(gestures.len())]
 }
 
 impl Needs {
@@ -365,16 +373,22 @@ impl Needs {
             );
             return sit(rng);
         }
-        let mut one_of = |gestures: &[Gesture]| gestures[rng.next_index(gestures.len())];
         match need {
             0 => {
                 ease(&mut l.rest, 0.3);
-                IdleAction::Gesture(one_of(&[Gesture::Yawn, Gesture::Stretch, Gesture::RubEyes]))
+                IdleAction::Gesture(one_of(
+                    rng,
+                    &[Gesture::Yawn, Gesture::Stretch, Gesture::RubEyes],
+                ))
             }
             1 => {
                 ease(&mut l.curiosity, 0.3);
-                if rng.next_f32() < 0.25 {
+                let roll = rng.next_f32();
+                if roll < 0.12 {
                     return IdleAction::Gesture(Gesture::Think);
+                }
+                if roll < 0.3 {
+                    return IdleAction::Watch;
                 }
                 let anywhere = 0.08 + 0.84 * rng.next_f32();
                 let share = match favorite_spot {
@@ -385,15 +399,21 @@ impl Needs {
             }
             2 => {
                 ease(&mut l.closeness, 0.1);
+                if rng.next_f32() < 0.4 {
+                    return IdleAction::ComeCloser;
+                }
                 IdleAction::Gesture(if bond_level >= 3 {
-                    one_of(&[Gesture::Wave, Gesture::Heart, Gesture::Sigh])
+                    one_of(rng, &[Gesture::Wave, Gesture::Heart, Gesture::Sigh])
                 } else {
-                    one_of(&[Gesture::Wave, Gesture::Sigh])
+                    one_of(rng, &[Gesture::Wave, Gesture::Sigh])
                 })
             }
             _ => {
                 ease(&mut l.play, 0.25);
-                IdleAction::Gesture(one_of(&[Gesture::Dance, Gesture::Cheer]))
+                IdleAction::Gesture(one_of(
+                    rng,
+                    &[Gesture::Dance, Gesture::Cheer, Gesture::Jump, Gesture::Clap],
+                ))
             }
         }
     }
@@ -541,7 +561,7 @@ mod tests {
     #[test]
     fn the_strongest_need_decides_mostly() {
         let mut rng = XorShift::new(5);
-        let mut strolls = 0;
+        let (mut strolls, mut watched) = (0, 0);
         for _ in 0..200 {
             let mut needs = Needs::default();
             needs.levels.curiosity = 1.0;
@@ -550,12 +570,15 @@ mod tests {
                     assert!((0.0..=1.0).contains(&share));
                     strolls += 1;
                 }
+                IdleAction::Watch => watched += 1,
+                IdleAction::ComeCloser => {}
                 IdleAction::Gesture(g) => assert_ne!(g, Gesture::Heart, "needs a closer bond"),
                 IdleAction::Sit { share, seconds } => {
                     assert!((0.0..=1.0).contains(&share) && (60..=240).contains(&seconds));
                 }
             }
         }
-        assert!(strolls > 80, "{strolls}");
+        assert!(strolls > 70, "{strolls}");
+        assert!(watched > 5, "{watched}");
     }
 }

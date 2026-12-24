@@ -55,6 +55,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
     DaemonToStage::StageSettings {
         ragdoll_falls: false,
         nudges_windows: true,
+        lively: true,
         microphone: false,
         remembers_talks: false,
         lean_graphics: false,

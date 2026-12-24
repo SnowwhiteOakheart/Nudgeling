@@ -208,6 +208,12 @@ impl Stage {
         self.controller.rig()
     }
 
+    /// A window the figure is behind of, desktop pixels.
+    #[must_use]
+    pub fn hidden_by(&self) -> Option<ScreenRect> {
+        self.controller.hidden_by()
+    }
+
     /// The figure's things: peg, hammer and rope, the blossom.
     #[must_use]
     pub fn props(&self) -> Vec<Prop> {

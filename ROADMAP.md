@@ -134,11 +134,13 @@ She should feel like a living being: a Sim, but with a language model of her own
   kenn ich", "Die App ist nicht so meins", "Die App ist Müll") and throws it into the recycle bin or puts it back.
   Always only a drawn copy: files, shortcuts and their places are never touched. Open question: whether the real icon
   can be hidden for that moment without a risk
-- **Later:** makes a window smaller to have room for herself and gives the size back afterwards. Never fullscreen games
-  or maximized windows
-- **Later:** hides behind a window and peeks over its edge ("Hey, ich bin auch noch da!")
-- **Later:** a livelier idle life without the language model: watches what the user does, comes closer, jumps, claps, glances at
-  a new window. Unasked things keep to the gates of phase 5 (switch, quiet hours, fullscreen, limits)
+- ✅ Makes a window narrower to have room for herself (at most a third, never below 480 px) and gives the size back after a
+  minute or when the program ends. Never fullscreen games, maximized windows or windows of a fixed size; a window the user
+  changed meanwhile stays as it is. If the daemon crashes in that minute, the window stays narrow. Windows only
+- ✅ Hides behind a window and peeks over its edge ("Hey, ich bin auch noch da!"), console `peek`
+- ✅ A livelier idle life without the language model (switch "Lebhaft"): comes to where the user works, waves, jumps or claps,
+  watches the window in use, glances at a new one. Keeps to quiet hours and fullscreen. Pushing, narrowing and peeking share the
+  gates of phase 5. Tested with a desktop played by the tests, **not yet watched on the real one**
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
 
 ## Ported from OtakuSoul's desktop pet

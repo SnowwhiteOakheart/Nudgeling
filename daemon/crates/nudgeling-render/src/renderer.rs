@@ -27,6 +27,7 @@ pub struct Renderer {
     frame_group: BindGroup,
     figure: Option<Figure>,
     props: Props,
+    hidden_by: Option<[i32; 4]>,
 }
 
 impl Renderer {
@@ -61,6 +62,7 @@ impl Renderer {
             frame_group,
             figure: None,
             props: Props::new(device),
+            hidden_by: None,
         }
     }
 
@@ -69,6 +71,12 @@ impl Renderer {
         // First gives the memory of the old one back.
         self.figure = None;
         self.figure = Figure::new(&self.device, &self.queue, &self.pipelines, model);
+    }
+
+    /// Leaves out this part of the picture (`x, y, width, height` in pixels), as
+    /// if something stood in front of the figure there.
+    pub fn hide_behind(&mut self, rect: Option<[i32; 4]>) {
+        self.hidden_by = rect;
     }
 
     /// Size of the target in pixels. Has to be called before the first [`Self::draw`].
@@ -147,9 +155,30 @@ impl Renderer {
         if anything {
             pass.set_pipeline(&self.pipelines.finish);
             pass.set_bind_group(0, &targets.group, &[]);
-            pass.draw(0..3, 0..1);
+            for [x, y, w, h] in around(self.hidden_by, targets.size) {
+                pass.set_scissor_rect(x, y, w, h);
+                pass.draw(0..3, 0..1);
+            }
         }
     }
+}
+
+/// The parts of a picture (`x, y, width, height`) outside of `hole`.
+fn around(hole: Option<[i32; 4]>, (width, height): (u32, u32)) -> Vec<[u32; 4]> {
+    let Some([x, y, w, h]) = hole else {
+        return vec![[0, 0, width, height]];
+    };
+    let within = |at: i32, most: u32| at.max(0).unsigned_abs().min(most);
+    let (left, right) = (within(x, width), within(x.saturating_add(w), width));
+    let (top, bottom) = (within(y, height), within(y.saturating_add(h), height));
+    let mut parts = vec![
+        [0, 0, width, top],
+        [0, bottom, width, height - bottom],
+        [0, top, left, bottom.saturating_sub(top)],
+        [right, top, width - right, bottom.saturating_sub(top)],
+    ];
+    parts.retain(|[_, _, w, h]| *w > 0 && *h > 0);
+    parts
 }
 
 fn begin<'e>(encoder: &'e mut CommandEncoder, targets: &Targets) -> wgpu::RenderPass<'e> {
@@ -178,4 +207,21 @@ fn begin<'e>(encoder: &'e mut CommandEncoder, targets: &Targets) -> wgpu::Render
         }),
         ..RenderPassDescriptor::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_behind_a_window_is_left_out() {
+        let size = (100, 80);
+        assert_eq!(around(None, size), [[0, 0, 100, 80]]);
+        let parts = around(Some([20, 30, 40, 500]), size);
+        assert_eq!(parts, [[0, 0, 100, 30], [0, 30, 20, 50], [60, 30, 40, 50]]);
+        // Beside the picture: nothing is hidden, nothing drawn twice.
+        let drawn = |hole| -> u32 { around(Some(hole), size).iter().map(|p| p[2] * p[3]).sum() };
+        assert_eq!(drawn([-50, 0, 40, 80]), 8000);
+        assert_eq!(drawn([-50, -50, 500, 500]), 0);
+    }
 }

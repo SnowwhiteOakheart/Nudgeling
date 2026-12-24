@@ -105,7 +105,7 @@ impl StageCommand {
         self
     }
 
-    /// Chooses Godot's leaner renderer. An engine option: before the `--`.
+    /// Chooses leaner graphics.
     #[must_use]
     fn with_lean_graphics(&self, lean: bool) -> Self {
         let mut command = self.clone();

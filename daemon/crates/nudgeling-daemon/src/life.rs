@@ -6,6 +6,7 @@
 //! fullscreen application is active or a conversation is going on. Alarms are
 //! the user's own wish and always ring.
 
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -15,14 +16,14 @@ use nudgeling_brain::companion::alarms::Alarm;
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction, lines};
-use nudgeling_brain::initiative::{Gate, Initiative, Situation};
+use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
-    BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
-    HorizontalDirection, Language, Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind,
-    TouchZone,
+    ActionOutcome, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture,
+    HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, ScreenPoint,
+    ScreenRect, TouchKind, TouchZone, WindowId,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -167,6 +168,13 @@ fn bubble_ms(text: &str) -> u32 {
 
 /// How far it pushes a window for attention.
 const NUDGE_PX: i32 = 60;
+/// How much room it makes for itself.
+const SQUEEZE_PX: i32 = 260;
+const PEEK_FOR: Duration = Duration::from_secs(12);
+/// How often it looks at new windows at most.
+const NOTICES_EVERY: Duration = Duration::from_secs(60);
+/// How far beside the pointer it comes.
+const CLOSE_PX: i32 = 170;
 
 /// The topmost window it may push unasked: not the one in use, not
 /// maximized, not a tiny one, on the overlay and not hidden behind another.
@@ -206,6 +214,18 @@ pub struct Life {
     voice_wait: Arc<Mutex<Option<Instant>>>,
     initiative: Arc<Mutex<Initiative>>,
     nudges: Option<(Arc<ActionRunner>, SharedSettings)>,
+    notices: Arc<Mutex<Notices>>,
+}
+
+/// What it noticed on the desktop.
+#[derive(Debug, Default)]
+struct Notices {
+    /// Windows that were there before; `None` until it looked once.
+    windows: Option<HashSet<WindowId>>,
+    /// Not again before this.
+    next: Option<Instant>,
+    /// It said something about peeking already.
+    greeted: bool,
 }
 
 impl Life {
@@ -232,6 +252,7 @@ impl Life {
             voice_wait: Arc::default(),
             initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
             nudges: None,
+            notices: Arc::default(),
         }
     }
 
@@ -278,6 +299,173 @@ impl Life {
             drive,
         };
         self.lock_initiative().check(&situation)
+    }
+
+    /// Seeks attention if every gate is open: pushes a window, makes it narrower
+    /// for a while or peeks over it. `true` if it starts.
+    fn seek_attention(&self, now: Now) -> bool {
+        if self.nudges.is_none() || self.check_gates(now).is_err() {
+            return false;
+        }
+        let (what, place) = {
+            let mut companion = lock(&self.companion);
+            (companion.roll(), companion.roll())
+        };
+        if what < 0.35 && self.percher.peek(place, PEEK_FOR).is_ok() {
+            self.lock_initiative().acted(now.ms);
+            return true;
+        }
+        (what > 0.7 && self.squeeze_a_window(now)) || self.nudge_a_window(now)
+    }
+
+    /// Makes room for itself: the nearer edge of a window gives way.
+    fn squeeze_a_window(&self, now: Now) -> bool {
+        let Some((runner, _)) = &self.nudges else {
+            return false;
+        };
+        let stage = *self.lock_stage();
+        let (Some(overlay), Some(x)) = (stage.overlay, stage.anchor_x) else {
+            return false;
+        };
+        if runner.has_room() || !self.desktop.capabilities().resize_windows {
+            return false;
+        }
+        let Ok(windows) = self.desktop.get_visible_windows() else {
+            return false;
+        };
+        let Some(window) = nudge_target(&windows, overlay).filter(|w| w.rect.width >= 700) else {
+            return false;
+        };
+        self.lock_initiative().acted(now.ms);
+        tracing::info!(window = %window.id, "makes room for itself");
+        let action = WindowAction {
+            kind: InteractionKind::Squeeze,
+            window: window.id,
+            direction: if window.rect.x + window.rect.width / 2 < x {
+                HorizontalDirection::Left
+            } else {
+                HorizontalDirection::Right
+            },
+            distance_px: SQUEEZE_PX,
+            duration: Duration::from_millis(1600),
+            effort: 0.6,
+        };
+        let (life, runner) = (self.clone(), Arc::clone(runner));
+        tokio::spawn(async move {
+            match runner.execute(action).await {
+                Ok(report) if report.outcome == ActionOutcome::Completed => {
+                    let reaction = lock(&life.companion).squeezed();
+                    life.react(reaction);
+                }
+                Ok(_) => {}
+                Err(err) => tracing::debug!(%err, "no room to be had"),
+            }
+        });
+        true
+    }
+
+    /// Whether it may liven things up unasked. Touches no windows, so it needs
+    /// less than [`Self::may_nudge`].
+    fn may_be_lively(&self, now: Now) -> bool {
+        let settings = self.settings();
+        let quiet = (settings.quiet_hours.from, settings.quiet_hours.to);
+        settings.lively && !is_quiet(now.minute, quiet)
+    }
+
+    /// Looks at `target` for a while, then follows the pointer again.
+    fn glance(&self, target: LookTarget, time: Duration) {
+        self.hub.send(DaemonToStage::LookAt { target });
+        let hub = self.hub.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(time).await;
+            hub.send(DaemonToStage::LookAt {
+                target: LookTarget::Cursor,
+            });
+        });
+    }
+
+    fn lock_notices(&self) -> MutexGuard<'_, Notices> {
+        self.notices.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Glances at a window that was not there before.
+    fn notice_windows(&self, may_look: bool) {
+        let Ok(windows) = self.desktop.get_visible_windows() else {
+            return;
+        };
+        let mut notices = self.lock_notices();
+        let known = notices
+            .windows
+            .replace(windows.iter().map(|w| w.id).collect());
+        let Some(known) = known else { return };
+        let now = Instant::now();
+        let Some(new) = windows.iter().find(|w| !known.contains(&w.id)) else {
+            return;
+        };
+        if !may_look || notices.next.is_some_and(|next| now < next) {
+            return;
+        }
+        notices.next = Some(now + NOTICES_EVERY);
+        drop(notices);
+        let rect = new.rect;
+        let point = ScreenPoint::new(rect.x + rect.width / 2, rect.y + rect.height / 3);
+        self.glance(LookTarget::Screen { point }, Duration::from_secs(4));
+        self.face(Expression::Surprised, 1500);
+    }
+
+    /// Walks to where the user works and says hello with its body.
+    fn come_closer(&self, stage: StageView) {
+        let at = self.desktop.get_cursor_position().ok();
+        let (Some(at), Some((overlay, x))) = (at, stage.place()) else {
+            self.hub.send(DaemonToStage::PlayGesture {
+                gesture: Gesture::Wave,
+            });
+            return;
+        };
+        // Beside the pointer, not below it.
+        let side = if x < at.x { -CLOSE_PX } else { CLOSE_PX };
+        let target = ScreenPoint::new(at.x + side, overlay.y + overlay.height);
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target,
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: STROLL_SPEED_PX,
+        });
+        #[allow(clippy::cast_precision_loss)]
+        let way = Duration::from_secs_f32((target.x - x).abs() as f32 / STROLL_SPEED_PX);
+        let roll = lock(&self.companion).roll();
+        let life = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(way.min(Duration::from_secs(30)) + Duration::from_millis(400)).await;
+            let stage = *life.lock_stage();
+            // Carried away meanwhile, or called somewhere else.
+            if stage.busy
+                || life.is_talking()
+                || stage.anchor_x.is_none_or(|x| (x - target.x).abs() > 60)
+            {
+                return;
+            }
+            life.glance(LookTarget::User, Duration::from_secs(5));
+            life.hub.send(DaemonToStage::PlayGesture {
+                gesture: if roll < 0.4 {
+                    Gesture::Wave
+                } else if roll < 0.7 {
+                    Gesture::Jump
+                } else {
+                    Gesture::Clap
+                },
+            });
+        });
+    }
+
+    /// Looks at the window the user works in.
+    fn watch(&self) {
+        let windows = self.desktop.get_visible_windows().unwrap_or_default();
+        if let Some(window) = windows.iter().find(|w| w.is_foreground) {
+            let r = window.rect;
+            let point = ScreenPoint::new(r.x + r.width / 2, r.y + r.height / 2);
+            self.glance(LookTarget::Screen { point }, Duration::from_secs(8));
+        }
     }
 
     /// Pushes a window a little if every gate is open; `true` if it starts.
@@ -626,6 +814,9 @@ impl Life {
                 next_save = Instant::now() + wait;
             }
         }
+        if let Some((runner, _)) = &self.nudges {
+            runner.give_back(true);
+        }
         // Shut down before the user was told: it rings after the restart.
         if let Some(alarm) = bell.ringing.take() {
             lock(&self.companion).put_back_alarm(alarm);
@@ -674,12 +865,26 @@ impl Life {
         if self.is_talking() {
             self.lock_initiative().attention(now.ms);
         }
-        if has_stage && self.nudge_a_window(now) {
+        if let Some((runner, _)) = &self.nudges {
+            runner.give_back(false);
+        }
+        let is_up = self.percher.is_peeking();
+        let greets = is_up && !self.lock_notices().greeted;
+        self.lock_notices().greeted = is_up;
+        if greets {
+            let reaction = lock(&self.companion).peeking();
+            self.glance(LookTarget::User, PEEK_FOR);
+            self.react(reaction);
+            return;
+        }
+        if has_stage && self.seek_attention(now) {
             return;
         }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
             return;
         }
+        let lively = has_stage && self.may_be_lively(now);
+        self.notice_windows(lively && idle.is_none_or(|idle| idle < AWAY));
         let drive = self.lock_mood().initiative_drive();
         let (reaction, idle_action) = {
             let mut companion = lock(&self.companion);
@@ -710,6 +915,16 @@ impl Life {
         match idle_action {
             Some(IdleAction::Gesture(gesture)) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
+            }
+            Some(IdleAction::Watch) if lively => self.watch(),
+            Some(IdleAction::Watch) => {}
+            Some(IdleAction::ComeCloser) if lively && !self.percher.is_sitting() => {
+                self.come_closer(stage);
+            }
+            Some(IdleAction::ComeCloser) => {
+                self.hub.send(DaemonToStage::PlayGesture {
+                    gesture: Gesture::Wave,
+                });
             }
             Some(IdleAction::Stroll { .. } | IdleAction::Sit { .. })
                 if self.percher.is_sitting() =>

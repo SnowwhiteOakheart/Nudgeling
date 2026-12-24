@@ -60,6 +60,10 @@ impl Painter {
             self.uploaded = Some(key);
         }
         self.renderer.resize(size.0, size.1);
+        self.renderer.hide_behind(stage.hidden_by().map(|r| {
+            let at = stage.window();
+            [r.x - at.x, r.y - at.y, r.width, r.height]
+        }));
 
         let mut encoder = card
             .device

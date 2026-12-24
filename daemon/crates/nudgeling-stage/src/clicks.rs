@@ -71,7 +71,8 @@ impl ClickSwitch {
         let takes_clicks = c.is_in_hand()
             // A slider keeps the pointer until the button is up again.
             || (self.takes_clicks && button_down)
-            || self.reach.as_ref().is_some_and(|reach| reach.contains(at))
+            || (self.reach.as_ref().is_some_and(|reach| reach.contains(at))
+                && !c.is_covered(c.pointer))
             || panels.iter().any(on_panel)
             || c.prop_rects().iter().any(on_panel);
         self.since_told += delta;
