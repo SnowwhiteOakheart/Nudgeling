@@ -1,0 +1,313 @@
+//! Sitting on windows: the way up, the seat, the way down.
+
+use glam::{Vec2, vec2};
+use nudgeling_figure::rig::BodyState;
+use nudgeling_protocol::{Locomotion, WindowId};
+
+use super::carry::Carry;
+use super::{Controller, Event};
+use crate::body::carry_physics::SIDE_MARGIN;
+use crate::geom::smoothstep;
+
+/// Let go above a window it lands this close to its seat, or hops there.
+const SEAT_NEAR_PX: f32 = 4.0;
+/// Walks at least this fast (px/s) to a seat, and arrives within this time (s).
+const TO_SEAT_SPEED: f32 = 240.0;
+const TO_SEAT_TIME: f32 = 6.0;
+const JUMP_TIME: f32 = 0.75;
+/// Edges it cannot jump over are caught with the hands: it hangs this long (s),
+/// then pulls itself up within this long.
+const HANG_TIME: f32 = 1.1;
+const PULL_UP_TIME: f32 = 0.9;
+/// Height of the edge above the feet while hanging, in body heights.
+pub(super) const REACH: f32 = 1.16;
+/// Distance of each hand from the middle, in body heights.
+const GRIP_WIDTH: f32 = 0.1;
+/// The hands are a little in front of the body (m).
+const GRIP_DEPTH: f32 = 0.06;
+/// Turned a little to the side while sitting, so that the legs are visible.
+pub(super) const SEAT_FACING: f32 = 0.22;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub(super) enum Perch {
+    #[default]
+    None,
+    /// On the way below the window.
+    Approach,
+    Jump,
+    Hang,
+    PullUp,
+    Seated,
+    /// Let go by the user, it falls onto the window.
+    Drop,
+    /// Walks around on it or gets down.
+    Explore,
+}
+
+impl Perch {
+    /// Off the floor and not just sitting.
+    pub fn is_acrobatic(self) -> bool {
+        self > Self::Approach && self != Self::Seated
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Perching {
+    pub state: Perch,
+    pub window: WindowId,
+    /// Point on the upper edge of the window.
+    pub seat: Vec2,
+    /// When the window it sits on last moved.
+    pub moved_at: f64,
+    pub jump_from: Vec2,
+    jump_time: f32,
+    /// The jump ends hanging from the edge.
+    pub climbs: bool,
+    pub hands_on_edge: bool,
+}
+
+impl Default for Perching {
+    fn default() -> Self {
+        Self {
+            state: Perch::None,
+            window: WindowId(0),
+            seat: Vec2::ZERO,
+            moved_at: f64::NEG_INFINITY,
+            jump_from: Vec2::ZERO,
+            jump_time: 0.0,
+            climbs: false,
+            hands_on_edge: false,
+        }
+    }
+}
+
+impl Controller {
+    /// Goes to the point `seat` on the upper edge of a window and sits down there.
+    pub fn sit_on(&mut self, window: WindowId, seat: Vec2) {
+        if !self.busy && matches!(self.carry.state, Carry::Falling | Carry::Tumbling) {
+            self.drop_onto(window, seat);
+            return;
+        }
+        if self.busy || self.is_carried() {
+            return;
+        }
+        self.stop_gesture();
+        self.perch.window = window;
+        self.perch.seat = seat;
+        let layout = &self.space.layout;
+        if self.perch.state == Perch::Seated
+            || self.anchor.y < layout.floor_at(self.anchor) - 1.0
+            || !layout.can_walk(self.anchor, seat)
+        {
+            self.jump();
+            return;
+        }
+        self.perch.state = Perch::Approach;
+        let speed = TO_SEAT_SPEED.max((seat.x - self.anchor.x).abs() / TO_SEAT_TIME);
+        self.start_moving(seat, Locomotion::Walk, speed);
+    }
+
+    /// The user let go above a window: it lands on the edge, not on the floor.
+    fn drop_onto(&mut self, window: WindowId, seat: Vec2) {
+        self.perch.window = window;
+        self.perch.seat = seat;
+        self.perch.jump_from = self.anchor;
+        if self.carry.state == Carry::Tumbling {
+            self.carry.state = Carry::Falling;
+            self.carry.tumble_time = 0.0;
+            self.rig.set_body_state(BodyState::Fall);
+        }
+        self.perch.state = Perch::Drop;
+        if self.carry.body.feet.y > self.seat_anchor().y {
+            self.end_drop();
+        }
+    }
+
+    /// Reached the height of the seat.
+    pub(super) fn end_drop(&mut self) {
+        self.carry.state = Carry::None;
+        self.anchor = self.carry.body.feet;
+        let way = (self.anchor - self.seat_anchor()).abs();
+        if way.max_element() <= SEAT_NEAR_PX {
+            self.sit();
+        } else {
+            self.jump();
+        }
+        self.events
+            .push(Event::Landed(self.carry.body.drop_height()));
+    }
+
+    /// Where its seat is right now, or would be.
+    #[must_use]
+    pub fn seat_px(&self) -> Vec2 {
+        self.anchor - self.seat_drop()
+    }
+
+    /// From the seat down to the feet.
+    fn seat_drop(&self) -> Vec2 {
+        vec2(0.0, self.rig.seat_height() * self.space.pixels_per_meter())
+    }
+
+    /// The user moved the window.
+    pub fn move_seat(&mut self, window: WindowId, seat: Vec2) {
+        if self.perch.state == Perch::None || window != self.perch.window {
+            return;
+        }
+        self.perch.seat = seat;
+        self.perch.moved_at = self.time;
+        if self.perch.state == Perch::Approach && self.walk.is_moving {
+            self.walk.target.x = self
+                .space
+                .layout
+                .walkable_x(self.anchor, seat.x, SIDE_MARGIN);
+        }
+    }
+
+    /// Gets up and hops down.
+    pub fn leave_seat(&mut self) {
+        let was = std::mem::replace(&mut self.perch.state, Perch::None);
+        if was == Perch::None {
+            return;
+        }
+        self.rig.set_facing(0.0);
+        if was != Perch::Approach {
+            self.fall_to_floor();
+        }
+        if !self.is_carried() {
+            // Still on the floor.
+            self.stop_moving();
+        }
+    }
+
+    /// The window it sits on or walks around on.
+    #[must_use]
+    pub fn seated_on(&self) -> Option<WindowId> {
+        matches!(self.perch.state, Perch::Seated | Perch::Explore).then_some(self.perch.window)
+    }
+
+    /// Sits or is on the way to a seat.
+    #[must_use]
+    pub fn is_seat_bound(&self) -> bool {
+        self.perch.state != Perch::None
+    }
+
+    /// Root position with the seat at its place.
+    pub(super) fn seat_anchor(&self) -> Vec2 {
+        self.perch.seat + self.seat_drop()
+    }
+
+    /// Root position while it hangs from the edge by its hands.
+    fn hang_anchor(&self) -> Vec2 {
+        self.perch.seat + vec2(0.0, self.height_px() * REACH)
+    }
+
+    fn hold_edge(&mut self, weight: f32) {
+        self.perch.hands_on_edge = true;
+        let grip = vec2(self.height_px() * GRIP_WIDTH, 0.0);
+        // It faces the viewer: its left hand is on the right.
+        let [left, right] =
+            [grip, -grip].map(|g| self.space.screen_to_world(self.perch.seat + g, GRIP_DEPTH));
+        self.rig.set_hand_targets(left, right, weight);
+    }
+
+    fn jump(&mut self) {
+        self.walk.is_moving = false;
+        self.perch.climbs = self.hang_anchor().y < self.anchor.y - 1.0;
+        self.perch.state = Perch::Jump;
+        self.perch.jump_from = self.anchor;
+        self.perch.jump_time = 0.0;
+        self.rig
+            .set_facing(((self.perch.seat.x - self.anchor.x) / 200.0).clamp(-1.0, 1.0));
+        self.rig.set_body_state(BodyState::Jump);
+    }
+
+    pub(super) fn update_perch(&mut self, delta: f32) {
+        self.update_trip(delta);
+        if self.perch.hands_on_edge && !(Perch::Jump..=Perch::PullUp).contains(&self.perch.state) {
+            self.perch.hands_on_edge = false;
+            self.set_hands_px(self.anchor, self.anchor, 0.0);
+        }
+        match self.perch.state {
+            Perch::Approach if !self.walk.is_moving => self.jump(),
+            Perch::Jump => self.update_jump(delta),
+            Perch::Hang => {
+                self.perch.jump_time += delta;
+                self.anchor = self.hang_anchor();
+                self.sync_position();
+                self.hold_edge(1.0);
+                if self.perch.jump_time >= HANG_TIME {
+                    self.perch.state = Perch::PullUp;
+                    self.perch.jump_time = 0.0;
+                }
+            }
+            Perch::PullUp => {
+                let before = self.perch.jump_time;
+                self.perch.jump_time += delta;
+                let lift = (self.perch.jump_time / PULL_UP_TIME).clamp(0.0, 1.0);
+                self.anchor = self
+                    .hang_anchor()
+                    .lerp(self.seat_anchor(), smoothstep(0.0, 1.0, lift));
+                self.sync_position();
+                self.hold_edge(1.0 - smoothstep(0.8, 1.0, lift));
+                // The legs are up before the hands let go.
+                if lift >= 0.55 && before < 0.55 * PULL_UP_TIME {
+                    self.rig.set_body_state(BodyState::Sit);
+                }
+                if lift >= 1.0 {
+                    self.sit();
+                }
+            }
+            Perch::Seated => {
+                let at = self.seat_anchor();
+                if at != self.anchor {
+                    self.anchor = at;
+                    self.sync_position();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn update_jump(&mut self, delta: f32) {
+        let to = if self.perch.climbs {
+            self.hang_anchor()
+        } else {
+            self.seat_anchor()
+        };
+        let way = self.perch.jump_from.distance(to);
+        self.perch.jump_time += delta;
+        let share = (self.perch.jump_time / (JUMP_TIME + way / 1600.0)).clamp(0.0, 1.0);
+        // Up over the edge, then down onto it; or up until it can grab it.
+        let arc = if self.perch.climbs {
+            0.0
+        } else {
+            (share * std::f32::consts::PI).sin() * (way * 0.25).min(70.0)
+        };
+        self.anchor = self.perch.jump_from.lerp(to, smoothstep(0.0, 1.0, share)) - vec2(0.0, arc);
+        self.sync_position();
+        if self.perch.climbs {
+            self.hold_edge(smoothstep(0.55, 0.95, share));
+        }
+        if share < 1.0 {
+            return;
+        }
+        if self.perch.climbs {
+            self.perch.state = Perch::Hang;
+            self.perch.jump_time = 0.0;
+            self.rig.set_facing(0.0);
+        } else {
+            self.sit();
+        }
+    }
+
+    pub(super) fn sit(&mut self) {
+        self.perch.state = Perch::Seated;
+        let is_from_left = self.perch.jump_from.x <= self.perch.seat.x;
+        self.rig.set_facing(if is_from_left {
+            SEAT_FACING
+        } else {
+            -SEAT_FACING
+        });
+        self.rig.set_body_state(BodyState::Sit);
+    }
+}

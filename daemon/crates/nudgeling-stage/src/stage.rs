@@ -1,0 +1,622 @@
+//! Ties everything together: routes the messages of the daemon, the mouse and
+//! what the user does in the menu, and reports back.
+
+mod messages;
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use glam::{Vec2, vec2};
+use nudgeling_figure::Gesture;
+use nudgeling_figure::rig::{Prop, Rig};
+use nudgeling_protocol::{
+    CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
+};
+
+use crate::clicks::ClickSwitch;
+use crate::controller::{Controller, Event};
+use crate::geom::{Rect, to_point};
+use crate::hide_and_seek::HideAndSeek;
+use crate::interaction::Interaction;
+use crate::layout::{Layout, Screen};
+use crate::meal::Meal;
+use crate::options::Options;
+use crate::paths::data_dir;
+use crate::space::{Camera, Space};
+use crate::touch::Touch;
+use crate::ui_model::{UiCommand, UiEvent, UiModel};
+
+/// How many pixels one meter covers on the figure's plane, at 100 %.
+const PIXELS_PER_METER: f32 = 190.0;
+const FOV_DEGREES: f32 = 30.0;
+/// Room in the window beside the figure and above its head for bubble and
+/// menu, at a scale of 100 %.
+const UI_ROOM: Vec2 = vec2(386.0, 330.0);
+/// Stands in for the monitor if there is none.
+const NO_SCREEN: ScreenRect = ScreenRect::new(0, 0, 1920, 1080);
+/// Frames per second while something happens and while it only breathes.
+const LIVELY_FPS: f32 = 120.0;
+const CALM_FPS: f32 = 30.0;
+/// Stays lively this long afterwards (s).
+const CALM_AFTER: f32 = 0.6;
+/// How long a thought is shown.
+const THOUGHT_MS: u32 = 3200;
+/// The daemon gets this long to end everything (s).
+const QUIT_PATIENCE: f32 = 3.0;
+/// `avatar_state` is sent this often at most (s).
+const STATE_S: f32 = 0.1;
+
+/// A monitor as the system reports it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Monitor {
+    /// Physical desktop pixels, origin at the primary monitor.
+    pub rect: ScreenRect,
+    /// Lower edge of its work area (above the taskbar).
+    pub floor: f32,
+    /// 1.0 = 100 %.
+    pub scale: f32,
+    pub is_primary: bool,
+}
+
+/// A mouse event that the UI did not use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerEvent {
+    Moved,
+    Pressed(MouseButton),
+    /// Also expected if the button goes up outside of the window.
+    Released(MouseButton),
+}
+
+/// What only the app can do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// Load this model and answer with [`Stage::model_loaded`].
+    LoadModel(PathBuf),
+    /// Show this folder in the file manager.
+    OpenFolder(PathBuf),
+    Quit,
+}
+
+/// What `avatar_state` says.
+type State = (ScreenPoint, ScreenRect, bool, Option<WindowId>);
+
+#[derive(Debug)]
+pub struct Stage {
+    options: Options,
+    controller: Controller,
+    interaction: Interaction,
+    touch: Touch,
+    game: HideAndSeek,
+    meal: Meal,
+    clicks: ClickSwitch,
+    /// The daemon switches the window for clicks.
+    tells_clicks: bool,
+    /// The pointer as the daemon sees it, where the stage cannot (Wayland).
+    streamed_pointer: Option<Vec2>,
+    /// Mouse buttons that are down.
+    buttons: Vec<MouseButton>,
+    /// Open menus and bubbles.
+    panels: Vec<Rect>,
+    monitors: Vec<Monitor>,
+    ui: UiModel,
+    is_menu_open: bool,
+    blossom: &'static str,
+    dances: Vec<PathBuf>,
+    /// The command line named the model; only a choice in the menu changes it.
+    is_model_fixed: bool,
+    time: f64,
+    calm_time: f32,
+    since_state: f32,
+    last_state: Option<State>,
+    /// Ends the stage after this long (s).
+    quits_in: Option<f32>,
+    outgoing: Vec<StageToDaemon>,
+    requests: Vec<Request>,
+    commands: VecDeque<UiCommand>,
+}
+
+impl Stage {
+    /// `rig`: the figure from [`Options::start_model`], or a stand-in.
+    #[must_use]
+    pub fn new(options: Options, monitors: Vec<Monitor>, rig: Box<dyn Rig>) -> Self {
+        let layout = read_layout(&options, &monitors).unwrap_or_else(no_screen);
+        let space = Space::new(layout, PIXELS_PER_METER, FOV_DEGREES);
+        let model = options.start_model().unwrap_or_default();
+        let mut controller = Controller::new(space, rig, model);
+        controller.ragdoll_falls = options.ragdoll_falls;
+        let mut stage = Self {
+            is_model_fixed: options.model.is_some(),
+            options,
+            controller,
+            interaction: Interaction::default(),
+            touch: Touch::default(),
+            game: HideAndSeek::default(),
+            meal: Meal::default(),
+            clicks: ClickSwitch::default(),
+            tells_clicks: false,
+            streamed_pointer: None,
+            buttons: Vec::new(),
+            panels: Vec::new(),
+            monitors,
+            ui: UiModel::default(),
+            is_menu_open: false,
+            blossom: "",
+            dances: Vec::new(),
+            time: 0.0,
+            calm_time: 0.0,
+            since_state: 0.0,
+            last_state: None,
+            quits_in: None,
+            outgoing: Vec::new(),
+            requests: Vec::new(),
+            commands: VecDeque::new(),
+        };
+        stage.fit_window();
+        stage.update_ui();
+        stage
+    }
+
+    // --- What comes out -------------------------------------------------------
+
+    /// To be sent to the daemon.
+    #[must_use]
+    pub fn take_outgoing(&mut self) -> Vec<StageToDaemon> {
+        std::mem::take(&mut self.outgoing)
+    }
+
+    #[must_use]
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+
+    #[must_use]
+    pub fn take_ui_commands(&mut self) -> Vec<UiCommand> {
+        self.commands.drain(..).collect()
+    }
+
+    #[must_use]
+    pub fn ui(&self) -> &UiModel {
+        &self.ui
+    }
+
+    /// Where the window has to be, physical desktop pixels.
+    #[must_use]
+    pub fn window(&self) -> ScreenRect {
+        self.controller.space.window_px()
+    }
+
+    #[must_use]
+    pub fn camera(&self) -> &Camera {
+        self.controller.space.camera()
+    }
+
+    /// The window takes clicks right now; otherwise they go to what is below.
+    #[must_use]
+    pub fn takes_clicks(&self) -> bool {
+        self.clicks.takes_clicks()
+    }
+
+    /// The figure is drawn, together with [`Self::props`].
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.controller.visible
+    }
+
+    /// Its pose and model.
+    #[must_use]
+    pub fn rig(&self) -> &dyn Rig {
+        self.controller.rig()
+    }
+
+    /// The figure's things: peg, hammer and rope, the blossom.
+    #[must_use]
+    pub fn props(&self) -> Vec<Prop> {
+        let mut props = self.rig().props();
+        props.extend_from_slice(self.controller.props());
+        props
+    }
+
+    /// Seconds until the next frame is due: the figure mostly just stands
+    /// there, all day long. Messages and the mouse may wake the app earlier.
+    #[must_use]
+    pub fn frame_time(&self) -> f32 {
+        1.0 / if self.calm_time > CALM_AFTER {
+            CALM_FPS
+        } else {
+            LIVELY_FPS
+        }
+    }
+
+    // --- Connection -------------------------------------------------------------
+
+    /// How the stage introduces itself; `ipc::Client` adds version and token.
+    #[must_use]
+    pub fn hello(&self) -> StageToDaemon {
+        let space = &self.controller.space;
+        StageToDaemon::Hello {
+            protocol_version: PROTOCOL_VERSION,
+            token: String::new(),
+            stage_version: env!("CARGO_PKG_VERSION").to_owned(),
+            process_id: std::process::id(),
+            overlay_rect: space.overlay(),
+            screens: space.layout.screens().iter().map(|s| s.rect).collect(),
+        }
+    }
+
+    pub fn on_connected(&mut self) {
+        tracing::info!("connected to the daemon");
+        self.ui.online = true;
+        self.last_state = None;
+    }
+
+    pub fn on_disconnected(&mut self) {
+        tracing::info!("the daemon is gone, trying again");
+        self.ui.online = false;
+        self.tells_clicks = false;
+        self.streamed_pointer = None;
+        self.commands.push_back(UiCommand::CloseAnyQuestion);
+        self.interaction.on_disconnected(&mut self.controller);
+        // Nobody would tell it when the window goes away.
+        self.controller.leave_seat();
+        self.outgoing.clear();
+        if self.quits_in.is_some() {
+            self.quit_now();
+        }
+    }
+
+    // --- The user ---------------------------------------------------------------
+
+    /// A mouse event that the UI did not use, `at` in desktop pixels.
+    pub fn on_pointer(&mut self, event: PointerEvent, at: Vec2) {
+        self.touch_with(event, at);
+        self.handle_events();
+    }
+
+    fn touch_with(&mut self, event: PointerEvent, at: Vec2) {
+        self.controller.pointer = at;
+        let c = &mut self.controller;
+        match event {
+            PointerEvent::Moved => {
+                if !self.game.is_playing() && self.touch.hover(c, at, self.time, &mut self.outgoing)
+                {
+                    self.commands
+                        .push_back(UiCommand::Hearts(c.space.to_local(at)));
+                }
+            }
+            PointerEvent::Released(button) => {
+                self.buttons.retain(|b| *b != button);
+                if button == MouseButton::Left {
+                    self.touch
+                        .drag(c, &mut self.interaction, at, &mut self.outgoing);
+                    self.touch.release(c, &mut self.outgoing);
+                }
+            }
+            PointerEvent::Pressed(button) => {
+                if !self.buttons.contains(&button) {
+                    self.buttons.push(button);
+                }
+                if button == MouseButton::Left {
+                    if self.game.is_playing() {
+                        self.game.find(c, &mut self.outgoing);
+                    } else {
+                        self.touch.press(c, at);
+                    }
+                }
+                if !Touch::is_on_figure(c, at) {
+                    return;
+                }
+                self.interaction.on_clicked(c, &mut self.outgoing);
+                self.outgoing.push(StageToDaemon::AvatarClicked {
+                    button,
+                    position: to_point(at),
+                });
+                if button == MouseButton::Right {
+                    self.set_menu(!self.is_menu_open);
+                }
+            }
+        }
+    }
+
+    /// A button is down on something of the UI, which keeps the pointer.
+    pub fn hold_pointer(&mut self, button: MouseButton, is_down: bool) {
+        self.buttons.retain(|b| *b != button);
+        if is_down {
+            self.buttons.push(button);
+        }
+    }
+
+    pub fn on_ui(&mut self, event: UiEvent) {
+        self.act_on(event);
+        self.handle_events();
+    }
+
+    fn act_on(&mut self, event: UiEvent) {
+        match event {
+            UiEvent::MenuClosed => self.is_menu_open = false,
+            UiEvent::Tell(message) => self.outgoing.push(message),
+            UiEvent::FoodChosen(food) => {
+                // A meal before ends first.
+                self.controller.stop_gesture();
+                self.handle_events();
+                self.meal.serve(food, &mut self.controller);
+            }
+            UiEvent::HideAndSeekWanted => self.game.start(&mut self.controller, &mut self.outgoing),
+            UiEvent::DanceWanted => self.controller.play(Gesture::Dance),
+            UiEvent::FigureChosen(file) => {
+                self.is_model_fixed = false;
+                self.outgoing.push(StageToDaemon::AvatarChosen { file });
+            }
+            UiEvent::OpenFigureFolder => {
+                self.requests.push(Request::OpenFolder(
+                    self.options.figures.own_dir().to_owned(),
+                ));
+            }
+            UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
+            // Ends the daemon and with it the model servers, then the stage.
+            UiEvent::QuitWanted if self.ui.online => {
+                self.outgoing.push(StageToDaemon::QuitRequested);
+                self.quits_in = Some(QUIT_PATIENCE);
+            }
+            UiEvent::QuitWanted => self.quit_now(),
+        }
+    }
+
+    /// Where the UI is right now (window pixels), after it was laid out: open
+    /// menus and bubbles take clicks.
+    pub fn set_panels(&mut self, panels: Vec<Rect>) {
+        self.panels = panels;
+    }
+
+    fn set_menu(&mut self, open: bool) {
+        self.is_menu_open = open;
+        if open {
+            self.ui.figures = self.options.figures.available();
+        }
+        self.commands.push_back(if open {
+            UiCommand::OpenMenu
+        } else {
+            UiCommand::CloseMenu
+        });
+    }
+
+    fn quit_now(&mut self) {
+        self.quits_in = None;
+        self.requests.push(Request::Quit);
+    }
+
+    // --- Model, size and monitors ---------------------------------------------------
+
+    /// Answers [`Request::LoadModel`]; `None` if the file cannot be used.
+    pub fn model_loaded(&mut self, path: &Path, rig: Option<Box<dyn Rig>>) {
+        self.controller.model_loaded(path, rig);
+    }
+
+    /// The monitors as they are now; call it about every two seconds or when
+    /// the system says so. Nothing happens if they are the same.
+    pub fn set_monitors(&mut self, monitors: Vec<Monitor>) {
+        if monitors == self.monitors {
+            return;
+        }
+        // None at all while they are switched.
+        let Some(layout) = read_layout(&self.options, &monitors) else {
+            return;
+        };
+        self.monitors = monitors;
+        self.fit_window();
+        if layout == self.controller.space.layout {
+            return;
+        }
+        tracing::info!(screens = ?layout.screens(), "monitors changed");
+        self.interaction
+            .on_clicked(&mut self.controller, &mut self.outgoing);
+        self.game.cancel(&mut self.controller);
+        self.controller.set_layout(layout);
+        self.last_state = None;
+        if self.ui.online {
+            self.outgoing.push(self.hello());
+        }
+    }
+
+    /// Makes the window just large enough for every pose, bubble and menu. It
+    /// then moves with the figure.
+    fn fit_window(&mut self) {
+        if !self.options.moves_window {
+            return;
+        }
+        let body = self.controller.height_px();
+        let largest = self
+            .monitors
+            .iter()
+            .map(|m| ui_scale(m.scale))
+            .fold(1.0, f32::max);
+        let room = UI_ROOM * largest;
+        let (side, above) = (body * 0.35 + room.x, body * 1.15 + room.y);
+        let size = vec2(side * 2.0, above + body * 0.5).ceil();
+        let anchor = self.controller.anchor;
+        self.controller.space.follow_with(size, vec2(side, above));
+        self.controller.space.aim(anchor, None);
+    }
+
+    /// Another size for the figure, 1.0 = as usual.
+    fn resize_figure(&mut self, share: f32) {
+        let wanted = PIXELS_PER_METER * share;
+        if (wanted - self.controller.space.pixels_per_meter()).abs() < 0.01 {
+            return;
+        }
+        self.interaction
+            .on_clicked(&mut self.controller, &mut self.outgoing);
+        self.game.cancel(&mut self.controller);
+        self.controller.space.set_pixels_per_meter(wanted);
+        self.fit_window();
+        self.controller.find_ground();
+        self.last_state = None;
+    }
+
+    // --- Every frame ------------------------------------------------------------------
+
+    /// One frame. `pointer`: where the mouse is on the desktop, if the app can
+    /// see it even beside the window.
+    pub fn update(&mut self, delta: f32, pointer: Option<Vec2>) {
+        self.time += f64::from(delta);
+        if let Some(at) = pointer.or(self.streamed_pointer) {
+            self.controller.pointer = at;
+        }
+        let c = &mut self.controller;
+        self.game.update(delta, c, &mut self.outgoing);
+        self.touch
+            .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
+        c.update(delta);
+        self.handle_events();
+        let c = &mut self.controller;
+        self.interaction.update(delta, c, &mut self.outgoing);
+        // Last, so that hands and feet reach what was decided in this frame.
+        c.rig_mut().update(delta);
+
+        self.update_ui();
+        let is_lively = self.controller.is_lively() || self.is_menu_open;
+        self.calm_time = if is_lively {
+            0.0
+        } else {
+            self.calm_time + delta
+        };
+        self.update_clicks(delta);
+        self.report_state(delta);
+        if let Some(left) = &mut self.quits_in {
+            *left -= delta;
+            if *left <= 0.0 {
+                self.quit_now();
+            }
+        }
+        if !self.ui.online {
+            // Nobody hears it.
+            self.outgoing.clear();
+        }
+    }
+
+    fn handle_events(&mut self) {
+        for event in self.controller.take_events() {
+            match event {
+                Event::Arrived => self.interaction.on_arrived(&mut self.controller),
+                Event::Landed(drop) => {
+                    let drop_px = drop.round().max(0.0) as u32;
+                    self.outgoing.push(StageToDaemon::AvatarCarried {
+                        state: CarryState::Landed,
+                        drop_px,
+                    });
+                }
+                Event::MealOver { finished } => {
+                    self.outgoing.extend(
+                        self.meal
+                            .over(finished)
+                            .map(|food| StageToDaemon::AvatarFed { food }),
+                    );
+                }
+                Event::Thought(text) => {
+                    self.commands.push_back(UiCommand::ShowBubble {
+                        text,
+                        duration_ms: THOUGHT_MS,
+                    });
+                }
+                Event::ModelChanged => {
+                    self.fit_window();
+                    let rig = self.controller.rig_mut();
+                    rig.set_blossom(self.blossom);
+                    rig.add_dances(&self.dances);
+                }
+            }
+        }
+    }
+
+    fn update_ui(&mut self) {
+        let c = &self.controller;
+        let ui = &mut self.ui;
+        ui.figure = Rect::from(c.screen_bounds()).moved(-c.space.window().min);
+        ui.area = c.space.visible_area(c.anchor);
+        ui.food = self.meal.view(c);
+        let feet = c.anchor - vec2(0.0, 2.0);
+        let index = c.space.layout.index_at(feet);
+        let screen = c.space.layout.screens()[index].rect;
+        ui.scale = self
+            .monitors
+            .iter()
+            .find(|m| m.rect == screen)
+            .map_or(1.0, |m| ui_scale(m.scale));
+        let file = c.model().file_name().unwrap_or_default();
+        if ui.current_figure != file.to_string_lossy() {
+            ui.current_figure = file.to_string_lossy().into_owned();
+        }
+    }
+
+    fn update_clicks(&mut self, delta: f32) {
+        let food = self.ui.food.map(|food| food.rect());
+        let told = self.clicks.update(
+            delta,
+            &self.controller,
+            food,
+            &self.panels,
+            !self.buttons.is_empty(),
+        );
+        if let Some(on) = told.filter(|_| self.tells_clicks) {
+            self.outgoing.push(StageToDaemon::TakesClicks { on });
+        }
+    }
+
+    fn report_state(&mut self, delta: f32) {
+        self.since_state += delta;
+        if self.since_state < STATE_S || !self.ui.online {
+            return;
+        }
+        self.since_state = 0.0;
+        let c = &self.controller;
+        let busy = c.busy
+            || c.is_carried()
+            || c.is_eating()
+            || self.is_menu_open
+            || self.game.is_playing();
+        let state = (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on());
+        if self.last_state != Some(state) {
+            self.last_state = Some(state);
+            let (anchor, bounds, busy, seated_on) = state;
+            self.outgoing.push(StageToDaemon::AvatarState {
+                anchor,
+                bounds,
+                busy,
+                seated_on,
+            });
+        }
+    }
+}
+
+fn no_screen() -> Layout {
+    Layout::one(Screen {
+        rect: NO_SCREEN,
+        floor: NO_SCREEN.bottom() as f32,
+    })
+}
+
+/// Monitors the figure may use, its home (the primary one) first.
+fn read_layout(options: &Options, monitors: &[Monitor]) -> Option<Layout> {
+    let chosen = options.screen.filter(|i| *i < monitors.len());
+    let primary = || monitors.iter().position(|m| m.is_primary).unwrap_or(0);
+    let home = chosen.unwrap_or_else(primary);
+    let uses_all = options.screen.is_none() && options.moves_window;
+    let others = (0..monitors.len()).filter(|i| uses_all && *i != home);
+    let screens = std::iter::once(home)
+        .chain(others)
+        .filter_map(|i| monitors.get(i))
+        .filter(|m| m.rect.width > 0 && m.rect.height > 0)
+        .map(|m| Screen {
+            rect: m.rect,
+            floor: m.floor,
+        })
+        .collect();
+    Layout::new(screens)
+}
+
+/// Scale of texts and buttons.
+fn ui_scale(scale: f32) -> f32 {
+    ((scale * 20.0).round() / 20.0).clamp(1.0, 3.0)
+}
+
+#[cfg(test)]
+mod tests;

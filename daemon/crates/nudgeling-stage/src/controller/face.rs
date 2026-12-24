@@ -1,0 +1,314 @@
+//! Expressions, mood, gaze, breath, lip-sync, and the hands and effort of a
+//! window interaction.
+
+use std::collections::HashMap;
+
+use glam::{Vec2, Vec3, vec3};
+use nudgeling_figure::rig::BodyState;
+use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Viseme, VisemeFrame};
+
+use super::Controller;
+use super::carry::{Carry, SWING_SPEED};
+use crate::body::blinker::Blinker;
+use crate::body::gaze::{GazeAttention, Target};
+use crate::geom::{Rng, follow, from_point, move_toward};
+use nudgeling_figure::Breathing;
+use nudgeling_figure::Gesture;
+
+/// How quickly the gaze moves to a new target (1/s).
+const GAZE_FOLLOW: f32 = 9.0;
+/// Gaze shifts beyond this angle (radians) may come with a blink.
+const BLINK_SHIFT: f32 = 0.3;
+const BLINK_SHIFT_SHARE: f32 = 0.6;
+const MOOD_FADE_MS: u32 = 600;
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Fade {
+    current: f32,
+    target: f32,
+    /// 1/s.
+    rate: f32,
+}
+
+#[derive(Debug)]
+struct Speech {
+    utterance: u64,
+    frames: Vec<VisemeFrame>,
+    /// Set by the first frame that shows it.
+    start: Option<f64>,
+}
+
+#[derive(Debug)]
+pub(super) struct Face {
+    expressions: HashMap<Expression, Fade>,
+    mood: Option<(MoodLabel, f32)>,
+    mood_expression: Option<Expression>,
+    look: LookTarget,
+    speech: Option<Speech>,
+    attention: GazeAttention,
+    blinker: Blinker,
+    breathing: Breathing,
+    rng: Rng,
+    pub gaze: Vec3,
+    gaze_goal: Vec3,
+}
+
+impl Default for Face {
+    fn default() -> Self {
+        Self {
+            expressions: HashMap::new(),
+            mood: None,
+            mood_expression: None,
+            look: LookTarget::Cursor,
+            speech: None,
+            attention: GazeAttention::new(Rng::default()),
+            blinker: Blinker::new(Rng::default()),
+            breathing: Breathing::default(),
+            rng: Rng::default(),
+            gaze: Vec3::Z,
+            gaze_goal: Vec3::Z,
+        }
+    }
+}
+
+const fn expression_name(expression: Expression) -> &'static str {
+    match expression {
+        Expression::Neutral => "neutral",
+        Expression::Happy => "happy",
+        Expression::Angry => "angry",
+        Expression::Sad => "sad",
+        Expression::Relaxed => "relaxed",
+        Expression::Surprised => "surprised",
+        Expression::Strain => "strain",
+        Expression::Focused => "focused",
+        Expression::Blink => "blink",
+    }
+}
+
+const fn viseme_name(viseme: Viseme) -> &'static str {
+    match viseme {
+        Viseme::Sil => "sil",
+        Viseme::Aa => "aa",
+        Viseme::Ih => "ih",
+        Viseme::Ou => "ou",
+        Viseme::Ee => "ee",
+        Viseme::Oh => "oh",
+    }
+}
+
+/// Name for the rig and the face that goes with it.
+const fn mood_face(label: MoodLabel) -> (&'static str, Expression, f32) {
+    match label {
+        MoodLabel::Cheerful => ("cheerful", Expression::Happy, 0.35),
+        MoodLabel::Playful => ("playful", Expression::Happy, 0.55),
+        MoodLabel::Excited => ("excited", Expression::Happy, 0.8),
+        MoodLabel::Calm => ("calm", Expression::Relaxed, 0.3),
+        MoodLabel::Sleepy => ("sleepy", Expression::Relaxed, 0.6),
+        MoodLabel::Bored => ("bored", Expression::Sad, 0.25),
+        MoodLabel::Grumpy => ("grumpy", Expression::Angry, 0.45),
+    }
+}
+
+impl Controller {
+    pub fn set_expression(&mut self, expression: Expression, weight: f32, fade_ms: u32) {
+        if expression == Expression::Neutral {
+            let all: Vec<_> = self.face.expressions.keys().copied().collect();
+            for expression in all {
+                self.fade(expression, 0.0, fade_ms);
+            }
+        } else {
+            self.fade(expression, weight, fade_ms);
+        }
+    }
+
+    fn fade(&mut self, expression: Expression, target: f32, fade_ms: u32) {
+        let entry = self.face.expressions.entry(expression).or_default();
+        entry.target = target.clamp(0.0, 1.0);
+        entry.rate = 1000.0 / (fade_ms as f32).max(1.0);
+    }
+
+    pub fn set_mood(&mut self, label: MoodLabel, energy: f32) {
+        self.face.mood = Some((label, energy));
+        self.wear_mood();
+    }
+
+    /// Shows the last mood, also on a new model.
+    pub(super) fn wear_mood(&mut self) {
+        let Some((label, energy)) = self.face.mood else {
+            return;
+        };
+        let (name, expression, weight) = mood_face(label);
+        self.rig.set_mood(name, energy);
+        if let Some(before) = self.face.mood_expression.replace(expression) {
+            self.fade(before, 0.0, MOOD_FADE_MS);
+        }
+        self.fade(expression, weight, MOOD_FADE_MS);
+    }
+
+    pub(super) fn update_expressions(&mut self, delta: f32) {
+        let mut requested = 0.0;
+        for (expression, fade) in &mut self.face.expressions {
+            fade.current = move_toward(fade.current, fade.target, fade.rate * delta);
+            if *expression == Expression::Blink {
+                requested = fade.current;
+            } else {
+                self.rig
+                    .set_expression(expression_name(*expression), fade.current);
+            }
+        }
+        // It blinks by itself on top of what is asked for.
+        self.rig
+            .set_expression("blink", self.face.blinker.update(self.time).max(requested));
+    }
+
+    pub(super) fn update_breath(&mut self, delta: f32) {
+        let effort = if matches!(self.carry.state, Carry::Held | Carry::Falling) {
+            (self.carry.body.velocity.length() / SWING_SPEED).clamp(0.0, 1.0)
+        } else if self.walk.is_moving || self.busy {
+            0.45
+        } else {
+            0.0
+        };
+        let is_sleepy = matches!(self.face.mood, Some((MoodLabel::Sleepy, _)));
+        let breath = self
+            .face
+            .breathing
+            .update(delta, effort, if is_sleepy { 1.0 } else { 0.0 });
+        self.rig.set_breath(breath);
+    }
+
+    // --- Gaze -----------------------------------------------------------------
+
+    pub fn set_look_target(&mut self, target: LookTarget) {
+        self.face.look = target;
+    }
+
+    pub(super) fn update_look(&mut self, delta: f32) {
+        let gesture = self.gesture.motion;
+        if gesture == Some(Gesture::Sulk) || self.carry.doll.is_some() {
+            self.rig.set_look_target(Vec3::ZERO, 0.0);
+            return;
+        }
+        let eyes = self.rig.eye_position();
+        let side = self.gesture.motion.map_or(0.0, |m| m.pointing_side());
+        let trip_look = self.trip.trip.as_ref().and_then(|trip| trip.look);
+        let user = self.space.camera().position;
+        let at = if side != 0.0 {
+            eyes + vec3(side * 0.8, -0.05, 1.0)
+        } else if matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
+            user
+        } else if let Some(look) = trip_look {
+            self.space.screen_to_world(self.perch.seat + look, 0.1)
+        } else {
+            match self.face.look {
+                LookTarget::Cursor => self.attention_point(eyes),
+                LookTarget::Screen { point } => self.space.screen_to_world(from_point(point), 0.6),
+                LookTarget::User | LookTarget::Forward => user,
+            }
+        };
+        let Some(goal) = (at - eyes).try_normalize() else {
+            return;
+        };
+        if goal.angle_between(self.face.gaze_goal) > BLINK_SHIFT
+            && self.face.rng.share() < BLINK_SHIFT_SHARE
+        {
+            self.face.blinker.soon(self.time);
+        }
+        self.face.gaze_goal = goal;
+        self.face.gaze = self
+            .face
+            .gaze
+            .lerp(goal, follow(GAZE_FOLLOW, delta))
+            .normalize_or(goal);
+        // Seen from behind the user is nowhere to be looked at.
+        let turned = if gesture == Some(Gesture::TurnAround) {
+            Gesture::TurnAround.weight(self.gesture.time)
+        } else {
+            0.0
+        };
+        self.rig
+            .set_look_target(eyes + self.face.gaze, 1.0 - turned);
+    }
+
+    /// World point the relaxed figure looks at: pointer, user or somewhere else.
+    fn attention_point(&mut self, eyes: Vec3) -> Vec3 {
+        let (mouse, body) = (self.pointer, self.height_px());
+        let offset = (mouse - self.space.world_to_screen(eyes)) / body;
+        let is_talking = self.is_talking();
+        let attention = &mut self.face.attention;
+        attention.see(self.time, offset, mouse / body);
+        match attention.update(self.time, is_talking) {
+            Target::Pointer => self.space.screen_to_world(mouse, 0.6),
+            Target::Away => eyes + attention.away.extend(1.0),
+            Target::User => self.space.camera().position,
+        }
+    }
+
+    // --- Lip-sync ---------------------------------------------------------------
+
+    #[must_use]
+    pub fn is_talking(&self) -> bool {
+        self.face.speech.is_some()
+    }
+
+    pub fn speak(&mut self, utterance: u64, frames: Vec<VisemeFrame>) {
+        self.rig.set_talking(!frames.is_empty());
+        self.face.speech = (!frames.is_empty()).then_some(Speech {
+            utterance,
+            frames,
+            start: None,
+        });
+    }
+
+    pub fn stop_speaking(&mut self, utterance: u64) {
+        if self
+            .face
+            .speech
+            .as_ref()
+            .is_some_and(|s| s.utterance == utterance)
+        {
+            self.fall_silent();
+        }
+    }
+
+    fn fall_silent(&mut self) {
+        self.face.speech = None;
+        self.rig.set_viseme("sil", 0.0);
+        self.rig.set_talking(false);
+    }
+
+    pub(super) fn update_visemes(&mut self) {
+        let Some(speech) = &mut self.face.speech else {
+            return;
+        };
+        let t = ((self.time - *speech.start.get_or_insert(self.time)) * 1000.0) as u32;
+        let end = |f: &VisemeFrame| f.start_ms.saturating_add(f.duration_ms);
+        if speech.frames.iter().all(|f| t >= end(f)) {
+            self.fall_silent();
+        } else if let Some(frame) = speech
+            .frames
+            .iter()
+            .rev()
+            .find(|f| t >= f.start_ms && t < end(f))
+        {
+            self.rig.set_viseme(viseme_name(frame.viseme), frame.weight);
+        }
+    }
+
+    // --- Moving a window ----------------------------------------------------------
+
+    pub fn set_hands_px(&mut self, left: Vec2, right: Vec2, weight: f32) {
+        let left = self.space.screen_to_world(left, 0.15);
+        let right = self.space.screen_to_world(right, -0.15);
+        self.rig.set_hand_targets(left, right, weight);
+    }
+
+    pub fn set_effort(&mut self, lean: f32, strain: f32) {
+        self.rig.set_effort(lean, strain);
+        self.rig.set_body_state(if strain > 0.05 {
+            BodyState::Strain
+        } else {
+            BodyState::Idle
+        });
+    }
+}

@@ -1,1 +1,30 @@
 //! The behaviour of the figure, without window and graphics card.
+//!
+//! [`stage::Stage`] ties everything together: messages of the daemon, the
+//! mouse and the time go in; the pose of the rig, the place of the window, the
+//! camera, what the UI shows and answers to the daemon come out.
+//! [`ipc::Client`] is the link to the daemon.
+
+pub mod body;
+pub mod click_mask;
+pub mod clicks;
+pub mod controller;
+pub mod figures;
+pub mod geom;
+pub mod hide_and_seek;
+pub mod interaction;
+pub mod ipc;
+pub mod layout;
+pub mod ledge;
+pub mod meal;
+pub mod options;
+pub mod paths;
+pub mod space;
+pub mod stage;
+#[cfg(test)]
+mod test_rig;
+pub mod touch;
+pub mod ui_model;
+
+pub use options::Options;
+pub use stage::{Monitor, PointerEvent, Request, Stage};

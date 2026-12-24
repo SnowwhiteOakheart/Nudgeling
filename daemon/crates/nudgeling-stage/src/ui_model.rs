@@ -1,0 +1,125 @@
+//! What the UI shows and what the user does there, without any UI library.
+//! Positions are pixels in the stage window, y down.
+//!
+//! The UI itself knows how long a bubble stays, whether a question is open and
+//! which page the menu shows; it is told by [`UiCommand`]s.
+
+use glam::Vec2;
+use nudgeling_protocol::{DaemonToStage, Food, MemoryItem, MoodLabel, StageToDaemon, VoiceState};
+
+use crate::geom::Rect;
+
+/// Everything that is to be shown. Filled anew by every `Stage::update`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct UiModel {
+    /// Connected to the daemon. Without it there is nothing to change.
+    pub online: bool,
+    /// The figure; the menu is placed beside it, the bubble above it.
+    pub figure: Rect,
+    /// Part of the window on the figure's monitor; everything stays inside.
+    pub area: Rect,
+    /// Scale of that monitor, 1.0 = 100 %.
+    pub scale: f32,
+    pub food: Option<FoodInHand>,
+
+    // For the menu.
+    /// The last [`DaemonToStage::StageSettings`].
+    pub settings: Option<DaemonToStage>,
+    pub voice: Option<Voice>,
+    pub mood: Option<MoodLabel>,
+    pub bond: Option<Bond>,
+    pub memories: Vec<MemoryItem>,
+    pub figures: Vec<Figure>,
+    /// File name of the present model.
+    pub current_figure: String,
+    /// The daemon can load more dances.
+    pub offers_dances: bool,
+}
+
+/// A snack in the figure's hand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FoodInHand {
+    pub food: Food,
+    pub center: Vec2,
+    /// The picture is sized by it.
+    pub figure_height: f32,
+    /// Share that is left, `0.0..=1.0`; it is drawn that much smaller.
+    pub left: f32,
+}
+
+impl FoodInHand {
+    /// Where it takes clicks.
+    #[must_use]
+    pub fn rect(&self) -> Rect {
+        let size = Vec2::splat(self.figure_height * 0.11 * self.left);
+        Rect::at(self.center - size * 0.5, size)
+    }
+}
+
+/// See [`DaemonToStage::VoiceStatus`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Voice {
+    pub state: VoiceState,
+    pub can_listen: bool,
+}
+
+/// See [`DaemonToStage::Bond`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bond {
+    pub title: String,
+    pub days: u32,
+    pub progress: f32,
+}
+
+/// A model to choose from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Figure {
+    pub file: String,
+    /// Readable name.
+    pub title: String,
+}
+
+/// What the UI has to do once.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UiCommand {
+    /// Shows a text in the bubble. A question that is open stays instead.
+    ShowBubble {
+        text: String,
+        duration_ms: u32,
+    },
+    /// Asks for permission with two buttons; void after `timeout_ms`.
+    Ask {
+        id: u64,
+        text: String,
+        timeout_ms: u32,
+    },
+    /// Takes this question off the screen.
+    CloseQuestion(u64),
+    /// Takes back whatever is asked.
+    CloseAnyQuestion,
+    /// Some hearts rise from where the figure was petted.
+    Hearts(Vec2),
+    OpenMenu,
+    CloseMenu,
+}
+
+/// What the user did in the UI.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UiEvent {
+    /// The menu closed, however it happened.
+    MenuClosed,
+    /// Passed on to the daemon as it is: `user_text`, `change_settings`,
+    /// `confirmation_answered`, `board_game`, `request_memories`,
+    /// `forget_memory`, `request_dances`.
+    Tell(StageToDaemon),
+    FoodChosen(Food),
+    HideAndSeekWanted,
+    DanceWanted,
+    FigureChosen(String),
+    /// Open the folder for own figures in the file manager.
+    OpenFigureFolder,
+    /// Open the folder with settings and logs.
+    OpenDataFolder,
+    /// End the whole program.
+    QuitWanted,
+}

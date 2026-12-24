@@ -1,0 +1,580 @@
+use std::path::{Path, PathBuf};
+
+use glam::{Vec2, vec2};
+use nudgeling_figure::Gesture;
+use nudgeling_protocol::{
+    Descent, Locomotion, MoodLabel, ScreenRect, Viseme, VisemeFrame, WindowId,
+};
+
+use super::carry::Carry;
+use super::perch::{Perch, REACH};
+use super::{Controller, Event, Exploration};
+use crate::body::carry_physics::SIDE_MARGIN;
+use crate::layout::{Layout, Screen};
+use crate::ledge::Step;
+use crate::test_rig::{DT, TestRig, controller, controller_and_rig, near, run};
+
+const WINDOW: WindowId = WindowId(7);
+
+fn thrown(c: &mut Controller, to: Vec2) {
+    c.pick_up(c.anchor);
+    c.carry_to(to, to);
+}
+
+fn landings(events: &[Event]) -> usize {
+    events
+        .iter()
+        .filter(|e| matches!(e, Event::Landed(_)))
+        .count()
+}
+
+#[test]
+fn walks_and_falls_on_two_monitors() {
+    let mut c = controller();
+    assert_eq!(
+        c.anchor,
+        vec2(2048.0, 1540.0),
+        "starts on the primary monitor"
+    );
+    c.move_to(vec2(-600.0, 0.0), Locomotion::Walk, 400.0);
+    run(&mut c, 9.0);
+    assert_eq!(
+        c.anchor,
+        vec2(-600.0, 1290.0),
+        "walks over to the other monitor's floor"
+    );
+    assert_eq!(c.take_events(), [Event::Arrived]);
+
+    c.pick_up(c.anchor);
+    c.carry_to(vec2(-60.0, 1500.0), vec2(-60.0, 1300.0));
+    run(&mut c, 0.1);
+    assert_eq!(
+        c.anchor,
+        vec2(-60.0, 1290.0),
+        "feet stay above the invisible corner"
+    );
+    c.carry_to(vec2(30.0, 1700.0), vec2(30.0, 1500.0));
+    run(&mut c, 0.1);
+    assert_eq!(
+        c.anchor,
+        vec2(SIDE_MARGIN, 1540.0),
+        "carried over to the primary monitor"
+    );
+    c.carry_to(vec2(-900.0, 600.0), vec2(-900.0, 500.0));
+    run(&mut c, 0.1);
+    c.let_go();
+    run(&mut c, 3.0);
+    assert_eq!(
+        c.anchor.y,
+        c.space.layout.floor_at(c.anchor),
+        "falls onto the floor below it"
+    );
+    assert!(!c.is_carried() && landings(&c.take_events()) == 1);
+
+    c.teleport(vec2(-900.0, 1290.0));
+    c.set_layout(Layout::one(Screen {
+        rect: ScreenRect::new(0, 0, 2560, 1600),
+        floor: 1540.0,
+    }));
+    run(&mut c, 3.0);
+    assert_eq!(
+        c.anchor,
+        vec2(SIDE_MARGIN, 1540.0),
+        "comes back when its monitor is unplugged"
+    );
+}
+
+#[test]
+fn tumbles_as_a_ragdoll() {
+    let mut c = controller();
+    c.ragdoll_falls = true;
+    let start = c.anchor;
+    thrown(&mut c, start - vec2(200.0, 600.0));
+    run(&mut c, 1.5);
+    assert!(
+        c.anchor.y < start.y - 100.0,
+        "hangs in the air at {}",
+        c.anchor
+    );
+    c.let_go();
+    assert_eq!(c.carry.state, Carry::Tumbling);
+    run(&mut c, 6.0);
+    assert!(c.is_free() && c.anchor.y == start.y, "gets up again");
+    assert_eq!(landings(&c.take_events()), 1);
+}
+
+#[test]
+fn sits_on_windows() {
+    let (mut c, seen) = controller_and_rig();
+    let sunk = vec2(0.0, c.rig().seat_height() * 190.0);
+    let hangs_at = 700.0 + 1.6 * REACH * 190.0;
+    c.sit_on(WINDOW, vec2(1500.0, 700.0));
+    assert_eq!(c.seated_on(), None, "has to get there first");
+    let mut hung = false;
+    for _ in 0..540 {
+        c.update(DT);
+        if c.perch.state == Perch::Hang && c.time > 0.0 && !std::mem::replace(&mut hung, true) {
+            c.update(DT);
+            assert!((c.anchor.y - hangs_at).abs() < 1.0, "hangs below the edge");
+            assert_eq!(seen.borrow().hands.2, 1.0);
+        }
+    }
+    assert!(
+        hung && !c.perch.hands_on_edge && seen.borrow().hands.2 == 0.0,
+        "catches a high edge, then lets go"
+    );
+    assert_eq!(c.seated_on(), Some(WINDOW));
+    assert!(
+        near(c.anchor, vec2(1500.0, 700.0) + sunk),
+        "sits with its seat on the edge"
+    );
+    c.move_seat(WindowId(8), Vec2::ZERO);
+    c.move_seat(WINDOW, vec2(1600.0, 650.0));
+    run(&mut c, 0.1);
+    assert!(
+        near(c.anchor, vec2(1600.0, 650.0) + sunk),
+        "rides along with its window"
+    );
+    c.leave_seat();
+    run(&mut c, 3.0);
+    assert_eq!(
+        (c.seated_on(), c.anchor),
+        (None, vec2(1600.0, 1540.0)),
+        "hops down to the floor"
+    );
+
+    let seat = vec2(-1000.0, 500.0);
+    c.sit_on(WINDOW, seat);
+    run(&mut c, 11.0);
+    assert!(
+        c.seated_on().is_some() && c.anchor.x == -1000.0,
+        "reaches a window on the other monitor"
+    );
+    c.move_to(vec2(-700.0, 0.0), Locomotion::Walk, 200.0);
+    run(&mut c, 6.0);
+    assert_eq!(
+        (c.seated_on(), c.anchor),
+        (None, vec2(-700.0, 1290.0)),
+        "hops down before it walks on"
+    );
+
+    c.sit_on(WINDOW, vec2(-1000.0, 1100.0));
+    run(&mut c, 9.0);
+    assert!(
+        c.seated_on().is_some() && !c.perch.climbs,
+        "simply jumps onto a low window"
+    );
+    c.pick_up(c.anchor);
+    assert_eq!(c.seated_on(), None, "can be picked up from its seat");
+    c.let_go();
+    run(&mut c, 3.0);
+    c.move_to(vec2(-300.0, 1290.0), Locomotion::Walk, 100.0);
+    run(&mut c, 0.5);
+    c.sit_on(WINDOW, seat);
+    run(&mut c, 0.5);
+    c.leave_seat();
+    run(&mut c, 1.0);
+    assert!(!c.is_seat_bound(), "changes its mind in the air");
+    assert_eq!(c.anchor.y, 1290.0);
+    run(&mut c, 1.0);
+    c.sit_on(WINDOW, vec2(-1800.0, 500.0));
+    run(&mut c, 0.5);
+    assert_eq!(c.perch.state, Perch::Approach);
+    c.leave_seat();
+    run(&mut c, 0.1);
+    assert!(
+        c.is_free() && !c.walk.is_moving && c.anchor.y == 1290.0,
+        "or on the way"
+    );
+}
+
+#[test]
+fn is_interrupted_on_the_way_up() {
+    let mut c = controller();
+    c.teleport(vec2(-900.0, 1290.0));
+    for state in [Perch::Jump, Perch::Hang, Perch::PullUp] {
+        for grabbed in [false, true] {
+            c.sit_on(WINDOW, vec2(-1000.0, 500.0));
+            for _ in 0..720 {
+                c.update(DT);
+                if c.perch.state == state {
+                    break;
+                }
+            }
+            assert!(c.perch.state == state && c.is_lively(), "gets to {state:?}");
+            run(&mut c, 0.1);
+            if grabbed {
+                c.pick_up(c.anchor);
+                run(&mut c, 0.2);
+                assert!(
+                    !c.perch.hands_on_edge,
+                    "the hand lets go when it is grabbed"
+                );
+                c.let_go();
+            } else {
+                c.leave_seat();
+            }
+            run(&mut c, 4.0);
+            assert!(
+                c.is_free() && !c.perch.hands_on_edge && c.anchor.y == 1290.0,
+                "back on the floor from {state:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn is_dropped_onto_a_window() {
+    let mut c = controller();
+    c.teleport(vec2(-900.0, 1290.0));
+    let seat = vec2(-1000.0, 700.0);
+    let sunk = vec2(0.0, c.rig().seat_height() * 190.0);
+    // Above the window, beside the seat, and with the legs already below the edge.
+    for ragdoll in [false, true] {
+        for from in [
+            vec2(-1000.0, 600.0),
+            vec2(-820.0, 640.0),
+            vec2(-1000.0, 860.0),
+        ] {
+            c.ragdoll_falls = ragdoll;
+            thrown(&mut c, from);
+            run(&mut c, 1.5);
+            c.take_events();
+            c.let_go();
+            c.sit_on(WINDOW, seat);
+            run(&mut c, 3.0);
+            assert!(
+                c.seated_on().is_some() && near(c.anchor, seat + sunk),
+                "lands on the window from {from}"
+            );
+            assert!(
+                landings(&c.take_events()) == 1 && !c.is_carried(),
+                "tells once that it landed"
+            );
+        }
+    }
+    c.ragdoll_falls = false;
+    c.pick_up(c.anchor);
+    c.let_go();
+    c.sit_on(WINDOW, vec2(-1000.0, 1100.0));
+    c.leave_seat();
+    run(&mut c, 3.0);
+    assert!(
+        c.anchor.y == 1290.0 && c.is_free(),
+        "falls on if the window is gone"
+    );
+}
+
+fn seat_at(c: &mut Controller, seat: Vec2) {
+    c.sit_on(WINDOW, seat);
+    for _ in 0..1200 {
+        c.update(DT);
+        if c.seated_on().is_some() {
+            return;
+        }
+    }
+    panic!("sits first");
+}
+
+fn plan(seat: Vec2, edge_x: f32, depth: f32, descent: Option<Descent>) -> Exploration {
+    Exploration {
+        seat,
+        edge: vec2(edge_x, seat.y),
+        depth,
+        descent,
+        thought: "Hm".into(),
+    }
+}
+
+#[test]
+fn explores_a_window_and_comes_down_in_every_way() {
+    let mut c = controller();
+    let seat = vec2(1500.0, 700.0);
+    c.explore(WINDOW, plan(seat, 1800.0, 400.0, Some(Descent::Rope)));
+    assert!(c.trip.trip.is_none(), "only from its seat");
+    for side in [-1.0, 1.0] {
+        for way in [
+            None,
+            Some(Descent::Jump),
+            Some(Descent::Climb),
+            Some(Descent::Rope),
+        ] {
+            for depth in [400.0, 2000.0] {
+                let what = format!("{way:?} {side} {depth}");
+                let edge = 1500.0 + side * 300.0;
+                seat_at(&mut c, seat);
+                c.take_events();
+                c.explore(WINDOW, plan(vec2(1450.0, 700.0), edge, depth, way));
+                let (mut stood, mut furthest, mut fastest) = (false, 0.0_f32, 0.0_f32);
+                let mut had_props = false;
+                for _ in 0..3600 {
+                    let last = c.anchor;
+                    c.update(DT);
+                    fastest = fastest.max(last.distance(c.anchor));
+                    if c.trip.trip.is_some() {
+                        stood |= (c.anchor.y - 700.0).abs() < 0.5;
+                        furthest = furthest.max((c.anchor.x - 1500.0) * side);
+                        had_props |= !c.props().is_empty() && !c.prop_rects().is_empty();
+                    } else if !c.is_carried() {
+                        break;
+                    }
+                }
+                assert!(stood && furthest > 200.0, "walks to the corner: {what}");
+                let thoughts = c
+                    .take_events()
+                    .iter()
+                    .filter(|e| **e == Event::Thought("Hm".into()))
+                    .count();
+                assert_eq!(thoughts, 1, "thinks about it once: {what}");
+                assert!(fastest < 45.0, "moves smoothly ({fastest} px): {what}");
+                assert_eq!(
+                    had_props,
+                    way == Some(Descent::Rope),
+                    "shows peg and rope: {what}"
+                );
+                if way.is_none() {
+                    assert!(
+                        c.seated_on().is_some() && near(c.seat_px(), vec2(1450.0, 700.0)),
+                        "sits again: {what}"
+                    );
+                } else {
+                    let beside = (c.anchor.x - edge) * side > 0.0;
+                    assert!(
+                        c.is_free() && c.anchor.y == 1540.0 && beside,
+                        "gets down beside the window: {what}"
+                    );
+                }
+                assert!(
+                    c.props().is_empty() && c.prop_rects().is_empty(),
+                    "leaves nothing behind: {what}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_trip_is_interrupted_at_any_moment() {
+    let mut c = controller();
+    let seat = vec2(1500.0, 700.0);
+    for step in [
+        Step::StandUp,
+        Step::WalkOut,
+        Step::Hammer,
+        Step::Throw,
+        Step::Abseil,
+        Step::Tug,
+    ] {
+        for grabbed in [false, true] {
+            seat_at(&mut c, seat);
+            c.explore(WINDOW, plan(seat, 1800.0, 400.0, Some(Descent::Rope)));
+            let is_at = |c: &Controller| c.trip.trip.as_ref().is_some_and(|t| t.step == step);
+            for _ in 0..3600 {
+                c.update(DT);
+                if is_at(&c) {
+                    break;
+                }
+            }
+            run(&mut c, 0.1);
+            assert!(is_at(&c) && c.is_lively(), "gets to {step:?}");
+            c.play(Gesture::Wave);
+            assert!(!c.is_gesturing(), "has its hands full");
+            if grabbed {
+                c.pick_up(c.anchor);
+                run(&mut c, 0.1);
+                assert!(
+                    c.seated_on().is_none() && c.props().is_empty(),
+                    "drops everything when grabbed"
+                );
+                c.let_go();
+            } else {
+                c.leave_seat();
+            }
+            run(&mut c, 4.0);
+            assert!(
+                c.is_free() && c.anchor.y == 1540.0 && c.props().is_empty(),
+                "back on the floor from {step:?}"
+            );
+        }
+    }
+    seat_at(&mut c, seat);
+    c.explore(WINDOW, plan(seat, 1800.0, 1000.0, Some(Descent::Climb)));
+    while c.trip.trip.as_ref().is_some_and(|t| t.step != Step::Climb) {
+        c.update(DT);
+    }
+    let before = c.anchor;
+    c.move_seat(WINDOW, seat - vec2(50.0, 0.0));
+    run(&mut c, 1.0 / 30.0);
+    assert!(
+        (c.anchor.x - before.x + 50.0).abs() < 1.0,
+        "rides along while it climbs"
+    );
+}
+
+#[test]
+fn nothing_remains_of_a_gesture() {
+    let (mut c, seen) = controller_and_rig();
+    let (feet, bounds, ground) = (c.anchor, c.screen_bounds(), seen.borrow().position.y);
+    c.play(Gesture::Jump);
+    let mut highest = 0.0_f32;
+    for _ in 0..180 {
+        c.update(DT);
+        highest = highest.max(seen.borrow().position.y - ground);
+        assert_eq!(
+            (c.anchor, c.screen_bounds()),
+            (feet, bounds),
+            "a hop is only for the picture"
+        );
+    }
+    assert!(
+        highest > 0.25 * 1.6 && highest < 0.3 * 1.6,
+        "hops {highest} m high"
+    );
+    assert!(!c.is_gesturing() && seen.borrow().position.y == ground && seen.borrow().crouch == 0.0);
+
+    for kind in [Gesture::Jump, Gesture::Crouch, Gesture::TurnAround] {
+        for how in ["stop", "pick_up", "walk", "push"] {
+            c.teleport(feet);
+            c.play(kind);
+            run(
+                &mut c,
+                if kind == Gesture::Jump {
+                    32.0 * DT
+                } else {
+                    1.0
+                },
+            );
+            assert!(
+                kind != Gesture::Jump || seen.borrow().position.y > ground + 0.3,
+                "is in the air: {how}"
+            );
+            assert!(
+                kind != Gesture::Crouch || seen.borrow().crouch > 1.0,
+                "is down: {how}"
+            );
+            match how {
+                "stop" => c.stop_gesture(),
+                "pick_up" => thrown(&mut c, feet),
+                "walk" => c.move_to(feet - vec2(30.0, 0.0), Locomotion::Walk, 200.0),
+                _ => c.busy = true,
+            }
+            run(&mut c, if how == "stop" { 20.0 * DT } else { 1.5 });
+            assert!(
+                !c.is_gesturing() && c.gesture.hop == 0.0 && c.gesture.squat == 0.0,
+                "{kind:?}, {how}"
+            );
+            assert_eq!(
+                (seen.borrow().crouch, seen.borrow().gesture.as_str()),
+                (0.0, ""),
+                "{kind:?}, {how}"
+            );
+            let stands = c.space.screen_to_world(c.anchor, 0.0).y;
+            assert!(
+                (seen.borrow().position.y - stands).abs() < 1e-5,
+                "stands where it should: {kind:?}, {how}"
+            );
+            c.busy = false;
+            c.let_go();
+            run(&mut c, 2.0);
+        }
+    }
+    c.move_to(feet - vec2(60.0, 0.0), Locomotion::Walk, 200.0);
+    run(&mut c, 1.0);
+    c.play(Gesture::PointLeft);
+    run(&mut c, 1.0);
+    assert!(
+        seen.borrow().facing == 0.0 && c.face.gaze.x < -0.3,
+        "faces the user and looks where it points"
+    );
+
+    seat_at(&mut c, vec2(1500.0, 700.0));
+    for kind in [
+        Gesture::Jump,
+        Gesture::Crouch,
+        Gesture::TurnAround,
+        Gesture::Dance,
+    ] {
+        c.play(kind);
+        assert_eq!(
+            c.gesture.motion,
+            Some(Gesture::Cheer),
+            "cheers on its seat instead"
+        );
+        run(&mut c, 0.5);
+        assert!(c.gesture.hop == 0.0 && seen.borrow().crouch == 0.0 && c.seated_on().is_some());
+    }
+    c.play(Gesture::Nod);
+    assert_eq!(c.gesture.motion, Some(Gesture::Nod), "works while sitting");
+}
+
+#[test]
+fn eats_up_or_not() {
+    let (mut c, seen) = controller_and_rig();
+    c.play(Gesture::Eat);
+    run(&mut c, 0.7);
+    assert!(c.is_eating() && seen.borrow().viseme.0 == "aa" && seen.borrow().viseme.1 > 0.3);
+    run(&mut c, 3.0);
+    assert_eq!(c.take_events(), [Event::MealOver { finished: true }]);
+    c.play(Gesture::Eat);
+    run(&mut c, 0.7);
+    c.pick_up(c.anchor);
+    assert_eq!(c.take_events(), [Event::MealOver { finished: false }]);
+}
+
+#[test]
+fn moves_its_lips() {
+    let (mut c, seen) = controller_and_rig();
+    let frame = |start_ms, viseme| VisemeFrame {
+        start_ms,
+        duration_ms: 100,
+        viseme,
+        weight: 0.8,
+    };
+    c.speak(1, vec![frame(0, Viseme::Aa), frame(100, Viseme::Oh)]);
+    c.update(DT);
+    assert_eq!(
+        (seen.borrow().viseme.0.as_str(), seen.borrow().talking),
+        ("aa", true)
+    );
+    run(&mut c, 0.12);
+    assert_eq!(seen.borrow().viseme.0, "oh");
+    c.stop_speaking(2);
+    assert!(c.is_talking(), "another sentence");
+    run(&mut c, 0.12);
+    assert!(!c.is_talking() && !seen.borrow().talking && seen.borrow().viseme.0 == "sil");
+    c.speak(3, vec![frame(0, Viseme::Aa)]);
+    c.stop_speaking(3);
+    assert!(!c.is_talking());
+}
+
+#[test]
+fn turns_into_another_model_once_it_stands() {
+    let mut c = controller();
+    c.set_mood(MoodLabel::Sleepy, 0.4);
+    let other = PathBuf::from("other.glb");
+    let rig = || TestRig::tall(1.2);
+    assert!(!c.change_model(PathBuf::from("test.vrm")), "is it already");
+    assert!(c.change_model(other.clone()));
+    assert!(!c.change_model(other.clone()), "asks only once");
+    c.model_loaded(Path::new("late.glb"), Some(Box::new(rig())));
+    c.model_loaded(&other, None);
+    c.update(DT);
+    assert_eq!(c.model(), Path::new("test.vrm"), "stays as it is");
+
+    assert!(c.change_model(other.clone()), "may try again");
+    c.pick_up(c.anchor);
+    let new = rig();
+    let seen = new.seen();
+    c.model_loaded(&other, Some(Box::new(new)));
+    run(&mut c, 0.5);
+    assert_eq!(c.rig().height(), 1.6, "not while it is carried");
+    c.let_go();
+    run(&mut c, 3.0);
+    assert_eq!((c.rig().height(), c.model()), (1.2, other.as_path()));
+    assert!(c.take_events().contains(&Event::ModelChanged));
+    assert_eq!(seen.borrow().mood, "sleepy", "is still in the same mood");
+    assert_eq!(
+        seen.borrow().position,
+        c.space.screen_to_world(c.anchor, 0.0)
+    );
+}

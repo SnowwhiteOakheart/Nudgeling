@@ -1,0 +1,475 @@
+use super::*;
+use crate::figures::Figures;
+use crate::test_rig::{DT, TestRig, near};
+use nudgeling_protocol::DaemonToStage;
+use nudgeling_protocol::{
+    Food, HorizontalDirection, InterruptReason, Language, Locomotion, QuietHours, TouchKind,
+    UiLanguage, WindowInteraction,
+};
+
+const PRIMARY: Monitor = Monitor {
+    rect: ScreenRect::new(0, 0, 2560, 1600),
+    floor: 1540.0,
+    scale: 1.5,
+    is_primary: true,
+};
+const LEFT: Monitor = Monitor {
+    rect: ScreenRect::new(-1920, 0, 1920, 1080),
+    floor: 1040.0,
+    scale: 1.0,
+    is_primary: false,
+};
+
+fn stage_with(options: Options) -> Stage {
+    let mut stage = Stage::new(options, vec![LEFT, PRIMARY], Box::new(TestRig::tall(1.6)));
+    stage.on_connected();
+    stage
+}
+
+fn stage() -> Stage {
+    stage_with(Options {
+        figures: Figures::new("missing".into()),
+        ..Options::default()
+    })
+}
+
+fn run(stage: &mut Stage, seconds: f32) {
+    for _ in 0..(seconds / DT).round() as usize {
+        stage.update(DT, None);
+    }
+}
+
+/// Everything but the regular reports.
+fn told(stage: &mut Stage) -> Vec<StageToDaemon> {
+    let mut all = stage.take_outgoing();
+    all.retain(|m| {
+        !matches!(
+            m,
+            StageToDaemon::AvatarState { .. } | StageToDaemon::TakesClicks { .. }
+        )
+    });
+    all
+}
+
+fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
+    DaemonToStage::StageSettings {
+        ragdoll_falls: false,
+        nudges_windows: true,
+        microphone: false,
+        remembers_talks: false,
+        lean_graphics: false,
+        quiet_hours: QuietHours { from: 0, to: 0 },
+        volume: 80,
+        figure_size,
+        barge_in: false,
+        needs_name: false,
+        blossom,
+        blossom_color: None,
+        ui_language: UiLanguage::De,
+        figure_language: Language::De,
+    }
+}
+
+fn push(action_id: u64) -> DaemonToStage {
+    DaemonToStage::PushWindow(WindowInteraction {
+        action_id,
+        window: WindowId(9),
+        window_rect: ScreenRect::new(1000, 1200, 600, 300),
+        direction: HorizontalDirection::Right,
+        distance_px: 300,
+        duration_ms: 1500,
+        effort: 0.5,
+    })
+}
+
+#[test]
+fn covers_the_figure_and_introduces_itself() {
+    let stage = stage();
+    let StageToDaemon::Hello {
+        overlay_rect,
+        screens,
+        ..
+    } = stage.hello()
+    else {
+        panic!("hello")
+    };
+    assert_eq!(screens, [PRIMARY.rect, LEFT.rect], "its home first");
+    assert_eq!(overlay_rect, ScreenRect::new(-1920, 0, 4480, 1599));
+    let window = Rect::from(stage.window());
+    assert!(window.encloses(&stage.controller.screen_bounds().into()));
+    assert!(window.size().x < 1500.0 && stage.ui().scale == 1.5);
+    let one = stage_with(Options {
+        screen: Some(0),
+        ..Options::default()
+    });
+    assert_eq!(one.controller.space.layout.home().rect, LEFT.rect);
+    let fixed = stage_with(Options {
+        moves_window: false,
+        ..Options::default()
+    });
+    assert_eq!(
+        fixed.window(),
+        ScreenRect::new(0, 0, 2560, 1599),
+        "covers its home on Wayland"
+    );
+    let none = Stage::new(Options::default(), Vec::new(), Box::new(TestRig::tall(1.6)));
+    assert_eq!(none.controller.space.layout.home().rect, NO_SCREEN);
+}
+
+#[test]
+fn pushes_a_window_for_the_daemon() {
+    let mut stage = stage();
+    stage.on_message(push(4));
+    run(&mut stage, 6.0);
+    assert_eq!(
+        told(&mut stage),
+        [StageToDaemon::WindowContactReached {
+            action_id: 4,
+            window: WindowId(9)
+        }]
+    );
+    // The user clicks on it.
+    let at = stage.controller.anchor - vec2(0.0, 100.0);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+    let told = told(&mut stage);
+    let reason = InterruptReason::UserInteraction;
+    assert_eq!(
+        told[0],
+        StageToDaemon::ActionInterrupted {
+            action_id: 4,
+            reason
+        }
+    );
+    assert!(matches!(
+        told[1],
+        StageToDaemon::AvatarClicked {
+            button: MouseButton::Left,
+            ..
+        }
+    ));
+    assert!(
+        matches!(
+            told[2],
+            StageToDaemon::AvatarTouched {
+                touch: TouchKind::Tap,
+                ..
+            }
+        ) && told.len() == 3
+    );
+}
+
+#[test]
+fn is_carried_by_the_mouse() {
+    let mut stage = stage();
+    let start = stage.controller.anchor;
+    let at = start - vec2(0.0, 150.0);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    for i in 0..30 {
+        stage.update(DT, Some(at - vec2(0.0, i as f32 * 15.0)));
+    }
+    assert!(stage.controller.is_in_hand() && stage.takes_clicks());
+    assert!(near(stage.controller.anchor, start - vec2(0.0, 435.0)));
+    stage.on_pointer(
+        PointerEvent::Released(MouseButton::Left),
+        at - vec2(0.0, 435.0),
+    );
+    run(&mut stage, 3.0);
+    let carried: Vec<_> = told(&mut stage)
+        .into_iter()
+        .filter_map(|m| match m {
+            StageToDaemon::AvatarCarried { state, drop_px } => Some((state, drop_px)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(carried[0], (CarryState::PickedUp, 0));
+    assert!(carried.len() == 2 && carried[1].0 == CarryState::Landed && carried[1].1 > 400);
+}
+
+#[test]
+fn opens_the_menu_with_a_right_click() {
+    let mut stage = stage();
+    let at = stage.controller.anchor - vec2(0.0, 100.0);
+    let click = |stage: &mut Stage| {
+        stage.on_pointer(PointerEvent::Pressed(MouseButton::Right), at);
+        stage.on_pointer(PointerEvent::Released(MouseButton::Right), at);
+        stage.take_ui_commands()
+    };
+    assert_eq!(click(&mut stage), [UiCommand::OpenMenu]);
+    run(&mut stage, 2.0);
+    assert!(stage.frame_time() < 0.01, "smooth while the menu is open");
+    assert_eq!(click(&mut stage), [UiCommand::CloseMenu]);
+    assert_eq!(click(&mut stage), [UiCommand::OpenMenu]);
+    stage.on_ui(UiEvent::MenuClosed);
+    assert_eq!(
+        click(&mut stage),
+        [UiCommand::OpenMenu],
+        "knows that it closed itself"
+    );
+    stage.on_ui(UiEvent::MenuClosed);
+    run(&mut stage, 1.0);
+    assert!(
+        stage.frame_time() > 0.03,
+        "saves energy when it only stands there"
+    );
+    stage.on_pointer(
+        PointerEvent::Pressed(MouseButton::Right),
+        at + vec2(400.0, 0.0),
+    );
+    assert!(stage.take_ui_commands().is_empty(), "not beside the figure");
+}
+
+#[test]
+fn eats_what_the_user_gives() {
+    let mut stage = stage();
+    stage.on_ui(UiEvent::FoodChosen(Food::Apple));
+    run(&mut stage, 0.5);
+    let food = stage.ui().food.expect("holds it");
+    assert!(food.left == 1.0 && stage.ui().figure.contains(food.center));
+    // Another one instead: only that one is eaten.
+    stage.on_ui(UiEvent::FoodChosen(Food::Tea));
+    run(&mut stage, 2.0);
+    assert!(
+        stage
+            .ui()
+            .food
+            .is_some_and(|f| f.food == Food::Tea && f.left < 0.5)
+    );
+    run(&mut stage, 2.0);
+    assert!(stage.ui().food.is_none());
+    assert_eq!(
+        told(&mut stage),
+        [StageToDaemon::AvatarFed { food: Food::Tea }]
+    );
+}
+
+#[test]
+fn grows_and_moves_with_the_monitors() {
+    let mut stage = stage();
+    let before = stage.window().width;
+    stage.on_message(settings(200, Some(true)));
+    run(&mut stage, 0.1);
+    assert!(stage.window().width > before && (stage.controller.height_px() - 608.0).abs() < 0.1);
+    assert!(stage.ui().settings.is_some() && stage.blossom == "pink");
+    let _ = stage.take_outgoing();
+
+    stage.on_message(DaemonToStage::MoveAvatar {
+        action_id: 0,
+        target: ScreenPoint { x: -900, y: 0 },
+        locomotion: Locomotion::Teleport,
+        speed_px_per_s: 0.0,
+    });
+    stage.set_monitors(vec![LEFT, PRIMARY]);
+    assert!(stage.take_outgoing().is_empty(), "nothing changed");
+    stage.set_monitors(Vec::new());
+    stage.set_monitors(vec![PRIMARY]);
+    assert!(
+        matches!(&stage.take_outgoing()[..], [StageToDaemon::Hello { screens, .. }] if screens.len() == 1)
+    );
+    run(&mut stage, 3.0);
+    assert!(
+        stage.controller.anchor.x > 0.0 && stage.controller.anchor.y == 1540.0,
+        "back where it can be seen"
+    );
+}
+
+#[test]
+fn tells_its_state_only_when_it_changes() {
+    let mut stage = stage();
+    run(&mut stage, 1.0);
+    let states = |stage: &mut Stage| {
+        let all = stage.take_outgoing();
+        all.iter()
+            .filter(|m| matches!(m, StageToDaemon::AvatarState { .. }))
+            .count()
+    };
+    assert_eq!(states(&mut stage), 1);
+    stage.on_message(DaemonToStage::ClickSwitchReady);
+    run(&mut stage, 0.1);
+    let clicks = stage.take_outgoing();
+    assert!(
+        matches!(clicks[..], [StageToDaemon::TakesClicks { .. }]),
+        "now the daemon wants to know"
+    );
+    stage.on_message(DaemonToStage::MoveAvatar {
+        action_id: 0,
+        target: ScreenPoint { x: 1500, y: 1540 },
+        locomotion: Locomotion::Walk,
+        speed_px_per_s: 200.0,
+    });
+    run(&mut stage, 1.0);
+    assert!(
+        (8..=10).contains(&states(&mut stage)),
+        "ten times a second at most"
+    );
+}
+
+#[test]
+fn copes_without_the_daemon() {
+    let mut stage = stage();
+    stage.on_message(push(4));
+    stage.on_message(DaemonToStage::AskConfirmation {
+        id: 1,
+        text: "Darf ich?".into(),
+        timeout_ms: 9000,
+    });
+    run(&mut stage, 0.5);
+    stage.on_disconnected();
+    assert_eq!(
+        stage.take_ui_commands().last(),
+        Some(&UiCommand::CloseAnyQuestion)
+    );
+    run(&mut stage, 2.0);
+    assert!(!stage.controller.busy && !stage.ui().online && stage.take_outgoing().is_empty());
+    stage.on_ui(UiEvent::QuitWanted);
+    assert_eq!(stage.take_requests(), [Request::Quit]);
+
+    stage.on_connected();
+    stage.on_ui(UiEvent::QuitWanted);
+    stage.update(DT, None);
+    assert_eq!(told(&mut stage), [StageToDaemon::QuitRequested]);
+    assert!(stage.take_requests().is_empty(), "the daemon ends first");
+    run(&mut stage, QUIT_PATIENCE);
+    assert_eq!(stage.take_requests(), [Request::Quit], "but not forever");
+}
+
+#[test]
+fn turns_into_the_chosen_figure() {
+    let dir = std::env::temp_dir().join(format!("nudgeling-stage-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("folder");
+    let path = dir.join("mira.glb");
+    std::fs::write(&path, "not a model").expect("file");
+    let figures = Figures::new(dir.clone());
+    let mut stage = stage_with(Options {
+        figures,
+        model: Some("fixed.vrm".into()),
+        ..Options::default()
+    });
+    let chosen = || DaemonToStage::Avatar {
+        file: "mira.glb".into(),
+    };
+    stage.on_message(chosen());
+    assert!(
+        stage.take_requests().is_empty(),
+        "the command line named another one"
+    );
+    stage.on_ui(UiEvent::FigureChosen("mira.glb".into()));
+    stage.on_message(settings(100, Some(true)));
+    stage.on_message(chosen());
+    assert_eq!(stage.take_requests(), [Request::LoadModel(path.clone())]);
+    let rig = TestRig::tall(1.2);
+    let seen = rig.seen();
+    stage.model_loaded(&path, Some(Box::new(rig)));
+    let before = stage.window().height;
+    run(&mut stage, 0.1);
+    assert_eq!(stage.ui().current_figure, "mira.glb");
+    assert_eq!(seen.borrow().blossom, "pink", "keeps its blossom");
+    assert!(
+        stage.window().height < before,
+        "the window fits the smaller figure"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn moves_a_real_figure() {
+    let rig =
+        nudgeling_figure::Avatar::new(nudgeling_figure::placeholder::model()).expect("figure");
+    let mut stage = Stage::new(
+        Options {
+            ragdoll_falls: true,
+            ..Options::default()
+        },
+        vec![PRIMARY],
+        Box::new(rig),
+    );
+    stage.on_connected();
+    let sane = |stage: &Stage| {
+        let bounds = Rect::from(stage.controller.screen_bounds());
+        let is_finite = stage.rig().pose().globals.iter().all(|m| m.is_finite());
+        is_finite
+            && bounds.contains(stage.controller.anchor - vec2(0.0, 5.0))
+            && stage.camera().view_proj().is_finite()
+    };
+    stage.on_ui(UiEvent::FoodChosen(Food::Cake));
+    run(&mut stage, 1.0);
+    let food = stage.ui().food.expect("eats");
+    let figure = stage.ui().figure;
+    assert!(
+        sane(&stage) && figure.grow(20.0).contains(food.center),
+        "the snack is in its hand"
+    );
+    assert!(food.center.y < figure.center().y, "near its mouth");
+    run(&mut stage, 3.0);
+    stage.on_message(push(1));
+    run(&mut stage, 6.0);
+    assert!(sane(&stage));
+    assert!(
+        told(&mut stage)
+            .iter()
+            .any(|m| matches!(m, StageToDaemon::WindowContactReached { .. }))
+    );
+    let at = stage.controller.anchor - vec2(0.0, 200.0);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    for i in 0..90 {
+        stage.update(DT, Some(at - vec2(0.0, (i as f32 * 10.0).min(500.0))));
+        assert!(stage.rig().pose().globals.iter().all(|m| m.is_finite()));
+    }
+    assert!(stage.controller.is_in_hand());
+    stage.on_pointer(
+        PointerEvent::Released(MouseButton::Left),
+        at - vec2(0.0, 500.0),
+    );
+    run(&mut stage, 6.0);
+    assert!(
+        sane(&stage) && stage.controller.is_free(),
+        "stands again after the fall"
+    );
+}
+
+#[test]
+fn messages_that_arrive_together_do_not_mix() {
+    let mut stage = stage();
+    stage.on_message(DaemonToStage::MoveAvatar {
+        action_id: 0,
+        target: ScreenPoint { x: 2300, y: 1540 },
+        locomotion: Locomotion::Teleport,
+        speed_px_per_s: 0.0,
+    });
+    stage.on_message(push(4));
+    run(&mut stage, 0.5);
+    assert!(
+        told(&mut stage).is_empty() && stage.controller.anchor.x > 1500.0,
+        "still on its way"
+    );
+    run(&mut stage, 6.0);
+    assert_eq!(told(&mut stage).len(), 1);
+}
+
+#[test]
+fn is_petted_by_a_fast_mouse() {
+    // Several events between two frames, at 30 frames per second.
+    for per_frame in [1, 4, 33] {
+        let mut stage = stage();
+        let head = stage.controller.anchor - vec2(0.0, 290.0);
+        for frame in 0..60 {
+            for i in 0..per_frame {
+                let t = (frame as f32 + i as f32 / per_frame as f32) / 30.0;
+                let x = (t * std::f32::consts::TAU * 3.0).sin() * 30.0;
+                stage.on_pointer(PointerEvent::Moved, head + vec2(x, 0.0));
+            }
+            stage.update(2.0 * DT, None);
+        }
+        let strokes = told(&mut stage);
+        assert!(
+            (1..=3).contains(&strokes.len()),
+            "{} strokes with {per_frame} events",
+            strokes.len()
+        );
+        assert_eq!(
+            stage.take_ui_commands().len(),
+            strokes.len(),
+            "hearts for each"
+        );
+    }
+}

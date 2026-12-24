@@ -10,10 +10,9 @@ license.workspace = true
 nudgeling-figure = { workspace = true }
 nudgeling-protocol = { workspace = true }
 glam = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
+getrandom = { workspace = true }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [lints]

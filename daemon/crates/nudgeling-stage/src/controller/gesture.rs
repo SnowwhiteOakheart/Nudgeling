@@ -1,0 +1,197 @@
+//! Playing gestures.
+
+use nudgeling_figure::Gesture;
+use nudgeling_figure::gesture::eating_mouth;
+use nudgeling_protocol as protocol;
+
+use super::perch::{Perch, SEAT_FACING};
+use super::{Controller, Event};
+
+/// Shortest and longest dance (s).
+const DANCE_S: (f32, f32) = (6.0, 20.0);
+/// Broken off in a hop or crouch it comes down (body heights/s) and gets up
+/// (1/s) this fast. A gesture itself is never faster.
+const HOP_SINKS: f32 = 3.0;
+const SQUAT_RISES: f32 = 9.0;
+
+#[derive(Debug, Default)]
+pub(super) struct Playing {
+    pub motion: Option<Gesture>,
+    pub time: f32,
+    length: f32,
+    /// Height of a hop (m) and bent knees of a gesture. Only for the picture:
+    /// the anchor stays on the floor.
+    pub hop: f32,
+    pub squat: f32,
+}
+
+/// The gesture as the figure knows it.
+#[must_use]
+pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
+    use protocol::Gesture as P;
+    match gesture {
+        P::Wave => Gesture::Wave,
+        P::Stretch => Gesture::Stretch,
+        P::Cheer => Gesture::Cheer,
+        P::Flinch => Gesture::Flinch,
+        P::Sulk => Gesture::Sulk,
+        P::Nuzzle => Gesture::Nuzzle,
+        P::Yawn => Gesture::Yawn,
+        P::RubEyes => Gesture::RubEyes,
+        P::Bow => Gesture::Bow,
+        P::Heart => Gesture::Heart,
+        P::Think => Gesture::Think,
+        P::Sigh => Gesture::Sigh,
+        P::Dance => Gesture::Dance,
+        P::Rock => Gesture::Rock,
+        P::Paper => Gesture::Paper,
+        P::Scissors => Gesture::Scissors,
+        P::RaiseRightArm => Gesture::RaiseRightArm,
+        P::RaiseLeftArm => Gesture::RaiseLeftArm,
+        P::RaiseArms => Gesture::RaiseArms,
+        P::PointLeft => Gesture::PointLeft,
+        P::PointRight => Gesture::PointRight,
+        P::Nod => Gesture::Nod,
+        P::ShakeHead => Gesture::ShakeHead,
+        P::Clap => Gesture::Clap,
+        P::Shrug => Gesture::Shrug,
+        P::Crouch => Gesture::Crouch,
+        P::Jump => Gesture::Jump,
+        P::TurnAround => Gesture::TurnAround,
+    }
+}
+/// Whole rounds of a clip, so that a dance does not break off in the middle.
+fn dance_length(clip: f32) -> f32 {
+    ((DANCE_S.0 / clip).ceil() * clip).min(DANCE_S.1)
+}
+
+impl Controller {
+    /// Ignored while it is occupied or carried.
+    pub fn play(&mut self, mut motion: Gesture) {
+        if self.busy || self.is_carried() || self.perch.state == Perch::Explore {
+            return;
+        }
+        self.stop_gesture();
+        if self.perch.state == Perch::None {
+            if self.walk.is_moving {
+                // Not while walking: it stops for it.
+                self.stop_moving();
+            }
+            if motion.faces_user() {
+                self.rig.set_facing(0.0);
+            }
+        } else if motion.is_standing_only() {
+            motion = Gesture::Cheer;
+        }
+        let mut length = motion.duration();
+        if motion == Gesture::Dance {
+            let clip = self.rig.choose_dance();
+            if clip > 0.0 {
+                length = dance_length(clip);
+            }
+        }
+        if motion == Gesture::Sulk {
+            // Turned away from the user.
+            self.rig.set_facing(-0.6);
+        }
+        self.gesture.motion = Some(motion);
+        self.gesture.length = length;
+    }
+
+    #[must_use]
+    pub fn is_gesturing(&self) -> bool {
+        self.gesture.motion.is_some()
+    }
+
+    #[must_use]
+    pub fn is_eating(&self) -> bool {
+        self.gesture.motion == Some(Gesture::Eat)
+    }
+
+    /// Seconds since the current gesture began.
+    #[must_use]
+    pub fn gesture_time(&self) -> f32 {
+        self.gesture.time
+    }
+
+    pub fn stop_gesture(&mut self) {
+        let Some(motion) = self.gesture.motion.take() else {
+            return;
+        };
+        let finished = self.gesture.time >= self.gesture.length;
+        self.gesture.time = 0.0;
+        if motion == Gesture::Sulk && !self.walk.is_moving {
+            self.rig.set_facing(if self.perch.state == Perch::Seated {
+                SEAT_FACING
+            } else {
+                0.0
+            });
+        }
+        self.rig.set_gesture("", 0.0);
+        if motion == Gesture::Eat {
+            if !self.is_talking() {
+                self.rig.set_viseme("sil", 0.0);
+            }
+            self.events.push(Event::MealOver { finished });
+        }
+    }
+
+    /// Hop and bent knees of the gesture, or what is left of them.
+    pub(super) fn update_offsets(&mut self, delta: f32) {
+        let height = self.rig.height();
+        let (motion, time) = (self.gesture.motion, self.gesture.time);
+        let hop = motion.map_or(0.0, |m| m.hop(time)) * height;
+        let hop = hop.max(self.gesture.hop - HOP_SINKS * height * delta);
+        if hop != self.gesture.hop {
+            self.gesture.hop = hop;
+            self.sync_position();
+        }
+        if self.trip.trip.is_some() {
+            // Bends its knees itself.
+            self.gesture.squat = 0.0;
+            return;
+        }
+        let squat = motion
+            .map_or(0.0, |m| m.squat(time))
+            .max(self.gesture.squat - SQUAT_RISES * delta);
+        if squat != self.gesture.squat {
+            self.gesture.squat = squat;
+            self.rig.set_crouch(squat);
+        }
+    }
+
+    pub(super) fn update_gesture(&mut self, delta: f32) {
+        let Some(motion) = self.gesture.motion else {
+            return;
+        };
+        self.gesture.time += delta;
+        let time = self.gesture.time;
+        let lost_floor = (self.is_carried() || self.is_seat_bound()) && motion.is_standing_only();
+        if self.busy || self.walk.is_moving || lost_floor || time >= self.gesture.length {
+            self.stop_gesture();
+            return;
+        }
+        self.rig.set_gesture(motion.name(), time);
+        if motion == Gesture::Eat && !self.is_talking() {
+            self.rig.set_viseme("aa", eating_mouth(time));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dance_length;
+
+    #[test]
+    fn dances_whole_rounds() {
+        assert!(
+            (dance_length(2.5) - 7.5).abs() < 1e-4,
+            "short dances go round"
+        );
+        assert!(
+            (dance_length(7.8) - 7.8).abs() < 1e-4,
+            "a long one is danced once"
+        );
+        assert_eq!(dance_length(90.0), 20.0, "no dance goes on forever");
+    }
+}

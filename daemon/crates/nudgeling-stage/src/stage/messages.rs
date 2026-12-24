@@ -1,0 +1,180 @@
+//! Routes the messages of the daemon.
+
+use std::path::PathBuf;
+
+use nudgeling_protocol::{BlossomColor, DaemonToStage};
+
+use super::{Request, Stage};
+use crate::controller::{Exploration, gesture_of};
+use crate::geom::from_point;
+use crate::interaction::Kind;
+use crate::ui_model::{Bond, UiCommand, Voice};
+
+impl Stage {
+    pub fn on_message(&mut self, message: DaemonToStage) {
+        self.route(message);
+        // What it caused must not wait: the next message may start something new.
+        self.handle_events();
+    }
+
+    fn route(&mut self, message: DaemonToStage) {
+        use DaemonToStage as M;
+        let c = &mut self.controller;
+        if matches!(
+            message,
+            M::MoveAvatar { .. }
+                | M::PushWindow(_)
+                | M::PullWindow(_)
+                | M::SitOnWindow { .. }
+                | M::Avatar { .. }
+        ) {
+            self.game.cancel(c);
+        }
+        match message {
+            // Handled by the connection.
+            M::Hello { .. } => {}
+            M::MoveAvatar {
+                target,
+                locomotion,
+                speed_px_per_s,
+                ..
+            } => {
+                c.move_to(from_point(target), locomotion, speed_px_per_s);
+            }
+            M::PushWindow(msg) => self
+                .interaction
+                .begin(Kind::Push, msg, c, &mut self.outgoing),
+            M::PullWindow(msg) => self
+                .interaction
+                .begin(Kind::Pull, msg, c, &mut self.outgoing),
+            M::WindowMoved {
+                action_id,
+                window_rect,
+                velocity_px_per_s,
+                ..
+            } => {
+                self.interaction
+                    .window_moved(action_id, window_rect, velocity_px_per_s, c);
+            }
+            M::ReleaseWindow { action_id, outcome } => {
+                self.interaction.release(action_id, outcome, c)
+            }
+            M::SitOnWindow { window, seat } => c.sit_on(window, from_point(seat)),
+            M::SeatMoved { window, seat } => c.move_seat(window, from_point(seat)),
+            M::ExploreWindow {
+                window,
+                seat,
+                edge,
+                height,
+                descent,
+                thought,
+            } => {
+                let plan = Exploration {
+                    seat: from_point(seat),
+                    edge: from_point(edge.unwrap_or(seat)),
+                    depth: height as f32,
+                    descent,
+                    thought: thought.unwrap_or_default(),
+                };
+                c.explore(window, plan);
+            }
+            M::LeaveSeat { .. } => c.leave_seat(),
+            M::ClickSwitchReady => {
+                self.tells_clicks = true;
+                self.clicks.repeat();
+            }
+            M::Cursor { position } => self.streamed_pointer = Some(from_point(position)),
+            M::StageSettings {
+                ragdoll_falls,
+                figure_size,
+                blossom,
+                blossom_color,
+                ..
+            } => {
+                c.ragdoll_falls = ragdoll_falls;
+                let color = blossom_color.unwrap_or_default();
+                self.blossom = if blossom == Some(true) {
+                    color_name(color)
+                } else {
+                    ""
+                };
+                c.rig_mut().set_blossom(self.blossom);
+                self.ui.settings = Some(message);
+                self.resize_figure(f32::from(figure_size).clamp(30.0, 300.0) / 100.0);
+            }
+            M::VoiceStatus { state, can_listen } => {
+                self.ui.voice = Some(Voice { state, can_listen })
+            }
+            M::Memories { items } => self.ui.memories = items,
+            M::SetMood(mood) => {
+                c.set_mood(mood.label, mood.energy);
+                self.ui.mood = Some(mood.label);
+            }
+            M::SetExpression {
+                expression,
+                weight,
+                fade_ms,
+            } => c.set_expression(expression, weight, fade_ms),
+            M::LookAt { target } => c.set_look_target(target),
+            M::Dances { files } => {
+                self.dances = files.into_iter().map(PathBuf::from).collect();
+                self.ui.offers_dances = self.dances.is_empty();
+                c.rig_mut().add_dances(&self.dances);
+            }
+            M::Bond {
+                title,
+                days,
+                progress,
+            } => {
+                self.ui.bond = Some(Bond {
+                    title,
+                    days,
+                    progress,
+                })
+            }
+            M::Avatar { file } => {
+                let path = self
+                    .options
+                    .figures
+                    .find(&file)
+                    .filter(|_| !self.is_model_fixed);
+                if let Some(path) = path
+                    && c.change_model(path.clone())
+                {
+                    self.requests.push(Request::LoadModel(path));
+                }
+            }
+            M::PlayGesture { gesture } => c.play(gesture_of(gesture)),
+            M::ShowBubble { text, duration_ms } => {
+                self.commands
+                    .push_back(UiCommand::ShowBubble { text, duration_ms });
+            }
+            M::AskConfirmation {
+                id,
+                text,
+                timeout_ms,
+            } => {
+                self.commands.push_back(UiCommand::Ask {
+                    id,
+                    text,
+                    timeout_ms,
+                });
+            }
+            M::CloseConfirmation { id } => self.commands.push_back(UiCommand::CloseQuestion(id)),
+            M::SpeakViseme {
+                utterance_id,
+                frames,
+            } => c.speak(utterance_id, frames),
+            M::StopSpeaking { utterance_id } => c.stop_speaking(utterance_id),
+        }
+    }
+}
+
+const fn color_name(color: BlossomColor) -> &'static str {
+    match color {
+        BlossomColor::Pink => "pink",
+        BlossomColor::White => "white",
+        BlossomColor::Blue => "blue",
+        BlossomColor::Yellow => "yellow",
+    }
+}
