@@ -2,7 +2,7 @@
 //!
 //! * Binds to loopback only; non-loopback addresses are rejected.
 //! * Rejects handshakes carrying an `Origin` header, so web pages in a
-//!   browser cannot talk to the daemon (Godot does not send `Origin`).
+//!   browser cannot talk to the daemon (the stage does not send `Origin`).
 //! * Every connection must start with [`StageToDaemon::Hello`] carrying the
 //!   matching [`PROTOCOL_VERSION`] and the [`SessionToken`] of this run.
 //! * Outbound messages are broadcast to all connected stages; inbound

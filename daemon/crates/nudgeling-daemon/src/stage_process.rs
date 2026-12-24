@@ -53,12 +53,6 @@ pub struct StageCommand {
     pub log: PathBuf,
 }
 
-/// Godot for a stage that is not packaged: `GODOT`, otherwise from the `PATH`.
-#[must_use]
-pub fn default_godot() -> PathBuf {
-    std::env::var_os("GODOT").map_or_else(|| "godot".into(), PathBuf::from)
-}
-
 /// Why nobody looks after the stage any more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -71,48 +65,27 @@ pub enum End {
 }
 
 impl StageCommand {
-    /// Godot with the project in `dir`, connecting to `port`.
+    /// The stage program `program`, told to connect to `port`.
     #[must_use]
-    pub fn godot(program: PathBuf, dir: &Path, port: u16, log_dir: &Path) -> Self {
-        let mut args = vec!["--path".to_owned(), dir.to_string_lossy().into_owned()];
-        if cfg!(target_os = "linux") {
-            // Only as an X11 program it can place itself.
-            args.extend(["--display-driver".to_owned(), "x11".to_owned()]);
-        }
-        args.extend(["--".to_owned(), format!("--port={port}")]);
-        if cfg!(windows) {
-            // See `stage/run.cmd`.
-            args.push("--real-pixels".to_owned());
-        }
+    pub fn new(program: PathBuf, port: u16, log_dir: &Path) -> Self {
         Self {
             program,
-            args,
+            args: vec![format!("--port={port}")],
             log: log_dir.join("stage.log"),
         }
     }
 
-    /// The stage that belongs to the program `exe`: packaged beside it
-    /// (`stage/nudgeling-stage`), otherwise the project of the checkout it was
-    /// built in, run by `godot`.
+    /// The stage that belongs to the program `exe`: beside it, as cargo builds
+    /// and `package.ps1` copies it.
     #[must_use]
-    pub fn find(exe: &Path, godot: PathBuf, port: u16, log_dir: &Path) -> Option<Self> {
-        let folder = exe.parent()?.join("stage");
-        let engine = folder.join(format!("nudgeling-stage{}", std::env::consts::EXE_SUFFIX));
-        if engine.is_file() {
-            return Some(Self::packaged(engine, port, log_dir));
-        }
-        let project = exe
-            .ancestors()
-            .map(|dir| dir.join("stage"))
-            .find(|dir| dir.join("project.godot").is_file())?;
-        Some(Self::godot(godot, &project, port, log_dir))
-    }
-
-    /// An engine that finds the project itself: the `.pck` with its name.
-    fn packaged(engine: PathBuf, port: u16, log_dir: &Path) -> Self {
-        let mut command = Self::godot(engine, Path::new(""), port, log_dir);
-        command.args.drain(..2);
-        command
+    pub fn find(exe: &Path, port: u16, log_dir: &Path) -> Option<Self> {
+        let folder = exe.parent()?;
+        let name = format!("nudgeling-stage{}", std::env::consts::EXE_SUFFIX);
+        // Tests and examples lie one folder deeper.
+        [folder.join(&name), folder.parent()?.join(&name)]
+            .into_iter()
+            .find(|p| p.is_file())
+            .map(|p| Self::new(p, port, log_dir))
     }
 
     /// Looks for own models in `dir` and starts as `figure` (a file name).
@@ -128,7 +101,7 @@ impl StageCommand {
     /// Without a window, for tests: nothing shows up on the desktop.
     #[must_use]
     pub fn headless(mut self) -> Self {
-        self.args.insert(0, "--headless".to_owned());
+        self.args.push("--headless".to_owned());
         self
     }
 
@@ -136,9 +109,8 @@ impl StageCommand {
     #[must_use]
     fn with_lean_graphics(&self, lean: bool) -> Self {
         let mut command = self.clone();
-        if let (true, Some(user)) = (lean, command.args.iter().position(|a| a == "--")) {
-            let option = ["--rendering-method", "gl_compatibility"].map(str::to_owned);
-            command.args.splice(user..user, option);
+        if lean {
+            command.args.push("--lean".to_owned());
         }
         command
     }
@@ -160,9 +132,7 @@ impl StageCommand {
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command
-                .env("__COMPAT_LAYER", "HIGHDPIAWARE")
-                .creation_flags(CREATE_NO_WINDOW);
+            command.creation_flags(CREATE_NO_WINDOW);
         }
         crate::child::spawn(&mut command)
     }
@@ -314,44 +284,27 @@ mod tests {
     #[test]
     fn finds_the_stage_that_belongs_to_the_program() {
         let root = std::env::temp_dir().join(format!("nudgeling-find-{}", std::process::id()));
-        let find = |exe: &str| {
-            StageCommand::find(&root.join(exe), "godot".into(), 4711, Path::new("logs"))
-        };
-        std::fs::create_dir_all(root.join("app/stage")).expect("folder");
-        std::fs::create_dir_all(root.join("repo/stage")).expect("folder");
-        assert_eq!(find("app/nudgeling"), None);
-
-        let engine = format!("app/stage/nudgeling-stage{}", std::env::consts::EXE_SUFFIX);
-        std::fs::write(root.join(&engine), "").expect("engine");
-        let packaged = find("app/nudgeling").expect("packaged");
-        assert_eq!(packaged.program, root.join(engine));
-        assert!(!packaged.args.contains(&"--path".to_owned()));
-        assert!(packaged.args.contains(&"--port=4711".to_owned()));
-
-        std::fs::write(root.join("repo/stage/project.godot"), "").expect("project");
-        let checkout = find("repo/daemon/target/debug/nudgeling").expect("checkout");
-        assert_eq!(checkout.program, Path::new("godot"));
-        assert_eq!(Path::new(&checkout.args[1]), root.join("repo/stage"));
+        std::fs::create_dir_all(root.join("deps")).expect("folder");
+        let find = |exe: &str| StageCommand::find(&root.join(exe), 4711, Path::new("logs"));
+        assert_eq!(find("nudgeling"), None);
+        let program = root.join(format!("nudgeling-stage{}", std::env::consts::EXE_SUFFIX));
+        std::fs::write(&program, "").expect("program");
+        for exe in ["nudgeling", "deps/test"] {
+            let found = find(exe).expect("stage");
+            assert_eq!(found.program, program);
+            assert_eq!(found.args, ["--port=4711"]);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
-    fn godot_gets_project_and_port() {
-        let c = StageCommand::godot("godot".into(), Path::new("stage"), 4711, Path::new("logs"));
-        assert_eq!(c.args[..2], ["--path", "stage"]);
-        let user = c.args.iter().position(|a| a == "--").expect("separator");
-        assert_eq!(c.args[user + 1], "--port=4711");
+    fn stage_gets_its_options() {
+        let c = StageCommand::new("stage".into(), 4711, Path::new("logs"));
         assert_eq!(c.log, Path::new("logs").join("stage.log"));
         assert_eq!(c.with_lean_graphics(false), c);
-        let lean = c.with_lean_graphics(true).args;
-        let user = lean.iter().position(|a| a == "--").expect("separator");
-        assert_eq!(
-            lean[user - 2..user],
-            ["--rendering-method", "gl_compatibility"]
-        );
-        assert_eq!(c.clone().headless().args[0], "--headless");
-        let plain = c.args.len();
-        let c = c.with_avatars(Path::new("own"), Some("mira.vrm"));
-        assert_eq!(c.args[plain..], ["--avatars=own", "--figure=mira.vrm"]);
+        assert_eq!(c.with_lean_graphics(true).args, ["--port=4711", "--lean"]);
+        assert_eq!(c.clone().headless().args[1], "--headless");
+        let c = c.with_avatars(Path::new("own"), Some("mira.glb"));
+        assert_eq!(c.args[1..], ["--avatars=own", "--figure=mira.glb"]);
     }
 }

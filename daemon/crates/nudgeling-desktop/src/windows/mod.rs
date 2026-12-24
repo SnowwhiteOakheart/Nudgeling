@@ -1,7 +1,7 @@
 //! Win32 implementation of [`DesktopAdapter`].
 //!
 //! * The process is switched to *per-monitor DPI awareness v2* on creation so
-//!   all coordinates are real physical pixels (matching Godot's overlay).
+//!   all coordinates are real physical pixels (matching the overlay).
 //! * Window rectangles are the **visible frame** reported by DWM
 //!   (`DWMWA_EXTENDED_FRAME_BOUNDS`), not the larger `GetWindowRect` that
 //!   includes invisible resize borders. Moves compensate for that offset.
@@ -60,9 +60,9 @@ const SHELL_CLASSES: &[&str] = &[
     "Windows.UI.Core.CoreWindow",
 ];
 
-/// Window class of Godot programs. Only such windows are taken off the taskbar,
+/// Window class of the stage. Only such windows are taken off the taskbar,
 /// whatever process id a client claims to have.
-const OVERLAY_CLASS: &str = "Engine";
+const OVERLAY_CLASS: &str = "NudgelingStage";
 
 /// Win32 desktop adapter.
 #[derive(Debug)]
@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn only_overlays_are_switched() {
-        // This process has no window of Godot's class.
+        // This process has no window of the stage's class.
         let err = Win32Desktop::new()
             .set_overlay_takes_clicks(std::process::id(), false)
             .expect_err("no overlay");

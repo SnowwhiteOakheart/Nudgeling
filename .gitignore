@@ -5,3 +5,7 @@
 .DS_Store
 Thumbs.db
 /dist/
+# Figures: only those whose licence allows it are committed.
+/avatars/*.glb
+/avatars/*.vrm
+!/avatars/seed_san.glb

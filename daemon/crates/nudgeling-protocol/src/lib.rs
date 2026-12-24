@@ -1,6 +1,6 @@
 //! # nudgeling-protocol
 //!
-//! Typed IPC contract between the Rust companion daemon and the Godot 4 stage.
+//! Typed IPC contract between the Rust companion daemon and the stage.
 //!
 //! * [`DaemonToStage`] — commands and state the daemon pushes to the stage.
 //! * [`StageToDaemon`] — acknowledgements, user input and status from the stage.

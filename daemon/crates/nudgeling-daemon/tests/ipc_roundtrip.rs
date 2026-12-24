@@ -1,4 +1,4 @@
-//! End-to-end IPC test without Godot: a Rust WebSocket client plays the
+//! End-to-end IPC test without the stage: a Rust WebSocket client plays the
 //! stage and walks through all four push phases against a mock desktop.
 
 use std::net::{Ipv4Addr, SocketAddr};

@@ -1,6 +1,6 @@
 [package]
 name = "nudgeling-protocol"
-description = "Typed IPC messages between the Nudgeling daemon and the Godot stage."
+description = "Typed IPC messages between the Nudgeling daemon and the stage."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

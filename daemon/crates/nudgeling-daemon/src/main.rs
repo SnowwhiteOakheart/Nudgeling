@@ -17,7 +17,7 @@ use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, Life, SharedCompanion};
 use nudgeling_daemon::settings::{Settings, SharedSettings};
-use nudgeling_daemon::stage_process::{self, StageCommand};
+use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_daemon::tools::VoiceTools;
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
 use nudgeling_daemon::voice_config::VoiceConfig;
@@ -56,15 +56,11 @@ enum Command {
         temperament: TemperamentArg,
         /// Folder of the stage to start (default: the one beside this program
         /// or in its checkout). It is brought back after a crash.
-        #[arg(long, value_name = "STAGE_DIR")]
+        #[arg(long, value_name = "STAGE_PROGRAM")]
         stage: Option<PathBuf>,
         /// Do not start a stage; one may still connect.
         #[arg(long, conflicts_with = "stage")]
         no_stage: bool,
-        /// Godot executable for a stage that is not packaged (default: `GODOT`,
-        /// then "godot").
-        #[arg(long)]
-        godot: Option<PathBuf>,
     },
     /// Store the key of the remote language model in the system's password store.
     SetKey {
@@ -109,7 +105,7 @@ enum Command {
     /// End-to-end test with a running stage: sit down on a daemon-owned test
     /// window, ride along and hop down when it closes (Windows only).
     DemoSit {
-        /// Seconds to wait for the Godot stage to connect.
+        /// Seconds to wait for the stage to connect.
         #[arg(long, default_value_t = 20)]
         wait_stage: u64,
         /// Instead of walking there it is dropped onto the window; the stage
@@ -141,7 +137,7 @@ enum Command {
         /// Perceived weight 0..1.
         #[arg(long, default_value_t = 0.6)]
         effort: f32,
-        /// Seconds to wait for the Godot stage to connect (0 = headless).
+        /// Seconds to wait for the stage to connect (0 = headless).
         #[arg(long, default_value_t = 0)]
         wait_stage: u64,
     },
@@ -293,7 +289,6 @@ async fn main() -> anyhow::Result<()> {
         temperament: TemperamentArg::Curious,
         stage: None,
         no_stage: false,
-        godot: None,
     }) {
         Command::Run {
             data_dir,
@@ -302,15 +297,13 @@ async fn main() -> anyhow::Result<()> {
             temperament,
             stage,
             no_stage,
-            godot,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
-            let godot = godot.unwrap_or_else(stage_process::default_godot);
             let logs = data_dir.join("logs");
             let stage = match stage {
-                Some(dir) => Some(StageCommand::godot(godot, &dir, cli.port, &logs)),
+                Some(dir) => Some(StageCommand::new(dir, cli.port, &logs)),
                 None if no_stage => None,
-                None => StageCommand::find(&std::env::current_exe()?, godot, cli.port, &logs),
+                None => StageCommand::find(&std::env::current_exe()?, cli.port, &logs),
             };
             app::run(DaemonConfig {
                 ipc_addr,

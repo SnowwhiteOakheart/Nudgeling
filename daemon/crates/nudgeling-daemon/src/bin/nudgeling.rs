@@ -16,7 +16,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::mood::Personality;
 use nudgeling_daemon::app::{self, DaemonConfig};
 use nudgeling_daemon::paths::default_data_dir;
-use nudgeling_daemon::stage_process::{self, StageCommand};
+use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_protocol::DEFAULT_IPC_PORT;
 use tracing_subscriber::EnvFilter;
 
@@ -67,8 +67,8 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
         .with_writer(Mutex::new(log))
         .init();
     let exe = std::env::current_exe()?;
-    let stage = StageCommand::find(&exe, stage_process::default_godot(), cli.port, logs)
-        .context("the folder `stage` is missing beside the program")?;
+    let stage = StageCommand::find(&exe, cli.port, logs)
+        .context("`nudgeling-stage` is missing beside the program")?;
     let stage = if cli.unattended {
         stage.headless()
     } else {
