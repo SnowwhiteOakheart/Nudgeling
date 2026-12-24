@@ -59,6 +59,7 @@ pub struct Avatar {
     /// Measured once it wears something.
     head: Option<Head>,
     accessory: String,
+    thing: Option<std::sync::Arc<crate::thing::Thing>>,
     /// Nodes that move the meshes.
     bones: Vec<NodeId>,
     /// Around all bones as posed, model space.
@@ -126,6 +127,7 @@ impl Avatar {
             blossom_color: String::new(),
             head: None,
             accessory: String::new(),
+            thing: None,
             bones,
             outline: None,
             pose,
@@ -367,6 +369,13 @@ impl Rig for Avatar {
         name.clone_into(&mut self.accessory);
     }
 
+    fn set_thing(&mut self, thing: Option<std::sync::Arc<crate::thing::Thing>>) {
+        if self.head.is_none() && thing.is_some() {
+            self.head = Head::measure(&self.model, &self.skeleton, self.height);
+        }
+        self.thing = thing;
+    }
+
     fn props(&self) -> Vec<Prop> {
         let mut props = match &self.blossom {
             Some(blossom) if !self.blossom_color.is_empty() => {
@@ -375,7 +384,11 @@ impl Rig for Avatar {
             _ => Vec::new(),
         };
         if let Some(head) = &self.head {
-            props.extend(head.props(&self.accessory, &self.pose.globals, &self.pose.root));
+            let (globals, root) = (&self.pose.globals, &self.pose.root);
+            props.extend(match &self.thing {
+                Some(thing) => head.wears(thing, globals, root),
+                None => head.props(&self.accessory, globals, root),
+            });
         }
         props
     }

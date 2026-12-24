@@ -159,6 +159,9 @@ She should feel like a living being: a Sim, but with a language model of her own
   **not yet with real music**
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
+- ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)
+- ✅ Visitors: another figure drops in, chats, dances along and goes home (menu "Besuch einladen", or now and then with the
+  switch "Bekommt Besuch", off at first). It has no mind of its own. **Not yet watched on the real desktop**
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
 
 ## Ported from OtakuSoul's desktop pet

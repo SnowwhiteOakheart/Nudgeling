@@ -199,6 +199,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             wish: i.wish.clone(),
         }),
         accessories: model.accessories.clone(),
+        things: model.things.clone(),
+        worn_thing: model.worn_thing.clone(),
         tasks: model.tasks.clone(),
         album: ui::Album {
             skills: model.album.skills.clone(),
@@ -234,6 +236,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::TaskDone(id) => UiEvent::Tell(StageToDaemon::FinishTask { id }),
         E::TaskDropped(id) => UiEvent::Tell(StageToDaemon::DropTask { id }),
+        E::ThingChosen(name) => UiEvent::Tell(StageToDaemon::WearThing { name }),
         E::MoreDancesRequested => UiEvent::Tell(StageToDaemon::RequestDances),
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,

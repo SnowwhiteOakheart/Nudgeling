@@ -1,8 +1,10 @@
 //! Routes the messages of the daemon.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage};
+use nudgeling_figure::thing::{Place, Thing};
+use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage, WornAt};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -41,7 +43,10 @@ impl Stage {
                 speed_px_per_s,
                 ..
             } => {
-                c.move_to(from_point(target), locomotion, speed_px_per_s);
+                let target = from_point(target);
+                if !self.doorway.enter(target, speed_px_per_s, c) {
+                    c.move_to(target, locomotion, speed_px_per_s);
+                }
             }
             M::PushWindow(msg) => self
                 .interaction
@@ -179,9 +184,23 @@ impl Stage {
                 fade_ms,
             } => c.set_expression(expression, weight, fade_ms),
             M::LookAt { target } => c.set_look_target(target),
-            M::Dances { files } => {
+            M::Leave if self.options.guest => self.doorway.leave(c),
+            M::Leave => {}
+            M::Things { items, worn } => {
+                if worn.as_ref() != self.thing.as_ref().map(|(name, _)| name) {
+                    self.thing = items
+                        .iter()
+                        .find(|item| Some(&item.name) == worn.as_ref())
+                        .and_then(load_thing);
+                    let thing = self.thing.as_ref().map(|(_, thing)| Arc::clone(thing));
+                    c.rig_mut().set_thing(thing);
+                }
+                self.ui.things = items;
+                self.ui.worn_thing = worn;
+            }
+            M::Dances { files, offers_more } => {
                 self.dances = files.into_iter().map(PathBuf::from).collect();
-                self.ui.offers_dances = self.dances.is_empty();
+                self.ui.offers_dances = offers_more;
                 c.rig_mut().add_dances(&self.dances);
             }
             M::Bond {
@@ -249,6 +268,20 @@ impl Stage {
                 frames,
             } => c.speak(utterance_id, frames),
             M::StopSpeaking { utterance_id } => c.stop_speaking(utterance_id),
+        }
+    }
+}
+
+fn load_thing(item: &nudgeling_protocol::Thing) -> Option<(String, Arc<Thing>)> {
+    let place = match item.place {
+        WornAt::Head => Place::Head,
+        WornAt::Eyes => Place::Eyes,
+    };
+    match Thing::load(Path::new(&item.file), place) {
+        Ok(thing) => Some((item.name.clone(), Arc::new(thing))),
+        Err(err) => {
+            tracing::warn!(name = item.name, "cannot wear this: {err}");
+            None
         }
     }
 }

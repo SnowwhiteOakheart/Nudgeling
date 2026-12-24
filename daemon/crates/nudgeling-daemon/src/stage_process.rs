@@ -115,7 +115,16 @@ impl StageCommand {
         command
     }
 
-    fn spawn(&self) -> std::io::Result<tokio::process::Child> {
+    /// For a visitor. `avatars` and `figure` as in [`Self::with_avatars`]: the
+    /// figure that lives here, the visitor is another one.
+    #[must_use]
+    pub fn as_guest(mut self) -> Self {
+        self.args.push("--guest".to_owned());
+        self.log.set_file_name("visitor.log");
+        self
+    }
+
+    pub(crate) fn spawn(&self) -> std::io::Result<tokio::process::Child> {
         if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir)?;
         }

@@ -135,14 +135,16 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
-| `dances` | paths of the loaded dances (empty = the menu offers them); the stage reads the `.vrma` files itself and picks one per dance |
+| `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
+| `leave` | only for a visitor: walks off the desktop, then its stage ends |
+| `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
 | Stage → Daemon | Purpose |
 |---|---|
-| `hello` | stage version, pid (excluded from window lists), overlay rect, list of monitors (home first; keeps pushed windows reachable). Sent again when the monitors change |
+| `hello` | stage version, pid (excluded from window lists), overlay rect, list of monitors (home first; keeps pushed windows reachable), `guest` for a visitor. Sent again when the monitors change |
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
@@ -156,11 +158,12 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
+| `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, playing ball, a pastime |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu: the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -533,6 +536,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   stored or passed on) and dances once it was steady for 6 s. Speech has none, so it closes again. After 6 s of silence it closes
   too, because an open stream keeps the computer awake.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
+* **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
+  `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`), the two say pairs of
+  fixed lines, dance and wave; after about three minutes, on a right-click, in the quiet hours or for a fullscreen app it
+  leaves. Meanwhile the figure starts nothing by itself. On invitation, or every few hours if the user wants it (off at first,
+  because a second figure costs memory on the graphics card).
+* **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
+  the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.

@@ -167,6 +167,10 @@ pub trait Rig {
     /// Something to wear on the head (a name of the protocol's accessories);
     /// `""` and `none` take it off.
     fn set_accessory(&mut self, name: &str);
+    /// Something to wear from a file, instead of the accessory.
+    fn set_thing(&mut self, thing: Option<std::sync::Arc<crate::thing::Thing>>) {
+        let _ = thing;
+    }
     /// More dances: `.vrma` files.
     fn add_dances(&mut self, files: &[PathBuf]);
     /// Chooses the clip of the next dance; its length in seconds, 0 if there is only the usual one.
@@ -217,4 +221,15 @@ pub enum PropShape {
         points: Vec<Vec3>,
         radius: f32,
     },
+    /// From a file, in meters.
+    Mesh(std::sync::Arc<PropMesh>),
+}
+
+/// Triangles in one color.
+#[derive(Debug, Clone, Default)]
+pub struct PropMesh {
+    pub positions: Vec<Vec3>,
+    /// As many as `positions`.
+    pub normals: Vec<Vec3>,
+    pub indices: Vec<u32>,
 }

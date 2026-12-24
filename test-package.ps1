@@ -1,5 +1,5 @@
 # Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
-# start is refused, and "Beenden" in the menu ends all of it.
+# start is refused, a visitor comes when invited, and "Beenden" in the menu ends all of it.
 param(
     [int]$Port = 47990
 )
@@ -41,14 +41,26 @@ try {
     Test-That ($ended -and $second.ExitCode -eq 1) 'a second start is refused'
     if (-not $ended) { Stop-Process -Id $second.Id }
 
-    $menu = Start-Process (Join-Path $PSScriptRoot "daemon\target\release\examples\quit.exe") -PassThru -WindowStyle Hidden -ArgumentList "--port=$Port"
+    $quit = Join-Path $PSScriptRoot "daemon\target\release\examples\quit.exe"
+    $menu = Start-Process $quit -PassThru -WindowStyle Hidden -ArgumentList "--port=$Port", '--invite'
+    $null = $menu.WaitForExit(10000)
+    $until = (Get-Date).AddSeconds(50)
+    while ((Get-Date) -lt $until -and -not (Select-String 'welcomes the visitor' $log -Quiet)) { Start-Sleep -Milliseconds 300 }
+    Test-That ((Select-String 'welcomes the visitor' $log -Quiet) -and @(Get-Stage).Count -eq 2) 'a visitor comes when invited'
+    $problems = @(Select-String $lacks (Join-Path $data 'logs\visitor.log'))
+    Test-That ($problems.Count -eq 0) 'the visitor loads without errors'
+    $problems | Select-Object -First 5 | ForEach-Object { Write-Host "       $($_.Line)" }
+
+    $figures = @(Get-Stage)
+    $menu = Start-Process $quit -PassThru -WindowStyle Hidden -ArgumentList "--port=$Port"
     $null = $menu.Handle
     $ended = $menu.WaitForExit(25000)
     Test-That ($ended -and $menu.ExitCode -eq 0) '"Beenden" reaches the daemon'
     if (-not $ended) { Stop-Process -Id $menu.Id }
     Test-That ($app.WaitForExit(5000) -and $app.ExitCode -eq 0) 'the program ends'
     Start-Sleep -Milliseconds 500
-    Test-That (-not ($stage -and (Get-Process -Id $stage.ProcessId -ErrorAction SilentlyContinue))) 'and the figure with it'
+    $left = @($figures.ProcessId | Where-Object { $_ -and (Get-Process -Id $_ -ErrorAction SilentlyContinue) })
+    Test-That ($figures -and $left.Count -eq 0) 'and all figures with it'
 } finally {
     if (-not $app.HasExited) { Stop-Process -Id $app.Id }
     Start-Sleep -Milliseconds 300

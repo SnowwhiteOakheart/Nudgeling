@@ -10,8 +10,8 @@ use nudgeling_protocol::{
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
     HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
     MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, QuietHours, ScreenPoint, ScreenRect,
-    SkillItem, StageToDaemon, TaskItem, Temperament, Together, TouchKind, TouchZone, UiLanguage,
-    Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
+    SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind, TouchZone,
+    UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -210,6 +210,7 @@ fn stage_hello() {
             process_id: 1234,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
             screens: vec![],
+            guest: false,
         },
         json!({
             "type": "hello", "protocol_version": 2, "stage_version": "0.1.0", "process_id": 1234,
@@ -227,6 +228,7 @@ fn stage_hello() {
                 ScreenRect::new(0, 0, 1920, 1080),
                 ScreenRect::new(-800, 0, 800, 600),
             ],
+            guest: false,
         },
         json!({
             "type": "hello", "protocol_version": 2, "stage_version": "0.1.0", "process_id": 1234,
@@ -561,6 +563,7 @@ fn tasks_and_album() {
 fn doing_things_together() {
     for (what, json) in [
         (Together::Ball, json!({"kind": "ball"})),
+        (Together::Invite, json!({"kind": "invite"})),
         (
             Together::Timer { minutes: 10 },
             json!({"kind": "timer", "minutes": 10}),
@@ -891,8 +894,64 @@ fn optional_dances() {
     assert_daemon(
         &DaemonToStage::Dances {
             files: vec!["/data/dances/Twist.vrma".into()],
+            offers_more: false,
         },
         json!({"type": "dances", "files": ["/data/dances/Twist.vrma"]}),
+    );
+    assert_daemon(
+        &DaemonToStage::Dances {
+            files: vec![],
+            offers_more: true,
+        },
+        json!({"type": "dances", "files": [], "offers_more": true}),
+    );
+}
+
+#[test]
+fn things_from_content_folders() {
+    assert_daemon(
+        &DaemonToStage::Things {
+            items: vec![Thing {
+                name: "carnival/nose".into(),
+                title: "Clown's nose".into(),
+                file: "/data/packs/carnival/things/nose.glb".into(),
+                place: WornAt::Eyes,
+            }],
+            worn: Some("carnival/nose".into()),
+        },
+        json!({
+            "type": "things", "worn": "carnival/nose",
+            "items": [{
+                "name": "carnival/nose", "title": "Clown's nose",
+                "file": "/data/packs/carnival/things/nose.glb", "place": "eyes"
+            }]
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::WearThing {
+            name: "carnival/nose".into(),
+        },
+        json!({"type": "wear_thing", "name": "carnival/nose"}),
+    );
+}
+
+#[test]
+fn visitors() {
+    assert_daemon(&DaemonToStage::Leave, json!({"type": "leave"}));
+    assert_stage(
+        &StageToDaemon::Hello {
+            protocol_version: 2,
+            token: String::new(),
+            stage_version: "0.1.0".into(),
+            process_id: 1234,
+            overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
+            screens: vec![],
+            guest: true,
+        },
+        json!({
+            "type": "hello", "protocol_version": 2, "stage_version": "0.1.0", "process_id": 1234,
+            "overlay_rect": {"x": 0, "y": 0, "width": 1920, "height": 1080}, "guest": true
+        }),
     );
 }
 

@@ -194,6 +194,10 @@ description = "Name of the city"
 It gets `{"city":"Köln"}` on its standard input and prints its answer as text. The buddy shows you what it is going to
 send and asks every time. Still, only install plugins you trust: like any program they can do what you can do.
 
+### Content folders
+
+More to say, dances and things to wear can be added as plain files, without programming: [docs/PACKS.md](docs/PACKS.md).
+
 ## Credits
 
 * The optional dances (menu, "Einstellungen" → "Figur" → "Mehr Tänze") are not part of this repository. Their motion data comes from the

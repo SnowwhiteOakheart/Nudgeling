@@ -14,10 +14,12 @@ use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, Life};
 use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::SharedSettings;
+use nudgeling_daemon::stage_process::StageCommand;
+use nudgeling_daemon::visit::Visits;
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, DaemonToStage, HorizontalDirection, InterruptReason, Language,
-    PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, WindowId,
+    MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, WindowId,
 };
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -96,6 +98,7 @@ async fn say_hello(addr: SocketAddr, token: &str) -> Ws {
             process_id: 999,
             overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
             screens: vec![],
+            guest: false,
         },
     )
     .await;
@@ -392,4 +395,104 @@ async fn does_things_together_without_a_model() {
         }
     }
     shutdown.cancel();
+}
+
+/// A friend is invited, comes to the figure and is sent home with a right-click.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_friend_visits_until_the_user_sends_it_home() {
+    let hub = StageHub::new();
+    let server = IpcServer::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), hub.clone())
+        .await
+        .expect("bind");
+    let daemon = Daemon {
+        addr: server.local_addr().expect("addr"),
+        token: server.token().as_str().to_owned(),
+    };
+    let guests = server.guests();
+    let shutdown = CancellationToken::new();
+    tokio::spawn(server.run(shutdown.clone()));
+    let desk: Arc<dyn DesktopAdapter> = Arc::new(MockDesktop::new());
+    let life = Life::new(
+        Arc::clone(&desk),
+        hub.clone(),
+        Arc::new(Mutex::new(DefaultMoodEngine::new(
+            Personality::default(),
+            1,
+        ))),
+        None,
+        Arc::default(),
+        life::load_companion(None, Temperament::default(), 1),
+    );
+    let mut home = connect_stage(&daemon, &hub).await;
+    life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
+    life.avatar_state(ScreenPoint::new(1000, 1040), false);
+
+    let invitation = Arc::new(tokio::sync::Notify::new());
+    let visits = Visits {
+        life,
+        guests: guests.clone(),
+        desktop: desk,
+        settings: SharedSettings::default(),
+        invitation: Arc::clone(&invitation),
+    };
+    // Any program that lives long enough; the test itself plays the visitor.
+    let log = std::env::temp_dir().join(format!("nudgeling-visit-{}", std::process::id()));
+    let stage = StageCommand {
+        program: if cfg!(windows) { "ping" } else { "sleep" }.into(),
+        args: if cfg!(windows) {
+            vec!["-n".into(), "30".into(), "127.0.0.1".into()]
+        } else {
+            vec!["30".into()]
+        },
+        log: log.join("visitor.log"),
+    };
+    let visiting =
+        tokio::spawn(visits.run(move || std::future::ready(stage.clone()), shutdown.clone()));
+    invitation.notify_one();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    let (mut guest, _) = connect_async(format!("ws://{}", daemon.addr))
+        .await
+        .expect("connect");
+    let hello = StageToDaemon::Hello {
+        protocol_version: PROTOCOL_VERSION,
+        token: daemon.token.clone(),
+        stage_version: "test".into(),
+        process_id: 1000,
+        overlay_rect: ScreenRect::new(0, 0, 1920, 1080),
+        screens: vec![],
+        guest: true,
+    };
+    send(&mut guest, &hello).await;
+    let goal = loop {
+        if let DaemonToStage::MoveAvatar { target, .. } = recv(&mut guest).await {
+            break target;
+        }
+    };
+    assert_eq!(goal.x, 1170, "beside the figure");
+    assert_eq!((hub.connected_stages(), guests.connected_stages()), (1, 1));
+    let there = StageToDaemon::AvatarState {
+        anchor: goal,
+        bounds: ScreenRect::new(goal.x - 50, 700, 100, 340),
+        busy: false,
+        seated_on: None,
+    };
+    send(&mut guest, &there).await;
+    // The one who lives here says hello, and hears nothing meant for the guest.
+    loop {
+        match recv(&mut home).await {
+            DaemonToStage::ShowBubble { .. } => break,
+            DaemonToStage::MoveAvatar { .. } => panic!("that was for the guest"),
+            _ => {}
+        }
+    }
+    let click = StageToDaemon::AvatarClicked {
+        button: MouseButton::Right,
+        position: goal,
+    };
+    send(&mut guest, &click).await;
+    while recv(&mut guest).await != DaemonToStage::Leave {}
+    shutdown.cancel();
+    visiting.await.expect("visits end");
+    let _ = std::fs::remove_dir_all(&log);
 }

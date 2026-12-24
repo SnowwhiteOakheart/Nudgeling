@@ -149,6 +149,7 @@ impl Setup {
                 process_id: 1,
                 overlay_rect: ScreenRect::new(0, 0, 800, 600),
                 screens: vec![],
+                guest: false,
             },
         )
         .await;

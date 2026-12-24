@@ -47,6 +47,10 @@ impl Menu {
                 self.close(events);
                 events.push(UiEvent::Together(chosen));
             }
+            if let Some(chosen) = choice(ui, &[(view.t(T::Invite), Together::Invite)]) {
+                self.close(events);
+                events.push(UiEvent::Together(chosen));
+            }
             let size = vec2(ui.available_width(), 30.0);
             let four = widgets::Button::new(view.t(T::FourInARow), Kind::Inner)
                 .text_size(SMALL_PX + 1.0)

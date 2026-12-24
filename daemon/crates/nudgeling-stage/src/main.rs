@@ -16,6 +16,9 @@ fn main() -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
     let options = Options::parse(std::env::args().skip(1));
+    if options.guest && options.start_model().is_none() {
+        anyhow::bail!("there is no other figure that could visit");
+    }
     if options.headless {
         app::headless::run(options)
     } else {

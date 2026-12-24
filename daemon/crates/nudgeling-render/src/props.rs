@@ -4,7 +4,7 @@ use std::f32::consts::{PI, TAU};
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
-use nudgeling_figure::rig::{Prop, PropShape};
+use nudgeling_figure::rig::{Prop, PropMesh, PropShape};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{Buffer, BufferUsages, Device, Queue, RenderPass, RenderPipeline};
 
@@ -32,7 +32,7 @@ struct Mesh {
 
 #[derive(Debug)]
 struct Draw {
-    /// In the buffers of the tubes, not in those of the fixed shapes.
+    /// In the buffers of the tubes and meshes, not in those of the fixed shapes.
     tube: bool,
     indices: std::ops::Range<u32>,
     blended: bool,
@@ -89,6 +89,10 @@ impl Props {
                 PropShape::Sphere => (false, self.sphere.clone(), transform.w_axis.truncate()),
                 PropShape::Cylinder => (false, self.cylinder.clone(), transform.w_axis.truncate()),
                 PropShape::Cube => (false, self.cube.clone(), transform.w_axis.truncate()),
+                PropShape::Mesh(mesh) => {
+                    let centre = transform.w_axis.truncate();
+                    (true, tubes.add(|m| m.copy(mesh)), centre)
+                }
                 PropShape::Tube { points, radius } => {
                     transform = Mat4::IDENTITY;
                     let centre = points.get(points.len() / 2).copied().unwrap_or_default();
@@ -174,6 +178,20 @@ impl Mesh {
             normal: normal.to_array(),
         });
         self.vertices.len() as u32 - 1
+    }
+
+    /// Triangles from a file; those with wrong numbers are left out.
+    fn copy(&mut self, mesh: &PropMesh) {
+        let first = self.vertices.len() as u32;
+        for (position, normal) in mesh.positions.iter().zip(&mesh.normals) {
+            self.push(*position, *normal);
+        }
+        let count = self.vertices.len() as u32 - first;
+        for t in mesh.indices.as_chunks::<3>().0 {
+            if t.iter().all(|i| *i < count) {
+                self.indices.extend(t.map(|i| first + i));
+            }
+        }
     }
 
     /// Joins two rings of `n + 1` vertices; seen from outside `upper` lies above.
@@ -322,6 +340,17 @@ mod tests {
                 0.1,
             )
         });
+    }
+
+    #[test]
+    fn copies_only_whole_triangles() {
+        let mut m = Mesh::default();
+        m.copy(&PropMesh {
+            positions: vec![Vec3::ZERO, Vec3::X, Vec3::Z],
+            normals: vec![Vec3::Y; 3],
+            indices: vec![0, 2, 1, 0, 1, 9],
+        });
+        assert_eq!(m.indices, [0, 2, 1]);
     }
 
     #[test]

@@ -151,11 +151,22 @@ impl Menu {
     fn accessory(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         const GAP: f32 = 4.0;
         let owned = &view.input.accessories;
-        if owned.is_empty() {
+        let things = &view.input.things;
+        if owned.is_empty() && things.is_empty() {
             return;
         }
-        let all: Vec<Accessory> = std::iter::once(Accessory::None)
+        let worn = view.input.worn_thing.as_ref();
+        let choose = |accessory: Accessory| {
+            let is_worn = worn.is_none() && view.settings.accessory == accessory;
+            (view.t(text::accessory(accessory)), is_worn, Ok(accessory))
+        };
+        let all: Vec<(&str, bool, Result<Accessory, &str>)> = std::iter::once(Accessory::None)
             .chain(owned.iter().copied())
+            .map(choose)
+            .chain(things.iter().map(|thing| {
+                let is_worn = worn == Some(&thing.name);
+                (thing.title.as_str(), is_worn, Err(thing.name.as_str()))
+            }))
             .collect();
         widgets::card(ui, |ui| {
             let help = if owned.len() + 1 < Accessory::ALL.len() {
@@ -170,20 +181,23 @@ impl Menu {
             for row in all.chunks(3) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = GAP;
-                    for &accessory in row {
-                        let name = view.t(text::accessory(accessory));
+                    for &(name, is_worn, what) in row {
                         let button = widgets::Button::new(name, Kind::Choice)
-                            .selected(view.settings.accessory == accessory)
+                            .selected(is_worn)
                             .text_size(13.0)
                             .sized(ui, vec2(width, 28.0));
-                        if button.clicked() {
-                            self.change(
-                                SettingsChange {
+                        if !button.clicked() {
+                            continue;
+                        }
+                        match what {
+                            Ok(accessory) => {
+                                let change = SettingsChange {
                                     accessory: Some(accessory),
                                     ..SettingsChange::default()
-                                },
-                                events,
-                            );
+                                };
+                                self.change(change, events);
+                            }
+                            Err(thing) => events.push(UiEvent::ThingChosen(thing.to_owned())),
                         }
                     }
                 });
@@ -277,6 +291,7 @@ impl Menu {
             T::NoticeComputerHelp,
             settings.notices_computer,
         );
+        change.has_visitors = switch(ui, T::Visitors, T::VisitorsHelp, settings.has_visitors);
         change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
         change.remembers_titles = widgets::switch(
             ui,

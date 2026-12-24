@@ -338,11 +338,28 @@ pub enum DaemonToStage {
     },
 
     /// Dances (VRM Animation files) the user loaded. Sent after connecting and
-    /// after loading them; empty = none yet, the menu offers them.
+    /// after loading them, together with those of content folders.
     Dances {
         /// Full paths.
         files: Vec<String>,
+        /// The optional dances are not loaded yet: the menu offers them.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        offers_more: bool,
     },
+
+    /// What content folders brought to wear, for the menu. Sent after
+    /// connecting and on change, if there is anything.
+    Things {
+        /// All of them.
+        items: Vec<Thing>,
+        /// The `name` of the one it wears instead of an accessory.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worn: Option<String>,
+    },
+
+    /// Only for a visitor (`guest` in [`StageToDaemon::Hello`]): walks off the
+    /// desktop, then its stage ends.
+    Leave,
 
     /// How close the buddy and the user are, for the menu. Sent after
     /// connecting and when it changed.
@@ -440,6 +457,31 @@ pub struct MusicBeat {
     pub period_ms: u32,
     /// From this message to the next beat.
     pub next_ms: u32,
+}
+
+/// Something to wear from a content folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Thing {
+    /// Tells them apart: folder and file, `carnival/fool's cap`.
+    pub name: String,
+    /// For the user.
+    pub title: String,
+    /// Full path of the GLB file.
+    pub file: String,
+    /// Where it sits.
+    #[serde(default)]
+    pub place: WornAt,
+}
+
+/// Where something from a content folder is worn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WornAt {
+    /// On top of the head.
+    #[default]
+    Head,
+    /// Before the eyes.
+    Eyes,
 }
 
 /// One of the user's tasks.
@@ -766,6 +808,9 @@ pub enum StageToDaemon {
         /// the stage does not report them. Sent again when they change.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         screens: Vec<ScreenRect>,
+        /// Shows a visitor, not the figure itself. The daemon started it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        guest: bool,
     },
 
     /// Both hands touch the window edge; the daemon may start moving it.
@@ -948,6 +993,12 @@ pub enum StageToDaemon {
         id: u32,
     },
 
+    /// The user gives it one of [`DaemonToStage::Things`] to wear.
+    WearThing {
+        /// Its `name`.
+        name: String,
+    },
+
     /// The user takes a task off the list without having done it.
     DropTask {
         /// Which one.
@@ -1038,6 +1089,8 @@ pub enum Together {
     Dance,
     /// Plays ball.
     Ball,
+    /// Invites a friend over.
+    Invite,
     /// The avatar should do this for a while.
     Activity {
         /// What.

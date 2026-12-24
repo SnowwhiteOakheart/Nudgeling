@@ -8,7 +8,7 @@
 //! the user's own wish and always ring.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -309,6 +309,8 @@ pub struct Life {
     senses: Arc<Mutex<Senses>>,
     /// Open while music plays.
     ears: Arc<Mutex<Option<BeatListener>>>,
+    /// A friend is there: it stays and starts nothing by itself.
+    has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
     shown: Arc<Mutex<[Option<DaemonToStage>; 4]>>,
 }
@@ -355,6 +357,7 @@ impl Life {
             pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
             senses: Arc::default(),
             ears: Arc::default(),
+            has_visitor: Arc::default(),
             shown: Arc::default(),
             percher,
             desktop,
@@ -1007,6 +1010,82 @@ impl Life {
         }
     }
 
+    /// Whether a friend may drop in: the user is there, nothing is going on.
+    pub(crate) fn may_receive(&self) -> bool {
+        let idle = self.desktop.idle_time().unwrap_or_default();
+        self.may_chat()
+            && self.pastimes.doing().is_none()
+            && idle < AWAY
+            && !self.must_be_alone(false)
+    }
+
+    /// Neither talking to the user nor busy.
+    pub(crate) fn may_chat(&self) -> bool {
+        self.hub.connected_stages() > 0 && !self.is_talking() && !self.lock_stage().busy
+    }
+
+    /// The visitor has to go; an invited one may stay in the quiet hours.
+    pub(crate) fn must_be_alone(&self, invited: bool) -> bool {
+        let hours = self.settings().quiet_hours;
+        let minute = Now::at(&Local::now()).minute;
+        (!invited && is_quiet(minute, (hours.from, hours.to)))
+            || self.hub.connected_stages() == 0
+            || self.desktop.is_fullscreen_active().unwrap_or(false)
+    }
+
+    /// The desktop and where it stands on it.
+    pub(crate) fn place(&self) -> Option<(ScreenRect, i32)> {
+        self.lock_stage().place()
+    }
+
+    /// A friend comes or is gone.
+    pub(crate) fn receives(&self, visitor: bool) {
+        self.has_visitor.store(visitor, Ordering::Relaxed);
+        if visitor {
+            self.pastimes.stop();
+        }
+    }
+
+    /// Greets the friend.
+    pub(crate) fn welcomes(&self) {
+        tracing::info!("welcomes the visitor");
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            companion.first(Now::at(&Local::now()), First::Visit);
+            companion.remarks(Topic::FriendComes)
+        };
+        self.react(Reaction {
+            gesture: Some(Gesture::Wave),
+            ..reaction
+        });
+    }
+
+    /// Says goodbye to the friend.
+    pub(crate) fn sees_off(&self) {
+        if !self.may_chat() {
+            return;
+        }
+        let reaction = lock(&self.companion).remarks(Topic::FriendLeaves);
+        self.react(Reaction {
+            gesture: Some(Gesture::Wave),
+            ..reaction
+        });
+    }
+
+    /// Answers the friend.
+    pub(crate) fn answers(&self, line: &str) {
+        self.react(Reaction {
+            face: Some((Expression::Happy, 2500)),
+            line: Some(line.to_owned()),
+            ..Reaction::default()
+        });
+    }
+
+    /// Moves along with the friend.
+    pub(crate) fn plays(&self, gesture: Gesture) {
+        self.hub.send(DaemonToStage::PlayGesture { gesture });
+    }
+
     /// The user gave it something to wear.
     pub fn dressed(&self) {
         let reaction = {
@@ -1386,6 +1465,9 @@ impl Life {
             return;
         }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
+            return;
+        }
+        if self.has_visitor.load(Ordering::Relaxed) {
             return;
         }
         let lively = has_stage && self.may_be_lively(now);

@@ -7,7 +7,7 @@
 use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, MemoryItem, MoodLabel,
-    NeedBars, SkillItem, StageToDaemon, TaskItem, VoiceState,
+    NeedBars, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState,
 };
 
 use crate::geom::Rect;
@@ -39,6 +39,9 @@ pub struct UiModel {
     pub album: Album,
     /// What it may wear.
     pub accessories: Vec<Accessory>,
+    /// From content folders, and which one it wears.
+    pub things: Vec<Thing>,
+    pub worn_thing: Option<String>,
     /// How the pomodoro stands, if one runs.
     pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,

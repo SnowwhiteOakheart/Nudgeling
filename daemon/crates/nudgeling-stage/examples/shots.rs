@@ -234,6 +234,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(settings)?;
                 s.play(0.5);
             }
+            // A GLB file to wear, as from a content folder.
+            thing if thing.ends_with(".glb") => {
+                let things = json!({"type": "things", "worn": "a", "items": [{"name": "a", "title": "a", "file": thing}]});
+                s.tell(things)?;
+                s.play(0.5);
+                s.save(&folder.join("thing.png"))?;
+                continue;
+            }
             "music" | "music2" | "music3" => {
                 let wait = match name.as_str() {
                     "music" => 2.0,

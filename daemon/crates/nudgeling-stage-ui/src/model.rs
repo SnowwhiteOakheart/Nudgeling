@@ -4,7 +4,7 @@ use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
     Language, MemoryItem, MoodLabel, NeedBars, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Together, UiLanguage, VoiceState,
+    Temperament, Thing, Together, UiLanguage, VoiceState,
 };
 
 macro_rules! settings {
@@ -238,6 +238,10 @@ pub struct UiInput {
     pub inner: Option<InnerLife>,
     /// What it may wear so far.
     pub accessories: Vec<Accessory>,
+    /// More of that from content folders.
+    pub things: Vec<Thing>,
+    /// `name` of the one it wears instead of an accessory.
+    pub worn_thing: Option<String>,
     /// The user's list.
     pub tasks: Vec<TaskItem>,
     /// Last `album`.
@@ -273,6 +277,8 @@ impl Default for UiInput {
             bond: None,
             inner: None,
             accessories: Vec::new(),
+            things: Vec::new(),
+            worn_thing: None,
             tasks: Vec::new(),
             album: Album::default(),
             alarms: Vec::new(),
@@ -303,6 +309,8 @@ pub enum UiEvent {
     Together(Together),
     /// Wants the optional dances.
     MoreDancesRequested,
+    /// Something from a content folder to wear, by its `name`.
+    ThingChosen(String),
     /// Offers a snack.
     FoodServed(Food),
     /// Wants to play hide and seek.
@@ -459,7 +467,10 @@ mod tests {
         assert_eq!(settings.blossom_color, Some(BlossomColor::Blue));
         assert_eq!(settings.ui_language, UiLanguage::En);
         assert_eq!(settings.accessory, Accessory::Crown);
-        let other = DaemonToStage::Dances { files: Vec::new() };
+        let other = DaemonToStage::Dances {
+            files: Vec::new(),
+            offers_more: false,
+        };
         assert_eq!(Settings::from_message(&other), None);
     }
 }

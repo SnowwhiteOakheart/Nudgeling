@@ -5,9 +5,11 @@ mod messages;
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::{Prop, Rig};
+use nudgeling_figure::thing::Thing;
 use nudgeling_protocol::{
     CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
 };
@@ -16,6 +18,7 @@ use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
 use crate::clicks::ClickSwitch;
 use crate::controller::{Controller, Event};
+use crate::doorway::Doorway;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
 use crate::hide_and_seek::HideAndSeek;
@@ -97,6 +100,7 @@ pub struct Stage {
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
+    doorway: Doorway,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -111,6 +115,8 @@ pub struct Stage {
     is_menu_open: bool,
     blossom: &'static str,
     accessory: &'static str,
+    /// From a content folder, worn instead of the accessory.
+    thing: Option<(String, Arc<Thing>)>,
     dances: Vec<PathBuf>,
     /// The command line named the model; only a choice in the menu changes it.
     is_model_fixed: bool,
@@ -147,6 +153,7 @@ impl Stage {
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
+            doorway: Doorway::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -157,6 +164,7 @@ impl Stage {
             is_menu_open: false,
             blossom: "",
             accessory: "",
+            thing: None,
             dances: Vec::new(),
             time: 0.0,
             calm_time: 0.0,
@@ -167,6 +175,9 @@ impl Stage {
             requests: Vec::new(),
             commands: VecDeque::new(),
         };
+        if stage.options.guest {
+            stage.doorway.wait_outside(&mut stage.controller);
+        }
         stage.fit_window();
         stage.update_ui();
         stage
@@ -271,6 +282,7 @@ impl Stage {
             process_id: std::process::id(),
             overlay_rect: space.overlay(),
             screens: space.layout.screens().iter().map(|s| s.rect).collect(),
+            guest: self.options.guest,
         }
     }
 
@@ -295,7 +307,8 @@ impl Stage {
         // Nobody would tell it when the window goes away.
         self.controller.leave_seat();
         self.outgoing.clear();
-        if self.quits_in.is_some() {
+        // Nobody would tell a visitor to leave.
+        if self.quits_in.is_some() || self.options.guest {
             self.quit_now();
         }
     }
@@ -349,7 +362,8 @@ impl Stage {
                     button,
                     position: to_point(at),
                 });
-                if button == MouseButton::Right {
+                // A visitor just goes home then, the daemon sees to it.
+                if button == MouseButton::Right && !self.options.guest {
                     self.set_menu(!self.is_menu_open);
                 }
             }
@@ -510,6 +524,7 @@ impl Stage {
         c.update(delta);
         self.handle_events();
         let c = &mut self.controller;
+        self.doorway.update(delta, c);
         self.ball.update(delta, c, &mut self.outgoing);
         let hands_are_full =
             self.icon_play.is_playing() || self.game.is_playing() || self.ball.is_playing();
@@ -528,6 +543,7 @@ impl Stage {
             || self.is_menu_open
             || self.icon_play.is_playing()
             || self.ball.is_playing()
+            || self.doorway.is_crossing()
             || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
@@ -537,6 +553,10 @@ impl Stage {
         };
         self.update_clicks(delta);
         self.report_state(delta);
+        if self.doorway.is_gone() && self.quits_in.is_none() {
+            // The last report gets out first.
+            self.quits_in = Some(STATE_S);
+        }
         if let Some(left) = &mut self.quits_in {
             *left -= delta;
             if *left <= 0.0 {
@@ -578,6 +598,7 @@ impl Stage {
                     let rig = self.controller.rig_mut();
                     rig.set_blossom(self.blossom);
                     rig.set_accessory(self.accessory);
+                    rig.set_thing(self.thing.as_ref().map(|(_, thing)| Arc::clone(thing)));
                     rig.add_dances(&self.dances);
                 }
             }

@@ -500,6 +500,8 @@ impl Reflexes {
                 });
             }
             Together::Ball => return self.moves("play_ball"),
+            // The daemon starts the visitor itself.
+            Together::Invite => return None,
         };
         Some(says(line))
     }

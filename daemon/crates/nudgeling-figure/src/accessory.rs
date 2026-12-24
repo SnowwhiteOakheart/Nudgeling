@@ -2,6 +2,7 @@
 //! they find out how large the head with its hair is, so they fit everybody.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::Arc;
 
 use glam::{Affine3A, Quat, Vec3, vec3};
 
@@ -10,6 +11,7 @@ use crate::bones::HumanBone;
 use crate::model::{Model, NodeId};
 use crate::rig::{Prop, PropShape};
 use crate::skeleton::Skeleton;
+use crate::thing::{Place, Thing};
 
 const DARK: [f32; 4] = [0.13, 0.13, 0.17, 1.0];
 const GLASS: [f32; 4] = [0.75, 0.88, 1.0, 0.22];
@@ -17,6 +19,9 @@ const RED: [f32; 4] = [0.8, 0.18, 0.22, 1.0];
 const GOLD: [f32; 4] = [1.0, 0.78, 0.24, 1.0];
 const PARTY: [[f32; 4]; 2] = [[0.95, 0.42, 0.6, 1.0], [0.99, 0.86, 0.35, 1.0]];
 const CUSHION: [f32; 4] = [0.42, 0.75, 0.9, 1.0];
+
+/// Things from files are made for a figure of this height (m).
+const USUAL_HEIGHT: f32 = 1.6;
 
 /// From the head bone up to the eyes, compared to the height, as most have it.
 const EYES_ABOVE: f32 = 0.0365;
@@ -98,6 +103,32 @@ impl Head {
             _ => {}
         }
         wear.props
+    }
+
+    /// Something from a file.
+    pub(crate) fn wears(&self, thing: &Thing, globals: &[Affine3A], root: &Affine3A) -> Vec<Prop> {
+        let place = match thing.place {
+            Place::Head => self.on_top(0.0),
+            Place::Eyes => {
+                let between = (self.eyes[0] + self.eyes[1]) * 0.5;
+                Affine3A::from_translation(vec3(
+                    self.middle.x,
+                    between.y,
+                    self.middle.z + self.front + self.height * 0.004,
+                ))
+            }
+        };
+        let size = Affine3A::from_scale(Vec3::splat(self.height / USUAL_HEIGHT));
+        let transform = *root * globals[self.node] * self.into * place * size;
+        thing
+            .parts
+            .iter()
+            .map(|(mesh, color)| Prop {
+                shape: PropShape::Mesh(Arc::clone(mesh)),
+                transform,
+                color: *color,
+            })
+            .collect()
     }
 
     /// On the head, tilted a little; how wide a hat has to be there.

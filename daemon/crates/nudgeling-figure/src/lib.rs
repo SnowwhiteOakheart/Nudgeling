@@ -32,6 +32,7 @@ mod rng;
 mod shape;
 mod skeleton;
 mod springs;
+pub mod thing;
 
 pub use avatar::{Avatar, AvatarError};
 pub use bones::HumanBone;

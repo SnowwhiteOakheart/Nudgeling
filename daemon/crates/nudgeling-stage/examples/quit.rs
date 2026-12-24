@@ -1,12 +1,14 @@
-//! Plays a second stage whose user chooses "Beenden" (for `test-package.ps1`).
+//! Plays a second stage whose user chooses "Beenden", or with `--invite` first
+//! invites a friend and leaves it at that (for `test-package.ps1`).
 
 use std::time::{Duration, Instant};
 
-use nudgeling_protocol::{ScreenRect, StageToDaemon};
+use nudgeling_protocol::{ScreenRect, StageToDaemon, Together};
 use nudgeling_stage::ipc::{Client, IpcEvent};
 use nudgeling_stage::{Monitor, Options, Stage};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let invites = std::env::args().any(|a| a == "--invite");
     let options = Options::parse(std::env::args().skip(1));
     let url = options.url.clone();
     let monitor = Monitor {
@@ -23,6 +25,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     while Instant::now() < end {
         for event in client.poll() {
             match event {
+                IpcEvent::Connected if invites => {
+                    let what = Together::Invite;
+                    client.send(StageToDaemon::DoTogether { what });
+                    // The client says goodbye once it is out.
+                    return Ok(());
+                }
                 IpcEvent::Connected => {
                     client.send(StageToDaemon::QuitRequested);
                     told = true;

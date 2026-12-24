@@ -427,6 +427,7 @@ mod tests {
             process_id: 7,
             overlay_rect: nudgeling_protocol::ScreenRect::new(0, 0, 10, 10),
             screens: Vec::new(),
+            guest: false,
         }
     }
 

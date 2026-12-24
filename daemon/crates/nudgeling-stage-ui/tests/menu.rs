@@ -71,6 +71,12 @@ fn input() -> UiInput {
             text: "Milch kaufen".into(),
         }],
         accessories: vec![Accessory::Glasses, Accessory::Headphones],
+        things: vec![nudgeling_protocol::Thing {
+            name: "karneval/nase".into(),
+            title: "Clownsnase".into(),
+            file: String::new(),
+            place: nudgeling_protocol::WornAt::Eyes,
+        }],
         album: Album {
             skills: vec![SkillItem {
                 name: "Angeln".into(),
@@ -852,12 +858,14 @@ fn four_in_a_row_is_played_to_its_end() {
 fn accessories_and_the_new_switches() {
     let mut h = open(input(), Page::Figure);
     click(&mut h, "Kopfhörer");
+    click(&mut h, "Clownsnase");
     assert!(h.query_by_role_and_label(Role::Button, "Krone").is_none());
     let mut all = events(&mut h);
     h.state_mut().ui.show_page(Page::Behaviour);
     h.run_steps(4);
     switch(&mut h, "Zu Musik tanzen");
     switch(&mut h, "Akku und Auslastung bemerken");
+    switch(&mut h, "Bekommt Besuch");
     h.state_mut().ui.show_page(Page::System);
     h.run_steps(4);
     switch(&mut h, "Mit Windows starten");
@@ -870,12 +878,17 @@ fn accessories_and_the_new_switches() {
                 accessory: Some(Accessory::Headphones),
                 ..none()
             }),
+            UiEvent::ThingChosen("karneval/nase".into()),
             changed(SettingsChange {
                 dances_along: Some(true),
                 ..none()
             }),
             changed(SettingsChange {
                 notices_computer: Some(true),
+                ..none()
+            }),
+            changed(SettingsChange {
+                has_visitors: Some(true),
                 ..none()
             }),
             changed(SettingsChange {

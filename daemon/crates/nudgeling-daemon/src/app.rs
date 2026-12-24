@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use chrono::Local;
+use nudgeling_brain::companion::lines;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::{Now, Reaction};
@@ -17,10 +18,10 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus
 use nudgeling_desktop::{Autostart, DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
     Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem,
-    QuietHours, StageToDaemon, UiLanguage, VoiceState, WindowId,
+    QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
@@ -32,6 +33,7 @@ use crate::dance_pack;
 use crate::eyes::Eyes;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
+use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::recollection;
@@ -39,6 +41,7 @@ use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
+use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
@@ -87,6 +90,13 @@ struct Ctx {
     confirmer: Confirmer,
     /// Folder of the optional dances.
     dances: PathBuf,
+    /// Dances and things to wear from content folders.
+    pack_dances: Arc<[String]>,
+    things: Arc<[Thing]>,
+    /// `name` of the thing it wears.
+    worn: Arc<Mutex<Option<String>>>,
+    /// The user invites a friend.
+    invitation: Arc<Notify>,
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
     settings: SharedSettings,
@@ -199,6 +209,9 @@ pub const MEMORY_FILE: &str = "memory.sqlite3";
 
 /// Fact with the file name of the chosen model.
 pub const AVATAR_KEY: &str = "avatar";
+
+/// Fact with the name of the thing from a content folder it wears.
+const THING_KEY: &str = "thing";
 
 /// A plain file name, nothing that leads to another folder.
 fn is_file_name(name: &str) -> bool {
@@ -499,9 +512,48 @@ impl Ctx {
     }
 
     fn send_dances(&self) {
-        self.hub.send(DaemonToStage::Dances {
-            files: dance_pack::installed(&self.dances, dance_pack::FILES),
-        });
+        let mut files = dance_pack::installed(&self.dances, dance_pack::FILES);
+        let offers_more = files.is_empty();
+        files.extend(self.pack_dances.iter().cloned());
+        self.hub.send(DaemonToStage::Dances { files, offers_more });
+    }
+
+    fn worn(&self) -> Option<String> {
+        let worn = self.worn.lock().unwrap_or_else(PoisonError::into_inner);
+        // Its folder may be gone by now.
+        worn.clone()
+            .filter(|name| self.things.iter().any(|t| t.name == *name))
+    }
+
+    fn send_things(&self) {
+        if !self.things.is_empty() {
+            self.hub.send(DaemonToStage::Things {
+                items: self.things.to_vec(),
+                worn: self.worn(),
+            });
+        }
+    }
+
+    /// Puts on something from a content folder, or takes it off.
+    async fn wear(&self, name: Option<String>) -> anyhow::Result<()> {
+        if let Some(name) = &name {
+            let is_known = self.things.iter().any(|t| t.name == *name);
+            anyhow::ensure!(is_known, "there is no {name:?}");
+        }
+        if name == self.worn() {
+            return Ok(());
+        }
+        let is_new = name.is_some();
+        let stored = name.clone().unwrap_or_default();
+        *self.worn.lock().unwrap_or_else(PoisonError::into_inner) = name;
+        self.send_things();
+        if is_new {
+            self.life.dressed();
+        }
+        if let Some(memory) = self.memory.clone() {
+            tokio::task::spawn_blocking(move || memory.set_fact(THING_KEY, &stored)).await??;
+        }
+        Ok(())
     }
 
     /// Loads the optional dances if the user agrees to source and licence.
@@ -564,8 +616,17 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     );
 
     let memory = open_memory(&config.data_dir);
+    let packs = Packs::load(&config.data_dir.join("packs"));
+    if !lines::add(packs.lines) {
+        tracing::debug!("lines of content folders come too late");
+    }
+    let worn = memory
+        .as_ref()
+        .and_then(|m| m.get_fact(THING_KEY).ok().flatten())
+        .filter(|name| !name.is_empty());
     let hub = StageHub::new();
     let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone()).await?;
+    let guests = server.guests();
     let shutdown = CancellationToken::new();
 
     let seed = std::time::SystemTime::now()
@@ -612,6 +673,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         ),
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
+        pack_dances: packs.dances.into(),
+        things: packs.things.into(),
+        worn: Arc::new(Mutex::new(worn)),
+        invitation: Arc::default(),
         loading_dances: Arc::default(),
         runner,
         desktop,
@@ -637,7 +702,21 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
             tracing::warn!("choice of the avatar not read: {err:#}");
             None
         });
-        let command = command.with_avatars(&config.data_dir.join("avatars"), figure.as_deref());
+        let avatars = config.data_dir.join("avatars");
+        let visits = Visits {
+            life: ctx.life.clone(),
+            guests,
+            desktop: Arc::clone(&ctx.desktop),
+            settings: ctx.settings.clone(),
+            invitation: Arc::clone(&ctx.invitation),
+        };
+        tasks.spawn(visitors(
+            visits,
+            ctx.clone(),
+            command.clone().as_guest(),
+            avatars.clone(),
+        ));
+        let command = command.with_avatars(&avatars, figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
         let lean = ctx.lean_graphics.subscribe();
         let (gave_up, needs_stage) = (Arc::clone(&gave_up), config.needs_stage);
@@ -705,6 +784,19 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Has visitors, each another figure than the one the user chose.
+async fn visitors(visits: Visits, ctx: Ctx, command: StageCommand, avatars: PathBuf) {
+    let shutdown = ctx.shutdown.clone();
+    let stage = || {
+        let (ctx, command, avatars) = (ctx.clone(), command.clone(), avatars.clone());
+        async move {
+            let figure = ctx.avatar().await.ok().flatten();
+            command.with_avatars(&avatars, figure.as_deref())
+        }
+    };
+    visits.run(stage, shutdown).await;
+}
+
 fn open_memory(data_dir: &std::path::Path) -> Option<Arc<dyn MemoryStore>> {
     let result = std::fs::create_dir_all(data_dir)
         .map_err(anyhow::Error::from)
@@ -762,6 +854,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub.send(ctx.life.bond());
                 ctx.send_voice();
                 ctx.send_dances();
+                ctx.send_things();
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
                 }
@@ -833,6 +926,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
                 }
+                if accessory.is_some()
+                    && let Err(err) = ctx.wear(None).await
+                {
+                    tracing::warn!("what it wears is not stored: {err:#}");
+                }
                 if accessory.is_some_and(|new| new != wore && new != Accessory::None) {
                     ctx.life.dressed();
                 }
@@ -891,6 +989,14 @@ async fn stage_event_loop(ctx: Ctx) {
                     Err(err) => tracing::debug!(%err, "falls to the floor"),
                 }
             }
+            StageToDaemon::WearThing { name } => {
+                if let Err(err) = ctx.wear(Some(name)).await {
+                    tracing::warn!("cannot wear this: {err:#}");
+                }
+            }
+            StageToDaemon::DoTogether {
+                what: Together::Invite,
+            } => ctx.invitation.notify_one(),
             StageToDaemon::DoTogether { what } => ctx.life.do_together(&ctx.reflexes, what),
             StageToDaemon::UserText { text } => {
                 // "/cmd" runs console commands.

@@ -48,6 +48,9 @@ texts! {
     Dice: "Würfel", "Die";
     GuessNumber: "Zahl raten", "Guess a number";
     PlayBall: "Ball spielen", "Play ball";
+    Invite: "Besuch einladen", "Invite a friend";
+    Visitors: "Bekommt Besuch", "Has visitors";
+    VisitorsHelp: "Ab und zu schaut eine andere Figur ein paar Minuten vorbei. Solange braucht die Grafikkarte mehr Speicher. Rechtsklick schickt sie heim.", "Now and then another figure drops in for a few minutes. Meanwhile the graphics card needs more memory. A right-click sends it home.";
     FourInARow: "Vier gewinnt", "Four in a row";
     Column: "Spalte", "Column";
     KeepItBusy: "Beschäftigen", "Keep it busy";

@@ -27,6 +27,9 @@ pub struct Options {
     /// The system lets the window choose its place. Not on Wayland: there it
     /// covers one monitor. Set by the app.
     pub moves_window: bool,
+    /// `--guest`: a visitor. Not `figure` but another one; it comes in when the
+    /// daemon says so and has no menu.
+    pub guest: bool,
     /// Pretends that this is the only monitor (tests put it out of sight).
     pub monitor: Option<ScreenRect>,
 }
@@ -43,6 +46,7 @@ impl Default for Options {
             lean_graphics: false,
             headless: false,
             moves_window: true,
+            guest: false,
             monitor: None,
         }
     }
@@ -71,6 +75,7 @@ impl Options {
                 "--ragdoll" => options.ragdoll_falls = true,
                 "--lean" | "gl_compatibility" => options.lean_graphics = true,
                 "--headless" => options.headless = true,
+                "--guest" => options.guest = true,
                 _ => tracing::debug!(arg, "ignored"),
             }
         }
@@ -80,6 +85,9 @@ impl Options {
     /// The model to start as.
     #[must_use]
     pub fn start_model(&self) -> Option<PathBuf> {
+        if self.guest {
+            return self.visitor(std::process::id() as usize);
+        }
         let chosen = || {
             self.figure
                 .as_deref()
@@ -89,6 +97,20 @@ impl Options {
             .clone()
             .or_else(chosen)
             .or_else(|| self.figures.first_bundled())
+    }
+}
+
+impl Options {
+    /// Any model but the one that lives here; `None` if there is no other.
+    fn visitor(&self, roll: usize) -> Option<PathBuf> {
+        let home = self.figure.clone().or_else(|| {
+            let first = self.figures.first_bundled()?;
+            Some(first.file_name()?.to_str()?.to_owned())
+        });
+        let mut others = self.figures.available();
+        others.retain(|f| Some(&f.file) != home.as_ref());
+        let chosen = others.get(roll.checked_rem(others.len())?)?;
+        self.figures.find(&chosen.file)
     }
 }
 

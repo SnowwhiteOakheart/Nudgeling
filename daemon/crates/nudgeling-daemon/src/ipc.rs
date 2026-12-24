@@ -113,6 +113,8 @@ impl Drop for ConnectedGuard {
 pub struct IpcServer {
     listener: TcpListener,
     hub: StageHub,
+    /// For stages that show a visitor.
+    guests: StageHub,
     token: Arc<SessionToken>,
     next_client: AtomicU64,
 }
@@ -132,9 +134,16 @@ impl IpcServer {
         Ok(Self {
             listener,
             hub,
+            guests: StageHub::new(),
             token: Arc::new(SessionToken::generate()?),
             next_client: AtomicU64::new(1),
         })
+    }
+
+    /// Where stages connect that show a visitor (`guest` in their hello).
+    #[must_use]
+    pub fn guests(&self) -> StageHub {
+        self.guests.clone()
     }
 
     /// Binds like [`Self::bind`] and leaves the token where the stage of this
@@ -175,12 +184,12 @@ impl IpcServer {
             match accepted {
                 Ok((stream, peer)) => {
                     let client = self.next_client.fetch_add(1, Ordering::Relaxed);
-                    let hub = self.hub.clone();
+                    let hubs = [self.hub.clone(), self.guests.clone()];
                     let token = Arc::clone(&self.token);
                     let shutdown = shutdown.clone();
                     tokio::spawn(async move {
                         if let Err(err) =
-                            handle_connection(stream, client, hub, &token, shutdown).await
+                            handle_connection(stream, client, hubs, &token, shutdown).await
                         {
                             tracing::warn!(client, %peer, "stage connection ended: {err:#}");
                         } else {
@@ -246,7 +255,7 @@ where
 async fn handle_connection(
     stream: TcpStream,
     client: ClientId,
-    hub: StageHub,
+    [home, guests]: [StageHub; 2],
     token: &SessionToken,
     shutdown: CancellationToken,
 ) -> anyhow::Result<()> {
@@ -258,7 +267,8 @@ async fn handle_connection(
     let codec = JsonCodec;
 
     // Subscribe before the handshake so nothing sent afterwards is missed.
-    let mut outbound = hub.outbound.subscribe();
+    let mut outbound = home.outbound.subscribe();
+    let mut hub = home;
     send_message(
         &mut sink,
         &codec,
@@ -277,6 +287,7 @@ async fn handle_connection(
         StageToDaemon::Hello {
             protocol_version,
             token: presented,
+            guest,
             ..
         } => {
             ensure!(
@@ -286,6 +297,10 @@ async fn handle_connection(
             // Taken out: nobody behind this point needs it, logs least of all.
             let presented = std::mem::take(presented);
             ensure!(token.matches(&presented), "wrong or missing session token");
+            if *guest {
+                outbound = guests.outbound.subscribe();
+                hub = guests;
+            }
         }
         _ => bail!("expected hello as the first message"),
     }
