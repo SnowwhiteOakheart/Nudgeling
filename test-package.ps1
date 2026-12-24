@@ -16,6 +16,10 @@ function Test-That([bool]$Ok, [string]$What) {
 }
 function Get-Stage { Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) and Name='nudgeling-stage.exe'" }
 
+# Built first, so that the time limits below only measure the program.
+cargo build -q --release --manifest-path (Join-Path $PSScriptRoot "daemon\Cargo.toml") -p nudgeling-stage --example quit
+if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+
 $app = Start-Process $exe -ArgumentList $options -PassThru
 try {
     $null = $app.Handle # otherwise there is no exit code
@@ -37,9 +41,7 @@ try {
     Test-That ($ended -and $second.ExitCode -eq 1) 'a second start is refused'
     if (-not $ended) { Stop-Process -Id $second.Id }
 
-    $menu = Start-Process cargo -PassThru -WindowStyle Hidden -ArgumentList @(
-        "run", "-q", "--release", "--manifest-path", "`"$PSScriptRoot\daemon\Cargo.toml`"", "-p", "nudgeling-stage",
-        "--example", "quit", "--", "--port=$Port")
+    $menu = Start-Process (Join-Path $PSScriptRoot "daemon\target\release\examples\quit.exe") -PassThru -WindowStyle Hidden -ArgumentList "--port=$Port"
     $null = $menu.Handle
     $ended = $menu.WaitForExit(25000)
     Test-That ($ended -and $menu.ExitCode -eq 0) '"Beenden" reaches the daemon'
