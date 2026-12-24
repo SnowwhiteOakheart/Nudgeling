@@ -1,7 +1,6 @@
 # Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
 # start is refused, and "Beenden" in the menu ends all of it.
 param(
-    [string]$Godot = $(if ($env:GODOT) { $env:GODOT } else { 'godot' }),
     [int]$Port = 47990
 )
 $ErrorActionPreference = 'Stop'
@@ -27,11 +26,9 @@ try {
     }
     $stage = Get-Stage
     Test-That ([bool]$stage -and (Select-String 'stage connected' $log -Quiet)) 'starts figure and daemon'
-    # Only what a packed project can lack. Headless there is no monitor, which causes other
-    # complaints about positions.
-    $lacks = "SCRIPT ERROR|clip missing|VrmaClip:|using placeholder|Cannot assign|No loader|Failed loading"
+    $lacks = "panicked|ERROR|cannot be read"
     $problems = @(Select-String $lacks (Join-Path $data 'logs\stage.log'))
-    Test-That ($problems.Count -eq 0) 'the packed figure loads without errors'
+    Test-That ($problems.Count -eq 0) 'the figure loads without errors'
     $problems | Select-Object -First 5 | ForEach-Object { Write-Host "       $($_.Line)" }
 
     $second = Start-Process $exe -ArgumentList $options -PassThru
@@ -40,9 +37,9 @@ try {
     Test-That ($ended -and $second.ExitCode -eq 1) 'a second start is refused'
     if (-not $ended) { Stop-Process -Id $second.Id }
 
-    $project = Join-Path $PSScriptRoot 'stage'
-    $menu = Start-Process $Godot -PassThru -WindowStyle Hidden -ArgumentList @(
-        '--headless', '--path', "`"$project`"", '--script', 'res://tools/quit_test.gd', '--', "--port=$Port")
+    $menu = Start-Process cargo -PassThru -WindowStyle Hidden -ArgumentList @(
+        "run", "-q", "--release", "--manifest-path", "`"$PSScriptRoot\daemon\Cargo.toml`"", "-p", "nudgeling-stage",
+        "--example", "quit", "--", "--port=$Port")
     $null = $menu.Handle
     $ended = $menu.WaitForExit(25000)
     Test-That ($ended -and $menu.ExitCode -eq 0) '"Beenden" reaches the daemon'
