@@ -1042,6 +1042,9 @@ impl Life {
     pub(crate) fn receives(&self, visitor: bool) {
         self.has_visitor.store(visitor, Ordering::Relaxed);
         if visitor {
+            // Also out of bed, if the user invited somebody in the night.
+            lock(&self.companion).rouse(Now::at(&Local::now()));
+            self.wake_up();
             self.pastimes.stop();
         }
     }
@@ -1449,6 +1452,9 @@ impl Life {
             }
             return;
         }
+        if self.has_visitor.load(Ordering::Relaxed) {
+            return;
+        }
         if has_stage && !stage.busy && self.sleep_or_wake(now, quiet, idle) {
             return;
         }
@@ -1465,9 +1471,6 @@ impl Life {
             return;
         }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
-            return;
-        }
-        if self.has_visitor.load(Ordering::Relaxed) {
             return;
         }
         let lively = has_stage && self.may_be_lively(now);
@@ -1973,6 +1976,20 @@ mod tests {
         life.touched(TouchKind::Tap, TouchZone::Body);
         assert_eq!(life.pastimes.doing(), None);
         assert!(!lock(life.companion()).is_asleep());
+    }
+
+    #[tokio::test]
+    async fn gets_up_for_a_visitor() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let mut now = Now::at(&Local::now());
+        now.ms += 4 * 60_000;
+        assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
+        life.receives(true);
+        assert_eq!(life.pastimes.doing(), None);
+        assert!(!lock(life.companion()).is_asleep());
+        life.welcomes();
+        let day = lock(life.companion()).state().album.day(First::Visit);
+        assert!(day.is_some());
     }
 
     #[tokio::test]
