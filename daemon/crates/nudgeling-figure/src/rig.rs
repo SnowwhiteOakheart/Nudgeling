@@ -165,3 +165,22 @@ pub trait Rig {
     /// The model that `pose` belongs to; the renderer uploads it once.
     fn model(&self) -> &crate::Model;
 }
+
+/// Small things beside the figure (rope, peg, hammer), world space.
+#[derive(Debug, Clone)]
+pub struct Prop {
+    pub shape: PropShape,
+    /// The shapes are 1 m large and centered; cylinders stand along Y.
+    pub transform: Affine3A,
+    /// sRGB color with alpha.
+    pub color: [f32; 4],
+}
+
+#[derive(Debug, Clone)]
+pub enum PropShape {
+    Sphere,
+    Cylinder,
+    Cube,
+    /// A tube along these points (world space, `transform` is ignored).
+    Tube { points: Vec<Vec3>, radius: f32 },
+}
