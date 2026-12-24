@@ -53,17 +53,32 @@ impl Aabb {
     #[must_use]
     pub fn of(points: &[Vec3]) -> Option<Self> {
         let first = *points.first()?;
-        Some(points.iter().fold(Self { min: first, max: first }, |b, p| Self { min: b.min.min(*p), max: b.max.max(*p) }))
+        Some(points.iter().fold(
+            Self {
+                min: first,
+                max: first,
+            },
+            |b, p| Self {
+                min: b.min.min(*p),
+                max: b.max.max(*p),
+            },
+        ))
     }
 
     #[must_use]
     pub fn merge(self, other: Self) -> Self {
-        Self { min: self.min.min(other.min), max: self.max.max(other.max) }
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
     }
 
     #[must_use]
     pub fn grow(self, by: f32) -> Self {
-        Self { min: self.min - by, max: self.max + by }
+        Self {
+            min: self.min - by,
+            max: self.max + by,
+        }
     }
 
     #[must_use]
@@ -109,7 +124,10 @@ pub trait Rig {
     /// Box for clicks and the bounds told to the daemon, world space.
     fn world_aabb(&self) -> Aabb {
         let (h, at) = (self.height(), self.position());
-        Aabb { min: at + Vec3::new(-h * 0.2, 0.0, -h * 0.1), max: at + Vec3::new(h * 0.2, h, h * 0.1) }
+        Aabb {
+            min: at + Vec3::new(-h * 0.2, 0.0, -h * 0.1),
+            max: at + Vec3::new(h * 0.2, h, h * 0.1),
+        }
     }
     /// Box around everything drawn, stretched arms included.
     fn visible_aabb(&self) -> Aabb {
@@ -159,6 +177,11 @@ pub trait Rig {
     fn set_talking(&mut self, talking: bool);
     fn set_mood(&mut self, label: &str, energy: f32);
 
+    /// Small things it wears (the blossom), as posed by the last `update`.
+    fn props(&self) -> Vec<Prop> {
+        Vec::new()
+    }
+
     /// Advances animation, IK and springs and computes the pose.
     fn update(&mut self, delta: f32);
     fn pose(&self) -> &Pose;
@@ -182,5 +205,8 @@ pub enum PropShape {
     Cylinder,
     Cube,
     /// A tube along these points (world space, `transform` is ignored).
-    Tube { points: Vec<Vec3>, radius: f32 },
+    Tube {
+        points: Vec<Vec3>,
+        radius: f32,
+    },
 }

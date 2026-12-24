@@ -1,0 +1,263 @@
+//! Bends the fingers for a gesture. Works from the rest pose (T-pose, palms
+//! down), so it does not depend on how a figure's finger bones are rolled.
+
+use glam::{Quat, Vec3};
+
+use crate::bones::HumanBone as B;
+use crate::gesture::{Gesture, shows_hand};
+use crate::model::NodeId;
+use crate::skeleton::Skeleton;
+
+/// Bend of each joint at a full curl (radians).
+const FULL_CURL: [f32; 3] = [1.35, 1.6, 1.0];
+const FULL_THUMB_CURL: [f32; 3] = [0.35, 0.6, 0.8];
+
+/// Curl per finger, thumb first: 0 = straight, 1 = fist.
+pub(crate) type Curls = [f32; 5];
+pub(crate) const OPEN: Curls = [0.0, 0.03, 0.03, 0.05, 0.08];
+const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
+const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
+const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
+const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
+const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
+
+const LEFT: [[B; 3]; 5] = [
+    [
+        B::LeftThumbMetacarpal,
+        B::LeftThumbProximal,
+        B::LeftThumbDistal,
+    ],
+    [
+        B::LeftIndexProximal,
+        B::LeftIndexIntermediate,
+        B::LeftIndexDistal,
+    ],
+    [
+        B::LeftMiddleProximal,
+        B::LeftMiddleIntermediate,
+        B::LeftMiddleDistal,
+    ],
+    [
+        B::LeftRingProximal,
+        B::LeftRingIntermediate,
+        B::LeftRingDistal,
+    ],
+    [
+        B::LeftLittleProximal,
+        B::LeftLittleIntermediate,
+        B::LeftLittleDistal,
+    ],
+];
+const RIGHT: [[B; 3]; 5] = [
+    [
+        B::RightThumbMetacarpal,
+        B::RightThumbProximal,
+        B::RightThumbDistal,
+    ],
+    [
+        B::RightIndexProximal,
+        B::RightIndexIntermediate,
+        B::RightIndexDistal,
+    ],
+    [
+        B::RightMiddleProximal,
+        B::RightMiddleIntermediate,
+        B::RightMiddleDistal,
+    ],
+    [
+        B::RightRingProximal,
+        B::RightRingIntermediate,
+        B::RightRingDistal,
+    ],
+    [
+        B::RightLittleProximal,
+        B::RightLittleIntermediate,
+        B::RightLittleDistal,
+    ],
+];
+
+/// Curls for a gesture at `t`; `None` = the fingers stay as they are.
+pub(crate) fn curls(gesture: Gesture, t: f32) -> Option<Curls> {
+    use Gesture as G;
+    if gesture.is_hand_game() && !shows_hand(t) {
+        return Some(FIST);
+    }
+    match gesture {
+        G::Wave | G::Stretch | G::Flinch | G::Bow | G::Paper | G::Clap | G::Shrug => Some(OPEN),
+        G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms => Some(OPEN),
+        G::Cheer | G::RubEyes | G::Rock => Some(FIST),
+        G::Sulk | G::Yawn | G::Eat | G::Crouch | G::Jump => Some(SOFT),
+        G::Think | G::PointLeft | G::PointRight => Some(POINTING),
+        G::Heart => Some(CURVED),
+        G::Scissors => Some(SCISSORS),
+        G::Nuzzle | G::Sigh | G::Dance | G::Nod | G::ShakeHead | G::TurnAround => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Knuckle {
+    node: NodeId,
+    finger: usize,
+    /// Local axis and bend at a full curl.
+    axis: Vec3,
+    full: f32,
+}
+
+/// The finger joints of both hands and how they bend.
+#[derive(Debug, Clone)]
+pub(crate) struct Fingers {
+    left: Vec<Knuckle>,
+    right: Vec<Knuckle>,
+}
+
+impl Fingers {
+    pub(crate) fn new(skeleton: &Skeleton) -> Self {
+        Self {
+            left: knuckles(skeleton, &LEFT),
+            right: knuckles(skeleton, &RIGHT),
+        }
+    }
+
+    /// Moves the fingers of one hand towards `curls`; `weight` 1 = completely.
+    pub(crate) fn apply(&self, skeleton: &mut Skeleton, is_left: bool, curls: &Curls, weight: f32) {
+        if weight <= 0.001 {
+            return;
+        }
+        for k in if is_left { &self.left } else { &self.right } {
+            let bent = skeleton.rest[k.node].rotation
+                * Quat::from_axis_angle(k.axis, k.full * curls[k.finger]);
+            let now = skeleton.locals[k.node].rotation;
+            skeleton.set_local_rotation(k.node, now.slerp(bent, weight));
+        }
+    }
+}
+
+fn knuckles(skeleton: &Skeleton, bones: &[[B; 3]; 5]) -> Vec<Knuckle> {
+    let (Some(index), Some(little)) = (skeleton.bone(bones[1][0]), skeleton.bone(bones[4][0]))
+    else {
+        return Vec::new();
+    };
+    let across = (skeleton.rest_at(little) - skeleton.rest_at(index)).normalize_or_zero();
+    let mut out = Vec::new();
+    for (finger, joints) in bones.iter().enumerate() {
+        // Fingers bend to the palm, the thumb also across it.
+        let (inwards, bends) = if finger == 0 {
+            (
+                (Vec3::NEG_Y + across).normalize_or(Vec3::NEG_Y),
+                FULL_THUMB_CURL,
+            )
+        } else {
+            (Vec3::NEG_Y, FULL_CURL)
+        };
+        for (joint, full) in joints.iter().zip(bends) {
+            let Some(node) = skeleton.bone(*joint) else {
+                continue;
+            };
+            let axis = direction(skeleton, node).cross(inwards);
+            if axis.length() >= 0.01 {
+                let axis = (skeleton.rest_turns[node].inverse() * axis).normalize();
+                out.push(Knuckle {
+                    node,
+                    finger,
+                    axis,
+                    full,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Where the bone points at rest: to its child, or on from its parent.
+fn direction(skeleton: &Skeleton, node: NodeId) -> Vec3 {
+    let at = skeleton.rest_at(node);
+    let to_child = skeleton
+        .first_child(node)
+        .map(|c| skeleton.rest_at(c) - at)
+        .filter(|d| d.length() > 1e-4);
+    to_child
+        .or_else(|| skeleton.parent(node).map(|p| at - skeleton.rest_at(p)))
+        .unwrap_or_default()
+        .normalize_or_zero()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FIST, Fingers, LEFT, OPEN, SCISSORS, curls};
+    use crate::bones::HumanBone;
+    use crate::gesture::Gesture;
+    use crate::model::{Model, Node, Trs};
+    use crate::skeleton::Skeleton;
+    use glam::{Affine3A, Quat, Vec3};
+
+    /// A left hand along +X with bones rolled at random: a fist must bring every
+    /// finger tip below the hand, an open hand leaves them straight.
+    #[test]
+    fn fingers_close_to_the_palm_however_they_are_rolled() {
+        let mut model = Model::default();
+        let hand = Affine3A::from_translation(Vec3::new(0.6, 1.4, 0.0));
+        model.nodes.push(Node {
+            rest: Trs {
+                translation: hand.translation.into(),
+                ..Trs::default()
+            },
+            ..Node::default()
+        });
+        model.humanoid.insert(HumanBone::LeftHand, 0);
+        let mut tips = Vec::new();
+        for (finger, joints) in LEFT.iter().enumerate() {
+            let f = finger as f32;
+            let mut at = Vec3::new(if finger == 0 { 0.02 } else { 0.09 }, 0.0, 0.05 - 0.02 * f);
+            let (mut parent, mut above) = (0, hand);
+            for i in 0..4 {
+                let roll = Quat::from_axis_angle(
+                    Vec3::new(1.0, 2.0, f - 1.5).normalize(),
+                    0.7 * (i as f32 + 1.0),
+                );
+                let global =
+                    Affine3A::from_rotation_translation(roll, Vec3::from(hand.translation) + at);
+                let (scale, rotation, translation) =
+                    (above.inverse() * global).to_scale_rotation_translation();
+                model.nodes.push(Node {
+                    name: String::new(),
+                    parent: Some(parent),
+                    rest: Trs {
+                        translation,
+                        rotation,
+                        scale,
+                    },
+                });
+                parent = model.nodes.len() - 1;
+                above = global;
+                at.x += 0.03;
+                if let Some(bone) = joints.get(i) {
+                    model.humanoid.insert(*bone, parent);
+                }
+            }
+            tips.push(parent);
+        }
+        let mut skeleton = Skeleton::new(&model);
+        let fingers = Fingers::new(&skeleton);
+        fingers.apply(&mut skeleton, true, &FIST, 1.0);
+        for tip in &tips[1..] {
+            let moved = skeleton.at(*tip) - skeleton.rest_at(*tip);
+            assert!(
+                moved.y < -0.01 && moved.x < -0.05,
+                "closes to the palm: {moved}"
+            );
+            assert!(moved.z.abs() < 0.001, "does not twist: {moved}");
+        }
+        fingers.apply(&mut skeleton, true, &OPEN, 1.0);
+        assert!(
+            skeleton.at(tips[1]).distance(skeleton.rest_at(tips[1])) < 0.012,
+            "an open hand is straight"
+        );
+    }
+
+    #[test]
+    fn counts_with_the_fist_first() {
+        assert_eq!(curls(Gesture::Scissors, 0.5), Some(FIST));
+        assert_eq!(curls(Gesture::Scissors, 2.0), Some(SCISSORS));
+        assert_eq!(curls(Gesture::Dance, 1.0), None);
+    }
+}

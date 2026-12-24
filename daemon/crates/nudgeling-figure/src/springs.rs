@@ -1,0 +1,410 @@
+//! Bones that swing: hair, skirt, ears (`VRMC_springBone`). Simulated in world
+//! space, so that walking and being carried move them too.
+//!
+//! Most figures name their root as the `center` of all springs, which would
+//! take the movement of the whole figure out again. Here a center only takes
+//! out what the clips do to it.
+
+use glam::{Affine3A, Vec3};
+
+use crate::model::{Model, NodeId};
+use crate::skeleton::{Skeleton, arc};
+
+/// Length of the end beyond the last joint of an open chain (m).
+const OPEN_END: f32 = 0.07;
+/// Longer frames count as this long (s) ...
+const MAX_DELTA: f32 = 0.05;
+/// ... and after a pause like this the springs start at rest.
+const PAUSE: f32 = 0.5;
+/// The figure was put somewhere else if it moves this far in one frame (m).
+const TELEPORT: f32 = 0.5;
+
+#[derive(Debug, Clone)]
+struct Joint {
+    node: NodeId,
+    /// Direction to the next joint in its own space, and how far that is.
+    axis: Vec3,
+    length: f32,
+    hit_radius: f32,
+    stiffness: f32,
+    gravity: Vec3,
+    drag: f32,
+    /// End of the bone now and a frame ago, in the world.
+    tail: Vec3,
+    before: Vec3,
+}
+
+#[derive(Debug, Clone)]
+struct Chain {
+    joints: Vec<Joint>,
+    /// Indices into [`Springs::colliders`].
+    colliders: Vec<usize>,
+    center: Option<NodeId>,
+    /// Where the center was a frame ago, model space.
+    center_before: Affine3A,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Collider {
+    node: NodeId,
+    offset: Vec3,
+    tail: Option<Vec3>,
+    radius: f32,
+    /// This frame, in the world.
+    at: Vec3,
+    to: Vec3,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Springs {
+    chains: Vec<Chain>,
+    colliders: Vec<Collider>,
+    root: Vec3,
+    fresh: bool,
+}
+
+impl Springs {
+    pub(crate) fn new(model: &Model, skeleton: &Skeleton) -> Self {
+        let mut colliders = Vec::new();
+        let groups: Vec<std::ops::Range<usize>> = model
+            .collider_groups
+            .iter()
+            .map(|group| {
+                let from = colliders.len();
+                colliders.extend(group.iter().map(|c| Collider {
+                    node: c.node,
+                    offset: c.offset,
+                    tail: c.tail,
+                    radius: c.radius,
+                    at: Vec3::ZERO,
+                    to: Vec3::ZERO,
+                }));
+                from..colliders.len()
+            })
+            .collect();
+        let chains = model
+            .springs
+            .iter()
+            .map(|spring| {
+                let swinging = spring
+                    .joints
+                    .len()
+                    .saturating_sub(usize::from(!spring.open_end));
+                let joints = (0..swinging).filter_map(|i| {
+                    let s = &spring.joints[i];
+                    let next = spring.joints.get(i + 1).map(|n| skeleton.rest_at(n.node));
+                    let at = skeleton.rest_at(s.node);
+                    // The end goes on in the direction the bone comes from.
+                    let to = next.unwrap_or_else(|| {
+                        let from = skeleton
+                            .parent(s.node)
+                            .map_or(at - Vec3::NEG_Y, |p| skeleton.rest_at(p));
+                        at + (at - from).normalize_or(Vec3::NEG_Y) * OPEN_END
+                    });
+                    let axis =
+                        (skeleton.rest_turns[s.node].inverse() * (to - at)).try_normalize()?;
+                    Some(Joint {
+                        node: s.node,
+                        axis,
+                        length: to.distance(at),
+                        hit_radius: s.hit_radius,
+                        stiffness: s.stiffness,
+                        gravity: s.gravity_dir * s.gravity_power,
+                        drag: s.drag.clamp(0.0, 1.0),
+                        tail: Vec3::ZERO,
+                        before: Vec3::ZERO,
+                    })
+                });
+                let mut own: Vec<usize> = spring
+                    .collider_groups
+                    .iter()
+                    .filter_map(|g| groups.get(*g))
+                    .cloned()
+                    .flatten()
+                    .collect();
+                own.sort_unstable();
+                own.dedup();
+                Chain {
+                    joints: joints.collect(),
+                    colliders: own,
+                    center: spring.center,
+                    center_before: Affine3A::IDENTITY,
+                }
+            })
+            .collect();
+        Self {
+            chains,
+            colliders,
+            root: Vec3::ZERO,
+            fresh: true,
+        }
+    }
+
+    /// Starts at rest in the next frame.
+    pub(crate) fn reset(&mut self) {
+        self.fresh = true;
+    }
+
+    /// `root`: from model space to the world. The springs' bones must be in
+    /// their rest pose, everything else as it is this frame.
+    pub(crate) fn update(&mut self, skeleton: &mut Skeleton, root: &Affine3A, delta: f32) {
+        let at = Vec3::from(root.translation);
+        let fresh = self.fresh || delta > PAUSE || self.root.distance(at) > TELEPORT;
+        self.root = at;
+        self.fresh = false;
+        let delta = delta.clamp(0.0, MAX_DELTA);
+        let from_world = root.inverse();
+        let root_turn = root.to_scale_rotation_translation().1;
+        for c in &mut self.colliders {
+            let to_world = *root * skeleton.globals[c.node];
+            c.at = to_world.transform_point3(c.offset);
+            c.to = c.tail.map_or(c.at, |t| to_world.transform_point3(t));
+        }
+        for chain in &mut self.chains {
+            let center = chain
+                .center
+                .map_or(Affine3A::IDENTITY, |c| skeleton.globals[c]);
+            let carried = *root * center * chain.center_before.inverse() * from_world;
+            chain.center_before = center;
+            for joint in &mut chain.joints {
+                let from = root.transform_point3(skeleton.at(joint.node));
+                let rest_turn = root_turn * skeleton.turn(joint.node);
+                let straight = rest_turn * joint.axis;
+                if fresh {
+                    joint.tail = from + straight * joint.length;
+                    joint.before = joint.tail;
+                }
+                let (mut tail, mut before) = (joint.tail, joint.before);
+                if chain.center.is_some() && !fresh {
+                    tail = carried.transform_point3(tail);
+                    before = carried.transform_point3(before);
+                }
+                let force = straight * joint.stiffness + joint.gravity;
+                let inertia = if delta > 0.0 { 1.0 - joint.drag } else { 0.0 };
+                let next = tail + (tail - before) * inertia + force * delta;
+                let mut next = from + (next - from).normalize_or(straight) * joint.length;
+                for c in &chain.colliders {
+                    next = self.colliders[*c].push(
+                        next,
+                        joint.hit_radius,
+                        from,
+                        joint.length,
+                        straight,
+                    );
+                }
+                if !next.is_finite() {
+                    next = from + straight * joint.length;
+                }
+                if delta > 0.0 {
+                    before = tail;
+                    tail = next;
+                }
+                (joint.tail, joint.before) = (tail, before);
+                let swung = arc(straight, next - from) * rest_turn;
+                skeleton.set_turn(joint.node, (root_turn.inverse() * swung).normalize());
+            }
+        }
+    }
+}
+
+impl Collider {
+    /// Moves the end of a bone out of the sphere or capsule.
+    fn push(&self, tail: Vec3, hit_radius: f32, from: Vec3, length: f32, straight: Vec3) -> Vec3 {
+        let radius = self.radius + hit_radius;
+        let span = self.to - self.at;
+        let share = if span.length_squared() > 1e-10 {
+            ((tail - self.at).dot(span) / span.length_squared()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let middle = self.at + span * share;
+        let away = tail - middle;
+        if radius <= 0.0 || away.length_squared() > radius * radius {
+            return tail;
+        }
+        let out = middle + away.normalize_or(straight) * radius;
+        from + (out - from).normalize_or(straight) * length
+    }
+}
+
+/// End of the last bone of a chain.
+#[cfg(test)]
+pub(crate) fn tail_of(springs: &Springs, chain: usize) -> Option<Vec3> {
+    springs.chains.get(chain)?.joints.last().map(|j| j.tail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Springs, tail_of};
+    use crate::model::{Collider, Model, Node, SpringChain, SpringJoint, Trs};
+    use crate::skeleton::Skeleton;
+    use glam::{Affine3A, Quat, Vec3};
+
+    /// Three joints hanging sideways from a head, so that gravity pulls them down.
+    fn strand(gravity: f32, stiffness: f32) -> Model {
+        let mut model = Model::default();
+        for i in 0..4usize {
+            let step = if i == 0 {
+                Vec3::new(0.0, 1.5, 0.0)
+            } else {
+                Vec3::X * 0.1
+            };
+            let rest = Trs {
+                translation: step,
+                ..Trs::default()
+            };
+            model.nodes.push(Node {
+                name: String::new(),
+                parent: i.checked_sub(1),
+                rest,
+            });
+        }
+        let joint = |node| SpringJoint {
+            node,
+            hit_radius: 0.01,
+            stiffness,
+            gravity_power: gravity,
+            gravity_dir: Vec3::NEG_Y,
+            drag: 0.4,
+        };
+        model.springs.push(SpringChain {
+            joints: (1..4).map(joint).collect(),
+            open_end: true,
+            ..SpringChain::default()
+        });
+        model
+    }
+
+    fn run(springs: &mut Springs, skeleton: &mut Skeleton, root: Affine3A, frames: usize) {
+        for _ in 0..frames {
+            skeleton.reset();
+            skeleton.update();
+            springs.update(skeleton, &root, 1.0 / 60.0);
+        }
+    }
+
+    #[test]
+    fn a_strand_falls_settles_and_keeps_its_length() {
+        let model = strand(1.0, 0.05);
+        let mut skeleton = Skeleton::new(&model);
+        let mut springs = Springs::new(&model, &skeleton);
+        run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 400);
+        let settled = tail_of(&springs, 0).expect("a tail");
+        assert!(settled.y < 1.3, "hangs down: {settled}");
+        assert!((skeleton.at(3).distance(skeleton.at(2)) - 0.1).abs() < 1e-4);
+        run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 1);
+        assert!(
+            tail_of(&springs, 0).expect("a tail").distance(settled) < 1e-3,
+            "comes to rest"
+        );
+    }
+
+    #[test]
+    fn moving_the_figure_drags_the_strand_behind() {
+        let model = strand(0.0, 1.0);
+        let mut skeleton = Skeleton::new(&model);
+        let mut springs = Springs::new(&model, &skeleton);
+        run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 10);
+        let tip = skeleton.at(3);
+        for i in 1..=10u8 {
+            run(
+                &mut springs,
+                &mut skeleton,
+                Affine3A::from_translation(Vec3::Z * 0.03 * f32::from(i)),
+                1,
+            );
+        }
+        assert!(
+            skeleton.at(3).z < tip.z - 0.01,
+            "stays behind: {}",
+            skeleton.at(3)
+        );
+        // Far away in one frame: at rest there, no wild swing.
+        run(
+            &mut springs,
+            &mut skeleton,
+            Affine3A::from_translation(Vec3::X * 50.0),
+            1,
+        );
+        assert!(
+            skeleton.at(3).distance(tip) < 1e-3,
+            "{} {tip}",
+            skeleton.at(3)
+        );
+    }
+
+    /// The center takes out what a clip does to it, not where the figure goes.
+    #[test]
+    fn a_center_only_counts_inside_of_the_figure() {
+        let mut model = strand(0.0, 1.0);
+        model.springs[0].center = Some(0);
+        let mut skeleton = Skeleton::new(&model);
+        let mut springs = Springs::new(&model, &skeleton);
+        run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 10);
+        for i in 1..=10u8 {
+            let by = Vec3::Z * 0.03 * f32::from(i);
+            skeleton.reset();
+            skeleton.locals[0].translation += by;
+            skeleton.update();
+            springs.update(&mut skeleton, &Affine3A::IDENTITY, 1.0 / 60.0);
+            assert!(
+                (skeleton.at(3).z - by.z).abs() < 1e-4,
+                "moves along with its center"
+            );
+        }
+        let mut springs = Springs::new(&model, &skeleton);
+        run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 1);
+        run(
+            &mut springs,
+            &mut skeleton,
+            Affine3A::from_translation(Vec3::Z * 0.03),
+            1,
+        );
+        assert!(skeleton.at(3).z < -0.005, "stays behind the figure");
+    }
+
+    #[test]
+    fn a_turned_figure_swings_the_same() {
+        let model = strand(1.0, 0.2);
+        let root = Affine3A::from_rotation_translation(
+            Quat::from_rotation_y(2.0),
+            Vec3::new(3.0, 0.0, 1.0),
+        );
+        let ends: Vec<Vec3> = [Affine3A::IDENTITY, root]
+            .into_iter()
+            .map(|root| {
+                let mut skeleton = Skeleton::new(&model);
+                let mut springs = Springs::new(&model, &skeleton);
+                run(&mut springs, &mut skeleton, root, 60);
+                skeleton.at(3)
+            })
+            .collect();
+        assert!(ends[0].distance(ends[1]) < 1e-3, "{ends:?}");
+    }
+
+    #[test]
+    fn stays_outside_of_spheres_and_capsules() {
+        for tail in [None, Some(Vec3::new(0.3, -0.12, 0.0))] {
+            let mut model = strand(2.0, 0.0);
+            let below = Vec3::new(0.05, -0.12, 0.0);
+            model.collider_groups.push(vec![Collider {
+                node: 0,
+                offset: below,
+                radius: 0.08,
+                tail,
+            }]);
+            model.springs[0].collider_groups.push(0);
+            let mut skeleton = Skeleton::new(&model);
+            let mut springs = Springs::new(&model, &skeleton);
+            run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 300);
+            let middle = Vec3::Y * 1.5 + below;
+            for node in [2, 3] {
+                let at = skeleton.at(node);
+                let nearest = tail.map_or(middle, |t| {
+                    Vec3::new(at.x.clamp(below.x, t.x), middle.y, 0.0)
+                });
+                assert!(at.distance(nearest) > 0.08, "{node} is inside: {at}");
+            }
+        }
+    }
+}

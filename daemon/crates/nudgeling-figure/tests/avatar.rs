@@ -1,0 +1,574 @@
+//! Moves every figure at hand and looks where its bones go.
+
+mod common;
+
+use common::avatars;
+use glam::Vec3;
+use nudgeling_figure::rig::{Aabb, BodyState, Rig};
+use nudgeling_figure::{Avatar, Gesture, HumanBone as B, Joint};
+
+const FRAME: f32 = 1.0 / 60.0;
+
+fn run(avatar: &mut Avatar, seconds: f32) {
+    let mut left = seconds;
+    while left > 0.0 {
+        avatar.update(FRAME);
+        left -= FRAME;
+    }
+}
+
+fn at(avatar: &Avatar, bone: B) -> Vec3 {
+    avatar.bone_position(bone).expect("bone")
+}
+
+fn finite(avatar: &Avatar) -> bool {
+    let pose = avatar.pose();
+    pose.root.is_finite()
+        && pose.globals.iter().all(|g| g.is_finite())
+        && pose
+            .morphs
+            .iter()
+            .flatten()
+            .all(|w| (0.0..=1.0).contains(w))
+}
+
+/// Height of the lower ankle above where it is while standing.
+fn feet(avatar: &Avatar) -> f32 {
+    let rest = avatar.model().rest_globals();
+    [B::LeftFoot, B::RightFoot, B::LeftToes, B::RightToes]
+        .into_iter()
+        .filter_map(|b| Some(at(avatar, b).y - rest[avatar.model().bone(b)?].translation.y))
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// Runs a gesture for its whole length; calls `look` after every frame.
+fn gesture(avatar: &mut Avatar, gesture: Gesture, mut look: impl FnMut(&Avatar, f32)) {
+    let mut t = 0.0;
+    while t < gesture.duration() {
+        avatar.set_gesture(gesture.name(), t);
+        avatar.update(FRAME);
+        look(avatar, t);
+        t += FRAME;
+    }
+    avatar.set_gesture("", 0.0);
+}
+
+#[test]
+fn stands_upright_with_its_feet_on_the_floor() {
+    for (name, mut avatar) in avatars() {
+        run(&mut avatar, 1.0);
+        let h = avatar.height();
+        assert!((0.9..2.2).contains(&h), "{name}: {h} m high");
+        for _ in 0..300 {
+            avatar.update(FRAME);
+            assert!(
+                feet(&avatar).abs() < 0.01,
+                "{name}: feet at {}",
+                feet(&avatar)
+            );
+        }
+        assert!(at(&avatar, B::Head).y > 0.8 * h, "{name}: upright");
+        // Arms hang down, each on its own side.
+        for (hand, side) in [(B::LeftHand, 1.0), (B::RightHand, -1.0)] {
+            let hand = at(&avatar, hand);
+            assert!(
+                hand.y < 0.7 * h && hand.x * side > 0.05 * h && hand.x.abs() < 0.3 * h,
+                "{name}: hand at {hand}"
+            );
+        }
+        assert!(
+            at(&avatar, B::LeftFoot).distance(at(&avatar, B::RightFoot)) < 0.3 * h,
+            "{name}: stands calmly"
+        );
+        assert!(
+            at(&avatar, B::LeftToes).z > at(&avatar, B::LeftFoot).z,
+            "{name}: faces the user"
+        );
+    }
+}
+
+#[test]
+fn hands_and_feet_reach_what_they_are_told() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        let here = Vec3::new(1.0, 0.3, 0.1);
+        avatar.set_position(here);
+        for (facing, state) in [
+            (0.0, BodyState::Idle),
+            (1.0, BodyState::Strain),
+            (-1.0, BodyState::Climb),
+        ] {
+            avatar.set_facing(facing);
+            avatar.set_body_state(state);
+            avatar.set_hand_targets(Vec3::ZERO, Vec3::ZERO, 0.0);
+            run(&mut avatar, 2.0);
+            let forward = Vec3::new(facing, 0.0, 1.0 - facing.abs());
+            let left = Vec3::Y.cross(forward);
+            let reach =
+                |side: f32| (forward * 0.17 + left * side * 0.09 + Vec3::Y * 0.72) * h + here;
+            avatar.set_hand_targets(reach(1.0), reach(-1.0), 1.0);
+            run(&mut avatar, 0.5);
+            // The feet are put on the floor after the arms, as in the original.
+            for (hand, side) in [(B::LeftHand, 1.0), (B::RightHand, -1.0)] {
+                let off = at(&avatar, hand).distance(reach(side));
+                assert!(off < 0.02, "{name}, {state:?}: {hand:?} is {off} m off");
+            }
+        }
+        let step = |side: f32| here + Vec3::new(0.05 * h, 0.12 * h, -side * 0.06 * h);
+        avatar.set_facing(1.0);
+        avatar.set_body_state(BodyState::Climb);
+        run(&mut avatar, 2.0);
+        avatar.set_sole_targets(step(1.0), step(-1.0), 1.0);
+        run(&mut avatar, 0.2);
+        for (foot, side) in [(B::LeftFoot, 1.0), (B::RightFoot, -1.0)] {
+            assert!(
+                at(&avatar, foot).distance(step(side)) < 0.02,
+                "{name}: {foot:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn looks_at_its_target() {
+    for (name, mut avatar) in avatars() {
+        avatar.set_mood("excited", 1.0);
+        run(&mut avatar, 1.0);
+        let head = avatar.model().bone(B::Head).expect("head");
+        let face = |avatar: &Avatar| avatar.pose().globals[head].matrix3;
+        let before = face(&avatar);
+        let mut turned = Vec::new();
+        for target in [
+            Vec3::new(3.0, 1.3, 3.0),
+            Vec3::new(-3.0, 1.3, 3.0),
+            Vec3::new(0.0, -1.0, 2.0),
+        ] {
+            avatar.set_look_target(target, 1.0);
+            avatar.update(0.0);
+            let turn = glam::Mat3::from(face(&avatar) * before.inverse());
+            turned.push(turn * Vec3::Z);
+        }
+        assert!(
+            turned[0].x > 0.4 && turned[1].x < -0.4 && turned[2].y < -0.3,
+            "{name}: {turned:?}"
+        );
+        avatar.set_look_target(Vec3::new(0.0, 1.0, -5.0), 1.0);
+        run(&mut avatar, 0.1);
+        assert!(finite(&avatar), "{name}: something behind it");
+    }
+}
+
+#[test]
+fn raises_the_arm_it_is_asked_for() {
+    for (name, mut avatar) in avatars() {
+        run(&mut avatar, 0.5);
+        let mut highest = [f32::NEG_INFINITY; 2];
+        gesture(&mut avatar, Gesture::RaiseLeftArm, |a, _| {
+            let head = at(a, B::Head).y;
+            highest[0] = highest[0].max(at(a, B::LeftHand).y - head);
+            highest[1] = highest[1].max(at(a, B::RightHand).y - head);
+        });
+        // The top of the head is about 0.12 body heights above its bone.
+        assert!(
+            highest[0] > 0.12 * avatar.height(),
+            "{name}: left hand {} above the head",
+            highest[0]
+        );
+        assert!(highest[1] < -0.2, "{name}: the right one stays down");
+    }
+}
+
+#[test]
+fn every_gesture_gives_a_sound_pose_in_every_state() {
+    for (name, mut avatar) in avatars() {
+        for state in [BodyState::Idle, BodyState::Sit] {
+            avatar.set_body_state(state);
+            for kind in Gesture::ALL {
+                let h = avatar.height();
+                gesture(&mut avatar, *kind, |a, t| {
+                    assert!(finite(a), "{name}: {kind:?} at {t}");
+                    for b in [B::LeftHand, B::RightHand, B::Head, B::LeftFoot] {
+                        assert!(at(a, b).length() < 1.6 * h, "{name}: {kind:?} at {t}");
+                    }
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn crouches_sits_and_stands_up_again() {
+    for (name, mut avatar) in avatars() {
+        run(&mut avatar, 1.0);
+        let h = avatar.height();
+        let standing = at(&avatar, B::Hips).y;
+        avatar.set_crouch(1.0);
+        run(&mut avatar, 0.1);
+        assert!(
+            at(&avatar, B::Hips).y < standing - 0.15 * h,
+            "{name}: crouches"
+        );
+        assert!(
+            feet(&avatar).abs() < 0.02,
+            "{name}: with its feet on the floor, {}",
+            feet(&avatar)
+        );
+        avatar.set_crouch(0.0);
+        avatar.set_body_state(BodyState::Sit);
+        run(&mut avatar, 2.0);
+        let hips = at(&avatar, B::Hips).y;
+        assert!(
+            hips < standing - 0.12 * h,
+            "{name}: sits, hips from {standing} to {hips}"
+        );
+        let seat = avatar.seat_height();
+        assert!(
+            (hips - seat - 0.05 * h).abs() < 0.03 * h,
+            "{name}: hips at {hips}, seat at {seat}"
+        );
+        assert!(
+            at(&avatar, B::LeftLowerLeg).z > at(&avatar, B::Hips).z + 0.1,
+            "{name}: knees in front"
+        );
+        avatar.set_body_state(BodyState::Idle);
+        run(&mut avatar, 1.0);
+        assert!(
+            (at(&avatar, B::Hips).y - standing).abs() < 0.03,
+            "{name}: stands again"
+        );
+    }
+}
+
+#[test]
+fn feet_do_not_slide_while_it_walks() {
+    for (name, mut avatar) in avatars() {
+        let speed = 0.7 * avatar.height();
+        avatar.set_facing(1.0);
+        avatar.set_body_state(BodyState::Walk);
+        avatar.set_walk_speed(speed);
+        run(&mut avatar, 2.0);
+        let mut x = 0.0;
+        let mut slides = Vec::new();
+        let mut last: Option<[Vec3; 2]> = None;
+        for _ in 0..240 {
+            x += speed * FRAME;
+            avatar.set_position(Vec3::X * x);
+            avatar.update(FRAME);
+            let now = [at(&avatar, B::LeftFoot), at(&avatar, B::RightFoot)];
+            if let Some(last) = last {
+                let lower = usize::from(now[1].y < now[0].y);
+                slides.push(((now[lower].x - last[lower].x) / FRAME).abs());
+            }
+            last = Some(now);
+        }
+        slides.sort_by(f32::total_cmp);
+        let usual = slides[slides.len() / 2];
+        assert!(
+            usual < 0.35 * speed,
+            "{name}: the foot on the floor slides at {usual} of {speed} m/s"
+        );
+    }
+}
+
+#[test]
+fn turns_around_once_and_faces_the_user_again() {
+    for (name, mut avatar) in avatars() {
+        let mut back = false;
+        gesture(&mut avatar, Gesture::TurnAround, |a, _| {
+            back |= a.yaw().cos() < -0.9
+        });
+        assert!(back, "{name}: shows its back");
+        run(&mut avatar, 0.1);
+        assert!(avatar.yaw().cos() > 0.99, "{name}");
+        avatar.set_gesture("turn_around", 0.9);
+        avatar.update(FRAME);
+        avatar.set_gesture("", 0.0);
+        run(&mut avatar, 2.0);
+        assert!(avatar.yaw().cos() > 0.99, "{name}: broken off");
+    }
+}
+
+#[test]
+fn hair_and_clothes_settle_and_survive_everything() {
+    for (name, mut avatar) in avatars() {
+        let swinging: Vec<usize> = avatar
+            .model()
+            .springs
+            .iter()
+            .flat_map(|s| s.joints.iter().skip(1).map(|j| j.node))
+            .collect();
+        assert!(!swinging.is_empty(), "{name}");
+        let head = |a: &Avatar| a.pose().globals[a.model().bone(B::Head).expect("head")].inverse();
+        let places = |a: &Avatar| -> Vec<Vec3> {
+            let (root, head) = (a.pose().root, head(a));
+            assert!(root.is_finite());
+            swinging
+                .iter()
+                .map(|n| (head * a.pose().globals[*n]).translation.into())
+                .collect()
+        };
+        // Freeze the body (tempo cannot be stopped, so compare with a second look).
+        run(&mut avatar, 3.0);
+        let calm = places(&avatar);
+        for i in 0..120u8 {
+            let x = (f32::from(i) * 0.2).sin() * 0.4;
+            avatar.set_position(Vec3::new(x, 0.0, 0.0));
+            avatar.update(FRAME);
+        }
+        let flung = places(&avatar);
+        let most = calm
+            .iter()
+            .zip(&flung)
+            .map(|(a, b)| a.distance(*b))
+            .fold(0.0, f32::max);
+        assert!(
+            most > 0.005,
+            "{name}: moving the figure swings its hair ({most})"
+        );
+        avatar.set_position(Vec3::new(40.0, -3.0, 0.0));
+        avatar.update(FRAME);
+        avatar.update(9.0);
+        avatar.update(0.0);
+        avatar.update(1e-6);
+        run(&mut avatar, 3.0);
+        assert!(finite(&avatar), "{name}");
+        let after = places(&avatar);
+        let most = calm
+            .iter()
+            .zip(&after)
+            .map(|(a, b)| a.distance(*b))
+            .fold(0.0, f32::max);
+        assert!(
+            most < 0.12 * avatar.height(),
+            "{name}: comes to rest again ({most})"
+        );
+    }
+}
+
+#[test]
+fn falls_as_a_ragdoll_and_lies_on_the_floor() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        avatar.set_position(Vec3::Y * 1.0);
+        run(&mut avatar, 0.5);
+        let mut doll = avatar.make_ragdoll(Vec3::X).expect("a ragdoll");
+        doll.floor_y = 0.0;
+        assert!(
+            doll.at(Joint::LHand).distance(at(&avatar, B::LeftHand)) < 1e-3,
+            "{name}: starts as posed"
+        );
+        let step = |avatar: &mut Avatar, doll: &mut nudgeling_figure::Ragdoll| {
+            doll.step(FRAME);
+            avatar.set_position(doll.at(Joint::Hips) - Vec3::Y * avatar.hips_height());
+            avatar.set_ragdoll(Some(doll), 1.0);
+            avatar.update(FRAME);
+        };
+        for _ in 0..300 {
+            step(&mut avatar, &mut doll);
+            assert!(finite(&avatar), "{name}");
+        }
+        assert!(
+            at(&avatar, B::Hips).y < 0.35 * h,
+            "{name}: lies at {}",
+            at(&avatar, B::Hips)
+        );
+        assert!(at(&avatar, B::Head).y < 0.6 * h, "{name}: its head too");
+        let knees = [doll.knee(true), doll.knee(false)];
+        let elbows = [doll.elbow(true), doll.elbow(false)];
+        for (joint, bone, middle) in [
+            (Joint::LHand, B::LeftHand, elbows[0]),
+            (Joint::RHand, B::RightHand, elbows[1]),
+            (Joint::LFoot, B::LeftFoot, knees[0]),
+            (Joint::RFoot, B::RightFoot, knees[1]),
+        ] {
+            // Where the floor lifts a knee, the leg becomes longer than it was (as in the original).
+            let most = if middle.y < 0.026 * h { 0.2 } else { 0.03 };
+            let off = doll.at(joint).distance(at(&avatar, bone));
+            assert!(
+                off < most * h,
+                "{name}: {bone:?} is {off} m from the ragdoll"
+            );
+        }
+        avatar.set_ragdoll(None, 0.0);
+        avatar.set_position(Vec3::ZERO);
+        run(&mut avatar, 1.0);
+        assert!(feet(&avatar).abs() < 0.01, "{name}: stands again");
+    }
+}
+
+#[test]
+fn hangs_from_the_grip_and_swings() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        avatar.set_body_state(BodyState::Held);
+        run(&mut avatar, 1.0);
+        let head = at(&avatar, B::Head);
+        avatar.set_swing(0.5);
+        avatar.update(FRAME);
+        assert!(
+            at(&avatar, B::LeftFoot).x > 0.2 * h,
+            "{name}: feet to screen-right"
+        );
+        assert!(
+            at(&avatar, B::Head).distance(head) < 0.1 * h,
+            "{name}: the head stays"
+        );
+    }
+}
+
+fn holds(outer: &Aabb, p: Vec3, by: f32) -> bool {
+    p.cmpge(outer.min - by).all() && p.cmple(outer.max + by).all()
+}
+
+#[test]
+fn its_outline_covers_it() {
+    for (name, mut avatar) in avatars() {
+        avatar.set_position(Vec3::new(2.0, 0.0, 0.0));
+        gesture(&mut avatar, Gesture::RaiseArms, |a, t| {
+            let (box_, pieces) = (a.visible_aabb(), a.shape());
+            assert!(pieces.len() > 10, "{name}");
+            for p in pieces.iter().flatten() {
+                assert!(
+                    holds(&box_, *p, 0.08 * a.height()),
+                    "{name}: {p} is outside of {box_:?} at {t}"
+                );
+            }
+        });
+        let eyes = avatar.eye_position() - avatar.position();
+        assert!(
+            (0.8..1.0).contains(&(eyes.y / avatar.height())),
+            "{name}: eyes at {eyes}"
+        );
+    }
+}
+
+#[test]
+fn wears_a_blossom_that_follows_the_head() {
+    for (name, mut avatar) in avatars() {
+        assert!(avatar.props().is_empty());
+        avatar.set_blossom("blue");
+        avatar.update(FRAME);
+        let place =
+            |a: &Avatar| Vec3::from(a.props().last().expect("a center").transform.translation);
+        let from_head = place(&avatar) - at(&avatar, B::Head);
+        let h = avatar.height();
+        assert!(
+            from_head.x > 0.03 * h && from_head.y > 0.05 * h && from_head.z > 0.0,
+            "{name}: {from_head}"
+        );
+        assert!(from_head.length() < 0.25 * h, "{name}: {from_head}");
+        avatar.set_position(Vec3::X * 5.0);
+        avatar.set_swing(1.0);
+        avatar.update(FRAME);
+        assert!(
+            (place(&avatar).distance(at(&avatar, B::Head)) - from_head.length()).abs() < 1e-3,
+            "{name}"
+        );
+        avatar.set_blossom("");
+        assert!(avatar.props().is_empty());
+    }
+}
+
+#[test]
+fn has_a_face_for_everything() {
+    for (name, mut avatar) in avatars() {
+        let calm: Vec<Vec<f32>> = avatar.pose().morphs.clone();
+        for face in [
+            "happy",
+            "angry",
+            "sad",
+            "relaxed",
+            "surprised",
+            "blink",
+            "strain",
+            "focused",
+        ] {
+            avatar.set_expression(face, 1.0);
+            avatar.update(FRAME);
+            assert_ne!(avatar.pose().morphs, calm, "{name}: {face}");
+            avatar.set_expression(face, 0.0);
+        }
+        for viseme in ["aa", "ih", "ou", "ee", "oh"] {
+            avatar.set_viseme(viseme, 1.0);
+            avatar.update(FRAME);
+            assert_ne!(avatar.pose().morphs, calm, "{name}: {viseme}");
+        }
+        avatar.set_viseme("sil", 1.0);
+        avatar.update(FRAME);
+        assert_eq!(avatar.pose().morphs, calm, "{name}");
+    }
+}
+
+#[test]
+fn learns_dances_from_files() {
+    let dance = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/quaternius-ual");
+    let files = [
+        dance.join("ual_dance.vrma"),
+        dance.join("LICENSE.txt"),
+        dance.join("ual_talk.vrma"),
+    ];
+    for (name, mut avatar) in avatars() {
+        assert!(avatar.choose_dance() == 0.0, "{name}: only the usual one");
+        avatar.add_dances(&files);
+        let lengths = [(); 4].map(|()| avatar.choose_dance());
+        assert!(lengths.iter().all(|l| *l > 0.5), "{name}");
+        assert!(
+            lengths[0] != lengths[1] && lengths[0] == lengths[2],
+            "{name}: takes turns, {lengths:?}"
+        );
+        gesture(&mut avatar, Gesture::Dance, |a, _| assert!(finite(a)));
+    }
+}
+
+/// `cargo test --release -- --ignored --nocapture time`
+#[test]
+#[ignore = "measures the time, only useful in a release build"]
+fn time_of_an_update() {
+    for (name, mut avatar) in avatars() {
+        avatar.set_look_target(Vec3::new(1.0, 1.0, 2.0), 1.0);
+        let start = std::time::Instant::now();
+        for i in 0..2000u16 {
+            avatar.set_gesture("raise_arms", f32::from(i % 300) * FRAME);
+            avatar.update(FRAME);
+        }
+        println!(
+            "{name}: {:.1} us per update",
+            start.elapsed().as_secs_f64() * 1e6 / 2000.0
+        );
+    }
+}
+
+/// Rests of all kinds (VRM 0.x turned around, 1.0, rolled bones) move alike.
+#[test]
+fn a_clip_looks_the_same_on_every_figure() {
+    let limbs = [
+        (B::LeftUpperArm, B::LeftLowerArm),
+        (B::LeftLowerArm, B::LeftHand),
+        (B::RightUpperArm, B::RightLowerArm),
+        (B::RightLowerArm, B::RightHand),
+        (B::LeftUpperLeg, B::LeftLowerLeg),
+        (B::LeftLowerLeg, B::LeftFoot),
+        (B::RightUpperLeg, B::RightLowerLeg),
+        (B::RightLowerLeg, B::RightFoot),
+    ];
+    let mut first: Option<Vec<Vec3>> = None;
+    for (name, mut avatar) in avatars() {
+        avatar.set_body_state(BodyState::Fall);
+        let mut directions = Vec::new();
+        for _ in 0..10 {
+            run(&mut avatar, 0.4);
+            directions.extend(
+                limbs
+                    .iter()
+                    .map(|(a, b)| (at(&avatar, *b) - at(&avatar, *a)).normalize()),
+            );
+        }
+        let first = first.get_or_insert_with(|| directions.clone());
+        let most = first
+            .iter()
+            .zip(&directions)
+            .map(|(a, b)| a.angle_between(*b).to_degrees())
+            .fold(0.0, f32::max);
+        assert!(most < 20.0, "{name}: {most} degrees off");
+    }
+}

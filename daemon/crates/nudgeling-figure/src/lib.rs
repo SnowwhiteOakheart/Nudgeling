@@ -3,13 +3,40 @@
 //!
 //! Space: right-handed, +Y up, meters; a figure at rest faces +Z (the user)
 //! and its left hand is at +X.
+//!
+//! [`Avatar`] makes a [`Model`] move and is what the behaviour talks to,
+//! through the trait [`rig::Rig`]; [`placeholder::model`] is a figure for it
+//! without any file.
 
+pub mod avatar;
+mod blossom;
+mod body;
 pub mod bones;
+pub mod breathing;
+pub mod clip;
+mod constraints;
+mod doll_pose;
+pub mod ease;
+mod faces;
+mod fingers;
+pub mod gesture;
+mod ik;
 pub mod load;
 pub mod model;
+pub mod mood;
+pub mod placeholder;
 pub mod ragdoll;
 pub mod rig;
+mod rng;
+mod shape;
+mod skeleton;
+mod springs;
 
+pub use avatar::{Avatar, AvatarError};
 pub use bones::HumanBone;
+pub use breathing::Breathing;
+pub use gesture::Gesture;
+pub use ik::CROUCH;
 pub use load::{LoadError, load_bytes, load_file};
 pub use model::Model;
+pub use ragdoll::{Joint, Ragdoll};

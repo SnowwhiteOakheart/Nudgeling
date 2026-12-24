@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::bones::HumanBone;
 use crate::model::{
-    Alpha, Collider, Constraint, ConstraintKind, Material, MeshInstance, Model, Morph, MorphBind, Node, OutlineMode,
-    Primitive, Skin, SpringChain, SpringJoint, Texture, Toon, Trs,
+    Alpha, Collider, Constraint, ConstraintKind, Material, MeshInstance, Model, Morph, MorphBind,
+    Node, OutlineMode, Primitive, Skin, SpringChain, SpringJoint, Texture, Toon, Trs,
 };
 
 /// Larger files are no figures.
@@ -38,15 +38,21 @@ pub fn load_file(path: &Path) -> Result<Model, LoadError> {
 pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
     // VRM files name extensions as required that the validation does not know.
     let file = gltf::Gltf::from_slice_without_validation(bytes)?;
-    let glb = gltf::Glb::from_slice(bytes).map_err(|_| LoadError::Content("only binary glTF (.glb, .vrm)"))?;
-    let json: Value = serde_json::from_slice(&glb.json).map_err(|_| LoadError::Content("broken JSON"))?;
+    let glb = gltf::Glb::from_slice(bytes)
+        .map_err(|_| LoadError::Content("only binary glTF (.glb, .vrm)"))?;
+    let json: Value =
+        serde_json::from_slice(&glb.json).map_err(|_| LoadError::Content("broken JSON"))?;
     let blob: &[u8] = file.blob.as_deref().unwrap_or_default();
     check_ranges(&file.document, blob)?;
 
     let mut model = Model::default();
     let map = read_nodes(&file.document, &json, &mut model)?;
     model.textures = read_textures(&file.document, blob);
-    model.materials = file.document.materials().map(|m| read_material(&m, &json)).collect();
+    model.materials = file
+        .document
+        .materials()
+        .map(|m| read_material(&m, &json))
+        .collect();
     // For primitives without a material.
     let plain = model.materials.len();
     model.materials.push(Material::default());
@@ -71,7 +77,10 @@ pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
 fn check_ranges(doc: &gltf::Document, blob: &[u8]) -> Result<(), LoadError> {
     const BAD: LoadError = LoadError::Content("data outside of the file");
     let view_ok = |v: &gltf::buffer::View<'_>| {
-        matches!(v.buffer().source(), gltf::buffer::Source::Bin) && v.offset().checked_add(v.length()).is_some_and(|e| e <= blob.len())
+        matches!(v.buffer().source(), gltf::buffer::Source::Bin)
+            && v.offset()
+                .checked_add(v.length())
+                .is_some_and(|e| e <= blob.len())
     };
     if !doc.views().all(|v| view_ok(&v)) {
         return Err(BAD);
@@ -79,7 +88,11 @@ fn check_ranges(doc: &gltf::Document, blob: &[u8]) -> Result<(), LoadError> {
     for a in doc.accessors() {
         let Some(view) = a.view() else { continue };
         let stride = view.stride().unwrap_or(a.size());
-        let end = a.count().saturating_sub(1).checked_mul(stride).and_then(|n| n.checked_add(a.offset() + a.size()));
+        let end = a
+            .count()
+            .saturating_sub(1)
+            .checked_mul(stride)
+            .and_then(|n| n.checked_add(a.offset() + a.size()));
         if a.count() > 0 && end.is_none_or(|e| e > view.length()) {
             return Err(BAD);
         }
@@ -88,7 +101,11 @@ fn check_ranges(doc: &gltf::Document, blob: &[u8]) -> Result<(), LoadError> {
 }
 
 /// Nodes in an order with parents first. Returns old index -> new index.
-fn read_nodes(doc: &gltf::Document, json: &Value, model: &mut Model) -> Result<Vec<usize>, LoadError> {
+fn read_nodes(
+    doc: &gltf::Document,
+    json: &Value,
+    model: &mut Model,
+) -> Result<Vec<usize>, LoadError> {
     let count = doc.nodes().count();
     let mut map = vec![usize::MAX; count];
     let mut has_parent = vec![false; count];
@@ -98,14 +115,21 @@ fn read_nodes(doc: &gltf::Document, json: &Value, model: &mut Model) -> Result<V
         }
     }
     let turned = json["extensions"]["VRM"].is_object();
-    let mut queue: std::collections::VecDeque<(gltf::Node<'_>, Option<usize>)> =
-        doc.nodes().filter(|n| !has_parent[n.index()]).map(|n| (n, None)).collect();
+    let mut queue: std::collections::VecDeque<(gltf::Node<'_>, Option<usize>)> = doc
+        .nodes()
+        .filter(|n| !has_parent[n.index()])
+        .map(|n| (n, None))
+        .collect();
     while let Some((node, parent)) = queue.pop_front() {
         if map[node.index()] != usize::MAX {
             return Err(LoadError::Content("a node with two parents"));
         }
         let (t, r, s) = node.transform().decomposed();
-        let mut rest = Trs { translation: t.into(), rotation: Quat::from_array(r).normalize(), scale: s.into() };
+        let mut rest = Trs {
+            translation: t.into(),
+            rotation: Quat::from_array(r).normalize(),
+            scale: s.into(),
+        };
         if turned && parent.is_none() {
             let half = Quat::from_rotation_y(std::f32::consts::PI);
             rest.translation = half * rest.translation;
@@ -113,7 +137,11 @@ fn read_nodes(doc: &gltf::Document, json: &Value, model: &mut Model) -> Result<V
         }
         let id = model.nodes.len();
         map[node.index()] = id;
-        model.nodes.push(Node { name: node.name().unwrap_or_default().to_owned(), parent, rest });
+        model.nodes.push(Node {
+            name: node.name().unwrap_or_default().to_owned(),
+            parent,
+            rest,
+        });
         queue.extend(node.children().map(|c| (c, Some(id))));
     }
     if model.nodes.len() != count {
@@ -128,10 +156,15 @@ fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
         .textures()
         .map(|t| {
             let data = match t.source().source() {
-                gltf::image::Source::View { view, .. } => blob.get(view.offset()..view.offset() + view.length()),
+                gltf::image::Source::View { view, .. } => {
+                    blob.get(view.offset()..view.offset() + view.length())
+                }
                 gltf::image::Source::Uri { .. } => None,
             };
-            (data, t.sampler().wrap_s() != gltf::texture::WrappingMode::ClampToEdge)
+            (
+                data,
+                t.sampler().wrap_s() != gltf::texture::WrappingMode::ClampToEdge,
+            )
         })
         .collect();
     // Decoding takes most of the loading time.
@@ -140,7 +173,9 @@ fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
             .iter()
             .map(|(data, repeat)| scope.spawn(move || decode(data.unwrap_or_default(), *repeat)))
             .collect();
-        jobs.into_iter().map(|j| j.join().unwrap_or_else(|_| white())).collect()
+        jobs.into_iter()
+            .map(|j| j.join().unwrap_or_else(|_| white()))
+            .collect()
     })
 }
 
@@ -148,7 +183,12 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
     match image::load_from_memory(data) {
         Ok(picture) => {
             let picture = picture.into_rgba8();
-            Texture { width: picture.width(), height: picture.height(), rgba: picture.into_raw(), repeat }
+            Texture {
+                width: picture.width(),
+                height: picture.height(),
+                rgba: picture.into_raw(),
+                repeat,
+            }
         }
         Err(error) => {
             tracing::warn!(%error, "a texture of the figure cannot be read");
@@ -158,14 +198,24 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
 }
 
 fn white() -> Texture {
-    Texture { width: 1, height: 1, rgba: vec![255; 4], repeat: true }
+    Texture {
+        width: 1,
+        height: 1,
+        rgba: vec![255; 4],
+        repeat: true,
+    }
 }
 
 fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
     let raw = m.index().map_or(&Value::Null, |i| &json["materials"][i]);
     let pbr = m.pbr_metallic_roughness();
-    let strength = num(&raw["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"], 1.0)
-        * num(&raw["extensions"]["VRMC_materials_hdr_emissiveMultiplier"]["emissiveMultiplier"], 1.0);
+    let strength = num(
+        &raw["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],
+        1.0,
+    ) * num(
+        &raw["extensions"]["VRMC_materials_hdr_emissiveMultiplier"]["emissiveMultiplier"],
+        1.0,
+    );
     let mut out = Material {
         name: m.name().unwrap_or_default().to_owned(),
         base_color: pbr.base_color_factor().into(),
@@ -202,7 +252,8 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
             shading_shift: num(&mtoon["shadingShiftFactor"], 0.0),
             shading_toony: num(&mtoon["shadingToonyFactor"], 0.9),
             gi_equalization: num(&mtoon["giEqualizationFactor"], 0.9),
-            matcap: vec3(&mtoon["matcapFactor"], Vec3::ONE) * f32::from(u8::from(mtoon["matcapTexture"].is_object())),
+            matcap: vec3(&mtoon["matcapFactor"], Vec3::ONE)
+                * f32::from(u8::from(mtoon["matcapTexture"].is_object())),
             matcap_texture: texture(&mtoon["matcapTexture"]),
             rim_color: vec3(&mtoon["parametricRimColorFactor"], Vec3::ZERO),
             rim_texture: texture(&mtoon["rimMultiplyTexture"]),
@@ -232,12 +283,17 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
             shading_toony: num(&extras["toon_hardness"], 0.95),
             rim_color: vec3(&extras["rim_color"], Vec3::ZERO),
             rim_power: num(&extras["rim_power"], 5.0),
-            outline: if width > 0.0 { OutlineMode::World } else { OutlineMode::None },
+            outline: if width > 0.0 {
+                OutlineMode::World
+            } else {
+                OutlineMode::None
+            },
             outline_width: width,
             outline_color: vec3(&extras["outline_color"], Vec3::ZERO),
             ..Toon::default()
         });
-        out.depth_write |= extras["depth_write"].as_bool().unwrap_or(false) || num(&extras["depth_write"], 0.0) > 0.0;
+        out.depth_write |= extras["depth_write"].as_bool().unwrap_or(false)
+            || num(&extras["depth_write"], 0.0) > 0.0;
     }
     out
 }
@@ -251,7 +307,10 @@ fn read_skins(doc: &gltf::Document, blob: &[u8], map: &[usize], model: &mut Mode
             .map(|m| m.map(|m| Mat4::from_cols_array_2d(&m)).collect())
             .unwrap_or_default();
         inverse_binds.resize(joints.len(), Mat4::IDENTITY);
-        model.skins.push(Skin { joints, inverse_binds });
+        model.skins.push(Skin {
+            joints,
+            inverse_binds,
+        });
     }
 }
 
@@ -270,10 +329,17 @@ fn read_meshes(
     for node in doc.nodes() {
         let Some(mesh) = node.mesh() else { continue };
         let raw = &json["meshes"][mesh.index()];
-        let names = [&raw["extras"]["targetNames"], &raw["primitives"][0]["extras"]["targetNames"]]
-            .into_iter()
-            .find_map(Value::as_array);
-        let count = mesh.primitives().map(|p| p.morph_targets().count()).max().unwrap_or(0);
+        let names = [
+            &raw["extras"]["targetNames"],
+            &raw["primitives"][0]["extras"]["targetNames"],
+        ]
+        .into_iter()
+        .find_map(Value::as_array);
+        let count = mesh
+            .primitives()
+            .map(|p| p.morph_targets().count())
+            .max()
+            .unwrap_or(0);
         let mut morph_weights = mesh.weights().map(<[f32]>::to_vec).unwrap_or_default();
         morph_weights.resize(count, 0.0);
         let instance = model.instances.len();
@@ -281,7 +347,13 @@ fn read_meshes(
             node: map[node.index()],
             skin: node.skin().map(|s| s.index()),
             morph_names: (0..count)
-                .map(|i| names.and_then(|n| n.get(i)).and_then(Value::as_str).unwrap_or_default().to_owned())
+                .map(|i| {
+                    names
+                        .and_then(|n| n.get(i))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned()
+                })
                 .collect(),
             morph_weights,
         });
@@ -304,13 +376,21 @@ fn read_meshes(
     Ok(instances)
 }
 
-fn read_primitive(p: &gltf::Primitive<'_>, blob: &[u8], morphs: usize) -> Result<Option<Primitive>, LoadError> {
+fn read_primitive(
+    p: &gltf::Primitive<'_>,
+    blob: &[u8],
+    morphs: usize,
+) -> Result<Option<Primitive>, LoadError> {
     let reader = p.reader(|_| Some(blob));
-    let Some(positions) = reader.read_positions() else { return Ok(None) };
+    let Some(positions) = reader.read_positions() else {
+        return Ok(None);
+    };
     let positions: Vec<Vec3> = positions.map(Vec3::from).collect();
     let count = positions.len();
     let last = u32::try_from(count).map_err(|_| LoadError::Content("too many points"))?;
-    let indices: Vec<u32> = reader.read_indices().map_or_else(|| (0..last).collect(), |i| i.into_u32().collect());
+    let indices: Vec<u32> = reader
+        .read_indices()
+        .map_or_else(|| (0..last).collect(), |i| i.into_u32().collect());
     if indices.iter().any(|i| *i >= last) {
         return Err(LoadError::Content("triangles without points"));
     }
@@ -319,10 +399,18 @@ fn read_primitive(p: &gltf::Primitive<'_>, blob: &[u8], morphs: usize) -> Result
         None => smooth_normals(&positions, &indices),
     };
     let mut out = Primitive {
-        uvs: reader.read_tex_coords(0).map_or_else(Vec::new, |t| t.into_f32().map(Vec2::from).collect()),
-        colors: reader.read_colors(0).map_or_else(Vec::new, |c| c.into_rgba_f32().map(Vec4::from).collect()),
-        joints: reader.read_joints(0).map_or_else(Vec::new, |j| j.into_u16().collect()),
-        weights: reader.read_weights(0).map_or_else(Vec::new, |w| w.into_f32().map(|w| normalized(w.into())).collect()),
+        uvs: reader
+            .read_tex_coords(0)
+            .map_or_else(Vec::new, |t| t.into_f32().map(Vec2::from).collect()),
+        colors: reader
+            .read_colors(0)
+            .map_or_else(Vec::new, |c| c.into_rgba_f32().map(Vec4::from).collect()),
+        joints: reader
+            .read_joints(0)
+            .map_or_else(Vec::new, |j| j.into_u16().collect()),
+        weights: reader.read_weights(0).map_or_else(Vec::new, |w| {
+            w.into_f32().map(|w| normalized(w.into())).collect()
+        }),
         positions,
         normals,
         indices,
@@ -363,7 +451,7 @@ fn normalized(w: Vec4) -> Vec4 {
 
 fn smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
     let mut out = vec![Vec3::ZERO; positions.len()];
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         let [a, b, c] = [t[0] as usize, t[1] as usize, t[2] as usize];
         let n = (positions[b] - positions[a]).cross(positions[c] - positions[a]);
         for i in [a, b, c] {
@@ -396,17 +484,27 @@ fn read_vrm1(json: &Value, map: &[usize], instances: &Instances, model: &mut Mod
     let colliders: Vec<Option<Collider>> = list(&springs["colliders"])
         .map(|c| {
             let capsule = &c["shape"]["capsule"];
-            let shape = if capsule.is_object() { capsule } else { &c["shape"]["sphere"] };
+            let shape = if capsule.is_object() {
+                capsule
+            } else {
+                &c["shape"]["sphere"]
+            };
             Some(Collider {
                 node: node(&c["node"], map)?,
                 offset: vec3(&shape["offset"], Vec3::ZERO),
                 radius: num(&shape["radius"], 0.0),
-                tail: capsule.is_object().then(|| vec3(&capsule["tail"], Vec3::ZERO)),
+                tail: capsule
+                    .is_object()
+                    .then(|| vec3(&capsule["tail"], Vec3::ZERO)),
             })
         })
         .collect();
     model.collider_groups = list(&springs["colliderGroups"])
-        .map(|g| list(&g["colliders"]).filter_map(|c| colliders.get(index(c)?).copied().flatten()).collect())
+        .map(|g| {
+            list(&g["colliders"])
+                .filter_map(|c| colliders.get(index(c)?).copied().flatten())
+                .collect()
+        })
         .collect();
     let groups = model.collider_groups.len();
     model.springs = list(&springs["springs"])
@@ -424,7 +522,10 @@ fn read_vrm1(json: &Value, map: &[usize], instances: &Instances, model: &mut Mod
                     })
                 })
                 .collect(),
-            collider_groups: list(&s["colliderGroups"]).filter_map(index).filter(|g| *g < groups).collect(),
+            collider_groups: list(&s["colliderGroups"])
+                .filter_map(index)
+                .filter(|g| *g < groups)
+                .collect(),
             open_end: false,
             center: node(&s["center"], map),
         })
@@ -432,18 +533,31 @@ fn read_vrm1(json: &Value, map: &[usize], instances: &Instances, model: &mut Mod
         .collect();
     for (i, raw) in list(&json["nodes"]).enumerate() {
         for (kind, c) in entries(&raw["extensions"]["VRMC_node_constraint"]["constraint"]) {
-            let Some(source) = node(&c["source"], map) else { continue };
+            let Some(source) = node(&c["source"], map) else {
+                continue;
+            };
             let kind = match kind.as_str() {
                 "roll" => ConstraintKind::Roll(axis(c["rollAxis"].as_str())),
                 "aim" => ConstraintKind::Aim(axis(c["aimAxis"].as_str())),
                 _ => ConstraintKind::Rotation,
             };
-            model.constraints.push(Constraint { node: map[i], source, weight: num(&c["weight"], 1.0), kind });
+            model.constraints.push(Constraint {
+                node: map[i],
+                source,
+                weight: num(&c["weight"], 1.0),
+                kind,
+            });
         }
     }
 }
 
-fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Instances, model: &mut Model) {
+fn read_vrm0(
+    json: &Value,
+    doc: &gltf::Document,
+    map: &[usize],
+    instances: &Instances,
+    model: &mut Model,
+) {
     let vrm = &json["extensions"]["VRM"];
     for bone in list(&vrm["humanoid"]["humanBones"]) {
         let name = bone["bone"].as_str().unwrap_or_default();
@@ -453,7 +567,12 @@ fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Inst
     }
     for face in list(&vrm["blendShapeMaster"]["blendShapeGroups"]) {
         let own = face["name"].as_str().unwrap_or_default();
-        let name = match face["presetName"].as_str().unwrap_or_default().to_ascii_lowercase().as_str() {
+        let name = match face["presetName"]
+            .as_str()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "joy" => "happy".to_owned(),
             "sorrow" => "sad".to_owned(),
             "fun" => "relaxed".to_owned(),
@@ -470,8 +589,14 @@ fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Inst
         };
         let mut binds = Vec::new();
         for b in list(&face["binds"]) {
-            let (Some(mesh), Some(morph)) = (index(&b["mesh"]), index(&b["index"])) else { continue };
-            for (i, _) in instances.iter().enumerate().filter(|(_, (_, m))| *m == mesh) {
+            let (Some(mesh), Some(morph)) = (index(&b["mesh"]), index(&b["index"])) else {
+                continue;
+            };
+            for (i, _) in instances
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, m))| *m == mesh)
+            {
                 binds.extend(bind(model, i, morph, num(&b["weight"], 100.0) / 100.0));
             }
         }
@@ -480,7 +605,9 @@ fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Inst
     let second = &vrm["secondaryAnimation"];
     model.collider_groups = list(&second["colliderGroups"])
         .map(|g| {
-            let Some(node) = node(&g["node"], map) else { return Vec::new() };
+            let Some(node) = node(&g["node"], map) else {
+                return Vec::new();
+            };
             list(&g["colliders"])
                 .map(|c| Collider {
                     node,
@@ -506,7 +633,10 @@ fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Inst
         };
         let chain = SpringChain {
             name: group["comment"].as_str().unwrap_or_default().to_owned(),
-            collider_groups: list(&group["colliderGroups"]).filter_map(index).filter(|g| *g < groups).collect(),
+            collider_groups: list(&group["colliderGroups"])
+                .filter_map(index)
+                .filter(|g| *g < groups)
+                .collect(),
             open_end: true,
             center: node(&group["center"], map),
             joints: Vec::new(),
@@ -515,7 +645,10 @@ fn read_vrm0(json: &Value, doc: &gltf::Document, map: &[usize], instances: &Inst
             hang(root, &chain, &|_| sample, &children, &mut model.springs);
         }
     }
-    for (i, raw) in list(&vrm["materialProperties"]).enumerate().take(doc.materials().count()) {
+    for (i, raw) in list(&vrm["materialProperties"])
+        .enumerate()
+        .take(doc.materials().count())
+    {
         convert_mtoon0(raw, &mut model.materials[i]);
     }
 }
@@ -532,11 +665,17 @@ fn hang(
     let mut at = Some(root);
     let mut branches = Vec::new();
     while let Some(node) = at {
-        joints.push(SpringJoint { node, ..joint(node) });
+        joints.push(SpringJoint {
+            node,
+            ..joint(node)
+        });
         at = children[node].first().copied();
         branches.extend(children[node].iter().skip(1).copied());
     }
-    out.push(SpringChain { joints, ..chain.clone() });
+    out.push(SpringChain {
+        joints,
+        ..chain.clone()
+    });
     for branch in branches {
         hang(branch, chain, joint, children, out);
     }
@@ -565,7 +704,14 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
     let f = |name: &str, or: f32| num(&raw["floatProperties"][name], or);
     let v = |name: &str, or: Vec4| {
         let c = &raw["vectorProperties"][name];
-        c.as_array().map_or(or, |_| Vec4::new(num(&c[0], or.x), num(&c[1], or.y), num(&c[2], or.z), num(&c[3], or.w)))
+        c.as_array().map_or(or, |_| {
+            Vec4::new(
+                num(&c[0], or.x),
+                num(&c[1], or.y),
+                num(&c[2], or.z),
+                num(&c[3], or.w),
+            )
+        })
     };
     let color = |name: &str, or: Vec4| {
         let c = v(name, or);
@@ -578,7 +724,8 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
     #[allow(clippy::cast_possible_truncation)]
     let mode = f("_BlendMode", 0.0) as i32;
     out.unlit = false;
-    out.alpha = [Alpha::Opaque, Alpha::Mask, Alpha::Blend, Alpha::Blend][mode.clamp(0, 3).unsigned_abs() as usize];
+    out.alpha = [Alpha::Opaque, Alpha::Mask, Alpha::Blend, Alpha::Blend]
+        [mode.clamp(0, 3).unsigned_abs() as usize];
     out.depth_write = mode != 2;
     out.alpha_cutoff = f("_Cutoff", 0.5);
     out.double_sided = f("_CullMode", 2.0) == 0.0;
@@ -586,7 +733,11 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
     {
         let queue = raw["renderQueue"].as_i64().unwrap_or(-1) as i32;
         let usual = [2000, 2450, 3000, 2501][mode.clamp(0, 3).unsigned_abs() as usize];
-        out.queue_offset = if queue > 0 && mode >= 2 { queue - usual } else { 0 };
+        out.queue_offset = if queue > 0 && mode >= 2 {
+            queue - usual
+        } else {
+            0
+        };
     }
     out.base_color = color("_Color", Vec4::ONE);
     out.base_texture = t("_MainTex").or(out.base_texture);
@@ -600,7 +751,11 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
         shading_shift: -shift - (1.0 - toony),
         shading_toony: toony,
         gi_equalization: 1.0 - f("_IndirectLightIntensity", 0.1),
-        matcap: if t("_SphereAdd").is_some() { Vec3::ONE } else { Vec3::ZERO },
+        matcap: if t("_SphereAdd").is_some() {
+            Vec3::ONE
+        } else {
+            Vec3::ZERO
+        },
         matcap_texture: t("_SphereAdd"),
         rim_color: color("_RimColor", Vec4::ZERO).truncate(),
         rim_texture: t("_RimTexture"),
@@ -613,16 +768,29 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
             2 => OutlineMode::Screen,
             _ => OutlineMode::None,
         },
-        outline_width: f("_OutlineWidth", 0.0) * if f("_OutlineWidthMode", 0.0) > 1.5 { 0.005 } else { 0.01 },
+        outline_width: f("_OutlineWidth", 0.0)
+            * if f("_OutlineWidthMode", 0.0) > 1.5 {
+                0.005
+            } else {
+                0.01
+            },
         outline_texture: t("_OutlineWidthTexture"),
         outline_color: color("_OutlineColor", Vec4::W).truncate(),
-        outline_lighting_mix: if f("_OutlineColorMode", 0.0) > 0.5 { f("_OutlineLightingMix", 1.0) } else { 0.0 },
+        outline_lighting_mix: if f("_OutlineColorMode", 0.0) > 0.5 {
+            f("_OutlineLightingMix", 1.0)
+        } else {
+            0.0
+        },
     });
 }
 
 /// A GLB from Blender: bones by their names, springs by custom properties.
 fn read_plain(json: &Value, map: &[usize], model: &mut Model) {
-    let joints: std::collections::BTreeSet<usize> = model.skins.iter().flat_map(|s| s.joints.iter().copied()).collect();
+    let joints: std::collections::BTreeSet<usize> = model
+        .skins
+        .iter()
+        .flat_map(|s| s.joints.iter().copied())
+        .collect();
     // The deform bone wins over a control bone of the same name.
     for pass in [true, false] {
         for (id, node) in model.nodes.iter().enumerate() {
@@ -633,8 +801,11 @@ fn read_plain(json: &Value, map: &[usize], model: &mut Model) {
             }
         }
     }
-    let extras: BTreeMap<usize, &Value> =
-        list(&json["nodes"]).enumerate().filter(|(_, n)| n["extras"].is_object()).map(|(i, n)| (map[i], &n["extras"])).collect();
+    let extras: BTreeMap<usize, &Value> = list(&json["nodes"])
+        .enumerate()
+        .filter(|(_, n)| n["extras"].is_object())
+        .map(|(i, n)| (map[i], &n["extras"]))
+        .collect();
     let colliders: Vec<Collider> = extras
         .iter()
         .filter(|(_, e)| num(&e["collider_radius"], 0.0) > 0.0)
@@ -642,11 +813,17 @@ fn read_plain(json: &Value, map: &[usize], model: &mut Model) {
             node: *node,
             offset: vec3(&e["collider_offset"], Vec3::ZERO),
             radius: num(&e["collider_radius"], 0.0),
-            tail: e["collider_tail"].is_array().then(|| vec3(&e["collider_tail"], Vec3::ZERO)),
+            tail: e["collider_tail"]
+                .is_array()
+                .then(|| vec3(&e["collider_tail"], Vec3::ZERO)),
         })
         .collect();
     let chain = SpringChain {
-        collider_groups: if colliders.is_empty() { Vec::new() } else { vec![0] },
+        collider_groups: if colliders.is_empty() {
+            Vec::new()
+        } else {
+            vec![0]
+        },
         open_end: true,
         ..SpringChain::default()
     };
@@ -654,9 +831,16 @@ fn read_plain(json: &Value, map: &[usize], model: &mut Model) {
         model.collider_groups.push(colliders);
     }
     let children = children(model);
-    for (root, e) in extras.iter().filter(|(_, e)| e["spring_stiffness"].is_number()) {
-        let parent_swings = std::iter::successors(model.nodes[*root].parent, |p| model.nodes[*p].parent)
-            .any(|p| extras.get(&p).is_some_and(|e| e["spring_stiffness"].is_number()));
+    for (root, e) in extras
+        .iter()
+        .filter(|(_, e)| e["spring_stiffness"].is_number())
+    {
+        let parent_swings =
+            std::iter::successors(model.nodes[*root].parent, |p| model.nodes[*p].parent).any(|p| {
+                extras
+                    .get(&p)
+                    .is_some_and(|e| e["spring_stiffness"].is_number())
+            });
         if parent_swings {
             continue;
         }
@@ -672,13 +856,88 @@ fn read_plain(json: &Value, map: &[usize], model: &mut Model) {
                 drag: get("spring_drag", 0.4),
             }
         };
-        let named = SpringChain { name: model.nodes[*root].name.clone(), ..chain.clone() };
+        let named = SpringChain {
+            name: model.nodes[*root].name.clone(),
+            ..chain.clone()
+        };
         hang(*root, &named, &of, &children, &mut model.springs);
+    }
+    name_faces(model);
+    for (node, e) in &extras {
+        let Some(source) = e["follow_bone"]
+            .as_str()
+            .and_then(|n| model.nodes.iter().position(|o| o.name == n))
+        else {
+            continue;
+        };
+        let on = Some(e["follow_axis"].as_str().unwrap_or("Y"));
+        let kind = match e["follow_kind"].as_str() {
+            Some("roll") => ConstraintKind::Roll(axis(on)),
+            Some("aim") => ConstraintKind::Aim(axis(on)),
+            _ => ConstraintKind::Rotation,
+        };
+        model.constraints.push(Constraint {
+            node: *node,
+            source,
+            weight: num(&e["follow_weight"], 1.0),
+            kind,
+        });
+    }
+}
+
+/// Shape keys called like the faces of VRM are those faces.
+fn name_faces(model: &mut Model) {
+    const FACES: [&str; 14] = [
+        "happy",
+        "angry",
+        "sad",
+        "relaxed",
+        "surprised",
+        "blink",
+        "blinkLeft",
+        "blinkRight",
+        "aa",
+        "ih",
+        "ou",
+        "ee",
+        "oh",
+        "neutral",
+    ];
+    for (instance, mesh) in model.instances.iter().enumerate() {
+        for (morph, name) in mesh.morph_names.iter().enumerate() {
+            if let Some(face) = FACES.iter().find(|f| f.eq_ignore_ascii_case(name)) {
+                let bind = MorphBind {
+                    instance,
+                    morph,
+                    weight: 1.0,
+                };
+                model
+                    .expressions
+                    .entry((*face).to_owned())
+                    .or_default()
+                    .push(bind);
+            }
+        }
+    }
+    if !model.expressions.contains_key("blink") {
+        let both: Vec<MorphBind> = ["blinkLeft", "blinkRight"]
+            .iter()
+            .filter_map(|f| model.expressions.get(*f))
+            .flatten()
+            .copied()
+            .collect();
+        if !both.is_empty() {
+            model.expressions.insert("blink".to_owned(), both);
+        }
     }
 }
 
 fn bind(model: &Model, instance: usize, morph: usize, weight: f32) -> Option<MorphBind> {
-    (morph < model.instances.get(instance)?.morph_weights.len()).then_some(MorphBind { instance, morph, weight })
+    (morph < model.instances.get(instance)?.morph_weights.len()).then_some(MorphBind {
+        instance,
+        morph,
+        weight,
+    })
 }
 
 fn list(v: &Value) -> impl Iterator<Item = &Value> {
@@ -726,5 +985,9 @@ fn axis(name: Option<&str>) -> Vec3 {
 }
 
 fn linear(c: f32) -> f32 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }

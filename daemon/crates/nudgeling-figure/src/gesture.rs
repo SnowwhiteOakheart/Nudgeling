@@ -1,0 +1,613 @@
+//! Timeline and geometry of the figure's gestures: how long each takes, how far
+//! the hands are in the pose and where they go. Positions are in model space
+//! (the figure faces +Z, its left side is +X), distances in body heights.
+
+use std::f32::consts::{PI, TAU};
+
+use glam::Vec3;
+
+use crate::ease::{lerp, smoothstep};
+
+macro_rules! gestures {
+    ($($name:ident $text:literal $seconds:literal),* $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Gesture { $($name),* }
+
+        impl Gesture {
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            /// Name in the protocol.
+            #[must_use]
+            pub const fn name(self) -> &'static str {
+                match self { $(Self::$name => $text),* }
+            }
+
+            /// `None` for unknown ones and for `""`.
+            #[must_use]
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name { $($text => Some(Self::$name),)* _ => None }
+            }
+
+            /// Length in seconds.
+            #[must_use]
+            pub const fn duration(self) -> f32 {
+                match self { $(Self::$name => $seconds),* }
+            }
+        }
+    };
+}
+
+gestures! {
+    Wave "wave" 2.3,
+    Stretch "stretch" 2.8,
+    Cheer "cheer" 1.3,
+    Flinch "flinch" 0.9,
+    Sulk "sulk" 3.4,
+    Nuzzle "nuzzle" 3.0,
+    Yawn "yawn" 2.1,
+    RubEyes "rub_eyes" 2.6,
+    Bow "bow" 2.8,
+    Heart "heart" 3.4,
+    Think "think" 2.8,
+    Sigh "sigh" 2.4,
+    Dance "dance" 6.0,
+    Rock "rock" 3.4,
+    Paper "paper" 3.4,
+    Scissors "scissors" 3.4,
+    Eat "eat" 3.4,
+    RaiseRightArm "raise_right_arm" 5.2,
+    RaiseLeftArm "raise_left_arm" 5.2,
+    RaiseArms "raise_arms" 5.2,
+    PointLeft "point_left" 3.2,
+    PointRight "point_right" 3.2,
+    Nod "nod" 1.65,
+    ShakeHead "shake_head" 1.86,
+    Clap "clap" 2.5,
+    Shrug "shrug" 2.2,
+    Crouch "crouch" 3.0,
+    Jump "jump" 2.1,
+    TurnAround "turn_around" 1.8,
+}
+
+/// Eating (stage only): when the bites are taken.
+pub const BITES_S: [f32; 3] = [0.75, 1.55, 2.35];
+/// The mouth opens this long before a bite and shuts this fast.
+const MOUTH_OPENS_S: f32 = 0.22;
+const MOUTH_SHUTS_S: f32 = 0.08;
+const CHEWS_PER_S: f32 = 2.2;
+/// Rock-paper-scissors: three beats with the fist, then the hand is shown.
+pub const BEAT_S: f32 = 0.45;
+/// An arm swings sideways from hanging down to straight up or to the side
+/// (radians above the horizontal) within this long.
+const ARM_DOWN: f32 = -1.3;
+const ARM_UP: f32 = 1.3;
+const ARM_SWING_S: f32 = 0.75;
+/// Three times each, see their durations.
+const NOD_S: f32 = 0.55;
+const SHAKE_S: f32 = 0.62;
+const CLAPS: f32 = 6.0;
+const CLAP_S: f32 = 0.3;
+const CLAPS_FROM_S: f32 = 0.35;
+/// One hop: winds up, is in the air from .0 to .1, lands softly.
+const HOPS: f32 = 2.0;
+pub const HOP_S: f32 = 1.05;
+pub const HOP_AIR: (f32, f32) = (0.28, 0.78);
+pub const HOP_HEIGHT: f32 = 0.28;
+
+impl Gesture {
+    /// Counts with the fist first.
+    #[must_use]
+    pub const fn is_hand_game(self) -> bool {
+        matches!(self, Self::Rock | Self::Paper | Self::Scissors)
+    }
+
+    /// Needs the floor below the feet; sitting it cheers instead.
+    #[must_use]
+    pub const fn is_standing_only(self) -> bool {
+        matches!(
+            self,
+            Self::Dance | Self::Crouch | Self::Jump | Self::TurnAround
+        )
+    }
+
+    /// Turns to the user first.
+    #[must_use]
+    pub const fn faces_user(self) -> bool {
+        matches!(
+            self,
+            Self::RaiseRightArm
+                | Self::RaiseLeftArm
+                | Self::RaiseArms
+                | Self::PointLeft
+                | Self::PointRight
+                | Self::Nod
+                | Self::ShakeHead
+                | Self::Clap
+                | Self::Shrug
+                | Self::Crouch
+                | Self::Jump
+                | Self::TurnAround
+        )
+    }
+
+    const fn raises_arms(self) -> bool {
+        matches!(
+            self,
+            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms
+        )
+    }
+
+    /// Poses with the elbows out to the sides instead of down and back.
+    pub(crate) const fn elbows_out(self) -> bool {
+        matches!(self, Self::Stretch | Self::Heart)
+    }
+
+    /// The figure faces the user: its left hand is on the right of the screen.
+    #[must_use]
+    pub const fn uses_hand(self, is_left: bool) -> bool {
+        match self {
+            Self::Nuzzle
+            | Self::Sigh
+            | Self::Dance
+            | Self::Nod
+            | Self::ShakeHead
+            | Self::TurnAround => false,
+            Self::RaiseLeftArm | Self::PointRight => is_left,
+            Self::Wave
+            | Self::Yawn
+            | Self::RubEyes
+            | Self::Bow
+            | Self::Think
+            | Self::Rock
+            | Self::Paper
+            | Self::Scissors
+            | Self::Eat
+            | Self::RaiseRightArm
+            | Self::PointLeft => !is_left,
+            _ => true,
+        }
+    }
+
+    /// How far the pose is taken at `t` (0 resting, 1 there): eased in and out.
+    #[must_use]
+    pub fn weight(self, t: f32) -> f32 {
+        let total = self.duration();
+        if t <= 0.0 || t >= total {
+            return 0.0;
+        }
+        let (rise, fall) = match self {
+            Self::Flinch => (0.1, 0.5),
+            Self::Cheer => (0.1, 0.4),
+            Self::Stretch | Self::Nuzzle => (0.7, 0.6),
+            Self::RubEyes => (0.7, 0.4),
+            Self::Yawn | Self::Clap => (0.3, 0.4),
+            Self::RaiseRightArm
+            | Self::RaiseLeftArm
+            | Self::RaiseArms
+            | Self::PointLeft
+            | Self::PointRight => (0.25, 0.25),
+            Self::Nod | Self::ShakeHead | Self::Jump | Self::TurnAround => (0.15, 0.2),
+            _ => (0.4, 0.4),
+        };
+        smoothstep(0.0, rise, t).min(smoothstep(0.0, fall, total - t))
+    }
+
+    /// Height of the feet above the floor in body heights.
+    #[must_use]
+    pub fn hop(self, t: f32) -> f32 {
+        if self != Self::Jump || t <= 0.0 || t >= HOPS * HOP_S {
+            return 0.0;
+        }
+        let share = ((t % HOP_S - HOP_AIR.0) / (HOP_AIR.1 - HOP_AIR.0)).clamp(0.0, 1.0);
+        HOP_HEIGHT * 4.0 * share * (1.0 - share)
+    }
+
+    /// How far the knees are bent, see `Rig::set_crouch`.
+    #[must_use]
+    pub fn squat(self, t: f32) -> f32 {
+        if t <= 0.0 || t >= self.duration() {
+            return 0.0;
+        }
+        match self {
+            Self::Crouch => 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t)),
+            Self::Jump => {
+                let (now, end) = (t % HOP_S, HOP_AIR.1);
+                let winds_up = 0.8
+                    * smoothstep(0.0, 0.2, now)
+                    * (1.0 - smoothstep(0.2, HOP_AIR.0 + 0.04, now));
+                let lands = 0.6
+                    * smoothstep(end - 0.04, end + 0.07, now)
+                    * (1.0 - smoothstep(end + 0.08, HOP_S, now));
+                // The legs are drawn up a little in the air.
+                winds_up.max(lands).max(0.35 * self.hop(t) / HOP_HEIGHT)
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// Turn around its own axis on top of the facing, radians; ends at a full turn.
+    #[must_use]
+    pub fn turn(self, t: f32) -> f32 {
+        if self == Self::TurnAround {
+            TAU * smoothstep(0.1, 1.7, t)
+        } else {
+            0.0
+        }
+    }
+
+    /// Side of the screen it points at: -1 left, 1 right, 0 = it does not point.
+    #[must_use]
+    pub const fn pointing_side(self) -> f32 {
+        match self {
+            Self::PointLeft => -1.0,
+            Self::PointRight => 1.0,
+            _ => 0.0,
+        }
+    }
+
+    /// How far the shoulders are raised, radians.
+    #[must_use]
+    pub fn shoulder_lift(self, t: f32) -> f32 {
+        if self == Self::Shrug {
+            0.24 * self.weight(t)
+        } else if self.raises_arms() {
+            0.3 * self.arm_swing(t)
+        } else {
+            0.0
+        }
+    }
+
+    /// An arm on its way from hanging (0) to where it is held (1) and back.
+    fn arm_swing(self, t: f32) -> f32 {
+        smoothstep(0.0, ARM_SWING_S, t) * smoothstep(0.0, ARM_SWING_S, self.duration() - t)
+    }
+
+    /// Where the fingers and the palm point; `None` = the hand stays as the arm holds it.
+    #[must_use]
+    pub fn hand_aim(self, is_left: bool, t: f32) -> Option<(Vec3, Vec3)> {
+        let out = side(is_left);
+        match self {
+            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
+                let angle = lerp(ARM_DOWN, ARM_UP, self.arm_swing(t));
+                Some((
+                    Vec3::new(out * angle.cos(), angle.sin(), 0.0),
+                    Vec3::new(-out * 0.2, -0.2, 1.0),
+                ))
+            }
+            Self::PointLeft | Self::PointRight => {
+                let angle = lerp(ARM_DOWN, 0.0, self.arm_swing(t));
+                Some((
+                    Vec3::new(out * angle.cos(), angle.sin(), 0.0),
+                    Vec3::new(-out * 0.2, -1.0, 0.4),
+                ))
+            }
+            Self::Clap => Some((Vec3::new(-out * 0.1, 0.75, 0.65), Vec3::new(-out, 0.0, 0.0))),
+            Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
+            _ => None,
+        }
+    }
+
+    /// Where the hand goes; `height` = body height.
+    #[must_use]
+    pub fn hand_target(self, is_left: bool, t: f32, head: Vec3, hips: Vec3, height: f32) -> Vec3 {
+        let out = side(is_left);
+        let from_head = |x: f32, y: f32, z: f32| head + Vec3::new(x, y, z) * height;
+        let from_hips = |x: f32, y: f32, z: f32| hips + Vec3::new(x, y, z) * height;
+        match self {
+            Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
+            Self::Stretch => from_head(out * 0.06, 0.24, 0.0),
+            Self::Heart => from_head(out * 0.035, 0.17, 0.03),
+            Self::Cheer => from_hips(out * 0.09, 0.27, 0.11),
+            Self::Flinch => from_hips(out * 0.05, 0.19, 0.11),
+            Self::Sulk => crossed_arm(is_left, hips, height),
+            Self::Yawn => from_head(0.0, -0.012, 0.08),
+            Self::Rock | Self::Paper | Self::Scissors => {
+                // Down on every beat, then held out to the user.
+                let up = if shows_hand(t) {
+                    0.0
+                } else {
+                    0.07 * (t / BEAT_S * PI).cos().abs()
+                };
+                from_hips(out * 0.07, 0.2 + up, 0.17)
+            }
+            Self::Eat => from_head(out * 0.03, -0.1, 0.1),
+            Self::Think => from_head(out * 0.01, -0.065, 0.07),
+            Self::RubEyes => {
+                let circle = t * 13.0;
+                from_head(
+                    out * 0.035 + 0.007 * circle.cos(),
+                    0.022 + 0.006 * circle.sin(),
+                    0.075,
+                )
+            }
+            Self::Bow => {
+                let bent = bow_bend(t);
+                from_hips(0.02, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent)
+            }
+            Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
+                swung(out, lerp(ARM_DOWN, ARM_UP, self.arm_swing(t)), head, height)
+            }
+            Self::PointLeft | Self::PointRight => {
+                swung(out, lerp(ARM_DOWN, 0.02, self.arm_swing(t)), head, height)
+            }
+            Self::Clap => from_hips(out * (0.016 + 0.085 * clap_gap(t)), 0.16, 0.17),
+            Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
+            // On its knees.
+            Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
+            Self::Jump => {
+                // The arms swing up with the hop.
+                let up = self.hop(t) / HOP_HEIGHT;
+                from_hips(out * (0.15 + 0.09 * up), 0.02 + 0.22 * up, 0.04 + 0.03 * up)
+            }
+            Self::Nuzzle
+            | Self::Sigh
+            | Self::Dance
+            | Self::Nod
+            | Self::ShakeHead
+            | Self::TurnAround => hips,
+        }
+    }
+
+    /// Extra head rotation (x = nod down, y = turn, z = tilt), radians.
+    #[must_use]
+    pub fn head_tilt(self, t: f32) -> Vec3 {
+        let w = self.weight(t);
+        w * match self {
+            Self::Nuzzle => Vec3::new(-0.08, 0.0, 0.26),
+            Self::Yawn | Self::RubEyes => Vec3::new(0.14, 0.0, 0.0),
+            Self::Think => Vec3::new(0.1, 0.0, -0.08),
+            Self::Eat => Vec3::new(0.1, 0.0, 0.0),
+            Self::Heart => Vec3::new(-0.04, 0.0, 0.12),
+            Self::Sulk => Vec3::new(-0.06, 0.0, 0.06),
+            Self::Bow => Vec3::new(0.3 * bow_bend(t), 0.0, 0.0),
+            Self::Sigh => {
+                let lift = sigh_lift(t);
+                Vec3::new(if lift > 0.0 { -0.06 } else { -0.16 } * lift, 0.0, 0.0)
+            }
+            Self::Nod => Vec3::new(0.34 * (0.5 - 0.5 * (t / NOD_S * TAU).cos()), 0.0, 0.0),
+            Self::ShakeHead => Vec3::new(0.0, 0.45 * (t / SHAKE_S * TAU).sin(), 0.0),
+            Self::Shrug => Vec3::new(-0.04, 0.0, 0.2),
+            _ => Vec3::ZERO,
+        }
+    }
+
+    /// Forward bend of the spine in radians (negative = leaning back).
+    #[must_use]
+    pub fn spine_bend(self, t: f32) -> f32 {
+        let w = self.weight(t);
+        match self {
+            Self::Stretch => -0.18 * w * smoothstep(0.5, 1.3, t),
+            Self::Flinch => -0.12 * w,
+            Self::Sulk => -0.05 * w,
+            Self::Bow => 0.55 * bow_bend(t) * w,
+            Self::Sigh => -0.06 * sigh_lift(t) * w,
+            Self::Crouch | Self::Jump => 0.22 * self.squat(t),
+            _ => 0.0,
+        }
+    }
+}
+
+/// 1 on the left side of the body, which is at +X.
+pub(crate) const fn side(is_left: bool) -> f32 {
+    if is_left { 1.0 } else { -1.0 }
+}
+
+pub(crate) fn crossed_arm(is_left: bool, hips: Vec3, height: f32) -> Vec3 {
+    let (up, front) = if is_left { (0.15, 0.1) } else { (0.14, 0.125) };
+    hips + Vec3::new(-side(is_left) * 0.04, up, front) * height
+}
+
+/// Hand of a straight arm at `angle` above the horizontal, out of reach so
+/// that the elbow stays straight.
+fn swung(out: f32, angle: f32, head: Vec3, height: f32) -> Vec3 {
+    head + Vec3::new(
+        out * (0.09 + 0.5 * angle.cos()),
+        -0.07 + 0.5 * angle.sin(),
+        0.05,
+    ) * height
+}
+
+/// Bow: down, held a moment, up again (0..1).
+fn bow_bend(t: f32) -> f32 {
+    smoothstep(0.25, 0.95, t) * (1.0 - smoothstep(1.75, 2.5, t))
+}
+
+/// Sigh: the chest rises breathing in (to 1), sinks breathing out (to -1).
+fn sigh_lift(t: f32) -> f32 {
+    smoothstep(0.0, 0.9, t) - 2.0 * smoothstep(1.0, 1.8, t) + smoothstep(1.9, 2.4, t)
+}
+
+/// Distance between the clapping hands, 1 = widest.
+fn clap_gap(t: f32) -> f32 {
+    let claps = ((t - CLAPS_FROM_S) / CLAP_S).clamp(0.0, CLAPS);
+    0.5 + 0.5 * (claps * TAU).cos()
+}
+
+/// Whether the counting is over and the hand is out.
+#[must_use]
+pub fn shows_hand(t: f32) -> bool {
+    t >= 3.0 * BEAT_S
+}
+
+/// Share of the food that is left while eating.
+#[must_use]
+pub fn food_left(t: f32) -> f32 {
+    BITES_S
+        .iter()
+        .fold(1.0, |left, bite| {
+            left - 0.33 * smoothstep(*bite, bite + MOUTH_SHUTS_S, t)
+        })
+        .max(0.0)
+}
+
+/// How far the mouth is open while eating: wide before a bite, then chewing.
+#[must_use]
+pub fn eating_mouth(t: f32) -> f32 {
+    let mut last = None;
+    for bite in BITES_S {
+        if t >= bite - MOUTH_OPENS_S && t < bite {
+            return 0.75 * smoothstep(bite - MOUTH_OPENS_S, bite, t);
+        }
+        if t >= bite {
+            last = Some(bite);
+        }
+    }
+    let Some(last) = last else { return 0.0 };
+    let chewing = 0.08 + 0.2 * (PI * CHEWS_PER_S * (t - last)).sin().abs();
+    let shut = lerp(0.75, chewing, smoothstep(0.0, MOUTH_SHUTS_S, t - last));
+    shut * (1.0 - smoothstep(2.9, 3.1, t))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, eating_mouth, food_left};
+    use crate::fingers::curls;
+    use glam::Vec3;
+    use std::f32::consts::TAU;
+
+    const HEAD: Vec3 = Vec3::new(0.0, 1.4, 0.0);
+    const HIPS: Vec3 = Vec3::new(0.0, 0.85, 0.0);
+
+    /// How often `value` of the time is highest for a moment.
+    fn peaks(kind: G, value: impl Fn(f32) -> f32) -> usize {
+        let mut t = 0.01;
+        let mut count = 0;
+        while t < kind.duration() {
+            let now = value(t);
+            let rises = now > value(t - 0.01) + 0.00001 && now >= value(t + 0.01) - 0.00001;
+            count += usize::from(rises && now > value(0.0) + 0.02);
+            t += 0.01;
+        }
+        count
+    }
+
+    #[test]
+    fn gestures_start_and_end_at_rest() {
+        for kind in G::ALL {
+            let total = kind.duration();
+            assert_eq!(G::from_name(kind.name()), Some(*kind));
+            assert!(kind.weight(total * 0.45) > 0.95, "{kind:?} is fully taken");
+            for t in [0.0, total] {
+                assert!(
+                    kind.weight(t) == 0.0 && kind.hop(t) == 0.0 && kind.squat(t) == 0.0,
+                    "{kind:?} at {t}"
+                );
+                assert!(
+                    kind.head_tilt(t).length() < 1e-5 && kind.spine_bend(t) == 0.0,
+                    "{kind:?} at {t}"
+                );
+                assert!(kind.shoulder_lift(t).abs() < 1e-5, "{kind:?} at {t}");
+            }
+            let hands = kind.uses_hand(true) || kind.uses_hand(false);
+            assert_eq!(
+                curls(*kind, 1.0).is_some(),
+                hands,
+                "{kind:?} has fingers for its hands"
+            );
+        }
+        assert!(
+            !G::Wave.uses_hand(true) && G::Wave.uses_hand(false),
+            "waves with the right hand"
+        );
+        assert_eq!(G::from_name("nope"), None);
+    }
+
+    #[test]
+    fn hands_go_where_they_should() {
+        let middle = G::RaiseArms.duration() * 0.5;
+        for (is_left, out) in [(true, 1.0), (false, -1.0)] {
+            let up = G::RaiseArms.hand_target(is_left, middle, HEAD, HIPS, 1.6);
+            assert!(
+                up.y > HEAD.y + 0.3 && up.x * out > 0.12,
+                "beside and above the head: {up}"
+            );
+            let low = G::RaiseArms.hand_target(is_left, 0.05, HEAD, HIPS, 1.6);
+            assert!(
+                low.y < HIPS.y && low.x * out > 0.12,
+                "starts hanging: {low}"
+            );
+            assert!(
+                G::RaiseArms
+                    .hand_aim(is_left, middle)
+                    .is_some_and(|(_, palm)| palm.z > 0.9),
+                "shows its palm"
+            );
+            let beside = G::Shrug.hand_target(is_left, 1.1, HEAD, HIPS, 1.6);
+            assert!(beside.x * out > 0.3, "shrugs");
+        }
+        // The left of the screen is the figure's right, -X.
+        for (kind, side) in [(G::PointLeft, -1.0), (G::PointRight, 1.0)] {
+            let at = kind.hand_target(side > 0.0, 1.6, HEAD, HIPS, 1.6);
+            assert!(
+                at.x * side > 0.8 && (at.y - HEAD.y).abs() < 0.2,
+                "{kind:?}: {at}"
+            );
+            assert!(
+                kind.pointing_side() == side
+                    && kind.uses_hand(side > 0.0)
+                    && !kind.uses_hand(side < 0.0)
+            );
+            assert!(
+                kind.hand_aim(side > 0.0, 1.6)
+                    .is_some_and(|(fingers, _)| fingers.x * side > 0.99)
+            );
+        }
+        for i in 0..50u8 {
+            let at = G::Clap.hand_target(true, f32::from(i) * 0.05, HEAD, HIPS, 1.6);
+            assert!(at.x > 0.02, "the hands do not cross");
+        }
+    }
+
+    #[test]
+    fn repeats_as_often_as_it_should() {
+        assert_eq!(peaks(G::Nod, |t| G::Nod.head_tilt(t).x), 3);
+        assert_eq!(peaks(G::ShakeHead, |t| G::ShakeHead.head_tilt(t).y), 3);
+        assert_eq!(
+            peaks(G::Clap, |t| -G::Clap
+                .hand_target(true, t, HEAD, HIPS, 1.6)
+                .x),
+            6
+        );
+        assert_eq!(peaks(G::Jump, |t| G::Jump.hop(t)), 2);
+        for from in [0.0, HOP_S] {
+            assert!((G::Jump.hop(from + (HOP_AIR.0 + HOP_AIR.1) * 0.5) - HOP_HEIGHT).abs() < 1e-4);
+            assert!(
+                G::Jump.hop(from + HOP_AIR.0 - 0.001) == 0.0
+                    && G::Jump.hop(from + HOP_AIR.1 + 0.001) == 0.0
+            );
+            assert!(
+                G::Jump.squat(from + 0.2) > 0.6 && G::Jump.squat(from + HOP_AIR.1 + 0.07) > 0.4
+            );
+        }
+        assert!(G::Crouch.squat(1.5) > 1.2 && G::Crouch.hop(1.5) == 0.0);
+        let turns: Vec<f32> = (0..37u8)
+            .map(|i| G::TurnAround.turn(f32::from(i) * 0.05))
+            .collect();
+        assert!(
+            turns.windows(2).all(|w| w[1] >= w[0] && w[1] - w[0] < 0.4),
+            "turns on evenly"
+        );
+        assert!(
+            turns[0] == 0.0 && (turns[36] - TAU).abs() < 1e-4,
+            "one full turn"
+        );
+    }
+
+    #[test]
+    fn eats_in_bites() {
+        assert!(
+            food_left(0.0) == 1.0 && food_left(3.4) < 0.05,
+            "the snack is eaten up"
+        );
+        let mut before = 1.0;
+        for t in (0..69u8).map(|i| f32::from(i) * 0.05) {
+            assert!(
+                food_left(t) <= before && (0.0..=0.75).contains(&eating_mouth(t)),
+                "at {t}"
+            );
+            before = food_left(t);
+        }
+        assert!(eating_mouth(0.74) > 0.7, "opens its mouth for a bite");
+        assert!(eating_mouth(3.4) == 0.0, "shuts its mouth at the end");
+    }
+}

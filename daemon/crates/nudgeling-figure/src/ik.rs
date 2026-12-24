@@ -1,0 +1,398 @@
+//! What is added to the clips: analytic two-bone arms and legs, looking,
+//! leaning, breathing, gestures and the mood's posture. All in model space.
+
+use glam::{Affine3A, Mat3, Quat, Vec3};
+
+use crate::bones::HumanBone as B;
+use crate::doll_pose::{self, DollPose};
+use crate::ease::{smoothstep, wrap_angle};
+use crate::fingers::{self, Fingers};
+use crate::gesture::{Gesture, side};
+use crate::model::NodeId;
+use crate::mood::Posture;
+use crate::ragdoll::Points;
+use crate::skeleton::{Skeleton, arc};
+
+/// Elbows point down and back.
+const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
+/// For gestures with the elbows out to the sides (left arm).
+const ELBOW_POLE_OUT: Vec3 = Vec3::new(1.0, 0.0, -0.2);
+/// Knees point forward.
+const KNEE_POLE: Vec3 = Vec3::new(0.0, 0.2, 1.0);
+/// 55 degrees.
+const MAX_HEAD_ANGLE: f32 = 0.959_931;
+/// The eyes turn this much further than the head at most (9 degrees).
+const MAX_EYE_ANGLE: f32 = 0.157_08;
+/// Share of the gaze the head turns; the eyes do the rest.
+const HEAD_SHARE: f32 = 0.8;
+/// Forward/backward lean of the spine at `lean` = 1 (radians).
+const MAX_LEAN: f32 = 0.5;
+/// Chest pitch and shoulder lift at a full calm breath (radians).
+const BREATH_CHEST: f32 = 0.018;
+const BREATH_SHOULDER: f32 = 0.022;
+/// How far the lower legs swing while sitting (radians).
+const DANGLE_SWING: f32 = 0.2;
+/// How far the hips go down and back when it crouches (body heights).
+pub const CROUCH: (f32, f32) = (0.21, 0.07);
+
+/// Axis for nodding and leaning forward, and for tilting to the side.
+const PITCH: Vec3 = Vec3::X;
+const ROLL: Vec3 = Vec3::Z;
+
+const ARMS: [[B; 3]; 2] = [
+    [B::RightUpperArm, B::RightLowerArm, B::RightHand],
+    [B::LeftUpperArm, B::LeftLowerArm, B::LeftHand],
+];
+const LEGS: [[B; 3]; 2] = [
+    [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot],
+    [B::LeftUpperLeg, B::LeftLowerLeg, B::LeftFoot],
+];
+
+/// A pair for the right and the left side of the body, and how much it counts.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Reach {
+    /// World space.
+    pub(crate) right: Vec3,
+    pub(crate) left: Vec3,
+    pub(crate) weight: f32,
+}
+
+/// What the body does on top of the clips.
+#[derive(Debug, Clone)]
+pub(crate) struct Ik {
+    pub(crate) hands: Reach,
+    /// Ankles.
+    pub(crate) soles: Reach,
+    pub(crate) look_target: Vec3,
+    pub(crate) look_weight: f32,
+    /// Bent knees: 1 = a usual crouch, up to 1.6 = squatting deeply.
+    pub(crate) crouch: f32,
+    pub(crate) lean: f32,
+    /// About -1 (out) .. 1 (in).
+    pub(crate) breath: f32,
+    pub(crate) gesture: Option<Gesture>,
+    pub(crate) gesture_time: f32,
+    pub(crate) posture: Posture,
+    /// How far the legs dangle (1 = sitting) and the time for it.
+    pub(crate) dangle: f32,
+    pub(crate) dangle_time: f32,
+    /// How far the lower foot is held on the ground (1 = standing or walking).
+    pub(crate) grounded: f32,
+    /// Body that falls or hangs, and how much it determines the pose.
+    pub(crate) doll: Option<DollPose>,
+    pub(crate) doll_weight: f32,
+    /// Points of the standing body.
+    pub(crate) rest_points: Option<Points>,
+    /// Body height; distances of gestures scale with it.
+    height: f32,
+    fingers: Fingers,
+}
+
+impl Ik {
+    pub(crate) fn new(skeleton: &Skeleton, height: f32) -> Self {
+        Self {
+            hands: Reach::default(),
+            soles: Reach::default(),
+            look_target: Vec3::ZERO,
+            look_weight: 0.0,
+            crouch: 0.0,
+            lean: 0.0,
+            breath: 0.0,
+            gesture: None,
+            gesture_time: 0.0,
+            posture: Posture::default(),
+            dangle: 0.0,
+            dangle_time: 0.0,
+            grounded: 0.0,
+            doll: None,
+            doll_weight: 0.0,
+            rest_points: doll_pose::points(skeleton, true, height),
+            height,
+            fingers: Fingers::new(skeleton),
+        }
+    }
+
+    /// `to_model`: from world to model space.
+    pub(crate) fn apply(&self, skeleton: &mut Skeleton, to_model: &Affine3A) {
+        if let (Some(doll), Some(rest)) = (&self.doll, &self.rest_points)
+            && self.doll_weight > 0.001
+        {
+            doll_pose::apply(skeleton, doll, to_model, rest, self.doll_weight);
+            return;
+        }
+        let t = self.gesture_time;
+        let bend =
+            self.lean.clamp(-1.0, 1.0) * MAX_LEAN + self.gesture.map_or(0.0, |g| g.spine_bend(t));
+        skeleton.rotate_bone(B::Spine, PITCH, bend + self.posture.bend);
+        skeleton.rotate_bone(B::Spine, ROLL, self.posture.roll);
+        if self.dangle > 0.001 {
+            self.swing_legs(skeleton);
+        }
+        if self.crouch > 0.001 {
+            self.crouch_down(skeleton);
+        }
+        if self.soles.weight > 0.001 {
+            solve_leg(
+                skeleton,
+                true,
+                to_model.transform_point3(self.soles.left),
+                self.soles.weight,
+            );
+            solve_leg(
+                skeleton,
+                false,
+                to_model.transform_point3(self.soles.right),
+                self.soles.weight,
+            );
+        }
+        self.breathe(skeleton);
+        self.lift_shoulders(skeleton);
+        if self.look_weight > 0.001 {
+            self.look(skeleton, to_model.transform_point3(self.look_target));
+        }
+        self.tilt_head(skeleton);
+        // Window pushing owns the arms; gestures only play with free hands.
+        if self.hands.weight > 0.001 {
+            for (is_left, target) in [(true, self.hands.left), (false, self.hands.right)] {
+                let target = to_model.transform_point3(target);
+                solve_limb(
+                    skeleton,
+                    ARMS[usize::from(is_left)],
+                    target,
+                    self.hands.weight,
+                    ELBOW_POLE,
+                );
+                // Flat hands against the window.
+                self.fingers
+                    .apply(skeleton, is_left, &fingers::OPEN, self.hands.weight);
+            }
+        } else {
+            self.pose_idle_hands(skeleton);
+            if let Some(gesture) = self.gesture {
+                self.pose_hands(skeleton, gesture);
+            }
+        }
+        if self.grounded > 0.001 {
+            self.stand_on_ground(skeleton);
+        }
+    }
+
+    /// Clips come from bodies with other proportions: lifts or lowers the hips so
+    /// that the lower foot touches the ground.
+    fn stand_on_ground(&self, skeleton: &mut Skeleton) {
+        if let (Some(gap), Some(hips)) = (foot_height(skeleton), skeleton.bone(B::Hips)) {
+            let at = skeleton.at(hips);
+            skeleton.move_to(hips, at - Vec3::Y * gap * self.grounded);
+        }
+    }
+
+    fn breathe(&self, skeleton: &mut Skeleton) {
+        if self.breath.abs() < 0.001 {
+            return;
+        }
+        let chest = if skeleton.bone(B::UpperChest).is_some() {
+            B::UpperChest
+        } else {
+            B::Chest
+        };
+        skeleton.rotate_bone(chest, PITCH, -BREATH_CHEST * self.breath);
+        // The head stays level, only the chest rises.
+        skeleton.rotate_bone(B::Neck, PITCH, BREATH_CHEST * self.breath);
+        skeleton.rotate_bone(B::LeftShoulder, ROLL, BREATH_SHOULDER * self.breath);
+        skeleton.rotate_bone(B::RightShoulder, ROLL, -BREATH_SHOULDER * self.breath);
+    }
+
+    fn lift_shoulders(&self, skeleton: &mut Skeleton) {
+        let Some(gesture) = self.gesture else { return };
+        let lift = gesture.shoulder_lift(self.gesture_time);
+        for (is_left, bone) in [(true, B::LeftShoulder), (false, B::RightShoulder)] {
+            if lift >= 0.001 && gesture.uses_hand(is_left) {
+                skeleton.rotate_bone(bone, ROLL, lift * side(is_left));
+            }
+        }
+    }
+
+    fn tilt_head(&self, skeleton: &mut Skeleton) {
+        let tilt = self.posture.head
+            + self
+                .gesture
+                .map_or(Vec3::ZERO, |g| g.head_tilt(self.gesture_time));
+        skeleton.rotate_bone(B::Head, Vec3::Y, tilt.y);
+        skeleton.rotate_bone(B::Head, PITCH, tilt.x);
+        skeleton.rotate_bone(B::Head, ROLL, tilt.z);
+    }
+
+    fn swing_legs(&self, skeleton: &mut Skeleton) {
+        for (bone, phase) in [(B::LeftLowerLeg, 0.0), (B::RightLowerLeg, 2.4)] {
+            let angle = (self.dangle_time * 2.1 + phase).sin() * DANGLE_SWING * self.dangle;
+            skeleton.rotate_bone(bone, PITCH, -angle);
+        }
+    }
+
+    /// Hands behind the back, on the hip or crossed, depending on the mood.
+    fn pose_idle_hands(&self, skeleton: &mut Skeleton) {
+        let Some(hips) = skeleton.bone(B::Hips) else {
+            return;
+        };
+        if self.posture.hand_weight <= 0.001 {
+            return;
+        }
+        let hips_at = skeleton.at(hips);
+        let weight = smoothstep(0.0, 1.0, self.posture.hand_weight);
+        let hands = self.posture.hands;
+        for is_left in [true, false] {
+            if hands.uses(is_left) {
+                let target = hands.target(is_left, hips_at, self.height);
+                solve_limb(
+                    skeleton,
+                    ARMS[usize::from(is_left)],
+                    target,
+                    weight,
+                    hands.elbow_pole(is_left),
+                );
+            }
+        }
+    }
+
+    fn pose_hands(&self, skeleton: &mut Skeleton, gesture: Gesture) {
+        let t = self.gesture_time;
+        let weight = gesture.weight(t);
+        let (Some(head), Some(hips)) = (skeleton.bone(B::Head), skeleton.bone(B::Hips)) else {
+            return;
+        };
+        if weight <= 0.001 {
+            return;
+        }
+        let (head_at, hips_at) = (skeleton.at(head), skeleton.at(hips));
+        for is_left in [true, false] {
+            if !gesture.uses_hand(is_left) {
+                continue;
+            }
+            let pole = if gesture.elbows_out() {
+                ELBOW_POLE_OUT * Vec3::new(side(is_left), 1.0, 1.0)
+            } else {
+                ELBOW_POLE
+            };
+            let target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
+            if let Some((fingers, palm)) = gesture.hand_aim(is_left, t) {
+                aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
+            }
+            if let Some(curls) = fingers::curls(gesture, t) {
+                self.fingers.apply(skeleton, is_left, &curls, weight);
+            }
+        }
+    }
+
+    /// Hips down, feet stay.
+    fn crouch_down(&self, skeleton: &mut Skeleton) {
+        let (Some(hips), Some(left), Some(right)) = (
+            skeleton.bone(B::Hips),
+            skeleton.bone(B::LeftFoot),
+            skeleton.bone(B::RightFoot),
+        ) else {
+            return;
+        };
+        let feet = (skeleton.at(left), skeleton.at(right));
+        let down = Vec3::new(0.0, CROUCH.0, CROUCH.1) * self.height * self.crouch;
+        let at = skeleton.at(hips);
+        skeleton.move_to(hips, at - down);
+        solve_leg(skeleton, true, feet.0, 1.0);
+        solve_leg(skeleton, false, feet.1, 1.0);
+    }
+
+    fn look(&self, skeleton: &mut Skeleton, target: Vec3) {
+        let Some(head) = skeleton.bone(B::Head) else {
+            return;
+        };
+        let want = (target - skeleton.at(head)).normalize_or(Vec3::Z);
+        let angle = Vec3::Z.angle_between(want);
+        // Straight ahead, or exactly behind: no meaningful turn.
+        let Some(axis) = Vec3::Z.cross(want).try_normalize() else {
+            return;
+        };
+        if angle < 0.0001 {
+            return;
+        }
+        let head_angle = (angle * HEAD_SHARE).min(MAX_HEAD_ANGLE) * self.look_weight;
+        skeleton.rotate_bone(B::Head, axis, head_angle);
+        let eye_angle = (angle * self.look_weight - head_angle).min(MAX_EYE_ANGLE);
+        skeleton.rotate_bone(B::LeftEye, axis, eye_angle);
+        skeleton.rotate_bone(B::RightEye, axis, eye_angle);
+    }
+}
+
+/// Height of the lower foot (ankle or toes) above its place while standing.
+pub(crate) fn foot_height(skeleton: &Skeleton) -> Option<f32> {
+    [B::LeftFoot, B::RightFoot, B::LeftToes, B::RightToes]
+        .into_iter()
+        .filter_map(|b| skeleton.bone(b))
+        .map(|n| skeleton.at(n).y - skeleton.rest_at(n).y)
+        .reduce(f32::min)
+}
+
+/// Turns the hand from its rest (T-pose, palm down) to where fingers and palm
+/// should point. The forearm takes half of the twist, as a real one does.
+fn aim_hand(skeleton: &mut Skeleton, is_left: bool, fingers: Vec3, palm: Vec3, weight: f32) {
+    let [_, lower, hand] = ARMS[usize::from(is_left)];
+    let (Some(lower), Some(hand)) = (skeleton.bone(lower), skeleton.bone(hand)) else {
+        return;
+    };
+    let out = Vec3::X * side(is_left);
+    let Some(back) = (fingers * palm.dot(fingers) - palm).try_normalize() else {
+        return;
+    };
+    let turned = Mat3::from_cols(fingers, back, fingers.cross(back))
+        * Mat3::from_cols(out, Vec3::Y, out.cross(Vec3::Y)).transpose();
+    let wanted = Quat::from_mat3(&turned) * skeleton.rest_turns[hand];
+    let along = (skeleton.at(hand) - skeleton.at(lower)).normalize_or(out);
+    let change = wanted * skeleton.turn(hand).inverse();
+    let twist = wrap_angle(2.0 * change.xyz().dot(along).atan2(change.w));
+    skeleton.rotate(lower, Quat::from_axis_angle(along, twist * 0.5 * weight));
+    skeleton.set_turn(hand, skeleton.turn(hand).slerp(wanted, weight));
+}
+
+/// The knee points forward and the foot keeps its direction.
+fn solve_leg(skeleton: &mut Skeleton, is_left: bool, target: Vec3, weight: f32) {
+    let bones = LEGS[usize::from(is_left)];
+    let Some(foot) = skeleton.bone(bones[2]) else {
+        return;
+    };
+    let before = skeleton.turn(foot);
+    solve_limb(skeleton, bones, target, weight, KNEE_POLE);
+    skeleton.set_turn(foot, before);
+}
+
+fn solve_limb(skeleton: &mut Skeleton, bones: [B; 3], target: Vec3, weight: f32, pole_hint: Vec3) {
+    let [Some(upper), Some(lower), Some(end)] = bones.map(|b| skeleton.bone(b)) else {
+        return;
+    };
+    let (p_up, p_low) = (skeleton.at(upper), skeleton.at(lower));
+    let (l1, l2) = (p_up.distance(p_low), p_low.distance(skeleton.at(end)));
+    if l1 < 0.0001 || l2 < 0.0001 || !target.is_finite() {
+        return;
+    }
+    let to_target = target - p_up;
+    let d = to_target.length().max(0.01).min((l1 + l2) * 0.999);
+    let dir = to_target.normalize_or(Vec3::NEG_Y);
+    let pole = (pole_hint - dir * pole_hint.dot(dir)).normalize_or(Vec3::NEG_Y);
+    let a = ((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d))
+        .clamp(-1.0, 1.0)
+        .acos();
+    let elbow = p_up + (dir * a.cos() + pole * a.sin()) * l1;
+    // Upper part: from where it points now to the elbow.
+    blend(skeleton, upper, arc(p_low - p_up, elbow - p_up), weight);
+    // Lower part: read again after its parent moved.
+    let from = skeleton.at(lower);
+    blend(
+        skeleton,
+        lower,
+        arc(skeleton.at(end) - from, target - from),
+        weight,
+    );
+}
+
+fn blend(skeleton: &mut Skeleton, node: NodeId, by: Quat, weight: f32) {
+    let now = skeleton.turn(node);
+    skeleton.set_turn(node, now.slerp(by * now, weight));
+}

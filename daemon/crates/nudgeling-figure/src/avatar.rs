@@ -1,0 +1,452 @@
+//! A figure that moves: clips, IK, constraints and springs, in this order
+//! every frame, each on top of the one before.
+
+use std::f32::consts::{FRAC_PI_2, PI};
+use std::path::PathBuf;
+
+use glam::{Affine3A, Quat, Vec3};
+
+use crate::blossom::Blossom;
+use crate::body::{Body, Role};
+use crate::bones::HumanBone as B;
+use crate::clip::ClipError;
+use crate::constraints::Constraints;
+use crate::doll_pose::{self, DollPose};
+use crate::ease::{lerp_angle, move_toward, wrap_angle};
+use crate::faces::Faces;
+use crate::gesture::Gesture;
+use crate::ik::{Ik, Reach};
+use crate::model::{Model, NodeId};
+use crate::ragdoll::{Joint, Ragdoll};
+use crate::rig::{Aabb, BodyState, Pose, Prop, Rig};
+use crate::shape::BodyShape;
+use crate::skeleton::Skeleton;
+use crate::springs::Springs;
+
+/// The head bone sits this far up the body.
+const HEAD_SHARE: f32 = 0.88;
+/// From the hips down to the seat (share of the body height).
+const SEAT_BELOW_HIPS: f32 = 0.05;
+/// The walk clip is never played slower or faster than this.
+const WALK_TEMPO: (f32, f32) = (0.6, 2.2);
+/// Height the body hangs from while carried (share of the body height).
+const GRIP_HEIGHT: f32 = 0.85;
+/// What is around the bones (share of the body height).
+const FLESH: f32 = 0.09;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AvatarError {
+    #[error("the figure has no bone for {0}")]
+    MissingBone(&'static str),
+    #[error("a built-in clip is broken: {0}")]
+    Clip(#[from] ClipError),
+}
+
+#[derive(Debug, Clone)]
+pub struct Avatar {
+    model: Model,
+    skeleton: Skeleton,
+    body: Body,
+    ik: Ik,
+    constraints: Constraints,
+    springs: Springs,
+    faces: Faces,
+    shape: BodyShape,
+    blossom: Option<Blossom>,
+    /// Name of the color; empty without a blossom.
+    blossom_color: String,
+    /// Nodes that move the meshes.
+    bones: Vec<NodeId>,
+    /// Around all bones as posed, model space.
+    outline: Option<Aabb>,
+    pose: Pose,
+
+    height: f32,
+    seat_height: f32,
+    clip_walk_speed: f32,
+
+    position: Vec3,
+    state: BodyState,
+    talking: bool,
+    walk_speed: f32,
+    facing: f32,
+    /// Smoothed facing (radians) and the turn of a gesture on top of it.
+    yaw: f32,
+    turn: f32,
+    swing: f32,
+}
+
+impl Avatar {
+    /// The model needs at least hips and a head; what else is missing does not move.
+    pub fn new(model: Model) -> Result<Self, AvatarError> {
+        for bone in [B::Hips, B::Head] {
+            if model.bone(bone).is_none() {
+                return Err(AvatarError::MissingBone(bone.name()));
+            }
+        }
+        let mut skeleton = Skeleton::new(&model);
+        let head = skeleton
+            .bone(B::Head)
+            .map_or(0.0, |n| skeleton.rest_at(n).y);
+        let height = if head > 0.01 { head / HEAD_SHARE } else { 1.6 };
+        let body = Body::new(&skeleton)?;
+        let clip_walk_speed = body.measure_walk(&mut skeleton);
+        let seat_height = body
+            .sitting_hips(&skeleton)
+            .map_or(height * 0.28, |h| (h - height * SEAT_BELOW_HIPS).max(0.0));
+        let mut bones: Vec<NodeId> = model
+            .skins
+            .iter()
+            .flat_map(|s| s.joints.iter().copied())
+            .collect();
+        bones.extend(model.humanoid.values());
+        bones.sort_unstable();
+        bones.dedup();
+        let pose = Pose {
+            root: Affine3A::IDENTITY,
+            globals: skeleton.globals.clone(),
+            morphs: model
+                .instances
+                .iter()
+                .map(|i| i.morph_weights.clone())
+                .collect(),
+        };
+        let mut out = Self {
+            ik: Ik::new(&skeleton, height),
+            constraints: Constraints::new(&model, &skeleton),
+            springs: Springs::new(&model, &skeleton),
+            faces: Faces::new(&model),
+            shape: BodyShape::new(&model, &skeleton),
+            blossom: None,
+            blossom_color: String::new(),
+            bones,
+            outline: None,
+            pose,
+            height,
+            seat_height,
+            clip_walk_speed,
+            position: Vec3::ZERO,
+            state: BodyState::Idle,
+            talking: false,
+            walk_speed: 1.0,
+            facing: 0.0,
+            yaw: 0.0,
+            turn: 0.0,
+            swing: 0.0,
+            model,
+            skeleton,
+            body,
+        };
+        out.update(0.0);
+        Ok(out)
+    }
+
+    /// Where a bone is in the world, as last posed.
+    #[must_use]
+    pub fn bone_position(&self, bone: B) -> Option<Vec3> {
+        Some(
+            self.root()
+                .transform_point3(self.skeleton.at(self.skeleton.bone(bone)?)),
+        )
+    }
+
+    /// Rotation around the vertical axis (0 = faces the user, positive = to screen-right).
+    #[must_use]
+    pub fn yaw(&self) -> f32 {
+        self.yaw + self.turn
+    }
+
+    /// Model space -> world. Swings around the grip point while carried.
+    fn root(&self) -> Affine3A {
+        let grip = Vec3::Y * self.height * GRIP_HEIGHT;
+        Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), self.position + grip)
+            * Affine3A::from_rotation_translation(Quat::from_rotation_y(self.yaw()), -grip)
+    }
+
+    fn play(&mut self) {
+        let role = match self.state {
+            BodyState::Idle => match self.ik.gesture {
+                Some(Gesture::Dance) => self.body.dance(),
+                Some(Gesture::TurnAround) => Role::Step,
+                _ if self.talking => Role::Talk,
+                _ => Role::Idle,
+            },
+            BodyState::Walk => Role::Walk,
+            BodyState::Float => Role::Float,
+            BodyState::Strain => Role::Strain,
+            BodyState::Held => Role::Held,
+            BodyState::Fall => Role::Fall,
+            BodyState::Land => Role::Land,
+            BodyState::Jump => Role::Jump,
+            BodyState::Sit => Role::Sit,
+            // Hands and feet are placed by the controller.
+            BodyState::Climb => Role::Idle,
+        };
+        self.body.play(role);
+    }
+
+    /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
+    fn step_yaw(&mut self, delta: f32) {
+        let turn = self
+            .ik
+            .gesture
+            .map_or(0.0, |g| g.turn(self.ik.gesture_time));
+        if turn == 0.0 && self.turn != 0.0 {
+            // Over, or broken off: from there back the short way.
+            self.yaw = wrap_angle(self.yaw + self.turn);
+        }
+        self.turn = turn;
+        self.yaw = lerp_angle(self.yaw, self.facing * FRAC_PI_2, (delta * 8.0).min(1.0));
+    }
+
+    /// Posture of the mood, dangling legs and feet on the ground. Returns the
+    /// tempo of the clip.
+    fn step_posture(&mut self, delta: f32) -> f32 {
+        let idle = self.state == BodyState::Idle;
+        let sits = self.state == BodyState::Sit;
+        let gesture = self.ik.gesture;
+        self.ik
+            .posture
+            .update(delta, idle && !self.talking && gesture.is_none());
+        self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
+        self.ik.dangle_time = (self.ik.dangle_time + delta) % (PI * 2000.0);
+        let dances = gesture == Some(Gesture::Dance);
+        let on_ground = matches!(
+            self.state,
+            BodyState::Idle | BodyState::Walk | BodyState::Strain
+        ) && !dances;
+        self.ik.grounded = move_toward(
+            self.ik.grounded,
+            if on_ground { 1.0 } else { 0.0 },
+            delta * 4.0,
+        );
+        let calm =
+            (idle && !self.talking && !dances && gesture != Some(Gesture::TurnAround)) || sits;
+        if self.state == BodyState::Walk {
+            (self.walk_speed / self.clip_walk_speed).clamp(WALK_TEMPO.0, WALK_TEMPO.1)
+        } else if calm {
+            self.ik.posture.clip_speed
+        } else {
+            1.0
+        }
+    }
+}
+
+impl Rig for Avatar {
+    fn set_position(&mut self, feet: Vec3) {
+        self.position = feet;
+    }
+
+    fn position(&self) -> Vec3 {
+        self.position
+    }
+
+    fn height(&self) -> f32 {
+        self.height
+    }
+
+    fn seat_height(&self) -> f32 {
+        self.seat_height
+    }
+
+    fn hips_height(&self) -> f32 {
+        self.ik
+            .rest_points
+            .map_or(self.height * 0.53, |p| p[Joint::Hips.index()].y)
+    }
+
+    fn visible_aabb(&self) -> Aabb {
+        let body = self.world_aabb();
+        let root = self.root();
+        self.outline
+            .and_then(|o| Aabb::of(&o.corners().map(|c| root.transform_point3(c))))
+            .map_or(body, |o| body.merge(o.grow(self.height * FLESH)))
+    }
+
+    fn shape(&self) -> Vec<Vec<Vec3>> {
+        let pieces = self.shape.posed(&self.skeleton.globals, &self.root());
+        if pieces.is_empty() {
+            vec![self.visible_aabb().corners().to_vec()]
+        } else {
+            pieces
+        }
+    }
+
+    fn eye_position(&self) -> Vec3 {
+        self.bone_position(B::Head)
+            .unwrap_or(self.position + Vec3::Y * self.height * 0.86)
+            + Vec3::Y * self.height * 0.04
+    }
+
+    fn set_facing(&mut self, direction: f32) {
+        self.facing = direction.clamp(-1.0, 1.0);
+    }
+
+    fn set_expression(&mut self, name: &str, weight: f32) {
+        self.faces.set(name, weight);
+    }
+
+    fn set_viseme(&mut self, name: &str, weight: f32) {
+        self.faces.set_viseme(name, weight);
+    }
+
+    fn set_look_target(&mut self, target: Vec3, weight: f32) {
+        self.ik.look_target = target;
+        self.ik.look_weight = weight.clamp(0.0, 1.0);
+    }
+
+    fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
+        self.ik.hands = Reach {
+            right,
+            left,
+            weight: weight.clamp(0.0, 1.0),
+        };
+    }
+
+    fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
+        self.ik.soles = Reach {
+            right,
+            left,
+            weight: weight.clamp(0.0, 1.0),
+        };
+    }
+
+    fn set_crouch(&mut self, amount: f32) {
+        self.ik.crouch = amount;
+    }
+
+    fn set_effort(&mut self, lean: f32, strain: f32) {
+        self.ik.lean = lean * (0.5 + 0.5 * strain);
+    }
+
+    fn set_body_state(&mut self, state: BodyState) {
+        self.state = state;
+        self.play();
+    }
+
+    fn set_walk_speed(&mut self, meters_per_s: f32) {
+        self.walk_speed = meters_per_s;
+    }
+
+    fn set_breath(&mut self, breath: f32) {
+        self.ik.breath = breath;
+    }
+
+    fn set_blossom(&mut self, color: &str) {
+        if self.blossom.is_none() && !color.is_empty() {
+            self.blossom = Blossom::wear(&self.model, &self.skeleton, self.height);
+        }
+        color.clone_into(&mut self.blossom_color);
+    }
+
+    fn props(&self) -> Vec<Prop> {
+        match &self.blossom {
+            Some(blossom) if !self.blossom_color.is_empty() => {
+                blossom.props(&self.blossom_color, &self.pose.globals, &self.pose.root)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn add_dances(&mut self, files: &[PathBuf]) {
+        self.body.add_dances(files, &self.skeleton);
+    }
+
+    fn choose_dance(&mut self) -> f32 {
+        self.body.choose_dance()
+    }
+
+    fn set_gesture(&mut self, gesture: &str, time: f32) {
+        let gesture = Gesture::from_name(gesture);
+        self.ik.gesture_time = time;
+        if gesture != self.ik.gesture {
+            self.ik.gesture = gesture;
+            self.play();
+        }
+    }
+
+    fn make_ragdoll(&self, velocity: Vec3) -> Option<Ragdoll> {
+        let rest = self.ik.rest_points?;
+        let now = doll_pose::points(&self.skeleton, false, self.height)?;
+        let root = self.root();
+        let world = |points: [Vec3; 12]| points.map(|p| root.transform_point3(p));
+        let arm = doll_pose::lengths(
+            &self.skeleton,
+            [B::LeftUpperArm, B::LeftLowerArm, B::LeftHand],
+        )?;
+        let leg = doll_pose::lengths(
+            &self.skeleton,
+            [B::LeftUpperLeg, B::LeftLowerLeg, B::LeftFoot],
+        )?;
+        Some(Ragdoll::new(
+            &world(rest),
+            &world(now),
+            velocity,
+            self.height,
+            arm,
+            leg,
+        ))
+    }
+
+    fn set_ragdoll(&mut self, doll: Option<&Ragdoll>, weight: f32) {
+        self.ik.doll = doll.map(DollPose::of);
+        self.ik.doll_weight = weight.clamp(0.0, 1.0);
+    }
+
+    fn set_swing(&mut self, angle: f32) {
+        self.swing = angle;
+    }
+
+    fn set_talking(&mut self, talking: bool) {
+        self.talking = talking;
+        self.play();
+    }
+
+    fn set_mood(&mut self, label: &str, _energy: f32) {
+        self.ik.posture.set_mood(label);
+    }
+
+    fn update(&mut self, delta: f32) {
+        let delta = if delta.is_finite() {
+            delta.max(0.0)
+        } else {
+            0.0
+        };
+        self.faces.write(&mut self.pose.morphs);
+        let tempo = self.step_posture(delta);
+        self.step_yaw(delta);
+        let root = self.root();
+
+        self.skeleton.reset();
+        self.body.update(&mut self.skeleton, delta, tempo);
+        self.skeleton.update();
+        self.ik.apply(&mut self.skeleton, &root.inverse());
+        self.constraints.apply(&mut self.skeleton);
+        self.springs.update(&mut self.skeleton, &root, delta);
+        // Something went very wrong (a target of NaN): better stiff than gone.
+        if self.skeleton.globals.iter().any(|g| !g.is_finite()) {
+            self.skeleton.reset();
+            self.skeleton.update();
+            self.springs.reset();
+        }
+
+        self.outline = self
+            .bones
+            .iter()
+            .map(|b| self.skeleton.at(*b))
+            .fold(None, |all, at| {
+                let point = Aabb { min: at, max: at };
+                Some(all.map_or(point, |a: Aabb| a.merge(point)))
+            });
+        self.pose.root = root;
+        self.pose.globals.copy_from_slice(&self.skeleton.globals);
+    }
+
+    fn pose(&self) -> &Pose {
+        &self.pose
+    }
+
+    fn model(&self) -> &Model {
+        &self.model
+    }
+}

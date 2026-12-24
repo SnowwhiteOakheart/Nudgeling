@@ -93,7 +93,10 @@ impl HumanBone {
             other => other,
         };
         let full = format!("{side}{part}");
-        Self::ALL.iter().copied().find(|b| b.vrm_name().eq_ignore_ascii_case(&full))
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|b| b.vrm_name().eq_ignore_ascii_case(&full))
     }
 
     /// The same bone on the other side of the body.
@@ -112,12 +115,16 @@ impl HumanBone {
 
     #[must_use]
     pub fn is_finger(self) -> bool {
-        ["Thumb", "Index", "Middle", "Ring", "Little"].iter().any(|f| self.name().contains(f))
+        ["Thumb", "Index", "Middle", "Ring", "Little"]
+            .iter()
+            .any(|f| self.name().contains(f))
     }
 
     #[must_use]
     pub fn is_leg(self) -> bool {
-        ["Leg", "Foot", "Toes"].iter().any(|f| self.name().contains(f))
+        ["Leg", "Foot", "Toes"]
+            .iter()
+            .any(|f| self.name().contains(f))
     }
 }
 
@@ -133,7 +140,10 @@ fn split_side(name: &str) -> (&'static str, &str) {
             }
         }
     }
-    for (side, ends) in [("left", [".l", "_l", "_left"]), ("right", [".r", "_r", "_right"])] {
+    for (side, ends) in [
+        ("left", [".l", "_l", "_left"]),
+        ("right", [".r", "_r", "_right"]),
+    ] {
         for end in ends {
             if let Some(rest) = name.strip_suffix(end) {
                 return (side, rest);
@@ -147,7 +157,11 @@ fn split_side(name: &str) -> (&'static str, &str) {
 /// `handindex1`, `index1`, `findex01`, `indexproximal` -> `indexProximal`.
 fn finger(flat: &str) -> Option<String> {
     let bare = flat.strip_prefix("hand").unwrap_or(flat);
-    let bare = if bare.starts_with("findex") || bare.starts_with("fmiddle") || bare.starts_with("fring") || bare.starts_with("fpinky") {
+    let bare = if bare.starts_with("findex")
+        || bare.starts_with("fmiddle")
+        || bare.starts_with("fring")
+        || bare.starts_with("fpinky")
+    {
         &bare[1..]
     } else {
         bare
@@ -197,8 +211,14 @@ mod tests {
 
     #[test]
     fn thumbs_of_vrm0_count_one_joint_later() {
-        assert_eq!(HumanBone::from_vrm0("leftThumbProximal"), Some(HumanBone::LeftThumbMetacarpal));
-        assert_eq!(HumanBone::from_vrm0("leftThumbDistal"), Some(HumanBone::LeftThumbDistal));
+        assert_eq!(
+            HumanBone::from_vrm0("leftThumbProximal"),
+            Some(HumanBone::LeftThumbMetacarpal)
+        );
+        assert_eq!(
+            HumanBone::from_vrm0("leftThumbDistal"),
+            Some(HumanBone::LeftThumbDistal)
+        );
         assert_eq!(HumanBone::LeftHand.mirrored(), HumanBone::RightHand);
     }
 }
