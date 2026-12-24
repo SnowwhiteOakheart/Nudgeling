@@ -16,7 +16,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus
 use nudgeling_desktop::{DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
 use nudgeling_protocol::{
     ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem, QuietHours,
-    StageToDaemon, VoiceState, WindowId,
+    StageToDaemon, UiLanguage, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
@@ -34,7 +34,7 @@ use crate::life::{self, Life};
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::recollection;
-use crate::settings::Settings;
+use crate::settings::{Settings, SharedSettings};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::voice::{self, Listening, VoiceDeps};
@@ -85,7 +85,7 @@ struct Ctx {
     dances: PathBuf,
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
-    settings: Arc<Mutex<Settings>>,
+    settings: SharedSettings,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
     /// How the voice is doing, and whether it has speech recognition.
@@ -112,7 +112,7 @@ impl Ctx {
             None => {
                 tracing::info!("voice loop not running; ignoring text");
                 self.hub.send(DaemonToStage::ShowBubble {
-                    text: speechless(self.voice().0).to_owned(),
+                    text: speechless(self.voice().0, self.settings().ui_language).to_owned(),
                     duration_ms: 6000,
                 });
             }
@@ -136,13 +136,20 @@ impl Ctx {
 }
 
 /// What it shows instead of an answer.
-const fn speechless(voice: VoiceState) -> &'static str {
+const fn speechless(voice: VoiceState, language: UiLanguage) -> &'static str {
     match voice {
-        VoiceState::Loading => "Einen Moment noch, ich werde gerade erst wach.",
-        VoiceState::Off => "Meine Stimme ist ausgeschaltet, ich kann dir nicht antworten.",
-        VoiceState::Failed | VoiceState::Ready => {
-            "Ich kann gerade nicht reden. Schau mal in den Einstellungen unter Stimme nach."
-        }
+        VoiceState::Loading => language.pick(
+            "Einen Moment noch, ich werde gerade erst wach.",
+            "One moment, I am just waking up.",
+        ),
+        VoiceState::Off => language.pick(
+            "Meine Stimme ist ausgeschaltet, ich kann dir nicht antworten.",
+            "My voice is switched off, I cannot answer you.",
+        ),
+        VoiceState::Failed | VoiceState::Ready => language.pick(
+            "Ich kann gerade nicht reden. Schau mal in den Einstellungen unter Stimme nach.",
+            "I cannot talk right now. Have a look at the settings under Voice.",
+        ),
     }
 }
 
@@ -258,6 +265,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         Arc::clone(&ctx.runner),
         ctx.memory.clone(),
     )
+    .with_settings(ctx.settings.clone())
     .with_companion(Arc::clone(ctx.life.companion()), ctx.hub.clone())
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
@@ -277,6 +285,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
             ctx.memory.clone(),
         ))),
         companion: Some(Arc::clone(ctx.life.companion())),
+        settings: ctx.settings.clone(),
         eyes,
     };
     let stack = tokio::select! {
@@ -330,17 +339,29 @@ impl Ctx {
     }
 
     fn settings(&self) -> Settings {
-        *self.settings.lock().unwrap_or_else(PoisonError::into_inner)
+        self.settings.get()
     }
 
     /// Changes a setting, tells the stage and stores it.
     async fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
-        let settings = {
-            let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
-            change(&mut settings);
-            *settings
-        };
+        let (before, settings) = self.settings.change(change);
         self.hub.send(settings.for_stage(self.life.gifts()));
+        if settings.ui_language != before.ui_language {
+            self.hub.send(self.life.bond());
+        }
+        if settings.figure_language != before.figure_language {
+            self.life.set_language(settings.figure_language);
+            let (life, conversation) = (self.life.clone(), self.conversation.get().cloned());
+            tokio::spawn(async move {
+                if let Some(conversation) = conversation {
+                    conversation.interrupt();
+                    life.confirm_language();
+                    conversation.language_changed().await;
+                } else {
+                    life.confirm_language();
+                }
+            });
+        }
         self.listening.send_replace(listening(&settings));
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
@@ -392,11 +413,12 @@ impl Ctx {
 
     /// Loads the optional dances if the user agrees to source and licence.
     async fn load_dances(&self) {
+        let language = self.settings().ui_language;
         let time_to_read = Duration::from_secs(120);
         let confirmer = self.confirmer.clone().with_patience(time_to_read);
         let decision = tokio::select! {
             () = self.shutdown.cancelled() => return,
-            decision = confirmer.ask(dance_pack::QUESTION) => decision,
+            decision = confirmer.ask(dance_pack::question(language)) => decision,
         };
         tracing::info!(decision = decision.as_str(), "optional dances");
         if decision != Decision::Accepted {
@@ -407,10 +429,16 @@ impl Ctx {
             loaded = dance_pack::download(dance_pack::SOURCE, dance_pack::FILES, &self.dances) => loaded,
         };
         let text = match loaded {
-            Ok(()) => "Ich kann jetzt acht neue Tänze! Sag einfach, ich soll tanzen.",
+            Ok(()) => language.pick(
+                "Ich kann jetzt acht neue Tänze! Sag einfach, ich soll tanzen.",
+                "I know eight new dances now! Just tell me to dance.",
+            ),
             Err(err) => {
                 tracing::warn!("dances not loaded: {err}");
-                "Das hat nicht geklappt, ich konnte die Tänze nicht laden."
+                language.pick(
+                    "Das hat nicht geklappt, ich konnte die Tänze nicht laden.",
+                    "That did not work, I could not load the dances.",
+                )
             }
         };
         self.hub.send(DaemonToStage::ShowBubble {
@@ -473,8 +501,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         _ => Settings::default(),
     };
     let stored = Settings::load(memory.as_deref(), defaults);
-    let settings = Arc::new(Mutex::new(stored));
-    let life = life.with_nudges(Arc::clone(&runner), Arc::clone(&settings));
+    let settings = SharedSettings::new(stored);
+    let life = life.with_nudges(Arc::clone(&runner), settings.clone());
+    life.set_language(stored.figure_language);
     let ctx = Ctx {
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
@@ -646,6 +675,8 @@ async fn stage_event_loop(ctx: Ctx) {
                 needs_name,
                 blossom,
                 blossom_color,
+                ui_language,
+                figure_language,
             } => {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
@@ -662,6 +693,8 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.needs_name = needs_name.unwrap_or(s.needs_name);
                     s.blossom = blossom.unwrap_or(s.blossom);
                     s.blossom_color = blossom_color.unwrap_or(s.blossom_color);
+                    s.ui_language = ui_language.unwrap_or(s.ui_language);
+                    s.figure_language = figure_language.unwrap_or(s.figure_language);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {
@@ -903,7 +936,7 @@ fn describe_alarms(life: &Life) -> String {
         .state()
         .alarms
         .iter()
-        .map(|a| a.describe(&now))
+        .map(|a| a.describe(&now, companion.language().of_prompts()))
         .collect();
     if list.is_empty() {
         "no alarms".to_owned()
@@ -930,8 +963,9 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
         }
         ConsoleCommand::Alarm { wish, text } => {
             let now = Local::now();
-            match life::lock(ctx.life.companion()).add_alarm(wish, &text, &now) {
-                Ok(alarm) => alarm.describe(&now),
+            let mut companion = life::lock(ctx.life.companion());
+            match companion.add_alarm(wish, &text, &now) {
+                Ok(alarm) => alarm.describe(&now, companion.language().of_prompts()),
                 Err(err) => format!("error: {err}"),
             }
         }
@@ -965,7 +999,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 "level {} ({}), {} points (next level: {next}), {} days\n\
                  usual arrival: {}\nfavourite: spot {:?}, thing {:?}\nneeds: {:?}",
                 state.bond.level(),
-                state.bond.title(),
+                state.bond.title(ctx.settings().ui_language),
                 state.bond.points,
                 state.bond.days,
                 state.habits.usual_arrival().map_or_else(

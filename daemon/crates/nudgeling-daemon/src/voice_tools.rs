@@ -19,7 +19,9 @@ use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo};
-use nudgeling_protocol::{ActionOutcome, DaemonToStage, Gesture, HorizontalDirection};
+use nudgeling_protocol::{
+    ActionOutcome, DaemonToStage, Gesture, HorizontalDirection, Language, UiLanguage,
+};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -31,6 +33,7 @@ use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
 use crate::plugins::Plugins;
+use crate::settings::SharedSettings;
 use crate::tools::{Prepared, Tool, ToolBox};
 
 /// How long it sits on a window when asked to.
@@ -48,6 +51,7 @@ pub struct DesktopTools {
     eyes: Option<(Eyes, StageHub)>,
     camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
     plugins: Plugins,
+    settings: SharedSettings,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
 }
@@ -64,8 +68,8 @@ fn question_in(args: &Value, otherwise: &str) -> String {
 }
 
 /// Lets the vision model look; blocks.
-fn seen(eyes: &Eyes, view: View, picture: Picture, question: &str) -> String {
-    let look = eyes.look(view, picture, question);
+fn seen(eyes: &Eyes, view: View, picture: Picture, question: &str, language: Language) -> String {
+    let look = eyes.look(view, picture, question, language);
     match tokio::runtime::Handle::current().block_on(look) {
         Ok(seen) => format!("you see: {seen}"),
         Err(err) => format!("error: {err:#}"),
@@ -90,8 +94,22 @@ impl DesktopTools {
             eyes: None,
             camera: None,
             plugins: Plugins::default(),
+            settings: SharedSettings::default(),
             moves: Mutex::default(),
         }
+    }
+
+    /// Asks and speaks in the languages of `settings`.
+    #[must_use]
+    pub fn with_settings(mut self, settings: SharedSettings) -> Self {
+        self.settings = settings;
+        self
+    }
+
+    /// Languages of the questions and of the figure.
+    fn languages(&self) -> (UiLanguage, Language) {
+        let settings = self.settings.get();
+        (settings.ui_language, settings.figure_language)
     }
 
     /// Adds looking at windows, if there is a model that can see and the
@@ -116,14 +134,25 @@ impl DesktopTools {
         if !eyes.are_open() {
             return Err("you cannot see yet, try again later".into());
         }
-        let question = question_in(args, "Was ist zu sehen?");
+        let (ui, language) = self.languages();
+        let otherwise = language
+            .of_prompts()
+            .pick("Was ist zu sehen?", "What can be seen?");
+        let question = question_in(args, otherwise);
         Ok(Prepared {
-            question: "Soll ich kurz durch deine Webcam schauen?\nIch mache genau ein Bild und \
-                       speichere es nicht."
+            question: ui
+                .pick(
+                    "Soll ich kurz durch deine Webcam schauen?\nIch mache genau ein Bild und \
+                     speichere es nicht.",
+                    "Shall I take a quick look through your webcam?\nI take exactly one picture \
+                     and do not store it.",
+                )
                 .into(),
             run: Box::new(move || {
                 hub.send(DaemonToStage::ShowBubble {
-                    text: "Kamera ist an, ich schau …".into(),
+                    text: ui
+                        .pick("Kamera ist an, ich schau …", "Camera is on, looking …")
+                        .into(),
                     duration_ms: 3000,
                 });
                 let picture = match camera.take_picture() {
@@ -131,10 +160,12 @@ impl DesktopTools {
                     Err(err) => return format!("error: {err}"),
                 };
                 hub.send(DaemonToStage::ShowBubble {
-                    text: "Kamera ist wieder aus. Hm …".into(),
+                    text: ui
+                        .pick("Kamera ist wieder aus. Hm …", "Camera is off again. Hm …")
+                        .into(),
                     duration_ms: 4000,
                 });
-                seen(&eyes, View::Camera, picture, &question)
+                seen(&eyes, View::Camera, picture, &question, language)
             }),
         })
     }
@@ -146,24 +177,35 @@ impl DesktopTools {
         }
         let target = args.get("target").and_then(Value::as_str).map(str::trim);
         let window = self.find_window(target.unwrap_or("focused"))?;
-        let question = question_in(args, "Was ist in dem Fenster zu sehen?");
+        let (ui, language) = self.languages();
+        let otherwise = language.of_prompts().pick(
+            "Was ist in dem Fenster zu sehen?",
+            "What can be seen in the window?",
+        );
+        let question = question_in(args, otherwise);
         let title: String = window.title.chars().take(80).collect();
         let desktop = Arc::clone(&self.desktop);
         Ok(Prepared {
-            question: format!(
-                "Soll ich mir das Fenster „{title}“ ansehen?\nIch mache ein Bild davon und \
-                 speichere es nicht."
-            ),
+            question: match ui {
+                UiLanguage::De => format!(
+                    "Soll ich mir das Fenster „{title}“ ansehen?\nIch mache ein Bild davon und \
+                     speichere es nicht."
+                ),
+                UiLanguage::En => format!(
+                    "Shall I look at the window “{title}”?\nI take a picture of it and do not \
+                     store it."
+                ),
+            },
             run: Box::new(move || {
                 hub.send(DaemonToStage::ShowBubble {
-                    text: "Ich schau mal …".into(),
+                    text: ui.pick("Ich schau mal …", "Let me see …").into(),
                     duration_ms: 4000,
                 });
                 let picture = match desktop.capture_window(window.id) {
                     Ok(picture) => picture,
                     Err(err) => return format!("error: {err}"),
                 };
-                seen(&eyes, View::Window, picture, &question)
+                seen(&eyes, View::Window, picture, &question, language)
             }),
         })
     }
@@ -204,7 +246,10 @@ impl DesktopTools {
             .ok_or_else(|| format!("only these can be started: {}", apps.names().join(", ")))?;
         let (name, app, launcher) = (name.to_owned(), app.clone(), Arc::clone(launcher));
         Ok(Prepared {
-            question: format!("Soll ich „{name}“ starten?"),
+            question: match self.languages().0 {
+                UiLanguage::De => format!("Soll ich „{name}“ starten?"),
+                UiLanguage::En => format!("Shall I start “{name}”?"),
+            },
             run: Box::new(move || match launcher.launch(&app) {
                 Ok(()) => format!("started {name}"),
                 Err(err) => {
@@ -234,7 +279,12 @@ impl DesktopTools {
             .next()
             .ok_or("you remember nothing about that")?;
         Ok(Prepared {
-            question: format!("Soll ich das für immer vergessen?\n„{}“", found.content),
+            question: match self.languages().0 {
+                UiLanguage::De => {
+                    format!("Soll ich das für immer vergessen?\n„{}“", found.content)
+                }
+                UiLanguage::En => format!("Shall I forget this for good?\n“{}”", found.content),
+            },
             run: Box::new(move || match memory.forget(found.id) {
                 Ok(true) => format!("forgotten: {}", found.content),
                 Ok(false) => "it was already forgotten".into(),
@@ -244,6 +294,7 @@ impl DesktopTools {
     }
 
     fn confirm_tools(&self) -> Vec<Tool> {
+        let to_find_out = format!("What to find out, in {}", self.languages().1.name());
         let mut tools = Vec::new();
         if self.memory.is_some() {
             tools.push(
@@ -273,7 +324,7 @@ impl DesktopTools {
                         "type": "object",
                         "properties": {
                             "target": {"type": "string", "description": "'focused' for the active window, otherwise part of the window title"},
-                            "question": {"type": "string", "description": "What to find out, in German"}
+                            "question": {"type": "string", "description": to_find_out}
                         },
                         "required": ["target", "question"]
                     }),
@@ -294,7 +345,7 @@ impl DesktopTools {
                     parameters: json!({
                         "type": "object",
                         "properties": {
-                            "question": {"type": "string", "description": "What to find out, in German"}
+                            "question": {"type": "string", "description": to_find_out}
                         },
                         "required": ["question"]
                     }),
@@ -381,19 +432,23 @@ impl DesktopTools {
             AlarmWish::In { minutes }
         };
         let now = Local::now();
-        match life::lock(companion).add_alarm(wish, text, &now) {
-            Ok(alarm) => format!("alarm set: {}", alarm.describe(&now)),
+        let mut companion = life::lock(companion);
+        let language = companion.language().of_prompts();
+        match companion.add_alarm(wish, text, &now) {
+            Ok(alarm) => format!("alarm set: {}", alarm.describe(&now, language)),
             Err(e) => format!("error: {e}"),
         }
     }
 
     fn list_alarms(companion: &SharedCompanion) -> String {
         let now = Local::now();
-        let list: Vec<String> = life::lock(companion)
+        let companion = life::lock(companion);
+        let language = companion.language().of_prompts();
+        let list: Vec<String> = companion
             .state()
             .alarms
             .iter()
-            .map(|a| a.describe(&now))
+            .map(|a| a.describe(&now, language))
             .collect();
         if list.is_empty() {
             "no alarms set".into()
@@ -441,7 +496,11 @@ impl DesktopTools {
         format!("you now do it: {name}")
     }
 
-    fn companion_specs() -> Vec<ToolSpec> {
+    fn companion_specs(language: Language) -> Vec<ToolSpec> {
+        let what_to_say = format!(
+            "What you will say then, one short {} sentence to the user",
+            language.name()
+        );
         vec![
             ToolSpec {
                 name: "set_alarm".into(),
@@ -454,7 +513,7 @@ impl DesktopTools {
                         "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Minutes from now"},
                         "time": {"type": "string", "description": "Local time of day, 24 h, 'HH:MM'"},
                         "daily": {"type": "boolean", "description": "Every day at 'time'"},
-                        "text": {"type": "string", "description": "What you will say then, one short German sentence to the user"}
+                        "text": {"type": "string", "description": what_to_say}
                     }
                 }),
             },
@@ -666,6 +725,16 @@ impl DesktopTools {
 #[async_trait]
 impl ToolBox for DesktopTools {
     fn tools(&self) -> Vec<Tool> {
+        let language = self.languages().1;
+        let fact = match language {
+            Language::De => {
+                "One short sentence, third person, e.g. 'Der Nutzer mag Monstera-Pflanzen.'".into()
+            }
+            other => format!(
+                "One short sentence in {}, third person, like 'The user likes Monstera plants.'",
+                other.name()
+            ),
+        };
         let mut tools = vec![
             Tool::safe(ToolSpec {
                 name: "move_window".into(),
@@ -698,7 +767,7 @@ impl ToolBox for DesktopTools {
                 parameters: json!({
                     "type": "object",
                     "properties": {
-                        "fact": {"type": "string", "description": "One short sentence, third person, e.g. 'Der Nutzer mag Monstera-Pflanzen.'"},
+                        "fact": {"type": "string", "description": fact},
                         "kind": {"type": "string", "enum": ["fact", "preference", "episode"]},
                         "importance": {"type": "number", "minimum": 0, "maximum": 1}
                     },
@@ -708,7 +777,7 @@ impl ToolBox for DesktopTools {
             .private(),
         ];
         if self.companion.is_some() {
-            tools.extend(Self::companion_specs().into_iter().map(Tool::safe));
+            tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
         }
         if self.percher.is_some() {
             tools.push(Tool::safe(Self::sit_spec()));
@@ -725,7 +794,7 @@ impl ToolBox for DesktopTools {
             "look_through_camera" => self.prepare_camera(args),
             other => self
                 .plugins
-                .prepare(other, args)
+                .prepare(other, args, self.languages().0)
                 .unwrap_or_else(|| Err(format!("unknown tool '{other}'"))),
         }
     }

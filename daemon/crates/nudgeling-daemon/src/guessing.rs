@@ -1,8 +1,10 @@
 //! "Guess my number" by voice or text. Runs without the model, which cannot
 //! keep a number secret from itself: the daemon draws it, compares every
-//! guess and only tells the model how to answer.
+//! guess and only tells the model how to answer. Understands German and, unless
+//! the figure speaks German, English.
 
-use nudgeling_protocol::Gesture;
+use nudgeling_brain::companion::lines::{self, fill};
+use nudgeling_protocol::{Gesture, Language, UiLanguage};
 
 /// Highest number; the lowest is 1.
 const HIGHEST: u32 = 100;
@@ -60,6 +62,39 @@ const FILLERS: &[&str] = &[
     "ähm",
 ];
 
+/// The same in English.
+const FILLERS_EN: &[&str] = &[
+    "about", "be", "bigger", "could", "go", "going", "guess", "higher", "hm", "hmm", "how", "i",
+    "is", "it", "let", "ll", "lower", "m", "maybe", "me", "must", "my", "no", "now", "number",
+    "of", "ok", "okay", "perhaps", "s", "say", "smaller", "so", "take", "than", "then", "think",
+    "try", "uh", "um", "well", "what", "with", "would", "yes", "your",
+];
+const UNITS_EN: [&str; 20] = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+];
+const TENS_EN: [&str; 10] = [
+    "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+];
+
 const UNITS: [&str; 10] = [
     "null", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun",
 ];
@@ -93,7 +128,44 @@ pub enum Event {
 impl Event {
     /// What the model has to know.
     #[must_use]
-    pub fn note(self) -> String {
+    pub fn note(self, language: Language) -> String {
+        match language.of_prompts() {
+            UiLanguage::De => self.german_note(),
+            UiLanguage::En => self.english_note(language),
+        }
+    }
+
+    fn english_note(self, language: Language) -> String {
+        let only = |answer: &str| format!("Answer only, in {}: “{answer}”", language.name());
+        let what = match self {
+            Self::Started => format!(
+                "You just thought of a secret number from 1 to {HIGHEST}. Ask the user to guess \
+                 and do not name any number as solution or hint."
+            ),
+            Self::OutOfRange => format!(
+                "That does not count. {}",
+                only(&format!("My number is between 1 and {HIGHEST}."))
+            ),
+            Self::Higher(guess) => format!(
+                "Wrong guess. {}",
+                only(&format!("My number is higher than {guess}."))
+            ),
+            Self::Lower(guess) => format!(
+                "Wrong guess. {}",
+                only(&format!("My number is lower than {guess}."))
+            ),
+            Self::Found { number, tries } => format!(
+                "Correct! Your number was {number}. The user needed {tries} guesses. Say so and \
+                 congratulate them briefly. The game is over."
+            ),
+            Self::GaveUp(number) => {
+                format!("The user gives up. Your number was {number}. Reveal it. The game is over.")
+            }
+        };
+        format!("[Guess the number: {what}]")
+    }
+
+    fn german_note(self) -> String {
         let what = match self {
             Self::Started => format!(
                 "Du hast dir gerade eine geheime Zahl von 1 bis {HIGHEST} ausgedacht. Fordere den \
@@ -123,15 +195,18 @@ impl Event {
 
     /// The same for the speech bubble, always right.
     #[must_use]
-    pub fn bubble(self) -> String {
-        match self {
-            Self::Started => format!("Meine Zahl: 1 bis {HIGHEST} …"),
-            Self::OutOfRange => format!("Nur 1 bis {HIGHEST}!"),
-            Self::Higher(guess) => format!("Größer als {guess}!"),
-            Self::Lower(guess) => format!("Kleiner als {guess}!"),
-            Self::Found { number, .. } => format!("{number}, richtig!"),
-            Self::GaveUp(number) => format!("Es war die {number}."),
-        }
+    pub fn bubble(self, language: Language) -> String {
+        let lines = lines::of(language);
+        let (line, number) = match self {
+            Self::Started => (&lines.guess_start, HIGHEST),
+            Self::OutOfRange => (&lines.guess_range, HIGHEST),
+            Self::Higher(guess) => (&lines.guess_higher, guess),
+            Self::Lower(guess) => (&lines.guess_lower, guess),
+            Self::Found { number, .. } => (&lines.guess_right, number),
+            Self::GaveUp(number) => (&lines.guess_was, number),
+        };
+        let number = number.to_string();
+        fill(line, &[("{highest}", &number), ("{number}", &number)])
     }
 
     /// Goes with it.
@@ -161,13 +236,14 @@ pub struct Game {
 
 impl Game {
     /// What `text` does in the game, if anything.
-    pub fn hear(&mut self, text: &str) -> Option<Event> {
+    pub fn hear(&mut self, text: &str, language: Language) -> Option<Event> {
+        let english = language != Language::De;
         let lower = text.to_lowercase();
         let words: Vec<&str> = lower
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty())
             .collect();
-        if asks_to_play(&words) {
+        if asks_to_play(&words) || english && asks_to_play_in_english(&words) {
             self.secret = Some(Secret {
                 number: draw()?,
                 tries: 0,
@@ -176,25 +252,16 @@ impl Game {
             return Some(Event::Started);
         }
         let secret = self.secret.as_mut()?;
-        if gives_up(&words) {
+        if gives_up(&words) || english && words.windows(2).any(|w| w == ["give", "up"]) {
             return self.secret.take().map(|s| Event::GaveUp(s.number));
         }
-        let mut numbers = words.iter().filter_map(|w| number(w));
-        let guess = match (numbers.next(), numbers.next()) {
-            (Some(guess), None)
-                if words
-                    .iter()
-                    .all(|w| FILLERS.contains(w) || number(w).is_some()) =>
-            {
-                guess
+        let guess = guess(&words).or_else(|| english.then(|| english_guess(&words)).flatten());
+        let Some(guess) = guess else {
+            secret.patience -= 1;
+            if secret.patience == 0 {
+                self.secret = None;
             }
-            _ => {
-                secret.patience -= 1;
-                if secret.patience == 0 {
-                    self.secret = None;
-                }
-                return None;
-            }
+            return None;
         };
         secret.patience = PATIENCE;
         if !(1..=HIGHEST).contains(&guess) {
@@ -214,6 +281,63 @@ impl Game {
             }
         })
     }
+}
+
+/// The only number in `words`, if the rest just goes with a guess.
+fn guess(words: &[&str]) -> Option<u32> {
+    let mut found = None;
+    for word in words {
+        match number(word) {
+            Some(n) if found.is_none() => found = Some(n),
+            None if FILLERS.contains(word) => {}
+            _ => return None,
+        }
+    }
+    found
+}
+
+/// The same in English, where numbers have several words.
+fn english_guess(words: &[&str]) -> Option<u32> {
+    let index = |list: &[&str], word: &str| {
+        let at = list.iter().position(|w| !w.is_empty() && *w == word)?;
+        u32::try_from(at).ok()
+    };
+    let mut found = None;
+    let mut rest = words;
+    while let [word, more @ ..] = rest {
+        rest = more;
+        let next = rest.first().copied().unwrap_or_default();
+        let number = if matches!(*word, "a" | "one") && next == "hundred" {
+            rest = &rest[1..];
+            Some(100)
+        } else if let Some(tens) = index(&TENS_EN, word) {
+            let unit = index(&UNITS_EN, next).filter(|n| (1..10).contains(n));
+            rest = &rest[usize::from(unit.is_some())..];
+            Some(tens * 10 + unit.unwrap_or(0))
+        } else {
+            index(&UNITS_EN, word).or_else(|| word.parse().ok())
+        };
+        match number {
+            Some(n) if found.is_none() => found = Some(n),
+            None if FILLERS_EN.contains(word) => {}
+            _ => return None,
+        }
+    }
+    found
+}
+
+/// "Let's play guess the number", "Think of a number".
+fn asks_to_play_in_english(words: &[&str]) -> bool {
+    let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
+    // "I'm thinking of a number": then the buddy has to guess.
+    if !has(&["number", "numbers"]) || has(&["not", "don", "thinking", "thought", "mind", "phone"])
+    {
+        return false;
+    }
+    let buddy_thinks = words.windows(2).any(|w| w == ["think", "of"]);
+    let user_guesses =
+        has(&["guess", "guessing"]) && has(&["play", "game", "let", "can", "want", "pick"]);
+    buddy_thinks || user_guesses
 }
 
 /// "Lass uns Zahlenraten spielen", "Denk dir eine Zahl aus". Not when the
@@ -326,7 +450,11 @@ mod tests {
             "Denkst du dir eine Zahl von 1 bis 100 aus?",
             "Ich will eine Zahl raten.",
         ] {
-            assert_eq!(Game::default().hear(text), Some(Event::Started), "{text}");
+            assert_eq!(
+                Game::default().hear(text, Language::De),
+                Some(Event::Started),
+                "{text}"
+            );
         }
         for text in [
             "Ich denke mir eine Zahl aus, rate mal.",
@@ -334,34 +462,82 @@ mod tests {
             "Fünfzig",
             "Ich mag kein Zahlenraten.",
         ] {
-            assert_eq!(Game::default().hear(text), None, "{text}");
+            assert_eq!(Game::default().hear(text, Language::De), None, "{text}");
         }
+    }
+
+    #[test]
+    fn plays_in_english() {
+        let english = Language::En;
+        for text in [
+            "Let's play guess the number!",
+            "Think of a number.",
+            "Can you think of a number and I guess it?",
+        ] {
+            let event = Game::default().hear(text, english);
+            assert_eq!(event, Some(Event::Started), "{text}");
+        }
+        for text in [
+            "I'm thinking of a number, guess it.",
+            "What number comes after twelve?",
+            "I guess so.",
+        ] {
+            assert_eq!(Game::default().hear(text, english), None, "{text}");
+        }
+        let mut game = game(42);
+        let mut hear = |text| game.hear(text, english);
+        assert_eq!(hear("Is it fifty?"), Some(Event::Lower(50)));
+        assert_eq!(hear("Maybe 25"), Some(Event::Higher(25)));
+        assert_eq!(hear("Say a hundred things"), None);
+        assert_eq!(hear("one hundred"), Some(Event::Lower(100)));
+        assert_eq!(hear("Set a timer for ten minutes"), None);
+        assert_eq!(hear("Forty or fifty?"), None);
+        let won = Event::Found {
+            number: 42,
+            tries: 4,
+        };
+        assert_eq!(hear("Forty-two!"), Some(won));
+        assert_eq!(
+            super::tests::game(8).hear("I give up", english),
+            Some(Event::GaveUp(8))
+        );
+        assert!(Event::Higher(25).note(english).contains("higher than 25"));
+        assert_eq!(Event::Lower(50).bubble(english), "Lower than 50!");
     }
 
     #[test]
     fn a_whole_game() {
         let mut game = game(42);
-        assert_eq!(game.hear("Fünfzig?"), Some(Event::Lower(50)));
-        assert_eq!(game.hear("Ist es die 25?"), Some(Event::Higher(25)));
-        assert_eq!(game.hear("200"), Some(Event::OutOfRange));
-        assert_eq!(game.hear("Hm, 40 oder 41?"), None);
-        assert_eq!(game.hear("Stell einen Timer auf 10 Minuten."), None);
+        assert_eq!(game.hear("Fünfzig?", Language::De), Some(Event::Lower(50)));
+        assert_eq!(
+            game.hear("Ist es die 25?", Language::De),
+            Some(Event::Higher(25))
+        );
+        assert_eq!(game.hear("200", Language::De), Some(Event::OutOfRange));
+        assert_eq!(game.hear("Hm, 40 oder 41?", Language::De), None);
+        assert_eq!(
+            game.hear("Stell einen Timer auf 10 Minuten.", Language::De),
+            None
+        );
         let won = Event::Found {
             number: 42,
             tries: 3,
         };
-        assert_eq!(game.hear("Zweiundvierzig!"), Some(won));
-        assert_eq!(game.hear("42"), None, "the game is over");
+        assert_eq!(game.hear("Zweiundvierzig!", Language::De), Some(won));
+        assert_eq!(game.hear("42", Language::De), None, "the game is over");
     }
 
     #[test]
     fn ends_without_a_winner() {
-        assert_eq!(game(8).hear("Ich gebe auf."), Some(Event::GaveUp(8)));
+        assert_eq!(
+            game(8).hear("Ich gebe auf.", Language::De),
+            Some(Event::GaveUp(8))
+        );
         let mut game = game(8);
         for _ in 0..PATIENCE {
-            assert_eq!(game.hear("Wie wird das Wetter?"), None);
+            assert_eq!(game.hear("Wie wird das Wetter?", Language::De), None);
         }
-        assert_eq!(game.hear("Acht"), None, "forgotten");
+        assert_eq!(game.hear("Acht", Language::De), None, "forgotten");
     }
 
     #[test]
@@ -373,7 +549,15 @@ mod tests {
 
     #[test]
     fn hints_do_not_give_it_away() {
-        assert!(Event::Higher(25).note().contains("größer als 25"));
-        assert!(Event::Lower(50).bubble().contains("Kleiner als 50"));
+        assert!(
+            Event::Higher(25)
+                .note(Language::De)
+                .contains("größer als 25")
+        );
+        assert!(
+            Event::Lower(50)
+                .bubble(Language::De)
+                .contains("Kleiner als 50")
+        );
     }
 }

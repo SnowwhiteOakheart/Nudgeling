@@ -14,14 +14,22 @@ const HOP_MS: u32 = 50;
 /// Envelope level (relative to the clip peak) below which the mouth closes.
 const SILENCE_RATIO: f32 = 0.12;
 
-/// Maps a character to a vowel viseme (German + English).
+/// Maps a character to a vowel viseme: Latin and Cyrillic letters. Characters
+/// that stand for whole syllables get any shape, so that the mouth moves.
 fn vowel(c: char) -> Option<Viseme> {
     Some(match c.to_lowercase().next().unwrap_or(c) {
-        'a' => Viseme::Aa,
-        'e' | 'ä' => Viseme::Ee,
-        'i' | 'y' => Viseme::Ih,
-        'o' | 'ö' => Viseme::Oh,
-        'u' | 'ü' => Viseme::Ou,
+        'a' | 'à' | 'á' | 'â' | 'ã' | 'а' | 'я' => Viseme::Aa,
+        'e' | 'ä' | 'è' | 'é' | 'ê' | 'ë' | 'е' | 'ё' | 'э' => Viseme::Ee,
+        'i' | 'y' | 'ì' | 'í' | 'î' | 'ï' | 'и' | 'ы' => Viseme::Ih,
+        'o' | 'ö' | 'ò' | 'ó' | 'ô' | 'õ' | 'о' => Viseme::Oh,
+        'u' | 'ü' | 'ù' | 'ú' | 'û' | 'у' | 'ю' => Viseme::Ou,
+        c if c >= '\u{3040}' && c.is_alphabetic() => match u32::from(c) % 5 {
+            0 => Viseme::Aa,
+            1 => Viseme::Ee,
+            2 => Viseme::Ih,
+            3 => Viseme::Oh,
+            _ => Viseme::Ou,
+        },
         _ => return None,
     })
 }

@@ -173,6 +173,12 @@ pub enum DaemonToStage {
         /// choose one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom_color: Option<BlossomColor>,
+        /// Language of the menu, of questions and of messages of the program.
+        #[serde(default)]
+        ui_language: UiLanguage,
+        /// Language the figure speaks and understands.
+        #[serde(default)]
+        figure_language: Language,
     },
 
     /// How the voice is doing, for the menu. Sent after connecting and on
@@ -654,6 +660,12 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         blossom_color: Option<BlossomColor>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ui_language: Option<UiLanguage>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        figure_language: Option<Language>,
     },
 
     /// The user chose a model in the menu. The daemon remembers it and answers
@@ -755,6 +767,124 @@ pub enum BlossomColor {
     Yellow,
     /// Blue.
     Blue,
+}
+
+/// Language of the program's own texts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiLanguage {
+    /// German.
+    #[default]
+    De,
+    /// English.
+    En,
+}
+
+impl UiLanguage {
+    /// The text in this language.
+    #[must_use]
+    pub const fn pick<'a>(self, german: &'a str, english: &'a str) -> &'a str {
+        match self {
+            Self::De => german,
+            Self::En => english,
+        }
+    }
+}
+
+/// Language of the figure: those that both its voice (Qwen3-TTS) and its ears
+/// (Whisper) know. Written as ISO 639-1 codes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Language {
+    /// German.
+    #[default]
+    De,
+    /// English.
+    En,
+    /// French.
+    Fr,
+    /// Spanish.
+    Es,
+    /// Italian.
+    It,
+    /// Portuguese.
+    Pt,
+    /// Russian.
+    Ru,
+    /// Chinese.
+    Zh,
+    /// Japanese.
+    Ja,
+    /// Korean.
+    Ko,
+}
+
+impl Language {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 10] = [
+        Self::De,
+        Self::En,
+        Self::Fr,
+        Self::Es,
+        Self::It,
+        Self::Pt,
+        Self::Ru,
+        Self::Zh,
+        Self::Ja,
+        Self::Ko,
+    ];
+
+    /// ISO 639-1 code.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::De => "de",
+            Self::En => "en",
+            Self::Fr => "fr",
+            Self::Es => "es",
+            Self::It => "it",
+            Self::Pt => "pt",
+            Self::Ru => "ru",
+            Self::Zh => "zh",
+            Self::Ja => "ja",
+            Self::Ko => "ko",
+        }
+    }
+
+    /// English name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::De => "German",
+            Self::En => "English",
+            Self::Fr => "French",
+            Self::Es => "Spanish",
+            Self::It => "Italian",
+            Self::Pt => "Portuguese",
+            Self::Ru => "Russian",
+            Self::Zh => "Chinese",
+            Self::Ja => "Japanese",
+            Self::Ko => "Korean",
+        }
+    }
+
+    /// Reads `de`, `DE` or `de-AT`.
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        let code = code.trim().to_ascii_lowercase();
+        let code = code.split(['-', '_']).next().unwrap_or_default();
+        Self::ALL.into_iter().find(|l| l.code() == code)
+    }
+
+    /// Language of the instructions for the language model: German for a
+    /// German figure, English for all others.
+    #[must_use]
+    pub const fn of_prompts(self) -> UiLanguage {
+        match self {
+            Self::De => UiLanguage::De,
+            _ => UiLanguage::En,
+        }
+    }
 }
 
 /// End of a game on the board.

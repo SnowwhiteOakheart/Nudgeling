@@ -112,6 +112,9 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**
+- ✅ Languages: menu in German or English, the figure in ten languages of its own choice. Each voice was read back
+  correctly by the speech recognition (one sentence per language); **not yet with a real speaker**, nor the figure's name
+  in Chinese, Japanese and Korean speech
 - ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM

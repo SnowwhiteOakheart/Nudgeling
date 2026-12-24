@@ -18,13 +18,16 @@ pub mod presence;
 pub mod touch;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
-use nudgeling_protocol::{BoardResult, Descent, Expression, Food, Gesture, HideState};
+use nudgeling_protocol::{
+    BoardResult, Descent, Expression, Food, Gesture, HideState, Language, UiLanguage,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
 use habits::Habits;
+use lines::Lines;
 use needs::{Happening, IdleAction, Needs, Taste, Temperament};
 use presence::{Greeting, Presence};
 use touch::{TouchMemory, TouchReaction};
@@ -106,6 +109,7 @@ pub struct CompanionState {
 #[derive(Debug)]
 pub struct Companion {
     state: CompanionState,
+    language: Language,
     temperament: Temperament,
     presence: Presence,
     touch: TouchMemory,
@@ -123,6 +127,7 @@ impl Companion {
     pub fn new(state: CompanionState, temperament: Temperament, seed: u64, now: Now) -> Self {
         Self {
             state,
+            language: Language::default(),
             temperament,
             presence: Presence::new(now.ms),
             touch: TouchMemory::default(),
@@ -133,6 +138,21 @@ impl Companion {
             next_idle_ms: now.ms + 60_000,
             dirty: false,
         }
+    }
+
+    /// Speaks `language` from now on.
+    pub fn set_language(&mut self, language: Language) {
+        self.language = language;
+    }
+
+    /// The language it speaks.
+    #[must_use]
+    pub const fn language(&self) -> Language {
+        self.language
+    }
+
+    fn lines(&self) -> &'static Lines {
+        lines::of(self.language)
     }
 
     /// The persistent part.
@@ -207,7 +227,7 @@ impl Companion {
                 playfulness: -0.1,
             }),
             face: Some((Expression::Happy, 2500)),
-            line: Some(lines::nudged(&mut self.rng)),
+            line: Some(self.lines().nudged(&mut self.rng)),
             ..Reaction::default()
         }
     }
@@ -226,7 +246,7 @@ impl Companion {
             } else {
                 Gesture::Wave
             }),
-            line: Some(lines::greeting(
+            line: Some(self.lines().greeting(
                 greeting,
                 punctual,
                 self.state.bond.days,
@@ -238,12 +258,13 @@ impl Companion {
     /// Words for a bond level reached since the last call, or for a gift the
     /// user does not know about yet.
     pub fn take_level_up(&mut self) -> Option<Reaction> {
+        let lines = self.lines();
         let bond = &mut self.state.bond;
         let gifts = bond.gifts();
         let gift = if gifts.blossom && !bond.told_of_blossom {
-            Some(lines::BLOSSOM)
+            Some(&lines.blossom)
         } else if gifts.blossom_colors && !bond.told_of_colors {
-            Some(lines::COLORS)
+            Some(&lines.colors)
         } else {
             None
         };
@@ -257,17 +278,18 @@ impl Companion {
             stimulus: Some(Stimulus::UserPraised),
             face: Some((Expression::Happy, 3500)),
             gesture: Some(Gesture::Heart),
-            line: Some(gift.unwrap_or(lines::LEVEL_UP).to_owned()),
+            line: Some(gift.unwrap_or(&lines.level_up).clone()),
         })
     }
 
     /// Suggests a break after a long stretch of work.
     pub fn take_break_hint(&mut self, now: Now) -> Option<Reaction> {
+        let lines = self.lines();
         self.presence.break_due(now.ms).then(|| Reaction {
             stimulus: None,
             face: Some((Expression::Relaxed, 3000)),
             gesture: Some(Gesture::Stretch),
-            line: Some(lines::BREAK_HINT.to_owned()),
+            line: Some(lines.break_hint.clone()),
         })
     }
 
@@ -322,7 +344,7 @@ impl Companion {
             stimulus: Some(stimulus),
             face: Some(face),
             gesture,
-            line: speaks.then(|| lines::touch(kind, &mut self.rng)),
+            line: speaks.then(|| self.lines().touch(kind, &mut self.rng)),
         }
     }
 
@@ -351,7 +373,7 @@ impl Companion {
             stimulus,
             face: Some((expression, 2500)),
             gesture,
-            line: Some(lines::eaten(taste, &mut self.rng)),
+            line: Some(self.lines().eaten(taste, &mut self.rng)),
         }
     }
 
@@ -363,7 +385,8 @@ impl Companion {
             stimulus: None,
             face: Some((Expression::Surprised, 1500)),
             gesture: None,
-            line: (self.rng.next_f32() < CHATTY_SHARE).then(|| lines::picked_up(&mut self.rng)),
+            line: (self.rng.next_f32() < CHATTY_SHARE)
+                .then(|| self.lines().picked_up(&mut self.rng)),
         }
     }
 
@@ -382,7 +405,7 @@ impl Companion {
             stimulus: Some(Stimulus::Startled),
             face: Some((Expression::Sad, 2200)),
             gesture: None,
-            line: Some(lines::dizzy(&mut self.rng)),
+            line: Some(self.lines().dizzy(&mut self.rng)),
         }
     }
 
@@ -419,7 +442,10 @@ impl Companion {
         wanted: Option<Descent>,
     ) -> (Option<Descent>, String) {
         let descent = wanted.or_else(|| self.state.needs.dares(high, must, &mut self.rng));
-        (descent, lines::at_the_edge(descent, high, &mut self.rng))
+        (
+            descent,
+            self.lines().at_the_edge(descent, high, &mut self.rng),
+        )
     }
 
     /// Hide and seek went on.
@@ -438,7 +464,7 @@ impl Companion {
             stimulus,
             face: Some((Expression::Happy, 2500)),
             gesture,
-            line: Some(lines::hiding(state, &mut self.rng)),
+            line: Some(self.lines().hiding(state, &mut self.rng)),
         }
     }
 
@@ -459,7 +485,7 @@ impl Companion {
             stimulus,
             face: Some((face, 2500)),
             gesture,
-            line: Some(lines::board(result, &mut self.rng)),
+            line: Some(self.lines().board(result, &mut self.rng)),
         }
     }
 
@@ -542,6 +568,7 @@ impl Companion {
 
     /// Words for a pomodoro phase that just ended.
     pub fn take_pomodoro(&mut self, now: Now) -> Option<Reaction> {
+        let lines = self.lines();
         let finished = self.state.pomodoro.as_mut()?.advance(now.ms)?;
         self.dirty = true;
         Some(match finished {
@@ -551,21 +578,22 @@ impl Companion {
                     stimulus: Some(Stimulus::TaskSucceeded),
                     face: Some((Expression::Happy, 2500)),
                     gesture: Some(Gesture::Cheer),
-                    line: Some(lines::POMODORO_BREAK.to_owned()),
+                    line: Some(lines.pomodoro_break.clone()),
                 }
             }
             Phase::Break => Reaction {
                 stimulus: None,
                 face: Some((Expression::Happy, 1500)),
                 gesture: Some(Gesture::Wave),
-                line: Some(lines::POMODORO_WORK.to_owned()),
+                line: Some(lines.pomodoro_work.clone()),
             },
         })
     }
 
     // --- For the language model -------------------------------------------------
 
-    /// Its state in a few German sentences for the per-turn context note.
+    /// Its state in a few sentences for the per-turn context note, in the
+    /// language of the prompts.
     #[must_use]
     pub fn prompt_note<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
         const WEEKDAYS: [&str; 7] = [
@@ -577,32 +605,45 @@ impl Companion {
             "Samstag",
             "Sonntag",
         ];
+        let language = self.language.of_prompts();
+        let german = language == UiLanguage::De;
         let at = Now::at(now);
         let local = now.naive_local();
-        let mut note = format!(
-            "Es ist {}, {:02}:{:02} Uhr. Ihr seid {} (Tag {} zusammen).",
-            WEEKDAYS[local.weekday().num_days_from_monday() as usize],
-            local.hour(),
-            local.minute(),
-            self.state.bond.title(),
-            self.state.bond.days.max(1),
-        );
-        if let Some(needs) = self.state.needs.prompt_note(at) {
+        let time = local.format("%H:%M");
+        let (title, days) = (self.state.bond.title(language), self.state.bond.days.max(1));
+        let mut note = if german {
+            let weekday = WEEKDAYS[local.weekday().num_days_from_monday() as usize];
+            format!("Es ist {weekday}, {time} Uhr. Ihr seid {title} (Tag {days} zusammen).")
+        } else {
+            let weekday = local.format("%A");
+            format!("It is {weekday}, {time}. You two are {title} (day {days} together).")
+        };
+        if let Some(needs) = self.state.needs.prompt_note(at, language) {
             note.push(' ');
             note.push_str(&needs);
         }
         if let Some(next) = self.state.alarms.iter().next() {
-            note.push_str(&format!(" Nächster Wecker: {}.", next.describe(now)));
+            let label = if german {
+                "Nächster Wecker"
+            } else {
+                "Next alarm"
+            };
+            note.push_str(&format!(" {label}: {}.", next.describe(now, language)));
         }
         if let Some(pomodoro) = &self.state.pomodoro {
-            note.push_str(&format!(
-                " Pomodoro läuft: {}, noch {} Minuten.",
-                match pomodoro.phase {
-                    Phase::Work => "Arbeitsphase",
-                    Phase::Break => "Pause",
-                },
-                pomodoro.minutes_left(at.ms)
-            ));
+            let left = pomodoro.minutes_left(at.ms);
+            note.push_str(&match (german, pomodoro.phase) {
+                (true, Phase::Work) => {
+                    format!(" Pomodoro läuft: Arbeitsphase, noch {left} Minuten.")
+                }
+                (true, Phase::Break) => format!(" Pomodoro läuft: Pause, noch {left} Minuten."),
+                (false, Phase::Work) => {
+                    format!(" A pomodoro is running: work, {left} minutes left.")
+                }
+                (false, Phase::Break) => {
+                    format!(" A pomodoro is running: break, {left} minutes left.")
+                }
+            });
         }
         note
     }
@@ -759,12 +800,19 @@ mod tests {
         assert_eq!(c.take_level_up(), None);
         c.state.bond.points = 300;
         let line = c.take_level_up().and_then(|r| r.line);
-        assert_eq!(line.as_deref(), Some(lines::BLOSSOM), "already friends");
+        assert_eq!(
+            line.as_deref(),
+            Some(lines::of(Language::De).blossom.as_str()),
+            "already friends"
+        );
         assert_eq!(c.take_level_up(), None);
         // Saved by a version without colors.
         c.state.bond.told_of_colors = false;
         let line = c.take_level_up().and_then(|r| r.line);
-        assert_eq!(line.as_deref(), Some(lines::COLORS));
+        assert_eq!(
+            line.as_deref(),
+            Some(lines::of(Language::De).colors.as_str())
+        );
         assert_eq!(c.take_level_up(), None);
     }
 
@@ -816,5 +864,16 @@ mod tests {
         assert!(note.contains("Montag, 14:05 Uhr"), "{note}");
         assert!(note.contains("Tag 1"), "{note}");
         assert!(note.contains("14:30") && note.contains("Tee"), "{note}");
+        c.set_language(Language::Fr);
+        assert_eq!(
+            c.prompt_note(&start),
+            "It is Monday, 14:05. You two are new to each other (day 1 together). \
+             Next alarm: No. 1, today at 14:30, „Tee“."
+        );
+        let hello = c.take_greeting(Now::at(&start)).and_then(|r| r.line);
+        assert_eq!(
+            hello.as_deref(),
+            Some("Salut ! Quel plaisir de te rencontrer.")
+        );
     }
 }

@@ -26,6 +26,7 @@ func _initialize() -> void:
 	await process_frame
 	_test_fingers()
 	_test_menu()
+	_test_languages()
 	_test_tic_tac_toe()
 	_test_arkit()
 	_test_hearts()
@@ -357,6 +358,54 @@ func _test_figures() -> void:
 	_check(listed[1].button_pressed and listed[1].text == "B" and not listed[0].button_pressed, "shows the current figure")
 	listed[0].pressed.emit()
 	_check(chosen == ["a.vrm"], "chooses another figure")
+	menu.free()
+
+
+## Every text has a translation, and the menu fits in both languages.
+func _test_languages() -> void:
+	var texts: Array = StageMenu.TABS.values() + StageMenu.MOODS.values()
+	for entry: Array in StageMenu.LISTS.values() + StageMenu.RESULTS.values() + Meal.FOODS.values():
+		texts.append(entry[1])
+	var pattern := RegEx.create_from_string("UiText\\.of\\(\"([^\"]*)\"\\)")
+	for path: String in ["res://scripts/ui/stage_menu.gd", "res://scripts/ui/speech_bubble.gd"]:
+		for found: RegExMatch in pattern.search_all(FileAccess.get_file_as_string(path)):
+			texts.append(found.get_string(1))
+	_check(texts.size() > 60, "finds the texts")
+	for text: String in texts:
+		_check(UiText.ENGLISH.has(text), "“%s” has a translation" % text)
+	for text: String in UiText.ENGLISH:
+		_check(texts.has(text), "“%s” is still used" % text)
+		_check(text.count("%") == UiText.ENGLISH[text].count("%"), "“%s” keeps its places" % text)
+	var menu := StageMenu.new()
+	root.add_child(menu)
+	var changes: Array = []
+	menu.settings_changed.connect(func(c: Dictionary) -> void: changes.append(c))
+	menu.show_settings({"ui_language": "de", "figure_language": "de"})
+	menu.toggle()
+	menu._go("system")
+	_check(menu._title.text == "Einstellungen", "German at first")
+	menu._on_ui_language("en")
+	_check(changes.pop_back() == {"ui_language": "en"}, "asks for an English menu")
+	_check(menu._title.text == "Settings" and menu._page == "system" and menu.visible, "is English at once, on the same page")
+	_check(menu._figure_language.text == "Deutsch", "the figure keeps its language")
+	menu._go(StageMenu.LANGUAGES)
+	menu._languages["ja"].pressed.emit()
+	_check(changes.pop_back() == {"figure_language": "ja"}, "the figure gets its own language")
+	_check(menu._figure_language.text == "日本語" and menu._languages["ja"].button_pressed and not menu._languages["de"].button_pressed, "shows it")
+	menu.show_settings({"ui_language": "en", "figure_language": "ja", "quiet_hours": {"from": 1320, "to": 480}})
+	_check(menu._title.text == "Language of the figure" and menu._hours["from"].text == "22:00", "stays English")
+	menu.show_bond({"title": "best friends", "days": 3, "progress": 0.25})
+	_check(menu._bond_text.text == "♥  Best friends · 3 days together", "the bond in English")
+	for page: String in menu._pages:
+		menu._go(page)
+		_check(menu.get_combined_minimum_size().x <= StageMenu.WIDTH + 40.0, "English page %s is not too wide: %s" % [page, menu.get_combined_minimum_size()])
+	var bubble := SpeechBubble.new()
+	bubble._ready()
+	bubble.ask(1, "May I?", 10_000)
+	_check((bubble._buttons.get_child(1) as Button).text == "Yes", "asks in English")
+	bubble.free()
+	menu.show_settings({"ui_language": "de"})
+	_check(menu._title.text != "Language of the figure" and UiText.language == "de", "and back to German")
 	menu.free()
 
 

@@ -7,9 +7,10 @@
 
 use nudgeling_protocol::{
     ActionOutcome, BlossomColor, BoardResult, CarryState, DaemonToStage, Descent, Expression, Food,
-    Gesture, HideState, HorizontalDirection, InterruptReason, Locomotion, LookTarget, MemoryItem,
-    MoodLabel, MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect, StageToDaemon,
-    TouchKind, TouchZone, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
+    Gesture, HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget,
+    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, QuietHours, ScreenPoint, ScreenRect,
+    StageToDaemon, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId,
+    WindowInteraction,
 };
 use serde_json::{Value, json};
 
@@ -356,12 +357,14 @@ fn stage_settings() {
             needs_name: false,
             blossom: Some(true),
             blossom_color: Some(BlossomColor::White),
+            ui_language: UiLanguage::En,
+            figure_language: Language::Fr,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
-            "blossom_color": "white"
+            "blossom_color": "white", "ui_language": "en", "figure_language": "fr"
         }),
     );
     assert_stage(
@@ -378,12 +381,28 @@ fn stage_settings() {
             needs_name: Some(true),
             blossom: None,
             blossom_color: Some(BlossomColor::Blue),
+            ui_language: Some(UiLanguage::De),
+            figure_language: Some(Language::Ja),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
-            "volume": 40, "needs_name": true, "blossom_color": "blue"
+            "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
+            "figure_language": "ja"
         }),
     );
+}
+
+#[test]
+fn languages_are_written_as_codes() {
+    for language in Language::ALL {
+        assert_eq!(
+            serde_json::to_value(language).expect("json"),
+            json!(language.code())
+        );
+        assert_eq!(Language::from_code(language.code()), Some(language));
+    }
+    assert_eq!(Language::from_code("en-US"), Some(Language::En));
+    assert_eq!(Language::from_code("nl"), None);
 }
 
 #[test]

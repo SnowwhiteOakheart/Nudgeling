@@ -103,17 +103,18 @@ fn open_log(logs: &Path) -> anyhow::Result<File> {
         .with_context(|| format!("cannot write {}", path.display()))
 }
 
-/// What the user reads if it does not start.
+/// What the user reads if it does not start. In both languages: the choice is
+/// in the memory, which may be what does not open.
 fn explain(err: &anyhow::Error, logs: &Path) -> String {
     let runs_already = err
         .chain()
         .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
         .any(|io| io.kind() == std::io::ErrorKind::AddrInUse);
     if runs_already {
-        "Nudgeling läuft schon.".to_owned()
+        "Nudgeling läuft schon.\nNudgeling is already running.".to_owned()
     } else {
         format!(
-            "Nudgeling kann nicht laufen: {err:#}\n\nMehr dazu steht in {}",
+            "Nudgeling kann nicht laufen / Nudgeling cannot run:\n{err:#}\n\nMehr dazu / More: {}",
             logs.display()
         )
     }
@@ -127,7 +128,7 @@ mod tests {
     fn a_second_start_is_no_mystery() {
         let taken = anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::AddrInUse))
             .context("failed to bind");
-        assert_eq!(explain(&taken, Path::new("logs")), "Nudgeling läuft schon.");
+        assert!(explain(&taken, Path::new("logs")).starts_with("Nudgeling läuft schon."));
         let other = explain(&anyhow::anyhow!("no engine"), Path::new("logs"));
         assert!(other.contains("no engine") && other.contains("logs"));
     }

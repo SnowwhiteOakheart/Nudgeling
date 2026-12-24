@@ -56,13 +56,15 @@ cargo run -p nudgeling-daemon -- run --no-stage                 # without; start
 A stage that crashes comes back; closing it ends the daemon as well.
 
 Right-click the avatar for the menu: type to it (`/push right 300 Editor` runs a console command), give it a snack,
-play hide and seek or let it dance. "Einstellungen" has four pages:
+play hide and seek or let it dance. "Einstellungen" has four pages (menu in German or English, see **System**):
 
-* **Figur:** which one, its size, ragdoll falls. Your own `.vrm` files go into the folder that "Eigene Figuren
+* **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
+  Russian, Chinese, Japanese, Korean), its size, ragdoll falls. Your own `.vrm` files go into the folder that "Eigene Figuren
   hinzufügen …" opens.
 * **Verhalten:** nudging windows, quiet hours, and what it remembers of your talks, to read and to delete.
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
-* **System:** the leaner renderer and the data directory.
+* **System:** the language of the menu and of the questions it asks (the figure has its own), the leaner renderer and
+  the data directory.
 
 The first page also has hide and seek and tic-tac-toe. By voice or text it plays rock-paper-scissors ("Schere, Stein, Papier, ich nehme Stein") and lets you guess its
 number ("Denk dir eine Zahl aus"). It tosses a coin ("Kopf oder Zahl?") and rolls up to six dice ("Wirf zwei Würfel").

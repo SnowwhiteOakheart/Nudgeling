@@ -4,7 +4,8 @@
 //! tool, and got the rules wrong. The daemon hears the user's hand, draws the
 //! buddy's and only tells the model how the round went.
 
-use nudgeling_protocol::Gesture;
+use nudgeling_brain::companion::lines;
+use nudgeling_protocol::{Gesture, Language, UiLanguage};
 
 /// After a round, a hand named within this many turns starts the next one.
 const PATIENCE: u8 = 2;
@@ -26,12 +27,13 @@ impl Hand {
     /// Each one beats the one before it, the first beats the last.
     const ALL: [Self; 3] = [Self::Rock, Self::Paper, Self::Scissors];
 
-    fn from_word(word: &str) -> Option<Self> {
+    /// German, English or in the figure's language.
+    fn from_word(word: &str, language: Language) -> Option<Self> {
         match word {
             "stein" | "rock" => Some(Self::Rock),
             "papier" | "paper" => Some(Self::Paper),
             "schere" | "scissors" => Some(Self::Scissors),
-            _ => None,
+            _ => Self::ALL.into_iter().find(|h| h.name(language) == word),
         }
     }
 
@@ -47,13 +49,14 @@ impl Hand {
         }
     }
 
-    /// German name.
+    /// Its name.
     #[must_use]
-    pub const fn name(self) -> &'static str {
+    pub fn name(self, language: Language) -> &'static str {
+        let lines = lines::of(language);
         match self {
-            Self::Rock => "Stein",
-            Self::Paper => "Papier",
-            Self::Scissors => "Schere",
+            Self::Rock => &lines.rock,
+            Self::Paper => &lines.paper,
+            Self::Scissors => &lines.scissors,
         }
     }
 }
@@ -80,24 +83,43 @@ impl Round {
 
     /// What the model has to know.
     #[must_use]
-    pub fn note(self) -> String {
+    pub fn note(self, language: Language) -> String {
+        let prompts = language.of_prompts();
         let result = match (3 + self.user as u8 - self.buddy as u8) % 3 {
-            0 => "unentschieden",
-            1 => "der Nutzer hat gewonnen, du hast verloren",
-            _ => "du hast gewonnen, der Nutzer hat verloren",
+            0 => prompts.pick("unentschieden", "a draw"),
+            1 => prompts.pick(
+                "der Nutzer hat gewonnen, du hast verloren",
+                "the user won, you lost",
+            ),
+            _ => prompts.pick(
+                "du hast gewonnen, der Nutzer hat verloren",
+                "you won, the user lost",
+            ),
         };
-        format!(
-            "[Schere, Stein, Papier, eben gespielt: Du hast {} gezeigt, der Nutzer {}. Ergebnis: \
-             {result}. Sag genau das und reagiere kurz darauf.]",
-            self.buddy.name(),
-            self.user.name()
-        )
+        let (buddy, user) = (self.buddy.name(language), self.user.name(language));
+        match prompts {
+            UiLanguage::De => format!(
+                "[Schere, Stein, Papier, eben gespielt: Du hast {buddy} gezeigt, der Nutzer {user}. \
+                 Ergebnis: {result}. Sag genau das und reagiere kurz darauf.]"
+            ),
+            UiLanguage::En => format!(
+                "[Rock, paper, scissors, just played: you showed {buddy}, the user {user}. \
+                 Result: {result}. Say exactly that and react to it briefly.]"
+            ),
+        }
     }
 }
 
 /// For the model when the game was named, but no hand yet.
-pub const INVITATION: &str = "[Schere, Stein, Papier: Frag den Nutzer nach seiner Hand. Deine wird \
-    danach ausgelost, nenne also noch keine.]";
+#[must_use]
+pub const fn invitation(language: Language) -> &'static str {
+    language.of_prompts().pick(
+        "[Schere, Stein, Papier: Frag den Nutzer nach seiner Hand. Deine wird danach ausgelost, \
+         nenne also noch keine.]",
+        "[Rock, paper, scissors: ask the user for their hand. Yours is drawn afterwards, so do not \
+         name one yet.]",
+    )
+}
 
 /// Listens for rounds.
 #[derive(Debug, Default)]
@@ -114,13 +136,13 @@ impl Game {
     }
 
     /// Plays a round if `text` names the user's hand in a game.
-    pub fn hear(&mut self, text: &str) -> Option<Round> {
+    pub fn hear(&mut self, text: &str, language: Language) -> Option<Round> {
         let lower = text.to_lowercase();
         let words: Vec<&str> = lower
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| !w.is_empty())
             .collect();
-        let (named, rest) = without_name(&words);
+        let (named, rest) = without_name(&words, language);
         if named {
             self.open = PATIENCE;
         } else {
@@ -130,7 +152,7 @@ impl Game {
                 return None;
             }
         }
-        let mut hands = rest.iter().filter_map(|w| Hand::from_word(w));
+        let mut hands = rest.iter().filter_map(|w| Hand::from_word(w, language));
         let user = hands.next()?;
         if hands.any(|other| other != user) {
             return None;
@@ -145,9 +167,10 @@ impl Game {
 
 /// Whether the game is named (its three words in a row, or "Schnick
 /// Schnack"), and the words without that name.
-fn without_name<'a>(words: &[&'a str]) -> (bool, Vec<&'a str>) {
+fn without_name<'a>(words: &[&'a str], language: Language) -> (bool, Vec<&'a str>) {
     let is_name = |w: &[&str]| {
-        let hands: Vec<Hand> = w.iter().filter_map(|w| Hand::from_word(w)).collect();
+        let hand = |w: &&str| Hand::from_word(w, language);
+        let hands: Vec<Hand> = w.iter().filter_map(hand).collect();
         hands.len() == 3 && Hand::ALL.iter().all(|h| hands.contains(h))
     };
     if let Some(at) = words.windows(3).position(is_name) {
@@ -162,7 +185,20 @@ mod tests {
     use super::*;
 
     fn heard(game: &mut Game, text: &str) -> Option<Hand> {
-        game.hear(text).map(|round| round.user)
+        game.hear(text, Language::De).map(|round| round.user)
+    }
+
+    #[test]
+    fn knows_the_hands_of_its_language() {
+        let mut game = Game::default();
+        let hand = |game: &mut Game, text, language| game.hear(text, language).map(|r| r.user);
+        assert_eq!(
+            hand(&mut game, "Rock, paper, scissors: rock!", Language::En),
+            Some(Hand::Rock)
+        );
+        let french = "Pierre, feuille, ciseaux ! Je prends feuille";
+        assert_eq!(hand(&mut game, french, Language::Fr), Some(Hand::Paper));
+        assert_eq!(hand(&mut Game::default(), french, Language::De), None);
     }
 
     #[test]
@@ -197,7 +233,7 @@ mod tests {
             (Scissors, Rock, "du hast gewonnen"),
             (Rock, Rock, "unentschieden"),
         ] {
-            let note = Round { user, buddy }.note();
+            let note = Round { user, buddy }.note(Language::De);
             assert!(note.contains(&format!("Ergebnis: {result}")), "{note}");
         }
         let drawn: Vec<Hand> = (0..3000).filter_map(|_| Hand::draw()).collect();

@@ -60,8 +60,17 @@ impl WakeWord {
 
     /// Whether a name occurs, also slightly misheard or cut in two.
     fn is_called(&self, text: &str) -> bool {
+        // Chinese and Japanese have no spaces around a name.
+        let is_glyph = |c: char| c >= '\u{2E80}';
+        if self
+            .names
+            .iter()
+            .any(|n| n.contains(is_glyph) && plain(text).contains(n.as_str()))
+        {
+            return true;
+        }
         let words: Vec<String> = text
-            .split_whitespace()
+            .split(|c: char| c.is_whitespace() || is_glyph(c))
             .map(plain)
             .filter(|w| !w.is_empty())
             .collect();
@@ -124,6 +133,7 @@ mod tests {
             "Nudgling, tanz mal!",
             "Sag mal, Nudge Ling, bist du müde?",
             "Mia?",
+            "你好Nudgeling，早上好",
         ] {
             assert!(wake.accepts(text, now), "{text}");
         }
@@ -135,6 +145,9 @@ mod tests {
         ] {
             assert!(!wake.accepts(text, now), "{text}");
         }
+        let wake = WakeWord::new(&["小美".into()]);
+        assert!(wake.accepts("你好小美，你在吗？", now));
+        assert!(!wake.accepts("你好，你在吗？", now));
     }
 
     #[test]

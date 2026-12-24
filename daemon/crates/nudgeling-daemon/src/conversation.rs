@@ -13,13 +13,13 @@ use std::time::{Duration, Instant};
 
 use chrono::Local;
 use futures_util::StreamExt;
-use nudgeling_brain::companion::Now;
+use nudgeling_brain::companion::{Now, lines};
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role, ToolCallRequest,
 };
 use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_protocol::{DaemonToStage, Expression, Gesture, MoodLabel, VisemeFrame};
+use nudgeling_protocol::{DaemonToStage, Expression, Gesture, Language, MoodLabel, VisemeFrame};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::TtsClient;
@@ -36,6 +36,7 @@ use crate::life::{self, SharedCompanion};
 use crate::plugins;
 use crate::recollection::Talk;
 use crate::rps::{self, Game};
+use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 
@@ -70,6 +71,7 @@ pub struct Conversation {
     local_llm: Option<Arc<dyn LlmProvider>>,
     tts: TtsClient,
     persona: PersonaConfig,
+    settings: SharedSettings,
     mood: Arc<Mutex<DefaultMoodEngine>>,
     memory: Option<Arc<dyn MemoryStore>>,
     speaker: Arc<Speaker>,
@@ -110,6 +112,8 @@ pub struct ConversationParts {
     pub tts: TtsClient,
     /// Character.
     pub persona: PersonaConfig,
+    /// Has the language it speaks.
+    pub settings: SharedSettings,
     /// Shared mood.
     pub mood: Arc<Mutex<DefaultMoodEngine>>,
     /// Long-term memory.
@@ -145,6 +149,10 @@ const CONTEXT_GUIDE: &str = "\n\nJede Nutzernachricht beginnt mit einem [Kontext
     (Uhrzeit, deine aktuelle Stimmung, was du über den Nutzer weißt). Er stammt nicht vom Nutzer: \
     lass ihn deinen Ton färben, zitiere ihn aber nie und erwähne ihn nicht.";
 
+const CONTEXT_GUIDE_EN: &str = "\n\nEvery user message begins with a [Context: …] block (time, \
+    your current mood, what you know about the user). It does not come from the user: let it color \
+    your tone, but never quote or mention it.";
+
 /// Appended to the system prompt when tools are available.
 const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenster zu schieben, \
     zu ziehen oder zu bewegen, rufe move_window auf (target 'focused' für das aktive Fenster, \
@@ -157,9 +165,20 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
+const TOOL_GUIDE_EN: &str = "\n\nTools: when the user asks you to push, pull or move a window, call \
+    move_window (target 'focused' for the active window, otherwise a part of the window title). \
+    When the user tells you something personal (name, preferences, dates, experiences) or asks you \
+    to remember something, ALWAYS call remember before you answer; never claim to have remembered \
+    something without calling remember. Never claim to have moved a window without calling \
+    move_window in THIS answer. For alarms, timers and reminders at a time call set_alarm; without \
+    that call no alarm is set. When the user asks you to dance, wave or stretch, call play_gesture. \
+    If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
+    comment on the result briefly and naturally.";
+
 /// Added to an explicit request: early in a conversation the model promised to
 /// remember without calling the tool (seen with Qwen3-VL-30B).
 const REMEMBER_NOW: &str = "[Rufe jetzt zuerst remember auf, sonst ist es nicht gemerkt.]";
+const REMEMBER_NOW_EN: &str = "[Call remember first now, otherwise it is not remembered.]";
 
 /// Whether the user explicitly asks to keep something in mind.
 fn asks_to_remember(text: &str) -> bool {
@@ -171,7 +190,10 @@ fn asks_to_remember(text: &str) -> bool {
     words.windows(2).any(|w| {
         matches!(
             w,
-            ["merk" | "merke", "dir"] | ["vergiss", "nicht"] | ["remember", "that"]
+            ["merk" | "merke", "dir"]
+                | ["vergiss", "nicht"]
+                | ["remember", "that" | "this" | "my"]
+                | ["t", "forget"]
         )
     })
 }
@@ -205,9 +227,80 @@ const MOVES: [(Gesture, &[&str], &str, &str); 5] = [
     (Gesture::Cheer, &["jubel", "juble"], "jubeln", "jubelst"),
 ];
 
-/// Recognises "Tanz mal!" and "Kannst du tanzen?". The model often only claims
-/// to do it, so the body starts without waiting for it.
-fn asked_move(text: &str) -> Option<(Gesture, &'static str)> {
+/// Recognises "Tanz mal!", "Kannst du tanzen?" and "Can you dance?". The model
+/// often only claims to do it, so the body starts without waiting for it.
+/// Returns the gesture and a note for the model.
+fn asked_move(text: &str, language: Language) -> Option<(Gesture, String)> {
+    if language == Language::De {
+        let (gesture, now) = asked_in_german(text)?;
+        let note = format!(
+            "[Du {now} schon, dein Körper macht es gerade. Rufe play_gesture nicht auf, sag nur \
+             einen kurzen Satz dazu.]"
+        );
+        return Some((gesture, note));
+    }
+    let (gesture, now) = asked_in_english(text)
+        .or_else(|| asked_in_german(text).map(|(gesture, _)| (gesture, "are already doing it")))?;
+    let note = format!(
+        "[You {now}, your body does it right now. Do not call play_gesture, only say one short \
+         sentence about it.]"
+    );
+    Some((gesture, note))
+}
+
+fn asked_in_english(text: &str) -> Option<(Gesture, &'static str)> {
+    const MOVES: [(Gesture, &str, &str); 5] = [
+        (Gesture::Dance, "dance", "are already dancing"),
+        (Gesture::Wave, "wave", "are already waving"),
+        (Gesture::Bow, "bow", "are already bowing"),
+        (Gesture::Stretch, "stretch", "are already stretching"),
+        (Gesture::Cheer, "cheer", "are already cheering"),
+    ];
+    const BEFORE: [&str; 17] = [
+        "please",
+        "now",
+        "and",
+        "then",
+        "hey",
+        "hi",
+        "hello",
+        "ok",
+        "okay",
+        "so",
+        "yes",
+        "again",
+        "just",
+        "come",
+        "on",
+        "nudgeling",
+        "s",
+    ];
+    /// Longer sentences are about something else.
+    const MAX_WORDS: usize = 9;
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let no_request = [
+        "not", "don", "never", "no", "stop", "without", "why", "how", "when", "where", "did",
+    ];
+    if words.len() > MAX_WORDS || has(&no_request) {
+        return None;
+    }
+    MOVES.iter().find_map(|(gesture, word, now)| {
+        let at = words.iter().position(|w| w == word)?;
+        let before = at.checked_sub(1).map(|i| words[i]);
+        let commanded = before.is_none_or(|w| BEFORE.contains(&w));
+        let asked = has(&["can", "could", "would", "will"])
+            && before.is_some_and(|w| matches!(w, "you" | "please" | "to" | "a"));
+        let shown = has(&["do", "show"]) && before == Some("a");
+        (commanded || asked || shown).then_some((*gesture, *now))
+    })
+}
+
+fn asked_in_german(text: &str) -> Option<(Gesture, &'static str)> {
     const BEFORE: [&str; 17] = [
         "bitte",
         "mal",
@@ -274,16 +367,27 @@ const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenst
     sollst du dir etwas ansehen, rufe IMMER zuerst look_at_window auf und erfinde nie einen \
     Inhalt.";
 
+const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is written or shown \
+    in a window through look_at_window in THIS answer. If the user asks about that or wants you to \
+    look at something, ALWAYS call look_at_window first and never make up any content.";
+
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
     look_through_camera. Zeigt er dir etwas oder fragt, wie etwas bei ihm aussieht, rufe es zuerst \
     auf.";
 
+const CAMERA_GUIDE_EN: &str = " In the same way you see the user and their room only through \
+    look_through_camera. If they show you something or ask how something looks at their place, call \
+    it first.";
+
 /// What the diary gets to see of a reply: never the contents of a window, they
 /// would stay in the memory for good.
-const fn diary_line(reply: &str, outside: bool) -> &str {
+const fn diary_line(reply: &str, outside: bool, language: Language) -> &str {
     if outside {
-        "(hat dafür etwas angesehen oder ein Plugin benutzt)"
+        language.of_prompts().pick(
+            "(hat dafür etwas angesehen oder ein Plugin benutzt)",
+            "(looked at something for it or used a plugin)",
+        )
     } else {
         reply
     }
@@ -329,28 +433,34 @@ fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
     });
 }
 
-const PRESS_YES: &str = "Drück dafür bitte auf Ja, in meiner Sprechblase.";
-
 /// Short line spoken immediately when a tool call starts.
-fn acknowledgement(tool: &str, round: usize) -> Option<&'static str> {
+fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'static str> {
     if round > 0 {
         return None;
     }
+    let lines = lines::of(language);
     match tool {
-        "move_window" => Some("Okay, mach ich!"),
-        "remember" => Some("Merk ich mir!"),
-        "set_alarm" | "play_gesture" => Some("Alles klar!"),
-        "launch_app" | "forget" | "look_at_window" | "look_through_camera" => Some(PRESS_YES),
-        plugin if plugins::is_plugin(plugin) => Some(PRESS_YES),
+        "move_window" => Some(&lines.will_do),
+        "remember" => Some(&lines.will_remember),
+        "set_alarm" | "play_gesture" => Some(&lines.all_right),
+        "launch_app" | "forget" | "look_at_window" | "look_through_camera" => {
+            Some(&lines.agree_in_bubble)
+        }
+        plugin if plugins::is_plugin(plugin) => Some(&lines.agree_in_bubble),
         _ => None,
     }
 }
 
-/// Whisper hallucinates these on silence/noise (German TV subtitles etc.).
+/// Whisper hallucinates these on silence/noise (TV subtitles etc.).
 fn is_hallucination(text: &str) -> bool {
     let lower = text.to_lowercase();
-    let letters = lower.chars().filter(|c| c.is_alphanumeric()).count();
-    if letters < 2 {
+    // One Chinese character can be an answer, one letter cannot.
+    let letters = lower.chars().filter(|c| c.is_alphanumeric());
+    if letters
+        .map(|c| if c >= '\u{3040}' { 2 } else { 1 })
+        .sum::<usize>()
+        < 2
+    {
         return true;
     }
     // Captions of sounds: "*Rain*", "[Musik]", "(Applaus)".
@@ -367,6 +477,18 @@ fn is_hallucination(text: &str) -> bool {
         "copyright",
         "amara.org",
         "thanks for watching",
+        "thank you for watching",
+        "subtitles by",
+        "sous-titr",
+        "subtítulos",
+        "sottotitoli",
+        "legendas pela",
+        "субтитры",
+        "продолжение следует",
+        "字幕",
+        "点赞",
+        "ご視聴ありがとうございました",
+        "시청해 주셔서 감사합니다",
     ];
     lower.len() < 80 && MARKERS.iter().any(|m| lower.contains(m))
 }
@@ -384,6 +506,7 @@ impl Conversation {
             local_llm: parts.local_llm,
             tts: parts.tts,
             persona: parts.persona,
+            settings: parts.settings,
             mood: parts.mood,
             memory: parts.memory,
             speaker: parts.speaker,
@@ -457,6 +580,20 @@ impl Conversation {
                 .is_some()
     }
 
+    /// The language it speaks.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        self.settings.get().figure_language
+    }
+
+    /// The language is another one: lets the model read the new prompt.
+    pub async fn language_changed(&self) {
+        *self.lock_primed() = None;
+        if let Err(err) = self.warm_up().await {
+            tracing::debug!("reading the prompt in the new language failed: {err:#}");
+        }
+    }
+
     /// TTS style for the current mood.
     fn style(&self) -> &'static str {
         tts_style(
@@ -521,9 +658,10 @@ impl Conversation {
             }
             *current = Some((turn, cancel.clone()));
         }
+        let language = self.language().code();
         let pcm = tokio::select! {
             () = cancel.cancelled() => return Ok(false),
-            pcm = self.tts.synthesize(text, Some(self.style())) => pcm,
+            pcm = self.tts.synthesize(text, language, Some(self.style())) => pcm,
         };
         let spoken = match pcm {
             Ok(_) if cancel.is_cancelled() => Ok(false),
@@ -572,19 +710,31 @@ impl Conversation {
     /// schemas plus the whole history follow it (measured: 700–900 tokens
     /// re-evaluated per turn when the mood hint lived here).
     fn system_prompt(&self) -> String {
-        let mut prompt = self.persona.system_prompt.clone();
-        prompt.push_str(CONTEXT_GUIDE);
+        let language = self.language();
+        let prompts = language.of_prompts();
+        let mut prompt = self.persona.prompt_in(language).to_owned();
+        prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
         if let Some(tools) = &self.tools {
-            prompt.push_str(TOOL_GUIDE);
+            prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
             let specs = tools.specs();
             for (tool, guide) in [
-                ("look_at_window", LOOK_GUIDE),
-                ("look_through_camera", CAMERA_GUIDE),
+                ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
+                (
+                    "look_through_camera",
+                    prompts.pick(CAMERA_GUIDE, CAMERA_GUIDE_EN),
+                ),
             ] {
                 if specs.iter().any(|t| t.name == tool) {
                     prompt.push_str(guide);
                 }
             }
+        }
+        if language != Language::De {
+            let name = language.name();
+            prompt.push_str(&format!(
+                "\n\nYou speak {name}. Always answer in {name}, whatever language the user, your \
+                 memories or earlier messages are in."
+            ));
         }
         prompt
     }
@@ -597,7 +747,9 @@ impl Conversation {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .prompt_hint();
-        let mut note = String::from("[Kontext: ");
+        let language = self.language();
+        let prompts = language.of_prompts();
+        let mut note = String::from(prompts.pick("[Kontext: ", "[Context: "));
         if let Some(companion) = &self.companion {
             note.push_str(&life::lock(companion).prompt_note(&Local::now()));
             note.push(' ');
@@ -609,7 +761,11 @@ impl Conversation {
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         if let Some(line) = last_line {
-            note.push_str(&format!(" Zuletzt hast du von dir aus gesagt: „{line}“"));
+            let label = prompts.pick(
+                "Zuletzt hast du von dir aus gesagt",
+                "The last thing you said on your own",
+            );
+            note.push_str(&format!(" {label}: „{line}“"));
         }
         if let Some(memory) = &self.memory {
             let recalled = memory
@@ -621,13 +777,22 @@ impl Conversation {
                 })
                 .unwrap_or_default();
             if !recalled.is_empty() {
-                note.push_str(" Was du über den Nutzer weißt:");
+                note.push_str(prompts.pick(
+                    " Was du über den Nutzer weißt:",
+                    " What you know about the user:",
+                ));
                 for m in recalled {
                     note.push(' ');
                     note.push_str(m.content.trim_end_matches('.'));
                     note.push('.');
                 }
             }
+        }
+        // Right before the answer: otherwise it follows the user or an
+        // earlier part of the conversation into another language.
+        match language {
+            Language::De => note.push_str(" Antworte auf Deutsch."),
+            other => note.push_str(&format!(" Answer in {}.", other.name())),
         }
         note.push(']');
         note
@@ -645,7 +810,11 @@ impl Conversation {
         let Some(llm) = &self.local_llm else {
             return Ok(Duration::ZERO);
         };
-        let request = self.request(ChatMessage::text(Role::User, "[Kontext: Start]\nHallo"), 1);
+        let hello = self
+            .language()
+            .of_prompts()
+            .pick("[Kontext: Start]\nHallo", "[Context: start]\nHello");
+        let request = self.request(ChatMessage::text(Role::User, hello), 1);
         let mut stream = llm.stream_chat(request).await?;
         while let Some(chunk) = stream.next().await {
             if matches!(chunk, Ok(LlmChunk::Done { .. }) | Err(_)) {
@@ -704,44 +873,50 @@ impl Conversation {
 
     /// Tosses a coin or rolls dice.
     fn throw(&self, user_text: &str) -> Option<String> {
-        let throw = Throw::hear(user_text)?;
+        let language = self.language();
+        let throw = Throw::hear(user_text, language)?;
         if let Some(gesture) = throw.gesture() {
             self.hub.send(DaemonToStage::PlayGesture { gesture });
         }
         self.hub.send(DaemonToStage::ShowBubble {
-            text: throw.bubble(),
+            text: throw.bubble(language),
             duration_ms: 4000,
         });
-        Some(throw.note())
+        Some(throw.note(language))
     }
 
     /// Takes a guess at the buddy's number.
     fn guess_along(&self, user_text: &str) -> Option<String> {
+        let language = self.language();
         let event = self
             .guessing
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .hear(user_text)?;
+            .hear(user_text, language)?;
         if let Some(gesture) = event.gesture() {
             self.hub.send(DaemonToStage::PlayGesture { gesture });
         }
         self.hub.send(DaemonToStage::ShowBubble {
-            text: event.bubble(),
+            text: event.bubble(language),
             duration_ms: 4000,
         });
         if let (guessing::Event::Found { .. }, Some(companion)) = (event, &self.companion) {
             life::lock(companion).played(Now::at(&Local::now()));
         }
-        Some(event.note())
+        Some(event.note(language))
     }
 
     /// Plays a round of rock-paper-scissors if the user showed a hand.
     fn show_hand(&self, user_text: &str) -> Option<String> {
+        let language = self.language();
         let round = {
             let mut game = self.game.lock().unwrap_or_else(PoisonError::into_inner);
-            match game.hear(user_text) {
+            match game.hear(user_text, language) {
                 Some(round) => round,
-                None => return game.waits_for_hand().then(|| rps::INVITATION.to_owned()),
+                None => {
+                    let waits = game.waits_for_hand();
+                    return waits.then(|| rps::invitation(language).to_owned());
+                }
             }
         };
         tracing::info!(?round, "rock-paper-scissors");
@@ -749,13 +924,16 @@ impl Conversation {
             gesture: round.gesture(),
         });
         self.hub.send(DaemonToStage::ShowBubble {
-            text: format!("Schnick, schnack … {}!", round.buddy.name()),
+            text: lines::fill(
+                &lines::of(language).shows_hand,
+                &[("{hand}", round.buddy.name(language))],
+            ),
             duration_ms: 4000,
         });
         if let Some(companion) = &self.companion {
             life::lock(companion).played(Now::at(&Local::now()));
         }
-        Some(round.note())
+        Some(round.note(language))
     }
 
     fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
@@ -809,6 +987,7 @@ impl Conversation {
             fade_ms: 200,
         });
 
+        let language = self.language();
         // Sent and stored identically, so the next turn hits the KV cache.
         let primed = self.lock_primed().take();
         let mut user_message = match primed {
@@ -819,19 +998,17 @@ impl Conversation {
             // At the end: what was read ahead stays valid.
             let text = format!("\n{note}");
             user_message.content.push(ContentPart::Text { text });
-        } else if let Some((gesture, now)) = asked_move(user_text) {
+        } else if let Some((gesture, note)) = asked_move(user_text, language) {
             tracing::info!(?gesture, "moves as asked");
             self.hub.send(DaemonToStage::PlayGesture { gesture });
             if let (Gesture::Dance, Some(companion)) = (gesture, &self.companion) {
                 life::lock(companion).played(Now::at(&Local::now()));
             }
-            let text = format!(
-                "\n[Du {now} schon, dein Körper macht es gerade. Rufe play_gesture nicht auf, sag \
-                 nur einen kurzen Satz dazu.]"
-            );
+            let text = format!("\n{note}");
             user_message.content.push(ContentPart::Text { text });
         } else if self.tools.is_some() && asks_to_remember(user_text) {
-            let text = format!("\n{REMEMBER_NOW}");
+            let now = language.of_prompts().pick(REMEMBER_NOW, REMEMBER_NOW_EN);
+            let text = format!("\n{now}");
             user_message.content.push(ContentPart::Text { text });
         }
         *self
@@ -854,7 +1031,7 @@ impl Conversation {
                     }
                     let pcm = tokio::select! {
                         () = cancel.cancelled() => break,
-                        pcm = this.tts.synthesize(&sentence, Some(style)) => pcm,
+                        pcm = this.tts.synthesize(&sentence, language.code(), Some(style)) => pcm,
                     };
                     match pcm {
                         Ok(pcm) => {
@@ -931,7 +1108,8 @@ impl Conversation {
                         first_token.get_or_insert_with(|| started.elapsed());
                         // Say something right away; the follow-up round
                         // after the tool result takes a while.
-                        if !said_anything && let Some(ack) = acknowledgement(&name, round) {
+                        if !said_anything && let Some(ack) = acknowledgement(&name, round, language)
+                        {
                             said_anything = true;
                             let _ = sentence_tx.send(ack.to_owned());
                         }
@@ -1057,7 +1235,8 @@ impl Conversation {
             }
         }
         if !reply.is_empty() {
-            self.talk().add(user_text, diary_line(&reply, outside));
+            self.talk()
+                .add(user_text, diary_line(&reply, outside, language));
         }
         self.clear_current(turn);
         let report = TurnReport {
@@ -1098,8 +1277,10 @@ mod tests {
 
     #[test]
     fn diary_never_sees_what_was_in_a_window() {
-        assert_eq!(diary_line("Hallo!", false), "Hallo!");
-        assert!(!diary_line("Da steht: Kontostand 12 Euro", true).contains("Kontostand"));
+        assert_eq!(diary_line("Hallo!", false, Language::De), "Hallo!");
+        assert!(
+            !diary_line("Da steht: Kontostand 12 Euro", true, Language::De).contains("Kontostand")
+        );
     }
 
     #[test]
@@ -1140,13 +1321,19 @@ mod tests {
             "Hey Nudgeling, tanz mal!",
         ] {
             assert_eq!(
-                asked_move(text).map(|m| m.0),
+                asked_move(text, Language::De).map(|m| m.0),
                 Some(Gesture::Dance),
                 "{text}"
             );
         }
-        assert_eq!(asked_move("Wink mal").map(|m| m.0), Some(Gesture::Wave));
-        assert_eq!(asked_move("Verbeuge dich").map(|m| m.0), Some(Gesture::Bow));
+        assert_eq!(
+            asked_move("Wink mal", Language::De).map(|m| m.0),
+            Some(Gesture::Wave)
+        );
+        assert_eq!(
+            asked_move("Verbeuge dich", Language::De).map(|m| m.0),
+            Some(Gesture::Bow)
+        );
         for text in [
             "Tanz nicht!",
             "Hör auf zu tanzen",
@@ -1155,8 +1342,36 @@ mod tests {
             "Kannst du mir sagen, wo ich tanzen lernen kann?",
             "Ich winke dir",
         ] {
-            assert_eq!(asked_move(text), None, "{text}");
+            assert_eq!(asked_move(text, Language::De), None, "{text}");
         }
+    }
+
+    #[test]
+    fn hears_english_unless_it_speaks_german() {
+        let moves = |text, language| asked_move(text, language).map(|m| m.0);
+        for (text, gesture) in [
+            ("Dance!", Gesture::Dance),
+            ("Can you dance for me?", Gesture::Dance),
+            ("Could you please wave?", Gesture::Wave),
+            ("Show me a bow", Gesture::Bow),
+            ("Let's dance!", Gesture::Dance),
+            ("Do a dance", Gesture::Dance),
+            ("Tanz mal", Gesture::Dance),
+        ] {
+            assert_eq!(moves(text, Language::En), Some(gesture), "{text}");
+        }
+        for text in [
+            "Don't dance!",
+            "The dance was nice",
+            "Did you wave at me?",
+            "A heat wave is coming",
+        ] {
+            assert_eq!(moves(text, Language::En), None, "{text}");
+        }
+        assert_eq!(moves("Can you stretch?", Language::De), None);
+        let (_, note) = asked_move("Dance!", Language::Fr).expect("a move");
+        assert!(note.starts_with("[You are already dancing"), "{note}");
+        assert!(asks_to_remember("Please don't forget my birthday"));
     }
 
     #[test]

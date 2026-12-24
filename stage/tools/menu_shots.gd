@@ -1,7 +1,7 @@
 extends SceneTree
 ## Pictures of every page of the menu and of the speech bubble, for a look at
 ## the design. Draws into a texture; its own window stays outside the screen:
-##   godot --path stage --position -9000,-9000 --resolution 64x64 --script res://tools/menu_shots.gd -- --out=C:/path [--scale=1.25]
+##   godot --path stage --position -9000,-9000 --resolution 64x64 --script res://tools/menu_shots.gd -- --out=C:/path [--scale=1.25] [--language=en]
 
 const SIZE := Vector2i(560, 760)
 
@@ -12,6 +12,8 @@ func _initialize() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")
+		elif arg.begins_with("--language="):
+			UiText.language = arg.trim_prefix("--language=")
 		elif arg.begins_with("--scale="):
 			scale = arg.trim_prefix("--scale=").to_float()
 	if out == "":
@@ -37,9 +39,9 @@ func _initialize() -> void:
 	menu._build()
 	menu.show_settings({
 		"microphone": true, "barge_in": true, "remembers_talks": true, "volume": 80, "figure_size": 100,
-		"blossom": true, "blossom_color": "white", "quiet_hours": {"from": 1320, "to": 480},
+		"blossom": true, "blossom_color": "white", "quiet_hours": {"from": 1320, "to": 480}, "figure_language": "en",
 	})
-	menu.show_bond({"title": "gute Freunde", "days": 12, "progress": 0.6})
+	menu.show_bond({"title": "good friends" if UiText.language == "en" else "gute Freunde", "days": 12, "progress": 0.6})
 	menu.show_voice({"state": "ready", "can_listen": true})
 	menu.show_mood("cheerful")
 	menu.offer_dances(true)

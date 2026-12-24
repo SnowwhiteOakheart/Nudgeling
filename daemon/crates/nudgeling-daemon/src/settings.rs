@@ -2,7 +2,9 @@
 
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::memory::MemoryStore;
-use nudgeling_protocol::{BlossomColor, DaemonToStage, QuietHours};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use nudgeling_protocol::{BlossomColor, DaemonToStage, Language, QuietHours, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use crate::voice_config::VoiceConfig;
@@ -41,6 +43,36 @@ pub struct Settings {
     pub blossom: bool,
     /// Its color, once the bond lets the user choose.
     pub blossom_color: BlossomColor,
+    /// Language of the menu, of questions and of messages.
+    pub ui_language: UiLanguage,
+    /// Language the figure speaks and understands.
+    pub figure_language: Language,
+}
+
+/// The settings as everybody sees them, changes included.
+#[derive(Debug, Clone, Default)]
+pub struct SharedSettings(Arc<Mutex<Settings>>);
+
+impl SharedSettings {
+    /// Starts with `settings`.
+    #[must_use]
+    pub fn new(settings: Settings) -> Self {
+        Self(Arc::new(Mutex::new(settings)))
+    }
+
+    /// The settings right now.
+    #[must_use]
+    pub fn get(&self) -> Settings {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Changes them; returns what they were and what they are.
+    pub fn change(&self, change: impl FnOnce(&mut Settings)) -> (Settings, Settings) {
+        let mut settings = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = *settings;
+        change(&mut settings);
+        (before, *settings)
+    }
 }
 
 impl Default for Settings {
@@ -61,6 +93,8 @@ impl Default for Settings {
             needs_name: false,
             blossom: false,
             blossom_color: BlossomColor::Pink,
+            ui_language: UiLanguage::De,
+            figure_language: Language::De,
         }
     }
 }
@@ -73,6 +107,7 @@ impl Settings {
         Self {
             barge_in: config.barge_in,
             needs_name: !config.wake_words.is_empty(),
+            figure_language: config.language(),
             ..Self::default()
         }
     }
@@ -144,6 +179,8 @@ impl Settings {
             needs_name: self.needs_name,
             blossom: gifts.blossom.then_some(self.blossom),
             blossom_color: gifts.blossom_colors.then_some(self.blossom_color),
+            ui_language: self.ui_language,
+            figure_language: self.figure_language,
         }
     }
 }
@@ -159,10 +196,13 @@ mod tests {
         let config = VoiceConfig {
             barge_in: false,
             wake_words: vec!["Mia".into()],
+            language: "en".into(),
             ..VoiceConfig::default()
         };
         let defaults = Settings::from_config(&config);
         assert!(!defaults.barge_in && defaults.needs_name);
+        assert_eq!(defaults.figure_language, Language::En);
+        assert_eq!(defaults.ui_language, UiLanguage::De);
         let load = || Settings::load(Some(&memory), defaults);
         assert_eq!(load(), defaults);
         let on = Settings {
@@ -178,6 +218,8 @@ mod tests {
             needs_name: false,
             blossom: true,
             blossom_color: BlossomColor::Blue,
+            ui_language: UiLanguage::En,
+            figure_language: Language::Ko,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

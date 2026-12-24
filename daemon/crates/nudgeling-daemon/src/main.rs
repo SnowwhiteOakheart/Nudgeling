@@ -15,6 +15,7 @@ use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
+use nudgeling_daemon::settings::{Settings, SharedSettings};
 use nudgeling_daemon::stage_process::{self, StageCommand};
 use nudgeling_daemon::tools::VoiceTools;
 use nudgeling_daemon::voice::{self, SelfTest, VoiceDeps};
@@ -78,7 +79,7 @@ enum Command {
         /// Data directory (voice.toml, logs).
         #[arg(long)]
         data_dir: Option<PathBuf>,
-        /// User turns to send (repeatable).
+        /// User turns to send (repeatable); `@en` changes the figure's language.
         #[arg(long = "say")]
         turns: Vec<String>,
         /// Check TTS → STT on a fixed sentence.
@@ -100,6 +101,9 @@ enum Command {
         /// Write a memory about the turns (in memory only) and print it.
         #[arg(long)]
         diary: bool,
+        /// Language of the figure instead of the one in voice.toml, e.g. en.
+        #[arg(long)]
+        language: Option<String>,
     },
     /// End-to-end test with a running stage: sit down on a daemon-owned test
     /// window, ride along and hop down when it closes (Windows only).
@@ -209,6 +213,7 @@ type TestTools = (
 fn test_tools(
     hub: &StageHub,
     companion: &SharedCompanion,
+    settings: &SharedSettings,
     eyes: Eyes,
 ) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
@@ -233,6 +238,7 @@ fn test_tools(
             ActionConfig::default(),
         ));
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
+            .with_settings(settings.clone())
             .with_companion(Arc::clone(companion), hub.clone())
             .with_eyes(Some((eyes, hub.clone())));
         let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
@@ -244,7 +250,7 @@ fn test_tools(
     }
     #[cfg(not(windows))]
     {
-        let _ = (hub, companion, eyes);
+        let _ = (hub, companion, settings, eyes);
         Ok((None, Some(memory), None, None))
     }
 }
@@ -308,9 +314,14 @@ async fn main() -> anyhow::Result<()> {
             mute,
             read_ahead,
             diary,
+            language,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
-            let config = VoiceConfig::load_or_create(&data_dir.join("voice.toml"))?;
+            let mut config = VoiceConfig::load_or_create(&data_dir.join("voice.toml"))?;
+            if let Some(language) = language {
+                config.language = language;
+            }
+            let settings = SharedSettings::new(Settings::from_config(&config));
             // Serve the stage too, so a running overlay shows the lip-sync.
             let hub = StageHub::new();
             match IpcServer::bind_for_user(ipc_addr, hub.clone()).await {
@@ -320,9 +331,10 @@ async fn main() -> anyhow::Result<()> {
                 Err(e) => tracing::warn!("stage IPC not available: {e:#}"),
             }
             let companion = life::load_companion(None, Temperament::default(), 1);
+            life::lock(&companion).set_language(settings.get().figure_language);
             let eyes = Eyes::default();
             let (tools, memory, _window, window_id) = if test_window {
-                test_tools(&hub, &companion, eyes.clone())?
+                test_tools(&hub, &companion, &settings, eyes.clone())?
             } else {
                 (None, None, None, None)
             };
@@ -343,6 +355,7 @@ async fn main() -> anyhow::Result<()> {
                 memory: memory.clone(),
                 tools,
                 companion: Some(companion),
+                settings,
                 eyes,
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());

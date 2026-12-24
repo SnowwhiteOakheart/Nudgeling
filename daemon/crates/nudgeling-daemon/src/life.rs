@@ -14,14 +14,15 @@ use chrono::Local;
 use nudgeling_brain::companion::alarms::Alarm;
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
-use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction};
+use nudgeling_brain::companion::{Companion, CompanionState, Now, Reaction, lines};
 use nudgeling_brain::initiative::{Gate, Initiative, Situation};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
     BoardResult, CarryState, DaemonToStage, Descent, Expression, Food, Gesture, HideState,
-    HorizontalDirection, Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind, TouchZone,
+    HorizontalDirection, Language, Locomotion, MoodLabel, ScreenPoint, ScreenRect, TouchKind,
+    TouchZone,
 };
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -30,7 +31,7 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
 use crate::perch::{PerchError, Percher};
-use crate::settings::Settings;
+use crate::settings::{Settings, SharedSettings};
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -179,7 +180,7 @@ pub struct Life {
     /// The voice is still loading; greetings and alarms wait until then.
     voice_wait: Arc<Mutex<Option<Instant>>>,
     initiative: Arc<Mutex<Initiative>>,
-    nudges: Option<(Arc<ActionRunner>, Arc<Mutex<Settings>>)>,
+    nudges: Option<(Arc<ActionRunner>, SharedSettings)>,
 }
 
 impl Life {
@@ -211,13 +212,15 @@ impl Life {
 
     /// Lets it push windows by itself, as far as `settings` allow.
     #[must_use]
-    pub fn with_nudges(
-        mut self,
-        runner: Arc<ActionRunner>,
-        settings: Arc<Mutex<Settings>>,
-    ) -> Self {
+    pub fn with_nudges(mut self, runner: Arc<ActionRunner>, settings: SharedSettings) -> Self {
         self.nudges = Some((runner, settings));
         self
+    }
+
+    fn settings(&self) -> Settings {
+        self.nudges
+            .as_ref()
+            .map_or_else(Settings::default, |(_, settings)| settings.get())
     }
 
     fn lock_initiative(&self) -> MutexGuard<'_, Initiative> {
@@ -235,9 +238,7 @@ impl Life {
     }
 
     fn check_gates(&self, now: Now) -> Result<(), Gate> {
-        let settings = self.nudges.as_ref().map_or_else(Settings::default, |n| {
-            *n.1.lock().unwrap_or_else(PoisonError::into_inner)
-        });
+        let settings = self.settings();
         let stage_busy = self.lock_stage().busy;
         let drive = self.lock_mood().initiative_drive();
         let situation = Situation {
@@ -365,7 +366,7 @@ impl Life {
         let companion = lock(&self.companion);
         let bond = &companion.state().bond;
         DaemonToStage::Bond {
-            title: bond.title().to_owned(),
+            title: bond.title(self.settings().ui_language).to_owned(),
             days: bond.days.max(1),
             progress: bond.progress(),
         }
@@ -432,6 +433,21 @@ impl Life {
             }
         };
         self.react(reaction);
+    }
+
+    /// Speaks `language` from now on.
+    pub fn set_language(&self, language: Language) {
+        lock(&self.companion).set_language(language);
+    }
+
+    /// Lets the user hear the language they just chose.
+    pub fn confirm_language(&self) {
+        let language = lock(&self.companion).language();
+        self.react(Reaction {
+            face: Some((Expression::Happy, 1500)),
+            line: Some(lines::of(language).all_right.clone()),
+            ..Reaction::default()
+        });
     }
 
     /// `true` while a turn or a fixed line is being prepared or spoken.
@@ -529,12 +545,13 @@ impl Life {
 
     async fn ring(&self, alarm: Alarm) -> bool {
         tracing::info!(id = alarm.id, "alarm rings");
+        let language = lock(&self.companion).language();
         let told = self
             .announce(&Reaction {
                 stimulus: None,
                 face: Some((Expression::Happy, 3000)),
                 gesture: Some(Gesture::Wave),
-                line: Some(alarm.words(&Local::now())),
+                line: Some(alarm.words(&Local::now(), language)),
             })
             .await;
         if !told {
@@ -816,16 +833,16 @@ mod tests {
         let desktop = Arc::new(MockDesktop::new());
         desktop.insert_window(window(2, 900, false));
         desktop.set_idle_time(Duration::from_secs(20));
-        let settings = Arc::new(Mutex::new(Settings {
+        let settings = SharedSettings::new(Settings {
             quiet_hours: nudgeling_protocol::QuietHours { from: 0, to: 0 },
             ..Settings::default()
-        }));
+        });
         let runner = Arc::new(ActionRunner::new(
             Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
             StageHub::new(),
             crate::actions::ActionConfig::default(),
         ));
-        let life = life(Arc::clone(&desktop), memory()).with_nudges(runner, Arc::clone(&settings));
+        let life = life(Arc::clone(&desktop), memory()).with_nudges(runner, settings.clone());
         life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
         life.avatar_state(ScreenPoint::new(400, 1080), false);
         life.apply_mood(Stimulus::Custom {
@@ -841,7 +858,7 @@ mod tests {
             Err(Gate::SwitchedOff),
             "off by default"
         );
-        settings.lock().expect("lock").nudges_windows = true;
+        settings.change(|s| s.nudges_windows = true);
         assert_eq!(life.may_nudge(), Err(Gate::NotLonely));
         assert!(life.nudge_a_window(later));
         assert_eq!(life.check_gates(later), Err(Gate::TooOften));

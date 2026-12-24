@@ -7,6 +7,20 @@ const ABBREVIATIONS: &[&str] = &[
     "mrs", "ms", "e.g", "i.e", "vs", "st", "prof", "z.t", "o.ä",
 ];
 
+/// A Chinese, Japanese or Korean character says about as much as two letters.
+const fn weight(c: char) -> usize {
+    if c >= '\u{1100}' && !matches!(c, '\u{2000}'..='\u{206F}') {
+        2
+    } else {
+        1
+    }
+}
+
+/// How much text this is, in letters.
+fn length(text: &str) -> usize {
+    text.chars().map(weight).sum()
+}
+
 /// Splits streamed text at sentence ends.
 #[derive(Debug, Clone)]
 pub struct SentenceChunker {
@@ -74,28 +88,35 @@ impl SentenceChunker {
     fn find_split(&self) -> Option<usize> {
         let chars: Vec<(usize, char)> = self.buffer.char_indices().collect();
         let eager = self.emitted == 0 && self.eager_first_chars > 0;
+        let mut before = 0;
         for (i, &(byte, c)) in chars.iter().enumerate() {
             let next = chars.get(i + 1).map(|&(_, n)| n);
             let is_end = match c {
-                '\n' => true,
+                // Chinese and Japanese have no space after them.
+                '\n' | '。' | '！' | '？' => true,
+                '，' | '、' | '；' if eager => before >= self.eager_first_chars,
                 '!' | '?' | '…' => next.is_some_and(char::is_whitespace),
                 '.' => next.is_some_and(char::is_whitespace) && !self.is_abbreviation(byte),
                 ',' | ';' | '–' | '—' if eager => {
-                    next.is_some_and(char::is_whitespace) && i >= self.eager_first_chars
+                    next.is_some_and(char::is_whitespace) && before >= self.eager_first_chars
                 }
                 _ => false,
             };
+            before += weight(c);
             let cut = byte + c.len_utf8();
-            if is_end && self.buffer[..cut].trim().chars().count() >= self.min_chars {
+            if is_end && length(self.buffer[..cut].trim()) >= self.min_chars {
                 return Some(cut);
             }
         }
         // Very long sentence without an end yet: cut at the last comma.
-        if self.buffer.chars().count() > self.max_chars
-            && let Some(pos) = self.buffer.rfind([',', ';', ':'])
-            && self.buffer[..pos].chars().count() >= self.min_chars
+        if length(&self.buffer) > self.max_chars
+            && let Some((pos, comma)) = self
+                .buffer
+                .rmatch_indices([',', ';', ':', '，', '、', '；', '：'])
+                .next()
+            && length(&self.buffer[..pos]) >= self.min_chars
         {
-            return Some(pos + 1);
+            return Some(pos + comma.len());
         }
         None
     }
@@ -212,6 +233,17 @@ mod tests {
         let long = format!("{}, und dann noch mehr", "wort ".repeat(40));
         let chunks = run(&[&long]);
         assert!(chunks.len() >= 2, "{chunks:?}");
+    }
+
+    #[test]
+    fn sentences_without_spaces_are_split() {
+        assert_eq!(
+            run(&["早上好！今天天气很不错。你", "昨晚睡得好吗？"]),
+            ["早上好！今天天气很不错。", "你昨晚睡得好吗？"]
+        );
+        assert_eq!(speakable("おはよう 😄").as_deref(), Some("おはよう"));
+        let long = format!("{}，然后还有", "很长的句子".repeat(20));
+        assert_eq!(run(&[&long]).len(), 2);
     }
 
     #[test]

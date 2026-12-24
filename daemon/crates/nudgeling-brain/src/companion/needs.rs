@@ -1,7 +1,7 @@
 //! Needs that rise and fall with time and with what happens. What the buddy
 //! does when left alone follows from them.
 
-use nudgeling_protocol::{Descent, Food, Gesture};
+use nudgeling_protocol::{Descent, Food, Gesture, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
@@ -416,30 +416,44 @@ impl Needs {
         })
     }
 
-    /// The strongest need and today's events in German, for the language model.
-    pub(super) fn prompt_note(&self, now: Now) -> Option<String> {
+    /// The strongest need and today's events, for the language model.
+    pub(super) fn prompt_note(&self, now: Now, language: UiLanguage) -> Option<String> {
+        let german = language == UiLanguage::De;
         let l = self.levels;
         let (level, felt) = [
-            (l.rest, "müde"),
-            (l.curiosity, "neugierig und etwas unruhig"),
-            (l.closeness, "anhänglich"),
-            (l.play, "in Spiellaune"),
+            (l.rest, ("müde", "tired")),
+            (
+                l.curiosity,
+                ("neugierig und etwas unruhig", "curious and a bit restless"),
+            ),
+            (l.closeness, ("anhänglich", "clingy")),
+            (l.play, ("in Spiellaune", "in the mood for a game")),
         ]
         .into_iter()
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
         let mut parts = Vec::new();
         if level >= LEADS {
-            parts.push(format!("Du bist gerade {felt}."));
+            parts.push(if german {
+                format!("Du bist gerade {}.", felt.0)
+            } else {
+                format!("Right now you are {}.", felt.1)
+            });
         }
         if self.day == Some(now.day) {
             if self.petted > 0 {
-                parts.push(format!(
-                    "Heute wurdest du {}-mal gestreichelt.",
-                    self.petted
-                ));
+                parts.push(if german {
+                    format!("Heute wurdest du {}-mal gestreichelt.", self.petted)
+                } else {
+                    format!("Times you were petted today: {}.", self.petted)
+                });
             }
             if self.dropped > 0 {
-                parts.push("Heute hat der Nutzer dich aus der Höhe fallen lassen.".to_owned());
+                let dropped = if german {
+                    "Heute hat der Nutzer dich aus der Höhe fallen lassen."
+                } else {
+                    "Today the user dropped you from high up."
+                };
+                parts.push(dropped.to_owned());
             }
         }
         (!parts.is_empty()).then(|| parts.join(" "))

@@ -42,8 +42,8 @@ func _ready() -> void:
 	_buttons.alignment = BoxContainer.ALIGNMENT_END
 	_buttons.visible = false
 	rows.add_child(_buttons)
-	_add_button("Nein", false)
-	_add_button("Ja", true)
+	_add_button(false)
+	_add_button(true)
 	_dress(1.0)
 
 
@@ -60,9 +60,8 @@ func _dress(scale_now: float) -> void:
 		button.custom_minimum_size = BUTTON_PX * _scale
 
 
-func _add_button(text: String, accepts: bool) -> void:
+func _add_button(accepts: bool) -> void:
 	var button := Button.new()
-	button.text = text
 	# Only the mouse: a key meant for something else must not answer.
 	button.focus_mode = Control.FOCUS_NONE
 	if accepts:
@@ -83,6 +82,8 @@ func ask(id: int, text: String, timeout_ms: int) -> void:
 	if not visible:
 		return
 	_question = id
+	(_buttons.get_child(0) as Button).text = UiText.of("Nein")
+	(_buttons.get_child(1) as Button).text = UiText.of("Ja")
 	_guard = GUARD_S
 	_set_buttons_disabled(true)
 	_buttons.visible = true

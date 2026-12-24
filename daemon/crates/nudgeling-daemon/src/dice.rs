@@ -1,10 +1,13 @@
 //! Tossing a coin and rolling dice by voice or text. The model would only
-//! make a result up; here it is drawn, and the model is told.
+//! make a result up; here it is drawn, and the model is told. Understands
+//! German and, unless the figure speaks German, English.
 
-use nudgeling_protocol::Gesture;
+use nudgeling_brain::companion::lines::{self, fill};
+use nudgeling_protocol::{Gesture, Language, UiLanguage};
 
 const MAX_DICE: usize = 6;
 const NUMBERS: [&str; MAX_DICE] = ["ein", "zwei", "drei", "vier", "fünf", "sechs"];
+const NUMBERS_EN: [&str; MAX_DICE] = ["one", "two", "three", "four", "five", "six"];
 /// Longer sentences only mention a coin or a die.
 const MAX_WORDS: usize = 9;
 
@@ -18,12 +21,45 @@ pub enum Throw {
 }
 
 /// How many dice the user wants thrown (0 = a coin), if any.
-fn wish(text: &str) -> Option<usize> {
+fn wish(text: &str, language: Language) -> Option<usize> {
     let text = text.to_lowercase();
     let words: Vec<&str> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
+    let english = || match language {
+        // "Die" is a German article.
+        Language::De => None,
+        _ => english_wish(&words),
+    };
+    german_wish(&words).or_else(english)
+}
+
+fn english_wish(words: &[&str]) -> Option<usize> {
+    let has = |options: &[&str]| words.iter().any(|w| options.contains(w));
+    let no_request = [
+        "not", "don", "never", "have", "had", "did", "why", "how", "who",
+    ];
+    if words.len() > MAX_WORDS || has(&no_request) {
+        return None;
+    }
+    if (has(&["coin"]) && has(&["flip", "toss", "throw"])) || (has(&["heads"]) && has(&["tails"])) {
+        return Some(0);
+    }
+    if !has(&["die", "dice"]) || !has(&["roll", "throw", "toss"]) {
+        return None;
+    }
+    // Not the six of "a six-sided die".
+    let counts = |i: usize| words.get(i + 1) != Some(&"sided");
+    let number = words.iter().enumerate().find_map(|(i, word)| {
+        let spoken = NUMBERS_EN.iter().position(|n| n == word).map(|n| n + 1);
+        let written = word.parse().ok().filter(|n| (1..=MAX_DICE).contains(n));
+        spoken.or(written).filter(|_| counts(i))
+    });
+    Some(number.unwrap_or(1))
+}
+
+fn german_wish(words: &[&str]) -> Option<usize> {
     let has = |options: &[&str]| words.iter().any(|w| options.contains(w));
     // "Ich habe gewürfelt", "nicht würfeln" and the like are no requests.
     if words.len() > MAX_WORDS || has(&["nicht", "kein", "keine", "habe", "hab", "warum", "wie"]) {
@@ -68,26 +104,31 @@ fn roll() -> Option<u8> {
 }
 
 impl Throw {
-    /// Throws if the user asked for it.
+    /// Throws if the user asked a figure that speaks `language` for it.
     #[must_use]
-    pub fn hear(text: &str) -> Option<Self> {
-        Some(match wish(text)? {
+    pub fn hear(text: &str, language: Language) -> Option<Self> {
+        Some(match wish(text, language)? {
             0 => Self::Coin(roll()? % 2 == 0),
             dice => Self::Dice((0..dice).map(|_| roll()).collect::<Option<_>>()?),
         })
     }
 
-    fn result(&self) -> String {
+    fn result(&self, language: Language) -> String {
+        let lines = lines::of(language);
         match self {
-            Self::Coin(true) => "Kopf".into(),
-            Self::Coin(false) => "Zahl".into(),
+            Self::Coin(true) => lines.heads.clone(),
+            Self::Coin(false) => lines.tails.clone(),
             Self::Dice(dice) => {
                 let each: Vec<String> = dice.iter().map(u8::to_string).collect();
                 match dice.len() {
                     1 => each.concat(),
                     _ => {
                         let sum: u32 = dice.iter().copied().map(u32::from).sum();
-                        format!("{}, zusammen {sum}", each.join(" und "))
+                        let dice = each.join(&lines.and);
+                        fill(
+                            &lines.dice_sum,
+                            &[("{dice}", &dice), ("{sum}", &sum.to_string())],
+                        )
                     }
                 }
             }
@@ -96,21 +137,30 @@ impl Throw {
 
     /// What the model has to know.
     #[must_use]
-    pub fn note(&self) -> String {
+    pub fn note(&self, language: Language) -> String {
+        let prompts = language.of_prompts();
         let what = match self {
-            Self::Coin(_) => "eine Münze geworfen",
-            Self::Dice(_) => "gewürfelt",
+            Self::Coin(_) => prompts.pick("eine Münze geworfen", "tossed a coin"),
+            Self::Dice(_) => prompts.pick("gewürfelt", "rolled the dice"),
         };
-        let result = self.result();
-        format!("[Du hast gerade {what}. Ergebnis: {result}. Sag genau dieses Ergebnis, kurz.]")
+        let result = self.result(language);
+        match prompts {
+            UiLanguage::De => format!(
+                "[Du hast gerade {what}. Ergebnis: {result}. Sag genau dieses Ergebnis, kurz.]"
+            ),
+            UiLanguage::En => {
+                format!("[You just {what}. Result: {result}. Say exactly this result, briefly.]")
+            }
+        }
     }
 
     /// The same for the speech bubble, always right.
     #[must_use]
-    pub fn bubble(&self) -> String {
+    pub fn bubble(&self, language: Language) -> String {
+        let result = self.result(language);
         match self {
-            Self::Coin(_) => format!("🪙 {}!", self.result()),
-            Self::Dice(_) => format!("🎲 {}!", self.result()),
+            Self::Coin(_) => format!("🪙 {result}!"),
+            Self::Dice(_) => format!("🎲 {result}!"),
         }
     }
 
@@ -141,21 +191,39 @@ mod tests {
             ("Bitte nicht würfeln", None),
             ("Wirf das Fenster nach rechts", None),
         ] {
-            assert_eq!(wish(text), dice, "{text}");
+            assert_eq!(wish(text, Language::De), dice, "{text}");
         }
     }
 
     #[test]
+    fn understands_english() {
+        for (text, dice) in [
+            ("Flip a coin!", Some(0)),
+            ("Heads or tails?", Some(0)),
+            ("Can you roll the dice?", Some(1)),
+            ("Roll two dice, please", Some(2)),
+            ("Throw 3 dice", Some(3)),
+            ("Roll a six-sided die", Some(1)),
+            ("Würfel mal bitte", Some(1)),
+            ("Don't roll the dice", None),
+            ("I found a coin today", None),
+            ("Did you flip the coin?", None),
+        ] {
+            assert_eq!(wish(text, Language::En), dice, "{text}");
+        }
+        assert_eq!(wish("Roll die Decke auf", Language::De), None);
+    }
+
+    #[test]
     fn tells_what_fell() {
-        assert!(
-            Throw::Dice(vec![2, 5])
-                .note()
-                .contains("2 und 5, zusammen 7")
-        );
-        assert_eq!(Throw::Coin(false).bubble(), "🪙 Zahl!");
+        let dice = Throw::Dice(vec![2, 5]);
+        assert!(dice.note(Language::De).contains("2 und 5, zusammen 7"));
+        assert!(dice.note(Language::Fr).contains("2 et 5, 7 au total"));
+        assert_eq!(Throw::Coin(false).bubble(Language::De), "🪙 Zahl!");
+        assert_eq!(Throw::Coin(true).bubble(Language::En), "🪙 heads!");
         assert_eq!(Throw::Dice(vec![6, 6]).gesture(), Some(Gesture::Cheer));
         for _ in 0..50 {
-            let Some(Throw::Dice(dice)) = Throw::hear("Wirf sechs Würfel") else {
+            let Some(Throw::Dice(dice)) = Throw::hear("Wirf sechs Würfel", Language::De) else {
                 panic!("dice");
             };
             assert!(dice.len() == 6 && dice.iter().all(|d| (1..=6).contains(d)));

@@ -1,7 +1,12 @@
 //! The user's alarms and timers, and the pomodoro.
 
-use chrono::{DateTime, LocalResult, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
+use chrono::{
+    DateTime, Datelike, LocalResult, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike,
+};
+use nudgeling_protocol::{Language, UiLanguage};
 use serde::{Deserialize, Serialize};
+
+use super::lines::{self, Lines};
 
 /// Most alarms at once.
 pub const MAX_ALARMS: usize = 20;
@@ -128,27 +133,39 @@ pub struct Alarm {
 }
 
 /// `"heute um 07:30"`, `"morgen um 07:30"`, `"am 3.5. um 07:30"`.
-fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>) -> String {
+fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) -> String {
     let Some(at) = now.timezone().timestamp_millis_opt(at_ms).earliest() else {
-        return "irgendwann".to_owned();
+        return lines.sometime.clone();
     };
     let at = at.naive_local();
-    let time = format!("{:02}:{:02}", at.hour(), at.minute());
-    match (at.date() - now.naive_local().date()).num_days() {
-        -1 => format!("gestern um {time}"),
-        0 => format!("heute um {time}"),
-        1 => format!("morgen um {time}"),
-        _ => format!("am {} um {time}", at.date().format("%-d.%-m.")),
-    }
+    let line = match (at.date() - now.naive_local().date()).num_days() {
+        -1 => &lines.yesterday,
+        0 => &lines.today,
+        1 => &lines.tomorrow,
+        _ => &lines.on_day,
+    };
+    lines::fill(
+        line,
+        &[
+            ("{day}", &at.day().to_string()),
+            ("{month}", &at.month().to_string()),
+            ("{time}", &format!("{:02}:{:02}", at.hour(), at.minute())),
+        ],
+    )
 }
 
 impl Alarm {
-    /// Short German description for lists.
+    /// Short description for lists and the language model.
     #[must_use]
-    pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
-        let mut out = format!("Nr. {}, {}", self.id, when(self.at_ms, now));
+    pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
+        let (language, number, daily) = match language {
+            UiLanguage::De => (Language::De, "Nr.", "täglich"),
+            UiLanguage::En => (Language::En, "No.", "daily"),
+        };
+        let when = when(self.at_ms, now, lines::of(language));
+        let mut out = format!("{number} {}, {when}", self.id);
         if self.daily {
-            out.push_str(", täglich");
+            out.push_str(&format!(", {daily}"));
         }
         if !self.text.is_empty() {
             out.push_str(&format!(", „{}“", self.text));
@@ -158,23 +175,28 @@ impl Alarm {
 
     /// What is said when it rings.
     #[must_use]
-    pub fn words<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+    pub fn words<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+        let lines = lines::of(language);
         let text = match (self.text.as_str(), self.clock) {
-            ("", Some(c)) => format!("Es ist {:02}:{:02} Uhr!", c.hour, c.minute),
-            ("", None) => "Die Zeit ist um!".to_owned(),
+            ("", Some(c)) => {
+                let time = format!("{:02}:{:02}", c.hour, c.minute);
+                lines::fill(&lines.clock, &[("{time}", &time)])
+            }
+            ("", None) => lines.time_is_up.clone(),
             (text, _) => text.to_owned(),
         };
         if now.timestamp_millis() - self.at_ms <= LATE_MS {
             return text;
         }
         let what = if self.text.is_empty() {
-            "dein Wecker"
+            &lines.your_alarm
         } else {
-            self.text.as_str()
+            &self.text
         };
-        format!(
-            "Etwas verspätet, eigentlich {}: {what}",
-            when(self.at_ms, now)
+        // The user's text goes in last: it may look like a place.
+        lines::fill(
+            &lines.late,
+            &[("{when}", &when(self.at_ms, now, lines)), ("{what}", what)],
         )
     }
 }
@@ -427,7 +449,14 @@ mod tests {
         assert_eq!(today.at_ms, time(3, 9, 15).timestamp_millis());
         let tomorrow = list.add(at("8:00", false), "", &now).expect("add");
         assert_eq!(tomorrow.at_ms, time(4, 8, 0).timestamp_millis());
-        assert_eq!(tomorrow.describe(&now), "Nr. 2, morgen um 08:00");
+        assert_eq!(
+            tomorrow.describe(&now, UiLanguage::De),
+            "Nr. 2, morgen um 08:00"
+        );
+        assert_eq!(
+            tomorrow.describe(&now, UiLanguage::En),
+            "No. 2, tomorrow at 08:00"
+        );
     }
 
     #[test]
@@ -451,7 +480,14 @@ mod tests {
         list.add(at("7:00", true), "", &time(3, 8, 0)).expect("add");
         let now = time(9, 12, 0);
         let due = list.take_due(&now).expect("due");
-        assert!(due.words(&now).starts_with("Etwas verspätet"));
+        assert_eq!(
+            due.words(&now, Language::De),
+            "Etwas verspätet, eigentlich am 4.5. um 07:00: dein Wecker"
+        );
+        assert_eq!(
+            due.words(&now, Language::Ja),
+            "ちょっと遅くなったけど、5月4日の07:00の予定だったよ。アラーム"
+        );
         assert_eq!(list.take_due(&now), None);
         assert_eq!(
             list.iter().next().map(|a| a.at_ms),
@@ -472,7 +508,7 @@ mod tests {
             .add(AlarmWish::In { minutes: 1 }, " *Tee*\n [kochen] ", &now)
             .expect("add");
         assert_eq!(alarm.text, "Tee kochen");
-        assert_eq!(alarm.words(&time(3, 8, 1)), "Tee kochen");
+        assert_eq!(alarm.words(&time(3, 8, 1), Language::En), "Tee kochen");
         for minutes in [0, 1441] {
             assert_eq!(
                 list.add(AlarmWish::In { minutes }, "", &now),

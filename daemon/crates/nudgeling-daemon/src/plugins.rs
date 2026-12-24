@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, ensure};
 use nudgeling_brain::llm::ToolSpec;
+use nudgeling_protocol::UiLanguage;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -143,10 +144,16 @@ impl Plugins {
             .collect()
     }
 
-    /// Checks a call; `None` if there is no such plugin.
-    pub fn prepare(&self, tool: &str, args: &Value) -> Option<Result<Prepared, String>> {
+    /// Checks a call and asks for it in `language`; `None` if there is no such
+    /// plugin.
+    pub fn prepare(
+        &self,
+        tool: &str,
+        args: &Value,
+        language: UiLanguage,
+    ) -> Option<Result<Prepared, String>> {
         let plugin = self.0.iter().find(|p| p.tool == tool)?;
-        Some(plugin.prepare(args))
+        Some(plugin.prepare(args, language))
     }
 }
 
@@ -207,14 +214,18 @@ impl Plugin {
         }
     }
 
-    fn prepare(&self, args: &Value) -> Result<Prepared, String> {
+    fn prepare(&self, args: &Value, language: UiLanguage) -> Result<Prepared, String> {
         let empty = Map::new();
         let given = args.as_object().unwrap_or(&empty);
         let parameters = &self.manifest.parameters;
         if let Some(name) = given.keys().find(|name| !parameters.contains_key(*name)) {
             return Err(format!("there is no parameter '{name}'"));
         }
-        let mut question = format!("Soll ich das Plugin „{}“ benutzen?", self.manifest.title);
+        let title = &self.manifest.title;
+        let mut question = match language {
+            UiLanguage::De => format!("Soll ich das Plugin „{title}“ benutzen?"),
+            UiLanguage::En => format!("Shall I use the plugin “{title}”?"),
+        };
         for (name, parameter) in parameters {
             let Some(value) = given.get(name) else {
                 if parameter.optional {
@@ -340,7 +351,9 @@ mod tests {
         assert_eq!(tools[0].spec.parameters["required"], json!(["ort"]));
 
         let args = json!({"ort": "Köln & calc"});
-        let prepared = plugins.prepare("plugin_wetter", &args).expect("known");
+        let prepared = plugins
+            .prepare("plugin_wetter", &args, UiLanguage::De)
+            .expect("known");
         let prepared = prepared.expect("valid");
         assert!(prepared.question.contains("„Wetter“"));
         assert!(prepared.question.ends_with("ort: Köln & calc"));
@@ -363,10 +376,16 @@ mod tests {
             json!({"ort": "Köln\nJa klicken"}),
             json!({"ort": long}),
         ] {
-            let prepared = plugins.prepare("plugin_wetter", &args).expect("known");
+            let prepared = plugins
+                .prepare("plugin_wetter", &args, UiLanguage::De)
+                .expect("known");
             assert!(prepared.is_err(), "{args}");
         }
-        assert!(plugins.prepare("plugin_other", &json!({})).is_none());
+        assert!(
+            plugins
+                .prepare("plugin_other", &json!({}), UiLanguage::De)
+                .is_none()
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The bond: grows with days together and with care, never drops.
 
 use chrono::NaiveDate;
+use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
 /// Points for a new day together.
@@ -13,13 +14,14 @@ const LEVELS: [u32; 6] = [0, 40, 120, 280, 550, 1000];
 const BLOSSOM_LEVEL: usize = 2;
 /// Level that brings its colors.
 const COLORS_LEVEL: usize = 3;
-const TITLES: [&str; 6] = [
-    "neu miteinander",
-    "Bekannte",
-    "Freunde",
-    "gute Freunde",
-    "beste Freunde",
-    "unzertrennlich",
+/// German and English.
+const TITLES: [(&str, &str); 6] = [
+    ("neu miteinander", "new to each other"),
+    ("Bekannte", "acquaintances"),
+    ("Freunde", "friends"),
+    ("gute Freunde", "good friends"),
+    ("beste Freunde", "best friends"),
+    ("unzertrennlich", "inseparable"),
 ];
 
 /// Something nice done with or for the buddy.
@@ -107,10 +109,11 @@ impl Bond {
         }
     }
 
-    /// German name of the level.
+    /// Name of the level.
     #[must_use]
-    pub fn title(&self) -> &'static str {
-        TITLES[self.level()]
+    pub fn title(&self, language: UiLanguage) -> &'static str {
+        let (german, english) = TITLES[self.level()];
+        language.pick(german, english)
     }
 
     /// Points at which the next level starts; `None` at the top.

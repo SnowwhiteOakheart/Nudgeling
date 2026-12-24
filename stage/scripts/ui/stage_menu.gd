@@ -39,13 +39,14 @@ const PAUSE_S := 0.35
 const SURE_S := 3.0
 const HOME := "home"
 const FIGURES := "figures"
+const LANGUAGES := "languages"
 const MEMORIES := "memories"
 const BOARD := "board"
 ## Pages of the settings with their names.
 const TABS := {"figure": "Figur", "behaviour": "Verhalten", "voice": "Stimme", "system": "System"}
 ## Pages below another one: that page and their names.
 const LISTS := {
-	FIGURES: ["figure", "Figur wählen"], MEMORIES: ["behaviour", "Erinnerungen"], BOARD: [HOME, "Tic-Tac-Toe"],
+	FIGURES: ["figure", "Figur wählen"], LANGUAGES: ["figure", "Sprache der Figur"], MEMORIES: ["behaviour", "Erinnerungen"], BOARD: [HOME, "Tic-Tac-Toe"],
 }
 const RESULTS := {
 	TicTacToe.Result.USER_WON: ["user_won", "Du hast gewonnen!"],
@@ -107,6 +108,9 @@ var _bond_bar: ProgressBar
 var _hours: Dictionary[String, Label] = {}
 var _colors: Dictionary[String, Button] = {}
 var _figure_name: Label
+var _figure_language: Label
+## Buttons of the figure's languages.
+var _languages: Dictionary[String, Button] = {}
 var _voice_hint: Label
 var _online_parts: Array[Control] = []
 
@@ -140,7 +144,15 @@ func set_online(online: bool) -> void:
 func show_settings(msg: Dictionary) -> void:
 	_settings = msg
 	_online = true
+	_speak(str(msg.get("ui_language", UiText.language)))
 	_show_state()
+
+
+## Shows everything in `language`.
+func _speak(language: String) -> void:
+	if language != UiText.language and UiText.LANGUAGES.has(language):
+		UiText.language = language
+		_build()
 
 
 ## Shows how close the two are (`bond`); hidden until the daemon says so.
@@ -171,7 +183,7 @@ func show_memories(items: Array) -> void:
 	var list: Control = _pages[MEMORIES]
 	_empty(list)
 	if items.is_empty():
-		list.add_child(_text("Noch nichts. Erzähl mir etwas!", UiStyle.DIM))
+		list.add_child(_text(UiText.of("Noch nichts. Erzähl mir etwas!"), UiStyle.DIM))
 	for item: Dictionary in items:
 		var row: HBoxContainer = _line(8.0)
 		var text: Label = _text(str(item.get("text", "")))
@@ -181,7 +193,7 @@ func show_memories(items: Array) -> void:
 		var forget: Button = _button("×", &"Flat")
 		forget.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var id: int = int(item.get("id", 0))
-		forget.pressed.connect(_sure.bind(forget, "Vergessen?", func() -> void: memory_unwanted.emit(id)))
+		forget.pressed.connect(_sure.bind(forget, UiText.of("Vergessen?"), func() -> void: memory_unwanted.emit(id)))
 		row.add_child(forget)
 		list.add_child(_card(row))
 
@@ -300,16 +312,17 @@ func _show_state() -> void:
 	for part: Control in _online_parts:
 		part.visible = _online
 	if LISTS.has(_page):
-		_title.text = LISTS[_page][1]
+		_title.text = UiText.of(LISTS[_page][1])
 	else:
-		_title.text = "Einstellungen" if _page != HOME else "Nudgeling"
+		_title.text = UiText.of("Einstellungen") if _page != HOME else "Nudgeling"
 	var voice: Array = _describe_voice()
 	_dot.add_theme_color_override("font_color", voice[1])
-	_status.text = voice[0] if not MOODS.has(_mood) or not _online else "%s · %s" % [voice[0], MOODS[_mood]]
+	_status.text = voice[0] if not MOODS.has(_mood) or not _online else "%s · %s" % [voice[0], UiText.of(MOODS[_mood])]
 	_status.get_parent().visible = _page == HOME
 	_bond_row.visible = _online and _bond.has("title")
 	var days: int = int(_bond.get("days", 1))
-	_bond_text.text = "♥  %s · %d %s zusammen" % [_first_upper(str(_bond.get("title", ""))), days, "Tag" if days == 1 else "Tage"]
+	var together: String = UiText.of("♥  %s · %d Tag zusammen") if days == 1 else UiText.of("♥  %s · %d Tage zusammen")
+	_bond_text.text = together % [_first_upper(str(_bond.get("title", ""))), days]
 	_bond_bar.value = float(_bond.get("progress", 0.0))
 	for key: String in _switches:
 		if not _pending.has(key):
@@ -326,6 +339,10 @@ func _show_state() -> void:
 	for color: String in _colors:
 		_colors[color].text = "◉" if color == str(_settings.get("blossom_color", "")) else "●"
 	_rows["dances"].visible = _offers_dances
+	var spoken: String = str(_settings.get("figure_language", "de"))
+	_figure_language.text = str(UiText.SPOKEN.get(spoken, spoken))
+	for language: String in _languages:
+		_languages[language].set_pressed_no_signal(language == spoken)
 	# Without speech recognition there is nothing to switch.
 	var listens: bool = bool(_voice.get("can_listen", false))
 	for key: String in ["microphone", "barge_in", "needs_name"]:
@@ -339,28 +356,28 @@ func _show_state() -> void:
 ## Short text and colour of the state of the voice.
 func _describe_voice() -> Array:
 	if not _online:
-		return ["Keine Verbindung", UiStyle.BAD]
+		return [UiText.of("Keine Verbindung"), UiStyle.BAD]
 	match str(_voice.get("state", "off")):
 		"loading":
-			return ["Wird gerade wach …", UiStyle.WAITING]
+			return [UiText.of("Wird gerade wach …"), UiStyle.WAITING]
 		"failed":
-			return ["Stimme fehlt", UiStyle.BAD]
+			return [UiText.of("Stimme fehlt"), UiStyle.BAD]
 		"ready":
 			if not bool(_voice.get("can_listen", false)) or not bool(_settings.get("microphone", false)):
-				return ["Bereit", UiStyle.GOOD]
-			return ["Hört auf seinen Namen" if bool(_settings.get("needs_name", false)) else "Hört zu", UiStyle.GOOD]
-	return ["Stimme aus", UiStyle.DIM]
+				return [UiText.of("Bereit"), UiStyle.GOOD]
+			return [UiText.of("Hört auf seinen Namen") if bool(_settings.get("needs_name", false)) else UiText.of("Hört zu"), UiStyle.GOOD]
+	return [UiText.of("Stimme aus"), UiStyle.DIM]
 
 
 func _voice_help(listens: bool) -> String:
 	match str(_voice.get("state", "off")):
 		"loading":
-			return "Die Modelle werden geladen. Das dauert ein paar Augenblicke."
+			return UiText.of("Die Modelle werden geladen. Das dauert ein paar Augenblicke.")
 		"failed":
-			return "Die Stimme konnte nicht starten. Pfade und Modelle stehen in voice.toml, der Grund im Ordner logs (System → Datenordner öffnen)."
+			return UiText.of("Die Stimme konnte nicht starten. Pfade und Modelle stehen in voice.toml, der Grund im Ordner logs (System → Datenordner öffnen).")
 		"ready":
-			return "" if listens else "Kein Mikrofon gefunden oder in voice.toml ausgeschaltet. Schreiben geht immer."
-	return "Die Stimme ist in voice.toml ausgeschaltet."
+			return "" if listens else UiText.of("Kein Mikrofon gefunden oder in voice.toml ausgeschaltet. Schreiben geht immer.")
+	return UiText.of("Die Stimme ist in voice.toml ausgeschaltet.")
 
 
 static func _first_upper(text: String) -> String:
@@ -379,6 +396,19 @@ func _on_toggled(on: bool, key: String) -> void:
 func _on_blossom_color(color: String) -> void:
 	_settings["blossom_color"] = color
 	settings_changed.emit({"blossom_color": color})
+	_show_state()
+
+
+func _on_ui_language(language: String) -> void:
+	_settings["ui_language"] = language
+	settings_changed.emit({"ui_language": language})
+	_speak(language)
+	_show_state()
+
+
+func _on_figure_language(language: String) -> void:
+	_settings["figure_language"] = language
+	settings_changed.emit({"figure_language": language})
 	_show_state()
 
 
@@ -417,7 +447,7 @@ func _show_percent(key: String) -> void:
 
 func _show_hours(hours: Dictionary) -> void:
 	for edge: String in _hours:
-		_hours[edge].text = "%d Uhr" % floori(float(hours.get(edge, 0)) / 60.0)
+		_hours[edge].text = UiText.of("%d Uhr") % floori(float(hours.get(edge, 0)) / 60.0)
 
 
 ## The first click asks `question`, the second one within a moment does it.
@@ -475,10 +505,10 @@ func _list_figures(files: PackedStringArray, current: String) -> void:
 		button.set_pressed_no_signal(file == current)
 		button.pressed.connect(_choose_figure.bind(file))
 		list.add_child(button)
-	var own: Button = _button("Eigene Figuren hinzufügen …")
+	var own: Button = _button(UiText.of("Eigene Figuren hinzufügen …"))
 	own.pressed.connect(func() -> void: _close_and(_open_folder.bind(Figures.own_dir())))
 	list.add_child(own)
-	list.add_child(_text("Lege .vrm-Dateien in den Ordner, dann stehen sie hier.", UiStyle.DIM, UiStyle.SMALL_PX))
+	list.add_child(_text(UiText.of("Lege .vrm-Dateien in den Ordner, dann stehen sie hier."), UiStyle.DIM, UiStyle.SMALL_PX))
 
 
 func _choose_figure(file: String) -> void:
@@ -504,6 +534,7 @@ func _build() -> void:
 	_rows.clear()
 	_hours.clear()
 	_colors.clear()
+	_languages.clear()
 	_fields.clear()
 	_online_parts.clear()
 	theme = UiStyle.theme(_scale)
@@ -526,7 +557,7 @@ func _build() -> void:
 	_pages = {
 		HOME: _build_home(), "figure": _build_figure(), "behaviour": _build_behaviour(),
 		"voice": _build_voice(), "system": _build_system(), FIGURES: _stack(6.0), MEMORIES: _stack(6.0),
-		BOARD: _build_board(),
+		BOARD: _build_board(), LANGUAGES: _build_languages(),
 	}
 	for key: String in _pages:
 		pages.add_child(_pages[key])
@@ -562,7 +593,7 @@ func _build_header() -> Control:
 func _build_tabs() -> Control:
 	var bar: HBoxContainer = _line(2.0)
 	for key: String in TABS:
-		var tab: Button = _button(TABS[key], &"Choice")
+		var tab: Button = _button(UiText.of(TABS[key]), &"Choice")
 		tab.toggle_mode = true
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.add_theme_font_size_override("font_size", roundi(_px(13.0)))
@@ -581,7 +612,7 @@ func _build_home() -> Control:
 	var talk: HBoxContainer = _line(6.0)
 	online.add_child(talk)
 	_input = LineEdit.new()
-	_input.placeholder_text = "Sag etwas …"
+	_input.placeholder_text = UiText.of("Sag etwas …")
 	_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_input.text_submitted.connect(_submit)
 	_input.text_changed.connect(func(_new: String) -> void: _left = FORGOTTEN_S)
@@ -605,24 +636,24 @@ func _build_home() -> Control:
 	var snacks: HBoxContainer = _line(6.0)
 	online.add_child(snacks)
 	for food: String in Meal.FOODS:
-		snacks.add_child(_tile(Meal.FOODS[food][0], Meal.FOODS[food][1], func() -> void: food_chosen.emit(food)))
+		snacks.add_child(_tile(Meal.FOODS[food][0], UiText.of(Meal.FOODS[food][1]), func() -> void: food_chosen.emit(food)))
 	var games: HBoxContainer = _line(6.0)
 	online.add_child(games)
-	games.add_child(_tile("🙈", "Verstecken", func() -> void: game_wanted.emit()))
-	games.add_child(_tile("⭕", "Tic-Tac-Toe", _go.bind(BOARD), false))
-	games.add_child(_tile("💃", "Tanzen", func() -> void: dance_wanted.emit()))
+	games.add_child(_tile("🙈", UiText.of("Verstecken"), func() -> void: game_wanted.emit()))
+	games.add_child(_tile("⭕", UiText.of("Tic-Tac-Toe"), _go.bind(BOARD), false))
+	games.add_child(_tile("💃", UiText.of("Tanzen"), func() -> void: dance_wanted.emit()))
 
 	var foot: HBoxContainer = _line(6.0)
 	page.add_child(foot)
-	var settings: Button = _button("⚙  Einstellungen", &"Flat")
+	var settings: Button = _button(UiText.of("⚙  Einstellungen"), &"Flat")
 	settings.pressed.connect(_go.bind("figure"))
 	foot.add_child(settings)
 	_online_parts.append(settings)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(space)
-	var quit: Button = _button("Beenden", &"Flat")
-	quit.pressed.connect(_sure.bind(quit, "Wirklich beenden?", _on_quit))
+	var quit: Button = _button(UiText.of("Beenden"), &"Flat")
+	quit.pressed.connect(_sure.bind(quit, UiText.of("Wirklich beenden?"), _on_quit))
 	foot.add_child(quit)
 	return page
 
@@ -648,7 +679,7 @@ func _build_board() -> Control:
 		field.pressed.connect(_on_field.bind(i))
 		board.add_child(field)
 		_fields.append(field)
-	var again: Button = _button("Neue Runde")
+	var again: Button = _button(UiText.of("Neue Runde"))
 	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	again.pressed.connect(_new_round)
 	page.add_child(again)
@@ -687,9 +718,9 @@ func _show_board() -> void:
 			_fields[i].add_theme_color_override(state, color)
 	var result: TicTacToe.Result = _game.result()
 	if result != TicTacToe.Result.OPEN:
-		_board_text.text = RESULTS[result][1]
+		_board_text.text = UiText.of(RESULTS[result][1])
 	else:
-		_board_text.text = "Hm, lass mich überlegen …" if _thinking > 0.0 else "Du bist dran (×)"
+		_board_text.text = UiText.of("Hm, lass mich überlegen …") if _thinking > 0.0 else UiText.of("Du bist dran (×)")
 
 
 func _on_quit() -> void:
@@ -699,10 +730,12 @@ func _on_quit() -> void:
 func _build_figure() -> Control:
 	var page: VBoxContainer = _stack(6.0)
 	_figure_name = _text("", UiStyle.DIM)
-	page.add_child(_link("Figur", _figure_name, FIGURES))
-	page.add_child(_slider("figure_size", "Größe", 60.0, 160.0, 10.0))
-	page.add_child(_switch("ragdoll_falls", "Stoffpuppe", "Hängt und fällt schlaff, statt sich abzufangen."))
-	page.add_child(_switch("blossom", "Blüte im Haar", "Dein Freundschaftsgeschenk."))
+	page.add_child(_link(UiText.of("Figur"), _figure_name, FIGURES))
+	_figure_language = _text("", UiStyle.DIM)
+	page.add_child(_link(UiText.of("Sprache"), _figure_language, LANGUAGES))
+	page.add_child(_slider("figure_size", UiText.of("Größe"), 60.0, 160.0, 10.0))
+	page.add_child(_switch("ragdoll_falls", UiText.of("Stoffpuppe"), UiText.of("Hängt und fällt schlaff, statt sich abzufangen.")))
+	page.add_child(_switch("blossom", UiText.of("Blüte im Haar"), UiText.of("Dein Freundschaftsgeschenk.")))
 	var colors: HBoxContainer = _line(2.0)
 	for color: String in Blossom.COLORS:
 		var dot: Button = _button("", &"Flat")
@@ -712,23 +745,43 @@ func _build_figure() -> Control:
 		dot.pressed.connect(_on_blossom_color.bind(color))
 		colors.add_child(dot)
 		_colors[color] = dot
-	_rows["blossom_color"] = _row("Farbe der Blüte", "", colors)
+	_rows["blossom_color"] = _row(UiText.of("Farbe der Blüte"), "", colors)
 	page.add_child(_rows["blossom_color"])
-	var dances: Button = _button("Laden …", &"Inner")
+	var dances: Button = _button(UiText.of("Laden …"), &"Inner")
 	dances.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dances.pressed.connect(func() -> void: _close_and(dances_wanted.emit))
-	_rows["dances"] = _row("Mehr Tänze", "Acht zusätzliche Tänze aus dem Internet. Quelle und Lizenz siehst du vorher.", dances)
+	_rows["dances"] = _row(UiText.of("Mehr Tänze"), UiText.of("Acht zusätzliche Tänze aus dem Internet. Quelle und Lizenz siehst du vorher."), dances)
 	page.add_child(_rows["dances"])
+	return page
+
+
+func _build_languages() -> Control:
+	var page: VBoxContainer = _stack(8.0)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	for gap: StringName in [&"h_separation", &"v_separation"]:
+		grid.add_theme_constant_override(gap, roundi(_px(6.0)))
+	page.add_child(grid)
+	for language: String in UiText.SPOKEN:
+		var button: Button = _button(UiText.SPOKEN[language], &"Choice")
+		button.toggle_mode = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_figure_language.bind(language))
+		grid.add_child(button)
+		_languages[language] = button
+	var help: Label = _text(UiText.of("So spricht und schreibt die Figur, und so versteht sie dich."), UiStyle.DIM, UiStyle.SMALL_PX)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(help)
 	return page
 
 
 func _build_behaviour() -> Control:
 	var page: VBoxContainer = _stack(6.0)
-	page.add_child(_switch("nudges_windows", "Fenster anstupsen", "Schiebt aus Langeweile mal ein Fenster, höchstens zweimal pro Stunde."))
+	page.add_child(_switch("nudges_windows", UiText.of("Fenster anstupsen"), UiText.of("Schiebt aus Langeweile mal ein Fenster, höchstens zweimal pro Stunde.")))
 	var hours: HBoxContainer = _line(4.0)
 	for edge: String in ["from", "to"]:
 		if edge == "to":
-			hours.add_child(_text("bis", UiStyle.DIM))
+			hours.add_child(_text(UiText.of("bis"), UiStyle.DIM))
 		for step: int in [-1, 1]:
 			var button: Button = _button("−" if step < 0 else "+", &"Inner")
 			button.pressed.connect(_on_hour.bind(step, edge))
@@ -738,9 +791,9 @@ func _build_behaviour() -> Control:
 				_hours[edge].custom_minimum_size.x = _px(48.0)
 				_hours[edge].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				hours.add_child(_hours[edge])
-	page.add_child(_block("Ruhezeit", "Dann meldet es sich nicht von selbst. Gleiche Zeiten heißen: keine Ruhezeit.", hours))
-	page.add_child(_switch("remembers_talks", "Gespräche merken", "Schreibt auf diesem Computer auf, worüber ihr redet."))
-	page.add_child(_link("Erinnerungen ansehen", null, MEMORIES))
+	page.add_child(_block(UiText.of("Ruhezeit"), UiText.of("Dann meldet es sich nicht von selbst. Gleiche Zeiten heißen: keine Ruhezeit."), hours))
+	page.add_child(_switch("remembers_talks", UiText.of("Gespräche merken"), UiText.of("Schreibt auf diesem Computer auf, worüber ihr redet.")))
+	page.add_child(_link(UiText.of("Erinnerungen ansehen"), null, MEMORIES))
 	return page
 
 
@@ -749,20 +802,29 @@ func _build_voice() -> Control:
 	_voice_hint = _text("", UiStyle.DIM, UiStyle.SMALL_PX)
 	_voice_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(_card(_voice_hint))
-	page.add_child(_slider("volume", "Lautstärke", 0.0, 100.0, 5.0))
-	page.add_child(_switch("microphone", "Mikrofon", "Aus heißt: Das Gerät ist geschlossen."))
-	page.add_child(_switch("needs_name", "Nur auf Namen hören", "Antwortet erst, wenn du es beim Namen rufst."))
-	page.add_child(_switch("barge_in", "Unterbrechen erlauben", "Du kannst dazwischenreden. Ohne Headset besser aus."))
+	page.add_child(_slider("volume", UiText.of("Lautstärke"), 0.0, 100.0, 5.0))
+	page.add_child(_switch("microphone", UiText.of("Mikrofon"), UiText.of("Aus heißt: Das Gerät ist geschlossen.")))
+	page.add_child(_switch("needs_name", UiText.of("Nur auf Namen hören"), UiText.of("Antwortet erst, wenn du es beim Namen rufst.")))
+	page.add_child(_switch("barge_in", UiText.of("Unterbrechen erlauben"), UiText.of("Du kannst dazwischenreden. Ohne Headset besser aus.")))
 	return page
 
 
 func _build_system() -> Control:
 	var page: VBoxContainer = _stack(6.0)
-	page.add_child(_switch("lean_graphics", "Sparsame Grafik", "Braucht weniger Speicher und sieht etwas anders aus. Startet die Figur neu."))
-	var folder: Button = _button("Öffnen", &"Inner")
+	var languages: HBoxContainer = _line(6.0)
+	for language: String in UiText.LANGUAGES:
+		var button: Button = _button(UiText.LANGUAGES[language], &"Choice")
+		button.toggle_mode = true
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.set_pressed_no_signal(language == UiText.language)
+		button.pressed.connect(_on_ui_language.bind(language))
+		languages.add_child(button)
+	page.add_child(_block(UiText.of("Sprache des Menüs"), UiText.of("Die Figur hat ihre eigene, unter Figur."), languages))
+	page.add_child(_switch("lean_graphics", UiText.of("Sparsame Grafik"), UiText.of("Braucht weniger Speicher und sieht etwas anders aus. Startet die Figur neu.")))
+	var folder: Button = _button(UiText.of("Öffnen"), &"Inner")
 	folder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	folder.pressed.connect(func() -> void: _close_and(_open_folder.bind(Figures.own_dir().get_base_dir())))
-	page.add_child(_row("Datenordner", "Eigene Figuren, voice.toml, apps.toml und Protokolle.", folder))
+	page.add_child(_row(UiText.of("Datenordner"), UiText.of("Eigene Figuren, voice.toml, apps.toml und Protokolle."), folder))
 	page.add_child(_text("Nudgeling %s" % ProjectSettings.get_setting("application/config/version", ""), UiStyle.DIM, UiStyle.SMALL_PX))
 	return page
 

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use nudgeling_brain::llm::{Price, RoutingPolicy};
 use nudgeling_brain::{anthropic, gemini};
+use nudgeling_protocol::Language;
 use serde::{Deserialize, Serialize};
 
 /// Complete voice configuration.
@@ -19,7 +20,8 @@ use serde::{Deserialize, Serialize};
 pub struct VoiceConfig {
     /// Master switch.
     pub enabled: bool,
-    /// Conversation language (ISO code for STT/TTS, e.g. `de`).
+    /// Language of the figure until another one is chosen in the menu, as a
+    /// code (`de`, `en`, `fr`, `es`, `it`, `pt`, `ru`, `zh`, `ja`, `ko`).
     pub language: String,
     /// Listen to the microphone (otherwise text input only).
     pub microphone: bool,
@@ -246,6 +248,18 @@ pub struct SpeechServerConfig {
     pub port: u16,
 }
 
+/// Who it is unless `voice.toml` says otherwise.
+const GERMAN_PERSONA: &str = "Du bist Nudgeling, ein kleiner, verspielter 3D-Begleiter, der auf \
+    dem Desktop des Nutzers lebt. Du kannst Fenster schieben, schaust dem Mauszeiger nach und hast \
+    echte Launen. Du sprichst mit dem Nutzer per Stimme: antworte kurz und natürlich in ein bis \
+    drei Sätzen, ohne Emojis, Aufzählungen oder Markdown. Duze den Nutzer.";
+/// The same for a figure that speaks another language.
+const ENGLISH_PERSONA: &str = "You are Nudgeling, a small, playful 3D companion who lives on the \
+    user's desktop. You can push windows around, you follow the mouse pointer with your eyes and \
+    you have real moods. You talk with the user by voice: answer briefly and naturally in one to \
+    three sentences, without emojis, lists or Markdown. Talk to the user like a close friend, in \
+    the informal form if the language has one.";
+
 /// Character settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -301,17 +315,35 @@ impl Default for PersonaConfig {
     fn default() -> Self {
         Self {
             name: "Nudgeling".into(),
-            system_prompt: "Du bist Nudgeling, ein kleiner, verspielter 3D-Begleiter, der auf dem \
-                Desktop des Nutzers lebt. Du kannst Fenster schieben, schaust dem Mauszeiger nach \
-                und hast echte Launen. Du sprichst mit dem Nutzer per Stimme: antworte kurz und \
-                natürlich in ein bis drei Sätzen, ohne Emojis, Aufzählungen oder Markdown. Duze \
-                den Nutzer."
-                .into(),
+            system_prompt: GERMAN_PERSONA.into(),
+        }
+    }
+}
+
+impl PersonaConfig {
+    /// The prompt for a figure that speaks `language`. The user's own prompt
+    /// stays as it is, whatever language it is written in.
+    #[must_use]
+    pub fn prompt_in(&self, language: Language) -> &str {
+        if language != Language::De && self.system_prompt == GERMAN_PERSONA {
+            ENGLISH_PERSONA
+        } else {
+            &self.system_prompt
         }
     }
 }
 
 impl VoiceConfig {
+    /// The language the figure starts with; English if it cannot speak the one
+    /// in the file.
+    #[must_use]
+    pub fn language(&self) -> Language {
+        Language::from_code(&self.language).unwrap_or_else(|| {
+            tracing::warn!(language = %self.language, "unknown language, using English");
+            Language::En
+        })
+    }
+
     /// Loads the config, writing a template (with detected runtimes) if missing.
     ///
     /// # Errors

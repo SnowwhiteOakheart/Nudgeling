@@ -103,7 +103,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -355,12 +355,21 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
   its own and adds the result to the user message.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
-  number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+  (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it.
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` or the persona, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
   whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
+* **Languages:** two settings. `ui_language` (German, English) is for the menu (`ui/ui_text.gd`), the questions and the
+  daemon's messages, so that the user understands what they agree to. `figure_language` (ten: those that both Qwen3-TTS
+  and whisper know) is for everything the figure says and hears. Voice and transcription get it with every request, so
+  a change needs no restart. Its fixed lines are in `companion/lines/<code>.json`, all with the same fields and
+  placeholders (tested). Prompts exist in German and English; other languages use the English ones plus "Answer in …",
+  which also stands in every context block: without it the model followed the user into German. Checked with
+  Qwen3-VL-30B in one conversation going from German to English, French, Japanese and back. What the daemon
+  recognizes itself (dance, dice, guess my number, "remember that") it understands in German and English only; in
+  other languages the model decides.
 * **Waking the GPU:** it clocks down between turns, so the first sound of the user already sends the model a tiny
   request. After 6 s of silence the first token then came after 0.42–0.62 s instead of 0.97–1.29 s (few samples,
   typed text with a simulated 1.2 s of speech; not yet measured with a microphone).

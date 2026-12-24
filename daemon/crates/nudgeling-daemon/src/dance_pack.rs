@@ -7,16 +7,26 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
+use nudgeling_protocol::UiLanguage;
 use sha2::{Digest as _, Sha256};
 
 /// Where the files are.
 pub const SOURCE: &str = "https://raw.githubusercontent.com/SnowwhiteOakheart/otakusoul-data/main/avatars/motions/cmu-dances";
 
 /// What the user agrees to.
-pub const QUESTION: &str = "Acht Tänze laden? 0,4 MB von GitHub (SnowwhiteOakheart/otakusoul-data). \
-    Die Bewegungen stammen von der Carnegie Mellon University (mocap.cs.cmu.edu). \
-    Lizenz: frei nutzbar, die Daten dürfen aber nicht weiterverkauft werden. \
-    Mit Ja stimmst du dem zu.";
+#[must_use]
+pub const fn question(language: UiLanguage) -> &'static str {
+    language.pick(
+        "Acht Tänze laden? 0,4 MB von GitHub (SnowwhiteOakheart/otakusoul-data). \
+         Die Bewegungen stammen von der Carnegie Mellon University (mocap.cs.cmu.edu). \
+         Lizenz: frei nutzbar, die Daten dürfen aber nicht weiterverkauft werden. \
+         Mit Ja stimmst du dem zu.",
+        "Load eight dances? 0.4 MB from GitHub (SnowwhiteOakheart/otakusoul-data). \
+         The motions come from Carnegie Mellon University (mocap.cs.cmu.edu). \
+         License: free to use, but the data must not be resold. \
+         With Yes you agree to that.",
+    )
+}
 
 /// A file of the pack.
 #[derive(Debug, Clone, Copy)]

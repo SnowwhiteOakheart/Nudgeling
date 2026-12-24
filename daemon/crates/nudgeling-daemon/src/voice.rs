@@ -14,12 +14,14 @@ use std::time::{Duration, Instant};
 use crate::api_key;
 use anyhow::{Context, bail};
 use nudgeling_brain::anthropic::AnthropicProvider;
+use nudgeling_brain::companion::lines;
 use nudgeling_brain::embedding::EmbeddingClient;
 use nudgeling_brain::gemini::GeminiProvider;
 use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
+use nudgeling_protocol::Language;
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
@@ -33,6 +35,7 @@ use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::recollection;
 use crate::servers::{self, ManagedServer};
+use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
 use crate::wake_word::WakeWord;
@@ -75,6 +78,8 @@ pub struct VoiceDeps {
     pub tools: Option<Arc<dyn VoiceTools>>,
     /// Bond, needs and alarms.
     pub companion: Option<SharedCompanion>,
+    /// Have the language it speaks.
+    pub settings: SharedSettings,
     /// Opened if the model can see.
     pub eyes: Eyes,
 }
@@ -150,10 +155,10 @@ pub async fn start(
         tokio::task::spawn_blocking(move || route(&config, local)).await??
     };
     let voice = Some(config.tts.voice.clone()).filter(|v| !v.is_empty());
-    let tts_client = TtsClient::new(&tts.url, voice, &config.language)?;
+    let tts_client = TtsClient::new(&tts.url, voice)?;
     let stt_client = stt
         .as_ref()
-        .map(|s| SttClient::new(&s.url, &config.language))
+        .map(|s| SttClient::new(&s.url))
         .transpose()?
         .map(|client| {
             let names = config.wake_words.iter().map(String::as_str);
@@ -166,6 +171,7 @@ pub async fn start(
             local_llm,
             tts: tts_client.clone(),
             persona: config.persona.clone(),
+            settings: deps.settings,
             mood: deps.mood,
             memory: deps.memory,
             tools: deps.tools,
@@ -252,7 +258,7 @@ fn remote_provider(
 /// Options for [`self_test`].
 #[derive(Debug, Clone)]
 pub struct SelfTest {
-    /// Lines to send as user turns.
+    /// Lines to send as user turns. `@en` changes the figure's language.
     pub turns: Vec<String>,
     /// Synthesize a sentence and transcribe it again (TTS → STT check).
     pub roundtrip: bool,
@@ -277,6 +283,7 @@ pub async fn self_test(
     test: SelfTest,
 ) -> anyhow::Result<()> {
     let with_stt = test.roundtrip || test.listen_secs > 0;
+    let settings = deps.settings.clone();
     let started = Instant::now();
     let stack = start(config, data_dir, deps, with_stt).await?;
     stack.conversation.set_muted(test.muted);
@@ -296,12 +303,24 @@ pub async fn self_test(
             bail!("no STT server")
         };
         // Mix of commands, names, compounds and numbers that weak models garble.
-        const SENTENCES: &[&str] = &[
+        const GERMAN: [&str; 4] = [
             "Soll ich das Fenster ein Stück nach rechts schieben?",
             "Kannst du bitte das Visual-Studio-Fenster zweihundert Pixel nach links ziehen?",
             "Ich habe gestern eine Monstera gekauft, die braucht ziemlich viel Licht.",
             "Erinnerst du dich, dass mein Bruder Maximilian am dritten März Geburtstag hat?",
         ];
+        let language = stack.conversation.language();
+        let own = lines::of(language);
+        let sentences = match language {
+            Language::De => GERMAN,
+            _ => [
+                own.blossom.as_str(),
+                &own.break_hint,
+                &own.agree_in_bubble,
+                &own.level_up,
+            ],
+        };
+        let language = language.code();
         let wake_word = WakeWord::new(&config.wake_words);
         for name in &config.wake_words {
             for sentence in [
@@ -309,18 +328,22 @@ pub async fn self_test(
                 format!("{name}, tanz mal!"),
                 format!("Sag mal, {name}, bist du müde?"),
             ] {
-                let pcm = stack.tts.synthesize(&sentence, None).await?;
-                let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
+                let pcm = stack.tts.synthesize(&sentence, language, None).await?;
+                let heard = stt
+                    .transcribe(&pcm.samples, pcm.sample_rate, language)
+                    .await?;
                 let woke = wake_word.accepts(&heard, Instant::now());
                 println!("wake word: said: {sentence}  heard: {heard}  woke: {woke}");
             }
         }
-        for sentence in SENTENCES {
+        for sentence in sentences {
             let t = Instant::now();
-            let pcm = stack.tts.synthesize(sentence, None).await?;
+            let pcm = stack.tts.synthesize(sentence, language, None).await?;
             let tts_ms = t.elapsed().as_millis();
             let t = Instant::now();
-            let heard = stt.transcribe(&pcm.samples, pcm.sample_rate).await?;
+            let heard = stt
+                .transcribe(&pcm.samples, pcm.sample_rate, language)
+                .await?;
             println!(
                 "roundtrip: TTS {tts_ms} ms ({:.1}s audio) → STT {} ms\n  said:  {sentence}\n  heard: {heard}",
                 pcm.duration_secs(),
@@ -330,6 +353,12 @@ pub async fn self_test(
     }
 
     for turn in &test.turns {
+        if let Some(language) = turn.strip_prefix('@').and_then(Language::from_code) {
+            settings.change(|s| s.figure_language = language);
+            stack.conversation.language_changed().await;
+            println!("\nnow in {}", language.name());
+            continue;
+        }
         println!("\nyou: {turn}");
         if test.read_ahead {
             // As with the microphone: the user speaks for a while, then the text
@@ -366,7 +395,9 @@ pub async fn self_test(
         let talk = stack.conversation.talk().take_all();
         let t = Instant::now();
         let llm = stack.conversation.llm().as_ref();
-        let written = recollection::write_episode(llm, memory, &talk, chrono::Local::now()).await?;
+        let language = stack.conversation.language();
+        let now = chrono::Local::now();
+        let written = recollection::write_episode(llm, memory, &talk, now, language).await?;
         println!("\ndiary after {} ms:", t.elapsed().as_millis());
         if !written {
             println!("  nothing worth keeping");
@@ -410,12 +441,17 @@ struct Draft {
 
 impl Draft {
     /// With `reader` the language model reads the text ahead.
-    fn start(stt: SttClient, samples: Vec<f32>, reader: Option<Arc<Conversation>>) -> Self {
+    fn start(
+        stt: SttClient,
+        samples: Vec<f32>,
+        language: Language,
+        reader: Option<Arc<Conversation>>,
+    ) -> Self {
         let (sender, text) = oneshot::channel();
         let mut task = tokio::task::JoinSet::new();
         task.spawn(async move {
             let heard = stt
-                .transcribe(&samples, VAD_SAMPLE_RATE)
+                .transcribe(&samples, VAD_SAMPLE_RATE, language.code())
                 .await
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
                 .ok();
@@ -556,6 +592,7 @@ pub fn spawn_microphone(
                         draft = Some(Draft::start(
                             stt.clone(),
                             samples,
+                            conversation.language(),
                             lock(&wake_word)
                                 .is_attentive(Instant::now())
                                 .then(|| Arc::clone(&conversation)),
@@ -570,7 +607,10 @@ pub fn spawn_microphone(
                         tokio::spawn(async move {
                             let transcript = match early {
                                 Some(draft) => draft.finish().await,
-                                None => Draft::start(stt, samples, None).finish().await,
+                                None => {
+                                    let language = conversation.language();
+                                    Draft::start(stt, samples, language, None).finish().await
+                                }
                             };
                             let Some(text) = transcript else {
                                 return;
