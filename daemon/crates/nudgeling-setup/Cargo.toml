@@ -30,8 +30,13 @@ tracing-subscriber.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+image = { workspace = true, features = ["ico", "png"] }
+serde_json.workspace = true
 # With pictures, see `examples/pages.rs`.
 egui_kittest = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[build-dependencies]
+winresource.workspace = true
 
 [lints]
 workspace = true

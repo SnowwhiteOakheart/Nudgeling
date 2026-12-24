@@ -105,7 +105,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Installer and setup assistant for Windows (`nudgeling-setup`): recommends and downloads models that fit the graphics
   card, sets up figure and settings, installs and removes the program. Vulkan **only tried on an NVIDIA card**, not on
   AMD or Intel
-- Packaging: a certificate against the warning of Windows, program icon and third-party notices, Linux AppImage/Flatpak
+- ✅ Program icon, and the licences of all parts in `THIRD-PARTY.txt`, collected anew for each package
+- Packaging: a certificate against the warning of Windows, Linux AppImage/Flatpak
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion

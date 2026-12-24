@@ -146,7 +146,8 @@ fn is_running() -> bool {
 }
 
 fn window(start: Start) -> anyhow::Result<()> {
-    let icon = image::load_from_memory(include_bytes!("../assets/mira_falk.png"))?.into_rgba8();
+    let icon =
+        image::load_from_memory(include_bytes!("../../../assets/nudgeling.png"))?.into_rgba8();
     let icon = egui::IconData {
         width: icon.width(),
         height: icon.height(),

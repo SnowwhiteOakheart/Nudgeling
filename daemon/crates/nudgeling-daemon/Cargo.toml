@@ -50,5 +50,8 @@ tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 serde_json.workspace = true
 
+[build-dependencies]
+winresource.workspace = true
+
 [lints]
 workspace = true

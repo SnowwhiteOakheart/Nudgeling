@@ -23,6 +23,12 @@ Copy-Item $setup $Out -Force
 Copy-Item (Join-Path $built 'nudgeling-daemon.exe') $Out -Force
 Copy-Item (Join-Path $PSScriptRoot 'LICENSE') $Out -Force
 Copy-Item (Join-Path $PSScriptRoot 'avatars\README.md') (Join-Path $Out 'avatars') -Force
+# From daemon/, where cargo finds the workspace.
+Push-Location (Join-Path $PSScriptRoot 'daemon')
+try {
+    cargo run -q --release -p nudgeling-setup --example licences -- (Join-Path $Out 'THIRD-PARTY.txt')
+    if ($LASTEXITCODE -ne 0) { throw 'collecting the licences failed' }
+} finally { Pop-Location }
 foreach ($file in $Avatars) {
     if (Test-Path $file) { Copy-Item $file (Join-Path $Out 'avatars') -Force }
     else { Write-Warning "no figure at $file" }

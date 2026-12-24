@@ -38,6 +38,8 @@ run through Vulkan, which is little tested. "Nudgeling einrichten" in the start 
 example for another model; the old `voice.toml` is kept beside the new one. Windows' list of programs removes Nudgeling;
 memories, settings and figures stay, the models if you want.
 
+`THIRD-PARTY.txt` in the folder holds the licences of all parts; it is collected anew each time.
+
 The installer is not signed, so Windows warns about an unknown publisher.
 
 ## Quick start for development (Windows)

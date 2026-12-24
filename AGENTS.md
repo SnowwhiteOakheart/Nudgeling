@@ -83,6 +83,8 @@ Report honestly which of these you could not run.
   never log API keys, raw audio, images or full user transcripts at `info` level.
 * Tests: unit tests next to the code, cross-crate/IPC tests in `crates/*/tests/`. New message
   variants need a golden test; new adapters need at least a no-panic test.
+* Licences: `package.ps1` collects them and fails at one that is not on the list in
+  `nudgeling-setup/examples/licences.rs`; extend it only for licences that allow MIT programs to use the part.
 * Dependencies: add to `[workspace.dependencies]` first; prefer small, maintained crates;
   justify heavy ones (e.g. `reqwest`, `ort`) in the PR description.
 * Naming: crates `nudgeling-*`; modules snake_case; protocol JSON is `snake_case`.
@@ -110,6 +112,7 @@ daemon/                     Rust workspace
   crates/nudgeling-stage/       the stage: behaviour, connection, window (`app/`)
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
+daemon/assets/              program icon and how it is made
 package.ps1                 builds dist/Nudgeling, the program for users, and its installer
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly

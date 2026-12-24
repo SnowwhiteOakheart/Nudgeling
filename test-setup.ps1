@@ -36,6 +36,7 @@ try {
     $code = Invoke-Hidden $setup "$places --folder `"$folder`" $Models"
     Test-That ($code -eq 0) "installs ($([int]((Get-Date) - $began).TotalSeconds) s)"
     Test-That ((Test-Path "$folder\Nudgeling.exe") -and (Test-Path "$Data\voice.toml")) 'program and settings are there'
+    Test-That ((Test-Path "$folder\LICENSE") -and (Select-String 'Silero Team' "$folder\THIRD-PARTY.txt" -Quiet)) 'with all licences'
     Test-That ((Get-ChildItem "$base\start-menu" -Filter *.lnk).Count -eq 2) 'two shortcuts'
     Test-That ((Get-ItemProperty $entry).UninstallString -match 'uninstall') 'listed among the programs'
     Test-That ((Invoke-Hidden $setup "$places --folder `"$folder`" $Models") -eq 0) 'installs over itself'
