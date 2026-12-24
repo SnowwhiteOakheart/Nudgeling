@@ -107,21 +107,25 @@ pub struct WindowInfo {
 }
 
 /// An icon on the desktop.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DesktopIcon {
-    /// Its label.
+    /// Opaque key for [`crate::DesktopAdapter::icon_picture`]. It can contain a
+    /// path, so it is never logged.
+    pub id: String,
+    /// Name as shown below the icon. Private to the user like the key.
     pub name: String,
-    /// About where its picture is, physical desktop pixels.
+    /// The picture of the icon without its name, physical desktop pixels.
     pub rect: ScreenRect,
     /// The system's recycle bin.
     pub is_recycle_bin: bool,
 }
 
-/// Picture of an icon.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IconPicture {
-    /// Pixels per row and rows.
-    pub side: u16,
-    /// `0xAARRGGBB`, multiplied by alpha, rows from the top.
-    pub pixels: Vec<u32>,
+impl std::fmt::Debug for DesktopIcon {
+    /// Never the key or the name.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DesktopIcon")
+            .field("rect", &self.rect)
+            .field("is_recycle_bin", &self.is_recycle_bin)
+            .finish_non_exhaustive()
+    }
 }

@@ -16,6 +16,7 @@ struct MockState {
     idle: Duration,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
+    min_width: i32,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -42,6 +43,11 @@ impl MockDesktop {
         let mut state = self.lock();
         state.windows.retain(|w| w.id != info.id);
         state.windows.push(info);
+    }
+
+    /// No window gets narrower than this.
+    pub fn set_min_width(&self, width: i32) {
+        self.lock().min_width = width;
     }
 
     /// Sets the reported cursor position.
@@ -117,8 +123,11 @@ impl DesktopAdapter for MockDesktop {
 
     fn set_window_rect(&self, id: WindowId, rect: ScreenRect) -> Result<()> {
         self.set_window_position(id, rect.origin())?;
-        if let Some(window) = self.lock().windows.iter_mut().find(|w| w.id == id) {
+        let mut state = self.lock();
+        let min_width = state.min_width;
+        if let Some(window) = state.windows.iter_mut().find(|w| w.id == id) {
             window.rect = rect;
+            window.rect.width = rect.width.max(min_width);
         }
         Ok(())
     }

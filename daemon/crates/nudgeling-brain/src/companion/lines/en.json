@@ -23,6 +23,7 @@
   "icon_good": ["Hey, {name}! I know that one, I like it!", "{name}, oh, that one's great."],
   "icon_fine": ["Hm, {name}. Not really my thing.", "{name}? Oh well, it can stay."],
   "icon_trash": ["{name}? That's rubbish. Away with it!", "Yuck, {name}. Into the bin!"],
+  "icon_was_a_copy": ["Don't worry, that was only a copy.", "Hehe, just kidding. Your real icon is still there."],
   "picked_up": ["Whee, where are we going?", "Let me down!"],
   "counting": ["Close your eyes! I'm going to hide!", "No peeking! Three, two, one …"],
   "found": ["Oh no, you found me!", "Hihi, you got me!"],

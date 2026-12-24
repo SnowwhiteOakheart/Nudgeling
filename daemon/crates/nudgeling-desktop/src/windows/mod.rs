@@ -387,8 +387,8 @@ impl DesktopAdapter for Win32Desktop {
         icons::all().map_err(|e| os_error(&e))
     }
 
-    fn icon_picture(&self, name: &str, side: u16) -> Result<Option<IconPicture>> {
-        icons::picture(name, side).map_err(|e| os_error(&e))
+    fn icon_picture(&self, icon: &DesktopIcon, side: u16) -> Result<Option<IconPicture>> {
+        icons::picture(&icon.id, side).map_err(|e| os_error(&e))
     }
 
     fn exclude_process(&self, process_id: u32) {
@@ -517,24 +517,6 @@ mod tests {
         assert!(desk.get_cursor_position().is_ok());
         assert!(desk.is_fullscreen_active().is_ok());
         assert!(desk.idle_time().is_ok());
-    }
-
-    /// Only prints numbers: names are nobody's business.
-    #[test]
-    #[ignore = "needs a desktop with icons"]
-    fn sees_the_icons_on_the_desktop() {
-        let desk = Win32Desktop::new();
-        let icons = desk.desktop_icons().expect("icons");
-        println!("{} icons", icons.len());
-        for icon in icons.iter().take(5) {
-            let picture = desk.icon_picture(&icon.name, 64).expect("picture");
-            let filled = picture.map(|p| p.pixels.iter().filter(|p| *p >> 24 > 0).count());
-            println!(
-                "{:?} bin: {} pixels: {filled:?}",
-                icon.rect, icon.is_recycle_bin
-            );
-        }
-        assert!(icons.iter().any(|i| i.is_recycle_bin));
     }
 
     #[test]

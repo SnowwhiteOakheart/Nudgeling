@@ -504,7 +504,7 @@ impl Life {
             let windows = desktop.get_visible_windows().ok()?;
             let icons = desktop.desktop_icons().ok()?;
             let icon = pick_icon(&icons, &windows, roll)?;
-            let picture = desktop.icon_picture(&icon.name, ICON_SIDE).ok()??;
+            let picture = desktop.icon_picture(icon, ICON_SIDE).ok()??;
             let bin = icons
                 .iter()
                 .find(|i| i.is_recycle_bin)
@@ -528,15 +528,24 @@ impl Life {
             if life.lock_stage().busy || life.is_talking() {
                 return;
             }
+            let throws = opinion == Opinion::Trash && bin.is_some();
             life.hub.send(DaemonToStage::PlayWithIcon {
                 side: picture.side,
                 pixels: picture.pixels,
                 at,
-                bin: bin.filter(|_| opinion == Opinion::Trash),
+                bin: bin.filter(|_| throws),
             });
             tokio::time::sleep(Duration::from_millis(1600)).await;
             let reaction = lock(&life.companion).judged(opinion, &icon.name);
             life.react(reaction);
+            if throws {
+                // By then the copy is in the bin.
+                tokio::time::sleep(Duration::from_millis(5200)).await;
+                if !life.lock_stage().busy && !life.is_talking() {
+                    let reaction = lock(&life.companion).threw_away();
+                    life.react(reaction);
+                }
+            }
         });
         Ok(())
     }
@@ -1158,6 +1167,7 @@ mod tests {
     #[test]
     fn plays_only_with_icons_in_sight() {
         let icon = |name: &str, x, is_recycle_bin| DesktopIcon {
+            id: name.into(),
             name: name.into(),
             rect: ScreenRect::new(x, 0, 48, 48),
             is_recycle_bin,

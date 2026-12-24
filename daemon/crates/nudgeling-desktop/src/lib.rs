@@ -26,6 +26,7 @@ mod error;
 mod mock;
 mod types;
 
+mod icon_picture;
 mod picture;
 
 #[cfg(target_os = "linux")]
@@ -41,10 +42,11 @@ use std::time::Duration;
 
 pub use camera::{Camera, CameraError, SystemCamera};
 pub use error::DesktopError;
+pub use icon_picture::IconPicture;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
-pub use types::{BackendKind, Capabilities, DesktopIcon, IconPicture, WindowInfo};
+pub use types::{BackendKind, Capabilities, DesktopIcon, WindowInfo};
 
 /// Tells the user about an error of a program without a terminal and waits until
 /// it is read. Elsewhere than on Windows it goes to stderr.
@@ -168,13 +170,13 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
-    /// Picture of the icon with this name, `side` pixels wide and high. May
+    /// Picture of the icon, `side` pixels wide and high. May
     /// block.
     ///
     /// # Errors
     /// As for [`Self::desktop_icons`].
-    fn icon_picture(&self, name: &str, side: u16) -> Result<Option<IconPicture>> {
-        let _ = (name, side);
+    fn icon_picture(&self, icon: &DesktopIcon, side: u16) -> Result<Option<IconPicture>> {
+        let _ = (icon, side);
         Err(DesktopError::Unsupported {
             backend: self.backend(),
             operation: "icon_picture",

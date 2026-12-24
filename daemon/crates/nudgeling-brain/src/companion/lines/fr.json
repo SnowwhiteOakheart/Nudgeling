@@ -23,6 +23,7 @@
   "icon_good": ["Hé, {name} ! Je connais, j'aime bien !", "{name}, oh, c'est super."],
   "icon_fine": ["Hm, {name}. Pas trop mon truc.", "{name} ? Bon, ça peut rester."],
   "icon_trash": ["{name} ? C'est nul. Allez, ouste !", "Beurk, {name}. À la corbeille !"],
+  "icon_was_a_copy": ["T'inquiète, ce n'était qu'une copie.", "Hihi, je plaisante. Ta vraie icône est toujours là."],
   "picked_up": ["Ouh, on va où ?", "Repose-moi !"],
   "counting": ["Ferme les yeux ! Je me cache !", "On ne triche pas ! Trois, deux, un …"],
   "found": ["Oh non, tu m'as eu !", "Hihi, bien trouvé !"],

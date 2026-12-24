@@ -148,6 +148,8 @@ impl Drop for BusyGuard<'_> {
     }
 }
 
+/// After this a window is where it was last put.
+const SETTLES: Duration = Duration::from_millis(60);
 /// How long a squeezed window stays narrow.
 const KEEPS_ROOM: Duration = Duration::from_secs(60);
 /// A window is never squeezed below this width.
@@ -398,7 +400,7 @@ impl ActionRunner {
         let mut last = size;
         let mut ticks: u32 = 0;
         let move_started = tokio::time::Instant::now();
-        let result = interpolator::run_push(&plan, self.desktop.as_ref(), &cancel, |tick| {
+        let mut result = interpolator::run_push(&plan, self.desktop.as_ref(), &cancel, |tick| {
             ticks = ticks.saturating_add(1);
             last = rect_at(tick.position);
             hub.send(DaemonToStage::WindowMoved {
@@ -411,6 +413,27 @@ impl ActionRunner {
         })
         .await;
         watcher.abort();
+        if squeezes {
+            // Windows follow with a short delay.
+            tokio::time::sleep(SETTLES).await;
+        }
+        if squeezes && let Some(rect) = self.stopped_early(action.window, size, last) {
+            // It does not get any narrower: that is it, then.
+            let gone = action.direction.sign() * (size.width - rect.width);
+            let position = ScreenPoint::new(size.x + gone, size.y);
+            let was_cancelled = matches!(result, Ok(PushOutcome::Cancelled { .. }));
+            result = if was_cancelled {
+                Ok(PushOutcome::Cancelled { position })
+            } else if rect == size {
+                Err(PushError::WindowNotFollowing {
+                    expected: end,
+                    actual: position,
+                })
+            } else {
+                Ok(PushOutcome::Completed { position })
+            };
+            last = rect;
+        }
         if squeezes && last != size {
             let stays = matches!(result, Ok(PushOutcome::Completed { .. }));
             *self.lock_borrowed() = Some(Borrowed {
@@ -455,6 +478,27 @@ impl ActionRunner {
     #[must_use]
     pub fn has_room(&self) -> bool {
         self.lock_borrowed().is_some()
+    }
+
+    /// Frame of a window that did not become as narrow as `wanted`, with the
+    /// edge that was not pushed back in its place; `None` if it did, or if
+    /// something else happened to it.
+    fn stopped_early(
+        &self,
+        window: WindowId,
+        was: ScreenRect,
+        wanted: ScreenRect,
+    ) -> Option<ScreenRect> {
+        let mut rect = self.desktop.window_info(window).ok()?.rect;
+        let is_wider = (wanted.width + 1..=was.width).contains(&rect.width);
+        if !is_wider || (rect.y, rect.height) != (was.y, was.height) || rect.x != wanted.x {
+            return None;
+        }
+        if wanted.x != was.x {
+            rect.x = was.right() - rect.width;
+            self.desktop.set_window_rect(window, rect).ok()?;
+        }
+        Some(rect)
     }
 
     /// Gives a squeezed window its size back when its time is over, or right
@@ -625,6 +669,39 @@ mod tests {
             desk.set_window_rect(id, own).expect("resize");
             r.give_back(true);
             assert_eq!(desk.window_info(id).expect("window").rect, own);
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_window_with_a_least_width_gets_its_size_back_too() {
+        // Just missed, stops halfway, cannot get narrower at all.
+        for least in [705, 800, 900] {
+            for direction in [HorizontalDirection::Left, HorizontalDirection::Right] {
+                let desk = Arc::new(MockDesktop::new());
+                let mut info = window(false);
+                info.rect.width = 900;
+                let (id, was) = (info.id, info.rect);
+                desk.insert_window(info);
+                desk.set_min_width(least);
+                let r = runner(Arc::clone(&desk));
+                let squeeze = WindowAction {
+                    kind: InteractionKind::Squeeze,
+                    direction,
+                    ..push(200)
+                };
+                let done = r.execute(squeeze).await;
+                assert_eq!(done.is_ok(), least < 900, "{least}: {done:?}");
+                let now = desk.window_info(id).expect("window").rect;
+                assert_eq!(now.width, least);
+                // The other edge stays where it was.
+                if direction == HorizontalDirection::Left {
+                    assert_eq!(now.x, was.x);
+                } else {
+                    assert_eq!(now.right(), was.right());
+                }
+                r.give_back(true);
+                assert_eq!(desk.window_info(id).expect("window").rect, was);
+            }
         }
     }
 

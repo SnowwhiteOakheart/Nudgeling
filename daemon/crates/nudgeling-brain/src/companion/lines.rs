@@ -46,6 +46,7 @@ pub struct Lines {
     icon_good: Vec<String>,
     icon_fine: Vec<String>,
     icon_trash: Vec<String>,
+    icon_was_a_copy: Vec<String>,
     picked_up: Vec<String>,
     counting: Vec<String>,
     found: Vec<String>,
@@ -198,6 +199,11 @@ impl Lines {
     /// Words while peeking over a window.
     pub(super) fn peeking(&self, rng: &mut XorShift) -> String {
         pick(rng, &self.peeking)
+    }
+
+    /// The real icon is still there.
+    pub(super) fn icon_was_a_copy(&self, rng: &mut XorShift) -> String {
+        pick(rng, &self.icon_was_a_copy)
     }
 
     /// What it says about the program `name` on the desktop.

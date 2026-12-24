@@ -272,6 +272,15 @@ impl Companion {
         }
     }
 
+    /// It threw a copy away: the real icon is still there.
+    pub fn threw_away(&mut self) -> Reaction {
+        Reaction {
+            face: Some((Expression::Happy, 2500)),
+            line: Some(self.lines().icon_was_a_copy(&mut self.rng)),
+            ..Reaction::default()
+        }
+    }
+
     /// It has a look at an icon of the desktop.
     pub fn judged(&mut self, opinion: Opinion, name: &str) -> Reaction {
         let face = match opinion {
