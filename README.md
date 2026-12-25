@@ -1,8 +1,8 @@
-![Nudgeling — A little company for your desktop. Nia nudges a window while Snowwhite sits on a title bar.](docs/images/desktop.png)
+![Nudgeling — Little company for your desktop. Nia nudges a window while Snowwhite sits on a title bar.](docs/images/desktop.png)
 
-# Nudgeling
+# Nudgeling — Little company for your desktop
 
-**A 3D desktop companion for Windows that can actually move your windows.**
+**An offline-first 3D (VRM/GLB) desktop companion for Windows that can sit on and nudge your windows.**
 
 The first time you open Nudgeling, **Snowwhite Oakheart** lands on your desktop. Leave her to herself
 for a moment and watch her stretch her wings. Drop her onto a title bar and she’ll sit there, legs swinging.

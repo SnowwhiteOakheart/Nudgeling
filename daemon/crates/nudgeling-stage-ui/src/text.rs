@@ -258,7 +258,7 @@ texts! {
     MakesRoomNeverHelp: "Stimme und Sprachmodell bleiben immer geladen, auch wenn ein Spiel dadurch ruckelt.", "Voice and language model always stay loaded, even if a game stutters because of it.";
     Open: "Öffnen", "Open";
     About: "Über Nudgeling", "About Nudgeling";
-    AboutText: "Ein bisschen Gesellschaft für deinen Desktop.", "A little company for your desktop.";
+    AboutText: "Kleine Gesellschaft für deinen Desktop.", "Little company for your desktop.";
     AboutLicence: "Freie Software unter der MIT-Lizenz. Die Lizenzen aller Teile stehen in THIRD-PARTY.txt im Programmordner.", "Free software under the MIT licence. The licences of all parts are in THIRD-PARTY.txt in the program folder.";
     WhatIsNew: "Was ist neu?", "What is new?";
     NotReleased: "Noch unveröffentlicht", "Not released yet";

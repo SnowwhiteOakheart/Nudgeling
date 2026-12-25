@@ -127,6 +127,7 @@ The first four points were made with Godot; the same clips and rules now run in 
   AMD or Intel
 - ✅ Program icon, and the licences of all parts in `THIRD-PARTY.txt`, collected anew for each package
 - Packaging: a certificate against the warning of Windows, Linux AppImage/Flatpak
+- ✅ Demo video and clips of the running program ([docs/FEATURES.md](docs/FEATURES.md)): pushing windows, sitting on title bars, abseiling, peeking and everyday interactions
 - **Demo:** seamless fallback to a remote model when the GPU is busy with a game.
 
 ## Phase 7 — Expansion
