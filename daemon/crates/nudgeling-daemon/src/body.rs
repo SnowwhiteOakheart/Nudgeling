@@ -74,6 +74,8 @@ pub enum Move {
     Pastime(Activity),
     /// Throws a ball to the user.
     Ball,
+    /// Looks in from a corner of the screen with a very large head.
+    Corner,
 }
 
 /// Something the body can do.
@@ -138,7 +140,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 34] = [
+pub const ABILITIES: [Ability; 35] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -173,6 +175,7 @@ pub const ABILITIES: [Ability; 34] = [
     pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
     pastime("work_along", Activity::Work, "arbeitest an deinem kleinen Laptop mit", "work along on your small laptop"),
     going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
+    going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
 ];
 
 /// The ability with this name.
@@ -404,6 +407,12 @@ impl Body {
                 self.play_ball();
                 Ok(())
             }
+            Move::Corner => {
+                // The stage waits until it is down.
+                self.percher.leave();
+                self.hub.send(DaemonToStage::PeekFromCorner);
+                Ok(())
+            }
             Move::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 Ok(())
@@ -630,6 +639,7 @@ const GERMAN: &[Phrase] = &[
     phrase("go_fishing", GO_DE, &["angeln", "fischen"], &[&["angeln", "fischen"]]),
     Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
     phrase("play_ball", &["spiel", "spiele", "wirf", "fang", "hol"], &["spielen", "werfen", "fangen"], &[&["ball"]]),
+    phrase("peek_from_corner", &["schau", "schaue", "guck", "gucke", "kuck"], &["schauen", "reinschauen", "hereinschauen", "gucken", "reingucken"], &[&["ecke"]]),
     phrase("work_along", &["hol", "hole", "nimm"], &["holen"], &[&["laptop"]]),
     phrase("work_along", &["arbeite"], &["arbeiten"], &[&["mit"], &["mir"]]),
     phrase("sleep", GO_DE, &["schlafen"], &[&["schlafen", "bett"]]),
@@ -685,6 +695,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("go_fishing", GO_EN, GO_EN, &[&["fishing"]]),
     phrase("go_fishing", &["fish"], &["fish"], &[]),
     phrase("play_ball", &["play", "throw", "catch", "get"], &["play", "throw", "catch"], &[&["ball", "catch"]]),
+    phrase("peek_from_corner", &["peek", "look"], &["peek", "look"], &[&["corner"]]),
     phrase("work_along", &["get", "take"], &["get"], &[&["laptop"]]),
     phrase("work_along", &["work"], &["work"], &[&["with"], &["me"]]),
     phrase("sleep", GO_EN, GO_EN, &[&["sleep", "bed"]]),
@@ -906,6 +917,8 @@ mod tests {
             ("Trink einen Tee", "drink_tea"),
             ("Geh angeln", "go_fishing"),
             ("Kannst du angeln?", "go_fishing"),
+            ("Schau mal aus der Ecke", "peek_from_corner"),
+            ("Kannst du aus der Ecke reinschauen?", "peek_from_corner"),
             ("Geh schlafen", "sleep"),
             ("Gute Nacht!", "sleep"),
         ] {
@@ -954,6 +967,7 @@ mod tests {
             ("Jump!", "jump"),
             ("Get down from there", "get_down"),
             ("Come here", "come_here"),
+            ("Peek from the corner", "peek_from_corner"),
             ("Please turn around", "turn_around"),
             ("Shake your head", "shake_head"),
             ("Go to the left", "walk_left"),

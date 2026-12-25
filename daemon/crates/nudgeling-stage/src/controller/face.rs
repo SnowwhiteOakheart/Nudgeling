@@ -12,9 +12,13 @@ use super::carry::{Carry, SWING_SPEED};
 use crate::body::blinker::Blinker;
 use crate::body::gaze::{GazeAttention, Target};
 use crate::geom::{Rng, follow, from_point, move_toward};
+use crate::touch::Touch;
 use nudgeling_figure::Breathing;
 use nudgeling_figure::Gesture;
 
+/// How sad it looks when it begs, and how fast that comes and goes.
+const BEG_WEIGHT: f32 = 0.9;
+const BEG_FADE_MS: f32 = 400.0;
 /// How quickly the gaze moves to a new target (1/s).
 const GAZE_FOLLOW: f32 = 9.0;
 /// Gaze shifts beyond this angle (radians) may come with a blink.
@@ -44,6 +48,10 @@ pub(super) struct Face {
     mood: Option<(MoodLabel, f32)>,
     mood_expression: Option<Expression>,
     look: LookTarget,
+    /// Begs the user: sad eyes on them, whatever the mood is.
+    begs: Fade,
+    /// See [`Controller::hold_face_up`].
+    face_up: bool,
     speech: Option<Speech>,
     attention: GazeAttention,
     blinker: Blinker,
@@ -60,6 +68,8 @@ impl Default for Face {
             mood: None,
             mood_expression: None,
             look: LookTarget::Cursor,
+            begs: Fade::default(),
+            face_up: false,
             speech: None,
             attention: GazeAttention::new(Rng::default()),
             blinker: Blinker::new(Rng::default()),
@@ -127,6 +137,34 @@ impl Controller {
         entry.rate = 1000.0 / (fade_ms as f32).max(1.0);
     }
 
+    /// Looks at the user with a sad face until it is told to stop.
+    pub fn beg(&mut self, on: bool) {
+        self.face.begs.target = if on { 1.0 } else { 0.0 };
+        self.face.begs.rate = 1000.0 / BEG_FADE_MS;
+        self.take_posture();
+    }
+
+    /// Holds its face up: nothing else of it can be seen.
+    pub fn hold_face_up(&mut self, on: bool) {
+        self.face.face_up = on;
+        self.take_posture();
+    }
+
+    fn take_posture(&mut self) {
+        let (name, energy) = match self.face.mood {
+            _ if self.face.face_up => ("face_up", 0.0),
+            _ if self.is_begging() => ("sad", 0.0),
+            Some((label, energy)) => (mood_face(label).0, energy),
+            None => ("calm", 0.5),
+        };
+        self.rig.set_mood(name, energy);
+    }
+
+    #[must_use]
+    pub fn is_begging(&self) -> bool {
+        self.face.begs.target > 0.0
+    }
+
     pub fn set_mood(&mut self, label: MoodLabel, energy: f32) {
         self.face.mood = Some((label, energy));
         self.wear_mood();
@@ -134,11 +172,11 @@ impl Controller {
 
     /// Shows the last mood, also on a new model.
     pub(super) fn wear_mood(&mut self) {
-        let Some((label, energy)) = self.face.mood else {
+        let Some((label, _)) = self.face.mood else {
             return;
         };
-        let (name, expression, weight) = mood_face(label);
-        self.rig.set_mood(name, energy);
+        self.take_posture();
+        let (_, expression, weight) = mood_face(label);
         if let Some(before) = self.face.mood_expression.replace(expression) {
             self.fade(before, 0.0, MOOD_FADE_MS);
         }
@@ -146,14 +184,24 @@ impl Controller {
     }
 
     pub(super) fn update_expressions(&mut self, delta: f32) {
+        let begs = &mut self.face.begs;
+        begs.current = move_toward(begs.current, begs.target, begs.rate * delta);
+        let begs = begs.current;
+        if begs > 0.0 {
+            self.face.expressions.entry(Expression::Sad).or_default();
+        }
         let mut requested = 0.0;
         for (expression, fade) in &mut self.face.expressions {
             fade.current = move_toward(fade.current, fade.target, fade.rate * delta);
             if *expression == Expression::Blink {
                 requested = fade.current;
             } else {
+                let mut weight = fade.current * (1.0 - begs);
+                if *expression == Expression::Sad {
+                    weight += BEG_WEIGHT * begs;
+                }
                 self.rig
-                    .set_expression(expression_name(*expression), fade.current);
+                    .set_expression(expression_name(*expression), weight);
             }
         }
         // It blinks by itself on top of what is asked for.
@@ -195,7 +243,7 @@ impl Controller {
         let user = self.space.camera().position;
         let at = if side != 0.0 {
             eyes + vec3(side * 0.8, -0.05, 1.0)
-        } else if matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
+        } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
             user
         } else if let Some(look) = trip_look {
             self.space.screen_to_world(self.perch.seat + look, 0.1)
@@ -233,10 +281,10 @@ impl Controller {
     /// World point the relaxed figure looks at: pointer, user or somewhere else.
     fn attention_point(&mut self, eyes: Vec3) -> Vec3 {
         let (mouse, body) = (self.pointer, self.height_px());
-        let offset = (mouse - self.space.world_to_screen(eyes)) / body;
+        let is_on_figure = Touch::is_on_figure(self, mouse);
         let is_talking = self.is_talking();
         let attention = &mut self.face.attention;
-        attention.see(self.time, offset, mouse / body);
+        attention.see(self.time, is_on_figure, mouse / body);
         match attention.update(self.time, is_talking) {
             Target::Pointer => self.space.screen_to_world(mouse, 0.6),
             Target::Away => eyes + attention.away.extend(1.0),

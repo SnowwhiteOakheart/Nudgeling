@@ -1,5 +1,5 @@
-//! Menu beside the figure. Its first page is for being together: talk, feed,
-//! play. The settings are one click further, on four short pages. The daemon
+//! Menu beside the figure. It opens as a field to write in and nothing else;
+//! below it unfolds what one can do together: feed, play. The settings are one click further, on four short pages. The daemon
 //! keeps them; the menu shows what it reports and sends what the user changed.
 
 mod album;
@@ -12,8 +12,8 @@ mod together;
 use std::time::Duration;
 
 use egui::{
-    Area, Context, CornerRadius, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Stroke, Vec2, pos2,
-    vec2,
+    Align2, Area, Context, CornerRadius, FontId, Id, Key, Modifiers, Order, Pos2, Rect, Sense,
+    Stroke, Vec2, pos2, vec2,
 };
 use nudgeling_protocol::{UiLanguage, VoiceState};
 
@@ -43,7 +43,10 @@ const SURE_S: f64 = 3.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[allow(missing_docs)]
 pub enum Page {
+    /// Only the text field.
     #[default]
+    Talk,
+    /// The text field and everything below it.
     Home,
     Figure,
     Behaviour,
@@ -61,7 +64,8 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
+        Self::Talk,
         Self::Home,
         Self::Figure,
         Self::Behaviour,
@@ -89,13 +93,14 @@ impl Page {
             Self::Figures | Self::Languages => Self::Figure,
             Self::Memories => Self::Behaviour,
             Self::Four | Self::Tasks => Self::Together,
+            Self::Talk | Self::Home => Self::Talk,
             _ => Self::Home,
         }
     }
 
     fn title(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Home => "Nudgeling",
+            Self::Talk | Self::Home => "Nudgeling",
             Self::Figure | Self::Behaviour | Self::Voice | Self::System => {
                 T::Settings.get(language)
             }
@@ -114,7 +119,6 @@ impl Page {
 /// What a button asks back for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sure {
-    Quit,
     Forget(i64),
 }
 
@@ -180,7 +184,7 @@ impl Menu {
     pub(crate) fn new() -> Self {
         Self {
             open: false,
-            page: Page::Home,
+            page: Page::Talk,
             just_opened: false,
             fresh_page: false,
             size: None,
@@ -226,7 +230,7 @@ impl Menu {
 
     pub(crate) fn open(&mut self) {
         self.open = true;
-        self.page = Page::Home;
+        self.page = Page::Talk;
         self.fresh_page = true;
         self.just_opened = true;
         self.used = None;
@@ -323,7 +327,7 @@ impl Menu {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            if self.page == Page::Home {
+            if self.page == Page::Talk || !input.connected {
                 self.close(events);
                 return;
             }
@@ -394,7 +398,17 @@ impl Menu {
 
     fn content(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let top = ui.cursor().top();
-        self.header(ui, view, events);
+        if matches!(self.page, Page::Talk | Page::Home) {
+            if view.input.connected {
+                self.talk(ui, view, events);
+            }
+            self.unfold(ui, view, events);
+        } else {
+            self.header(ui, view, events);
+        }
+        if self.page == Page::Talk {
+            return;
+        }
         if Page::TABS.iter().any(|(page, _)| *page == self.page) {
             self.tabs(ui, view, events);
         }
@@ -411,6 +425,7 @@ impl Menu {
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             match page {
+                Page::Talk => {}
                 Page::Home => self.home(ui, view, events),
                 Page::Figure => self.figure(ui, view, events),
                 Page::Behaviour => self.behaviour(ui, view, events),
@@ -432,28 +447,18 @@ impl Menu {
         let button = vec2(28.0, 34.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let mut words = WIDTH - button.x - 8.0;
-            if self.page != Page::Home {
-                words -= button.x + 8.0;
-                let back = widgets::icon_button(ui, view.t(T::Back), Kind::Flat, button, |p, r| {
-                    draw::chevron(p, r.center(), 6.0, -1.0, Stroke::new(2.0, TEXT));
-                });
-                if back.clicked() {
-                    self.go(self.page.parent(), events);
-                }
+            let back = widgets::icon_button(ui, view.t(T::Back), Kind::Flat, button, |p, r| {
+                draw::chevron(p, r.center(), 6.0, -1.0, Stroke::new(2.0, TEXT));
+            });
+            if back.clicked() {
+                self.go(self.page.parent(), events);
             }
             ui.vertical(|ui| {
-                ui.set_width(words);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                if self.page != Page::Home {
-                    // Level with the buttons beside it.
-                    ui.add_space(6.0);
-                }
+                ui.set_width(WIDTH - 2.0 * (button.x + 8.0));
+                // Level with the buttons beside it.
+                ui.add_space(6.0);
                 let font = style::title_font(ui.ctx());
                 ui.label(egui::RichText::new(self.page.title(view.language)).font(font));
-                if self.page == Page::Home {
-                    status_line(ui, view);
-                }
             });
             let shut = widgets::icon_button(ui, view.t(T::Close), Kind::Flat, button, |p, r| {
                 draw::cross(p, r.center(), 5.0, Stroke::new(1.8, TEXT));
@@ -461,6 +466,47 @@ impl Menu {
             if shut.clicked() {
                 self.close(events);
             }
+        });
+    }
+
+    /// Below the text field: how it is, and the button for all the rest.
+    fn unfold(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let is_open = self.page == Page::Home;
+        ui.horizontal(|ui| {
+            ui.set_height(26.0);
+            status_line(ui, view);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let shut = vec2(26.0, 26.0);
+                let shut = widgets::icon_button(ui, view.t(T::Close), Kind::Flat, shut, |p, r| {
+                    draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
+                });
+                if shut.clicked() {
+                    self.close(events);
+                    return;
+                }
+                if !view.input.connected {
+                    return;
+                }
+                let name = view.t(if is_open { T::Less } else { T::More });
+                let font = FontId::proportional(13.0);
+                let words = ui
+                    .painter()
+                    .layout_no_wrap(name.to_owned(), font.clone(), TEXT);
+                let size = vec2(words.size().x + 36.0, 26.0);
+                let more = widgets::icon_button(ui, name, Kind::Flat, size, |p, r| {
+                    let at = pos2(r.left() + 10.0, r.center().y);
+                    p.text(at, Align2::LEFT_CENTER, name, font, TEXT);
+                    let at = pos2(r.right() - 13.0, r.center().y);
+                    let down = if is_open { -1.0 } else { 1.0 };
+                    draw::fold(p, at, 4.0, down, Stroke::new(1.6, TEXT));
+                });
+                if more.clicked() {
+                    self.go(if is_open { Page::Talk } else { Page::Home }, events);
+                    // The user may still be writing.
+                    self.just_opened = true;
+                }
+            });
         });
     }
 

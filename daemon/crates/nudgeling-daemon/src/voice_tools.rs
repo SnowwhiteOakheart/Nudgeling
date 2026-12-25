@@ -896,6 +896,10 @@ impl DesktopAdapter for RestrictedDesktop {
         self.inner.is_fullscreen_active()
     }
 
+    fn fullscreen_windows(&self) -> nudgeling_desktop::Result<Vec<nudgeling_protocol::ScreenRect>> {
+        self.inner.fullscreen_windows()
+    }
+
     fn get_cursor_position(&self) -> nudgeling_desktop::Result<nudgeling_protocol::ScreenPoint> {
         self.inner.get_cursor_position()
     }

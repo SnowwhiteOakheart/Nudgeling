@@ -95,6 +95,26 @@ fn push(action_id: u64) -> DaemonToStage {
 }
 
 #[test]
+fn does_not_start_in_front_of_a_game() {
+    let home = |avoid: &[ScreenRect], screen| {
+        let stage = stage_with(Options {
+            avoid: avoid.to_vec(),
+            screen,
+            ..Options::default()
+        });
+        let home = stage.controller.space.layout.home().rect;
+        let at = stage.controller.screen_bounds();
+        assert!(at.x >= home.x && at.right() <= home.right(), "stands there");
+        home
+    };
+    assert_eq!(home(&[], None), PRIMARY.rect);
+    assert_eq!(home(&[PRIMARY.rect], None), LEFT.rect);
+    assert_eq!(home(&[LEFT.rect], None), PRIMARY.rect);
+    assert_eq!(home(&[LEFT.rect, PRIMARY.rect], None), PRIMARY.rect);
+    assert_eq!(home(&[PRIMARY.rect], Some(1)), PRIMARY.rect, "told to");
+}
+
+#[test]
 fn covers_the_figure_and_introduces_itself() {
     let stage = stage();
     let StageToDaemon::Hello {
@@ -316,6 +336,94 @@ fn tells_its_state_only_when_it_changes() {
     );
 }
 
+fn answer_quit(stage: &mut Stage, accepted: bool) {
+    stage.on_ui(UiEvent::Tell(StageToDaemon::ConfirmationAnswered {
+        id: QUIT_QUESTION,
+        accepted,
+    }));
+}
+
+#[test]
+fn begs_to_stay_before_it_quits() {
+    let mut stage = stage();
+    let asks = |stage: &mut Stage| {
+        stage.take_ui_commands().iter().any(|c| {
+            matches!(c, UiCommand::Ask { id: QUIT_QUESTION, text, .. } if text.contains("wirklich"))
+        })
+    };
+    for answers in [true, false] {
+        stage.on_ui(UiEvent::QuitWanted);
+        assert!(!asks(&mut stage), "goes to its corner first");
+        run(&mut stage, 2.0);
+        assert!(asks(&mut stage));
+        let head = stage.ui().figure;
+        assert!(head.size().y > 500.0, "its sad face is large: {head:?}");
+        assert!(!asks(&mut stage), "only once");
+        run(&mut stage, 10.0);
+        // A click does not send it away now.
+        let at = stage.controller.space.to_screen(head.center());
+        stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+        stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+        run(&mut stage, 1.0);
+        assert!(stage.ui().figure.size().y > 500.0);
+        assert!(stage.controller.is_begging(), "sad all the while");
+        if answers {
+            answer_quit(&mut stage, false);
+        } else {
+            run(&mut stage, 20.0);
+        }
+        assert!(!stage.controller.is_begging());
+        run(&mut stage, 5.0);
+        assert!(stage.controller.is_free() && stage.ui().figure.size().y < 400.0);
+        assert!(stage.take_requests().is_empty(), "it stays");
+        assert!(told(&mut stage).is_empty(), "the daemon hears nothing");
+    }
+    stage.on_ui(UiEvent::QuitWanted);
+    answer_quit(&mut stage, true);
+    assert_eq!(told(&mut stage), [StageToDaemon::QuitRequested]);
+}
+
+#[test]
+fn asks_where_it_is_if_it_cannot_go_to_a_corner() {
+    let mut stage = stage();
+    stage
+        .controller
+        .sit_on(nudgeling_protocol::WindowId(7), vec2(1500.0, 700.0));
+    run(&mut stage, 8.0);
+    let _ = stage.take_ui_commands();
+    stage.on_ui(UiEvent::QuitWanted);
+    run(&mut stage, 0.1);
+    let asks = |c: &UiCommand| matches!(c, UiCommand::Ask { .. });
+    assert!(stage.take_ui_commands().iter().any(asks));
+    assert!(stage.controller.is_begging());
+}
+
+#[test]
+fn looks_in_from_a_corner_for_the_daemon() {
+    let mut stage = stage();
+    stage.on_connected();
+    run(&mut stage, 1.0);
+    let _ = stage.take_outgoing();
+    let (window, anchor) = (stage.window(), stage.controller.anchor);
+    stage.on_message(DaemonToStage::PeekFromCorner);
+    run(&mut stage, 5.0);
+    assert!(stage.is_visible() && stage.ui().figure.size().y > 500.0);
+    let states: Vec<_> = stage
+        .take_outgoing()
+        .into_iter()
+        .filter_map(|m| match m {
+            StageToDaemon::AvatarState { anchor, busy, .. } => Some((anchor, busy)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(states, [(to_point(anchor), true)], "busy, but not gone");
+    // Something more important.
+    stage.on_message(push(9));
+    assert_eq!(stage.window(), window);
+    run(&mut stage, 6.0);
+    assert!(stage.controller.busy);
+}
+
 #[test]
 fn copes_without_the_daemon() {
     let mut stage = stage();
@@ -334,10 +442,12 @@ fn copes_without_the_daemon() {
     run(&mut stage, 2.0);
     assert!(!stage.controller.busy && !stage.ui().online && stage.take_outgoing().is_empty());
     stage.on_ui(UiEvent::QuitWanted);
+    answer_quit(&mut stage, true);
     assert_eq!(stage.take_requests(), [Request::Quit]);
 
     stage.on_connected();
     stage.on_ui(UiEvent::QuitWanted);
+    answer_quit(&mut stage, true);
     stage.update(DT, None);
     assert_eq!(told(&mut stage), [StageToDaemon::QuitRequested]);
     assert!(stage.take_requests().is_empty(), "the daemon ends first");

@@ -718,6 +718,28 @@ impl Life {
         Ok(())
     }
 
+    /// Looks in from a corner of the screen with a very large head, sometimes
+    /// with a word about it.
+    fn peek_from_corner(&self) {
+        const TELLS: f32 = 0.5;
+        /// By then it looks at the user.
+        const LOOKS_IN: Duration = Duration::from_millis(3800);
+        tracing::info!("looks in from a corner");
+        self.hub.send(DaemonToStage::PeekFromCorner);
+        if lock(&self.companion).roll() >= TELLS {
+            return;
+        }
+        let life = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(LOOKS_IN).await;
+            // Not if something else came up meanwhile.
+            if life.lock_stage().busy && !life.is_talking() {
+                let reaction = lock(&life.companion).peeking();
+                life.react(reaction);
+            }
+        });
+    }
+
     /// Looks at the window the user works in.
     fn watch(&self) {
         let windows = self.desktop.get_visible_windows().unwrap_or_default();
@@ -1686,6 +1708,11 @@ impl Life {
                 }
             }
             IdleAction::Icon => instead(Gesture::Clap),
+            IdleAction::PeekFromCorner if lively && !self.percher.is_sitting() => {
+                self.peek_from_corner();
+                true
+            }
+            IdleAction::PeekFromCorner => false,
             IdleAction::Watch => {
                 if lively {
                     self.watch();
@@ -2153,8 +2180,14 @@ mod tests {
         ] {
             assert!(!life.act(action, stage, true).await, "{action:?}");
         }
-        let nod = IdleAction::Gesture(Gesture::Nod);
-        assert!(life.act(nod, stage, true).await);
+        for action in [
+            IdleAction::Gesture(Gesture::Nod),
+            IdleAction::PeekFromCorner,
+        ] {
+            assert!(life.act(action, stage, true).await, "{action:?}");
+        }
+        // Not if the user wants it calm.
+        assert!(!life.act(IdleAction::PeekFromCorner, stage, false).await);
     }
 
     #[test]

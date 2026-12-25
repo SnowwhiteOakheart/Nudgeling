@@ -1,6 +1,9 @@
 //! Draws a small made-up figure offscreen and looks at the pixels.
 //! Without a graphics card the tests do nothing.
 
+use std::ops::{Deref, DerefMut};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use glam::{Affine3A, Vec2, Vec3, Vec4};
 use nudgeling_figure::Model;
 use nudgeling_figure::model::{
@@ -14,9 +17,36 @@ use wgpu::TextureFormat;
 
 const SIZE: u32 = 128;
 
-fn open(format: TextureFormat, samples: u32) -> Option<Offscreen> {
+/// One card at a time: the Vulkan loader of Linux now and then crashes if
+/// several threads open and close it at once.
+static ONE_CARD: Mutex<()> = Mutex::new(());
+
+/// Closes the card before the next test may open one.
+struct Studio {
+    offscreen: Offscreen,
+    _only: MutexGuard<'static, ()>,
+}
+
+impl Deref for Studio {
+    type Target = Offscreen;
+    fn deref(&self) -> &Offscreen {
+        &self.offscreen
+    }
+}
+
+impl DerefMut for Studio {
+    fn deref_mut(&mut self) -> &mut Offscreen {
+        &mut self.offscreen
+    }
+}
+
+fn open(format: TextureFormat, samples: u32) -> Option<Studio> {
+    let only = ONE_CARD.lock().unwrap_or_else(PoisonError::into_inner);
     match Offscreen::with(SIZE, SIZE, format, samples) {
-        Ok(o) => Some(o),
+        Ok(offscreen) => Some(Studio {
+            offscreen,
+            _only: only,
+        }),
         Err(ShotError::Gpu(error)) => {
             eprintln!("left out, no graphics card: {error}");
             None

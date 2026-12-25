@@ -41,7 +41,7 @@ use bond::{Bond, Care};
 use feeling::{Feeling, Pleasure};
 use habits::Habits;
 use lines::{Lines, Topic};
-use needs::{Character as _, Happening, Idea, Need, Needs, Taste, Temperament};
+use needs::{Character as _, Happening, Idea, IdleAction, Need, Needs, Taste, Temperament};
 use pastimes::Pastime;
 use presence::{Greeting, Presence};
 use profile::{About, Profile};
@@ -212,6 +212,9 @@ impl Opinion {
     }
 }
 
+/// It has been there for a while before it looks in from a corner.
+const CORNER_FIRST_MS: i64 = 10 * 60_000;
+
 /// The companion's inner life.
 #[derive(Debug)]
 pub struct Companion {
@@ -229,6 +232,8 @@ pub struct Companion {
     greeting: Option<(i64, Greeting, bool)>,
     level_up: Option<usize>,
     next_idle_ms: i64,
+    /// It does not look in from a corner before this.
+    next_corner_ms: i64,
     dirty: bool,
     /// See [`Self::set_strict`].
     strict: bool,
@@ -266,6 +271,7 @@ impl Companion {
             greeting: None,
             level_up: None,
             next_idle_ms: now.ms + 60_000,
+            next_corner_ms: now.ms + CORNER_FIRST_MS,
             dirty: false,
             strict: false,
             asleep_since: None,
@@ -1059,6 +1065,8 @@ impl Companion {
     /// Something it does by itself now, if it is time. `drive` (0..1, from the
     /// mood engine) makes it more or less busy.
     pub fn take_idle(&mut self, now: Now, drive: f32) -> Option<Idea> {
+        /// Rare enough to stay a surprise.
+        const CORNER_CHANCE: f32 = 0.08;
         if now.ms < self.next_idle_ms {
             return None;
         }
@@ -1067,6 +1075,12 @@ impl Companion {
         #[allow(clippy::cast_possible_truncation)]
         let pause_ms = (pause_s * 1000.0) as i64;
         self.next_idle_ms = now.ms + pause_ms;
+        if now.ms >= self.next_corner_ms && self.rng.next_f32() < CORNER_CHANCE {
+            return Some(Idea {
+                action: IdleAction::PeekFromCorner,
+                need: Need::Play,
+            });
+        }
         Some(self.state.needs.choose(
             self.state.habits.favorite_spot(),
             self.state.bond.level(),
@@ -1077,6 +1091,10 @@ impl Companion {
 
     /// It really did what [`Self::take_idle`] suggested.
     pub fn did(&mut self, idea: Idea) {
+        const CORNER_PAUSE_MS: i64 = 40 * 60_000;
+        if idea.action == IdleAction::PeekFromCorner {
+            self.next_corner_ms = self.next_idle_ms + CORNER_PAUSE_MS;
+        }
         self.state.needs.did(idea);
     }
 
@@ -1460,6 +1478,23 @@ mod tests {
             }
         }
         assert!((20..=80).contains(&actions), "{actions} per hour");
+    }
+
+    #[test]
+    fn looks_in_from_a_corner_now_and_then() {
+        let start = time(2, 14, 0);
+        let mut c = companion(&start);
+        let mut minutes = Vec::new();
+        for m in 0..8 * 60 {
+            let idea = c.take_idle(Now::at(&(start + TimeDelta::minutes(m))), 0.5);
+            if let Some(idea) = idea.filter(|i| i.action == IdleAction::PeekFromCorner) {
+                c.did(idea);
+                minutes.push(m);
+            }
+        }
+        assert!(minutes[0] >= 10, "{minutes:?}");
+        assert!(minutes.windows(2).all(|w| w[1] - w[0] >= 40));
+        assert!((2..=11).contains(&minutes.len()), "{minutes:?}");
     }
 
     #[test]

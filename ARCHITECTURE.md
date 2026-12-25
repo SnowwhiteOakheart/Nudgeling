@@ -103,7 +103,7 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-daemon` ✅ | Orchestration + CLI | `IpcServer`, `StageHub`, `ActionRunner`, `interpolator::run_push`, console, `run` / `list-windows` / `demo-push` |
 | `nudgeling-figure` ✅ | The figure without a picture | `Model`, `load_file`, `Rig`, `Avatar`, `Motion`, `Ragdoll`, `Gesture` |
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
-| `nudgeling-stage-ui` ✅ | Menu, bubble, games | `Ui`, `UiInput`, `UiEvent` |
+| `nudgeling-stage-ui` ✅ | Menu (opens as a text field, "Mehr" unfolds the rest), bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 
@@ -147,7 +147,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
-| `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
+| `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready` or `failed`, `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
@@ -156,6 +156,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
+| `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
@@ -189,7 +190,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
 | `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
-| `quit_requested` | "Beenden" in the menu: the daemon shuts down |
+| `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
 
 ---
@@ -285,6 +286,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
+* `Corner` in the stage shows only the head, very large, in a lower corner. The figure is the same, drawn at a larger scale
+  and tipped over, with its feet far below the screen; `Space::pin` keeps the window over the corner meanwhile. The daemon
+  hears that it is busy at its old place. `Companion::take_idle` has the idea, at most every 40 minutes. A click or
+  anything more important sends it back at once. "Beenden" uses the same corner, and there it waits for the answer.
 
 ### 4.4 Desktop icons
 
@@ -316,7 +321,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * **Transparency on Windows:** only DirectX 12 with a DirectComposition swap chain (`DxgiFromVisual`) offers premultiplied
   alpha; Vulkan does not. The window has no redirection bitmap, otherwise Windows shows black.
 * **Overlay window:** just large enough for every pose, bubble and menu; it moves with the figure across all monitors
-  (`--screen=N` keeps it on one). It stays hidden until the first picture. Class `NudgelingStage`, by which the daemon
+  (`--screen=N` keeps it on one). It starts on the primary monitor, or on another one if a fullscreen window covers that:
+  for every start the daemon asks `fullscreen_windows` (also windows without the keyboard) and passes them as `--avoid`. It stays hidden until the first picture. Class `NudgelingStage`, by which the daemon
   knows it.
 * **Clicks:** what the figure covers is its silhouette (`BodyShape`: convex pieces around every bone, drawn into a
   `ClickMask` of 8 px cells) and the open panels of the UI. The stage compares it with the pointer in every frame and

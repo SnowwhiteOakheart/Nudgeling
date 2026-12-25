@@ -48,8 +48,9 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LWA_ALPHA, SW_HIDE,
     SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_EX_APPWINDOW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_THICKFRAME,
+    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_CAPTION,
+    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    WS_THICKFRAME,
 };
 use windows::core::BOOL;
 
@@ -287,6 +288,26 @@ fn is_user_window(hwnd: HWND, shell: HWND, excluded: &HashSet<u32>) -> bool {
     !window_title(hwnd).trim().is_empty()
 }
 
+/// The whole monitor a window is on.
+fn monitor_rect(hwnd: HWND) -> Option<ScreenRect> {
+    // SAFETY: plain query on a handle; flag constant.
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` is a valid, size-initialised out struct.
+    unsafe { GetMonitorInfoW(monitor, &raw mut info) }
+        .as_bool()
+        .then(|| rect_from(info.rcMonitor))
+}
+
+/// Whether a window has the monitor for itself. One that is only maximized
+/// does so as well where there is no taskbar, but it still has its frame.
+const fn fills(window: ScreenRect, monitor: ScreenRect, is_maximized: bool) -> bool {
+    !is_maximized && window.contains_rect(&monitor)
+}
+
 impl DesktopAdapter for Win32Desktop {
     fn backend(&self) -> BackendKind {
         BackendKind::Win32
@@ -353,17 +374,29 @@ impl DesktopAdapter for Win32Desktop {
         }
         let rect = rect_from(window_rect(foreground).map_err(|e| os_error(&e))?);
 
-        // SAFETY: valid handle; flag constant.
-        let monitor = unsafe { MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST) };
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        // SAFETY: `info` is a valid, size-initialised out struct.
-        if !unsafe { GetMonitorInfoW(monitor, &raw mut info) }.as_bool() {
-            return Ok(false);
-        }
-        Ok(rect.contains_rect(&rect_from(info.rcMonitor)))
+        Ok(monitor_rect(foreground).is_some_and(|monitor| rect.contains_rect(&monitor)))
+    }
+
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        let excluded = self.excluded();
+        // SAFETY: plain query without arguments.
+        let shell = unsafe { GetShellWindow() };
+        Ok(top_level_windows()?
+            .into_iter()
+            .filter(|&hwnd| is_user_window(hwnd, shell, &excluded))
+            // Overlays of other programs that lie over everything.
+            .filter(|&hwnd| ex_style(hwnd) & WS_EX_TRANSPARENT.0 == 0)
+            .filter_map(|hwnd| {
+                let rect = rect_from(visible_frame(hwnd).ok()?);
+                // SAFETY: plain queries on a handle.
+                let (style, zoomed) =
+                    unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE), IsZoomed(hwnd)) };
+                // Styles occupy the low 32 bits.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let framed = style as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0;
+                fills(rect, monitor_rect(hwnd)?, framed && zoomed.as_bool()).then_some(rect)
+            })
+            .collect())
     }
 
     fn get_cursor_position(&self) -> Result<ScreenPoint> {
@@ -563,7 +596,17 @@ mod tests {
         assert!(desk.get_visible_windows().is_ok());
         assert!(desk.get_cursor_position().is_ok());
         assert!(desk.is_fullscreen_active().is_ok());
+        assert!(desk.fullscreen_windows().is_ok());
         assert!(desk.idle_time().is_ok());
+    }
+
+    #[test]
+    fn a_game_fills_its_monitor_and_a_maximized_window_does_not() {
+        let monitor = ScreenRect::new(-1920, 0, 1920, 1080);
+        assert!(fills(monitor, monitor, false));
+        assert!(!fills(monitor, monitor, true), "no taskbar there");
+        let above_taskbar = ScreenRect::new(-1920, 0, 1920, 1040);
+        assert!(!fills(above_taskbar, monitor, false));
     }
 
     #[test]

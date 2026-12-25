@@ -34,6 +34,20 @@ impl Stage {
         ) {
             self.game.cancel(c);
         }
+        if matches!(
+            message,
+            M::MoveAvatar { .. }
+                | M::PushWindow(_)
+                | M::PullWindow(_)
+                | M::SitOnWindow { .. }
+                | M::PeekOverWindow { .. }
+                | M::PlayWithIcon { .. }
+                | M::PlayBall { .. }
+                | M::Avatar { .. }
+                | M::Leave
+        ) {
+            self.corner.cancel(c);
+        }
         match message {
             // Handled by the connection.
             M::Hello { .. } => {}
@@ -226,13 +240,23 @@ impl Stage {
                     self.requests.push(Request::LoadModel(path));
                 }
             }
-            // Its hands are busy with the ball.
-            M::PlayGesture { .. } if self.ball.is_playing() => {}
+            // Its hands are busy with the ball, or nobody would see them.
+            M::PlayGesture { .. } if self.ball.is_playing() || self.corner.is_playing() => {}
             M::PlayGesture { gesture } => c.play(gesture_of(gesture)),
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.ball.start(skill, c, &mut self.outgoing);
+            }
+            M::PeekFromCorner => {
+                self.game.cancel(c);
+                self.ball.stop(c, &mut self.outgoing);
+                self.bedtime.stop(c);
+                self.pastime.stop(c);
+                self.corner.start(c);
+                if self.is_menu_open {
+                    self.set_menu(false);
+                }
             }
             M::Music { beat } => self.groove.set_beat(beat),
             M::Tasks { items } => self.ui.tasks = items,

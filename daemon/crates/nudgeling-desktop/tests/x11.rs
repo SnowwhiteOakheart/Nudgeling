@@ -283,6 +283,13 @@ fn lists_moves_and_watches_windows() {
     assert!(!desk.is_fullscreen_active().expect("fullscreen"));
     manager.state(upper, &["_NET_WM_STATE_FULLSCREEN"]);
     assert!(desk.is_fullscreen_active().expect("fullscreen"));
+    manager.activate(lower);
+    assert_eq!(
+        desk.fullscreen_windows().expect("fullscreen"),
+        [rect(upper)],
+        "without the keyboard too"
+    );
+    manager.activate(upper);
     assert!(matches!(
         desk.set_window_position(WindowId(u64::from(upper)), ScreenPoint::new(0, 0)),
         Err(DesktopError::WindowStateRefused { .. })

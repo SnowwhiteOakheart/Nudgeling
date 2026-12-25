@@ -16,6 +16,7 @@ struct MockState {
     windows: Vec<WindowInfo>,
     cursor: ScreenPoint,
     fullscreen: bool,
+    fullscreen_windows: Vec<ScreenRect>,
     idle: Duration,
     keys: Option<u64>,
     power: Option<Power>,
@@ -65,6 +66,11 @@ impl MockDesktop {
     /// Sets the reported fullscreen flag.
     pub fn set_fullscreen(&self, fullscreen: bool) {
         self.lock().fullscreen = fullscreen;
+    }
+
+    /// Sets the windows that cover a monitor.
+    pub fn set_fullscreen_windows(&self, windows: Vec<ScreenRect>) {
+        self.lock().fullscreen_windows = windows;
     }
 
     /// Sets the reported time since the last input.
@@ -165,6 +171,10 @@ impl DesktopAdapter for MockDesktop {
 
     fn is_fullscreen_active(&self) -> Result<bool> {
         Ok(self.lock().fullscreen)
+    }
+
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        Ok(self.lock().fullscreen_windows.clone())
     }
 
     fn get_cursor_position(&self) -> Result<ScreenPoint> {

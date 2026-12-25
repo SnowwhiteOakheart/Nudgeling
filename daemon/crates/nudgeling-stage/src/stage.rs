@@ -11,13 +11,15 @@ use glam::{Vec2, vec2};
 use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_figure::thing::Thing;
 use nudgeling_protocol::{
-    CarryState, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, WindowId,
+    CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect,
+    StageToDaemon, UiLanguage, WindowId,
 };
 
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
 use crate::clicks::ClickSwitch;
 use crate::controller::{Controller, Event};
+use crate::corner::Corner;
 use crate::doorway::Doorway;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
@@ -39,6 +41,11 @@ const FOV_DEGREES: f32 = 30.0;
 /// Room in the window beside the figure and above its head for bubble and
 /// menu, at a scale of 100 %.
 const UI_ROOM: Vec2 = vec2(386.0, 330.0);
+/// The figure's own question, whether the user really wants to end the program.
+/// The daemon counts its questions up from 1.
+const QUIT_QUESTION: u64 = u64::MAX;
+/// Without an answer in this time it stays.
+const QUIT_QUESTION_MS: u32 = 20_000;
 /// Stands in for the monitor if there is none.
 const NO_SCREEN: ScreenRect = ScreenRect::new(0, 0, 1920, 1080);
 /// Frames per second while something happens and while it only breathes.
@@ -101,6 +108,7 @@ pub struct Stage {
     groove: Groove,
     ball: BallGame,
     doorway: Doorway,
+    corner: Corner,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
     tells_clicks: bool,
@@ -124,6 +132,10 @@ pub struct Stage {
     calm_time: f32,
     since_state: f32,
     last_state: Option<State>,
+    /// It asks whether the user really wants to quit, for so long (s).
+    asks_to_stay: Option<f32>,
+    /// It has not asked yet: first its head has to be in the corner.
+    is_question_due: bool,
     /// Ends the stage after this long (s).
     quits_in: Option<f32>,
     outgoing: Vec<StageToDaemon>,
@@ -154,6 +166,7 @@ impl Stage {
             groove: Groove::default(),
             ball: BallGame::default(),
             doorway: Doorway::default(),
+            corner: Corner::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
             streamed_pointer: None,
@@ -170,6 +183,8 @@ impl Stage {
             calm_time: 0.0,
             since_state: 0.0,
             last_state: None,
+            asks_to_stay: None,
+            is_question_due: false,
             quits_in: None,
             outgoing: Vec::new(),
             requests: Vec::new(),
@@ -255,7 +270,7 @@ impl Stage {
     /// How much of figure and things is left, `0.0..=1.0`: asleep it fades.
     #[must_use]
     pub fn opacity(&self) -> f32 {
-        self.bedtime.opacity()
+        self.bedtime.opacity() * self.corner.opacity()
     }
 
     /// Seconds until the next frame is due: the figure mostly just stands
@@ -298,6 +313,7 @@ impl Stage {
         self.tells_clicks = false;
         self.streamed_pointer = None;
         self.commands.push_back(UiCommand::CloseAnyQuestion);
+        self.stop_begging();
         self.interaction.on_disconnected(&mut self.controller);
         // Nobody would tell it when to stop.
         self.bedtime.stop(&mut self.controller);
@@ -326,7 +342,9 @@ impl Stage {
         let c = &mut self.controller;
         match event {
             PointerEvent::Moved => {
-                if !self.game.is_playing() && self.touch.hover(c, at, self.time, &mut self.outgoing)
+                if !self.game.is_playing()
+                    && !self.corner.is_playing()
+                    && self.touch.hover(c, at, self.time, &mut self.outgoing)
                 {
                     self.commands
                         .push_back(UiCommand::Hearts(c.space.to_local(at)));
@@ -343,6 +361,12 @@ impl Stage {
             PointerEvent::Pressed(button) => {
                 if !self.buttons.contains(&button) {
                     self.buttons.push(button);
+                }
+                if self.corner.is_playing() {
+                    if Touch::is_on_figure(c, at) {
+                        self.corner.shoo();
+                    }
+                    return;
                 }
                 if button == MouseButton::Left {
                     if self.ball.hit(at, c) {
@@ -386,15 +410,25 @@ impl Stage {
     fn act_on(&mut self, event: UiEvent) {
         match event {
             UiEvent::MenuClosed => self.is_menu_open = false,
+            UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted })
+                if id == QUIT_QUESTION =>
+            {
+                self.stop_begging();
+                if accepted {
+                    self.leave();
+                }
+            }
             UiEvent::Tell(message) => self.outgoing.push(message),
             UiEvent::FoodChosen(food) => {
                 // A meal before ends first.
+                self.corner.cancel(&mut self.controller);
                 self.controller.stop_gesture();
                 self.ball.stop(&mut self.controller, &mut self.outgoing);
                 self.handle_events();
                 self.meal.serve(food, &mut self.controller);
             }
             UiEvent::HideAndSeekWanted => {
+                self.corner.cancel(&mut self.controller);
                 self.ball.stop(&mut self.controller, &mut self.outgoing);
                 self.game.start(&mut self.controller, &mut self.outgoing);
             }
@@ -408,12 +442,61 @@ impl Stage {
                 ));
             }
             UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
-            // Ends the daemon and with it the model servers, then the stage.
-            UiEvent::QuitWanted if self.ui.online => {
-                self.outgoing.push(StageToDaemon::QuitRequested);
-                self.quits_in = Some(QUIT_PATIENCE);
-            }
-            UiEvent::QuitWanted => self.quit_now(),
+            UiEvent::QuitWanted => self.beg_to_stay(),
+        }
+    }
+
+    /// Looks at the user sadly, with a very large head in a corner of the
+    /// screen, and asks whether they mean it. Where it is if it cannot go there.
+    fn beg_to_stay(&mut self) {
+        if self.asks_to_stay.is_some() {
+            return;
+        }
+        self.game.cancel(&mut self.controller);
+        self.ball.stop(&mut self.controller, &mut self.outgoing);
+        self.controller.stop_gesture();
+        self.controller.beg(true);
+        self.corner.start_to_ask(&mut self.controller);
+        if self.is_menu_open {
+            self.set_menu(false);
+        }
+        self.is_question_due = true;
+        self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
+    }
+
+    fn ask_to_stay(&mut self) {
+        self.is_question_due = false;
+        self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
+        let language = match self.ui.settings {
+            Some(DaemonToStage::StageSettings { ui_language, .. }) => ui_language,
+            _ => UiLanguage::default(),
+        };
+        self.commands.push_back(UiCommand::Ask {
+            id: QUIT_QUESTION,
+            text: language
+                .pick(
+                    "Ich soll gehen?\nMeinst du das wirklich so?",
+                    "You want me to go?\nDo you really mean it?",
+                )
+                .to_owned(),
+            timeout_ms: QUIT_QUESTION_MS,
+        });
+    }
+
+    fn stop_begging(&mut self) {
+        self.asks_to_stay = None;
+        self.is_question_due = false;
+        self.controller.beg(false);
+        self.corner.let_go(&mut self.controller);
+    }
+
+    /// Ends the daemon and with it the model servers, then the stage.
+    fn leave(&mut self) {
+        if self.ui.online {
+            self.outgoing.push(StageToDaemon::QuitRequested);
+            self.quits_in = Some(QUIT_PATIENCE);
+        } else {
+            self.quit_now();
         }
     }
 
@@ -458,6 +541,7 @@ impl Stage {
             return;
         };
         self.monitors = monitors;
+        self.corner.cancel(&mut self.controller);
         self.fit_window();
         if layout == self.controller.space.layout {
             return;
@@ -495,6 +579,7 @@ impl Stage {
 
     /// Another size for the figure, 1.0 = as usual.
     fn resize_figure(&mut self, share: f32) {
+        self.corner.cancel(&mut self.controller);
         let wanted = PIXELS_PER_METER * share;
         if (wanted - self.controller.space.pixels_per_meter()).abs() < 0.01 {
             return;
@@ -525,9 +610,12 @@ impl Stage {
         self.handle_events();
         let c = &mut self.controller;
         self.doorway.update(delta, c);
+        self.corner.update(delta, c);
         self.ball.update(delta, c, &mut self.outgoing);
-        let hands_are_full =
-            self.icon_play.is_playing() || self.game.is_playing() || self.ball.is_playing();
+        let hands_are_full = self.icon_play.is_playing()
+            || self.game.is_playing()
+            || self.ball.is_playing()
+            || self.corner.is_playing();
         self.bedtime.update(delta, hands_are_full, c);
         let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
@@ -541,9 +629,11 @@ impl Stage {
         self.update_ui();
         let is_lively = self.controller.is_lively()
             || self.is_menu_open
+            || self.asks_to_stay.is_some()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
             || self.doorway.is_crossing()
+            || self.corner.is_playing()
             || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
@@ -556,6 +646,15 @@ impl Stage {
         if self.doorway.is_gone() && self.quits_in.is_none() {
             // The last report gets out first.
             self.quits_in = Some(STATE_S);
+        }
+        if self.is_question_due && (self.corner.looks() || !self.corner.is_playing()) {
+            self.ask_to_stay();
+        }
+        if let Some(left) = &mut self.asks_to_stay {
+            *left -= delta;
+            if *left <= 0.0 {
+                self.stop_begging();
+            }
         }
         if let Some(left) = &mut self.quits_in {
             *left -= delta;
@@ -594,6 +693,7 @@ impl Stage {
                     });
                 }
                 Event::ModelChanged => {
+                    self.corner.cancel(&mut self.controller);
                     self.fit_window();
                     let rig = self.controller.rig_mut();
                     rig.set_blossom(self.blossom);
@@ -608,11 +708,15 @@ impl Stage {
     fn update_ui(&mut self) {
         let c = &self.controller;
         let ui = &mut self.ui;
-        ui.figure = Rect::from(c.screen_bounds()).moved(-c.space.window().min);
-        ui.area = c.space.visible_area(c.anchor);
+        let head = self.corner.head();
+        let figure = head.unwrap_or_else(|| c.screen_bounds().into());
+        ui.figure = figure.moved(-c.space.window().min);
+        ui.area = c
+            .space
+            .visible_area(head.map_or(c.anchor, |head| head.center()));
         ui.food = self.meal.view(c);
         ui.icon = self.icon_play.view(c);
-        let feet = c.anchor - vec2(0.0, 2.0);
+        let feet = head.map_or(c.anchor - vec2(0.0, 2.0), |head| head.center());
         let index = c.space.layout.index_at(feet);
         let screen = c.space.layout.screens()[index].rect;
         ui.scale = self
@@ -655,8 +759,14 @@ impl Stage {
             || self.icon_play.is_playing()
             || self.ball.is_playing()
             || self.is_menu_open
-            || self.game.is_playing();
-        let state = (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on());
+            || self.asks_to_stay.is_some()
+            || self.game.is_playing()
+            || self.corner.is_playing();
+        let state = match self.last_state {
+            // For the daemon it stays where it was: it will be back there.
+            Some((at, bounds, _, _)) if self.corner.is_playing() => (at, bounds, busy, None),
+            _ => (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on()),
+        };
         if self.last_state != Some(state) {
             self.last_state = Some(state);
             let (anchor, bounds, busy, seated_on) = state;
@@ -677,11 +787,27 @@ fn no_screen() -> Layout {
     })
 }
 
-/// Monitors the figure may use, its home (the primary one) first.
+/// Monitors the figure may use, its home first: the primary one, or another
+/// one if a game covers it.
 fn read_layout(options: &Options, monitors: &[Monitor]) -> Option<Layout> {
     let chosen = options.screen.filter(|i| *i < monitors.len());
-    let primary = || monitors.iter().position(|m| m.is_primary).unwrap_or(0);
-    let home = chosen.unwrap_or_else(primary);
+    let is_free = |m: &Monitor| {
+        let middle = Rect::from(m.rect).center();
+        m.rect.width > 0
+            && !options
+                .avoid
+                .iter()
+                .any(|w| Rect::from(*w).contains(middle))
+    };
+    let usual = || {
+        let primary = monitors.iter().position(|m| m.is_primary).unwrap_or(0);
+        if monitors.get(primary).is_some_and(is_free) {
+            return primary;
+        }
+        // Games everywhere: then as always.
+        monitors.iter().position(is_free).unwrap_or(primary)
+    };
+    let home = chosen.unwrap_or_else(usual);
     let uses_all = options.screen.is_none() && options.moves_window;
     let others = (0..monitors.len()).filter(|i| uses_all && *i != home);
     let screens = std::iter::once(home)

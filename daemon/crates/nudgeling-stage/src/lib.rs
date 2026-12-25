@@ -13,6 +13,7 @@ pub mod body;
 pub mod click_mask;
 pub mod clicks;
 pub mod controller;
+pub mod corner;
 pub mod doorway;
 pub mod figures;
 pub mod geom;

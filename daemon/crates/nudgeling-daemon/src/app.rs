@@ -806,14 +806,22 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         ));
         let command = command.with_avatars(&avatars, figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
+        let desktop = Arc::clone(&ctx.desktop);
         let lean = ctx.lean_graphics.subscribe();
         let hidden = ctx.life.hidden().subscribe();
         let (gave_up, needs_stage) = (Arc::clone(&gave_up), config.needs_stage);
         tasks.spawn(async move {
             let patience = Patience::default();
-            let end =
-                stage_process::look_after(command, hub, patience, lean, hidden, shutdown.clone())
-                    .await;
+            let end = stage_process::look_after(
+                command,
+                desktop,
+                hub,
+                patience,
+                lean,
+                hidden,
+                shutdown.clone(),
+            )
+            .await;
             match end {
                 End::Closed => shutdown.cancel(),
                 End::GaveUp if needs_stage => {
@@ -1055,7 +1063,9 @@ async fn visitors(visits: Visits, ctx: Ctx, command: StageCommand, avatars: Path
         let (ctx, command, avatars) = (ctx.clone(), command.clone(), avatars.clone());
         async move {
             let figure = ctx.avatar().await.ok().flatten();
-            command.with_avatars(&avatars, figure.as_deref())
+            command
+                .with_avatars(&avatars, figure.as_deref())
+                .away_from_games(ctx.desktop.as_ref())
         }
     };
     visits.run(stage, shutdown).await;
@@ -1576,6 +1586,11 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             Ok(()) => "plays with an icon".to_owned(),
             Err(why) => format!("error: {why}"),
         },
+        ConsoleCommand::Corner => {
+            ctx.life.percher().leave();
+            ctx.hub.send(DaemonToStage::PeekFromCorner);
+            "looks in from a corner".to_owned()
+        }
         ConsoleCommand::Peek => match ctx.life.percher().peek(0.5, SIT_ON_COMMAND) {
             Ok(window) => format!("hides behind '{}'", window.title),
             Err(err) => format!("error: {err}"),

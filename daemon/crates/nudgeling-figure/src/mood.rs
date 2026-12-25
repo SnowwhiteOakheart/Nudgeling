@@ -28,7 +28,7 @@ const NOD_PERIOD: f64 = 7.5;
 const NOD_DEPTH: f32 = 0.24;
 
 /// Values: slump, sway, sway frequency, head nod, head tilt, clip speed.
-const MOODS: [(&str, [f32; 6], Hands); 7] = [
+const MOODS: [(&str, [f32; 6], Hands); 9] = [
     (
         "cheerful",
         [-0.03, 0.022, 0.32, -0.02, 0.05, 1.0],
@@ -52,6 +52,10 @@ const MOODS: [(&str, [f32; 6], Hands); 7] = [
         [0.03, 0.008, 0.2, 0.08, -0.03, 0.8],
         Hands::Crossed,
     ),
+    // No mood of the daemon: how it begs.
+    ("sad", [0.2, 0.01, 0.15, 0.1, 0.12, 0.6], Hands::Free),
+    // Only its head can be seen: the face up.
+    ("face_up", [0.0, 0.01, 0.15, -0.3, 0.0, 0.6], Hands::Free),
 ];
 const CALM: usize = 3;
 const SLEEPY: usize = 4;

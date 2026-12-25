@@ -72,6 +72,8 @@ pub struct Space {
     /// the picture does not tremble inside the window while the figure moves.
     window: Rect,
     follower: Option<Follower>,
+    /// See [`Self::pin`].
+    pinned: Option<(Rect, Vec2)>,
     pixels_per_meter: f32,
     /// Vertical field of view for the height of a monitor, radians.
     fov: f32,
@@ -92,6 +94,7 @@ impl Space {
                 offset: Vec2::ZERO,
             },
             follower: None,
+            pinned: None,
             pixels_per_meter,
             fov: fov_degrees.to_radians(),
         };
@@ -164,18 +167,41 @@ impl Space {
         self.window.max = self.window.min + f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y);
     }
 
+    /// From now on the window shows exactly this area, wherever the figure is,
+    /// and the camera stands in front of `eye` (desktop pixels).
+    pub fn pin(&mut self, area: Rect, eye: Vec2) {
+        self.pinned = Some((area, eye));
+        self.aim(eye, None);
+    }
+
+    /// The window follows the figure again, whose feet are at `focus`.
+    pub fn unpin(&mut self, focus: Vec2) {
+        self.pinned = None;
+        if let Some(f) = self.follower {
+            let size = f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y);
+            self.window.max = self.window.min + size;
+        }
+        self.aim(focus, None);
+    }
+
     /// Moves window and camera to `focus` (the feet, desktop pixels). The
     /// camera stays at the middle height of the monitor. Without `delta` it
     /// jumps there.
     pub fn aim(&mut self, focus: Vec2, delta: Option<f32>) {
         if let Some(f) = self.follower {
-            self.window = Rect::at(
-                focus - f.feet - Vec2::new(0.0, f.more_room.x),
-                self.window.size(),
-            );
+            self.window = match self.pinned {
+                Some((area, _)) => area,
+                None => Rect::at(
+                    focus - f.feet - Vec2::new(0.0, f.more_room.x),
+                    self.window.size(),
+                ),
+            };
         }
-        let screen = self.layout.screen_at(focus);
-        let goal = self.plane_point(Vec2::new(focus.x, screen.center().y));
+        let screen = self
+            .layout
+            .screen_at(self.pinned.map_or(focus, |(area, _)| area.center()));
+        let eye = Vec2::new(focus.x, screen.center().y);
+        let goal = self.plane_point(self.pinned.map_or(eye, |(_, eye)| eye));
         // Same view on every monitor: `fov` spans its height.
         let distance = screen.size().y / (2.0 * self.pixels_per_meter * (self.fov * 0.5).tan());
         let to = goal.extend(distance);

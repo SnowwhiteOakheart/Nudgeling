@@ -373,6 +373,16 @@ impl DesktopAdapter for KWinDesktop {
             .any(|w| w.active && w.fullscreen && !self.is_excluded(w)))
     }
 
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        let state = self.live()?;
+        Ok(state
+            .windows
+            .iter()
+            .filter(|w| w.fullscreen && !self.is_excluded(w))
+            .map(|w| state.describe(w).rect)
+            .collect())
+    }
+
     fn get_cursor_position(&self) -> Result<ScreenPoint> {
         let state = self.live()?;
         let (x, y) = state

@@ -126,6 +126,8 @@ texts! {
     Grumpy: "mürrisch", "grumpy";
     SaySomething: "Sag etwas …", "Say something …";
     Send: "Senden", "Send";
+    More: "Mehr", "More";
+    Less: "Weniger", "Less";
     Apple: "Apfel", "Apple";
     Cake: "Kuchen", "Cake";
     Onigiri: "Onigiri", "Onigiri";
@@ -133,7 +135,6 @@ texts! {
     HideAndSeek: "Verstecken", "Hide and seek";
     Dance: "Tanzen", "Dance";
     Quit: "Beenden", "Quit";
-    ReallyQuit: "Wirklich beenden?", "Really quit?";
     Back: "Zurück", "Back";
     Close: "Schließen", "Close";
     UserWon: "Du hast gewonnen!", "You won!";

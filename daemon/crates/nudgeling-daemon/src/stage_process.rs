@@ -7,8 +7,10 @@ use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
+use nudgeling_desktop::DesktopAdapter;
 use tokio::process::Command;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -116,6 +118,21 @@ impl StageCommand {
         command
     }
 
+    /// Starts on a monitor that no fullscreen window covers, if there is one.
+    /// To be asked anew for every start.
+    #[must_use]
+    pub fn away_from_games(mut self, desktop: &dyn DesktopAdapter) -> Self {
+        match desktop.fullscreen_windows() {
+            Ok(windows) => self.args.extend(
+                windows
+                    .iter()
+                    .map(|w| format!("--avoid={},{},{},{}", w.x, w.y, w.width, w.height)),
+            ),
+            Err(err) => tracing::debug!(%err, "it may start in front of a game"),
+        }
+        self
+    }
+
     /// For a visitor. `avatars` and `figure` as in [`Self::with_avatars`]: the
     /// figure that lives here, the visitor is another one.
     #[must_use]
@@ -151,9 +168,11 @@ impl StageCommand {
 }
 
 /// Keeps a stage running until `shutdown`. When `lean` changes it starts again
-/// with the other renderer. While `hidden` there is none.
+/// with the other renderer. While `hidden` there is none. Never starts in front
+/// of a game if `desktop` shows another monitor.
 pub async fn look_after(
     command: StageCommand,
+    desktop: Arc<dyn DesktopAdapter>,
     hub: StageHub,
     patience: Patience,
     mut lean: watch::Receiver<bool>,
@@ -174,7 +193,10 @@ pub async fn look_after(
             }
             let is_lean = *lean.borrow_and_update();
             let logged = crash::length(&command.log);
-            let outcome = match command.with_lean_graphics(is_lean).spawn() {
+            let start = command
+                .with_lean_graphics(is_lean)
+                .away_from_games(desktop.as_ref());
+            let outcome = match start.spawn() {
                 Ok(mut child) => {
                     tracing::info!(pid = child.id(), is_lean, "stage started");
                     tokio::select! {
@@ -240,6 +262,8 @@ pub async fn look_after(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nudgeling_desktop::MockDesktop;
+    use nudgeling_protocol::ScreenRect;
 
     /// Writes a line into the log and exits with `code`.
     fn shell(name: &str, line: &str) -> StageCommand {
@@ -258,6 +282,10 @@ mod tests {
         }
     }
 
+    fn desktop() -> Arc<dyn DesktopAdapter> {
+        Arc::new(MockDesktop::new())
+    }
+
     fn quick() -> Patience {
         Patience {
             first_wait: Duration::from_millis(1),
@@ -272,6 +300,7 @@ mod tests {
         let lean = watch::Sender::new(false);
         let end = look_after(
             command.clone(),
+            desktop(),
             StageHub::new(),
             quick(),
             lean.subscribe(),
@@ -304,6 +333,7 @@ mod tests {
         let lean = watch::Sender::new(false);
         let task = tokio::spawn(look_after(
             command.clone(),
+            desktop(),
             StageHub::new(),
             quick(),
             lean.subscribe(),
@@ -360,7 +390,16 @@ mod tests {
         let lean = watch::Sender::new(false).subscribe();
         let hidden = watch::Sender::new(false).subscribe();
         let hub = StageHub::new();
-        let end = look_after(command.clone(), hub, quick(), lean, hidden, shutdown).await;
+        let end = look_after(
+            command.clone(),
+            desktop(),
+            hub,
+            quick(),
+            lean,
+            hidden,
+            shutdown,
+        )
+        .await;
         assert_eq!(end, End::Shutdown);
         assert!(!command.log.exists());
     }
@@ -388,6 +427,11 @@ mod tests {
         assert_eq!(c.with_lean_graphics(false), c);
         assert_eq!(c.with_lean_graphics(true).args, ["--port=4711", "--lean"]);
         assert_eq!(c.clone().headless().args[1], "--headless");
+        let desktop = MockDesktop::new();
+        assert_eq!(c.clone().away_from_games(&desktop), c);
+        desktop.set_fullscreen_windows(vec![ScreenRect::new(-1920, 0, 1920, 1080)]);
+        let away = c.clone().away_from_games(&desktop);
+        assert_eq!(away.args[1..], ["--avoid=-1920,0,1920,1080"]);
         let c = c.with_avatars(Path::new("own"), Some("mira.glb"));
         assert_eq!(c.args[1..], ["--avatars=own", "--figure=mira.glb"]);
     }

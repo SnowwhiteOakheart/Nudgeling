@@ -159,6 +159,20 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
     /// [`DesktopError::Unsupported`] if the backend cannot tell.
     fn is_fullscreen_active(&self) -> Result<bool>;
 
+    /// Where windows cover a whole monitor right now, also those without the
+    /// keyboard: a game keeps its monitor while the user clicks on another one.
+    /// Windows that are only maximized do not count.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "fullscreen_windows",
+            hint: "the buddy may start in front of a game",
+        })
+    }
+
     /// Global cursor position in physical desktop pixels.
     ///
     /// # Errors

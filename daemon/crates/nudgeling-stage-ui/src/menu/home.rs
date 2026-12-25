@@ -1,22 +1,29 @@
-//! The first page: talk, feed, play.
+//! The text field the menu opens with, and what unfolds below it: feed, play.
 
-use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, StrokeKind, Vec2, pos2, vec2};
+use egui::{
+    Align2, CornerRadius, FontId, Id, Key, KeyboardShortcut, Modifiers, Rect, Sense, Stroke,
+    StrokeKind, Vec2, pos2, vec2,
+};
 use nudgeling_protocol::{Food, Together};
 
-use super::{Menu, Page, Sure, View, WIDTH};
+use super::{Menu, Page, View, WIDTH};
 use crate::draw;
 use crate::model::{Bond, InnerLife, UiEvent};
-use crate::style::{ACCENT, BAD, CARD, DIM, GOOD, HEART, RADIUS, SMALL_PX, TEXT, WAITING};
+use crate::style::{ACCENT, CARD, DIM, EDGE, GOOD, HEART, SMALL_PX, TEXT, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
 
 const FOODS: [Food; 4] = [Food::Apple, Food::Cake, Food::Onigiri, Food::Tea];
 
+/// Corners of the text field.
+const FIELD_ROUND: CornerRadius = CornerRadius::same(12);
+/// Most the text takes before it scrolls.
+const FIELD_HEIGHT: f32 = 160.0;
+
 impl Menu {
     pub(super) fn home(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         ui.spacing_mut().item_spacing.y = 12.0;
         if view.input.connected {
-            self.talk(ui, view, events);
             if let Some(bond) = &view.input.bond {
                 friendship(ui, view, bond);
             }
@@ -40,47 +47,69 @@ impl Menu {
         self.foot(ui, view, events);
     }
 
-    fn talk(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        let mut submit = false;
-        ui.horizontal(|ui| {
-            let send = vec2(40.0, 36.0);
-            let id = Id::unique("nudgeling-chat");
-            let focused = ui.memory(|m| m.has_focus(id));
-            let line = egui::Frame::new()
-                .fill(CARD)
-                .corner_radius(RADIUS)
-                .inner_margin(egui::Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    let width = WIDTH - send.x - 6.0 - 24.0;
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.typed)
-                            .id(id)
-                            .frame(egui::Frame::NONE)
-                            .desired_width(width)
-                            .hint_text(egui::RichText::new(view.t(T::SaySomething)).color(DIM)),
-                    )
-                });
-            if focused {
-                ui.painter().rect_stroke(
-                    line.response.rect,
-                    RADIUS,
-                    Stroke::new(1.5, ACCENT),
-                    StrokeKind::Inside,
-                );
-            }
-            let edit = line.inner;
-            if std::mem::take(&mut self.just_opened) {
-                edit.request_focus();
-            }
-            if edit.changed() {
-                self.used = Some(view.now);
-            }
-            submit = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            submit |= widgets::icon_button(ui, view.t(T::Send), Kind::Accent, send, |p, r| {
-                draw::send(p, r.center(), 8.0);
+    /// Grows with the text. Enter sends, Shift+Enter starts a new line.
+    pub(super) fn talk(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let id = Id::unique("nudgeling-chat");
+        let focused = ui.memory(|m| m.has_focus(id));
+        let send = vec2(34.0, 34.0);
+        let new_line = KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter);
+        // Before the field sees it: sends also while a word is marked.
+        let mut submit = focused && ui.input(|i| i.key_pressed(Key::Enter) && !i.modifiers.any());
+        let field = egui::Frame::new()
+            .fill(CARD)
+            .corner_radius(FIELD_ROUND)
+            .inner_margin(egui::Margin {
+                left: 14,
+                right: 50,
+                top: 13,
+                bottom: 13,
             })
-            .clicked();
-        });
+            .show(ui, |ui| {
+                let width = WIDTH - 64.0;
+                ui.set_width(width);
+                egui::ScrollArea::vertical()
+                    .id_salt("chat")
+                    .max_height(FIELD_HEIGHT.min(view.input.area.height() * 0.3))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        let hint = egui::RichText::new(view.t(T::SaySomething)).color(DIM);
+                        ui.add(
+                            egui::TextEdit::multiline(&mut self.typed)
+                                .id(id)
+                                .frame(egui::Frame::NONE)
+                                .font(FontId::proportional(15.0))
+                                .desired_rows(1)
+                                .desired_width(width)
+                                .return_key(new_line)
+                                .hint_text(hint),
+                        )
+                    })
+                    .inner
+            });
+        let rect = field.response.rect;
+        let (width, color) = if focused { (1.5, ACCENT) } else { (1.0, EDGE) };
+        let edge = Stroke::new(width, color);
+        ui.painter()
+            .rect_stroke(rect, FIELD_ROUND, edge, StrokeKind::Inside);
+        let edit = field.inner;
+        if std::mem::take(&mut self.just_opened) {
+            edit.request_focus();
+        }
+        if edit.changed() {
+            self.used = Some(view.now);
+        }
+        // In the corner, level with the last line.
+        let corner = Rect::from_min_size(rect.max - send - Vec2::splat(6.0), send);
+        let kind = if self.typed.trim().is_empty() {
+            Kind::Inner
+        } else {
+            Kind::Accent
+        };
+        let mut place = ui.new_child(egui::UiBuilder::new().max_rect(corner));
+        submit |= widgets::icon_button(&mut place, view.t(T::Send), kind, send, |p, r| {
+            draw::send(p, r.center(), 7.0);
+        })
+        .clicked();
         if submit {
             let typed = std::mem::take(&mut self.typed);
             self.close(events);
@@ -151,14 +180,9 @@ impl Menu {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let asks = self.asks(Sure::Quit);
-                let (name, color) = if asks {
-                    (view.t(T::ReallyQuit), BAD)
-                } else {
-                    (view.t(T::Quit), TEXT)
-                };
-                let quit = widgets::Button::new(name, Kind::Flat).color(color).show(ui);
-                if quit.clicked() && self.confirmed(Sure::Quit) {
+                // The figure itself asks back.
+                let quit = widgets::Button::new(view.t(T::Quit), Kind::Flat).show(ui);
+                if quit.clicked() {
                     self.close(events);
                     events.push(UiEvent::QuitRequested);
                 }

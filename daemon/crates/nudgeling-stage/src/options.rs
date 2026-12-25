@@ -18,6 +18,8 @@ pub struct Options {
     pub figures: Figures,
     /// `--screen`: stays on this monitor.
     pub screen: Option<usize>,
+    /// `--avoid`, several times: fullscreen windows it does not start in front of.
+    pub avoid: Vec<ScreenRect>,
     /// `--ragdoll`: hangs and falls as a ragdoll before the daemon says so.
     pub ragdoll_falls: bool,
     /// The daemon asks for the leaner renderer.
@@ -42,6 +44,7 @@ impl Default for Options {
             figure: None,
             figures: Figures::default(),
             screen: None,
+            avoid: Vec::new(),
             ragdoll_falls: false,
             lean_graphics: false,
             headless: false,
@@ -71,6 +74,7 @@ impl Options {
                 },
                 // -1 = all of them.
                 "--screen" => options.screen = value.parse().ok(),
+                "--avoid" => options.avoid.extend(rect(value)),
                 "--monitor" => options.monitor = rect(value),
                 "--ragdoll" => options.ragdoll_falls = true,
                 "--lean" | "gl_compatibility" => options.lean_graphics = true,
@@ -151,5 +155,13 @@ mod tests {
         assert_eq!(parse("--screen=-1").screen, None);
         let own = parse("--monitor=-20000,0,800,600").monitor;
         assert_eq!(own, Some(ScreenRect::new(-20000, 0, 800, 600)));
+        let avoid = parse("--avoid=0,0,800,600 --avoid=x --avoid=-9,0,9,9").avoid;
+        assert_eq!(
+            avoid,
+            [
+                ScreenRect::new(0, 0, 800, 600),
+                ScreenRect::new(-9, 0, 9, 9)
+            ]
+        );
     }
 }

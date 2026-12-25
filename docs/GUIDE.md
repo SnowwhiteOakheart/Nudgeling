@@ -25,7 +25,11 @@ Uninstalling from Windows leaves your memories, settings and figures in place. Y
 **Pet it** by wiggling the pointer over it or clicking its head. **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
 sends, Shift+Enter starts a new line, and "Mehr" unfolds the menu with everything else.
-Choose "Beenden" there and it looks at you sadly and asks whether you really mean it.
+Choose "Beenden" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
+really mean it.
+
+**Now and then it vanishes**, and only its head looks in from a corner of the screen, giant and curious. A click shoos it
+away, "Schau mal aus der Ecke" brings it on.
 
 **Ask it to do things**: "Heb deinen rechten Arm", "Dreh dich im Kreis", "Spring auf das nächste Fenster" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
@@ -180,7 +184,7 @@ cargo run -p nudgeling-daemon                                   # add `-- run --
 ```
 
 `help` in the console lists its commands, among them `windows`, `push right 400 <title>`, `mood`, `bond`, `memories`, `forget 12`,
-`gesture wave`, `peek`, `icon`, `alarm 25 Tee`, `pomodoro start`, `hide`, `show`, `mute on`, `backup`, `backups` and
+`gesture wave`, `peek`, `corner`, `icon`, `alarm 25 Tee`, `pomodoro start`, `hide`, `show`, `mute on`, `backup`, `backups` and
 `restore <file>`. The same works in the text field of the menu with a slash: `/push right 300 Editor`. `say <text>` talks to it.
 `run --temperament <curious|lazy|playful|cuddly|shy>` picks its character.
 

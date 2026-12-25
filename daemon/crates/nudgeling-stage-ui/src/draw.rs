@@ -226,6 +226,17 @@ pub(crate) fn chevron(p: &Painter, c: Pos2, r: f32, dir: f32, stroke: Stroke) {
     );
 }
 
+/// Unfolds (`dir` = 1, points down) or folds (-1).
+pub(crate) fn fold(p: &Painter, c: Pos2, r: f32, dir: f32, stroke: Stroke) {
+    line(
+        p,
+        c,
+        r,
+        &[(-1.0, -0.5 * dir), (0.0, 0.5 * dir), (1.0, -0.5 * dir)],
+        stroke,
+    );
+}
+
 /// The arrow of the send button.
 pub(crate) fn send(p: &Painter, c: Pos2, r: f32) {
     polygon(p, c, r, &[(-0.8, -0.8), (1.0, 0.0), (-0.35, -0.1)], TEXT);

@@ -14,6 +14,7 @@ use nudgeling_stage::app::{
     front::Front,
     painter::{Painter, UiPicture},
 };
+use nudgeling_stage::ui_model::UiEvent;
 use nudgeling_stage::{Monitor, Options, PointerEvent, Request, Stage};
 use nudgeling_stage_ui::Page;
 use serde_json::json;
@@ -174,7 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
-            "menu" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -196,14 +197,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.click(MouseButton::Right, at);
                 s.play(0.3);
                 match name.as_str() {
+                    "field" => {}
+                    "text" => {
+                        let text = "Kannst du mir kurz helfen? Ich suche eine nette Idee für den zweiten Weihnachtstag, am liebsten draußen.\nUnd erinner mich um drei an den Kuchen.";
+                        s.pending.push(Event::Text(text.to_owned()));
+                    }
                     "together" => s.front.show_page(Page::Together),
                     "figure" => s.front.show_page(Page::Figure),
                     "behaviour" => s.front.show_page(Page::Behaviour),
                     "album" => s.front.show_page(Page::Album),
                     "tasks" => s.front.show_page(Page::Tasks),
                     "four" => s.front.show_page(Page::Four),
-                    _ => {}
+                    _ => s.front.show_page(Page::Home),
                 }
+            }
+            // Leans in; looks; talks meanwhile.
+            "corner_in" | "corner" | "corner_talk" => {
+                s.tell(json!({"type": "peek_from_corner"}))?;
+                s.play(if name == "corner_in" { 1.4 } else { 3.5 });
+                if name == "corner_talk" {
+                    s.tell(json!({"type": "show_bubble", "text": "Kuckuck! Was machst du da Spannendes?", "duration_ms": 8000}))?;
+                }
+            }
+            "quit" => {
+                s.stage.on_ui(UiEvent::QuitWanted);
+                s.play(2.5);
             }
             "sit" => {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;

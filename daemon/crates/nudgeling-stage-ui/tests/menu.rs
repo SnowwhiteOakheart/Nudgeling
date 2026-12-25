@@ -372,7 +372,8 @@ fn character_and_what_it_may_notice() {
 fn chat_is_sent_with_enter_and_with_the_arrow() {
     for enter in [true, false] {
         let mut h = open(input(), Page::Home);
-        h.get_by_role(Role::TextInput).type_text("Hallo du");
+        h.get_by_role(Role::MultilineTextInput)
+            .type_text("Hallo du");
         h.run_ok();
         if enter {
             h.key_press(Key::Enter);
@@ -388,9 +389,62 @@ fn chat_is_sent_with_enter_and_with_the_arrow() {
 }
 
 #[test]
+fn opens_as_a_text_field_and_unfolds() {
+    let mut h = harness(input());
+    h.state_mut().ui.open_menu();
+    h.run_ok();
+    assert_eq!(h.state().ui.page(), Page::Talk);
+    assert!(h.query_by_label("Apfel").is_none());
+    let small = menu_rect(&h);
+    assert!(small.height() < 130.0, "{small:?}");
+    h.get_by_role(Role::MultilineTextInput).type_text("Hallo");
+    h.run_ok();
+    click(&mut h, "Mehr");
+    assert_eq!(h.state().ui.page(), Page::Home);
+    assert!(h.query_by_label("Apfel").is_some());
+    assert!(menu_rect(&h).height() > small.height() + 200.0);
+    // What was typed is still there, and one can go on.
+    h.get_by_role(Role::MultilineTextInput).type_text(" du");
+    h.run_ok();
+    click(&mut h, "Weniger");
+    assert_eq!(h.state().ui.page(), Page::Talk);
+    h.key_press(Key::Enter);
+    h.run_ok();
+    let sent = UiEvent::Text("Hallo du".into());
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed, sent]);
+}
+
+#[test]
+fn the_text_field_grows_with_its_lines() {
+    let mut h = harness(input());
+    h.state_mut().ui.open_menu();
+    h.run_ok();
+    let one = menu_rect(&h).height();
+    h.get_by_role(Role::MultilineTextInput).type_text("Eins");
+    h.run_ok();
+    assert_eq!(menu_rect(&h).height(), one);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, Key::Enter);
+    h.run_ok();
+    h.get_by_role(Role::MultilineTextInput).type_text("zwei");
+    h.run_ok();
+    let two = menu_rect(&h).height();
+    assert!(two > one + 10.0, "{one} {two}");
+    assert!(events(&mut h).is_empty(), "a new line sends nothing");
+    let long = " und noch etwas mehr Text".repeat(60);
+    h.get_by_role(Role::MultilineTextInput).type_text(&long);
+    h.run_ok();
+    let most = menu_rect(&h).height();
+    assert!(most > two + 50.0 && most < one + 180.0, "{most}");
+    h.key_press(Key::Enter);
+    h.run_ok();
+    let sent = UiEvent::Text(format!("Eins\nzwei{long}"));
+    assert_eq!(events(&mut h), [UiEvent::MenuClosed, sent]);
+}
+
+#[test]
 fn escape_goes_back_and_then_closes() {
     let mut h = open(input(), Page::Memories);
-    for page in [Page::Behaviour, Page::Home] {
+    for page in [Page::Behaviour, Page::Home, Page::Talk] {
         h.key_press(Key::Escape);
         h.run_ok();
         assert_eq!(h.state().ui.page(), page);
@@ -618,7 +672,7 @@ fn the_menu_language_changes_at_once() {
 }
 
 #[test]
-fn forgetting_and_quitting_ask_back() {
+fn forgetting_asks_back_and_quitting_leaves_that_to_the_figure() {
     let mut h = open(input(), Page::Memories);
     click(&mut h, "Vergessen: Trinkt am liebsten Tee.");
     assert_eq!(events(&mut h), []);
@@ -627,12 +681,6 @@ fn forgetting_and_quitting_ask_back() {
 
     let mut h = open(input(), Page::Home);
     click(&mut h, "Beenden");
-    // The question is void after a while.
-    h.run_steps(14);
-    assert!(h.query_by_label("Wirklich beenden?").is_none());
-    click(&mut h, "Beenden");
-    assert_eq!(events(&mut h), []);
-    click(&mut h, "Wirklich beenden?");
     assert_eq!(
         events(&mut h),
         [UiEvent::MenuClosed, UiEvent::QuitRequested]

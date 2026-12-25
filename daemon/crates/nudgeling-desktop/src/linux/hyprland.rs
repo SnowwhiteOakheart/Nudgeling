@@ -59,6 +59,14 @@ struct CursorPos {
     y: i32,
 }
 
+/// The mode 1 is only maximized.
+fn covers_monitor(value: &Value) -> bool {
+    match value {
+        Value::Bool(on) => *on,
+        other => other.as_i64().is_some_and(|mode| mode & 2 != 0),
+    }
+}
+
 /// Hyprland reports `fullscreen` as bool (old) or mode int (new, 0 = none).
 fn is_fullscreen_value(value: &Value) -> bool {
     match value {
@@ -131,6 +139,22 @@ impl HyprlandDesktop {
         self.request_json("j/clients")
     }
 
+    /// All but our own, the last one used first.
+    fn foreign_clients(&self) -> Result<Vec<Client>> {
+        let excluded = self
+            .excluded
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let mut clients = self.clients()?;
+        clients.sort_by_key(|c| c.focus_history_id);
+        clients.retain(|c| {
+            let is_own = u32::try_from(c.pid).is_ok_and(|pid| excluded.contains(&pid));
+            c.mapped && !c.hidden && !is_own
+        });
+        Ok(clients)
+    }
+
     fn to_info(client: &Client) -> Option<WindowInfo> {
         Some(WindowInfo {
             id: parse_address(&client.address)?,
@@ -159,17 +183,9 @@ impl DesktopAdapter for HyprlandDesktop {
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {
-        let excluded = self
-            .excluded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        let mut clients = self.clients()?;
-        clients.sort_by_key(|c| c.focus_history_id);
-        Ok(clients
+        Ok(self
+            .foreign_clients()?
             .iter()
-            .filter(|c| c.mapped && !c.hidden)
-            .filter(|c| !u32::try_from(c.pid).is_ok_and(|pid| excluded.contains(&pid)))
             .filter_map(Self::to_info)
             .collect())
     }
@@ -203,6 +219,16 @@ impl DesktopAdapter for HyprlandDesktop {
     fn is_fullscreen_active(&self) -> Result<bool> {
         let active: Value = self.request_json("j/activewindow")?;
         Ok(active.get("fullscreen").is_some_and(is_fullscreen_value))
+    }
+
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        Ok(self
+            .foreign_clients()?
+            .iter()
+            .filter(|c| covers_monitor(&c.fullscreen))
+            .filter_map(Self::to_info)
+            .map(|w| w.rect)
+            .collect())
     }
 
     fn get_cursor_position(&self) -> Result<ScreenPoint> {
@@ -240,5 +266,7 @@ mod tests {
         assert!(is_fullscreen_value(&Value::Bool(true)));
         assert!(is_fullscreen_value(&serde_json::json!(2)));
         assert!(!is_fullscreen_value(&serde_json::json!(0)));
+        let covers = [0, 1, 2, 3].map(|mode| covers_monitor(&serde_json::json!(mode)));
+        assert_eq!(covers, [false, false, true, true]);
     }
 }

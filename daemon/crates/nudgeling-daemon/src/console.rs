@@ -22,6 +22,9 @@ commands:
            clap|shrug|crouch|jump|turn_around>
   sit [title...]                            sit down on a window
   stand                                     get up from it
+  peek                                      hide behind a window and look over it
+  corner                                    look in from a corner with a giant head
+  icon                                      play with an icon of the desktop
   ragdoll <on|off>                          tumble physically when dropped
   explore [down|jump|climb|rope]            walk around on the window it sits on
   lean <on|off>                             leaner renderer, restarts the stage
@@ -108,6 +111,8 @@ pub enum ConsoleCommand {
     Peek,
     /// Play with an icon of the desktop.
     Icon,
+    /// Look in from a corner of the screen with a very large head.
+    Corner,
     /// Open or close the microphone.
     Microphone(bool),
     /// Switch the leaner renderer on or off; restarts the stage.
@@ -236,6 +241,7 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         }),
         "peek" => ConsoleCommand::Peek,
         "icon" => ConsoleCommand::Icon,
+        "corner" => ConsoleCommand::Corner,
         "stand" => ConsoleCommand::Stand,
         "audit" => ConsoleCommand::Audit,
         "memories" => ConsoleCommand::Memories,
@@ -509,6 +515,7 @@ mod tests {
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
         assert_eq!(parse("peek").expect("ok"), Some(ConsoleCommand::Peek));
         assert_eq!(parse("icon").expect("ok"), Some(ConsoleCommand::Icon));
+        assert_eq!(parse("corner").expect("ok"), Some(ConsoleCommand::Corner));
         assert_eq!(
             parse("pomodoro start").expect("ok"),
             Some(ConsoleCommand::Pomodoro(true))

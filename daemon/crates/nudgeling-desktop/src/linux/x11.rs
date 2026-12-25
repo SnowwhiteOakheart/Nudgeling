@@ -414,6 +414,17 @@ impl DesktopAdapter for X11Desktop {
                 .contains(&self.atoms._NET_WM_STATE_FULLSCREEN))
     }
 
+    fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
+        let mut found = Vec::new();
+        for window in self.managed()? {
+            let state = self.numbers(window, self.atoms._NET_WM_STATE)?;
+            if state.contains(&self.atoms._NET_WM_STATE_FULLSCREEN) {
+                found.extend(self.describe(window, None)?.map(|w| w.rect));
+            }
+        }
+        Ok(found)
+    }
+
     fn get_cursor_position(&self) -> Result<ScreenPoint> {
         let pointer = self
             .conn

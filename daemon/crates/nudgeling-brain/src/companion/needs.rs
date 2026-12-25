@@ -267,6 +267,8 @@ pub enum IdleAction {
     Watch,
     /// Plays with an icon of the desktop.
     Icon,
+    /// Vanishes and looks in from a corner of the screen with a very large head.
+    PeekFromCorner,
     /// Sits down on a window for a while.
     Sit {
         /// Where on the edge (0 left .. 1 right).
@@ -732,6 +734,7 @@ mod tests {
                 }
                 IdleAction::Watch => watched += 1,
                 IdleAction::ComeCloser | IdleAction::Icon => {}
+                IdleAction::PeekFromCorner => panic!("no need asks for that"),
                 IdleAction::Pastime { activity, seconds } => {
                     assert_ne!(activity, Activity::Sleep, "it is not tired");
                     assert!((60..=300).contains(&seconds));

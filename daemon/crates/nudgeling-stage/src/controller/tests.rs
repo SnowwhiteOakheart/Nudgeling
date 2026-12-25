@@ -487,6 +487,14 @@ fn nothing_remains_of_a_gesture() {
         "faces the user and looks where it points"
     );
 
+    c.set_mood(nudgeling_protocol::MoodLabel::Playful, 0.5);
+    c.beg(true);
+    assert_eq!(seen.borrow().mood, "sad");
+    c.set_mood(nudgeling_protocol::MoodLabel::Cheerful, 0.5);
+    assert_eq!(seen.borrow().mood, "sad", "whatever the mood is");
+    c.beg(false);
+    assert_eq!(seen.borrow().mood, "cheerful");
+
     seat_at(&mut c, vec2(1500.0, 700.0));
     for kind in [
         Gesture::Jump,

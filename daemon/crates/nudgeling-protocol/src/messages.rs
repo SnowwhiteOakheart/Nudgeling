@@ -357,6 +357,10 @@ pub enum DaemonToStage {
         worn: Option<String>,
     },
 
+    /// Vanish for a while and look in from a corner of the screen, only the head
+    /// and very large. It returns by itself.
+    PeekFromCorner,
+
     /// Only for a visitor (`guest` in [`StageToDaemon::Hello`]): walks off the
     /// desktop, then its stage ends.
     Leave,

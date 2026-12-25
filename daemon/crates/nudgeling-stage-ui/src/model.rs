@@ -334,7 +334,7 @@ pub enum UiEvent {
     OpenFiguresFolder,
     /// Open the data folder.
     OpenDataFolder,
-    /// End the whole program.
+    /// End the whole program; the figure asks back first.
     QuitRequested,
     /// The menu closed, however it happened.
     MenuClosed,

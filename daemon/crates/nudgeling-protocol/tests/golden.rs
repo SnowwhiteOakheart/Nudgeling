@@ -936,6 +936,14 @@ fn things_from_content_folders() {
 }
 
 #[test]
+fn peek_from_corner() {
+    assert_daemon(
+        &DaemonToStage::PeekFromCorner,
+        json!({"type": "peek_from_corner"}),
+    );
+}
+
+#[test]
 fn visitors() {
     assert_daemon(&DaemonToStage::Leave, json!({"type": "leave"}));
     assert_stage(

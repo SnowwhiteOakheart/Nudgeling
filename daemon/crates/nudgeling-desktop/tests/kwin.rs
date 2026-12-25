@@ -170,6 +170,11 @@ fn talks_to_kwin() {
         ScreenPoint::new(15, 31)
     );
     assert!(!desk.is_fullscreen_active().expect("fullscreen"));
+    assert_eq!(
+        desk.fullscreen_windows().expect("fullscreen"),
+        [windows[1].rect],
+        "without the keyboard too"
+    );
 
     // Only the latest wish counts, in KWin's logical pixels.
     desk.set_window_position(windows[0].id, ScreenPoint::new(200, 60))

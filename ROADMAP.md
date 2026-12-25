@@ -57,10 +57,11 @@ The first four points were made with Godot; the same clips and rules now run in 
 - ✅ Can be lifted by hand, foot, head or body and dangles from there; optional ragdoll falls (`ragdoll on`)
 - ✅ Sits on window title bars, rides along when they are moved (`demo-sit`)
 - ✅ Walks around on windows, looks down from the corner and jumps, climbs down or abseils from a peg, as it feels
-- ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them
+- ✅ Multi-monitor: the overlay follows the avatar, walking and pushing windows between them; it starts on the monitor
+  without a fullscreen game (a real game is recognised; **the start itself not yet seen beside one**)
 - ✅ Overlay polish: no taskbar entry (Windows, done by the daemon), 30 fps while nothing happens
 - ✅ IPC session token; cursor streaming from daemon for Wayland (not yet seen on a live compositor)
-- **Demo:** VRM character idles, follows the cursor with its eyes, reacts to clicks, pushes windows convincingly.
+- **Demo:** VRM character idles, follows the cursor with its eyes after it was touched, reacts to clicks, pushes windows convincingly.
 
 ## Phase 2 — Voice loop
 - ✅ Audio I/O (`cpal`), VAD with barge-in / half-duplex option
@@ -168,6 +169,9 @@ She should feel like a living being: a Sim, but with a language model of her own
   minute or when the program ends. Never fullscreen games, maximized windows or windows of a fixed size; a window the user
   changed meanwhile stays as it is. If the daemon crashes in that minute, the window stays narrow. Windows only
 - ✅ Hides behind a window and peeks over its edge ("Hey, ich bin auch noch da!"), console `peek`
+- ✅ Vanishes now and then and looks in from a corner of the screen, only her head and very large; also on request
+  ("Schau mal aus der Ecke") and with console `corner`. Asks there sadly before she quits. Checked on pictures,
+  **not yet watched on the real desktop**
 - ✅ A livelier idle life without the language model (switch "Lebhaft"): comes to where the user works, waves, jumps or claps,
   watches the window in use, glances at a new one. Keeps to quiet hours and fullscreen. Pushing, narrowing and peeking share the
   gates of phase 5. Tested with a desktop played by the tests, **not yet watched on the real one**
