@@ -45,6 +45,17 @@ impl ClickSwitch {
         self.takes_clicks
     }
 
+    /// The pointer is on the figure itself, not on something beside or before
+    /// it, and a click there belongs to it.
+    #[must_use]
+    pub fn is_on_figure(&self, c: &Controller, panels: &[Rect]) -> bool {
+        let at = c.space.to_local(c.pointer);
+        self.takes_clicks
+            && self.reach.as_ref().is_some_and(|reach| reach.contains(at))
+            && !c.is_covered(c.pointer)
+            && !panels.iter().any(|p| p.grow(PANEL_SLACK_PX).contains(at))
+    }
+
     /// Tells the state anew, whoever asks next.
     pub fn repeat(&mut self) {
         self.since_told = f32::INFINITY;

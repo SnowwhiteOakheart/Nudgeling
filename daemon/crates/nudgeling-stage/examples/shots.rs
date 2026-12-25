@@ -27,6 +27,8 @@ struct Scene {
     painter: Painter,
     card: Card,
     pending: Vec<Event>,
+    /// Where the mouse is.
+    pointer: Vec2,
     picture: UiPicture,
 }
 
@@ -41,7 +43,7 @@ impl Scene {
         let mut left = seconds;
         while left > 0.0 {
             left -= STEP;
-            self.stage.update(STEP, Some(Vec2::new(1200.0, 500.0)));
+            self.stage.update(STEP, Some(self.pointer));
             let window = self.stage.window();
             let points = self.stage.ui().scale.max(0.1);
             #[allow(clippy::cast_precision_loss)]
@@ -162,6 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             painter,
             card,
             pending: Vec::new(),
+            pointer: Vec2::new(1200.0, 500.0),
             picture: UiPicture::default(),
         };
         s.stage.on_connected();
@@ -315,6 +318,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(1.0);
                 s.tell(json!({"type": "greet_friend", "how": how, "meet": {"x": 1000, "y": 1040 - up}}))?;
                 s.play(time);
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
+            // The mouse strokes over it, or carries it.
+            "stroke_hair" | "stroke_cheek" | "stroke_ear" | "stroke_arm" | "stroke_press" | "stroke_carry" => {
+                let (x, y) = match name.as_str() {
+                    "stroke_hair" => (0.0, 0.07),
+                    "stroke_cheek" => (-0.055, 0.1),
+                    "stroke_ear" => (0.055, 0.1),
+                    _ => (0.03, 0.32),
+                };
+                #[allow(clippy::cast_precision_loss)]
+                let at = {
+                    let w = s.stage.window();
+                    let f = s.stage.ui().figure;
+                    let height = f.max.y - f.min.y;
+                    Vec2::new(w.x as f32, w.y as f32)
+                        + Vec2::new(f.center().x + x * height, f.min.y + y * height)
+                };
+                for step in [-20.0, -10.0, 0.0] {
+                    s.pointer = at + Vec2::new(step, 0.0);
+                    s.play(0.1);
+                }
+                if name == "stroke_press" || name == "stroke_carry" {
+                    s.stage
+                        .on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+                }
+                if name == "stroke_carry" {
+                    s.pointer = at + Vec2::new(-150.0, -200.0);
+                }
+                s.play(0.3);
                 s.save(&folder.join(format!("{name}.png")))?;
                 continue;
             }

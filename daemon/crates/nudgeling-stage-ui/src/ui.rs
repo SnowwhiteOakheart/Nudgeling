@@ -6,9 +6,10 @@ use egui::{Context, Id, LayerId, Order, Pos2, Rect};
 
 use crate::bubble::{Bubble, Question};
 use crate::draw;
+use crate::hand::Hand;
 use crate::hearts::Hearts;
 use crate::menu::{Menu, Page};
-use crate::model::{FoodView, UiEvent, UiInput};
+use crate::model::{FoodView, HandView, UiEvent, UiInput};
 use crate::random::Random;
 use crate::style;
 
@@ -22,6 +23,7 @@ pub struct Ui {
     bubble: Bubble,
     hearts: Hearts,
     food: Option<FoodView>,
+    hand: Hand,
     events: Vec<UiEvent>,
     random: Random,
     last_time: Option<f64>,
@@ -43,6 +45,7 @@ impl Ui {
             bubble: Bubble::default(),
             hearts: Hearts::default(),
             food: None,
+            hand: Hand::default(),
             events: Vec::new(),
             random: Random::seeded(),
             last_time: None,
@@ -73,6 +76,7 @@ impl Ui {
         if let Some(view) = self.food {
             paint_food(ctx, view);
         }
+        self.hand.show(ctx, dt);
         self.hearts.show(ctx, dt);
         std::mem::take(&mut self.events)
     }
@@ -156,6 +160,11 @@ impl Ui {
         self.food = food;
     }
 
+    /// The hand on the figure, or none; it takes the place of the pointer.
+    pub fn set_hand(&mut self, hand: Option<HandView>) {
+        self.hand.set(hand);
+    }
+
     /// Everything clickable that is visible; the overlay takes clicks there.
     #[must_use]
     pub fn rects(&self) -> Vec<Rect> {
@@ -171,7 +180,11 @@ impl Ui {
     /// and measured with its input time; the host has to honor both.
     #[must_use]
     pub fn wants_repaint_soon(&self) -> bool {
-        self.hearts.count() > 0 || self.food.is_some() || self.bubble.moving || self.menu.busy()
+        self.hearts.count() > 0
+            || self.food.is_some()
+            || self.hand.is_coming()
+            || self.bubble.moving
+            || self.menu.busy()
     }
 }
 

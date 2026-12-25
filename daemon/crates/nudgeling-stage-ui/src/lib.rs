@@ -8,6 +8,7 @@ mod bubble;
 mod changes;
 mod draw;
 mod four;
+mod hand;
 mod hearts;
 mod menu;
 mod model;
@@ -21,7 +22,7 @@ pub mod widgets;
 pub use bubble::{Question, place as place_bubble};
 pub use menu::{Page, page_height, place as place_menu};
 pub use model::{
-    Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Settings, SettingsChange, UiEvent,
-    UiInput, Voice, WeatherPlace,
+    Album, Bond, FigureEntry, FoodView, HandView, Hours, InnerLife, Settings, SettingsChange,
+    UiEvent, UiInput, Voice, WeatherPlace,
 };
 pub use ui::Ui;

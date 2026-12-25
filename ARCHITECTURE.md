@@ -339,6 +339,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   `ClickMask` of 8 px cells) and the open panels of the UI. The stage compares it with the pointer in every frame and
   switches `WS_EX_TRANSPARENT` on its window. The window has to be layered for clicks to reach other programs. The daemon
   can do the same (`set_overlay_takes_clicks`); both use the same bits.
+* **Hand:** where the silhouette takes the pointer and nothing lies above it, `Caress` turns the pointer into a hand: its angle
+  comes from the place on head or body, its fingers from the way it strokes. The UI paints it and hides the pointer of the system.
 * **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.
 * **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
   exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.

@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- Over your companion the mouse pointer turns into a hand that lies along its head and body, so that petting looks like petting. Carrying it, the hand closes.
+
 ## [0.5.0] - 2026-12-25
 
 The first version with a changelog. Everything before it is in the [roadmap](ROADMAP.md).

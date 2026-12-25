@@ -17,6 +17,7 @@ use nudgeling_protocol::{
 
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
+use crate::caress::Caress;
 use crate::clicks::ClickSwitch;
 use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event};
@@ -106,6 +107,7 @@ pub struct Stage {
     controller: Controller,
     interaction: Interaction,
     touch: Touch,
+    caress: Caress,
     shove: Shove,
     game: HideAndSeek,
     meal: Meal,
@@ -171,6 +173,7 @@ impl Stage {
             controller,
             interaction: Interaction::default(),
             touch: Touch::default(),
+            caress: Caress::default(),
             shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
@@ -744,6 +747,7 @@ impl Stage {
             self.calm_time + delta
         };
         self.update_clicks(delta);
+        self.update_hand(delta);
         self.report_state(delta);
         if self.doorway.is_gone() && self.quits_in.is_none() {
             // The last report gets out first.
@@ -856,6 +860,19 @@ impl Stage {
         if let Some(on) = told.filter(|_| self.tells_clicks) {
             self.outgoing.push(StageToDaemon::TakesClicks { on });
         }
+    }
+
+    /// The pointer becomes a hand where it can stroke or carry her.
+    fn update_hand(&mut self, delta: f32) {
+        let c = &self.controller;
+        let plays = self.game.is_playing()
+            || self.corner.is_playing()
+            || self.closeup.is_playing()
+            || self.ball.is_playing();
+        let is_free = c.visible && !plays && self.clicks.is_on_figure(c, &self.panels);
+        let is_pressed = self.touch.is_pressed();
+        let shows = c.is_in_hand() || is_free;
+        self.ui.hand = self.caress.update(delta, shows, is_pressed, c);
     }
 
     fn report_state(&mut self, delta: f32) {

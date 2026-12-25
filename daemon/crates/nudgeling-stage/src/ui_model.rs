@@ -26,6 +26,8 @@ pub struct UiModel {
     /// Scale of that monitor, 1.0 = 100 %.
     pub scale: f32,
     pub food: Option<FoodInHand>,
+    /// In place of the mouse pointer.
+    pub hand: Option<HandOnFigure>,
 
     // For the menu.
     /// The last [`DaemonToStage::StageSettings`].
@@ -90,6 +92,22 @@ impl FoodInHand {
         let size = Vec2::splat(self.figure_height * 0.11 * self.left);
         Rect::at(self.center - size * 0.5, size)
     }
+}
+
+/// The hand the mouse pointer turns into over the figure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandOnFigure {
+    /// Window pixels.
+    pub at: Vec2,
+    /// Pixels.
+    pub figure_height: f32,
+    /// Where the fingers point: radians from the left upwards.
+    pub angle: f32,
+    /// How far the fingers are apart, 0 to 1.
+    pub spread: f32,
+    /// It carries her.
+    pub is_closed: bool,
+    pub is_pressed: bool,
 }
 
 /// See [`DaemonToStage::VoiceStatus`].

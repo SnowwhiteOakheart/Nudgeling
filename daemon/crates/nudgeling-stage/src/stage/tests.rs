@@ -834,3 +834,27 @@ fn turns_to_a_friend_and_back() {
         assert!(about(seen.borrow().facing, 0.0, 0.01));
     }
 }
+
+#[test]
+fn the_pointer_is_a_hand_only_on_the_figure() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let head = Rect::from(stage.controller.screen_bounds()).center() - vec2(0.0, 100.0);
+    let hand_at = |stage: &mut Stage, at: Vec2| {
+        for _ in 0..30 {
+            stage.update(DT, Some(at));
+        }
+        stage.ui().hand
+    };
+    let hand = hand_at(&mut stage, head).expect("a hand");
+    assert!(near(hand.at, stage.controller.space.to_local(head)) && !hand.is_pressed);
+    assert_eq!(hand_at(&mut stage, head + vec2(400.0, 0.0)), None, "beside");
+    let menu = Rect::from(stage.window()).moved(-stage.controller.space.window().min);
+    stage.set_panels(vec![menu]);
+    assert_eq!(hand_at(&mut stage, head), None, "the menu lies above it");
+    stage.set_panels(Vec::new());
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), head);
+    assert!(hand_at(&mut stage, head).is_some_and(|h| h.is_pressed && !h.is_closed));
+    let carried = hand_at(&mut stage, head - vec2(60.0, 200.0));
+    assert!(carried.is_some_and(|h| h.is_closed), "holds on");
+}

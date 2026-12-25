@@ -22,7 +22,7 @@ Uninstalling from Windows leaves your memories, settings and figures in place. Y
 
 ## Living with it
 
-**Pet it** by wiggling the pointer over it or clicking its head. It has private places too: stroke it there and it is embarrassed,
+**Pet it** by wiggling the pointer over it or clicking its head. Over it the pointer is a hand. It has private places too: stroke it there and it is embarrassed,
 says no and may gently push your pointer aside. Annoyed, it flings it to the edge of the screen.
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter

@@ -206,6 +206,8 @@ She should feel like a living being: a Sim, but with a language model of her own
   **not yet watched on the real desktop**
 - ✅ Private places: stroked at the hips, or a female figure at the chest, it is embarrassed or annoyed, says no and pushes the
   pointer aside or flings it to the edge of the screen. Suitable for all ages. **Not yet watched on the real desktop**
+- ✅ The mouse pointer is a gloved hand over the figure: it follows the curve of the head, moves its fingers while it strokes and
+  closes to carry. Checked on pictures, **not yet watched on the real desktop**
 - Idea, not planned yet: a separate edition for adults (18+) with other reactions, only with an age check and only for
   figures that are clearly adults. This edition stays suitable for young people
 - ✅ Visitors: another figure drops in, says hello with a hug, a fist bump or a high five, chats, dances along and goes home (menu "Besuch einladen", or now and then with the

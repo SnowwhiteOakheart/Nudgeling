@@ -215,6 +215,23 @@ pub struct FoodView {
     pub left: f32,
 }
 
+/// The hand in place of the mouse pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HandView {
+    /// Where the pointer is.
+    pub at: Pos2,
+    /// Height of the figure in points.
+    pub figure_height: f32,
+    /// Where the fingers point: radians from the left upwards.
+    pub angle: f32,
+    /// How far the fingers are apart, 0 to 1.
+    pub spread: f32,
+    /// It holds the figure.
+    pub is_closed: bool,
+    /// The button is down.
+    pub is_pressed: bool,
+}
+
 /// Last `weather_place`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WeatherPlace {

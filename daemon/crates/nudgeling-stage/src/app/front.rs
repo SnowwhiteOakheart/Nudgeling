@@ -63,6 +63,14 @@ impl Front {
             figure_height: f.figure_height / points,
             left: f.left,
         }));
+        self.ui.set_hand(model.hand.map(|h| ui::HandView {
+            at: to_points(h.at, points),
+            figure_height: h.figure_height / points,
+            angle: h.angle,
+            spread: h.spread,
+            is_closed: h.is_closed,
+            is_pressed: h.is_pressed,
+        }));
         let shown = shown(model, points);
         self.show_icon(model.icon.as_ref());
         let icon = self.icon.as_ref().map(|(_, texture)| texture.id());
