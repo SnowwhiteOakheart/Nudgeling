@@ -14,12 +14,12 @@ Snowwhite Oakheart is the default on first launch.
 | Lyra Sternenhain | `lyra_sternenhain.vrm` |
 | Leo Winter | `leo_winter.vrm` |
 
-All five files come from the [OtakuSoul data collection](https://github.com/SnowwhiteOakheart/otakusoul-data/tree/main/avatars/vrm).
-They are © 2026 Snowwhite Oakheart under the
-[OtakuSoul Avatar License 1.0](https://github.com/SnowwhiteOakheart/otakusoul-data/blob/main/avatars/vrm/OTAKUSOUL-AVATAR-LICENSE.md):
-use only in the builds of Nudgeling, OtakuSoul and OtakuSoul for Android published by Snowwhite Oakheart, not in forks or
-self-built versions, which must remove them. No redistribution of the files (unmodified installers may be passed on), no
-modification, no publications that generate revenue. The files are unchanged apart from their filenames.
+All five figures originate from the [OtakuSoul data collection](https://github.com/SnowwhiteOakheart/otakusoul-data/tree/main/avatars/vrm)
+and are licensed here by © 2026 Snowwhite Oakheart under
+[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) (with matching embedded
+[VRM Public License 1.0](https://vrm.dev/licenses/1.0/) metadata):
+free to use and redistribute unmodified — including in forks and self-built versions of Nudgeling — for non-commercial
+purposes with attribution (`Snowwhite Oakheart`). No modification, no commercial use.
 
 `snowwhite_oakheart.vrm` also contains the animations `Wings_Fold`, `Wings_Unfold`, `Wings_Folded_Idle`, `Wings_Flap` and
 `Wings_Glide`, which Nudgeling plays (`nudgeling-figure::wings`).
