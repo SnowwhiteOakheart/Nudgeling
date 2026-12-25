@@ -22,6 +22,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Nudgeling sieht einmal in der Woche nach, ob es llama.cpp und CrispASR neuer gibt, und fragt dich, bevor es sie lädt. Läuft eine neue Version nicht, kommt die alte zurück. Auf der Seite System lässt sich das abschalten oder gleich nachsehen.
 - Abends schreibt die Figur ein paar Sätze über den Tag in ihr Tagebuch. Du findest es im Album und kannst Seiten entfernen.
 - Eine Garderobe: Teile, die die Datei einer Figur mitbringt, lassen sich ablegen und anlegen, etwa Flügel, Schmuck oder eine Tasche, und ihre Formen und Varianten umschalten. Jede Figur merkt es sich.
+- Frag sie etwas, das sie nicht weiß: Sie sucht im Internet und antwortet in ein, zwei Sätzen. Du kannst das abschalten.
 
 ### Changed
 

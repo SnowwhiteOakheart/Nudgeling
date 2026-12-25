@@ -305,6 +305,19 @@ const SONG_GUIDE_EN: &str = " If the user wants to know something about the song
     its artist, ALWAYS call song_info instead of answering from memory, and answer in one short \
     sentence.";
 
+/// Without it the model guesses or says that it does not know.
+const SEARCH_GUIDE: &str = " Du kannst im Internet suchen: Fragt der Nutzer nach etwas, das du \
+    nicht sicher weißt oder das sich geändert haben kann (Personen, Nachrichten, Ergebnisse, \
+    Preise, Orte, Termine), rufe IMMER web_search auf, statt zu raten oder zu sagen, dass du es \
+    nicht weißt. Auch wenn er dich bittet, etwas nachzusehen. Bei Geplauder, bei Fragen zu dir \
+    und zu eurem Gespräch suchst du nicht.";
+
+const SEARCH_GUIDE_EN: &str = " You can search the internet: if the user asks about something you do \
+    not know for sure or that may have changed (people, news, results, prices, places, dates), \
+    ALWAYS call web_search instead of guessing or saying that you do not know. Also when they ask \
+    you to look something up. For small talk and for questions about you or your conversation you \
+    do not search.";
+
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
     look_through_camera. Zeigt er dir etwas oder fragt, wie etwas bei ihm aussieht, rufe es zuerst \
@@ -384,7 +397,7 @@ fn acknowledgement(
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),
-        "song_info" => Some(&lines.will_check),
+        "song_info" | "web_search" => Some(&lines.will_check),
         "look_at_window" if !asks => Some(&lines.will_check),
         "launch_app" | "forget" | "look_at_window" | "look_through_camera" => {
             Some(&lines.agree_in_bubble)
@@ -815,6 +828,7 @@ impl Conversation {
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
                 ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
+                ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
                 (
                     "look_through_camera",
                     prompts.pick(CAMERA_GUIDE, CAMERA_GUIDE_EN),

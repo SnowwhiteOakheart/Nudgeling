@@ -161,6 +161,19 @@ impl Library {
         Ok(pages)
     }
 
+    /// What the pages that fit `wanted` best begin with, in `language`.
+    ///
+    /// # Errors
+    /// [`WebError`].
+    pub async fn about(&self, wanted: &str, language: Language) -> Result<Vec<String>, WebError> {
+        let pages = self.search(code(language), wanted).await?;
+        let texts = pages.iter().take(2).filter_map(|page| {
+            let text = shortened(page)?;
+            Some(format!("{}: {text}", page.title))
+        });
+        Ok(texts.collect())
+    }
+
     /// Looks up the song `name` (as [`crate::songs::name`] writes it), first
     /// in `language`, then in English. `None`: it is not known.
     ///

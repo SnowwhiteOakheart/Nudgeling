@@ -98,6 +98,9 @@ enum Command {
         /// (Windows), plus an in-memory long-term memory.
         #[arg(long)]
         test_window: bool,
+        /// The same without any window: nothing opens on the desktop.
+        #[arg(long, conflicts_with = "test_window")]
+        tools: bool,
         /// No sound, everything else as usual.
         #[arg(long)]
         mute: bool,
@@ -229,13 +232,15 @@ type TestTools = (
 );
 
 /// Tools for `voice-test --test-window`: a daemon-owned window is the only
-/// one the buddy can see or move; memory lives in RAM.
+/// one the buddy can see or move; memory lives in RAM. Without `has_window`
+/// there is none.
 fn test_tools(
     hub: &StageHub,
     companion: &SharedCompanion,
     settings: &SharedSettings,
     mood: &Arc<Mutex<DefaultMoodEngine>>,
     eyes: Eyes,
+    has_window: bool,
 ) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
     #[cfg(windows)]
@@ -245,14 +250,22 @@ fn test_tools(
         use nudgeling_daemon::tools::ToolRegistry;
         use nudgeling_daemon::voice_tools::{DesktopTools, RestrictedDesktop};
 
-        let window = nudgeling_desktop::windows::TestWindow::spawn(
-            "Nudgeling Testfenster",
-            nudgeling_protocol::ScreenRect::new(240, 240, 640, 400),
-        )?;
+        let window = has_window
+            .then(|| {
+                nudgeling_desktop::windows::TestWindow::spawn(
+                    "Nudgeling Testfenster",
+                    nudgeling_protocol::ScreenRect::new(240, 240, 640, 400),
+                )
+            })
+            .transpose()?;
         std::thread::sleep(Duration::from_millis(300));
-        let id = window.id();
-        let desktop: Arc<dyn nudgeling_desktop::DesktopAdapter> =
-            Arc::new(RestrictedDesktop::new(platform_adapter(), vec![id]));
+        let id = window
+            .as_ref()
+            .map(nudgeling_desktop::windows::TestWindow::id);
+        let desktop: Arc<dyn nudgeling_desktop::DesktopAdapter> = Arc::new(RestrictedDesktop::new(
+            platform_adapter(),
+            id.into_iter().collect(),
+        ));
         let runner = Arc::new(ActionRunner::new(
             Arc::clone(&desktop),
             hub.clone(),
@@ -281,13 +294,13 @@ fn test_tools(
             Some(tools),
             Some(memory),
             Some(Box::new(window)),
-            Some(id),
+            id,
             Some(body),
         ))
     }
     #[cfg(not(windows))]
     {
-        let _ = (hub, companion, settings, mood, eyes);
+        let _ = (hub, companion, settings, mood, eyes, has_window);
         Ok((None, Some(memory), None, None, None))
     }
 }
@@ -358,6 +371,7 @@ async fn main() -> anyhow::Result<()> {
             roundtrip,
             listen,
             test_window,
+            tools: has_tools,
             mute,
             read_ahead,
             diary,
@@ -388,8 +402,15 @@ async fn main() -> anyhow::Result<()> {
                 Personality::default(),
                 1,
             )));
-            let (tools, memory, _window, window_id, body) = if test_window {
-                test_tools(&hub, &companion, &settings, &mood, eyes.clone())?
+            let (tools, memory, _window, window_id, body) = if test_window || has_tools {
+                test_tools(
+                    &hub,
+                    &companion,
+                    &settings,
+                    &mood,
+                    eyes.clone(),
+                    test_window,
+                )?
             } else {
                 (None, None, None, None, None)
             };

@@ -139,8 +139,8 @@ texts! {
     DiaryHelp: "Abends schreibt Nudgeling auf, wie der Tag war.", "In the evening it writes down how the day was.";
     DiaryAll: "Alle Seiten", "All pages";
     TearOut: "Seite entfernen", "Remove the page";
-    LooksUp: "Lieder nachschlagen", "Look up songs";
-    LooksUpHelp: "Fragst du nach dem Lied, das gerade läuft, sucht Nudgeling es bei Wikipedia. Nur Titel und Künstler gehen ins Internet, und nur, wenn du fragst.", "If you ask about the song that is playing, Nudgeling looks it up in the Wikipedia. Only title and artist go to the internet, and only when you ask.";
+    LooksUp: "Im Internet nachsehen", "Look things up";
+    LooksUpHelp: "Fragst du etwas, das Nudgeling nicht weiß, sucht es über Exa oder bei Wikipedia, bei Fragen zum laufenden Lied nur bei Wikipedia. Ins Internet gehen nur die Suchwörter.", "If you ask something Nudgeling does not know, it searches with Exa or the Wikipedia, about the song that is playing only the Wikipedia. Only the words to search for go to the internet.";
     NoticeTyping: "Tippen bemerken", "Notice typing";
     NoticeTypingHelp: "Zählt nur Tastendrücke, um dich nicht zu stören. Welche Tasten es sind, erfährt Nudgeling nie.", "Only counts key presses, so that it does not disturb you. Nudgeling never learns which keys.";
     StrictNeeds: "Strenge Bedürfnisse", "Strict needs";

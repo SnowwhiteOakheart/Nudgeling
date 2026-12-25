@@ -1,9 +1,11 @@
-//! Asks a service on the internet a question and reads its answer as JSON.
+//! Asks a service on the internet a question and reads its answer.
 
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
+use reqwest::header::ACCEPT;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use thiserror::Error;
 
 /// The user waits for the answer.
@@ -30,7 +32,7 @@ impl From<reqwest::Error> for WebError {
     }
 }
 
-/// Follows no redirects and reads no endless answers.
+/// The answer as JSON. Follows no redirects and reads no endless answers.
 ///
 /// # Errors
 /// [`WebError`].
@@ -40,12 +42,34 @@ pub async fn ask<T: DeserializeOwned>(
 ) -> Result<T, WebError> {
     let url =
         reqwest::Url::parse_with_params(service, question).map_err(|_| WebError::Unexpected)?;
+    let bytes = read(client()?.get(url), MOST_BYTES).await?;
+    serde_json::from_slice(&bytes).map_err(|_| WebError::Unexpected)
+}
+
+/// Asks with JSON and gives back the text of the answer, up to `most` bytes.
+///
+/// # Errors
+/// [`WebError`].
+pub async fn post(service: &str, question: &Value, most: usize) -> Result<String, WebError> {
+    let request = client()?
+        .post(service)
+        .header(ACCEPT, "application/json, text/event-stream")
+        .json(question);
+    let bytes = read(request, most).await?;
+    String::from_utf8(bytes).map_err(|_| WebError::Unexpected)
+}
+
+fn client() -> Result<reqwest::Client, WebError> {
     let client = reqwest::Client::builder()
         .user_agent(WHO)
         .timeout(PATIENCE)
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let response = client.get(url).send().await?.error_for_status()?;
+    Ok(client)
+}
+
+async fn read(request: reqwest::RequestBuilder, most: usize) -> Result<Vec<u8>, WebError> {
+    let response = request.send().await?.error_for_status()?;
     if !response.status().is_success() {
         return Err(WebError::Unexpected);
     }
@@ -53,9 +77,9 @@ pub async fn ask<T: DeserializeOwned>(
     let mut bytes = Vec::new();
     while let Some(chunk) = stream.next().await {
         bytes.extend_from_slice(&chunk?);
-        if bytes.len() > MOST_BYTES {
+        if bytes.len() > most {
             return Err(WebError::Unexpected);
         }
     }
-    serde_json::from_slice(&bytes).map_err(|_| WebError::Unexpected)
+    Ok(bytes)
 }

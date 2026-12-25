@@ -797,6 +797,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    online model is configured and asks for the weather, it learns the name of the town. Deleting the place deletes the backups too.
    Songs (`song_info.rs`, tool `song_info`): only when the user asks about the song that is playing, title and artist go to the
    Wikipedia in the language of the figure, then in English. A switch (`looks_up`) takes the tool away.
+   Other questions (`web_search.rs`, tool `web_search`, same switch): the model gives a few words, which go to the public MCP server of Exa
+   (no key, limited per day), or to the Wikipedia if that fails. Mail addresses and long numbers are refused, words are never logged. Titles and
+   passages come back as text from outside: no other tool runs in that turn, and no page is ever opened.
    Updates (`updates.rs`, `download.rs`, `unpack.rs`): once a week GitHub is asked for the latest stable release of llama.cpp and CrispASR
    (switch `looks_for_updates`, message `look_for_updates`). Only programs in `runtimes` count, only the kind for the same graphics card, and
    only files with a SHA-256 from the repository itself. After a yes they are unpacked beside the old ones, `VoiceStack::change_programs`

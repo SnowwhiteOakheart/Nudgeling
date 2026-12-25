@@ -132,7 +132,13 @@ name from the media display of the system, so nothing is recorded. If it says no
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
 
 "Erzähl mir was über das Lied" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
-and only when you ask. The switch is "Lieder nachschlagen" in the settings.
+and only when you ask.
+
+If you ask about something it does not know or that may have changed ("Wer hat gestern gewonnen?", "Was kostet gerade ein Liter
+Benzin?", "Schau mal nach, wann ..."), it says that it will check, searches the internet and answers in a sentence or two. The
+search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Only the words to
+search for go out. It opens no pages, and it can be wrong, like any search. The switch for this and for the songs is "Im Internet
+nachsehen" in the settings.
 
 With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?"), on Windows also at the whole screen the mouse
 pointer is on ("Schau dir mal meinen Desktop an") and through the webcam ("Was halte ich hier hoch?"). Each time it asks first,

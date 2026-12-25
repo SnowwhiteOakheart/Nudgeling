@@ -76,3 +76,4 @@ pub mod wake_word;
 pub mod wardrobe;
 pub mod weather;
 pub mod web;
+pub mod web_search;

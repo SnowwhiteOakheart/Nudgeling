@@ -5,6 +5,7 @@
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, ask one fixed service for the weather at the place the user chose,
+//! search the web with a few words (never opening a page),
 //! store a memory about the user, keep the user's alarms (which only
 //! make the buddy say something) or move its own body. Nothing closes windows,
 //! types or reads files.
@@ -39,6 +40,7 @@ use crate::song_info::{Known, Library};
 use crate::songs;
 use crate::tools::{Prepared, Tool, ToolBox};
 use crate::weather::{Day, Weather, WeatherError};
+use crate::web_search::{self, Search};
 
 /// How long it sits on a window when asked to.
 const SIT_WHEN_ASKED: std::time::Duration = std::time::Duration::from_secs(300);
@@ -60,6 +62,7 @@ pub struct DesktopTools {
     settings: SharedSettings,
     weather: Weather,
     library: Library,
+    search: Search,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
 }
@@ -121,6 +124,7 @@ impl DesktopTools {
             settings: SharedSettings::default(),
             weather: Weather::default(),
             library: Library::default(),
+            search: Search::default(),
             moves: Mutex::default(),
         }
     }
@@ -143,6 +147,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_library(mut self, library: Library) -> Self {
         self.library = library;
+        self
+    }
+
+    /// Everything else is looked up there.
+    #[must_use]
+    pub fn with_search(mut self, search: Search) -> Self {
+        self.search = search;
         self
     }
 
@@ -857,6 +868,34 @@ impl DesktopTools {
         }
     }
 
+    /// Looks something up on the internet.
+    async fn web_search(&self, args: &Value) -> String {
+        let words = args
+            .get("query")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let Some(words) = web_search::question(words) else {
+            return "error: 'query' needs a few words to search for, nothing personal".into();
+        };
+        let language = self.settings.get().figure_language;
+        match self.search.look_up(&words, language).await {
+            Ok(found) if found.is_empty() => {
+                "nothing was found; say so honestly and add nothing".into()
+            }
+            Ok(found) => format!(
+                "Today is {}. Answer the user's question in ONE or TWO short sentences, only with \
+                 what is written here; if the answer is not in it, say so. Read no addresses \
+                 aloud. Results:\n- {}",
+                Local::now().format("%Y-%m-%d"),
+                found.join("\n- ")
+            ),
+            Err(err) => {
+                tracing::info!(%err, "nothing looked up");
+                "the internet does not answer; say so and add nothing".into()
+            }
+        }
+    }
+
     async fn now_playing(&self) -> String {
         let playing = match self.playing().await {
             Ok(playing) => playing,
@@ -1031,6 +1070,25 @@ impl ToolBox for DesktopTools {
                 .private()
                 .outside(),
             );
+            tools.push(
+                Tool::safe(ToolSpec {
+                    name: "web_search".into(),
+                    description: "Search the internet. Use it for every question about facts that \
+                        you do not know for sure or that may have changed: people, news, results, \
+                        prices, products, places, dates. Not for the weather, the song that is \
+                        playing, or what the user told you about themselves."
+                        .into(),
+                    parameters: json!({
+                        "type": "object",
+                        "properties": {
+                            "query": {"type": "string", "description": "A few words to search for, in the user's language. Never names, addresses or other personal things of the user."}
+                        },
+                        "required": ["query"]
+                    }),
+                })
+                .private()
+                .outside(),
+            );
         }
         if self.companion.is_some() {
             tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
@@ -1069,6 +1127,7 @@ impl ToolBox for DesktopTools {
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
             ("song_info", _) if self.settings.get().looks_up => self.song_info().await,
+            ("web_search", _) if self.settings.get().looks_up => self.web_search(args).await,
             ("weather", _) => self.tell_weather().await,
             ("remember", _) => self.remember(args),
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
