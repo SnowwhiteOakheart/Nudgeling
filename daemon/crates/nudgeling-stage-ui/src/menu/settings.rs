@@ -8,9 +8,12 @@ use nudgeling_protocol::{
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
 use crate::model::{Hours, SettingsChange, UiEvent};
-use crate::style::{BAD, DIM, SMALL_PX, TEXT};
+use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
+
+/// Longer ones are cut by the daemon anyway.
+const NAME_CHARS: usize = 40;
 
 const COLORS: [BlossomColor; 4] = [
     BlossomColor::Pink,
@@ -30,6 +33,7 @@ impl Menu {
         if widgets::link(ui, view.t(T::Figure), title).clicked() {
             self.go(Page::Figures, events);
         }
+        self.name_of_figure(ui, view, events);
         if !input.wardrobe.is_empty() && widgets::link(ui, view.t(T::Wardrobe), "").clicked() {
             self.go(Page::Wardrobe, events);
         }
@@ -76,6 +80,57 @@ impl Menu {
                 self.close(events);
                 events.push(UiEvent::MoreDancesRequested);
             }
+        }
+    }
+
+    fn name_of_figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let input = view.input;
+        if input.current_figure.is_empty() {
+            return;
+        }
+        let told = (input.current_figure.clone(), input.chosen_name.clone());
+        if self.name_filled.as_ref() != Some(&told) {
+            self.figure_name = input.chosen_name.clone().unwrap_or_default();
+            self.name_filled = Some(told);
+        }
+        let give = vec2(104.0, 32.0);
+        let mut submit = false;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, view.t(T::Name), view.t(T::NameHelp));
+            ui.add_space(5.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let width = ui.available_width() - give.x - 6.0 - 20.0;
+                let line = egui::Frame::new()
+                    .fill(BACK)
+                    .corner_radius(RADIUS)
+                    .inner_margin(egui::Margin::symmetric(10, 6))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.figure_name)
+                                .id(egui::Id::unique("nudgeling-name"))
+                                .frame(egui::Frame::NONE)
+                                .char_limit(NAME_CHARS)
+                                .desired_width(width)
+                                .hint_text(egui::RichText::new(&input.own_name).color(DIM)),
+                        )
+                    })
+                    .inner;
+                // The hint is empty if the file has no name.
+                ui.ctx()
+                    .accesskit_node_builder(line.id, |node| node.set_label(view.t(T::Name)));
+                if line.changed() {
+                    self.used = Some(view.now);
+                }
+                submit = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                submit |= widgets::Button::new(view.t(T::GiveName), Kind::Inner)
+                    .sized(ui, give)
+                    .clicked();
+            });
+        });
+        let name = self.figure_name.trim();
+        if submit && name != input.chosen_name.as_deref().unwrap_or_default() {
+            events.push(UiEvent::FigureNamed(name.to_owned()));
         }
     }
 

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- Your companion knows its own name, the one in its file. Give it another one in the settings or by saying "I'll call you Lumi", and it answers to that.
+- With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed

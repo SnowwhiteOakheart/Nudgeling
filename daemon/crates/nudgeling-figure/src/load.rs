@@ -641,8 +641,16 @@ fn smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
     out.iter().map(|n| n.normalize_or(Vec3::Y)).collect()
 }
 
+/// One line without control characters.
+fn name_in(value: &Value) -> String {
+    let words = value.as_str().unwrap_or_default().split_whitespace();
+    let line = words.collect::<Vec<_>>().join(" ");
+    line.chars().filter(|c| !c.is_control()).collect()
+}
+
 fn read_vrm1(json: &Value, map: &[usize], instances: &Instances, model: &mut Model) {
     let vrm = &json["extensions"]["VRMC_vrm"];
+    model.name = name_in(&vrm["meta"]["name"]);
     for (name, bone) in entries(&vrm["humanoid"]["humanBones"]) {
         if let (Some(b), Some(node)) = (HumanBone::from_vrm1(name), node(&bone["node"], map)) {
             model.humanoid.insert(b, node);
@@ -799,6 +807,7 @@ fn read_vrm0(
     model: &mut Model,
 ) {
     let vrm = &json["extensions"]["VRM"];
+    model.name = name_in(&vrm["meta"]["title"]);
     for bone in list(&vrm["humanoid"]["humanBones"]) {
         let name = bone["bone"].as_str().unwrap_or_default();
         if let (Some(b), Some(node)) = (HumanBone::from_vrm0(name), node(&bone["node"], map)) {

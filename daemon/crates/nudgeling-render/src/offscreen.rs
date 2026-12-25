@@ -1,5 +1,6 @@
 //! Pictures without a window, for tests and tools.
 
+use std::io::Cursor;
 use std::path::Path;
 
 use nudgeling_figure::Model;
@@ -58,8 +59,30 @@ impl Picture {
         out
     }
 
+    /// This one and to the right of it `other`, which has to be as high.
+    #[must_use]
+    pub fn beside(&self, other: &Self) -> Self {
+        let row = |p: &Self| (p.width as usize * 4).max(1);
+        let rows = self.rgba.chunks_exact(row(self));
+        let others = other.rgba.chunks_exact(row(other));
+        Self {
+            width: self.width + other.width,
+            height: self.height.min(other.height),
+            rgba: rows
+                .zip(others)
+                .flat_map(|(a, b)| [a, b].concat())
+                .collect(),
+        }
+    }
+
     /// Saves a PNG (whose colors are not premultiplied).
     pub fn save(&self, path: &Path) -> Result<(), ShotError> {
+        std::fs::write(path, self.png()?).map_err(image::ImageError::IoError)?;
+        Ok(())
+    }
+
+    /// The bytes of a PNG (whose colors are not premultiplied).
+    pub fn png(&self) -> Result<Vec<u8>, ShotError> {
         let mut pixels = self.rgba.clone();
         for p in pixels.as_chunks_mut::<4>().0 {
             let a = u32::from(p[3]).max(1);
@@ -69,15 +92,16 @@ impl Picture {
                 *c = straight;
             }
         }
-        image::save_buffer_with_format(
-            path,
+        let mut png = Cursor::new(Vec::new());
+        image::write_buffer_with_format(
+            &mut png,
             &pixels,
             self.width,
             self.height,
             image::ExtendedColorType::Rgba8,
             image::ImageFormat::Png,
         )?;
-        Ok(())
+        Ok(png.into_inner())
     }
 }
 
@@ -152,7 +176,7 @@ impl Offscreen {
         Self::read(&self.card, &self.texture)
     }
 
-    /// Fetches a picture (`Rgba8Unorm`, `COPY_SRC`) from the card.
+    /// Fetches a picture (8 bits RGBA or BGRA, `COPY_SRC`) from the card.
     pub fn read(card: &Card, texture: &wgpu::Texture) -> Result<Picture, ShotError> {
         let (width, height) = (texture.width(), texture.height());
         let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -196,11 +220,19 @@ impl Offscreen {
             .map_err(|e| read(&e))?
             .map_err(|e| read(&e))?;
         let mapped = buffer.get_mapped_range(..).map_err(|e| read(&e))?;
-        let rgba = mapped
+        let mut rgba: Vec<u8> = mapped
             .chunks_exact(row as usize)
             .flat_map(|r| &r[..width as usize * 4])
             .copied()
             .collect();
+        if matches!(
+            texture.format(),
+            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
+        ) {
+            for p in rgba.as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
+        }
         Ok(Picture {
             width,
             height,
@@ -209,7 +241,9 @@ impl Offscreen {
     }
 }
 
-fn target(card: &Card, width: u32, height: u32, format: TextureFormat) -> wgpu::Texture {
+/// Something to draw into and to [`Offscreen::read`].
+#[must_use]
+pub fn target(card: &Card, width: u32, height: u32, format: TextureFormat) -> wgpu::Texture {
     card.device.create_texture(&TextureDescriptor {
         label: Some("target"),
         size: Extent3d {

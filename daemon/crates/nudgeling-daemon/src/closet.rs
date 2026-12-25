@@ -351,6 +351,15 @@ impl Closet {
         items
     }
 
+    /// What it wears, in one line: another one after every change.
+    #[must_use]
+    pub fn outfit(&self) -> String {
+        let items = self.items();
+        let worn = items.iter().filter(|item| item.is_on);
+        let names: Vec<&str> = worn.map(|item| item.english.as_str()).collect();
+        names.join(",")
+    }
+
     /// What it wears and could wear, for the model.
     #[must_use]
     pub fn note(&self, language: UiLanguage) -> String {

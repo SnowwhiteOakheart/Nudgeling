@@ -144,6 +144,9 @@ The first four points were made with Godot; the same clips and rules now run in 
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM
 - ✅ Clothes on request: it knows what it wears and changes it when told, by voice or in writing (`closet.rs`)
+- ✅ Knows its name and its looks: the name from the VRM file or one the user gives it, and a portrait that the vision model
+  describes (`identity.rs`). Tried with the local model and three bundled figures; being called by a new name
+  **not yet with a real voice**
 - ✅ Wardrobe: switch meshes, shapes and material variants that a GLB or VRM figure brings along from the menu, remembered per
   figure; clothes with nothing below them stay on. Checked with the bundled figures and made-up files, **not yet with a figure
   that has several outfits**

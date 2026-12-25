@@ -4,6 +4,7 @@ pub mod front;
 pub mod headless;
 pub mod painter;
 mod platform;
+pub mod portrait;
 pub mod window;
 
 use std::path::Path;

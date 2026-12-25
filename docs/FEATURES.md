@@ -82,6 +82,8 @@ a will of its own, but gives in when you ask again.
 * **Bring your own** VRM or GLB file. [How to make one](FIGURES.md)
 * **Wardrobe and accessories.** Wings, jewelry or a bag come off if the figure's file allows it: "Take off your wings". Glasses,
   headphones and hats come with the friendship.
+* **A name of your choice.** It is called what its file says until you name it: in the menu or with "I'll call you Lumi".
+* **It knows what it looks like.** With a vision model it looks at itself, notices new clothes and can answer "What color are your eyes?"
 * **Size, language, voice and temperament** are set in the menu.
 
 ![The Figure page of the settings.](images/settings.png)

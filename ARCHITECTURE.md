@@ -174,6 +174,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `wardrobes` | per figure (file name) what the user changed about the clothes in its file; after connecting, before `avatar`. What there is to change, the stage finds in the file (`nudgeling-figure/src/wardrobe.rs`) |
 | `switch_garment` | the figure puts on or takes off one of its `garments`, because the user asked it to; the stage answers with `wardrobe_changed` |
+| `figure_name` | the name the user gave the figure (`chosen`, nothing if none), for the menu |
+| `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
@@ -206,6 +208,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wardrobe_changed` | the user took off or put on something of the figure's file: file name and all that differs from it |
 | `garments` | what the figure's file offers to put on or take off, what is on and what has to stay on; after connecting and on change. With what the bond and content folders brought it is the closet (`closet.rs`): the model reads it in the context of each turn and changes it with the tool `change_clothes`; plain requests ("Setz die Krone auf") work without the model |
+| `figure_shown` | which file the figure is from, the name in it (`meta.name` of VRM 1.0, `meta.title` of VRM 0.x, for others the file name) and a stamp that changes with the file |
+| `name_figure` | the user named the figure in the menu; empty: the name in its file counts again |
+| `portrait` | the figure as PNG in Base64, answers `request_portrait` |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
@@ -453,10 +458,15 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Not before it can be seen**: how a throw or round ended is only said once the stage reports `shown`
   (`Reflexes::until_shown`), at most 14 s later. For hands and coin the figure is over half as high as the screen
   meanwhile (`closeup.rs`); then it has its own size and place again.
-* **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` or the persona, off by default): works on the transcript,
+* **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` and those of the figure, see below, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
   whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
+* **Name and looks** (`identity.rs`): it is called what the user named it, otherwise what `voice.toml` or its file says. The user
+  gives a name in the menu or says it ("Ich nenne dich Lumi", tool `take_name`); it is kept per figure file. What it looks like
+  the vision model tells it: the stage draws a portrait off screen, `eyes.rs` describes it, and the words go into the
+  system prompt. They are kept per file, clothes and language, so a change of clothes costs one look and changing back none.
+  `look_in_mirror` takes a new look for a question about itself. Without an `mmproj` it only knows its name and clothes.
 * **Languages:** two settings. `ui_language` (German, English) is for the menu (`text.rs` in `nudgeling-stage-ui`), the questions and the
   daemon's messages, so that the user understands what they agree to. `figure_language` (ten: those that both Qwen3-TTS
   and whisper know) is for everything the figure says and hears. Voice and transcription get it with every request, so
@@ -536,7 +546,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   say (`companion/will.rs`, no model involved): a small chance to refuse, larger when tired, grumpy or
   lazy by temperament. It then yawns, shrugs or shakes its head, and the model is told why. Asked again
   within three minutes it gives in. Alarms, windows and memory are not subject to it.
-* **KV-cache-friendly prompt**: the system prompt is static (persona, context and tool rules);
+* **KV-cache-friendly prompt**: the system prompt is static (persona, name and looks, context and tool rules; read again right after one of them changes);
   mood hint and recalled memories go into a `[Kontext: …]` block at the start of each user
   message and are stored in the history exactly as sent, so every turn only appends to an
   unchanged prefix. llama-server timings are logged per request (`llm timings`: `cache_n`,
@@ -761,7 +771,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something, the weather: no arguments, fixed addresses, and the
      answer is put together from checked numbers and own words, `launch_app`, see 3, and `copy_text`, which puts a text
-     into the clipboard and never reads it).
+     into the clipboard and never reads it, `take_name`, and `look_in_mirror`, whose picture shows the figure and nothing
+     of the desktop).
    * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `forget`, every plugin,
      `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
      about a third person).
@@ -796,6 +807,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
    Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
+   The figure's portrait (`look_in_mirror`) contains nothing of the user's and needs no question; it too only goes to the local model.
+   The words about its looks stand in the system prompt and so reach a remote model if the user set one up.
    Weather (`weather.rs`): **off until the user names a place** or lets the system find it. A typed name goes to Open-Meteo once,
    afterwards only coordinates rounded to about a kilometre do. A town is stored, a location never is; neither is logged. If an
    online model is configured and asks for the weather, it learns the name of the town. Deleting the place deletes the backups too.

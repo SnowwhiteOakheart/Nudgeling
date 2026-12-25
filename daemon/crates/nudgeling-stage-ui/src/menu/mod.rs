@@ -202,6 +202,10 @@ pub(crate) struct Menu {
     /// Name of a town, for the weather.
     town: String,
     about: about::About,
+    /// What is typed as the name of the figure, and what it was filled with:
+    /// file and name.
+    figure_name: String,
+    name_filled: Option<(String, Option<String>)>,
     /// Part of the name of a figure on the internet.
     searched: String,
     random: Random,
@@ -230,6 +234,8 @@ impl Menu {
             new_task: String::new(),
             town: String::new(),
             about: about::About::default(),
+            figure_name: String::new(),
+            name_filled: None,
             searched: String::new(),
             random: Random::seeded(),
         }
@@ -278,6 +284,7 @@ impl Menu {
         self.rect = None;
         self.typed.clear();
         self.searched.clear();
+        self.name_filled = None;
         events.push(UiEvent::MenuClosed);
     }
 

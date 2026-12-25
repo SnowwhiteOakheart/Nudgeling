@@ -36,6 +36,7 @@ use tokio_util::sync::CancellationToken;
 use crate::association::Associations;
 use crate::body;
 use crate::closet;
+use crate::identity;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, bubble_ms};
 use crate::plugins;
@@ -347,6 +348,11 @@ const CLOTHES_GUIDE_EN: &str = " The context says what you wear and what you can
     ... again'. That always works, you need no desire for it and do not say no. If the user asks \
     about your clothes or accessories, name all that is written there and make nothing up.";
 
+/// Without it the model only claims to take the name.
+const NAME_GUIDE: &str = " Gibt dir der Nutzer einen Namen, rufe IMMER take_name auf.";
+
+const NAME_GUIDE_EN: &str = " If the user gives you a name, ALWAYS call take_name.";
+
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
     look_through_camera. Zeigt er dir etwas oder fragt, wie etwas bei ihm aussieht, rufe es zuerst \
@@ -570,11 +576,12 @@ impl Conversation {
         self.settings.get().figure_language
     }
 
-    /// The language is another one: lets the model read the new prompt.
-    pub async fn language_changed(&self) {
+    /// Its language, its name or its looks are others: lets the model read the
+    /// new prompt.
+    pub async fn prompt_changed(&self) {
         *self.lock_primed() = None;
         if let Err(err) = self.warm_up().await {
-            tracing::debug!("reading the prompt in the new language failed: {err:#}");
+            tracing::debug!("reading the new prompt failed: {err:#}");
         }
     }
 
@@ -843,7 +850,8 @@ impl Conversation {
     fn system_prompt(&self) -> String {
         let language = self.language();
         let prompts = language.of_prompts();
-        let mut prompt = self.persona.prompt_in(language).to_owned();
+        let identity = self.reflexes.identity();
+        let mut prompt = identity.prompt(&self.persona, language);
         prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
         if let Some(tools) = &self.tools {
             prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
@@ -858,6 +866,7 @@ impl Conversation {
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
                 ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
                 (closet::TOOL, prompts.pick(CLOTHES_GUIDE, CLOTHES_GUIDE_EN)),
+                (identity::NAME_TOOL, prompts.pick(NAME_GUIDE, NAME_GUIDE_EN)),
                 (
                     "look_through_camera",
                     prompts.pick(CAMERA_GUIDE, CAMERA_GUIDE_EN),

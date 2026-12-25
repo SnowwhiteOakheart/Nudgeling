@@ -22,6 +22,11 @@ cargo run -p nudgeling-figure --example inspect -- figure.glb
   chest is a private place (see the guide, "Pet it"); without them only the hips are.
 - Animations are not needed: the program brings its own and fits them to the figure.
 
+## Name
+
+The figure is called what its VRM file says (`meta.name`, in VRM 0.x `meta.title`). A plain GLB is called like its file:
+`mira_falk.glb` becomes "Mira Falk". The user can give it another name in the menu.
+
 ## Face
 
 Shape keys called `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink` (or `blinkLeft` and `blinkRight`), and for

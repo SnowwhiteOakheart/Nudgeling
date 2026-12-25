@@ -610,7 +610,7 @@ pub async fn self_test(
     for turn in &test.turns {
         if let Some(language) = turn.strip_prefix('@').and_then(Language::from_code) {
             settings.change(|s| s.figure_language = language);
-            stack.conversation.language_changed().await;
+            stack.conversation.prompt_changed().await;
             println!("\nnow in {}", language.name());
             continue;
         }
@@ -736,7 +736,7 @@ pub async fn self_test(
         let task = spawn_microphone(
             Arc::clone(&stack.conversation),
             stt,
-            &config.wake_words,
+            watch::channel(config.wake_words.clone()).1,
             listening,
             shutdown.clone(),
         )?;
@@ -770,7 +770,7 @@ async fn held_talk_test(stack: &VoiceStack) -> anyhow::Result<()> {
     let task = listen(
         Arc::clone(conversation),
         stt.clone(),
-        &["Nia".to_owned()],
+        watch::channel(vec!["Nia".to_owned()]).1,
         listening,
         shutdown.clone(),
         move || {
@@ -845,7 +845,7 @@ async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
     let task = listen(
         Arc::clone(conversation),
         stt.clone(),
-        &[],
+        watch::channel(Vec::new()).1,
         listening,
         shutdown.clone(),
         move || {
@@ -1048,7 +1048,8 @@ impl HeldTalk {
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
-/// `names` are those it answers to if it has to be called.
+/// `names` are those it answers to if it has to be called, and those the speech
+/// recognition should know.
 ///
 /// While it is neither [`Listening::on`] nor [`Listening::held`] the device is
 /// closed, not only ignored.
@@ -1058,7 +1059,7 @@ impl HeldTalk {
 pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
-    names: &[String],
+    names: watch::Receiver<Vec<String>>,
     listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
@@ -1074,8 +1075,8 @@ pub fn spawn_microphone(
 /// first of the two is dropped.
 fn listen<M: Send + 'static>(
     conversation: Arc<Conversation>,
-    stt: SttClient,
-    names: &[String],
+    mut stt: SttClient,
+    mut names: watch::Receiver<Vec<String>>,
     mut listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
     open: impl Fn() -> anyhow::Result<(M, UnboundedReceiver<Vec<f32>>)> + Send + 'static,
@@ -1087,7 +1088,11 @@ fn listen<M: Send + 'static>(
     } else {
         None
     };
-    let mut wake_word = WakeWord::new(names);
+    let known = names.borrow_and_update().clone();
+    let mut wake_word = WakeWord::new(&known);
+    if !known.is_empty() {
+        stt = stt.with_names(known.iter().map(String::as_str));
+    }
     wake_word.set_required(how.needs_name);
     let wake_word = Arc::new(Mutex::new(wake_word));
     let lock = |wake_word: &Mutex<WakeWord>| {
@@ -1145,6 +1150,15 @@ fn listen<M: Send + 'static>(
                             tracing::info!("microphone closed");
                         }
                     }
+                    continue;
+                }
+                () = changed(&mut names) => {
+                    let known = names.borrow_and_update().clone();
+                    stt = stt.with_names(known.iter().map(String::as_str));
+                    wake_word
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .set_names(&known);
                     continue;
                 }
                 () = HeldTalk::over(held.as_ref()) => {
@@ -1271,6 +1285,13 @@ fn listen<M: Send + 'static>(
             }
         }
     }))
+}
+
+/// Waits for another value; forever if there will be none.
+async fn changed<T>(value: &mut watch::Receiver<T>) {
+    if value.changed().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// Answers what the user said to it.

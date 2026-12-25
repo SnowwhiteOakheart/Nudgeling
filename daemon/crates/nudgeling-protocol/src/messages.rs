@@ -491,6 +491,18 @@ pub enum DaemonToStage {
         on: bool,
     },
 
+    /// The name the user gave the figure on screen, for the menu. Sent after
+    /// [`StageToDaemon::FigureShown`] and on change.
+    FigureName {
+        /// Missing = it goes by the name in its file.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chosen: Option<String>,
+    },
+
+    /// The figure looks into the mirror: the stage answers with
+    /// [`StageToDaemon::Portrait`] as soon as the figure can be seen.
+    RequestPortrait,
+
     /// Vanish for a while and look in from a corner of the screen, only the head
     /// and very large. It returns by itself.
     PeekFromCorner,
@@ -1325,6 +1337,31 @@ pub enum StageToDaemon {
     Garments {
         /// All of them, also those that are off.
         items: Vec<Garment>,
+    },
+
+    /// Which figure is on screen. Sent after connecting and on change.
+    FigureShown {
+        /// File name without a folder; empty for the simple stand-in.
+        file: String,
+        /// What the file says it is called, otherwise what the menu calls it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// Another one if the file was changed.
+        #[serde(default)]
+        stamp: u64,
+    },
+
+    /// The user names the figure on screen.
+    NameFigure {
+        /// Empty = back to the name in its file.
+        name: String,
+    },
+
+    /// The figure as it looks right now, without the desktop behind it: on the
+    /// left all of it, on the right its face.
+    Portrait {
+        /// A PNG in base64, see [`crate::base64`].
+        png: String,
     },
 
     /// The user removes a page of the diary.

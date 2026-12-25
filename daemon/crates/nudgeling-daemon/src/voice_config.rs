@@ -284,11 +284,16 @@ const ENGLISH_PERSONA: &str = "You are Nudgeling, a small, playful 3D companion 
     three sentences, without emojis, lists or Markdown. Talk to the user like a close friend, in \
     the informal form if the language has one.";
 
+/// What a figure without a name is called. In a prompt it stands for the name,
+/// see [`crate::identity::Identity::prompt`].
+pub const DEFAULT_NAME: &str = "Nudgeling";
+
 /// Character settings.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct PersonaConfig {
-    /// Name the buddy uses for itself.
+    /// Name the buddy uses for itself, unless the user gave it one in the menu.
+    /// As long as it is [`DEFAULT_NAME`] the one in the figure's file counts.
     pub name: String,
     /// Base system prompt (mood and memories are appended).
     pub system_prompt: String,
@@ -340,7 +345,7 @@ impl Default for LlmServerConfig {
 impl Default for PersonaConfig {
     fn default() -> Self {
         Self {
-            name: "Nudgeling".into(),
+            name: DEFAULT_NAME.into(),
             system_prompt: GERMAN_PERSONA.into(),
         }
     }

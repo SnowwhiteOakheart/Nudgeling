@@ -23,15 +23,19 @@ impl WakeWord {
     /// Without `names` every utterance counts.
     #[must_use]
     pub fn new(names: &[String]) -> Self {
-        Self {
-            names: names
-                .iter()
-                .map(|name| plain(name))
-                .filter(|name| !name.is_empty())
-                .collect(),
+        let mut new = Self {
+            names: Vec::new(),
             required: true,
             attentive_until: None,
-        }
+        };
+        new.set_names(names);
+        new
+    }
+
+    /// Answers to these from now on.
+    pub fn set_names(&mut self, names: &[String]) {
+        let names = names.iter().map(|name| plain(name));
+        self.names = names.filter(|name| !name.is_empty()).collect();
     }
 
     /// Whether it has to be called at all.
@@ -168,6 +172,9 @@ mod tests {
         wake.talked(now);
         assert!(wake.accepts("Und morgen?", now + Duration::from_secs(20)));
         assert!(!wake.accepts("Und morgen?", now + Duration::from_secs(40)));
+        wake.set_names(&["Lumi".into()]);
+        assert!(wake.accepts("Lumi?", now + Duration::from_secs(40)));
+        assert!(!wake.accepts("Mira?", now + Duration::from_secs(40)));
         wake.set_required(false);
         assert!(wake.accepts("Und morgen?", now + Duration::from_secs(40)));
     }

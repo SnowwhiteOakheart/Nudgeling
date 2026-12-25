@@ -4,7 +4,9 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use crate::http::{self, ApiKey, base64};
+use nudgeling_protocol::base64;
+
+use crate::http::{self, ApiKey};
 use crate::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmError, LlmProvider, LlmStream, Locality,
     ProviderDescriptor, Role,
@@ -151,7 +153,7 @@ fn message_json(message: &ChatMessage) -> Value {
                     ContentPart::Text { text } => json!({"type": "text", "text": text}),
                     ContentPart::Image { mime, data } => json!({
                         "type": "image_url",
-                        "image_url": {"url": format!("data:{mime};base64,{}", base64(data))}
+                        "image_url": {"url": format!("data:{mime};base64,{}", base64::encode(data))}
                     }),
                 })
                 .collect(),

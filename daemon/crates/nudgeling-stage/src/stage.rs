@@ -6,6 +6,7 @@ mod messages;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::{Prop, Rig};
@@ -62,6 +63,11 @@ const CALM_AFTER: f32 = 0.6;
 const THOUGHT_MS: u32 = 3200;
 /// The daemon gets this long to end everything (s).
 const QUIT_PATIENCE: f32 = 3.0;
+/// So long a portrait waits for the figure to look up, for a calm moment and for
+/// being seen at all (s).
+const PORTRAIT_LOOK_S: f32 = 0.8;
+const PORTRAIT_POSE_S: f32 = 2.0;
+const PORTRAIT_PATIENCE_S: f32 = 8.0;
 /// `avatar_state` is sent this often at most (s).
 const STATE_S: f32 = 0.1;
 
@@ -95,6 +101,9 @@ pub enum Request {
     OpenFolder(PathBuf),
     /// Put the mouse pointer there (desktop pixels).
     MovePointer(ScreenPoint),
+    /// Draw the figure as in a mirror and send it as
+    /// [`StageToDaemon::Portrait`].
+    TakePortrait,
     Quit,
 }
 
@@ -149,6 +158,8 @@ pub struct Stage {
     is_model_fixed: bool,
     time: f64,
     calm_time: f32,
+    /// The daemon waits for a portrait since so long (s).
+    portrait_due: Option<f32>,
     since_state: f32,
     last_state: Option<State>,
     /// It asks whether the user really wants to quit, for so long (s).
@@ -213,6 +224,7 @@ impl Stage {
             dances: Vec::new(),
             time: 0.0,
             calm_time: 0.0,
+            portrait_due: None,
             since_state: 0.0,
             last_state: None,
             asks_to_stay: None,
@@ -356,6 +368,7 @@ impl Stage {
         tracing::info!("connected to the daemon");
         self.ui.online = true;
         self.last_state = None;
+        self.tell_figure();
         self.tell_garments();
     }
 
@@ -364,6 +377,7 @@ impl Stage {
         self.ui.online = false;
         self.tells_clicks = false;
         self.streamed_pointer = None;
+        self.portrait_due = None;
         self.commands.push_back(UiCommand::CloseAnyQuestion);
         self.stop_begging();
         self.interaction.on_disconnected(&mut self.controller);
@@ -784,6 +798,7 @@ impl Stage {
         } else {
             self.calm_time + delta
         };
+        self.update_portrait(delta);
         self.update_clicks(delta);
         self.update_hand(delta);
         self.report_state(delta);
@@ -845,6 +860,9 @@ impl Stage {
                     rig.set_accessory(self.accessory);
                     rig.set_thing(self.thing.as_ref().map(|(_, thing)| Arc::clone(thing)));
                     rig.add_dances(&self.dances);
+                    self.portrait_due = None;
+                    self.ui.chosen_name = None;
+                    self.tell_figure();
                     self.dress();
                 }
             }
@@ -861,6 +879,50 @@ impl Stage {
         if wardrobe != self.ui.wardrobe {
             self.ui.wardrobe = wardrobe;
             self.tell_garments();
+        }
+    }
+
+    /// Which figure is on screen, and what it is called.
+    fn tell_figure(&mut self) {
+        let path = self.controller.model();
+        let file = path.file_name().unwrap_or_default().to_string_lossy();
+        let own = &self.controller.rig().model().name;
+        let name = if own.is_empty() && !file.is_empty() {
+            crate::figures::title(&file)
+        } else {
+            own.clone()
+        };
+        let message = StageToDaemon::FigureShown {
+            file: file.into_owned(),
+            name: (!name.is_empty()).then(|| name.clone()),
+            stamp: stamp_of(path),
+        };
+        self.ui.own_name = name;
+        self.outgoing.push(message);
+    }
+
+    /// Takes the portrait once the figure stands there in full; after a while
+    /// however it is, if only it can be seen.
+    fn update_portrait(&mut self, delta: f32) {
+        self.controller.look_in_mirror(self.portrait_due.is_some());
+        let Some(waited) = &mut self.portrait_due else {
+            return;
+        };
+        *waited += delta;
+        let waited = *waited;
+        let c = &self.controller;
+        let shows = c.visible && self.opacity() > 0.99 && !self.doorway.is_crossing();
+        // It needs a moment to look up.
+        let is_calm = waited > PORTRAIT_LOOK_S
+            && c.is_free()
+            && !c.is_lively()
+            && self.covered_to().is_none();
+        if shows && (is_calm || waited > PORTRAIT_POSE_S) {
+            self.portrait_due = None;
+            self.requests.push(Request::TakePortrait);
+        } else if waited > PORTRAIT_PATIENCE_S {
+            // Whoever asked has given up as well.
+            self.portrait_due = None;
         }
     }
 
@@ -997,6 +1059,16 @@ impl Stage {
             });
         }
     }
+}
+
+/// Another number if the file was changed.
+fn stamp_of(path: &Path) -> u64 {
+    let Ok(about) = path.metadata() else {
+        return 0;
+    };
+    let changed = about.modified().ok();
+    let changed = changed.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+    changed.unwrap_or_default().as_secs().rotate_left(24) ^ about.len()
 }
 
 fn no_screen() -> Layout {

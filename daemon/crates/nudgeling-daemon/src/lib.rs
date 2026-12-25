@@ -43,6 +43,7 @@ pub mod download;
 pub mod eyes;
 pub mod guessing;
 pub mod hearing;
+pub mod identity;
 pub mod interpolator;
 pub mod ipc;
 pub mod life;

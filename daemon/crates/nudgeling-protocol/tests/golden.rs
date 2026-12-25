@@ -1299,3 +1299,39 @@ fn wardrobe() {
         }]}),
     );
 }
+
+#[test]
+fn name_and_looks_of_the_figure() {
+    assert_daemon(
+        &DaemonToStage::FigureName {
+            chosen: Some("Lumi".into()),
+        },
+        json!({"type": "figure_name", "chosen": "Lumi"}),
+    );
+    assert_daemon(
+        &DaemonToStage::FigureName { chosen: None },
+        json!({"type": "figure_name"}),
+    );
+    assert_daemon(
+        &DaemonToStage::RequestPortrait,
+        json!({"type": "request_portrait"}),
+    );
+    assert_stage(
+        &StageToDaemon::FigureShown {
+            file: "mira.vrm".into(),
+            name: Some("Mira Falk".into()),
+            stamp: 7,
+        },
+        json!({"type": "figure_shown", "file": "mira.vrm", "name": "Mira Falk", "stamp": 7}),
+    );
+    assert_stage(
+        &StageToDaemon::NameFigure {
+            name: "Lumi".into(),
+        },
+        json!({"type": "name_figure", "name": "Lumi"}),
+    );
+    assert_stage(
+        &StageToDaemon::Portrait { png: "Zm9v".into() },
+        json!({"type": "portrait", "png": "Zm9v"}),
+    );
+}

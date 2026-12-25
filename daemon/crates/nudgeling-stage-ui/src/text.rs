@@ -33,6 +33,9 @@ texts! {
     VoiceTab: "Stimme", "Voice";
     System: "System", "System";
     ChooseFigure: "Figur wählen", "Choose a figure";
+    Name: "Name", "Name";
+    NameHelp: "So heißt die Figur, und darauf hört sie. Leer: der Name aus ihrer Datei.", "What the figure is called and listens to. Empty: the name in its file.";
+    GiveName: "Übernehmen", "Apply";
     FigureLanguage: "Sprache der Figur", "Language of the figure";
     Memories: "Erinnerungen", "Memories";
     TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";

@@ -346,6 +346,8 @@ impl Stage {
                     needs_modifier,
                 });
             }
+            M::FigureName { chosen } => self.ui.chosen_name = chosen,
+            M::RequestPortrait => self.portrait_due = Some(0.0),
             M::WeatherPlace {
                 name,
                 is_located,

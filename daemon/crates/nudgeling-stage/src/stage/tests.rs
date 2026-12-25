@@ -47,6 +47,7 @@ fn told(stage: &mut Stage) -> Vec<StageToDaemon> {
             m,
             StageToDaemon::AvatarState { .. }
                 | StageToDaemon::Garments { .. }
+                | StageToDaemon::FigureShown { .. }
                 | StageToDaemon::TakesClicks { .. }
         )
     });
@@ -946,4 +947,33 @@ fn dresses_as_the_user_likes() {
     };
     let known = stage.take_outgoing().iter().rev().find_map(is_hat_on);
     assert_eq!(known, Some(true), "and knows it");
+}
+
+#[test]
+fn takes_a_portrait_once_it_stands_there() {
+    let mut stage = stage_with(Options {
+        model: Some("missing/mira_falk.vrm".into()),
+        ..Options::default()
+    });
+    let shown = StageToDaemon::FigureShown {
+        file: "mira_falk.vrm".into(),
+        name: Some("Mira Falk".into()),
+        stamp: 0,
+    };
+    assert!(stage.take_outgoing().contains(&shown));
+    let takes = |stage: &mut Stage| stage.take_requests().contains(&Request::TakePortrait);
+    run(&mut stage, 1.0);
+    assert!(!takes(&mut stage), "only if asked");
+    stage.on_message(DaemonToStage::RequestPortrait);
+    run(&mut stage, 1.5);
+    assert!(takes(&mut stage));
+    run(&mut stage, 1.0);
+    assert!(!takes(&mut stage), "once");
+    // Nobody can see it: it gives up.
+    stage.controller.visible = false;
+    stage.on_message(DaemonToStage::RequestPortrait);
+    run(&mut stage, PORTRAIT_PATIENCE_S + 1.0);
+    stage.controller.visible = true;
+    run(&mut stage, 1.0);
+    assert!(!takes(&mut stage));
 }

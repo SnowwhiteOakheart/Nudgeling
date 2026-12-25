@@ -9,7 +9,8 @@
 //! titles, ask one fixed service for the weather at the place the user chose,
 //! search the web with a few words (never opening a page),
 //! store a memory about the user, keep the user's alarms (which only
-//! make the buddy say something), change its clothes or move its own body. Nothing closes windows,
+//! make the buddy say something), change its clothes, take a name, look at the
+//! figure alone or move its own body. Nothing closes windows,
 //! types or reads files.
 
 use std::collections::VecDeque;
@@ -34,6 +35,7 @@ use crate::body::{self, Body};
 use crate::closet::{self, Closet};
 use crate::confirm::Lasting;
 use crate::eyes::{Eyes, View};
+use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
@@ -59,6 +61,7 @@ pub struct DesktopTools {
     percher: Option<Percher>,
     body: Option<Body>,
     closet: Option<Closet>,
+    identity: Option<(Identity, Option<Eyes>)>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
     camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
@@ -127,6 +130,7 @@ impl DesktopTools {
             percher: None,
             body: None,
             closet: None,
+            identity: None,
             apps: None,
             eyes: None,
             camera: None,
@@ -166,6 +170,32 @@ impl DesktopTools {
     pub fn with_closet(mut self, closet: Closet) -> Self {
         self.closet = Some(closet);
         self
+    }
+
+    /// It takes a name there, and with `eyes` it sees itself.
+    #[must_use]
+    pub fn with_identity(mut self, identity: Identity, eyes: Option<Eyes>) -> Self {
+        self.identity = Some((identity, eyes));
+        self
+    }
+
+    async fn look_in_mirror(&self, args: &Value) -> String {
+        let Some((identity, Some(eyes))) = &self.identity else {
+            return "error: there is no mirror".into();
+        };
+        if !eyes.are_open() {
+            return "not done: you cannot see yet, try again later".into();
+        }
+        let (_, language) = self.languages();
+        let question = question_in(args, identity::question(language.of_prompts()));
+        let seen = async {
+            let picture = identity.look_in_mirror().await?;
+            eyes.look(View::Mirror, picture, &question, language).await
+        };
+        match seen.await {
+            Ok(seen) => format!("you see yourself: {seen}"),
+            Err(err) => format!("not done: {err:#}"),
+        }
     }
 
     /// Everything else is looked up there.
@@ -1177,6 +1207,12 @@ impl ToolBox for DesktopTools {
         if self.closet.is_some() {
             tools.push(Tool::safe(closet::spec()));
         }
+        if let Some((_, eyes)) = &self.identity {
+            tools.push(Tool::safe(identity::name_spec()));
+            if eyes.is_some() {
+                tools.push(Tool::safe(identity::mirror_spec()));
+            }
+        }
         tools.extend(self.confirm_tools());
         tools
     }
@@ -1217,6 +1253,11 @@ impl ToolBox for DesktopTools {
                 Some(closet) => closet.call(args).await,
                 None => "error: you cannot change your clothes".into(),
             },
+            (identity::NAME_TOOL, _) => match &self.identity {
+                Some((identity, _)) => identity.take_name(args),
+                None => "error: you cannot take a name".into(),
+            },
+            (identity::MIRROR_TOOL, _) => self.look_in_mirror(args).await,
             (body::TOOL, _) => match &self.body {
                 Some(body) => Self::use_body(body, args),
                 None => "error: you have no body".into(),

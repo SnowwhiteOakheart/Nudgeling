@@ -12,6 +12,8 @@ pub type NodeId = usize;
 
 #[derive(Debug, Clone, Default)]
 pub struct Model {
+    /// What the file calls the figure (VRM only); may be empty.
+    pub name: String,
     /// Parents always come before their children.
     pub nodes: Vec<Node>,
     pub skins: Vec<Skin>,

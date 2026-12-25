@@ -17,7 +17,9 @@ use nudgeling_brain::companion::profile::Heard;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
-use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Shown, Together};
+use nudgeling_protocol::{
+    Activity, DaemonToStage, Expression, Gesture, Language, Shown, Together, UiLanguage,
+};
 use tokio::sync::Notify;
 
 use crate::backup::Backups;
@@ -25,11 +27,13 @@ use crate::body::{self, Ability, Answer, Body};
 use crate::closet::Closet;
 use crate::dice::Throw;
 use crate::guessing::{self, Picked, Range, number_word};
+use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
+use crate::voice_config::DEFAULT_NAME;
 use crate::weather::{Day, Report, Weather, WeatherError};
 
 /// It works along for as long as the user does.
@@ -107,6 +111,7 @@ pub struct Reflexes {
     shown: Arc<Notify>,
     backups: Option<Backups>,
     closet: Option<Closet>,
+    identity: Identity,
     desktop: Option<Arc<dyn DesktopAdapter>>,
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
@@ -136,6 +141,7 @@ impl Reflexes {
             shown: Arc::default(),
             backups: None,
             closet: None,
+            identity: Identity::default(),
             desktop: None,
             song: Arc::default(),
             weather: Weather::default(),
@@ -161,6 +167,19 @@ impl Reflexes {
     #[must_use]
     pub const fn closet(&self) -> Option<&Closet> {
         self.closet.as_ref()
+    }
+
+    /// It is called and looks like this.
+    #[must_use]
+    pub fn with_identity(mut self, identity: Identity) -> Self {
+        self.identity = identity;
+        self
+    }
+
+    /// What it is called and looks like.
+    #[must_use]
+    pub const fn identity(&self) -> &Identity {
+        &self.identity
     }
 
     /// It hears on `desktop` which song is playing.
@@ -248,7 +267,13 @@ impl Reflexes {
     }
 
     fn words(&self, topic: Topic) -> String {
-        life::lock(&self.companion).words(topic)
+        let line = life::lock(&self.companion).words(topic);
+        // Only there it says its name.
+        if topic == Topic::WhoAreYou {
+            line.replace(DEFAULT_NAME, &self.identity.name())
+        } else {
+            line
+        }
     }
 
     fn show(&self, gesture: Option<Gesture>, bubble: String) {
@@ -364,11 +389,31 @@ impl Reflexes {
         }
         let relief = self.body.as_ref().and_then(|b| b.hears_relief(text));
         relief
-            .or_else(|| body::hear(text, language))
+            .or_else(|| body::hear(&self.identity.called_as_usual(text), language))
             .and_then(|ability| self.asked(ability))
+            .or_else(|| self.takes_name(text))
             .or_else(|| self.changes_clothes(text))
             .or_else(|| self.task(text))
             .or_else(|| self.listens(text))
+    }
+
+    /// "Ich nenne dich Lumi."
+    fn takes_name(&self, text: &str) -> Option<Handled> {
+        self.identity.give(&identity::hear_name(text)?);
+        let name = self.identity.name();
+        let language = self.language();
+        let note = match language.of_prompts() {
+            UiLanguage::De => {
+                format!("(Du heißt jetzt {name}, das ist schon gemerkt. Freu dich kurz.)")
+            }
+            UiLanguage::En => format!(
+                "(You are called {name} now, it is remembered. Be happy about it, briefly.)"
+            ),
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note),
+            line: format!("{name}! {}", lines::of(language).all_right),
+        })
     }
 
     /// "Setz die Krone auf": the model often only claims to do it.

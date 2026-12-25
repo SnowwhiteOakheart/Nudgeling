@@ -304,3 +304,16 @@ fn with_primitive(bytes: &[u8], start: &str) -> Vec<u8> {
     out.extend(&bytes[end..]);
     out
 }
+
+#[test]
+fn reads_the_name_of_both_versions() {
+    let one = json!({ "VRMC_vrm": { "specVersion": "1.0", "meta": { "name": " Mira\n Falk " },
+        "humanoid": { "humanBones": { "hips": { "node": 0 }, "head": { "node": 1 } } } } });
+    let old = json!({ "VRM": { "meta": { "title": "Mira" }, "humanoid": { "humanBones":
+        [{ "bone": "hips", "node": 0 }, { "bone": "head", "node": 1 }] } } });
+    let materials = json!([{ "name": "face" }]);
+    let name = |vrm: &Value| load_bytes(&file(vrm, &materials)).expect("loads").name;
+    assert_eq!(name(&one), "Mira Falk");
+    assert_eq!(name(&old), "Mira");
+    assert_eq!(vrm1(&json!({}), &json!({}), &materials).name, "");
+}

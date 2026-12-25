@@ -56,6 +56,9 @@ pub struct UiModel {
     pub figures: Vec<Figure>,
     /// File name of the present model.
     pub current_figure: String,
+    /// What its file says it is called, and what the user calls it.
+    pub own_name: String,
+    pub chosen_name: Option<String>,
     /// Those on the internet, once the daemon looked; empty if it failed.
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.

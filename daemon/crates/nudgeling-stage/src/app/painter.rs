@@ -1,14 +1,17 @@
 //! Draws figure and UI into a picture (window or not).
 
+use super::portrait::{self, Portrait};
 use crate::Stage;
 use egui::{ClippedPrimitive, TexturesDelta};
 use egui_wgpu::{RendererOptions, ScreenDescriptor};
+use nudgeling_figure::Model;
 use nudgeling_figure::rig::Prop;
 use nudgeling_render::gpu::Card;
+use nudgeling_render::offscreen;
 use nudgeling_render::{Camera, Lights, Renderer};
 use wgpu::{
     Color, CommandEncoderDescriptor, LoadOp, Operations, RenderPassColorAttachment,
-    RenderPassDescriptor, StoreOp, TextureFormat, TextureView,
+    RenderPassDescriptor, StoreOp, TextureFormat, TextureView, TextureViewDescriptor,
 };
 
 /// The view spans the height of the monitor with 30 degrees.
@@ -18,6 +21,7 @@ const HALF_FOV: f32 = 15.0 * std::f32::consts::PI / 180.0;
 pub struct Painter {
     renderer: Renderer,
     ui: egui_wgpu::Renderer,
+    format: TextureFormat,
     /// Address and size of the model on the card.
     uploaded: Option<(usize, usize, usize)>,
 }
@@ -36,7 +40,47 @@ impl Painter {
         Self {
             renderer: Renderer::new(&card.device, &card.queue, format, samples),
             ui: egui_wgpu::Renderer::new(&card.device, format, RendererOptions::default()),
+            format,
             uploaded: None,
+        }
+    }
+
+    fn upload(&mut self, model: &Model) {
+        let key = (
+            std::ptr::from_ref(model).addr(),
+            model.nodes.len(),
+            model.primitives.len(),
+        );
+        if self.uploaded != Some(key) {
+            self.renderer.upload(model);
+            self.uploaded = Some(key);
+        }
+    }
+
+    /// The figure as in a mirror, with what it wears but without the desktop.
+    pub fn portrait(&mut self, card: &Card, stage: &Stage) -> Portrait {
+        let rig = stage.rig();
+        self.upload(rig.model());
+        self.renderer.resize(portrait::WIDTH, portrait::HEIGHT);
+        self.renderer.set_opacity(1.0);
+        self.renderer.cover_to(None);
+        self.renderer.hide_behind(None);
+        let props = rig.props();
+        let textures = portrait::cameras(rig).map(|camera| {
+            let texture = offscreen::target(card, portrait::WIDTH, portrait::HEIGHT, self.format);
+            let view = texture.create_view(&TextureViewDescriptor::default());
+            let mut encoder = card
+                .device
+                .create_command_encoder(&CommandEncoderDescriptor::default());
+            let (pose, lights) = (Some(rig.pose()), Lights::default());
+            self.renderer
+                .draw(&mut encoder, &view, &camera, pose, &props, &lights);
+            card.queue.submit([encoder.finish()]);
+            texture
+        });
+        Portrait {
+            card: card.clone(),
+            textures,
         }
     }
 
@@ -49,16 +93,7 @@ impl Painter {
         ui: &UiPicture,
     ) {
         let rig = stage.rig();
-        let model = rig.model();
-        let key = (
-            std::ptr::from_ref(model).addr(),
-            model.nodes.len(),
-            model.primitives.len(),
-        );
-        if self.uploaded != Some(key) {
-            self.renderer.upload(model);
-            self.uploaded = Some(key);
-        }
+        self.upload(rig.model());
         self.renderer.resize(size.0, size.1);
         self.renderer.set_opacity(stage.opacity());
         self.renderer.cover_to(stage.covered_to());

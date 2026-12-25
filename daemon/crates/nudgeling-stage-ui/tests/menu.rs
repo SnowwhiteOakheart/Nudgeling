@@ -1188,3 +1188,28 @@ fn the_wardrobe_offers_what_the_file_has() {
         [switched("look:night", true), switched("part:wings", false)]
     );
 }
+
+#[test]
+fn the_user_gives_the_figure_a_name() {
+    let mut input = input();
+    input.own_name = "Mia Morgenrot".into();
+    let mut h = open(input, Page::Figure);
+    // It has no other name yet, so there is nothing to change.
+    click(&mut h, "Übernehmen");
+    h.get_by_role(Role::TextInput).focus();
+    h.run_ok();
+    h.get_by_role(Role::TextInput).type_text(" Lumi ");
+    h.run_ok();
+    click(&mut h, "Übernehmen");
+    let named = |name: &str| UiEvent::FigureNamed(name.into());
+    assert_eq!(events(&mut h), [named("Lumi")]);
+    h.state_mut().input.chosen_name = Some("Lumi".into());
+    h.run_ok();
+    let shown = |h: &Harness<'_, State>| h.get_by_role(Role::TextInput).value();
+    assert_eq!(shown(&h).as_deref(), Some("Lumi"));
+    // Another figure has its own name.
+    h.state_mut().input.current_figure = "b.glb".into();
+    h.state_mut().input.chosen_name = None;
+    h.run_ok();
+    assert_eq!(shown(&h).unwrap_or_default(), "");
+}

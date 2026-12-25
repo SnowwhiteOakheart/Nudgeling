@@ -36,7 +36,8 @@ use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
-use crate::eyes::Eyes;
+use crate::eyes::{Eyes, View as EyesView};
+use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
@@ -54,7 +55,7 @@ use crate::tray::{View, Wish};
 use crate::updates;
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
-use crate::voice_config::VoiceConfig;
+use crate::voice_config::{PersonaConfig, VoiceConfig};
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
@@ -129,6 +130,8 @@ struct Ctx {
     worn: Arc<Mutex<Option<String>>>,
     /// What it knows about its clothes.
     closet: Closet,
+    /// What it is called and looks like.
+    identity: Identity,
     /// The user invites a friend.
     invitation: Arc<Notify>,
     /// Asked for and not finished yet.
@@ -427,6 +430,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
     .with_closet(ctx.closet.clone())
+    .with_identity(ctx.identity.clone(), can_see.then(|| eyes.clone()))
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
     .with_camera(
@@ -447,7 +451,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         companion: Some(Arc::clone(ctx.life.companion())),
         reflexes: ctx.reflexes.clone(),
         settings: ctx.settings.clone(),
-        eyes,
+        eyes: eyes.clone(),
     };
     let stack = tokio::select! {
         () = ctx.shutdown.cancelled() => return,
@@ -473,16 +477,11 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
     ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
-    let names = if config.wake_words.is_empty() {
-        vec![config.persona.name.clone()]
-    } else {
-        config.wake_words.clone()
-    };
     let mic = match (&stack.stt, config.microphone) {
         (Some(stt), true) => match voice::spawn_microphone(
             Arc::clone(&stack.conversation),
             stt.clone(),
-            &names,
+            ctx.identity.calls(),
             ctx.listening.subscribe(),
             ctx.shutdown.clone(),
         ) {
@@ -510,8 +509,67 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         () = ctx.shutdown.cancelled() => {}
         () = make_room_for_games(&ctx, &mut stack, now, wanted) => {}
         () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
+        () = know_itself(&ctx, &eyes) => {}
     }
     drop(stack);
+}
+
+/// Keeps in mind what it is called and what it looks like: after a change it
+/// looks into the mirror and lets the language model read both. Never ends.
+async fn know_itself(ctx: &Ctx, eyes: &Eyes) {
+    const EVERY: Duration = Duration::from_secs(3);
+    /// The stage was busy, or the model said nothing.
+    const RETRY: Duration = Duration::from_secs(120);
+    let mut read: Option<String> = None;
+    let mut before = None;
+    let mut not_before = Instant::now();
+    loop {
+        tokio::time::sleep(EVERY).await;
+        let Some(conversation) = ctx.conversation.get() else {
+            continue;
+        };
+        if conversation.is_busy() || conversation.rests() {
+            continue;
+        }
+        let language = ctx.settings().figure_language;
+        let key = ctx.identity.look_key(&ctx.closet.outfit(), language);
+        // Clothes are often changed one after the other.
+        let is_settled = before == key;
+        before.clone_from(&key);
+        if let Some(key) = key.filter(|_| is_settled)
+            && !ctx.identity.recall_look(&key)
+            && eyes.are_open()
+            && !ctx.is_hidden()
+            && Instant::now() >= not_before
+        {
+            let look = async {
+                let picture = ctx.identity.look_in_mirror().await?;
+                let question = identity::question(language.of_prompts());
+                eyes.look(EyesView::Mirror, picture, question, language)
+                    .await
+            };
+            match look.await {
+                // It may have changed meanwhile: then this belongs to nothing.
+                Ok(words) if ctx.is_still(&key) => {
+                    tracing::info!(letters = words.chars().count(), "knows what it looks like");
+                    ctx.identity.saw_itself(key.clone(), words);
+                    let _ = ctx.identity.recall_look(&key);
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    tracing::debug!("did not see itself: {err:#}");
+                    not_before = Instant::now() + RETRY;
+                }
+            }
+        }
+        let prompt = ctx
+            .identity
+            .prompt(&PersonaConfig::default(), ctx.settings().figure_language);
+        if read.as_ref() != Some(&prompt) && !conversation.is_busy() {
+            read = Some(prompt);
+            conversation.prompt_changed().await;
+        }
+    }
 }
 
 /// Other programs for the models.
@@ -741,7 +799,7 @@ impl Ctx {
                 if let Some(conversation) = conversation {
                     conversation.interrupt();
                     life.confirm_language();
-                    conversation.language_changed().await;
+                    conversation.prompt_changed().await;
                 } else {
                     life.confirm_language();
                 }
@@ -1099,6 +1157,13 @@ impl Ctx {
         if !matches!(stored, Ok(Ok(()))) {
             tracing::warn!(key, "not stored");
         }
+    }
+
+    /// The figure still looks like that.
+    fn is_still(&self, look: &str) -> bool {
+        let language = self.settings().figure_language;
+        let now = self.identity.look_key(&self.closet.outfit(), language);
+        now.as_deref() == Some(look)
     }
 
     /// Looks for newer versions of the programs in `config`, asks the user and
@@ -1469,6 +1534,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         Arc::clone(&things),
         Arc::clone(&worn),
     );
+    let identity = Identity::load(memory.clone(), hub.clone());
+    if let Some(Ok(voice)) = &voice_config {
+        identity.configure(voice);
+    }
     let ctx = Ctx {
         reflexes: Reflexes::new(
             hub.clone(),
@@ -1479,6 +1548,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         )
         .with_backups(backups.clone())
         .with_closet(closet.clone())
+        .with_identity(identity.clone())
         .with_desktop(Arc::clone(&desktop))
         .with_weather(weather.clone()),
         backups: backups.clone(),
@@ -1495,6 +1565,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         things,
         worn,
         closet,
+        identity,
         invitation: Arc::default(),
         loading_dances: Arc::default(),
         wants_updates: Arc::default(),
@@ -2089,6 +2160,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 }
             }
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
+            StageToDaemon::FigureShown { file, name, stamp } => {
+                ctx.identity.shown(&file, name.as_deref(), stamp);
+            }
+            StageToDaemon::NameFigure { name } => ctx.identity.give(&name),
+            StageToDaemon::Portrait { png } => ctx.identity.has_portrait(&png),
             StageToDaemon::RequestOnlineFigures => {
                 let ctx = ctx.clone();
                 tokio::spawn(async move { ctx.list_figures().await });

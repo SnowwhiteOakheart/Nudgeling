@@ -256,6 +256,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             })
             .collect(),
         current_figure: model.current_figure.clone(),
+        own_name: model.own_name.clone(),
+        chosen_name: model.chosen_name.clone(),
         online_figures: model.online_figures.clone(),
         offers_dances: model.offers_dances,
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -277,6 +279,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
+        E::FigureNamed(name) => UiEvent::Tell(StageToDaemon::NameFigure { name }),
         E::KeyWanted(what) => UiEvent::Tell(StageToDaemon::ChooseKey { what }),
         E::KeyDropped(what) => UiEvent::Tell(StageToDaemon::DropKey { what }),
         E::KeysKept => UiEvent::Tell(StageToDaemon::KeepKeys),

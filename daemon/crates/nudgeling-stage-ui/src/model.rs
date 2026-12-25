@@ -335,6 +335,10 @@ pub struct UiInput {
     pub figures: Vec<FigureEntry>,
     /// File of the model on screen.
     pub current_figure: String,
+    /// What its file says it is called.
+    pub own_name: String,
+    /// What the user calls it, if not that.
+    pub chosen_name: Option<String>,
     /// Last `online_figures`; `None` until it comes.
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The optional dances are not loaded yet: offer them.
@@ -370,6 +374,8 @@ impl Default for UiInput {
             memories: Vec::new(),
             figures: Vec::new(),
             current_figure: String::new(),
+            own_name: String::new(),
+            chosen_name: None,
             online_figures: None,
             offers_dances: false,
             version: String::new(),
@@ -423,6 +429,8 @@ pub enum UiEvent {
     HideAndSeek,
     /// Puts something on the list of tasks.
     TaskAdded(String),
+    /// Gives the figure a name; empty: the one in its file again.
+    FigureNamed(String),
     /// Wants to know the weather there; empty: nowhere any more.
     WeatherPlaceNamed(String),
     /// Wants to know the weather wherever the computer is.

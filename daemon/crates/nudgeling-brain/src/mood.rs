@@ -16,8 +16,6 @@ use serde::{Deserialize, Serialize};
 /// Static character traits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Personality {
-    /// Display name of the buddy.
-    pub name: String,
     /// Resting energy `0..=1`.
     pub baseline_energy: f32,
     /// Resting valence `-1..=1`.
@@ -33,7 +31,6 @@ pub struct Personality {
 impl Default for Personality {
     fn default() -> Self {
         Self {
-            name: "Nudgeling".into(),
             baseline_energy: 0.6,
             baseline_valence: 0.35,
             baseline_playfulness: 0.6,
@@ -365,9 +362,9 @@ impl MoodEngine for DefaultMoodEngine {
             MoodLabel::Grumpy => "grumpy and slightly sarcastic",
         };
         format!(
-            "{} currently feels {label} (energy {:.2}, mood {:+.2}, playfulness {:.2}). \
+            "You currently feel {label} (energy {:.2}, mood {:+.2}, playfulness {:.2}). \
              Let this colour tone and word choice subtly; never mention the numbers.",
-            self.personality.name, self.mood.energy, self.mood.valence, self.mood.playfulness
+            self.mood.energy, self.mood.valence, self.mood.playfulness
         )
     }
 }
@@ -440,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn prompt_hint_mentions_name() {
-        assert!(engine().prompt_hint().starts_with("Nudgeling"));
+    fn prompt_hint_talks_to_the_model() {
+        assert!(engine().prompt_hint().starts_with("You currently feel"));
     }
 }

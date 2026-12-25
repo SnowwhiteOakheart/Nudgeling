@@ -11,7 +11,7 @@ use anyhow::Context as _;
 use egui_winit::winit;
 use glam::Vec2;
 use nudgeling_figure::avatar::Avatar;
-use nudgeling_protocol::{MouseButton, ScreenRect};
+use nudgeling_protocol::{MouseButton, ScreenRect, StageToDaemon};
 use nudgeling_render::gpu::{Gpu, GpuError};
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -22,6 +22,7 @@ use winit::window::{Window, WindowId, WindowLevel};
 use super::front::Front;
 use super::painter::{Painter, UiPicture};
 use super::platform;
+use super::portrait::Portrait;
 
 /// How often to look for other monitors.
 const LOOK_FOR_MONITORS: Duration = Duration::from_secs(2);
@@ -41,6 +42,8 @@ const NEW_CARDS: u32 = 5;
 enum Wake {
     Message,
     Loaded(PathBuf, Option<Box<Avatar>>),
+    /// A PNG in base64.
+    Portrait(String),
 }
 
 pub fn run(options: Options) -> anyhow::Result<()> {
@@ -126,6 +129,7 @@ impl ApplicationHandler<Wake> for App {
             Wake::Loaded(path, avatar) => {
                 running.stage.model_loaded(&path, avatar.map(|a| a as _));
             }
+            Wake::Portrait(png) => running.client.send(StageToDaemon::Portrait { png }),
         }
     }
 
@@ -329,6 +333,12 @@ impl Running {
         for request in self.stage.take_requests() {
             match request {
                 Request::LoadModel(path) => load(path, proxy.clone()),
+                Request::TakePortrait => {
+                    if let Some((gpu, painter)) = &mut self.graphics {
+                        let portrait = painter.portrait(&gpu.card, &self.stage);
+                        send_portrait(portrait, proxy.clone());
+                    }
+                }
                 Request::OpenFolder(path) => {
                     let opened =
                         std::fs::create_dir_all(&path).and_then(|()| platform::open_folder(&path));
@@ -481,6 +491,14 @@ fn size_of(place: ScreenRect) -> PhysicalSize<u32> {
         place.width.max(1).unsigned_abs(),
         place.height.max(1).unsigned_abs(),
     )
+}
+
+/// Waits for the card and packs the picture.
+fn send_portrait(portrait: Portrait, proxy: EventLoopProxy<Wake>) {
+    std::thread::spawn(move || match portrait.encoded() {
+        Ok(png) => drop(proxy.send_event(Wake::Portrait(png))),
+        Err(err) => tracing::warn!(%err, "no portrait"),
+    });
 }
 
 /// Reading a figure takes a moment, she goes on moving meanwhile.

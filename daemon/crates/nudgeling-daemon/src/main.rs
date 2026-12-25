@@ -17,6 +17,7 @@ use nudgeling_daemon::body::Body;
 use nudgeling_daemon::closet::{Closet, Piece};
 use nudgeling_daemon::crash;
 use nudgeling_daemon::eyes::Eyes;
+use nudgeling_daemon::identity::Identity;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::life::{self, SharedCompanion};
 use nudgeling_daemon::reflexes::Reflexes;
@@ -282,6 +283,7 @@ fn test_tools(
     settings: &SharedSettings,
     mood: &Arc<Mutex<DefaultMoodEngine>>,
     eyes: Eyes,
+    identity: &Identity,
     has_window: bool,
 ) -> anyhow::Result<TestTools> {
     let memory: Arc<dyn MemoryStore> = Arc::new(SqliteMemoryStore::open_in_memory()?);
@@ -328,6 +330,7 @@ fn test_tools(
             .with_companion(Arc::clone(companion))
             .with_body(body.clone())
             .with_closet(closet.clone())
+            .with_identity(identity.clone(), Some(eyes.clone()))
             .with_eyes(Some((eyes, hub.clone())));
         let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
             Arc::new(toolbox),
@@ -345,7 +348,7 @@ fn test_tools(
     }
     #[cfg(not(windows))]
     {
-        let _ = (hub, companion, settings, mood, eyes, has_window);
+        let _ = (hub, companion, settings, mood, eyes, identity, has_window);
         Ok((None, Some(memory), None, None, None, None))
     }
 }
@@ -447,6 +450,8 @@ async fn main() -> anyhow::Result<()> {
                 Personality::default(),
                 1,
             )));
+            let identity = Identity::load(None, hub.clone());
+            identity.configure(&config);
             let (tools, memory, _window, window_id, body, closet) = if test_window || has_tools {
                 test_tools(
                     &hub,
@@ -454,6 +459,7 @@ async fn main() -> anyhow::Result<()> {
                     &settings,
                     &mood,
                     eyes.clone(),
+                    &identity,
                     test_window,
                 )?
             } else {
@@ -473,7 +479,8 @@ async fn main() -> anyhow::Result<()> {
                 body,
                 settings.clone(),
                 Arc::clone(&mood),
-            );
+            )
+            .with_identity(identity);
             if let Some(closet) = closet {
                 reflexes = reflexes.with_closet(closet);
             }

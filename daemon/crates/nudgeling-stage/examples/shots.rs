@@ -172,6 +172,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
         match name.as_str() {
             "idle" => {}
+            // What it sees in the mirror; both formats that windows have.
+            "portrait" => {
+                s.tell(json!({"type": "request_portrait"}))?;
+                s.play(0.7);
+                for (name, format) in [
+                    ("mirror", wgpu::TextureFormat::Rgba8Unorm),
+                    ("mirror_bgra", wgpu::TextureFormat::Bgra8UnormSrgb),
+                ] {
+                    let path = folder.join(format!("{name}.png"));
+                    let mut painter = Painter::new(&s.card, format, false);
+                    painter.portrait(&s.card, &s.stage).picture()?.save(&path)?;
+                }
+            }
             "walk" => {
                 s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 300, "y": 1040}, "locomotion": "walk"}))?;
                 s.play(0.9);

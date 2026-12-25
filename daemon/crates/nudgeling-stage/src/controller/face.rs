@@ -50,6 +50,8 @@ pub(super) struct Face {
     mood: Option<(MoodLabel, f32)>,
     mood_expression: Option<Expression>,
     look: LookTarget,
+    /// It sees itself in the mirror.
+    in_mirror: bool,
     /// Begs the user: sad eyes on them, whatever the mood is.
     begs: Fade,
     /// See [`Controller::hold_face_up`].
@@ -70,6 +72,7 @@ impl Default for Face {
             mood: None,
             mood_expression: None,
             look: LookTarget::Cursor,
+            in_mirror: false,
             begs: Fade::default(),
             face_up: false,
             speech: None,
@@ -233,6 +236,11 @@ impl Controller {
         self.face.look = target;
     }
 
+    /// Looks straight ahead as long as it is in front of the mirror.
+    pub fn look_in_mirror(&mut self, on: bool) {
+        self.face.in_mirror = on;
+    }
+
     pub(super) fn update_look(&mut self, delta: f32) {
         let gesture = self.gesture.motion;
         if gesture == Some(Gesture::Sulk) || self.carry.doll.is_some() {
@@ -245,6 +253,8 @@ impl Controller {
         let user = self.space.camera().position;
         let at = if side != 0.0 {
             eyes + vec3(side * 0.8, -0.05, 1.0)
+        } else if self.face.in_mirror {
+            eyes + Vec3::Z
         } else if let Some(friend) = self.friend(eyes) {
             friend
         } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {

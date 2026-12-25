@@ -27,6 +27,7 @@
 //! local coordinates using the overlay geometry it reports in
 //! [`StageToDaemon::Hello`].
 
+pub mod base64;
 pub mod codec;
 mod geometry;
 mod messages;

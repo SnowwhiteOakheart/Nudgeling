@@ -5,6 +5,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Deine Figur kennt ihren Namen aus ihrer Datei. Gib ihr in den Einstellungen oder mit „Ich nenne dich Lumi“ einen eigenen, und sie hört darauf.
+- Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
+
 ## [0.6.1] - 2026-12-25
 
 ### Fixed

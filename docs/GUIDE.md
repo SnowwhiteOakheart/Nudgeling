@@ -163,7 +163,7 @@ itself. A minimized game counts as running for half an hour. Films, browsers and
 yourself are left alone.
 
 Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation
-and what the buddy remembers go to that provider (pictures never do):
+and what the buddy remembers and knows about its own looks go to that provider (pictures never do):
 
 ```toml
 [remote]
@@ -209,9 +209,10 @@ the clipboard and tells you; you paste it with Ctrl+V where you want it. It neve
 
 With `microphone = true` you can just speak. Without a headset switch off "Allow interrupting" in the menu so the buddy does not hear itself.
 With "Only when called by name" it only answers after it is called by its name, and for 30 seconds after it spoke
-without it. The names are `wake_words = ["Mia", "Kiko"]` in `voice.toml` (any name works), otherwise the one of
-the persona. `barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a
-setting in the menu, the menu counts.
+without it. It answers to the name you gave it (Settings → Figure, or "I'll call you Lumi"), to the one in its
+file and to the first word of each. More names go into `wake_words = ["Mia", "Kiko"]` in `voice.toml`.
+`barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a setting in the
+menu, the menu counts.
 
 ### Plugins
 

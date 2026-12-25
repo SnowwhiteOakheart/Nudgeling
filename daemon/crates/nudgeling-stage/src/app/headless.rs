@@ -5,9 +5,12 @@ use std::time::{Duration, Instant};
 use crate::ipc::{Client, IpcEvent};
 use crate::{Monitor, Options, Request, Stage};
 use anyhow::Context as _;
-use nudgeling_protocol::ScreenRect;
+use nudgeling_protocol::{ScreenRect, StageToDaemon};
+use nudgeling_render::gpu::Card;
+use wgpu::{PowerPreference, TextureFormat};
 
 use super::front::Front;
+use super::painter::Painter;
 
 const FRAME: Duration = Duration::from_millis(16);
 
@@ -24,6 +27,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
     let mut stage = Stage::new(options, vec![monitor], rig);
     let mut front = Front::new();
     let client = Client::start(&url, stage.hello(), Box::new(|| {})).context("no thread")?;
+    let mut graphics = None;
     let mut last = Instant::now();
     loop {
         for event in client.poll() {
@@ -36,7 +40,9 @@ pub fn run(options: Options) -> anyhow::Result<()> {
         let now = Instant::now();
         stage.update((now - last).as_secs_f32(), None);
         last = now;
-        let _ = front.frame(&mut stage, egui::RawInput::default());
+        let mut output = front.frame(&mut stage, egui::RawInput::default());
+        // Nobody draws it; egui wants to hear that.
+        output.textures_delta.clear();
         for message in stage.take_outgoing() {
             client.send(message);
         }
@@ -47,9 +53,25 @@ pub fn run(options: Options) -> anyhow::Result<()> {
                     stage.model_loaded(&path, rig);
                 }
                 Request::OpenFolder(_) | Request::MovePointer(_) => {}
+                Request::TakePortrait => match portrait(&mut graphics, &stage) {
+                    Ok(png) => client.send(StageToDaemon::Portrait { png }),
+                    Err(err) => tracing::warn!("no portrait: {err:#}"),
+                },
                 Request::Quit => return Ok(()),
             }
         }
         std::thread::sleep(FRAME);
     }
+}
+
+/// The only thing it draws, so the card is opened for the first one.
+fn portrait(graphics: &mut Option<(Card, Painter)>, stage: &Stage) -> anyhow::Result<String> {
+    let (card, painter) = if let Some(graphics) = graphics {
+        graphics
+    } else {
+        let card = Card::headless(PowerPreference::LowPower)?;
+        let painter = Painter::new(&card, TextureFormat::Rgba8Unorm, false);
+        graphics.insert((card, painter))
+    };
+    Ok(painter.portrait(card, stage).encoded()?)
 }
