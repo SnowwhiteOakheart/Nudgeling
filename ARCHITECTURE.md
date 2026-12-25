@@ -170,7 +170,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
 | `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
-| `album` | skills, what it fished and first times, for the menu; after connecting and on change |
+| `album` | skills, what it fished, first times and its diary, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
@@ -613,6 +613,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   remark too, and it does not start anything by itself while the user types.
 * **Words** (`speaker.rs`, `lines/*.json`): it remembers the last 400 lines (as checksums) and says what it has not said, or not
   said for longest. Three in ten friendly lines get a short word first that fits mood, character or friendship.
+* **Diary** (`journal.rs`, `recollection::page`): everything that has a first time is counted per day. From 20:30 on, or an hour before the
+  quiet hours, a day with at least two different things becomes a page: the language model writes it from these facts and from what the
+  day's conversations were about (only with `remembers_talks`), without one fixed sentences do. A day that ended before is caught up on.
+  60 pages stay in the companion's state; the stage gets them with `album` and removes one with `remove_diary_page`.
 * **Thoughts** (`diary.rs`, `calendar.rs`): every 18 to 40 minutes a thought about the hour, weekday or season, an open task, or
   something the user told it; holidays, birthdays and round days together once each.
 * **The user** (`profile.rs`): name, birthday (day and month, never the year) and a few favourites, told in passing or answered to

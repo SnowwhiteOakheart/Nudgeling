@@ -62,6 +62,7 @@ pub enum Page {
     Together,
     Four,
     Album,
+    Diary,
     Tasks,
     Weather,
     About,
@@ -69,7 +70,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -84,6 +85,7 @@ impl Page {
         Self::Together,
         Self::Four,
         Self::Album,
+        Self::Diary,
         Self::Tasks,
         Self::Weather,
         Self::About,
@@ -102,6 +104,7 @@ impl Page {
             Self::MoreFigures => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
             Self::About => Self::System,
+            Self::Diary => Self::Album,
             Self::Four | Self::Tasks => Self::Together,
             Self::Talk | Self::Home => Self::Talk,
             _ => Self::Home,
@@ -122,6 +125,7 @@ impl Page {
             Self::Together => T::Together.get(language),
             Self::Four => T::FourInARow.get(language),
             Self::Album => T::Album.get(language),
+            Self::Diary => T::Diary.get(language),
             Self::Tasks => T::Tasks.get(language),
             Self::Weather => T::Weather.get(language),
             Self::About => T::About.get(language),
@@ -133,6 +137,8 @@ impl Page {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sure {
     Forget(i64),
+    /// The page of the diary in this place.
+    TearOut(usize),
 }
 
 /// Top-left corner beside `body`, on the side with more room, inside `area`.
@@ -476,7 +482,8 @@ impl Menu {
                 Page::Board => self.board(ui, view, events),
                 Page::Together => self.together(ui, view, events),
                 Page::Four => self.four(ui, view, events),
-                Page::Album => self.album(ui, view),
+                Page::Album => self.album(ui, view, events),
+                Page::Diary => self.diary(ui, view, events),
                 Page::Tasks => self.tasks(ui, view, events),
                 Page::Weather => self.weather(ui, view, events),
                 Page::About => self.about(ui, view),

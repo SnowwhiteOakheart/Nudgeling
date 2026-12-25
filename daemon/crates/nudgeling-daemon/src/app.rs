@@ -1139,6 +1139,66 @@ impl Ctx {
         Ok(true)
     }
 
+    /// Writes about a day if it is time for that. Gives way as soon as the user
+    /// talks: then it tries again later.
+    async fn write_diary(&self) {
+        let settings = self.settings();
+        let now = Now::at(&Local::now());
+        let (notes, facts, plain) = {
+            let mut companion = life::lock(self.life.companion());
+            let Some(notes) = companion.journal_due(now, settings.quiet_hours.from) else {
+                return;
+            };
+            let companion = &*companion;
+            let album = &companion.state().album;
+            let prompts = settings.figure_language.of_prompts();
+            let facts = notes.facts(album, prompts);
+            let plain = notes.plainly(album, settings.ui_language);
+            (notes, facts, plain)
+        };
+        let conversation = self.conversation.get();
+        let model = conversation.and_then(|c| Some((c, c.llm()?)));
+        let page = match model {
+            None => None,
+            Some((conversation, llm)) => {
+                while conversation.is_busy() {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                let memory = self.memory.clone().filter(|_| settings.remembers_talks);
+                let language = settings.figure_language;
+                let work = async {
+                    let page =
+                        recollection::page(llm.as_ref(), memory, notes.day, &facts, language).await;
+                    // It pushed the usual prompt out of the server's cache.
+                    let _ = conversation.warm_up().await;
+                    page
+                };
+                let talks_again = async {
+                    while !conversation.is_busy() {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                };
+                tokio::select! {
+                    biased;
+                    () = talks_again => return,
+                    page = work => page.unwrap_or_else(|err| {
+                        tracing::warn!("diary without the language model: {err:#}");
+                        None
+                    }),
+                }
+            }
+        };
+        life::lock(self.life.companion()).write_page(notes.day, &page.unwrap_or(plain));
+        tracing::info!(day = %notes.day, "wrote into the diary");
+        if notes.day == now.day {
+            self.life.react(Reaction {
+                face: Some((nudgeling_protocol::Expression::Relaxed, 3000)),
+                line: Some(lines::of(settings.figure_language).wrote_diary.clone()),
+                ..Reaction::default()
+            });
+        }
+    }
+
     /// Loads the optional dances if the user agrees to source and licence.
     async fn load_dances(&self) {
         let language = self.settings().ui_language;
@@ -1482,6 +1542,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         None => {}
     }
     tasks.spawn(recollect_loop(ctx.clone()));
+    tasks.spawn(diary_loop(ctx.clone()));
     tasks.spawn(remote_console(ctx.clone(), commands));
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
@@ -1963,6 +2024,12 @@ async fn stage_event_loop(ctx: Ctx) {
                     });
                 }
             }
+            StageToDaemon::RemoveDiaryPage { id } => {
+                let day = id.parse::<chrono::NaiveDate>().ok();
+                if day.is_some_and(|day| life::lock(ctx.life.companion()).tear_out(day)) {
+                    ctx.backups.forget();
+                }
+            }
             StageToDaemon::LookForUpdates => ctx.wants_updates.notify_one(),
             StageToDaemon::RequestDances => {
                 if !ctx.loading_dances.swap(true, Ordering::Relaxed) {
@@ -2097,6 +2164,27 @@ async fn recollect_loop(ctx: Ctx) {
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             () = recollection::look_after(conversation, &memory, allowed) => {}
+        }
+    }
+}
+
+/// Lets it write into its diary in the evening.
+async fn diary_loop(ctx: Ctx) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        // With its language model it writes better.
+        let waits = matches!(ctx.voice().state, VoiceState::Loading | VoiceState::Resting);
+        if waits || !ctx.life.may_chat() {
+            continue;
+        }
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = ctx.write_diary() => {}
         }
     }
 }

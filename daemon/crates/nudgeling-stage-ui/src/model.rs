@@ -2,10 +2,10 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FigureVoice,
-    FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure,
-    QuietHours, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage,
-    VoiceState, WeatherProblem,
+    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, DiaryPage,
+    FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars,
+    OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together,
+    UiLanguage, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -193,6 +193,8 @@ pub struct Album {
     pub catches: Vec<CatchItem>,
     /// What happened for the first time.
     pub firsts: Vec<FirstItem>,
+    /// Its diary, newest first.
+    pub pages: Vec<DiaryPage>,
 }
 
 /// How close the two are (`bond`).
@@ -368,6 +370,8 @@ pub enum UiEvent {
     MemoriesRequested,
     /// Deleted a memory.
     MemoryForgotten(i64),
+    /// Removes this page of the diary.
+    DiaryPageRemoved(String),
     /// Chose a model.
     FigureChosen(String),
     /// Looks at the figures on the internet.

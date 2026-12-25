@@ -343,6 +343,9 @@ pub enum DaemonToStage {
         /// Things that happened for the first time, in the language of the
         /// menu; those without a day are still to come.
         firsts: Vec<FirstItem>,
+        /// Pages of its diary, newest first.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pages: Vec<DiaryPage>,
     },
 
     /// Puts the leg down that it holds up.
@@ -631,6 +634,17 @@ pub struct CatchItem {
     pub name: String,
     /// How many.
     pub count: u32,
+}
+
+/// A page of its diary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiaryPage {
+    /// For [`StageToDaemon::RemoveDiaryPage`].
+    pub id: String,
+    /// The day as the user reads it.
+    pub day: String,
+    /// What it wrote.
+    pub text: String,
 }
 
 /// Something that happens for the first time once.
@@ -1277,6 +1291,12 @@ pub enum StageToDaemon {
     /// The user wants the optional dances. The daemon asks for consent before
     /// it loads anything and answers with [`DaemonToStage::Dances`].
     RequestDances,
+
+    /// The user removes a page of the diary.
+    RemoveDiaryPage {
+        /// [`DiaryPage::id`].
+        id: String,
+    },
 
     /// The user wants to know whether there are newer versions of the programs
     /// the models run in. The daemon answers in the bubble and asks before it

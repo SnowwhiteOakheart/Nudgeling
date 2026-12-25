@@ -354,11 +354,13 @@ impl Stage {
                 skills,
                 catches,
                 firsts,
+                pages,
             } => {
                 self.ui.album = Album {
                     skills,
                     catches,
                     firsts,
+                    pages,
                 }
             }
             M::ShowBubble { text, duration_ms } => {

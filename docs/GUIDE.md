@@ -36,6 +36,9 @@ away, "Schau mal aus der Ecke" brings it on.
 **Ask it to do things**: "Heb deinen rechten Arm", "Dreh dich im Kreis", "Spring auf das nächste Fenster" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
 
+**Its diary**: in the evening it writes two or three sentences about the day. The pages are in the album, and the cross removes one. What
+you talked about only gets in if it may remember conversations.
+
 **Do things together**, on the pages "Zusammen" and "Album" of the menu or by voice:
 
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice

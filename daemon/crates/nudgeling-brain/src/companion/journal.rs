@@ -1,0 +1,329 @@
+//! Its diary: what happened on a day is counted, and in the evening it becomes
+//! a page with a few sentences.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use nudgeling_protocol::UiLanguage;
+use serde::{Deserialize, Serialize};
+
+use super::progress::{Album, First};
+
+/// Older pages go.
+const PAGES: usize = 60;
+/// Longest page in characters.
+const PAGE_CHARS: usize = 500;
+/// It writes at this minute of the day, or an hour before its quiet hours.
+const EVENING: u16 = 20 * 60 + 30;
+/// Quiet hours that begin before this are not those of the night.
+const EARLIEST: u16 = 18 * 60;
+/// So many different things make a day worth a page.
+const WORTH_IT: usize = 2;
+/// A page without a language model has at most so many sentences.
+const SENTENCES: usize = 4;
+
+/// What happened on one day, and how often.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notes {
+    /// The day.
+    pub day: NaiveDate,
+    counts: BTreeMap<First, u32>,
+}
+
+/// One day in its words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalPage {
+    /// The day it is about.
+    pub day: NaiveDate,
+    /// What it wrote.
+    pub text: String,
+}
+
+/// The diary.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Journal {
+    notes: Option<Notes>,
+    /// A day that ended before it could write.
+    late: Option<Notes>,
+    /// Its last day with a page, even if the user removed that.
+    written: Option<NaiveDate>,
+    /// Newest last.
+    pages: Vec<JournalPage>,
+}
+
+impl Journal {
+    /// `what` happened, maybe not for the first time.
+    pub(super) fn note(&mut self, what: First, day: NaiveDate) {
+        if self.written == Some(day) {
+            return;
+        }
+        self.turn(day);
+        let notes = self.notes.get_or_insert_with(|| Notes {
+            day,
+            counts: BTreeMap::new(),
+        });
+        let count = notes.counts.entry(what).or_default();
+        *count = count.saturating_add(1);
+    }
+
+    /// Notes of another day are late.
+    fn turn(&mut self, day: NaiveDate) {
+        if self.notes.as_ref().is_some_and(|notes| notes.day != day) {
+            self.late = self.notes.take();
+        }
+    }
+
+    /// The day it should write about now, if any.
+    pub(super) fn due(
+        &mut self,
+        day: NaiveDate,
+        minute: u16,
+        quiet_from: u16,
+        album: &Album,
+    ) -> Option<Notes> {
+        self.turn(day);
+        let is_worth_it = |notes: &Notes| notes.moments(album).len() >= WORTH_IT;
+        if let Some(late) = self.late.take_if(|late| !is_worth_it(late)) {
+            tracing::debug!(day = %late.day, "nothing to write about");
+        }
+        if self.late.is_some() {
+            return self.late.clone();
+        }
+        let evening = if quiet_from >= EARLIEST {
+            EVENING.min(quiet_from - 60)
+        } else {
+            EVENING
+        };
+        self.notes
+            .clone()
+            .filter(|notes| minute >= evening && is_worth_it(notes))
+    }
+
+    pub(super) fn write(&mut self, day: NaiveDate, text: &str) {
+        for notes in [&mut self.notes, &mut self.late] {
+            notes.take_if(|notes| notes.day == day);
+        }
+        self.written = self.written.max(Some(day));
+        let text: String = text.trim().chars().take(PAGE_CHARS).collect();
+        self.pages.retain(|page| page.day != day);
+        self.pages.push(JournalPage { day, text });
+        self.pages.sort_by_key(|page| page.day);
+        let excess = self.pages.len().saturating_sub(PAGES);
+        self.pages.drain(..excess);
+    }
+
+    /// `true` if there was one.
+    pub(super) fn tear_out(&mut self, day: NaiveDate) -> bool {
+        let before = self.pages.len();
+        self.pages.retain(|page| page.day != day);
+        self.pages.len() < before
+    }
+
+    /// Its pages, newest first.
+    pub fn pages(&self) -> impl Iterator<Item = &JournalPage> {
+        self.pages.iter().rev()
+    }
+}
+
+impl Notes {
+    /// What is worth a sentence and how often it happened: first times first,
+    /// then what is rare.
+    fn moments(&self, album: &Album) -> Vec<(First, u32, bool)> {
+        let mut moments: Vec<(First, u32, bool)> = self
+            .counts
+            .iter()
+            .map(|(what, count)| (*what, *count, album.day(*what) == Some(self.day)))
+            .filter(|(what, _, is_first)| {
+                // These happen once; later it only notices them again.
+                *is_first || !matches!(what, First::Met | First::Friends | First::BestFriends)
+            })
+            .collect();
+        moments.sort_by_key(|(what, _, is_first)| (!is_first, std::cmp::Reverse(rarity(*what))));
+        moments
+    }
+
+    /// For a language model: one line for each thing.
+    #[must_use]
+    pub fn facts(&self, album: &Album, language: UiLanguage) -> String {
+        let moments = self.moments(album);
+        let lines = moments.iter().map(|(what, count, is_first)| {
+            let mut line = format!("- {}", sentence(*what, language));
+            if *is_first {
+                line += language.pick(" (zum ersten Mal!)", " (for the first time!)");
+            } else if *count > 1 {
+                line += &match language {
+                    UiLanguage::De => format!(" ({count}-mal)"),
+                    UiLanguage::En => format!(" ({count} times)"),
+                };
+            }
+            line
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// The page without a language model.
+    #[must_use]
+    pub fn plainly(&self, album: &Album, language: UiLanguage) -> String {
+        let moments = self.moments(album);
+        let mut sentences: Vec<&str> = moments
+            .iter()
+            .take(SENTENCES)
+            .map(|(what, ..)| sentence(*what, language))
+            .collect();
+        sentences.push(if moments.len() > SENTENCES {
+            language.pick("Was für ein voller Tag!", "What a full day!")
+        } else {
+            language.pick("Ein schöner Tag.", "A nice day.")
+        });
+        sentences.join(" ")
+    }
+}
+
+/// The higher, the more worth telling.
+const fn rarity(what: First) -> u8 {
+    match what {
+        First::Met | First::Birthday | First::BestFriends | First::Friends => 4,
+        First::Visit | First::Wish | First::Name | First::Worked | First::Dressed => 3,
+        First::Hid | First::Won | First::Ball | First::Task | First::Caught => 2,
+        First::Played | First::Danced | First::Climbed | First::Fed => 1,
+        First::Petted | First::Talked => 0,
+    }
+}
+
+const fn sentence(what: First, language: UiLanguage) -> &'static str {
+    match what {
+        First::Met => language.pick("Wir haben uns kennengelernt!", "We met!"),
+        First::Petted => language.pick("Ich wurde gestreichelt.", "I was petted."),
+        First::Talked => language.pick(
+            "Wir haben miteinander geredet.",
+            "We talked with each other.",
+        ),
+        First::Fed => language.pick("Es gab etwas zu essen.", "There was something to eat."),
+        First::Played => language.pick(
+            "Wir haben etwas zusammen gespielt.",
+            "We played something together.",
+        ),
+        First::Hid => language.pick("Wir haben Verstecken gespielt.", "We played hide and seek."),
+        First::Won => language.pick("Ich habe gewonnen!", "I won!"),
+        First::Climbed => language.pick(
+            "Ich bin von einem Fenster geklettert.",
+            "I climbed down from a window.",
+        ),
+        First::Caught => language.pick(
+            "Beim Angeln habe ich etwas gefangen.",
+            "I caught something while fishing.",
+        ),
+        First::Danced => language.pick("Ich habe zu Musik getanzt.", "I danced to music."),
+        First::Wish => language.pick(
+            "Einer meiner Wünsche ging in Erfüllung.",
+            "One of my wishes came true.",
+        ),
+        First::Ball => language.pick("Wir haben Ball gespielt.", "We played ball."),
+        First::Worked => language.pick(
+            "Wir haben zusammen konzentriert gearbeitet.",
+            "We worked together, fully focused.",
+        ),
+        First::Task => language.pick("Eine Aufgabe ist geschafft.", "A task is done."),
+        First::Visit => language.pick("Ich hatte Besuch.", "I had a visitor."),
+        First::Dressed => language.pick("Ich habe mich schick gemacht.", "I dressed up."),
+        First::Name => language.pick("Ich kenne jetzt deinen Namen.", "I know your name now."),
+        First::Birthday => language.pick("Du hattest Geburtstag!", "It was your birthday!"),
+        First::Friends => language.pick("Wir sind Freunde geworden.", "We became friends."),
+        First::BestFriends => language.pick(
+            "Wir sind beste Freunde geworden.",
+            "We became best friends.",
+        ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NIGHT: u16 = 22 * 60;
+
+    fn day(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 3, day).expect("date")
+    }
+
+    #[test]
+    fn writes_once_in_the_evening() {
+        let (mut journal, album) = (Journal::default(), Album::default());
+        journal.note(First::Fed, day(1));
+        assert_eq!(journal.due(day(1), 1300, NIGHT, &album), None, "too little");
+        journal.note(First::Ball, day(1));
+        assert_eq!(journal.due(day(1), 1229, NIGHT, &album), None, "too early");
+        assert!(journal.due(day(1), 1230, NIGHT, &album).is_some());
+        assert!(
+            journal.due(day(1), 1140, 1200, &album).is_some(),
+            "early to bed"
+        );
+        assert!(journal.due(day(1), 300, 0, &album).is_none());
+        journal.write(day(1), " Schön. ");
+        journal.note(First::Fed, day(1));
+        journal.note(First::Ball, day(1));
+        assert_eq!(journal.due(day(1), 1400, NIGHT, &album), None, "only once");
+        assert_eq!(journal.pages().next().expect("page").text, "Schön.");
+        assert!(journal.tear_out(day(1)) && !journal.tear_out(day(1)));
+        journal.note(First::Ball, day(1));
+        assert_eq!(journal.notes, None, "stays away");
+    }
+
+    #[test]
+    fn catches_up_on_the_day_before() {
+        let (mut journal, album) = (Journal::default(), Album::default());
+        journal.note(First::Fed, day(1));
+        journal.note(First::Ball, day(1));
+        journal.note(First::Fed, day(2));
+        let late = journal.due(day(2), 500, NIGHT, &album).expect("late");
+        assert_eq!(late.day, day(1));
+        journal.write(late.day, "Gestern.");
+        assert_eq!(journal.due(day(2), 1300, NIGHT, &album), None);
+        journal.note(First::Hid, day(2));
+        assert!(journal.due(day(2), 1300, NIGHT, &album).is_some());
+        // A day with too little leaves nothing.
+        journal.write(day(2), "Heute.");
+        journal.note(First::Fed, day(3));
+        assert_eq!(journal.due(day(4), 1300, NIGHT, &album), None);
+        assert_eq!(journal.late, None);
+        let days: Vec<_> = journal.pages().map(|page| page.day).collect();
+        assert_eq!(days, [day(2), day(1)]);
+    }
+
+    #[test]
+    fn begins_with_the_first_times() {
+        let (mut journal, mut album) = (Journal::default(), Album::default());
+        album.note(First::Met, day(1));
+        album.note(First::Fed, day(2));
+        for what in [
+            First::Met,
+            First::Fed,
+            First::Petted,
+            First::Petted,
+            First::Visit,
+        ] {
+            journal.note(what, day(2));
+        }
+        let notes = journal.due(day(2), 1300, NIGHT, &album).expect("due");
+        assert_eq!(
+            notes.facts(&album, UiLanguage::De),
+            "- Es gab etwas zu essen. (zum ersten Mal!)\n- Ich hatte Besuch.\n- Ich wurde \
+             gestreichelt. (2-mal)"
+        );
+        assert_eq!(
+            notes.plainly(&album, UiLanguage::En),
+            "There was something to eat. I had a visitor. I was petted. A nice day."
+        );
+    }
+
+    #[test]
+    fn keeps_the_latest_pages() {
+        let mut journal = Journal::default();
+        for n in 0..70 {
+            journal.write(day(1) + chrono::Days::new(n), &n.to_string());
+        }
+        assert_eq!(journal.pages().count(), PAGES);
+        assert_eq!(journal.pages().next().expect("page").text, "69");
+    }
+}

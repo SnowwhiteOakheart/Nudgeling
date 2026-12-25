@@ -130,6 +130,10 @@ texts! {
     LookNow: "Neue Versionen", "New versions";
     LookNowHelp: "Sieht gleich nach, ob es etwas Neues gibt.", "Checks right now whether there is anything new.";
     LookNowDo: "Nachsehen", "Check";
+    Diary: "Tagebuch", "Diary";
+    DiaryHelp: "Abends schreibt Nudgeling auf, wie der Tag war.", "In the evening it writes down how the day was.";
+    DiaryAll: "Alle Seiten", "All pages";
+    TearOut: "Seite entfernen", "Remove the page";
     LooksUp: "Lieder nachschlagen", "Look up songs";
     LooksUpHelp: "Fragst du nach dem Lied, das gerade läuft, sucht Nudgeling es bei Wikipedia. Nur Titel und Künstler gehen ins Internet, und nur, wenn du fragst.", "If you ask about the song that is playing, Nudgeling looks it up in the Wikipedia. Only title and artist go to the internet, and only when you ask.";
     NoticeTyping: "Tippen bemerken", "Notice typing";

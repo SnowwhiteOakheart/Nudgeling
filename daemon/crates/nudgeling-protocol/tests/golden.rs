@@ -7,12 +7,12 @@
 
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
-    CarryState, CatchItem, DaemonToStage, Descent, Expression, FigureVoice, FirstItem, Food,
-    Gesture, Hand, HideState, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion,
-    LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars,
-    OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon,
-    TaskItem, Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
-    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
+    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice, FirstItem,
+    Food, Gesture, Hand, HideState, HorizontalDirection, InterruptReason, KeyUse, Language,
+    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
+    NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem,
+    StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage,
+    Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -696,13 +696,25 @@ fn tasks_and_album() {
                 count: 3,
             }],
             firsts: vec![first("Tanz", Some("1.2.2026")), first("Ball", None)],
+            pages: vec![DiaryPage {
+                id: "2026-02-01".into(),
+                day: "1.2.2026".into(),
+                text: "Schön war es.".into(),
+            }],
         },
         json!({
             "type": "album",
             "skills": [{"name": "Angeln", "level": 2, "progress": 0.5}],
             "catches": [{"name": "Stiefel", "count": 3}],
-            "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}]
+            "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}],
+            "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es."}]
         }),
+    );
+    assert_stage(
+        &StageToDaemon::RemoveDiaryPage {
+            id: "2026-02-01".into(),
+        },
+        json!({"type": "remove_diary_page", "id": "2026-02-01"}),
     );
 }
 

@@ -28,7 +28,7 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
-    DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Greeting, HideState,
+    DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting, HideState,
     HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, OneLeg, ScreenPoint,
     ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
@@ -236,6 +236,18 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                     day.format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
                         .to_string()
                 }),
+            })
+            .collect(),
+        pages: state
+            .journal
+            .pages()
+            .map(|page| DiaryPage {
+                id: page.day.to_string(),
+                day: page
+                    .day
+                    .format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                    .to_string(),
+                text: page.text.clone(),
             })
             .collect(),
     }

@@ -445,6 +445,8 @@ pub struct Lines {
     pub agree_in_bubble: String,
     /// Before it looks something up.
     pub will_check: String,
+    /// After it wrote into its diary.
+    pub wrote_diary: String,
     /// Hand of rock-paper-scissors.
     pub rock: String,
     /// Hand of rock-paper-scissors.

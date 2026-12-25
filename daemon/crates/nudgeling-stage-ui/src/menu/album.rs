@@ -4,16 +4,30 @@
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use nudgeling_protocol::SkillItem;
 
-use super::{Menu, View};
+use super::{Menu, Page, Sure, View};
 use crate::draw;
 use crate::model::UiEvent;
-use crate::style::{ACCENT, ACCENT_HOVER, CARD, DIM, GOOD, RADIUS, SMALL_PX, TEXT, TEXT_PX};
+use crate::style::{ACCENT, ACCENT_HOVER, BAD, CARD, DIM, GOOD, RADIUS, SMALL_PX, TEXT, TEXT_PX};
 use crate::text::T;
 use crate::widgets::{self, Kind};
 
 impl Menu {
-    pub(super) fn album(&mut self, ui: &mut egui::Ui, view: &View<'_>) {
+    pub(super) fn album(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let album = &view.input.album;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, view.t(T::Diary), view.t(T::DiaryHelp));
+            if let Some(page) = album.pages.first() {
+                ui.add_space(5.0);
+                widgets::text(ui, &page.day, ACCENT_HOVER, SMALL_PX);
+                widgets::text(ui, &page.text, TEXT, SMALL_PX + 1.0);
+            }
+        });
+        if !album.pages.is_empty() {
+            let count = album.pages.len().to_string();
+            if widgets::link(ui, view.t(T::DiaryAll), &count).clicked() {
+                self.go(Page::Diary, events);
+            }
+        }
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, view.t(T::Skills), view.t(T::SkillsHelp));
             ui.add_space(5.0);
@@ -71,6 +85,46 @@ impl Menu {
                 });
             }
         });
+    }
+
+    pub(super) fn diary(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        if view.input.album.pages.is_empty() {
+            widgets::text(ui, view.t(T::NothingYet), DIM, TEXT_PX);
+        }
+        for (place, page) in view.input.album.pages.iter().enumerate() {
+            let asks = self.asks(Sure::TearOut(place));
+            let room = if asks { 96.0 } else { 28.0 };
+            let (_, clicked) = widgets::card(ui, |ui| {
+                let clicked = ui
+                    .horizontal(|ui| {
+                        let words = ui.available_width() - room - 8.0;
+                        ui.vertical(|ui| {
+                            ui.set_width(words);
+                            ui.add_space(6.0);
+                            widgets::text(ui, &page.day, ACCENT_HOVER, SMALL_PX);
+                        });
+                        ui.add_space(8.0 - ui.spacing().item_spacing.x);
+                        if asks {
+                            widgets::Button::new(view.t(T::ReallyForget), Kind::Flat)
+                                .color(BAD)
+                                .sized(ui, vec2(room, 28.0))
+                                .clicked()
+                        } else {
+                            let name = format!("{}: {}", view.t(T::TearOut), page.day);
+                            widgets::icon_button(ui, &name, Kind::Flat, vec2(room, 28.0), |p, r| {
+                                draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
+                            })
+                            .clicked()
+                        }
+                    })
+                    .inner;
+                widgets::text(ui, &page.text, TEXT, TEXT_PX);
+                clicked
+            });
+            if clicked && self.confirmed(Sure::TearOut(place)) {
+                events.push(UiEvent::DiaryPageRemoved(page.id.clone()));
+            }
+        }
     }
 
     pub(super) fn tasks(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {

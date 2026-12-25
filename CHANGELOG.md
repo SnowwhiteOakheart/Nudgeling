@@ -21,6 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Ask her about the song that is playing: she looks it up on the internet and tells you about it in a sentence. You can switch this off.
 - Choose the voice of the figure: nine voices are on the menu page Voice, and she says a sentence with the new one right away.
 - Nudgeling looks once a week for newer versions of llama.cpp and CrispASR and asks you before it loads them. If a new version does not work, the old one comes back. You can switch this off or check right away on the System page.
+- In the evening the figure writes a few sentences about the day into its diary. You find it in the album and can remove pages.
 
 ### Changed
 

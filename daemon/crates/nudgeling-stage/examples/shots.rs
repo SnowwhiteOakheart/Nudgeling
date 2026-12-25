@@ -191,7 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "system" | "album" | "tasks" | "four" | "more_figures" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "system" | "album" | "diary" | "tasks" | "four" | "more_figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -203,7 +203,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "album",
                     "skills": [{"name": "Tanzen", "level": 3, "progress": 0.4}, {"name": "Angeln", "level": 1, "progress": 0.8}, {"name": "Ballspielen", "level": 0, "progress": 0.1}],
                     "catches": [{"name": "Alter Stiefel", "count": 3}, {"name": "", "count": 0}, {"name": "Goldfisch", "count": 1}, {"name": "", "count": 0}],
-                    "firsts": [{"title": "Zusammen getanzt", "day": "24.12.2026"}, {"title": "Zusammen Ball gespielt"}]}))?;
+                    "firsts": [{"title": "Zusammen getanzt", "day": "24.12.2026"}, {"title": "Zusammen Ball gespielt"}],
+                    "pages": [{"id": "2026-12-24", "day": "24.12.2026", "text": "Heute gab es Kuchen und du hast mich gestreichelt. Beim Ballspielen war ich viel zu langsam, aber gelacht haben wir trotzdem. Morgen übe ich!"}, {"id": "2026-12-23", "day": "23.12.2026", "text": "Ich hatte Besuch. Ein schöner Tag."}]}))?;
                 #[allow(clippy::cast_precision_loss)]
                 let at = {
                     let w = s.stage.window();
@@ -237,6 +238,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.front.show_page(Page::Weather);
                     }
                     "album" => s.front.show_page(Page::Album),
+                    "diary" => s.front.show_page(Page::Diary),
                     "tasks" => s.front.show_page(Page::Tasks),
                     "four" => s.front.show_page(Page::Four),
                     "more_figures" => {

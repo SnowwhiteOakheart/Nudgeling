@@ -6,8 +6,9 @@
 
 use glam::Vec2;
 use nudgeling_protocol::{
-    Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, KeyUse, MemoryItem, MoodLabel,
-    NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState, WeatherProblem,
+    Accessory, AlarmItem, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food, KeyUse, MemoryItem,
+    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState,
+    WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -83,6 +84,7 @@ pub struct Album {
     pub skills: Vec<SkillItem>,
     pub catches: Vec<CatchItem>,
     pub firsts: Vec<FirstItem>,
+    pub pages: Vec<DiaryPage>,
 }
 
 /// A snack in the figure's hand.

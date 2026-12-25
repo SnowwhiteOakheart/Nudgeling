@@ -699,6 +699,12 @@ pub async fn self_test(
         let language = stack.conversation.language();
         let now = chrono::Local::now();
         let written = recollection::write_episode(llm, memory, &talk, now, language).await?;
+        let facts = "- Einer meiner Wünsche ging in Erfüllung. (zum ersten Mal!)\n- Wir haben Ball \
+                     gespielt. (3-mal)\n- Es gab etwas zu essen.";
+        let today = now.date_naive();
+        let own = Some(Arc::clone(memory));
+        let page = recollection::page(llm, own, today, facts, language).await?;
+        println!("\nits page: {page:?}");
         println!("\ndiary after {} ms:", t.elapsed().as_millis());
         if !written {
             println!("  nothing worth keeping");

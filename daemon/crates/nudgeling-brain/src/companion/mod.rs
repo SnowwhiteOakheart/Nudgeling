@@ -16,6 +16,7 @@ mod diary;
 pub mod feeling;
 pub mod habits;
 pub mod hearing;
+pub mod journal;
 pub mod lines;
 pub mod needs;
 pub mod pastimes;
@@ -40,6 +41,7 @@ use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
 use feeling::{Feeling, Pleasure};
 use habits::Habits;
+use journal::Journal;
 use lines::{Lines, Topic};
 use needs::{Character as _, Happening, Idea, IdleAction, Need, Needs, Taste, Temperament};
 use pastimes::Pastime;
@@ -176,6 +178,8 @@ pub struct CompanionState {
     pub catches: Collection,
     /// First times.
     pub album: Album,
+    /// Its diary.
+    pub journal: Journal,
 }
 
 /// It falls asleep or wakes up.

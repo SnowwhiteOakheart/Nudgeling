@@ -8,9 +8,9 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FigureVoice, FirstItem,
-    Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem,
-    Temperament, Together, UiLanguage, VoiceState, WeatherProblem,
+    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, DiaryPage, FigureVoice,
+    FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem,
+    TaskItem, Temperament, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
@@ -79,6 +79,11 @@ fn input() -> UiInput {
             place: nudgeling_protocol::WornAt::Eyes,
         }],
         album: Album {
+            pages: vec![DiaryPage {
+                id: "2026-02-01".into(),
+                day: "1.2.2026".into(),
+                text: "Es gab Kuchen.".into(),
+            }],
             skills: vec![SkillItem {
                 name: "Angeln".into(),
                 level: 2,
@@ -557,7 +562,7 @@ fn looks_for_updates_only_with_models() {
     assert_eq!(
         events(&mut h),
         [changed(SettingsChange {
-            looks_for_updates: Some(true),
+            looks_for_updates: Some(false),
             ..SettingsChange::default()
         })]
     );
@@ -764,6 +769,20 @@ fn the_menu_language_changes_at_once() {
     click(&mut h, "Never");
     click(&mut h, "Open");
     assert_eq!(events(&mut h).len(), 4);
+}
+
+#[test]
+fn the_diary_is_in_the_album_and_pages_can_go() {
+    let mut h = open(input(), Page::Album);
+    h.get_by_label_contains("Alle Seiten").click();
+    h.run_ok();
+    click(&mut h, "Seite entfernen: 1.2.2026");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Vergessen?");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::DiaryPageRemoved("2026-02-01".into())]
+    );
 }
 
 #[test]

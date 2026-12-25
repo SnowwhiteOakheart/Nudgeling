@@ -1,9 +1,11 @@
 //! What makes tomorrow different from today: small talk by day and hour,
 //! getting to know the user, the list of tasks, practice and first times.
 
+use chrono::NaiveDate;
 use nudgeling_protocol::{Activity, Expression, Gesture, MoodLabel};
 
 use super::bond::Care;
+use super::journal::Notes;
 use super::lines::{self, Topic, fill};
 use super::needs::Temperament;
 use super::pastimes::Pastime;
@@ -304,7 +306,31 @@ impl Companion {
 
     /// Notes a first time in the album.
     pub fn first(&mut self, now: Now, first: First) {
-        self.dirty |= self.state.album.note(first, now.day);
+        self.state.album.note(first, now.day);
+        self.state.journal.note(first, now.day);
+        self.dirty = true;
+    }
+
+    /// The day it should write into its diary about now, if any. `quiet_from`:
+    /// minute at which its quiet hours begin.
+    pub fn journal_due(&mut self, now: Now, quiet_from: u16) -> Option<Notes> {
+        let state = &mut self.state;
+        state
+            .journal
+            .due(now.day, now.minute, quiet_from, &state.album)
+    }
+
+    /// Writes a page into its diary.
+    pub fn write_page(&mut self, day: NaiveDate, text: &str) {
+        self.state.journal.write(day, text);
+        self.dirty = true;
+    }
+
+    /// Removes a page of its diary; `false` if there is none.
+    pub fn tear_out(&mut self, day: NaiveDate) -> bool {
+        let was_there = self.state.journal.tear_out(day);
+        self.dirty |= was_there;
+        was_there
     }
 
     /// Practised something; it tells about a new level later.
