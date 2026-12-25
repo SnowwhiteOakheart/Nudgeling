@@ -200,6 +200,37 @@ pub(crate) struct StageView {
     busy: bool,
     /// It holds one leg up.
     pub(crate) one_leg: bool,
+    /// What it says about its acrobatics.
+    pub(crate) stunt: Option<Stunt>,
+}
+
+/// A remark on what it is just doing with its body.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stunt {
+    topic: Topic,
+    /// Not before this, and not later than that.
+    from: Instant,
+    until: Instant,
+}
+
+impl Stunt {
+    /// What there is to say about a gesture that begins now.
+    pub(crate) fn of(gesture: Gesture) -> Option<Self> {
+        // Upside down it is from the third to the sixth second.
+        let (topic, from, until) = match gesture {
+            Gesture::Handstand => (Topic::UpsideDown, 2.5, 5.8),
+            Gesture::Backflip => (Topic::StuntDone, 2.0, 8.0),
+            Gesture::Cartwheel => (Topic::StuntDone, 4.0, 10.0),
+            Gesture::Pirouette => (Topic::SpunAround, 3.8, 10.0),
+            _ => return None,
+        };
+        let now = Instant::now();
+        Some(Self {
+            topic,
+            from: now + Duration::from_secs_f32(from),
+            until: now + Duration::from_secs_f32(until),
+        })
+    }
 }
 
 impl StageView {
@@ -213,6 +244,7 @@ impl StageView {
             }),
             busy,
             one_leg: false,
+            stunt: None,
         }
     }
 
@@ -1322,6 +1354,32 @@ impl Life {
         });
     }
 
+    /// Says something about its acrobatics, once nobody else talks.
+    fn comments_on_stunt(&self) {
+        let is_talking = self.is_talking();
+        let topic = {
+            let mut stage = self.lock_stage();
+            let Some(stunt) = stage.stunt else { return };
+            let now = Instant::now();
+            // Something came in between.
+            if now > stunt.until || stage.busy {
+                stage.stunt = None;
+                return;
+            }
+            if now < stunt.from || is_talking {
+                return;
+            }
+            stage.stunt = None;
+            stunt.topic
+        };
+        let line = lock(&self.companion).words(topic);
+        self.react(Reaction {
+            face: Some((Expression::Happy, 2500)),
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
     /// The user sees how a throw or a round ended; now it talks about it.
     pub fn shown(&self, reflexes: &Reflexes, what: Shown) {
         self.lock_initiative().attention(Now::at(&Local::now()).ms);
@@ -1751,6 +1809,7 @@ impl Life {
     }
 
     async fn tick(&self, bell: &mut Bell) {
+        self.comments_on_stunt();
         let now = Now::at(&Local::now());
         // Without idle detection the user counts as there; only touching or
         // talking then counts as an arrival.
@@ -2840,6 +2899,30 @@ mod tests {
         assert!(!life.act(IdleAction::PeekFromCorner, stage, false).await);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn talks_about_its_acrobatics() {
+        assert!(Stunt::of(Gesture::Wave).is_none());
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let waits = |life: &Life| life.lock_stage().stunt.is_some();
+        let mut events = life.hub.subscribe_commands();
+        life.lock_stage().stunt = Stunt::of(Gesture::Handstand);
+        life.comments_on_stunt();
+        assert!(waits(&life), "not on the way up");
+        tokio::time::advance(Duration::from_secs(3)).await;
+        life.comments_on_stunt();
+        assert!(!waits(&life));
+        let mut said = false;
+        while let Ok(command) = events.try_recv() {
+            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+        }
+        assert!(said);
+
+        life.lock_stage().stunt = Stunt::of(Gesture::Handstand);
+        tokio::time::advance(Duration::from_secs(7)).await;
+        life.comments_on_stunt();
+        assert!(!waits(&life) && events.try_recv().is_err(), "too late");
+    }
+
     #[test]
     fn spots_map_to_the_overlay() {
         let view = StageView {
@@ -2850,6 +2933,7 @@ mod tests {
             }),
             busy: false,
             one_leg: false,
+            stunt: None,
         };
         assert_eq!(view.spot(), Some(0.75));
         assert_eq!(view.point(0.5), Some(ScreenPoint::new(-500, 800)));

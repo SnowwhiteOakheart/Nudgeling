@@ -47,6 +47,32 @@ struct Chain {
     center_before: Affine3A,
 }
 
+/// What clothes feel of a body that turns over. They are moved as if it stood
+/// upright and get this on top. As it is a share of what holds them in shape,
+/// they swing and flare but never fall over.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Whirl {
+    /// The body turns around this place, in the world of the upright body.
+    pub(crate) center: Vec3,
+    /// How fast, around which axis (radians/s).
+    pub(crate) speed: Vec3,
+    /// 0 = upright, 1 = upside down.
+    pub(crate) over: f32,
+}
+
+impl Whirl {
+    /// Force on cloth at `at`, for a stiffness of 1.
+    fn force(&self, at: Vec3) -> Vec3 {
+        /// Wind of the turn per m/s, and the most of it.
+        const DRAG: f32 = 0.07;
+        const MOST: f32 = 0.22;
+        /// Upside down it weighs the other way.
+        const SAGS: f32 = 0.18;
+        let wind = -self.speed.cross(at - self.center) * DRAG;
+        wind.clamp_length_max(MOST) + Vec3::Y * SAGS * self.over
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Collider {
     node: NodeId,
@@ -156,12 +182,14 @@ impl Springs {
     /// their rest pose, everything else as it is this frame.
     ///
     /// `upright`: the same as `root` without a flip or handstand. Clothes only
-    /// feel that one: a skirt stays where it belongs, upside down as well.
+    /// feel that one and the `whirl`: a skirt swings along but stays where it
+    /// belongs, upside down as well.
     pub(crate) fn update(
         &mut self,
         skeleton: &mut Skeleton,
         root: &Affine3A,
         upright: &Affine3A,
+        whirl: Whirl,
         delta: f32,
     ) {
         let at = Vec3::from(upright.translation);
@@ -200,7 +228,10 @@ impl Springs {
                     tail = carried.transform_point3(tail);
                     before = carried.transform_point3(before);
                 }
-                let force = straight * joint.stiffness + joint.gravity;
+                let mut force = straight * joint.stiffness + joint.gravity;
+                if !chain.is_hair {
+                    force += whirl.force(from) * joint.stiffness;
+                }
                 let inertia = if delta > 0.0 { 1.0 - joint.drag } else { 0.0 };
                 let next = tail + (tail - before) * inertia + force * delta;
                 let mut next = from + (next - from).normalize_or(straight) * joint.length;
@@ -266,7 +297,7 @@ pub(crate) fn tail_of(springs: &Springs, chain: usize) -> Option<Vec3> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Springs, tail_of};
+    use super::{Springs, Whirl, tail_of};
     use crate::model::{Collider, Model, Node, SpringChain, SpringJoint, Trs};
     use crate::skeleton::Skeleton;
     use glam::{Affine3A, Quat, Vec3};
@@ -306,11 +337,27 @@ mod tests {
         model
     }
 
+    #[test]
+    fn clothes_swing_along_but_never_fall_over() {
+        let whirl = |speed: f32, over| Whirl {
+            center: Vec3::ZERO,
+            speed: Vec3::X * speed,
+            over,
+        };
+        let hem = Vec3::new(0.1, -0.3, 0.1);
+        assert_eq!(whirl(0.0, 0.0).force(hem), Vec3::ZERO);
+        let (one, other) = (whirl(5.0, 0.0).force(hem), whirl(-5.0, 0.0).force(hem));
+        assert!(one.z * other.z < 0.0, "against the turn");
+        for speed in [0.0, 3.0, 15.0, 500.0] {
+            assert!(whirl(speed, 1.0).force(hem).length() < 0.41);
+        }
+    }
+
     fn run(springs: &mut Springs, skeleton: &mut Skeleton, root: Affine3A, frames: usize) {
         for _ in 0..frames {
             skeleton.reset();
             skeleton.update();
-            springs.update(skeleton, &root, &root, 1.0 / 60.0);
+            springs.update(skeleton, &root, &root, Whirl::default(), 1.0 / 60.0);
         }
     }
 
@@ -381,6 +428,7 @@ mod tests {
                 &mut skeleton,
                 &Affine3A::IDENTITY,
                 &Affine3A::IDENTITY,
+                Whirl::default(),
                 1.0 / 60.0,
             );
             assert!(

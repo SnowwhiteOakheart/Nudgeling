@@ -26,7 +26,7 @@ use nudgeling_protocol::{
 use serde_json::json;
 
 use crate::ipc::StageHub;
-use crate::life::{self, SharedCompanion, StageView};
+use crate::life::{self, SharedCompanion, StageView, Stunt};
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 
@@ -394,6 +394,14 @@ impl Body {
                 if ability.what == Move::Gesture(Gesture::Dance) {
                     life::lock(&self.companion).danced(now, false);
                 }
+                let stunt = match ability.what {
+                    Move::Gesture(gesture) => Stunt::of(gesture),
+                    _ => None,
+                };
+                self.stage
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .stunt = stunt;
                 Answer::Does
             }
             Err(why) => Answer::Cannot(why),

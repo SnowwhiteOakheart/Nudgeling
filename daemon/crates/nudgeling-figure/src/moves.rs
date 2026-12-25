@@ -38,6 +38,22 @@ impl Tumble {
         wrap_angle(self.pitch.abs() + self.roll.abs()).abs()
     }
 
+    /// How fast it turns over since `before` (radians/s, around the axes of the
+    /// body).
+    pub(crate) fn speed_since(self, before: Self, delta: f32) -> Vec3 {
+        if delta <= 0.0 {
+            return Vec3::ZERO;
+        }
+        let pitch = wrap_angle(self.pitch - before.pitch);
+        let roll = wrap_angle(self.roll - before.roll);
+        Vec3::new(pitch, 0.0, roll) / delta
+    }
+
+    /// Place of the center in a body of `height`.
+    pub(crate) fn center(height: f32) -> Vec3 {
+        Vec3::Y * CENTER * height
+    }
+
     /// On the way back to standing after it was broken off.
     #[must_use]
     pub fn settled(self, delta: f32) -> Self {

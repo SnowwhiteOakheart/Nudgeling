@@ -81,6 +81,12 @@ topics! {
     MayLowerLeg,
     /// Lost its balance and fell over.
     FellOver,
+    /// Stands on its hands.
+    UpsideDown,
+    /// Landed after a flip or a cartwheel.
+    StuntDone,
+    /// Has spun on one leg.
+    SpunAround,
     /// What it understands.
     CanDo,
     /// A joke.

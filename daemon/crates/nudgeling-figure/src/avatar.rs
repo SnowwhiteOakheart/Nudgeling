@@ -24,7 +24,7 @@ use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
-use crate::springs::Springs;
+use crate::springs::{Springs, Whirl};
 use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
 
@@ -92,6 +92,8 @@ pub struct Avatar {
     prone: f32,
     /// Turned over by a flip, a handstand or a cartwheel.
     tumble: Tumble,
+    /// How fast it turns over.
+    whirls: Vec3,
     /// Leans to its side, losing the balance.
     sway: f32,
     swing: f32,
@@ -175,6 +177,7 @@ impl Avatar {
             turn: 0.0,
             prone: 0.0,
             tumble: Tumble::default(),
+            whirls: Vec3::ZERO,
             sway: 0.0,
             swing: 0.0,
             tilt: 0.0,
@@ -286,10 +289,12 @@ impl Avatar {
         }
         self.turn = turn;
         // Broken off it gets up quickly, but not at once.
+        let before = self.tumble;
         self.tumble = match self.ik.gesture.map(|g| g.tumble(self.ik.gesture_time)) {
             Some(tumble) if tumble != Tumble::default() => tumble,
             _ => self.tumble.settled(delta),
         };
+        self.whirls = self.tumble.speed_since(before, delta);
         let prone = self
             .ik
             .gesture
@@ -633,8 +638,13 @@ impl Rig for Avatar {
         }
         self.constraints.apply(&mut self.skeleton);
         let upright = self.upright_root();
+        let whirl = Whirl {
+            center: upright.transform_point3(Tumble::center(self.height)),
+            speed: upright.transform_vector3(self.whirls),
+            over: 0.5 - 0.5 * self.tumble.angle().cos(),
+        };
         self.springs
-            .update(&mut self.skeleton, &root, &upright, delta);
+            .update(&mut self.skeleton, &root, &upright, whirl, delta);
         if let Some(costume) = &self.costume {
             costume.drape(&mut self.skeleton, self.ik.dangle);
         }

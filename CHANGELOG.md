@@ -12,7 +12,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
 - While you play a game on one screen, your companion sits down on another one and watches, with popcorn or a controller of its own. You can switch this off under Behaviour.
 - If you like, your companion comments on your game now and then. Switch it on under Behaviour; it needs a language model that can see, and free graphics memory.
-- Your companion does acrobatics when you ask for it: a backflip, a handstand, a cartwheel and pirouettes.
+- Your companion does acrobatics when you ask for it: a backflip, a handstand, a cartwheel and pirouettes. Skirts and other clothes swing along, and it has something to say about it.
 - It knows more of its body: tilt, turn or roll the head, swing or circle the hips, roll the shoulders, bend, touch its toes, wiggle its fingers, kick.
 
 ### Fixed

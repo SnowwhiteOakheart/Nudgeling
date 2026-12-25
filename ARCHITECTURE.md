@@ -668,8 +668,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are
-  held where they touch the floor. Hair feels that, clothes do not: their springs see the body upright (`Springs::update`), so a
-  skirt stays where it belongs. The anchor stays, so two cartwheels lead there and back.
+  held where they touch the floor. Hair feels that. The springs of clothes see the body upright and
+  get only a bounded push on top (`Whirl` in `springs.rs`), so a skirt swings and flares but always stays where it belongs;
+  keep it that way, the figure is for all ages. While it stands on its hands and after landing it says something
+  (`Stunt` in `life.rs`), unless somebody talks. The anchor stays, so two cartwheels lead there and back.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
   embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and
   flings the pointer away, then it sulks. That never counts as care, brings no hearts and is not told to the language model.

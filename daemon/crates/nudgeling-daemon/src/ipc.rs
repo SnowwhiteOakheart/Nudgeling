@@ -121,6 +121,12 @@ impl StageHub {
         let _ = self.outbound.send(message);
     }
 
+    /// What the stages get.
+    #[cfg(test)]
+    pub(crate) fn subscribe_commands(&self) -> broadcast::Receiver<DaemonToStage> {
+        self.outbound.subscribe()
+    }
+
     /// Subscribes to messages coming from stages.
     #[must_use]
     pub fn subscribe_events(&self) -> broadcast::Receiver<StageEvent> {
