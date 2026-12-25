@@ -71,6 +71,7 @@ gestures! {
     PushAwayRight "push_away_right" 1.3,
     FlingAwayLeft "fling_away_left" 1.4,
     FlingAwayRight "fling_away_right" 1.4,
+    TossCoin "toss_coin" 6.0,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -79,6 +80,12 @@ pub const BITES_S: [f32; 3] = [0.75, 1.55, 2.35];
 const MOUTH_OPENS_S: f32 = 0.22;
 const MOUTH_SHUTS_S: f32 = 0.08;
 const CHEWS_PER_S: f32 = 2.2;
+/// Tossing a coin (stage only): it leaves the right hand, is caught, lies on the
+/// back of the left hand, and the right hand has uncovered it (s).
+pub const COIN_UP_S: f32 = 0.8;
+pub const COIN_CAUGHT_S: f32 = 1.8;
+pub const COIN_LAID_S: f32 = 2.45;
+pub const COIN_SHOWN_S: f32 = 3.3;
 /// Rock-paper-scissors: three beats with the fist, then the hand is shown.
 pub const BEAT_S: f32 = 0.45;
 /// An arm swings sideways from hanging down to straight up or to the side
@@ -135,6 +142,7 @@ impl Gesture {
                 | Self::PushAwayRight
                 | Self::FlingAwayLeft
                 | Self::FlingAwayRight
+                | Self::TossCoin
         )
     }
 
@@ -301,6 +309,12 @@ impl Gesture {
             | Self::PushAwayRight
             | Self::FlingAwayLeft
             | Self::FlingAwayRight => Some((Vec3::new(0.0, 0.8, 0.5), Vec3::new(out, 0.0, 0.6))),
+            Self::TossCoin => Some(coin_hand(is_left, t).1),
+            // The user sees all fingers.
+            Self::Rock | Self::Paper | Self::Scissors => Some((
+                Vec3::new(out * 0.1, 1.0, 0.15),
+                Vec3::new(-out * 0.15, 0.0, 1.0),
+            )),
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
             _ => None,
         }
@@ -327,7 +341,7 @@ impl Gesture {
                 } else {
                     0.07 * (t / BEAT_S * PI).cos().abs()
                 };
-                from_hips(out * 0.07, 0.2 + up, 0.17)
+                from_hips(out * 0.13, 0.17 + up, 0.17)
             }
             Self::Eat => from_head(out * 0.03, -0.1, 0.1),
             Self::Think => from_head(out * 0.01, -0.065, 0.07),
@@ -364,6 +378,10 @@ impl Gesture {
                     lerp(0.1, 0.24, sweep),
                     forward,
                 )
+            }
+            Self::TossCoin => {
+                let at = coin_hand(is_left, t).0;
+                from_hips(at.x, at.y, at.z)
             }
             Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
             // On its knees.
@@ -466,6 +484,41 @@ pub fn shows_hand(t: f32) -> bool {
     t >= 3.0 * BEAT_S
 }
 
+/// A hand while tossing a coin: its wrist (body heights from the hips), and
+/// where fingers and palm point.
+fn coin_hand(is_left: bool, t: f32) -> (Vec3, (Vec3, Vec3)) {
+    // The left hand waits below, then lies flat before the chest; in the end
+    // its back is turned to the user.
+    let shown = smoothstep(COIN_LAID_S + 0.35, COIN_SHOWN_S, t);
+    if is_left {
+        let here = smoothstep(COIN_CAUGHT_S - 0.2, COIN_LAID_S - 0.2, t);
+        let at = Vec3::new(0.13, 0.03, 0.1).lerp(Vec3::new(0.075, 0.17, 0.17), here);
+        let at = at + Vec3::Y * 0.05 * shown;
+        let palm = Vec3::NEG_Y.lerp(Vec3::new(0.0, -0.35, -1.0), shown);
+        return (at, (Vec3::new(-1.0, 0.05, 0.1), palm));
+    }
+    // Swings down a little, flicks, catches, lays it down and uncovers it.
+    let swing = smoothstep(COIN_UP_S - 0.3, COIN_UP_S - 0.1, t)
+        * (1.0 - smoothstep(COIN_UP_S - 0.1, COIN_UP_S, t));
+    let gives = smoothstep(COIN_CAUGHT_S - 0.05, COIN_CAUGHT_S + 0.03, t)
+        * (1.0 - smoothstep(COIN_CAUGHT_S + 0.03, COIN_CAUGHT_S + 0.2, t));
+    let throws = Vec3::new(-0.07, 0.2 - 0.05 * swing - 0.03 * gives, 0.17);
+    let lays = smoothstep(COIN_CAUGHT_S + 0.2, COIN_LAID_S, t);
+    let covers = Vec3::new(-0.065, 0.2, 0.18);
+    let aside = Vec3::new(-0.2, 0.13, 0.14);
+    let at = throws.lerp(covers, lays).lerp(aside, shown);
+    let fingers = Vec3::new(0.35, 0.1, 0.9)
+        .lerp(Vec3::new(1.0, 0.0, 0.05), lays)
+        .lerp(Vec3::new(-0.3, 0.3, 0.9), shown);
+    // The thumb is above for the flick, the palm for the catch.
+    let opens = smoothstep(COIN_UP_S + 0.1, COIN_CAUGHT_S - 0.4, t);
+    let palm = Vec3::new(1.0, 0.1, 0.0)
+        .lerp(Vec3::new(0.3, 1.0, 0.0), opens)
+        .lerp(Vec3::new(0.0, -1.0, 0.0), lays)
+        .lerp(Vec3::new(0.6, 0.6, 0.3), shown);
+    (at, (fingers, palm))
+}
+
 /// Share of the food that is left while eating.
 #[must_use]
 pub fn food_left(t: f32) -> f32 {
@@ -537,7 +590,7 @@ mod tests {
             }
             let hands = kind.uses_hand(true) || kind.uses_hand(false);
             assert_eq!(
-                curls(*kind, 1.0).is_some(),
+                curls(*kind, true, 1.0).is_some(),
                 hands,
                 "{kind:?} has fingers for its hands"
             );

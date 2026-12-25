@@ -287,7 +287,7 @@ impl Ik {
             if let Some((fingers, palm)) = gesture.hand_aim(is_left, t) {
                 aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
             }
-            if let Some(curls) = fingers::curls(gesture, t) {
+            if let Some(curls) = fingers::curls(gesture, is_left, t) {
                 self.fingers.apply(skeleton, is_left, &curls, weight);
             }
         }

@@ -2,8 +2,8 @@
 //! make a result up; here it is drawn, and the model is told. Understands
 //! German and, unless the figure speaks German, English.
 
-use nudgeling_brain::companion::lines::{self, fill};
-use nudgeling_protocol::{Gesture, Language, UiLanguage};
+use nudgeling_brain::companion::lines::{self, Topic, fill};
+use nudgeling_protocol::{DaemonToStage, Gesture, Language, Shown, UiLanguage};
 
 const MAX_DICE: usize = 6;
 const NUMBERS: [&str; MAX_DICE] = ["ein", "zwei", "drei", "vier", "fünf", "sechs"];
@@ -160,19 +160,49 @@ impl Throw {
         let result = self.result(language);
         match prompts {
             UiLanguage::De => format!(
-                "[Du hast gerade {what}. Ergebnis: {result}. Sag genau dieses Ergebnis, kurz.]"
+                "[Du hast gerade {what}. Ergebnis: {result}. Sag genau dieses Ergebnis in \
+                 einem kurzen Satz.]"
             ),
             UiLanguage::En => {
-                format!("[You just {what}. Result: {result}. Say exactly this result, briefly.]")
+                format!(
+                    "[You just {what}. Result: {result}. Say exactly this result in one short sentence.]"
+                )
             }
         }
     }
 
-    /// The same for the speech bubble, always right.
+    /// What the figure says about it.
     #[must_use]
-    pub fn bubble(&self, language: Language) -> String {
-        // No emoji: the fonts of the stage have neither coin nor die.
-        format!("{}!", self.result(language))
+    pub fn topic(&self) -> Topic {
+        match self {
+            Self::Coin(_) => Topic::CoinShows,
+            Self::Dice(dice) if dice.len() == 1 => Topic::DieShows,
+            Self::Dice(_) => Topic::DiceShow,
+        }
+    }
+
+    /// Puts the result into a line about [`Self::topic`].
+    #[must_use]
+    pub fn told(&self, line: &str, language: Language) -> String {
+        let result = self.result(language);
+        let place = match self.topic() {
+            Topic::CoinShows => "{side}",
+            Topic::DieShows => "{n}",
+            _ => "{dice}",
+        };
+        fill(line, &[(place, &result)])
+    }
+
+    /// The picture that goes with it, and what the stage reports afterwards.
+    #[must_use]
+    pub fn picture(&self) -> (DaemonToStage, Shown) {
+        match self {
+            Self::Coin(heads) => (DaemonToStage::TossCoin { heads: *heads }, Shown::Coin),
+            Self::Dice(dice) => {
+                let numbers = dice.clone();
+                (DaemonToStage::RollDice { numbers }, Shown::Dice)
+            }
+        }
     }
 
     /// Goes with it.
@@ -230,8 +260,15 @@ mod tests {
         let dice = Throw::Dice(vec![2, 5]);
         assert!(dice.note(Language::De).contains("2 und 5, zusammen 7"));
         assert!(dice.note(Language::Fr).contains("2 et 5, 7 au total"));
-        assert_eq!(Throw::Coin(false).bubble(Language::De), "Zahl!");
-        assert_eq!(Throw::Coin(true).bubble(Language::En), "heads!");
+        for throw in [Throw::Coin(false), Throw::Dice(vec![4]), dice] {
+            for language in Language::ALL {
+                for line in lines::of(language).all_about(throw.topic()) {
+                    let told = throw.told(line, language);
+                    assert!(!told.contains('{'), "{told}");
+                    assert!(told.contains(&throw.result(language)), "{told}");
+                }
+            }
+        }
         assert_eq!(Throw::Dice(vec![6, 6]).gesture(), Some(Gesture::Cheer));
         for _ in 0..50 {
             let Some(Throw::Dice(dice)) = Throw::hear("Wirf sechs Würfel", Language::De) else {

@@ -2,7 +2,7 @@
 //! figure says comes from the daemon.
 
 use nudgeling_protocol::{
-    Accessory, Activity, BlossomColor, Food, Hand, Language, MoodLabel, Temperament, UiLanguage,
+    Accessory, Activity, BlossomColor, Food, Language, MoodLabel, Temperament, UiLanguage,
 };
 
 macro_rules! texts {
@@ -41,9 +41,7 @@ texts! {
     PomodoroHelp: "25 Minuten arbeiten, 5 Minuten Pause, und wieder von vorn.", "Work for 25 minutes, rest for 5, and again.";
     CancelAlarm: "Wecker löschen", "Delete the alarm";
     PlayARound: "Eine Runde spielen", "Play a round";
-    Rock: "Stein", "Rock";
-    Paper: "Papier", "Paper";
-    Scissors: "Schere", "Scissors";
+    Hands: "Schere, Stein, Papier", "Rock, paper, scissors";
     Coin: "Münze", "Coin";
     Dice: "Würfel", "Die";
     GuessNumber: "Zahl raten", "Guess a number";
@@ -262,16 +260,6 @@ pub const fn activity(activity: Activity) -> T {
         Activity::Fish => T::Fish,
         Activity::Sleep => T::Sleep,
         Activity::Work => T::WorkAlong,
-    }
-}
-
-/// Name of a hand of rock, paper, scissors.
-#[must_use]
-pub const fn hand(hand: Hand) -> T {
-    match hand {
-        Hand::Rock => T::Rock,
-        Hand::Paper => T::Paper,
-        Hand::Scissors => T::Scissors,
     }
 }
 

@@ -89,6 +89,16 @@ topics! {
     RpsWon,
     /// The user won a round.
     RpsLost,
+    /// It won the whole game.
+    RpsGameWon,
+    /// The user won the whole game.
+    RpsGameLost,
+    /// The coin shows this `{side}`.
+    CoinShows,
+    /// The die shows this number `{n}`.
+    DieShows,
+    /// Several `{dice}` with their sum.
+    DiceShow,
     /// Begins to read.
     Read,
     /// Begins to drink tea.
@@ -418,6 +428,8 @@ pub struct Lines {
     pub scissors: String,
     /// It shows its `{hand}`.
     pub shows_hand: String,
+    /// Counts before the hands are shown, one word for each beat.
+    pub hand_count: Vec<String>,
     /// Side of a coin.
     pub heads: String,
     /// Side of a coin.
@@ -511,7 +523,13 @@ fn with_more<'a>(
     let mut all: Value = serde_json::from_str(json)?;
     for (name, lines) in more.flatten() {
         // Their order has a meaning.
-        let is_fixed = ["skills", "catches", "friend_says", "friend_answers"];
+        let is_fixed = [
+            "skills",
+            "catches",
+            "friend_says",
+            "friend_answers",
+            "hand_count",
+        ];
         let is_topic = all["topics"].get(name).is_some();
         let known = if is_topic {
             all["topics"].get_mut(name)

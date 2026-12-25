@@ -1,7 +1,7 @@
 //! The page for doing something together: timers, small games, pastimes.
 
 use egui::{Stroke, vec2};
-use nudgeling_protocol::{Activity, Hand, Together};
+use nudgeling_protocol::{Activity, Together};
 
 use super::{Menu, Page, View};
 use crate::draw;
@@ -30,26 +30,23 @@ impl Menu {
             widgets::name_and_help(ui, view.t(T::PlayARound), "");
             ui.add_space(5.0);
             ui.spacing_mut().item_spacing.y = GAP;
-            let hands = [Hand::Rock, Hand::Scissors, Hand::Paper];
-            let hands = hands.map(|hand| (view.t(text::hand(hand)), Together::ShowHand { hand }));
-            events.extend(choice(ui, &hands).map(UiEvent::Together));
-            let throws = [
-                (view.t(T::Coin), Together::Coin),
-                (view.t(T::Dice), Together::Dice),
-            ];
-            events.extend(choice(ui, &throws).map(UiEvent::Together));
-            // The guesses are typed or spoken, the ball flies over the desktop.
-            let outside = [
-                (view.t(T::GuessNumber), Together::GuessNumber),
-                (view.t(T::PlayBall), Together::Ball),
-            ];
-            if let Some(chosen) = choice(ui, &outside) {
-                self.close(events);
-                events.push(UiEvent::Together(chosen));
-            }
-            if let Some(chosen) = choice(ui, &[(view.t(T::Invite), Together::Invite)]) {
-                self.close(events);
-                events.push(UiEvent::Together(chosen));
+            // All of them are played with the figure, not in the menu.
+            for row in [
+                &[(view.t(T::Hands), Together::Hands)] as &[_],
+                &[
+                    (view.t(T::Coin), Together::Coin),
+                    (view.t(T::Dice), Together::Dice),
+                ],
+                &[
+                    (view.t(T::GuessNumber), Together::GuessNumber),
+                    (view.t(T::PlayBall), Together::Ball),
+                ],
+                &[(view.t(T::Invite), Together::Invite)],
+            ] {
+                if let Some(chosen) = choice(ui, row) {
+                    self.close(events);
+                    events.push(UiEvent::Together(chosen));
+                }
             }
             let size = vec2(ui.available_width(), 30.0);
             let four = widgets::Button::new(view.t(T::FourInARow), Kind::Inner)

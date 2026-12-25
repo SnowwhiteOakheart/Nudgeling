@@ -438,6 +438,13 @@ impl Body {
         }
     }
 
+    /// It stands on the floor with nothing in its hands soon; the stage waits
+    /// for it.
+    pub fn frees_hands(&self) {
+        self.pastimes.stop();
+        self.percher.leave();
+    }
+
     /// Gets down from its window first if it sits on one.
     fn play_ball(&self) {
         const PATIENCE: Duration = Duration::from_secs(12);

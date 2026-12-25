@@ -362,6 +362,17 @@ impl Rig for Avatar {
         self.walk_speed = meters_per_s;
     }
 
+    fn hand_frame(&self, is_left: bool) -> Affine3A {
+        let bone = if is_left { B::LeftHand } else { B::RightHand };
+        let Some(hand) = self.skeleton.bone(bone) else {
+            return Affine3A::from_translation(self.position + Vec3::Y * self.height * 0.7);
+        };
+        let turn = self.skeleton.turn(hand) * self.skeleton.rest_turns[hand].inverse();
+        let out = Vec3::X * if is_left { 1.0 } else { -1.0 };
+        let middle = self.skeleton.at(hand) + turn * out * self.height * HALF_HAND;
+        self.root() * Affine3A::from_rotation_translation(turn, middle)
+    }
+
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
         let root = self.root();
         let at = |node| root.transform_point3(self.skeleton.at(node));
@@ -541,6 +552,9 @@ impl Rig for Avatar {
         &self.model
     }
 }
+/// From the wrist to the middle of the hand, in body heights.
+const HALF_HAND: f32 = 0.045;
+
 /// Files do not say whether a figure is a woman. But only then does VRoid
 /// Studio (and whoever works like it) let springs move the bones of the chest.
 fn female_chest(model: &Model) -> Vec<NodeId> {

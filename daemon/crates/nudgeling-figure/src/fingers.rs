@@ -4,7 +4,7 @@
 use glam::{Quat, Vec3};
 
 use crate::bones::HumanBone as B;
-use crate::gesture::{Gesture, shows_hand};
+use crate::gesture::{COIN_CAUGHT_S, COIN_UP_S, Gesture, shows_hand};
 use crate::model::NodeId;
 use crate::skeleton::Skeleton;
 
@@ -15,6 +15,9 @@ const FULL_THUMB_CURL: [f32; 3] = [0.35, 0.6, 0.8];
 /// Curl per finger, thumb first: 0 = straight, 1 = fist.
 pub(crate) type Curls = [f32; 5];
 pub(crate) const OPEN: Curls = [0.0, 0.03, 0.03, 0.05, 0.08];
+const FLAT: Curls = [0.1, 0.0, 0.0, 0.0, 0.0];
+/// A fist with the thumb on top.
+const FLICKS: Curls = [0.2, 0.9, 1.0, 1.0, 1.0];
 const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
 const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
 const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
@@ -77,7 +80,7 @@ const RIGHT: [[B; 3]; 5] = [
 ];
 
 /// Curls for a gesture at `t`; `None` = the fingers stay as they are.
-pub(crate) fn curls(gesture: Gesture, t: f32) -> Option<Curls> {
+pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
     use Gesture as G;
     if gesture.is_hand_game() && !shows_hand(t) {
         return Some(FIST);
@@ -90,6 +93,10 @@ pub(crate) fn curls(gesture: Gesture, t: f32) -> Option<Curls> {
         G::Sulk | G::Yawn | G::Eat | G::Crouch | G::Jump => Some(SOFT),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(CURVED),
+        G::TossCoin if is_left => Some(FLAT),
+        G::TossCoin if t < COIN_UP_S => Some(FLICKS),
+        G::TossCoin if (COIN_CAUGHT_S - 0.05..COIN_CAUGHT_S + 0.4).contains(&t) => Some(FIST),
+        G::TossCoin => Some(OPEN),
         G::Scissors => Some(SCISSORS),
         G::Nuzzle | G::Sigh | G::Dance | G::Nod | G::ShakeHead | G::TurnAround => None,
     }
@@ -257,8 +264,8 @@ mod tests {
 
     #[test]
     fn counts_with_the_fist_first() {
-        assert_eq!(curls(Gesture::Scissors, 0.5), Some(FIST));
-        assert_eq!(curls(Gesture::Scissors, 2.0), Some(SCISSORS));
-        assert_eq!(curls(Gesture::Dance, 1.0), None);
+        assert_eq!(curls(Gesture::Scissors, false, 0.5), Some(FIST));
+        assert_eq!(curls(Gesture::Scissors, false, 2.0), Some(SCISSORS));
+        assert_eq!(curls(Gesture::Dance, false, 1.0), None);
     }
 }

@@ -15,14 +15,18 @@ Snowwhite Oakheart is the default on first launch.
 | Leo Winter | `leo_winter.vrm` |
 
 All five files come from the [OtakuSoul data collection](https://github.com/SnowwhiteOakheart/otakusoul-data/tree/main/avatars/vrm).
-The [model notices](https://github.com/SnowwhiteOakheart/otakusoul-data/blob/main/avatars/vrm/lizenzen.txt)
-credit Snowwhite Oakheart under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-The embedded [VRM Public License 1.0](https://vrm.dev/licenses/1.0/) metadata specifies personal non-profit use,
-required attribution and permission to modify and redistribute. The files are unchanged apart from their filenames.
+They are © 2026 Snowwhite Oakheart under the
+[OtakuSoul Avatar License 1.0](https://github.com/SnowwhiteOakheart/otakusoul-data/blob/main/avatars/vrm/OTAKUSOUL-AVATAR-LICENSE.md):
+use only in the builds of Nudgeling, OtakuSoul and OtakuSoul for Android published by Snowwhite Oakheart, not in forks or
+self-built versions, which must remove them. No redistribution of the files (unmodified installers may be passed on), no
+modification, no publications that generate revenue. The files are unchanged apart from their filenames.
+
+`snowwhite_oakheart.vrm` also contains the animations `Wings_Fold`, `Wings_Unfold`, `Wings_Folded_Idle`, `Wings_Flap` and
+`Wings_Glide`; Nudgeling does not play them yet.
 
 More of that collection can be loaded in the menu ("Figur" → "Weitere Figuren"). They are not part of this repository; name,
 maker, licence and source are written beside each loaded file (`<file>.license.txt`). Fan figures are marked as such.
 
-The application's MIT licence covers the Rust code separately.
+The application's MIT licence covers only the Rust code, not these figures.
 
 Other files in this folder are ignored by git. Respect the licence of each model.

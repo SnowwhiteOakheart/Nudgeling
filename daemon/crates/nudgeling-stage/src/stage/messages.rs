@@ -9,6 +9,7 @@ use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage, WornA
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
 use crate::geom::from_point;
+use crate::hands::Round;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
 use crate::ui_model::{Album, Bond, InnerLife, UiCommand, Voice};
@@ -44,10 +45,16 @@ impl Stage {
                 | M::PlayWithIcon { .. }
                 | M::PlayBall { .. }
                 | M::Avatar { .. }
+                | M::StartActivity { .. }
+                | M::PeekFromCorner
                 | M::Leave
         ) {
-            self.corner.cancel(c);
+            if !matches!(message, M::StartActivity { .. } | M::PeekFromCorner) {
+                self.corner.cancel(c);
+            }
+            self.cancel_closeup();
         }
+        let c = &mut self.controller;
         match message {
             // Handled by the connection.
             M::Hello { .. } => {}
@@ -145,7 +152,10 @@ impl Stage {
                 c.rig_mut().set_accessory(self.accessory);
                 self.ui.accessories.clone_from(accessories);
                 self.ui.settings = Some(message);
-                self.resize_figure(f32::from(figure_size).clamp(30.0, 300.0) / 100.0);
+                self.size_share = f32::from(figure_size).clamp(30.0, 300.0) / 100.0;
+                if !self.closeup.is_large() {
+                    self.resize_figure(self.size_share);
+                }
             }
             M::VoiceStatus {
                 state,
@@ -242,7 +252,10 @@ impl Stage {
                 }
             }
             // Its hands are busy with the ball, or nobody would see them.
-            M::PlayGesture { .. } if self.ball.is_playing() || self.corner.is_playing() => {}
+            M::PlayGesture { .. }
+                if self.ball.is_playing()
+                    || self.corner.is_playing()
+                    || self.closeup.is_playing() => {}
             M::PlayGesture { gesture } => {
                 c.play(gesture_of(gesture));
                 if c.is_pushing_away() {
@@ -253,6 +266,36 @@ impl Stage {
                     self.shove.stop();
                 }
             }
+            M::PlayHands => {
+                self.make_room();
+                let c = &mut self.controller;
+                self.hands.start(&mut self.closeup, c);
+            }
+            M::HandRound {
+                user,
+                buddy,
+                count,
+                wins,
+                is_last,
+            } => {
+                self.make_room();
+                let round = Round {
+                    user,
+                    buddy,
+                    count,
+                    wins,
+                    is_last,
+                };
+                let c = &mut self.controller;
+                self.hands.play(round, &mut self.closeup, c);
+            }
+            M::TossCoin { heads } => {
+                self.make_room();
+                self.stop_showing();
+                let c = &mut self.controller;
+                self.coin.start(heads, &mut self.closeup, c);
+            }
+            M::RollDice { numbers } => self.dice.start(&numbers),
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
@@ -302,6 +345,21 @@ impl Stage {
                 frames,
             } => c.speak(utterance_id, frames),
             M::StopSpeaking { utterance_id } => c.stop_speaking(utterance_id),
+        }
+    }
+}
+
+impl Stage {
+    /// Whatever it does ends, so that its hands are free.
+    fn make_room(&mut self) {
+        let c = &mut self.controller;
+        self.corner.cancel(c);
+        self.game.cancel(c);
+        self.ball.stop(c, &mut self.outgoing);
+        self.bedtime.stop(c);
+        self.pastime.stop(c);
+        if self.is_menu_open {
+            self.set_menu(false);
         }
     }
 }

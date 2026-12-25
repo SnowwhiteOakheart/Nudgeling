@@ -877,6 +877,14 @@ impl Conversation {
         }
     }
 
+    /// It does not tell how a throw ends before the user can see it.
+    async fn until_shown(&self, cancel: &CancellationToken) {
+        tokio::select! {
+            () = cancel.cancelled() => {}
+            () = self.reflexes.until_shown() => {}
+        }
+    }
+
     /// Ends `turn` with a fixed line, because no model answers.
     async fn answer_alone(
         &self,
@@ -887,6 +895,7 @@ impl Conversation {
     ) -> TurnReport {
         self.reflexes.listen(user_text).await;
         let line = self.reflexes.answer_after(user_text, handled).line;
+        self.until_shown(cancel).await;
         self.write(&line, &line);
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
@@ -955,6 +964,9 @@ impl Conversation {
         };
         let mut moved = None;
         let handled = self.reflexes.play_or_move(user_text);
+        if handled.is_some() {
+            self.until_shown(&cancel).await;
+        }
         if let Some(handled) = &handled {
             match &handled.for_model {
                 // At the end: what was read ahead stays valid.

@@ -10,9 +10,9 @@ use nudgeling_protocol::{
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
     HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
     MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure, QuietHours,
-    ScreenPoint, ScreenRect, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together,
-    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
-    WornAt,
+    ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament, Thing,
+    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -510,6 +510,45 @@ fn music_and_ball() {
 }
 
 #[test]
+fn throws_and_hands() {
+    assert_daemon(&DaemonToStage::PlayHands, json!({"type": "play_hands"}));
+    assert_daemon(
+        &DaemonToStage::HandRound {
+            user: Hand::Rock,
+            buddy: Hand::Paper,
+            count: vec!["a".into(), "b".into(), "c".into()],
+            wins: [1, 2],
+            is_last: true,
+        },
+        json!({
+            "type": "hand_round", "user": "rock", "buddy": "paper",
+            "count": ["a", "b", "c"], "wins": [1, 2], "is_last": true
+        }),
+    );
+    assert_daemon(
+        &DaemonToStage::TossCoin { heads: true },
+        json!({"type": "toss_coin", "heads": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::RollDice {
+            numbers: vec![2, 6],
+        },
+        json!({"type": "roll_dice", "numbers": [2, 6]}),
+    );
+    for (what, name) in [
+        (Shown::Coin, "coin"),
+        (Shown::Dice, "dice"),
+        (Shown::Hands, "hands"),
+        (Shown::HandsOver, "hands_over"),
+    ] {
+        assert_stage(
+            &StageToDaemon::Shown { what },
+            json!({"type": "shown", "what": name}),
+        );
+    }
+}
+
+#[test]
 fn tasks_and_album() {
     assert_daemon(
         &DaemonToStage::Tasks {
@@ -583,6 +622,7 @@ fn doing_things_together() {
             },
             json!({"kind": "show_hand", "hand": "scissors"}),
         ),
+        (Together::Hands, json!({"kind": "hands"})),
         (Together::Coin, json!({"kind": "coin"})),
         (Together::Dice, json!({"kind": "dice"})),
         (Together::GuessNumber, json!({"kind": "guess_number"})),

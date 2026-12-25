@@ -5,10 +5,12 @@
 //! buddy's and only tells the model how the round went.
 
 use nudgeling_brain::companion::lines;
-use nudgeling_protocol::{Gesture, Hand, Language, UiLanguage};
+use nudgeling_protocol::{Hand, Language, UiLanguage};
 
 /// After a round, a hand named within this many turns starts the next one.
 const PATIENCE: u8 = 2;
+/// Who wins so many rounds wins the game.
+const NEEDED: u8 = 2;
 /// A next round is only a few words long ("Nochmal, ich nehme Stein").
 const MAX_WORDS: usize = 6;
 
@@ -77,16 +79,6 @@ impl Round {
         }
     }
 
-    /// Shows the buddy's hand.
-    #[must_use]
-    pub const fn gesture(self) -> Gesture {
-        match self.buddy {
-            Hand::Rock => Gesture::Rock,
-            Hand::Paper => Gesture::Paper,
-            Hand::Scissors => Gesture::Scissors,
-        }
-    }
-
     /// What the model has to know.
     #[must_use]
     pub fn note(self, language: Language) -> String {
@@ -135,9 +127,33 @@ pub const fn invitation(language: Language) -> &'static str {
 pub struct Game {
     /// Turns left in which a hand counts without naming the game.
     open: u8,
+    /// Rounds won in this game: by the user, by the buddy.
+    wins: [u8; 2],
 }
 
 impl Game {
+    /// Counts a round. Returns who has won how many, and whether the game is
+    /// over; then the next one starts at zero.
+    pub fn count(&mut self, round: Round) -> ([u8; 2], bool) {
+        match round.user_won() {
+            Some(true) => self.wins[0] += 1,
+            Some(false) => self.wins[1] += 1,
+            None => {}
+        }
+        let wins = self.wins;
+        let is_over = wins.contains(&NEEDED);
+        if is_over {
+            self.over();
+        }
+        (wins, is_over)
+    }
+
+    /// They stopped playing.
+    pub const fn over(&mut self) {
+        self.wins = [0; 2];
+        self.open = 0;
+    }
+
     /// Whether the last text named the game without a hand.
     #[must_use]
     pub const fn waits_for_hand(&self) -> bool {
@@ -230,6 +246,20 @@ mod tests {
         );
         let long = "Kannst du mir sagen, wo ich gutes Papier für meinen Drucker kaufe?";
         assert_eq!(heard(&mut game, long), None);
+    }
+
+    #[test]
+    fn two_rounds_win_the_game() {
+        let mut game = Game::default();
+        let round = |user| Round {
+            user,
+            buddy: Hand::Rock,
+        };
+        assert_eq!(game.count(round(Hand::Paper)), ([1, 0], false));
+        assert_eq!(game.count(round(Hand::Rock)), ([1, 0], false));
+        assert_eq!(game.count(round(Hand::Scissors)), ([1, 1], false));
+        assert_eq!(game.count(round(Hand::Paper)), ([2, 1], true));
+        assert_eq!(game.count(round(Hand::Rock)), ([0, 0], false));
     }
 
     #[test]

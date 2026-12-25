@@ -39,6 +39,8 @@ mostly does, but it has a will of its own; ask again and it gives in.
 **Do things together**, on the pages "Zusammen" and "Album" of the menu or by voice:
 
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
+  * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
+    it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
 * timer, pomodoro and a list of tasks ("Setz Müll rausbringen auf die Liste", "Der Müll ist erledigt")
 * reading, tea, fishing, working along, dancing
 * inviting a friend: a second figure drops in for a few minutes

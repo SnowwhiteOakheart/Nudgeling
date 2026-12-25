@@ -130,5 +130,5 @@ cargo test --workspace
 
 ## License
 
-The code is licensed under [MIT](LICENSE). The [bundled figures](avatars/README.md) have separate licences
-for personal, non-profit use and require attribution. The packaged folder includes `THIRD-PARTY.txt`.
+The code is licensed under [MIT](LICENSE). The [bundled figures](avatars/README.md) are not:
+they may only be used in the published builds, not in forks or self-built versions. The packaged folder includes `THIRD-PARTY.txt`.

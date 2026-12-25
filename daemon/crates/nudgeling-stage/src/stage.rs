@@ -18,11 +18,13 @@ use nudgeling_protocol::{
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
 use crate::clicks::ClickSwitch;
+use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
+use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
 use crate::interaction::Interaction;
@@ -33,6 +35,7 @@ use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
+use crate::throws::{CoinToss, DiceRoll};
 use crate::touch::Touch;
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
 
@@ -111,6 +114,12 @@ pub struct Stage {
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
+    closeup: Closeup,
+    hands: HandGame,
+    coin: CoinToss,
+    dice: DiceRoll,
+    /// The size the user wants, 1.0 = as usual.
+    size_share: f32,
     doorway: Doorway,
     corner: Corner,
     clicks: ClickSwitch,
@@ -170,6 +179,11 @@ impl Stage {
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
+            closeup: Closeup::default(),
+            hands: HandGame::default(),
+            coin: CoinToss::default(),
+            dice: DiceRoll::default(),
+            size_share: 1.0,
             doorway: Doorway::default(),
             corner: Corner::default(),
             clicks: ClickSwitch::default(),
@@ -269,13 +283,16 @@ impl Stage {
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
         props.extend_from_slice(self.ball.props());
+        props.extend_from_slice(self.hands.props());
+        props.extend(self.coin.props(&self.controller));
+        props.extend(self.dice.props(&self.controller));
         props
     }
 
     /// How much of figure and things is left, `0.0..=1.0`: asleep it fades.
     #[must_use]
     pub fn opacity(&self) -> f32 {
-        self.bedtime.opacity() * self.corner.opacity()
+        self.bedtime.opacity() * self.corner.opacity() * self.closeup.opacity()
     }
 
     /// The figure lies below a blanket to the left of this x, in the world.
@@ -355,6 +372,7 @@ impl Stage {
             PointerEvent::Moved => {
                 if !self.game.is_playing()
                     && !self.corner.is_playing()
+                    && !self.closeup.is_playing()
                     && let Some(zone) = self.touch.hover(c, at, self.time, &mut self.outgoing)
                     && zone != TouchZone::Private
                 {
@@ -377,6 +395,15 @@ impl Stage {
                 if self.corner.is_playing() {
                     if Touch::is_on_figure(c, at) {
                         self.corner.shoo();
+                    }
+                    return;
+                }
+                if self.closeup.is_playing() {
+                    // Its hands are busy; the right button ends the game.
+                    if button == MouseButton::Left {
+                        self.hands.choose(at, c, &mut self.outgoing);
+                    } else if Touch::is_on_figure(c, at) {
+                        self.stop_showing();
                     }
                     return;
                 }
@@ -469,6 +496,7 @@ impl Stage {
         if self.asks_to_stay.is_some() {
             return;
         }
+        self.cancel_closeup();
         self.game.cancel(&mut self.controller);
         self.ball.stop(&mut self.controller, &mut self.outgoing);
         self.controller.stop_gesture();
@@ -594,6 +622,52 @@ impl Stage {
         self.controller.space.aim(anchor, None);
     }
 
+    /// Ends hands and coin; the figure gets its size back with a fade.
+    pub(super) fn stop_showing(&mut self) {
+        let c = &mut self.controller;
+        self.hands.stop(&mut self.closeup, c, &mut self.outgoing);
+        self.coin.stop(&mut self.closeup, c, &mut self.outgoing);
+    }
+
+    /// The same at once, for something more important.
+    pub(super) fn cancel_closeup(&mut self) {
+        self.stop_showing();
+        if let Some(at) = self.closeup.cancel() {
+            self.shrink(at);
+        }
+    }
+
+    fn shrink(&mut self, at: Vec2) {
+        if self.controller.is_free() {
+            self.controller.teleport(at);
+        }
+        self.resize_figure(self.size_share);
+    }
+
+    fn update_closeup(&mut self, delta: f32) {
+        match self.closeup.update(delta, &mut self.controller) {
+            Some(Change::Grow { height, x }) => {
+                let c = &mut self.controller;
+                c.teleport(vec2(x, c.anchor.y));
+                let share = height / (c.rig().height().max(0.01) * PIXELS_PER_METER);
+                self.resize_figure(share);
+            }
+            Some(Change::Shrink { at }) => self.shrink(at),
+            Some(Change::GaveUp) => self.stop_showing(),
+            None => {}
+        }
+        let c = &mut self.controller;
+        let (closeup, out) = (&mut self.closeup, &mut self.outgoing);
+        self.hands
+            .update(delta, closeup, c, out, &mut self.commands);
+        self.coin.update(delta, closeup, c, out);
+        self.dice.update(delta, c, out);
+        // Whatever ended the game: nobody needs it large any more.
+        if !self.hands.is_playing() && !self.coin.is_playing() {
+            self.closeup.go();
+        }
+    }
+
     /// Another size for the figure, 1.0 = as usual.
     fn resize_figure(&mut self, share: f32) {
         self.corner.cancel(&mut self.controller);
@@ -635,7 +709,10 @@ impl Stage {
         self.doorway.update(delta, c);
         self.corner.update(delta, c);
         self.ball.update(delta, c, &mut self.outgoing);
-        let hands_are_full = self.icon_play.is_playing()
+        self.update_closeup(delta);
+        let c = &mut self.controller;
+        let hands_are_full = self.closeup.is_playing()
+            || self.icon_play.is_playing()
             || self.game.is_playing()
             || self.ball.is_playing()
             || self.corner.is_playing();
@@ -655,6 +732,8 @@ impl Stage {
             || self.asks_to_stay.is_some()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
+            || self.closeup.is_playing()
+            || self.dice.is_playing()
             || self.doorway.is_crossing()
             || self.corner.is_playing()
             || self.groove.is_playing()
@@ -733,6 +812,12 @@ impl Stage {
         let ui = &mut self.ui;
         let head = self.corner.head();
         let figure = head.unwrap_or_else(|| c.screen_bounds().into());
+        // The bubble stays above the dice.
+        let above = self.dice.area(c).map_or(figure.min.y, |dice| dice.min.y);
+        let figure = Rect {
+            min: vec2(figure.min.x, figure.min.y.min(above)),
+            max: figure.max,
+        };
         ui.figure = figure.moved(-c.space.window().min);
         ui.area = c
             .space
@@ -756,7 +841,11 @@ impl Stage {
     fn update_clicks(&mut self, delta: f32) {
         let food = self.ui.food.map(|food| food.rect());
         let ball = self.ball.target(&self.controller);
-        let panels: Vec<Rect> = self.panels.iter().copied().chain(ball).collect();
+        let hands = self.hands.targets(&self.controller);
+        let panels: Vec<Rect> = (self.panels.iter().copied())
+            .chain(ball)
+            .chain(hands)
+            .collect();
         let told = self.clicks.update(
             delta,
             &self.controller,
@@ -784,10 +873,13 @@ impl Stage {
             || self.is_menu_open
             || self.asks_to_stay.is_some()
             || self.game.is_playing()
-            || self.corner.is_playing();
+            || self.corner.is_playing()
+            || self.closeup.is_playing()
+            || self.dice.is_playing();
+        let is_elsewhere = self.corner.is_playing() || self.closeup.is_large();
         let state = match self.last_state {
             // For the daemon it stays where it was: it will be back there.
-            Some((at, bounds, _, _)) if self.corner.is_playing() => (at, bounds, busy, None),
+            Some((at, bounds, _, _)) if is_elsewhere => (at, bounds, busy, None),
             _ => (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on()),
         };
         if self.last_state != Some(state) {

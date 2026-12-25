@@ -150,6 +150,14 @@ pub trait Rig {
         self.position() + Vec3::Y * self.height() * 0.9
     }
 
+    /// The middle of a hand as posed by the last `update`, world space: at rest
+    /// (T-pose, palms down) without rotation, so y points out of its back.
+    fn hand_frame(&self, is_left: bool) -> Affine3A {
+        let h = self.height();
+        let x = if is_left { 0.07 } else { -0.07 };
+        Affine3A::from_translation(self.position() + Vec3::new(x, 0.72, 0.17) * h)
+    }
+
     /// Where nobody wants to be stroked: middles and radii, world space.
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
         let h = self.height();

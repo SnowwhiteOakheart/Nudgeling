@@ -284,6 +284,37 @@ pub enum DaemonToStage {
         skill: f32,
     },
 
+    /// Play rock, paper, scissors with the user, until [`Shown::HandsOver`]. A
+    /// hand the user chooses comes as [`Together::ShowHand`].
+    PlayHands,
+
+    /// A round of it is decided: count, then show both hands. Starts the game
+    /// if there is none.
+    HandRound {
+        /// The user's hand.
+        user: Hand,
+        /// The avatar's hand.
+        buddy: Hand,
+        /// One word for each of the three beats.
+        count: Vec<String>,
+        /// Rounds won so far, this one included: by the user, by the avatar.
+        wins: [u8; 2],
+        /// The game is over after it.
+        is_last: bool,
+    },
+
+    /// Toss a coin, catch it and show it on the back of the hand.
+    TossCoin {
+        /// Heads, else tails.
+        heads: bool,
+    },
+
+    /// Roll dice above the avatar's head.
+    RollDice {
+        /// What they show in the end, `1..=6` each.
+        numbers: Vec<u8>,
+    },
+
     /// Begin something that takes minutes, until [`Self::StopActivity`]. The
     /// stage gives up on its own when the avatar is carried or walks; the
     /// daemon knows about both.
@@ -1043,6 +1074,13 @@ pub enum StageToDaemon {
         state: BallState,
     },
 
+    /// The user can see now how a throw or a round ended, or could not be shown
+    /// it: time to talk about it.
+    Shown {
+        /// What.
+        what: Shown,
+    },
+
     /// The user wants to do something with the avatar, chosen in the menu.
     DoTogether {
         /// What.
@@ -1117,6 +1155,8 @@ pub enum Together {
         /// Start.
         on: bool,
     },
+    /// Plays rock, paper, scissors.
+    Hands,
     /// A round of rock, paper, scissors.
     ShowHand {
         /// The user's hand.
@@ -1255,6 +1295,20 @@ pub enum BallState {
     Missed,
     /// They stopped.
     Over,
+}
+
+/// What [`StageToDaemon::Shown`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shown {
+    /// The coin of [`DaemonToStage::TossCoin`].
+    Coin,
+    /// The dice of [`DaemonToStage::RollDice`].
+    Dice,
+    /// Both hands of [`DaemonToStage::HandRound`].
+    Hands,
+    /// The game of [`DaemonToStage::PlayHands`] is over.
+    HandsOver,
 }
 
 /// Something the avatar wears.

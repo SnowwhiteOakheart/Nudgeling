@@ -248,6 +248,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.save(&folder.join(format!("{name}.png")))?;
                 continue;
             }
+            // Rock, paper, scissors: chooses, counts, shows.
+            "hands" | "hands_count" | "hands_rock" | "hands_paper" | "hands_scissors" => {
+                s.tell(json!({"type": "play_hands"}))?;
+                s.play(1.6);
+                let (user, buddy) = match name.as_str() {
+                    "hands_rock" => ("scissors", "rock"),
+                    "hands_paper" => ("rock", "paper"),
+                    _ => ("paper", "scissors"),
+                };
+                if name != "hands" {
+                    s.tell(json!({"type": "hand_round", "user": user, "buddy": buddy,
+                        "count": ["Schnick", "Schnack", "Schnuck!"], "wins": [1, 0], "is_last": false}))?;
+                    s.play(if name == "hands_count" { 0.75 } else { 2.2 });
+                }
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
+            // In the air, caught, covered, uncovered.
+            "coin_up" | "coin_fly" | "coin_caught" | "coin_covered" | "coin_heads" | "coin_tails" => {
+                s.tell(json!({"type": "toss_coin", "heads": name != "coin_tails"}))?;
+                s.play(0.75 + match name.as_str() {
+                    "coin_up" => 0.6,
+                    "coin_fly" => 1.2,
+                    "coin_caught" => 1.95,
+                    "coin_covered" => 2.6,
+                    _ => 4.2,
+                });
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
+            "die_rolls" | "die" | "dice" => {
+                let numbers = if name == "dice" { vec![1, 4, 6] } else { vec![5] };
+                s.tell(json!({"type": "roll_dice", "numbers": numbers}))?;
+                s.play(if name == "die_rolls" { 0.5 } else { 2.6 });
+                s.tell(json!({"type": "show_bubble", "text": "Der Würfel zeigt eine 5!", "duration_ms": 8000}))?;
+                s.play(0.4);
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
             "fling_wind_up" | "fling_away" => {
                 s.tell(json!({"type": "play_gesture", "gesture": "fling_away"}))?;
                 s.play(if name == "fling_away" { 0.55 } else { 0.27 });

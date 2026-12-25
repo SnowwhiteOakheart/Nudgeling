@@ -12,12 +12,14 @@ pub mod bedtime;
 pub mod body;
 pub mod click_mask;
 pub mod clicks;
+pub mod closeup;
 pub mod controller;
 pub mod corner;
 pub mod doorway;
 pub mod figures;
 pub mod geom;
 pub mod groove;
+pub mod hands;
 pub mod hide_and_seek;
 pub mod icon_play;
 pub mod interaction;
@@ -33,6 +35,7 @@ pub mod space;
 pub mod stage;
 #[cfg(test)]
 mod test_rig;
+pub mod throws;
 pub mod touch;
 pub mod ui_model;
 

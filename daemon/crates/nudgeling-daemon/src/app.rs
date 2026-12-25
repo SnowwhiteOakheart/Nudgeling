@@ -190,6 +190,7 @@ impl Ctx {
                 tokio::spawn(async move {
                     reflexes.listen(&text).await;
                     let reply = reflexes.answer(&text);
+                    reflexes.until_shown().await;
                     let line = match excuse {
                         Some(excuse) if !reply.understood => excuse.to_owned(),
                         _ => reply.line,
@@ -1375,6 +1376,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
             StageToDaemon::Ball { state } => ctx.life.played_ball(state),
+            StageToDaemon::Shown { what } => ctx.life.shown(&ctx.reflexes, what),
             StageToDaemon::AddTask { text } => ctx.life.add_task(&text),
             StageToDaemon::FinishTask { id } => ctx.life.finish_task(id),
             StageToDaemon::DropTask { id } => life::lock(ctx.life.companion()).drop_task(id),

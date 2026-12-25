@@ -8,7 +8,7 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food, Hand,
+    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food,
     Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament,
     Together, UiLanguage, VoiceState,
 };
@@ -314,13 +314,10 @@ fn timers_games_and_pastimes() {
     click(&mut h, "10 min");
     click(&mut h, "Wecker löschen: 10:30 Pizza aus dem Ofen holen");
     switch(&mut h, "Pomodoro");
-    let rock = Together::ShowHand { hand: Hand::Rock };
-    click(&mut h, "Stein");
     let expected = [
         Together::Timer { minutes: 10 },
         Together::CancelAlarm { id: 4 },
         Together::Pomodoro { on: true },
-        rock,
     ];
     assert_eq!(events(&mut h), expected.map(UiEvent::Together));
     assert!(h.state().ui.is_menu_open());
@@ -328,7 +325,13 @@ fn timers_games_and_pastimes() {
     let fish = Together::Activity {
         activity: Activity::Fish,
     };
-    for (label, what) in [("Zahl raten", Together::GuessNumber), ("Angeln", fish)] {
+    for (label, what) in [
+        ("Schere, Stein, Papier", Together::Hands),
+        ("Münze", Together::Coin),
+        ("Würfel", Together::Dice),
+        ("Zahl raten", Together::GuessNumber),
+        ("Angeln", fish),
+    ] {
         let mut h = open(input(), Page::Together);
         click(&mut h, label);
         assert_eq!(

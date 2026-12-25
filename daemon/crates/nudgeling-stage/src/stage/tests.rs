@@ -3,8 +3,8 @@ use crate::figures::Figures;
 use crate::test_rig::{DT, TestRig, near};
 use nudgeling_protocol::DaemonToStage;
 use nudgeling_protocol::{
-    Food, HorizontalDirection, InterruptReason, Language, Locomotion, QuietHours, TouchKind,
-    UiLanguage, WindowInteraction,
+    Food, Hand, HorizontalDirection, InterruptReason, Language, Locomotion, QuietHours, Shown,
+    Together, TouchKind, UiLanguage, WindowInteraction,
 };
 
 const PRIMARY: Monitor = Monitor {
@@ -700,4 +700,115 @@ fn flings_the_pointer_to_the_edge_of_the_screen() {
     go(&mut stage, right - height * 0.5);
     let x = fling(&mut stage, 1.0, 0.0);
     assert!(x > left && x < left + margin, "{x}");
+}
+
+fn about(a: f32, b: f32, off: f32) -> bool {
+    (a - b).abs() <= off
+}
+
+fn round(wins: [u8; 2], is_last: bool) -> DaemonToStage {
+    DaemonToStage::HandRound {
+        user: Hand::Paper,
+        buddy: Hand::Rock,
+        count: ["a", "b", "c"].map(String::from).to_vec(),
+        wins,
+        is_last,
+    }
+}
+
+#[test]
+fn plays_rock_paper_scissors_large_and_shrinks_again() {
+    let mut stage = stage();
+    run(&mut stage, 1.0);
+    let height = stage.controller.height_px();
+    let anchor = stage.controller.anchor;
+    stage.on_message(DaemonToStage::PlayHands);
+    run(&mut stage, 1.5);
+    let large = stage.controller.height_px();
+    assert!(large > PRIMARY.rect.height as f32 * 0.5, "{large}");
+    // Another size meanwhile counts afterwards.
+    stage.on_message(settings(50, None));
+    assert!(about(stage.controller.height_px(), large, 0.1));
+    let _ = told(&mut stage);
+
+    // The user clicks the third hand.
+    let targets = stage.hands.targets(&stage.controller);
+    assert_eq!(targets.len(), 3);
+    let at = stage.controller.space.to_screen(targets[2].center());
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+    let hand = Hand::Paper;
+    let what = Together::ShowHand { hand };
+    let chosen = StageToDaemon::DoTogether { what };
+    assert!(told(&mut stage).contains(&chosen));
+    let _ = stage.take_ui_commands();
+    stage.on_message(round([1, 0], false));
+    run(&mut stage, 1.2);
+    assert!(told(&mut stage).is_empty(), "still counting");
+    let words = stage.take_ui_commands();
+    let bubbles = words
+        .iter()
+        .filter(|c| matches!(c, UiCommand::ShowBubble { .. }));
+    assert_eq!(bubbles.count(), 3);
+    run(&mut stage, 0.8);
+    let shown = |what| StageToDaemon::Shown { what };
+    assert_eq!(told(&mut stage), [shown(Shown::Hands)]);
+    run(&mut stage, 3.0);
+    assert_eq!(stage.hands.targets(&stage.controller).len(), 3, "again");
+
+    stage.on_message(round([2, 0], true));
+    run(&mut stage, 8.0);
+    assert_eq!(
+        told(&mut stage),
+        [shown(Shown::Hands), shown(Shown::HandsOver)]
+    );
+    assert!(about(stage.controller.height_px(), height * 0.5, 1.0));
+    assert!(about(stage.controller.anchor.x, anchor.x, 1.0));
+    assert!(stage.hands.props().is_empty() && about(stage.opacity(), 1.0, 0.01));
+}
+
+#[test]
+fn something_more_important_ends_the_large_figure() {
+    for start in [
+        DaemonToStage::PlayHands,
+        DaemonToStage::TossCoin { heads: true },
+    ] {
+        let mut stage = stage();
+        run(&mut stage, 1.0);
+        let height = stage.controller.height_px();
+        stage.on_message(start);
+        run(&mut stage, 1.5);
+        assert!(stage.controller.height_px() > height * 1.5);
+        let _ = told(&mut stage);
+        stage.on_message(push(3));
+        assert!(about(stage.controller.height_px(), height, 0.1));
+        let ends = |m: &StageToDaemon| matches!(m, StageToDaemon::Shown { .. });
+        assert_eq!(told(&mut stage).iter().filter(|m| ends(m)).count(), 1);
+    }
+}
+
+#[test]
+fn throws_are_told_once_they_can_be_seen() {
+    let mut stage = stage();
+    run(&mut stage, 1.0);
+    let height = stage.controller.height_px();
+    let _ = told(&mut stage);
+    stage.on_message(DaemonToStage::RollDice { numbers: vec![3] });
+    run(&mut stage, 1.5);
+    assert!(told(&mut stage).is_empty(), "it still rolls");
+    assert!(stage.dice.area(&stage.controller).is_some());
+    run(&mut stage, 1.0);
+    let shown = |what| StageToDaemon::Shown { what };
+    assert_eq!(told(&mut stage), [shown(Shown::Dice)]);
+    run(&mut stage, 6.0);
+    assert!(!stage.dice.is_playing());
+
+    stage.on_message(DaemonToStage::TossCoin { heads: false });
+    run(&mut stage, 3.0);
+    assert!(told(&mut stage).is_empty(), "it covers the coin");
+    run(&mut stage, 2.0);
+    assert_eq!(told(&mut stage), [shown(Shown::Coin)]);
+    run(&mut stage, 5.0);
+    assert!(told(&mut stage).is_empty(), "only once");
+    assert!(about(stage.controller.height_px(), height, 0.1));
 }

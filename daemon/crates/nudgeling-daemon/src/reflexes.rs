@@ -17,7 +17,8 @@ use nudgeling_brain::companion::profile::Heard;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
-use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Together};
+use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Shown, Together};
+use tokio::sync::Notify;
 
 use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
@@ -31,6 +32,8 @@ use crate::songs;
 
 /// It works along for as long as the user does.
 const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
+/// A stage that does not answer; hopping down from a window is included.
+const SHOWN_WITHIN: Duration = Duration::from_secs(14);
 const GAME_BUBBLE_MS: u32 = 4000;
 /// Longer sentences are no small talk.
 const SMALL_TALK_WORDS: usize = 6;
@@ -75,6 +78,15 @@ pub enum Tone {
 struct Games {
     hands: rps::Game,
     guessing: guessing::Game,
+    shows: Option<Shows>,
+}
+
+/// The stage shows a throw or a round right now. Until it can be seen nobody
+/// talks about how it ended.
+#[derive(Debug)]
+struct Shows {
+    what: Shown,
+    then: Reaction,
 }
 
 /// Answers without a language model. Cheap to clone.
@@ -86,6 +98,8 @@ pub struct Reflexes {
     settings: SharedSettings,
     mood: Arc<Mutex<DefaultMoodEngine>>,
     games: Arc<Mutex<Games>>,
+    /// Something was shown.
+    shown: Arc<Notify>,
     backups: Option<Backups>,
     desktop: Option<Arc<dyn DesktopAdapter>>,
     /// Name of what plays, since [`Self::listen`].
@@ -109,6 +123,7 @@ impl Reflexes {
             settings,
             mood,
             games: Arc::default(),
+            shown: Arc::default(),
             backups: None,
             desktop: None,
             song: Arc::default(),
@@ -170,6 +185,80 @@ impl Reflexes {
         });
     }
 
+    /// Lets the stage show how something ends. Without a stage nobody waits.
+    fn stages(&self, message: DaemonToStage, what: Shown, gesture: Option<Gesture>) {
+        if self.hub.connected_stages() == 0 {
+            return;
+        }
+        if let Some(body) = self.body.as_ref().filter(|_| what != Shown::Dice) {
+            body.frees_hands();
+        }
+        self.games().shows = Some(Shows {
+            what,
+            then: Reaction {
+                gesture,
+                ..Reaction::default()
+            },
+        });
+        self.hub.send(message);
+    }
+
+    /// Ends the turn of the menu: the line comes when it can be seen.
+    fn once_shown(&self, line: String) -> Option<Reaction> {
+        match &mut self.games().shows {
+            Some(shows) => {
+                shows.then.line = Some(line);
+                shows.then.face = Some((Expression::Happy, 2000));
+                None
+            }
+            None => Some(says(line)),
+        }
+    }
+
+    /// The user can see now how it ended. Returns what goes with it.
+    pub fn shown(&self, what: Shown) -> Option<Reaction> {
+        let mut games = self.games();
+        let is_over = what == Shown::HandsOver;
+        if is_over {
+            games.hands.over();
+        }
+        let shows = games
+            .shows
+            .take_if(|s| s.what == what || (is_over && s.what == Shown::Hands))?;
+        drop(games);
+        self.shown.notify_waiters();
+        Some(shows.then)
+    }
+
+    /// Waits until the user can see how the game went that
+    /// [`Self::play_or_move`] played.
+    pub async fn until_shown(&self) {
+        let wait = async {
+            loop {
+                let shown = self.shown.notified();
+                tokio::pin!(shown);
+                shown.as_mut().enable();
+                if self.games().shows.is_none() {
+                    return;
+                }
+                shown.await;
+            }
+        };
+        if tokio::time::timeout(SHOWN_WITHIN, wait).await.is_err() {
+            tracing::warn!("the stage did not show the game");
+            self.games().shows = None;
+        }
+    }
+
+    fn invites_to_hands(&self) -> String {
+        self.games().hands.invite();
+        if let Some(body) = &self.body {
+            body.frees_hands();
+        }
+        self.hub.send(DaemonToStage::PlayHands);
+        self.words(Topic::RpsInvite)
+    }
+
     /// Plays along or moves if `text` asks for it.
     pub fn play_or_move(&self, text: &str) -> Option<Handled> {
         let language = self.language();
@@ -188,7 +277,7 @@ impl Reflexes {
         if waits {
             return Some(Handled {
                 for_model: ForModel::Note(rps::invitation(language).to_owned()),
-                line: self.words(Topic::RpsInvite),
+                line: self.invites_to_hands(),
             });
         }
         if let Some(throw) = Throw::hear(text, language) {
@@ -300,13 +389,28 @@ impl Reflexes {
         let language = self.language();
         let shown = fill(
             &lines::of(language).shows_hand,
-            &[("{hand}", rps::hand_name(round.buddy, language))],
+            &[(
+                "{hand}",
+                &capitalized(rps::hand_name(round.buddy, language)),
+            )],
         );
-        self.show(Some(round.gesture()), shown.clone());
+        let (wins, is_last) = self.games().hands.count(round);
+        let picture = DaemonToStage::HandRound {
+            user: round.user,
+            buddy: round.buddy,
+            count: lines::of(language).hand_count.clone(),
+            wins,
+            is_last,
+        };
+        self.stages(picture, Shown::Hands, None);
         let result = {
             let mut companion = life::lock(&self.companion);
             companion.played(Now::at(&Local::now()));
-            companion.round_over(round.user_won())
+            match round.user_won().filter(|_| is_last) {
+                Some(true) => companion.words(Topic::RpsGameLost),
+                Some(false) => companion.words(Topic::RpsGameWon),
+                None => companion.round_over(round.user_won()),
+            }
         };
         Handled {
             for_model: ForModel::Note(round.note(language)),
@@ -316,11 +420,11 @@ impl Reflexes {
 
     fn threw(&self, throw: &Throw) -> Handled {
         let language = self.language();
-        let bubble = throw.bubble(language);
-        self.show(throw.gesture(), bubble.clone());
+        let (picture, what) = throw.picture();
+        self.stages(picture, what, throw.gesture());
         Handled {
             for_model: ForModel::Note(throw.note(language)),
-            line: bubble,
+            line: throw.told(&self.words(throw.topic()), language),
         }
     }
 
@@ -388,10 +492,7 @@ impl Reflexes {
                 return Some(self.guessed(event).line);
             }
             "rps" => {
-                let language = self.language();
-                self.games().hands.invite();
-                self.show(None, rps::invitation(language).to_owned());
-                return Some(self.words(Topic::RpsInvite));
+                return Some(self.invites_to_hands());
             }
             "ball" => return Some(self.asked(body::ability("play_ball")?)?.line),
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
@@ -540,9 +641,19 @@ impl Reflexes {
                 return None;
             }
             Together::Pomodoro { on } => self.pomodoro(on),
-            Together::ShowHand { hand } => self.played(Round::against(hand)?).line,
-            Together::Coin => self.threw(&Throw::coin()?).line,
-            Together::Dice => self.threw(&Throw::dice(1)?).line,
+            Together::Hands => self.invites_to_hands(),
+            Together::ShowHand { hand } => {
+                let line = self.played(Round::against(hand)?).line;
+                return self.once_shown(line);
+            }
+            Together::Coin => {
+                let line = self.threw(&Throw::coin()?).line;
+                return self.once_shown(line);
+            }
+            Together::Dice => {
+                let line = self.threw(&Throw::dice(1)?).line;
+                return self.once_shown(line);
+            }
             Together::GuessNumber => {
                 let event = self.games().guessing.start()?;
                 self.guessed(event).line
@@ -569,6 +680,12 @@ impl Reflexes {
         let answer = self.body.as_ref()?.asked_in_menu(ability);
         Some(says(ability.line(&answer, &self.companion)))
     }
+}
+
+fn capitalized(word: &str) -> String {
+    let mut chars = word.chars();
+    let first = chars.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(chars).collect()
 }
 
 fn says(line: String) -> Reaction {
@@ -1347,7 +1464,8 @@ mod tests {
         assert!(it.answer("Lösche alle Timer").understood);
         assert_eq!(set(&it), 0);
         let reply = it.answer("Schere, Stein, Papier: Stein!");
-        assert!(reply.line.contains("Schnick"), "{reply:?}");
+        let hands = ["Schere!", "Stein!", "Papier!"];
+        assert!(hands.iter().any(|h| reply.line.starts_with(h)), "{reply:?}");
         assert!(!it.answer("Was hältst du von Rom?").understood);
         assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
     }
@@ -1384,12 +1502,43 @@ mod tests {
         assert!(!line.contains("Regen"), "{line}");
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn talks_about_a_throw_when_it_can_be_seen() {
+        let it = reflexes();
+        it.until_shown().await;
+        // As if a stage were there.
+        let shows = |what| Shows {
+            what,
+            then: Reaction::default(),
+        };
+        it.games().shows = Some(shows(Shown::Coin));
+        assert!(it.once_shown("Kopf!".into()).is_none(), "not yet");
+        assert!(it.shown(Shown::Dice).is_none(), "something else");
+        let waits = tokio::spawn({
+            let it = it.clone();
+            async move { it.until_shown().await }
+        });
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!waits.is_finished());
+        let then = it.shown(Shown::Coin).expect("a reaction");
+        assert_eq!(then.line.as_deref(), Some("Kopf!"));
+        waits.await.expect("ends");
+        // Closing the game shows the last round as well.
+        it.games().shows = Some(shows(Shown::Hands));
+        assert!(it.shown(Shown::HandsOver).is_some());
+        // A stage that says nothing does not keep it silent.
+        it.games().shows = Some(shows(Shown::Dice));
+        it.until_shown().await;
+        assert!(it.games().shows.is_none());
+    }
+
     #[test]
     fn the_menu_starts_the_same_things() {
         let it = reflexes();
         for what in [
             Together::Timer { minutes: 3 },
             Together::Pomodoro { on: true },
+            Together::Hands,
             Together::ShowHand { hand: Hand::Paper },
             Together::Coin,
             Together::Dice,

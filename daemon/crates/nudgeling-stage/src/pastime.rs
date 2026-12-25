@@ -187,7 +187,7 @@ impl Body {
         self.frame.transform_point3(p)
     }
 
-    fn prop(&self, shape: PropShape, part: Affine3A, color: [f32; 4]) -> Prop {
+    pub(crate) fn prop(&self, shape: PropShape, part: Affine3A, color: [f32; 4]) -> Prop {
         Prop {
             shape,
             transform: self.frame * part,
@@ -195,7 +195,12 @@ impl Body {
         }
     }
 
-    fn tube(&self, points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) -> Prop {
+    pub(crate) fn tube(
+        &self,
+        points: impl IntoIterator<Item = Vec3>,
+        radius: f32,
+        color: [f32; 4],
+    ) -> Prop {
         Prop {
             shape: PropShape::Tube {
                 points: points.into_iter().map(|p| self.at(p)).collect(),

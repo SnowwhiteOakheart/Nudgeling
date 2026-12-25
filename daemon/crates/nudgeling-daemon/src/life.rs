@@ -29,8 +29,8 @@ use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, HideState, HorizontalDirection,
-    Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect, SkillItem, TaskItem,
-    Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect, Shown, SkillItem,
+    TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::watch;
@@ -1135,6 +1135,26 @@ impl Life {
         if let Some(reaction) = reaction {
             self.react(reaction);
         }
+    }
+
+    /// The user sees how a throw or a round ended; now it talks about it.
+    pub fn shown(&self, reflexes: &Reflexes, what: Shown) {
+        self.lock_initiative().attention(Now::at(&Local::now()).ms);
+        let Some(reaction) = reflexes.shown(what) else {
+            return;
+        };
+        let life = self.clone();
+        tokio::spawn(async move {
+            // It may still be saying "Rock, paper or scissors?".
+            let since = tokio::time::Instant::now();
+            while reaction.line.is_some()
+                && life.is_talking()
+                && since.elapsed() < Duration::from_secs(5)
+            {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            life.react(reaction);
+        });
     }
 
     /// Whether a friend may drop in: the user is there, nothing is going on.

@@ -156,6 +156,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
+| `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
+| `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
@@ -182,6 +184,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
 | `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row in the menu is over |
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
+| `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
@@ -190,7 +193,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation` |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, a hand of rock-paper-scissors, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -416,10 +419,15 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole
   prompt is read by then (first token after about 50 ms).
 * **Rock-paper-scissors** (`rps.rs`) runs without the model, which made its hand up: the daemon hears the hand, draws
-  its own and adds the result to the user message.
+  its own, counts the rounds (two wins end the game) and adds the result to the user message. The stage plays it
+  (`hands.rs`): three hands float in front of the figure to click, both count along and open their hands together.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
-* **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it.
+* **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage
+  (`throws.rs`) lets the figure flick the coin, catch it and lay it on the back of its hand, or rolls the dice above its head.
+* **Not before it can be seen**: how a throw or round ended is only said once the stage reports `shown`
+  (`Reflexes::until_shown`), at most 14 s later. For hands and coin the figure is over half as high as the screen
+  meanwhile (`closeup.rs`); then it has its own size and place again.
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` or the persona, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
@@ -551,7 +559,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
   The stage plays it (`bedtime.rs`): walks off the right edge, comes back pushing a bed into the lower right corner, hops in,
-  pulls the blanket up, z Z z. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
+  pulls the blanket up, z Z z. Below the blanket the figure is not drawn, so clothes cannot stick out. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
 * **Wishes**: one small thing at a time (a snack, a dance, a talk ...). Granted it is happy and the bond grows, otherwise
   the wish fades within an hour, without consequences.
 * **Strict needs**: hunger can become starving, neglect shows in its words and the bond fades. **Off by default**, and only
