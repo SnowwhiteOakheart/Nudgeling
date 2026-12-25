@@ -36,7 +36,8 @@ $built = Join-Path $target 'release'
 foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup', 'nudgeling-daemon') {
     $bytes = [IO.File]::ReadAllText((Join-Path $built "$name.exe"), [Text.Encoding]::GetEncoding(28591))
     if ($bytes.IndexOf("\Users\$env:USERNAME\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.exe names the user account" }
-    if ($bytes.IndexOf("VCRUNTIME140", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.exe needs a runtime that a fresh Windows lacks" }
+    # A name that ends with a zero is a library it loads, not a text.
+    if ($bytes -match 'VCRUNTIME140(_1)?\.dll\x00') { throw "$name.exe needs a runtime that a fresh Windows lacks" }
 }
 Copy-Item (Join-Path $built 'nudgeling.exe') (Join-Path $Out 'Nudgeling.exe') -Force
 Copy-Item (Join-Path $built 'nudgeling-stage.exe') $Out -Force
