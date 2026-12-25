@@ -22,7 +22,7 @@ self-built versions, which must remove them. No redistribution of the files (unm
 modification, no publications that generate revenue. The files are unchanged apart from their filenames.
 
 `snowwhite_oakheart.vrm` also contains the animations `Wings_Fold`, `Wings_Unfold`, `Wings_Folded_Idle`, `Wings_Flap` and
-`Wings_Glide`; Nudgeling does not play them yet.
+`Wings_Glide`, which Nudgeling plays (`nudgeling-figure::wings`).
 
 More of that collection can be loaded in the menu ("Figur" → "Weitere Figuren"). They are not part of this repository; name,
 maker, licence and source are written beside each loaded file (`<file>.license.txt`). Fan figures are marked as such.

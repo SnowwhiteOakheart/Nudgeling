@@ -147,6 +147,62 @@ impl Motion {
     }
 }
 
+/// A clip inside a figure's own file: rotations of its nodes, as they are.
+#[derive(Debug, Clone)]
+pub struct NodeMotion {
+    pub name: String,
+    pub length: f32,
+    /// In the order of the nodes.
+    tracks: Vec<(NodeId, Keys<Quat>)>,
+}
+
+impl NodeMotion {
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.tracks.iter().map(|(node, _)| *node)
+    }
+
+    /// Local rotation of the node of track `track`.
+    pub(crate) fn turn(&self, track: usize, time: f32) -> Quat {
+        let (a, b, share) = self.tracks[track].1.around(time);
+        a.slerp(b, share)
+    }
+}
+
+/// The clips whose name starts with `prefix`. `map`: from the file's nodes to
+/// the model's. What cannot be read is left out.
+pub(crate) fn node_motions(
+    json: &Value,
+    blob: &[u8],
+    map: &[NodeId],
+    prefix: &str,
+) -> Vec<NodeMotion> {
+    let file = File { json, blob };
+    let read = |clip: &Value| {
+        let name = clip["name"].as_str().filter(|n| n.starts_with(prefix))?;
+        let mut tracks = Vec::new();
+        for channel in clip["channels"].as_array()? {
+            if channel["target"]["path"] != "rotation" {
+                continue;
+            }
+            let node = *map.get(index(&channel["target"]["node"])?)?;
+            let sampler = clip["samplers"].get(index(&channel["sampler"])?)?;
+            let keys = file.keys::<4, _>(sampler, |q| Quat::from_array(q).normalize())?;
+            tracks.push((node, keys));
+        }
+        tracks.sort_by_key(|(node, _)| *node);
+        tracks.dedup_by_key(|(node, _)| *node);
+        let ends = tracks.iter().filter_map(|(_, k)| k.times.last().copied());
+        let length = ends.fold(0.0, f32::max);
+        (length > 0.0 && length <= MAX_LENGTH_S).then(|| NodeMotion {
+            name: name.to_owned(),
+            length,
+            tracks,
+        })
+    };
+    let clips = json["animations"].as_array().into_iter().flatten();
+    clips.filter_map(read).collect()
+}
+
 /// The JSON and the data of a GLB; every access is checked.
 struct File<'a> {
     json: &'a Value,

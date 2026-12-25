@@ -36,6 +36,7 @@ mod snowwhite;
 mod spectacles;
 mod springs;
 pub mod thing;
+mod wings;
 
 pub use avatar::{Avatar, AvatarError};
 pub use bones::HumanBone;

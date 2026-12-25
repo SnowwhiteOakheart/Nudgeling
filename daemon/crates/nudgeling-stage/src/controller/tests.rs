@@ -652,3 +652,21 @@ fn does_not_hide_behind_a_closed_window_or_in_the_hand() {
         assert_eq!(c.anchor.y, c.space.layout.floor_at(c.anchor));
     }
 }
+
+#[test]
+fn knows_when_there_is_nothing_below_its_feet() {
+    let (mut c, seen) = controller_and_rig();
+    run(&mut c, 0.1);
+    assert!(!seen.borrow().airborne, "stands on the floor");
+    let up = c.anchor - vec2(100.0, 400.0);
+    c.start_moving(up, Locomotion::Float, 2000.0);
+    run(&mut c, 1.0);
+    assert!(c.anchor == up && seen.borrow().airborne, "stays up there");
+    c.fall_to_floor();
+    run(&mut c, 3.0);
+    assert!(!seen.borrow().airborne, "down again");
+    c.sit_on(WINDOW, vec2(1500.0, 700.0));
+    run(&mut c, 9.0);
+    assert_eq!(c.seated_on(), Some(WINDOW));
+    assert!(!seen.borrow().airborne, "sits on something");
+}

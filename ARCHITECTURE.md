@@ -320,6 +320,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   switches blinking, gaze or mouth off. The gaze comes from the IK of the same frame, as turned eye bones or as expressions.
   `Pose::materials` carries what faces and time (`Flows`, MToon's moving textures) change; the renderer uploads only the
   materials that differ from the last frame.
+* **Wings** (`wings`, today only Snowwhite's `snowwhite::Costume`) play the clips `Wings_*` of the figure's own file: beating while it
+  floats, jumps, is carried or works in the air (`Rig::set_airborne`), gliding while it falls, folded while it sits, lies, walks,
+  climbs, pushes or hugs, and now and then while it just stands. Files without the clips keep the soft idle stroke.
 * **Without a usable file** a simple figure built in code (`placeholder`) goes through the same clips.
 * **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
   a second pass, 4x multisampling, one sample with "Sparsame Grafik". Skinning on the card, face shapes on the processor.

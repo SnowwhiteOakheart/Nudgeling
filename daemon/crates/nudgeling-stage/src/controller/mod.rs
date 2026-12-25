@@ -28,6 +28,8 @@ use crate::geom::Rect;
 use crate::layout::Layout;
 use crate::space::Space;
 
+/// Higher above the ground it has nothing below its feet.
+const AIRBORNE_PX: f32 = 4.0;
 /// Counts as moving this long after the window below it moved (s).
 const SEAT_RIDE_S: f64 = 0.5;
 
@@ -292,5 +294,9 @@ impl Controller {
         self.update_breath(delta);
         self.update_look(delta);
         self.update_visemes();
+        let layout = &self.space.layout;
+        let ground = layout.walk_height(layout.index_at(self.anchor), self.anchor.x);
+        self.rig
+            .set_airborne(!self.is_seat_bound() && self.anchor.y < ground - AIRBORNE_PX);
     }
 }

@@ -24,6 +24,7 @@ use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::Springs;
+use crate::wings::Wish;
 
 /// The head bone sits this far up the body.
 const HEAD_SHARE: f32 = 0.88;
@@ -78,6 +79,7 @@ pub struct Avatar {
     position: Vec3,
     state: BodyState,
     talking: bool,
+    airborne: bool,
     walk_speed: f32,
     facing: f32,
     /// Smoothed facing (radians) and the turn of a gesture on top of it.
@@ -111,6 +113,12 @@ impl Avatar {
             .flat_map(|s| s.joints.iter().copied())
             .collect();
         bones.extend(model.humanoid.values());
+        // The tips of feathers are far from the bones that move them.
+        let springs = model.springs.iter().flat_map(|c| &c.joints);
+        bones.extend(springs.map(|j| j.node).filter(|n| {
+            let name = &model.nodes[*n].name;
+            name.contains("Feather")
+        }));
         bones.sort_unstable();
         bones.dedup();
         let pose = Pose {
@@ -148,6 +156,7 @@ impl Avatar {
             position: Vec3::ZERO,
             state: BodyState::Idle,
             talking: false,
+            airborne: false,
             walk_speed: 1.0,
             facing: 0.0,
             yaw: 0.0,
@@ -207,6 +216,32 @@ impl Avatar {
             BodyState::Climb | BodyState::Lie => Role::Idle,
         };
         self.body.play(role);
+    }
+
+    /// What wings do in this state; `None`: whatever they like.
+    fn wing_wish(&self) -> Option<Wish> {
+        // A limp body, or one that leans in from an edge of the screen.
+        if self.ik.doll_weight > 0.5 || self.tilt != 0.0 {
+            return Some(Wish::Folded);
+        }
+        match self.state {
+            BodyState::Float | BodyState::Jump | BodyState::Held => Some(Wish::Beat),
+            BodyState::Idle | BodyState::Strain if self.airborne => Some(Wish::Beat),
+            BodyState::Fall => Some(Wish::Glide),
+            BodyState::Walk
+            | BodyState::Strain
+            | BodyState::Sit
+            | BodyState::Climb
+            | BodyState::Lie => Some(Wish::Folded),
+            // In the way of a friend's arms.
+            BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
+            // Hangs on to something or holds it, such as the edge it peeks over.
+            BodyState::Idle if self.ik.hands.weight > 0.5 && self.ik.gesture.is_none() => {
+                Some(Wish::Folded)
+            }
+            BodyState::Land => Some(Wish::Open),
+            BodyState::Idle => None,
+        }
     }
 
     /// `turn` is applied as it is, as a full turn is no way at all for `lerp_angle`.
@@ -494,6 +529,10 @@ impl Rig for Avatar {
         self.play();
     }
 
+    fn set_airborne(&mut self, airborne: bool) {
+        self.airborne = airborne;
+    }
+
     fn set_mood(&mut self, label: &str, _energy: f32) {
         self.ik.posture.set_mood(label);
     }
@@ -518,11 +557,12 @@ impl Rig for Avatar {
         self.faces
             .write(&mut self.pose.morphs, &mut self.pose.materials);
         self.flows.update(delta, &mut self.pose.materials);
+        let wish = self.wing_wish();
         if let Some(costume) = &mut self.costume {
             let idle = self.state == BodyState::Idle && !self.talking && self.ik.gesture.is_none();
             let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
             costume.sit(&mut self.skeleton, self.ik.dangle, free);
-            costume.flap(&mut self.skeleton, delta, idle);
+            costume.spread(&mut self.skeleton, delta, wish, idle);
         }
         self.constraints.apply(&mut self.skeleton);
         self.springs.update(&mut self.skeleton, &root, delta);

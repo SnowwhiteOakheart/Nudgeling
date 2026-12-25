@@ -197,6 +197,8 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)
 - ✅ Rock, paper, scissors with the figure instead of the menu (large, both show their hands together, two wins end it),
   a coin it flicks, catches and lays on its hand, dice that roll above its head. **Not yet watched on the real desktop**
+- ✅ Snowwhite uses her wings: beats them in the air, glides when dropped, folds them to sit, walk, sleep and hug. Checked on pictures,
+  **not yet watched on the real desktop**
 - ✅ Private places: stroked at the hips, or a female figure at the chest, it is embarrassed or annoyed, says no and pushes the
   pointer aside or flings it to the edge of the screen. Suitable for all ages. **Not yet watched on the real desktop**
 - Idea, not planned yet: a separate edition for adults (18+) with other reactions, only with an age check and only for

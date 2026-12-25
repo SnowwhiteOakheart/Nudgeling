@@ -33,6 +33,9 @@ pub enum LoadError {
     Content(&'static str),
 }
 
+/// Clips of the file that are kept start with this.
+const WING_CLIPS: &str = "Wings_";
+
 pub fn load_file(path: &Path) -> Result<Model, LoadError> {
     if std::fs::metadata(path)?.len() > MAX_BYTES {
         return Err(LoadError::Content("larger than 512 MB"));
@@ -63,6 +66,8 @@ pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
     model.materials.push(Material::default());
     read_skins(&file.document, blob, &map, &mut model);
     let instances = read_meshes(&file.document, blob, &json, &map, plain, &mut model)?;
+
+    model.motions = crate::clip::node_motions(&json, blob, &map, WING_CLIPS);
 
     let ext = &json["extensions"];
     if ext["VRMC_vrm"].is_object() {

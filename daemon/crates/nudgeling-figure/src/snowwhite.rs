@@ -1,5 +1,6 @@
 //! Snowwhite Oakheart's VRoid rig. Idle wing timing and axes ported from
-//! OtakuSoul's wingIdle.ts. Feather springs still run after the hinges.
+//! OtakuSoul's wingIdle.ts, on top of the clips in her file (see `wings`).
+//! Feather springs still run after the hinges.
 
 use crate::{
     HumanBone as B, Model,
@@ -7,6 +8,7 @@ use crate::{
     model::NodeId,
     rng::Rng,
     skeleton::Skeleton,
+    wings::{Wings, Wish},
 };
 use glam::{Quat, Vec3};
 
@@ -19,8 +21,17 @@ const KEYS: [(f32, f32, f32); 5] = [
     (3.0, 0.0, 0.0),
 ];
 
+/// Standing around, the wings stay open and folded this long (s).
+const OPEN_S: (f32, f32) = (35.0, 60.0);
+const FOLDED_S: (f32, f32) = (20.0, 35.0);
+
 #[derive(Debug, Clone)]
 pub(crate) struct Costume {
+    /// Older files of her have no clips.
+    wings: Option<Wings>,
+    /// Folded for a while although there is no reason, and for how long yet.
+    folds: bool,
+    until_change: f32,
     roots: [NodeId; 2],
     panels: Vec<Panel>,
     thighs: [NodeId; 2],
@@ -81,6 +92,9 @@ impl Costume {
             });
         }
         Some(Self {
+            wings: Wings::new(&model.motions),
+            folds: false,
+            until_change: rng.range(OPEN_S.0, OPEN_S.1),
             thighs,
             roots,
             panels,
@@ -89,7 +103,30 @@ impl Costume {
         })
     }
 
-    pub(crate) fn flap(&mut self, s: &mut Skeleton, delta: f32, idle: bool) {
+    /// Moves the wings. `wish`: `None` if it is up to them, on the ground with
+    /// nothing to do. `idle`: a soft stroke now and then would not disturb.
+    pub(crate) fn spread(&mut self, s: &mut Skeleton, delta: f32, wish: Option<Wish>, idle: bool) {
+        if wish.is_some() || !idle {
+            self.folds = false;
+            self.until_change = self.rng.range(OPEN_S.0, OPEN_S.1);
+        } else {
+            self.until_change -= delta;
+            if self.until_change <= 0.0 {
+                self.folds = !self.folds;
+                let (from, to) = if self.folds { FOLDED_S } else { OPEN_S };
+                self.until_change = self.rng.range(from, to);
+            }
+        }
+        let mut is_open = true;
+        if let Some(wings) = &mut self.wings {
+            let own = if self.folds { Wish::Folded } else { Wish::Open };
+            wings.update(s, delta, wish.unwrap_or(own));
+            is_open = wings.is_open();
+        }
+        self.flap(s, delta, idle && is_open);
+    }
+
+    fn flap(&mut self, s: &mut Skeleton, delta: f32, idle: bool) {
         if self.time <= 0.0 && !idle {
             return;
         }
@@ -107,7 +144,7 @@ impl Costume {
             let inverse = s.rest_turns[id].inverse();
             let sweep = Quat::from_axis_angle(inverse * Vec3::Y, side * lerp(x, u, t).to_radians());
             let lift = Quat::from_axis_angle(inverse * Vec3::Z, side * lerp(y, v, t).to_radians());
-            s.set_local_rotation(id, (s.rest[id].rotation * sweep * lift).normalize());
+            s.set_local_rotation(id, (s.locals[id].rotation * sweep * lift).normalize());
         }
     }
 
@@ -165,6 +202,7 @@ mod tests {
         for id in costume.roots {
             assert!(s.locals[id].rotation.angle_between(s.rest[id].rotation) > 0.13);
         }
+        s.reset();
         costume.flap(&mut s, 0.65, false);
         for id in costume.roots {
             assert!(s.locals[id].rotation.angle_between(s.rest[id].rotation) > 0.22);

@@ -20,6 +20,7 @@ pub const DT: f32 = 1.0 / 60.0;
 pub struct Seen {
     pub position: Vec3,
     pub state: BodyState,
+    pub airborne: bool,
     pub facing: f32,
     pub crouch: f32,
     pub hands: (Vec3, Vec3, f32),
@@ -131,6 +132,9 @@ impl Rig for TestRig {
     fn set_swing(&mut self, _: f32) {}
     fn set_tilt(&mut self, angle: f32) {
         self.seen.borrow_mut().tilt = angle;
+    }
+    fn set_airborne(&mut self, airborne: bool) {
+        self.seen.borrow_mut().airborne = airborne;
     }
     fn set_talking(&mut self, talking: bool) {
         self.seen.borrow_mut().talking = talking;

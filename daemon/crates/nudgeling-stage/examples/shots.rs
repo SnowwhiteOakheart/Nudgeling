@@ -173,6 +173,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 300, "y": 1040}, "locomotion": "walk"}))?;
                 s.play(0.9);
             }
+            // Wings: beating, gliding down, folded; pushes a window high up.
+            "float" => {
+                s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 900, "y": 500}, "locomotion": "float"}))?;
+                s.play(1.4);
+            }
+            "folded" => {
+                s.play(48.0);
+            }
+            "push_high" => {
+                let high = json!({"x": 700, "y": 150, "width": 700, "height": 300});
+                s.tell(json!({"type": "push_window", "action_id": 2, "window": 7, "window_rect": high, "direction": "right", "distance_px": 200, "duration_ms": 1500, "effort": 0.7}))?;
+                s.play(6.0);
+            }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
             "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" | "more_figures" => {

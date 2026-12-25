@@ -212,6 +212,10 @@ pub trait Rig {
     /// to screen-right).
     fn set_tilt(&mut self, angle: f32);
     fn set_talking(&mut self, talking: bool);
+    /// Nothing below its feet, whatever it does there: wings have to beat.
+    fn set_airborne(&mut self, airborne: bool) {
+        let _ = airborne;
+    }
     fn set_mood(&mut self, label: &str, energy: f32);
 
     /// Small things it wears (blossom, hat, glasses), as posed by the last `update`.

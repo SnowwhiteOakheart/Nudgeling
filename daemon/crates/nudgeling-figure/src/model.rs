@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use glam::{Affine3A, Mat4, Quat, Vec2, Vec3, Vec4};
 
 use crate::bones::HumanBone;
+use crate::clip::NodeMotion;
 
 /// Index into [`Model::nodes`].
 pub type NodeId = usize;
@@ -27,6 +28,8 @@ pub struct Model {
     pub springs: Vec<SpringChain>,
     pub collider_groups: Vec<Vec<Collider>>,
     pub constraints: Vec<Constraint>,
+    /// Clips of the file that move wings.
+    pub motions: Vec<NodeMotion>,
     /// Turns the figure so that it faces +Z (VRM 0.x faces -Z). Already part
     /// of the root nodes' `rest`; only for reference.
     pub turned: bool,
