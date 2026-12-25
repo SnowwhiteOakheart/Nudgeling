@@ -11,8 +11,10 @@ use serde_json::Value;
 
 use crate::bones::HumanBone;
 use crate::model::{
-    Alpha, Collider, Constraint, ConstraintKind, Material, MeshInstance, Model, Morph, MorphBind,
-    Node, OutlineMode, Primitive, Skin, SpringChain, SpringJoint, Texture, Toon, Trs,
+    Alpha, Collider, ColorBind, ColorSlot, Constraint, ConstraintKind, Expression, LookAt,
+    LookKind, Map, Material, MeshInstance, Model, Morph, MorphBind, Node, OutlineMode, Override,
+    Primitive, RangeMap, Skin, SpringChain, SpringJoint, Texture, Toon, Trs, UvAnimation, UvBind,
+    UvTransform,
 };
 
 /// Larger files are no figures.
@@ -248,13 +250,6 @@ fn white() -> Texture {
 fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
     let raw = m.index().map_or(&Value::Null, |i| &json["materials"][i]);
     let pbr = m.pbr_metallic_roughness();
-    let strength = num(
-        &raw["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"],
-        1.0,
-    ) * num(
-        &raw["extensions"]["VRMC_materials_hdr_emissiveMultiplier"]["emissiveMultiplier"],
-        1.0,
-    );
     let mut out = Material {
         name: m.name().unwrap_or_default().to_owned(),
         base_color: pbr.base_color_factor().into(),
@@ -268,7 +263,7 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
         double_sided: m.double_sided(),
         depth_write: !matches!(m.alpha_mode(), gltf::material::AlphaMode::Blend),
         queue_offset: 0,
-        emissive: Vec3::from(m.emissive_factor()) * strength,
+        emissive: Vec3::from(m.emissive_factor()) * emissive_strength(raw),
         emissive_texture: m.emissive_texture().map(|t| t.texture().index()),
         normal_texture: m.normal_texture().map(|t| t.texture().index()),
         normal_scale: m.normal_texture().map_or(1.0, |t| t.scale()),
@@ -276,10 +271,31 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
         metallic: pbr.metallic_factor(),
         toon: None,
         unlit: raw["extensions"]["KHR_materials_unlit"].is_object(),
+        ..Material::default()
     };
+    out.uv[Map::Base as usize] = uv_transform(&raw["pbrMetallicRoughness"]["baseColorTexture"]);
+    out.uv[Map::Emissive as usize] = uv_transform(&raw["emissiveTexture"]);
+    out.uv[Map::Normal as usize] = uv_transform(&raw["normalTexture"]);
     let mtoon = &raw["extensions"]["VRMC_materials_mtoon"];
     if mtoon.is_object() {
         out.unlit = false;
+        for (map, name) in [
+            (Map::Shade, "shadeMultiplyTexture"),
+            (Map::Rim, "rimMultiplyTexture"),
+            (Map::Motion, "uvAnimationMaskTexture"),
+            (Map::Outline, "outlineWidthMultiplyTexture"),
+        ] {
+            out.uv[map as usize] = uv_transform(&mtoon[name]);
+        }
+        out.uv_animation = moving(UvAnimation {
+            scroll: Vec2::new(
+                num(&mtoon["uvAnimationScrollXSpeedFactor"], 0.0),
+                num(&mtoon["uvAnimationScrollYSpeedFactor"], 0.0),
+            ),
+            rotation: num(&mtoon["uvAnimationRotationSpeedFactor"], 0.0),
+            mask: texture(&mtoon["uvAnimationMaskTexture"]),
+            mask_in_red: false,
+        });
         out.depth_write |= mtoon["transparentWithZWrite"].as_bool().unwrap_or(false);
         #[allow(clippy::cast_possible_truncation)]
         {
@@ -314,6 +330,7 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
     let extras = &raw["extras"];
     if let Some(shade) = extras.get("toon_shade_color") {
         let width = num(&extras["outline_width"], 0.0);
+        out.uv[Map::Shade as usize] = out.uv[Map::Base as usize];
         out.unlit = false;
         out.toon = Some(Toon {
             shade_color: vec3(shade, Vec3::splat(0.7)),
@@ -335,6 +352,42 @@ fn read_material(m: &gltf::Material<'_>, json: &Value) -> Material {
             || num(&extras["depth_write"], 0.0) > 0.0;
     }
     out
+}
+
+/// Factor on the light a surface gives off.
+fn emissive_strength(raw: &Value) -> f32 {
+    let ext = &raw["extensions"];
+    num(
+        &ext["KHR_materials_emissive_strength"]["emissiveStrength"],
+        1.0,
+    ) * num(
+        &ext["VRMC_materials_hdr_emissiveMultiplier"]["emissiveMultiplier"],
+        1.0,
+    )
+}
+
+/// `KHR_texture_transform` of a texture info.
+fn uv_transform(info: &Value) -> UvTransform {
+    let t = &info["extensions"]["KHR_texture_transform"];
+    UvTransform {
+        offset: vec2(&t["offset"], Vec2::ZERO),
+        rotation: num(&t["rotation"], 0.0),
+        scale: vec2(&t["scale"], Vec2::ONE),
+    }
+}
+
+/// `None` if nothing moves.
+fn moving(animation: UvAnimation) -> Option<UvAnimation> {
+    (animation.scroll != Vec2::ZERO || animation.rotation != 0.0).then_some(animation)
+}
+
+/// Unity counts V from below: the same place seen from above.
+fn from_below(scale: Vec2, offset: Vec2) -> UvTransform {
+    UvTransform {
+        offset: Vec2::new(offset.x, 1.0 - scale.y - offset.y),
+        rotation: 0.0,
+        scale,
+    }
 }
 
 fn read_skins(doc: &gltf::Document, blob: &[u8], map: &[usize], model: &mut Model) {
@@ -547,15 +600,75 @@ fn read_vrm1(json: &Value, map: &[usize], instances: &Instances, model: &mut Mod
     }
     for group in ["preset", "custom"] {
         for (name, face) in entries(&vrm["expressions"][group]) {
-            let binds = list(&face["morphTargetBinds"])
+            let morphs = list(&face["morphTargetBinds"])
                 .filter_map(|b| {
                     let old = index(&b["node"])?;
                     let instance = instances.iter().position(|(n, _)| *n == old)?;
                     bind(model, instance, index(&b["index"])?, num(&b["weight"], 1.0))
                 })
                 .collect();
-            model.expressions.insert(name.clone(), binds);
+            let material = |b: &Value| index(&b["material"]).filter(|m| *m < model.materials.len());
+            let colors = list(&face["materialColorBinds"])
+                .filter_map(|b| {
+                    let material = material(b)?;
+                    let slot = match b["type"].as_str()? {
+                        "color" => ColorSlot::Base,
+                        "emissionColor" => ColorSlot::Emissive,
+                        "shadeColor" => ColorSlot::Shade,
+                        "matcapColor" => ColorSlot::Matcap,
+                        "rimColor" => ColorSlot::Rim,
+                        "outlineColor" => ColorSlot::Outline,
+                        _ => return None,
+                    };
+                    let strength = emissive_strength(&json["materials"][material]);
+                    let target = vec4(&b["targetValue"], Vec4::ONE);
+                    color_bind(model, material, slot, target, strength)
+                })
+                .collect();
+            let uvs = list(&face["textureTransformBinds"])
+                .filter_map(|b| {
+                    Some(UvBind {
+                        material: material(b)?,
+                        offset: vec2(&b["offset"], Vec2::ZERO),
+                        scale: vec2(&b["scale"], Vec2::ONE),
+                    })
+                })
+                .collect();
+            let rule = |name: &str| match face[name].as_str() {
+                Some("block") => Override::Block,
+                Some("blend") => Override::Blend,
+                _ => Override::None,
+            };
+            let expression = Expression {
+                morphs,
+                colors,
+                uvs,
+                is_binary: face["isBinary"].as_bool().unwrap_or(false),
+                blink: rule("overrideBlink"),
+                look: rule("overrideLookAt"),
+                mouth: rule("overrideMouth"),
+            };
+            model.expressions.insert(name.clone(), expression);
         }
+    }
+    let look = &vrm["lookAt"];
+    if look.is_object() {
+        let kind = match look["type"].as_str() {
+            Some("expression") => LookKind::Expression,
+            _ => LookKind::Bone,
+        };
+        let range = |name: &str| RangeMap {
+            input_max: num(&look[name]["inputMaxValue"], 90.0),
+            output: num(&look[name]["outputScale"], usual_output(kind)),
+        };
+        model.look = Some(LookAt {
+            kind,
+            offset: vec3(&look["offsetFromHeadBone"], EYES),
+            inner: range("rangeMapHorizontalInner"),
+            outer: range("rangeMapHorizontalOuter"),
+            down: range("rangeMapVerticalDown"),
+            up: range("rangeMapVerticalUp"),
+        });
     }
     let springs = &json["extensions"]["VRMC_springBone"];
     let colliders: Vec<Option<Collider>> = list(&springs["colliders"])
@@ -642,6 +755,13 @@ fn read_vrm0(
             model.humanoid.insert(b, node);
         }
     }
+    // Before the faces, which change them.
+    for (i, raw) in list(&vrm["materialProperties"])
+        .enumerate()
+        .take(doc.materials().count())
+    {
+        convert_mtoon0(raw, &mut model.materials[i]);
+    }
     for face in list(&vrm["blendShapeMaster"]["blendShapeGroups"]) {
         let own = face["name"].as_str().unwrap_or_default();
         let name = match face["presetName"]
@@ -660,6 +780,10 @@ fn read_vrm0(
             "o" => "oh".to_owned(),
             "blink_l" => "blinkLeft".to_owned(),
             "blink_r" => "blinkRight".to_owned(),
+            "lookup" => "lookUp".to_owned(),
+            "lookdown" => "lookDown".to_owned(),
+            "lookleft" => "lookLeft".to_owned(),
+            "lookright" => "lookRight".to_owned(),
             "" | "unknown" if own.eq_ignore_ascii_case("surprised") => "surprised".to_owned(),
             "" | "unknown" => own.to_owned(),
             other => other.to_owned(),
@@ -677,7 +801,35 @@ fn read_vrm0(
                 binds.extend(bind(model, i, morph, num(&b["weight"], 100.0) / 100.0));
             }
         }
-        model.expressions.insert(name, binds);
+        let (colors, uvs) = material_values(&face["materialValues"], json, model);
+        let expression = Expression {
+            morphs: binds,
+            colors,
+            uvs,
+            is_binary: face["isBinary"].as_bool().unwrap_or(false),
+            ..Expression::default()
+        };
+        model.expressions.insert(name, expression);
+    }
+    let first = &vrm["firstPerson"];
+    if first.is_object() {
+        let kind = match first["lookAtTypeName"].as_str() {
+            Some("BlendShape") => LookKind::Expression,
+            _ => LookKind::Bone,
+        };
+        let range = |name: &str| RangeMap {
+            input_max: num(&first[name]["xRange"], 90.0),
+            output: num(&first[name]["yRange"], usual_output(kind)),
+        };
+        model.look = Some(LookAt {
+            kind,
+            // Unity's left-handed z.
+            offset: xyz(&first["firstPersonBoneOffset"], EYES) * Vec3::new(1.0, 1.0, -1.0),
+            inner: range("lookAtHorizontalInner"),
+            outer: range("lookAtHorizontalOuter"),
+            down: range("lookAtVerticalDown"),
+            up: range("lookAtVerticalUp"),
+        });
     }
     let second = &vrm["secondaryAnimation"];
     model.collider_groups = list(&second["colliderGroups"])
@@ -722,12 +874,6 @@ fn read_vrm0(
             hang(root, &chain, &|_| sample, &children, &mut model.springs);
         }
     }
-    for (i, raw) in list(&vrm["materialProperties"])
-        .enumerate()
-        .take(doc.materials().count())
-    {
-        convert_mtoon0(raw, &mut model.materials[i]);
-    }
 }
 
 /// The chain from `root` to the tip; side branches become chains of their own.
@@ -768,9 +914,99 @@ fn children(model: &Model) -> Vec<Vec<usize>> {
     out
 }
 
+/// The point between the eyes if the file does not say it, seen from the head bone.
+const EYES: Vec3 = Vec3::new(0.0, 0.06, 0.0);
+
+fn usual_output(kind: LookKind) -> f32 {
+    match kind {
+        LookKind::Bone => 10.0,
+        LookKind::Expression => 1.0,
+    }
+}
+
+/// `materialValues` of VRM 0.x, which name the property of Unity.
+fn material_values(values: &Value, json: &Value, model: &Model) -> (Vec<ColorBind>, Vec<UvBind>) {
+    let (mut colors, mut uvs) = (Vec::new(), Vec::new());
+    for value in list(values) {
+        let (Some(name), Some(property)) = (
+            value["materialName"].as_str(),
+            value["propertyName"].as_str(),
+        ) else {
+            continue;
+        };
+        // Colors are sRGB, as in the materials of these files.
+        let to = vec4(&value["targetValue"], Vec4::ONE);
+        let color = Vec4::new(linear(to.x), linear(to.y), linear(to.z), to.w);
+        let slot = match property {
+            "_Color" => Some(ColorSlot::Base),
+            "_EmissionColor" => Some(ColorSlot::Emissive),
+            "_ShadeColor" => Some(ColorSlot::Shade),
+            "_RimColor" => Some(ColorSlot::Rim),
+            "_OutlineColor" => Some(ColorSlot::Outline),
+            _ => None,
+        };
+        for (material, m) in model.materials.iter().enumerate() {
+            if m.name != name || !json["materials"][material].is_object() {
+                continue;
+            }
+            colors.extend(slot.and_then(|slot| color_bind(model, material, slot, color, 1.0)));
+            // Scale first, unlike `_MainTex` of the materials.
+            let whole = from_below(Vec2::new(to.x, to.y), Vec2::new(to.z, to.w));
+            let rest = m.uv[Map::Base as usize];
+            let mix = |x: UvTransform, y: UvTransform| UvBind {
+                material,
+                offset: Vec2::new(x.offset.x, y.offset.y),
+                scale: Vec2::new(x.scale.x, y.scale.y),
+            };
+            match property {
+                "_MainTex_ST" => uvs.push(mix(whole, whole)),
+                "_MainTex_ST_S" => uvs.push(mix(whole, rest)),
+                "_MainTex_ST_T" => uvs.push(mix(rest, whole)),
+                _ => {}
+            }
+        }
+    }
+    (colors, uvs)
+}
+
+/// `None` if the material does not have this color.
+fn color_bind(
+    model: &Model,
+    material: usize,
+    slot: ColorSlot,
+    target: Vec4,
+    emissive_strength: f32,
+) -> Option<ColorBind> {
+    let m = model.materials.get(material)?;
+    let target = match slot {
+        ColorSlot::Base => target,
+        ColorSlot::Emissive => (target.truncate() * emissive_strength).extend(1.0),
+        ColorSlot::Matcap => {
+            // Without a picture there is nothing to color.
+            m.toon.as_ref()?.matcap_texture?;
+            target
+        }
+        ColorSlot::Shade | ColorSlot::Rim | ColorSlot::Outline => {
+            m.toon.as_ref()?;
+            target
+        }
+    };
+    Some(ColorBind {
+        material,
+        slot,
+        target,
+    })
+}
+
 /// `MToon` of VRM 0.x in the terms of 1.0, as the VRM consortium's migration does it.
 fn convert_mtoon0(raw: &Value, out: &mut Material) {
     let shader = raw["shader"].as_str().unwrap_or_default();
+    let place = &raw["vectorProperties"]["_MainTex"];
+    if shader.starts_with("VRM/") && place.is_array() {
+        let place = vec4(place, Vec4::new(0.0, 0.0, 1.0, 1.0));
+        // One place for all pictures.
+        out.uv = [from_below(Vec2::new(place.z, place.w), Vec2::new(place.x, place.y)); Map::COUNT];
+    }
     if shader.starts_with("VRM/Unlit") {
         out.unlit = true;
         return;
@@ -795,6 +1031,13 @@ fn convert_mtoon0(raw: &Value, out: &mut Material) {
         Vec3::new(linear(c.x), linear(c.y), linear(c.z)).extend(c.w)
     };
     let t = |name: &str| index(&raw["textureProperties"][name]);
+    out.uv_animation = moving(UvAnimation {
+        // V counts from below, and the rotation is in turns per second.
+        scroll: Vec2::new(f("_UvAnimScrollX", 0.0), -f("_UvAnimScrollY", 0.0)),
+        rotation: f("_UvAnimRotation", 0.0) * std::f32::consts::TAU,
+        mask: t("_UvAnimMaskTexture"),
+        mask_in_red: true,
+    });
     let shift = f("_ShadeShift", 0.0);
     let toony = f("_ShadeToony", 0.9);
     let toony = toony + (1.0 - toony) * (0.5 + 0.5 * shift);
@@ -992,6 +1235,7 @@ fn name_faces(model: &mut Model) {
                     .expressions
                     .entry((*face).to_owned())
                     .or_default()
+                    .morphs
                     .push(bind);
             }
         }
@@ -1000,11 +1244,11 @@ fn name_faces(model: &mut Model) {
         let both: Vec<MorphBind> = ["blinkLeft", "blinkRight"]
             .iter()
             .filter_map(|f| model.expressions.get(*f))
-            .flatten()
+            .flat_map(|e| &e.morphs)
             .copied()
             .collect();
         if !both.is_empty() {
-            model.expressions.insert("blink".to_owned(), both);
+            model.expressions.insert("blink".to_owned(), both.into());
         }
     }
 }
@@ -1040,6 +1284,14 @@ fn texture(v: &Value) -> Option<usize> {
 #[allow(clippy::cast_possible_truncation)]
 fn num(v: &Value, or: f32) -> f32 {
     v.as_f64().map_or(or, |n| n as f32)
+}
+
+fn vec2(v: &Value, or: Vec2) -> Vec2 {
+    Vec2::new(num(&v[0], or.x), num(&v[1], or.y))
+}
+
+fn vec4(v: &Value, or: Vec4) -> Vec4 {
+    vec3(v, or.truncate()).extend(num(&v[3], or.w))
 }
 
 fn vec3(v: &Value, or: Vec3) -> Vec3 {

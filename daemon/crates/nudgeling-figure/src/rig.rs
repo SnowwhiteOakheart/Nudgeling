@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use glam::{Affine3A, Mat4, Vec3};
 
+use crate::model::MaterialState;
+
 /// Locomotion / body states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BodyState {
@@ -36,6 +38,8 @@ pub struct Pose {
     pub globals: Vec<Affine3A>,
     /// Morph weights per mesh instance of the model.
     pub morphs: Vec<Vec<f32>>,
+    /// Per material of the model; may be empty (= as in the file).
+    pub materials: Vec<MaterialState>,
 }
 
 impl Pose {

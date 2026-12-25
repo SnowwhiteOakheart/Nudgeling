@@ -21,7 +21,9 @@ pub struct Model {
     pub textures: Vec<Texture>,
     pub humanoid: BTreeMap<HumanBone, NodeId>,
     /// Named faces (VRM: `happy`, `blink`, `aa`, ...; lower-case VRM 1.0 names, custom ones as they are).
-    pub expressions: BTreeMap<String, Vec<MorphBind>>,
+    pub expressions: BTreeMap<String, Expression>,
+    /// What the file says about the eyes (VRM only).
+    pub look: Option<LookAt>,
     pub springs: Vec<SpringChain>,
     pub collider_groups: Vec<Vec<Collider>>,
     pub constraints: Vec<Constraint>,
@@ -146,6 +148,145 @@ pub struct Material {
     pub toon: Option<Toon>,
     /// Shows its color as it is, without light.
     pub unlit: bool,
+    /// Where each picture lies on the surface, by [`Map`].
+    pub uv: [UvTransform; Map::COUNT],
+    pub uv_animation: Option<UvAnimation>,
+}
+
+/// The pictures of a material that lie on its surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Map {
+    Base,
+    Shade,
+    Emissive,
+    Normal,
+    Rim,
+    /// Mask of the [`UvAnimation`].
+    Motion,
+    /// Width of the outline.
+    Outline,
+}
+
+impl Map {
+    pub const COUNT: usize = 7;
+}
+
+/// Moves a picture on its surface (`KHR_texture_transform`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UvTransform {
+    pub offset: Vec2,
+    /// Radians, counter-clockwise with V pointing down.
+    pub rotation: f32,
+    pub scale: Vec2,
+}
+
+impl Default for UvTransform {
+    fn default() -> Self {
+        Self {
+            offset: Vec2::ZERO,
+            rotation: 0.0,
+            scale: Vec2::ONE,
+        }
+    }
+}
+
+impl UvTransform {
+    /// First scaled, then turned around the origin, then moved. Each row
+    /// times `(u, v, 1)` is one coordinate.
+    #[must_use]
+    pub fn rows(&self) -> [Vec3; 2] {
+        let (sin, cos) = self.rotation.sin_cos();
+        [
+            Vec3::new(cos * self.scale.x, sin * self.scale.y, self.offset.x),
+            Vec3::new(-sin * self.scale.x, cos * self.scale.y, self.offset.y),
+        ]
+    }
+
+    #[must_use]
+    pub fn apply(&self, uv: Vec2) -> Vec2 {
+        let [u, v] = self.rows();
+        Vec2::new(u.dot(uv.extend(1.0)), v.dot(uv.extend(1.0)))
+    }
+
+    /// With what expressions do to it.
+    #[must_use]
+    pub fn shifted(&self, by: &UvShift) -> Self {
+        let rest = 1.0 - by.share;
+        Self {
+            offset: self.offset * rest + by.offset,
+            rotation: self.rotation,
+            scale: self.scale * rest + by.scale,
+        }
+    }
+}
+
+/// The places expressions want a picture to be, each times its weight.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct UvShift {
+    /// Sum of the weights.
+    pub share: f32,
+    pub offset: Vec2,
+    pub scale: Vec2,
+}
+
+/// Pictures that move all the time (`MToon`), before their [`UvTransform`].
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct UvAnimation {
+    /// Per second.
+    pub scroll: Vec2,
+    /// Radians per second around the middle, counter-clockwise with V pointing down.
+    pub rotation: f32,
+    /// Texture that says where how much of it is seen.
+    pub mask: Option<usize>,
+    /// The mask is in the red channel (VRM 0.x) and not in the blue one.
+    pub mask_in_red: bool,
+}
+
+/// What faces and time change about a material.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MaterialState {
+    /// By [`ColorSlot`], linear.
+    pub colors: [Vec4; ColorSlot::COUNT],
+    pub shift: UvShift,
+    /// How far the [`UvAnimation`] has come.
+    pub scroll: Vec2,
+    pub turn: f32,
+}
+
+/// The colors of a material that expressions can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorSlot {
+    Base,
+    Emissive,
+    Shade,
+    Matcap,
+    Rim,
+    Outline,
+}
+
+impl ColorSlot {
+    pub const COUNT: usize = 6;
+}
+
+impl Material {
+    /// Without any face, at the start of its animation.
+    #[must_use]
+    pub fn at_rest(&self) -> MaterialState {
+        let toon = |color: fn(&Toon) -> Vec3| self.toon.as_ref().map_or(Vec3::ZERO, color);
+        MaterialState {
+            colors: [
+                self.base_color,
+                self.emissive.extend(1.0),
+                toon(|t| t.shade_color).extend(1.0),
+                toon(|t| t.matcap).extend(1.0),
+                toon(|t| t.rim_color).extend(1.0),
+                toon(|t| t.outline_color).extend(1.0),
+            ],
+            shift: UvShift::default(),
+            scroll: Vec2::ZERO,
+            turn: 0.0,
+        }
+    }
 }
 
 impl Default for Material {
@@ -167,6 +308,8 @@ impl Default for Material {
             metallic: 0.0,
             toon: None,
             unlit: false,
+            uv: [UvTransform::default(); Map::COUNT],
+            uv_animation: None,
         }
     }
 }
@@ -240,6 +383,104 @@ pub struct MorphBind {
     pub weight: f32,
 }
 
+/// A face of the figure and what belongs to it.
+#[derive(Debug, Clone, Default)]
+pub struct Expression {
+    pub morphs: Vec<MorphBind>,
+    pub colors: Vec<ColorBind>,
+    pub uvs: Vec<UvBind>,
+    /// Is seen completely or not at all.
+    pub is_binary: bool,
+    /// What it does to blinking, to the gaze and to the mouth.
+    pub blink: Override,
+    pub look: Override,
+    pub mouth: Override,
+}
+
+impl Expression {
+    /// Changes nothing that could be seen.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.morphs.is_empty() && self.colors.is_empty() && self.uvs.is_empty()
+    }
+}
+
+impl From<Vec<MorphBind>> for Expression {
+    fn from(morphs: Vec<MorphBind>) -> Self {
+        Self {
+            morphs,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Override {
+    #[default]
+    None,
+    /// Switches it off as soon as the expression is seen.
+    Block,
+    /// Takes away as much as the expression is seen.
+    Blend,
+}
+
+/// The color a material has with the whole expression.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorBind {
+    pub material: usize,
+    pub slot: ColorSlot,
+    /// Linear. Alpha counts for [`ColorSlot::Base`] only.
+    pub target: Vec4,
+}
+
+/// Where the pictures of a material lie with the whole expression.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UvBind {
+    pub material: usize,
+    pub offset: Vec2,
+    pub scale: Vec2,
+}
+
+/// How the eyes of a VRM figure follow a target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LookAt {
+    pub kind: LookKind,
+    /// The point between the eyes, seen from the head bone.
+    pub offset: Vec3,
+    /// Towards the nose.
+    pub inner: RangeMap,
+    /// Away from the nose; for [`LookKind::Expression`] both directions.
+    pub outer: RangeMap,
+    pub down: RangeMap,
+    pub up: RangeMap,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LookKind {
+    /// Turns the bones of the eyes; the maps give degrees.
+    #[default]
+    Bone,
+    /// `lookUp`, `lookDown`, `lookLeft` and `lookRight`; the maps give weights.
+    Expression,
+}
+
+/// Angle to the target -> what the eyes do.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RangeMap {
+    /// Degrees; the eyes do not go further beyond.
+    pub input_max: f32,
+    pub output: f32,
+}
+
+impl RangeMap {
+    /// For an angle in degrees, whatever its sign.
+    #[must_use]
+    pub fn map(&self, degrees: f32) -> f32 {
+        let most = self.input_max.max(0.001);
+        degrees.abs().min(most) / most * self.output
+    }
+}
+
 /// Bones that swing: hair, skirt, ears.
 #[derive(Debug, Clone, Default)]
 pub struct SpringChain {
@@ -293,6 +534,20 @@ pub enum ConstraintKind {
 }
 
 impl Model {
+    /// Whether faces or time change where a material has holes.
+    #[must_use]
+    pub fn holes_change(&self, material: usize) -> bool {
+        self.materials
+            .get(material)
+            .is_some_and(|m| m.uv_animation.is_some())
+            || self.expressions.values().any(|e| {
+                e.uvs.iter().any(|b| b.material == material)
+                    || e.colors
+                        .iter()
+                        .any(|b| b.material == material && b.slot == ColorSlot::Base)
+            })
+    }
+
     #[must_use]
     pub fn bone(&self, bone: HumanBone) -> Option<NodeId> {
         self.humanoid.get(&bone).copied()
@@ -314,5 +569,47 @@ impl Model {
             out.push(node.parent.map_or(own, |p| out[p] * own));
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RangeMap, UvTransform};
+    use glam::Vec2;
+
+    #[test]
+    fn pictures_are_scaled_turned_and_moved_in_this_order() {
+        let quarter = UvTransform {
+            rotation: std::f32::consts::FRAC_PI_2,
+            ..UvTransform::default()
+        };
+        // V points down, so counter-clockwise from the right is up.
+        assert!(quarter.apply(Vec2::X).abs_diff_eq(Vec2::NEG_Y, 1e-6));
+        let all = UvTransform {
+            offset: Vec2::new(10.0, 20.0),
+            scale: Vec2::new(2.0, 3.0),
+            ..quarter
+        };
+        assert!(
+            all.apply(Vec2::ONE)
+                .abs_diff_eq(Vec2::new(13.0, 18.0), 1e-5)
+        );
+    }
+
+    #[test]
+    fn eyes_stop_at_the_end_of_their_range() {
+        let range = RangeMap {
+            input_max: 90.0,
+            output: 12.0,
+        };
+        assert_eq!(
+            [0.0, -45.0, 90.0, 170.0].map(|d| range.map(d)),
+            [0.0, 6.0, 12.0, 12.0]
+        );
+        let step = RangeMap {
+            input_max: 0.0,
+            output: 1.0,
+        };
+        assert_eq!([0.0, 1.0].map(|d| step.map(d)), [0.0, 1.0]);
     }
 }

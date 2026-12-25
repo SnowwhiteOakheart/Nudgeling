@@ -150,6 +150,9 @@ The first four points were made with Godot; the same clips and rules now run in 
 - ✅ Godot replaced by Rust: own loader, skeleton, IK, springs, ragdoll (`nudgeling-figure`), own renderer with wgpu, menu with
   egui. Checked with pictures without a window, a window beyond the edge of the desktop and the packaged program
 - ✅ Figures as GLB from Blender (docs/FIGURES.md)
+- ✅ What VRM files say about gaze, expressions and textures: ranges of the eyes, gaze by expression, expressions that
+  change colors and textures or switch blinking and mouth off, moving and placed textures. Checked with made-up files and
+  Seed-san (VRM 1.0); **no real figure with changing colors, moving textures or VRM 0.x texture changes was at hand**
 - **Open:** a look at it on the real desktop, Linux (X11, Wayland) and macOS windows, real figures without VRM data
 
 ## Phase 8 — A playful companion

@@ -15,9 +15,10 @@ use crate::constraints::Constraints;
 use crate::doll_pose::{self, DollPose};
 use crate::ease::{lerp_angle, move_toward, wrap_angle};
 use crate::faces::Faces;
+use crate::flow::Flows;
 use crate::gesture::Gesture;
 use crate::ik::{Ik, Reach};
-use crate::model::{Model, NodeId};
+use crate::model::{Material, Model, NodeId};
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Pose, Prop, Rig};
 use crate::shape::BodyShape;
@@ -52,6 +53,7 @@ pub struct Avatar {
     constraints: Constraints,
     springs: Springs,
     faces: Faces,
+    flows: Flows,
     shape: BodyShape,
     blossom: Option<Blossom>,
     /// Name of the color; empty without a blossom.
@@ -116,12 +118,16 @@ impl Avatar {
                 .iter()
                 .map(|i| i.morph_weights.clone())
                 .collect(),
+            materials: model.materials.iter().map(Material::at_rest).collect(),
         };
+        let mut ik = Ik::new(&skeleton, height);
+        ik.look_at = model.look;
         let mut out = Self {
-            ik: Ik::new(&skeleton, height),
+            ik,
             constraints: Constraints::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
             faces: Faces::new(&model),
+            flows: Flows::new(&model),
             shape: BodyShape::new(&model, &skeleton),
             blossom: None,
             blossom_color: String::new(),
@@ -461,7 +467,6 @@ impl Rig for Avatar {
         } else {
             0.0
         };
-        self.faces.write(&mut self.pose.morphs);
         let tempo = self.step_posture(delta);
         self.step_yaw(delta);
         let root = self.root();
@@ -469,7 +474,13 @@ impl Rig for Avatar {
         self.skeleton.reset();
         self.body.update(&mut self.skeleton, delta, tempo);
         self.skeleton.update();
-        self.ik.apply(&mut self.skeleton, &root.inverse());
+        let (yaw, pitch) = self.ik.apply(&mut self.skeleton, &root.inverse());
+        if let Some(look) = &self.model.look {
+            self.faces.set_look(look, yaw, pitch);
+        }
+        self.faces
+            .write(&mut self.pose.morphs, &mut self.pose.materials);
+        self.flows.update(delta, &mut self.pose.materials);
         self.constraints.apply(&mut self.skeleton);
         self.springs.update(&mut self.skeleton, &root, delta);
         // Something went very wrong (a target of NaN): better stiff than gone.

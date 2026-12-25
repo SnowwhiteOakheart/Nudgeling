@@ -1,6 +1,6 @@
 //! Renders a figure at rest into a PNG, without a window:
 //! `shot <model> <out.png> [--size WxH] [--yaw deg] [--face] [--morph name=weight]
-//! [--background r,g,b] [--props] [--no-outline] [--bench frames]`
+//! [--time seconds] [--background r,g,b] [--props] [--no-outline] [--bench frames]`
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -19,6 +19,7 @@ struct Options {
     size: Option<(u32, u32)>,
     yaw: f32,
     face: bool,
+    time: f32,
     morphs: Vec<(String, f32)>,
     background: Option<[u8; 3]>,
     props: bool,
@@ -39,8 +40,12 @@ fn main() -> Result<(), Failure> {
         }
     }
     let mut pose = rest_pose(&model);
-    for (name, weight) in &options.morphs {
-        apply(&model, &mut pose, name, *weight)?;
+    wear(&model, &mut pose, &options.morphs)?;
+    for (state, m) in pose.materials.iter_mut().zip(&model.materials) {
+        if let Some(moves) = m.uv_animation {
+            state.scroll = moves.scroll * options.time;
+            state.turn = moves.rotation * options.time;
+        }
     }
     pose.root = Affine3A::from_quat(Quat::from_rotation_y(options.yaw.to_radians()));
 
@@ -115,6 +120,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
                 o.size = Some((w.parse()?, h.parse()?));
             }
             "--yaw" => o.yaw = value()?.parse()?,
+            "--time" => o.time = value()?.parse()?,
             "--face" => o.face = true,
             "--props" => o.props = true,
             "--no-outline" => o.no_outline = true,
@@ -138,35 +144,35 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
     Ok(o)
 }
 
-/// An expression or a single morph target.
-fn apply(model: &Model, pose: &mut Pose, name: &str, weight: f32) -> Result<(), Failure> {
-    if let Some(binds) = model.expressions.get(name) {
-        for b in binds {
-            pose.morphs[b.instance][b.morph] += b.weight * weight;
+/// Expressions first, then single morph targets on top.
+fn wear(model: &Model, pose: &mut Pose, wanted: &[(String, f32)]) -> Result<(), Failure> {
+    let (faces, morphs): (Vec<_>, Vec<_>) = wanted
+        .iter()
+        .map(|(n, w)| (n.as_str(), *w))
+        .partition(|(n, _)| model.expressions.contains_key(*n));
+    nudgeling_figure::wear(model, &faces, pose);
+    for (name, weight) in morphs {
+        let mut found = false;
+        for (instance, weights) in model.instances.iter().zip(&mut pose.morphs) {
+            for (_, w) in instance
+                .morph_names
+                .iter()
+                .zip(weights)
+                .filter(|(n, _)| *n == name)
+            {
+                *w = weight;
+                found = true;
+            }
         }
-        return Ok(());
-    }
-    let mut found = false;
-    for (instance, weights) in model.instances.iter().zip(&mut pose.morphs) {
-        for (_, w) in instance
-            .morph_names
-            .iter()
-            .zip(weights)
-            .filter(|(n, _)| *n == name)
-        {
-            *w = weight;
-            found = true;
+        if !found {
+            return Err(format!(
+                "no expression and no morph target {name:?}; there are {:?}",
+                model.expressions.keys()
+            )
+            .into());
         }
     }
-    if found {
-        Ok(())
-    } else {
-        Err(format!(
-            "no expression and no morph target {name:?}; there are {:?}",
-            model.expressions.keys()
-        )
-        .into())
-    }
+    Ok(())
 }
 
 /// Lowest and highest point of the figure.

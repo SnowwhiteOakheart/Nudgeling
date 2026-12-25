@@ -3,7 +3,9 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3, Vec4};
 use nudgeling_figure::Model;
-use nudgeling_figure::model::{Alpha, Material, MeshInstance, Morph, OutlineMode, Primitive};
+use nudgeling_figure::model::{
+    Alpha, Map, Material, MaterialState, MeshInstance, Morph, OutlineMode, Primitive,
+};
 use nudgeling_figure::rig::Pose;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
@@ -13,7 +15,7 @@ use wgpu::{
 
 use crate::buffer::Cached;
 use crate::holes::Holes;
-use crate::pipelines::{MAPS, Pipelines, Variant};
+use crate::pipelines::{PICTURES, Pipelines, Variant};
 use crate::textures::{Textures, Use};
 
 /// The part of a vertex that morphs change.
@@ -38,7 +40,7 @@ struct Fixed {
 
 /// `Material` in `figure.wgsl`.
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct Surface {
     base: [f32; 4],
     emissive: [f32; 4],
@@ -49,6 +51,20 @@ struct Surface {
     toon: [f32; 4],
     surface: [f32; 4],
     kind: [u32; 4],
+    /// Two rows per picture, in the order of [`Map`].
+    uv: [[f32; 4]; Map::COUNT * 2],
+    motion: [f32; 4],
+}
+
+/// The materials on the card, and what they are made of.
+#[derive(Debug)]
+struct Surfaces {
+    materials: Vec<Material>,
+    now: Vec<Surface>,
+    buffer: Buffer,
+    /// Bytes from one to the next.
+    step: usize,
+    groups: Vec<BindGroup>,
 }
 
 /// What a run of matrices belongs to.
@@ -94,7 +110,7 @@ pub(crate) struct Figure {
     moved: Buffer,
     fixed: Buffer,
     indices: Buffer,
-    materials: Vec<BindGroup>,
+    surfaces: Surfaces,
     matrices: Cached,
     joints: BindGroup,
     slots: Vec<Slots>,
@@ -145,7 +161,8 @@ impl Figure {
             let range = geometry.add(p, start, count, mirrored);
             let fixed = &geometry.fixed;
             let own = &mut geometry.indices[range.start as usize..range.end as usize];
-            let whole = holes.split(p, material, own, |i| fixed[i as usize].uv.into());
+            let changes = model.holes_change(p.material);
+            let whole = holes.split(p, material, changes, own, |i| fixed[i as usize].uv.into());
             #[allow(clippy::cast_possible_truncation)]
             let middle = range.start + whole as u32;
             for (alpha, range) in [
@@ -239,7 +256,7 @@ impl Figure {
                 bytemuck::cast_slice(&geometry.indices),
                 BufferUsages::INDEX,
             ),
-            materials: materials(device, queue, pipelines, model),
+            surfaces: Surfaces::new(device, queue, pipelines, model),
             matrices,
             joints,
             slots,
@@ -275,6 +292,8 @@ impl Figure {
         }
         self.matrices
             .write(device, queue, bytemuck::cast_slice(&matrices));
+
+        self.surfaces.follow(queue, &pose.materials);
 
         for face in &mut self.faces {
             let wanted = pose
@@ -316,7 +335,7 @@ impl Figure {
             }
             if d.material != material {
                 material = d.material;
-                pass.set_bind_group(1, &self.materials[material], &[]);
+                pass.set_bind_group(1, &self.surfaces.groups[material], &[]);
             }
             pass.draw_indexed(d.first_index..d.end_index, 0, 0..1);
         }
@@ -513,23 +532,61 @@ impl Face {
     }
 }
 
-fn materials(
+impl Surfaces {
+    fn new(device: &Device, queue: &Queue, pipelines: &Pipelines, model: &Model) -> Self {
+        let now: Vec<Surface> = model
+            .materials
+            .iter()
+            .map(|m| surface(m, &m.at_rest()))
+            .collect();
+        let step = size_of::<Surface>()
+            .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
+        let mut data = vec![0; step * now.len()];
+        for (slot, surface) in data.chunks_exact_mut(step).zip(&now) {
+            slot[..size_of::<Surface>()].copy_from_slice(bytemuck::bytes_of(surface));
+        }
+        let buffer = device.create_buffer_init(&BufferInitDescriptor {
+            label: Some("materials"),
+            contents: &data,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+        });
+        Self {
+            groups: groups(device, queue, pipelines, model, &buffer, step),
+            materials: model.materials.clone(),
+            now,
+            buffer,
+            step,
+        }
+    }
+
+    /// Uploads the materials that look different now. Without a state they
+    /// are as in the file.
+    fn follow(&mut self, queue: &Queue, states: &[MaterialState]) {
+        for (i, (m, now)) in self.materials.iter().zip(&mut self.now).enumerate() {
+            let wanted = match states.get(i) {
+                Some(state) => surface(m, state),
+                None => surface(m, &m.at_rest()),
+            };
+            if wanted != *now {
+                *now = wanted;
+                queue.write_buffer(
+                    &self.buffer,
+                    (i * self.step) as u64,
+                    bytemuck::bytes_of(now),
+                );
+            }
+        }
+    }
+}
+
+fn groups(
     device: &Device,
     queue: &Queue,
     pipelines: &Pipelines,
     model: &Model,
+    buffer: &Buffer,
+    step: usize,
 ) -> Vec<BindGroup> {
-    let step = size_of::<Surface>()
-        .next_multiple_of(device.limits().min_uniform_buffer_offset_alignment as usize);
-    let mut data = vec![0; step * model.materials.len()];
-    for (slot, m) in data.chunks_exact_mut(step).zip(&model.materials) {
-        slot[..size_of::<Surface>()].copy_from_slice(bytemuck::bytes_of(&surface(m)));
-    }
-    let buffer = device.create_buffer_init(&BufferInitDescriptor {
-        label: Some("materials"),
-        contents: &data,
-        usage: BufferUsages::UNIFORM,
-    });
     let mut textures = Textures::new(device, queue, &model.textures);
     let mut group = |i: usize, m: &Material| {
         let toon = m.toon.as_ref();
@@ -540,31 +597,33 @@ fn materials(
                 Use::Color
             }
         };
-        let [.., base, shade] = surface(m).kind;
-        let maps: [_; MAPS as usize] = [
+        let [.., base, shade] = surface(m, &m.at_rest()).kind;
+        let maps: [_; Map::COUNT] = [
             textures.get(m.base_texture, usage(base)),
             textures.get(toon.and_then(|t| t.shade_texture), usage(shade)),
             textures.get(m.emissive_texture, Use::Color),
             textures.get(m.normal_texture, Use::Data),
-            textures.get(toon.and_then(|t| t.matcap_texture), Use::Color),
             textures.get(toon.and_then(|t| t.rim_texture), Use::Color),
+            textures.get(m.uv_animation.and_then(|a| a.mask), Use::Data),
             textures.get(toon.and_then(|t| t.outline_texture), Use::Data),
         ];
+        // The only one that does not lie on the surface.
+        let matcap = textures.get(toon.and_then(|t| t.matcap_texture), Use::Color);
         let mut entries = vec![BindGroupEntry {
             binding: 0,
             resource: BindingResource::Buffer(BufferBinding {
-                buffer: &buffer,
+                buffer,
                 offset: (i * step) as u64,
                 size: std::num::NonZeroU64::new(size_of::<Surface>() as u64),
             }),
         }];
-        for (binding, (view, sampler)) in (1..).zip(&maps) {
+        for (binding, (view, sampler)) in (1..).zip(maps.iter().chain([&matcap])) {
             entries.push(BindGroupEntry {
                 binding,
                 resource: BindingResource::TextureView(view),
             });
             entries.push(BindGroupEntry {
-                binding: binding + MAPS,
+                binding: binding + PICTURES,
                 resource: BindingResource::Sampler(sampler),
             });
         }
@@ -582,18 +641,33 @@ fn materials(
         .collect()
 }
 
-fn surface(m: &Material) -> Surface {
+fn surface(m: &Material, state: &MaterialState) -> Surface {
     let t = m.toon.clone().unwrap_or_default();
     let holes = m.alpha != Alpha::Opaque;
     // With a picture of its own the alpha of the shade means nothing.
     let shade_holes = holes && t.shade_texture == m.base_texture;
+    let [base, emissive, shade, matcap, rim, outline] = state.colors;
+    let with = |color: Vec4, w: f32| color.truncate().extend(w).to_array();
+    let mut uv = [[0.0; 4]; Map::COUNT * 2];
+    for (rows, place) in uv.as_chunks_mut::<2>().0.iter_mut().zip(&m.uv) {
+        *rows = place
+            .shifted(&state.shift)
+            .rows()
+            .map(|r| r.extend(0.0).to_array());
+    }
     Surface {
-        base: m.base_color.to_array(),
-        emissive: m.emissive.extend(m.alpha_cutoff).to_array(),
-        shade: t.shade_color.extend(t.shading_shift).to_array(),
-        matcap: t.matcap.extend(t.shading_toony).to_array(),
-        rim: t.rim_color.extend(t.rim_power).to_array(),
-        outline: t.outline_color.extend(t.outline_width).to_array(),
+        uv,
+        // Without an animation there is no need to look at the mask.
+        motion: m.uv_animation.map_or([0.0; 4], |a| {
+            let channel = if a.mask_in_red { 2.0 } else { 1.0 };
+            [state.scroll.x, state.scroll.y, state.turn, channel]
+        }),
+        base: base.to_array(),
+        emissive: with(emissive, m.alpha_cutoff),
+        shade: with(shade, t.shading_shift),
+        matcap: with(matcap, t.shading_toony),
+        rim: with(rim, t.rim_power),
+        outline: with(outline, t.outline_width),
         toon: [
             t.gi_equalization,
             t.rim_lift,
@@ -639,6 +713,7 @@ pub(crate) fn rest_pose(model: &Model) -> Pose {
             .iter()
             .map(|i: &MeshInstance| i.morph_weights.clone())
             .collect(),
+        materials: Vec::new(),
     }
 }
 

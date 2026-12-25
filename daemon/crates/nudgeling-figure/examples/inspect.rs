@@ -46,6 +46,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|(n, _)| n)
                 .collect::<Vec<_>>()
         );
+        println!("  gaze: {:?}", model.look);
+        for (name, e) in &model.expressions {
+            let rules = (e.is_binary, e.blink, e.look, e.mouth);
+            if !e.colors.is_empty() || !e.uvs.is_empty() || rules != Default::default() {
+                println!(
+                    "  {name}: colors {:?}, pictures {:?}, binary and rules {rules:?}",
+                    e.colors, e.uvs
+                );
+            }
+        }
+        for m in model.materials.iter().filter(|m| m.uv_animation.is_some()) {
+            println!("  {} moves: {:?}", m.name, m.uv_animation);
+        }
         for c in model.collider_groups.iter().flatten() {
             println!(
                 "  collider {:<20} {:.3} radius {:.3}",

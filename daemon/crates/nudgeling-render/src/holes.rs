@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use glam::Vec2;
 use nudgeling_figure::Model;
-use nudgeling_figure::model::{Alpha, Material, Primitive, Texture};
+use nudgeling_figure::model::{Alpha, Map, Material, Primitive, Texture};
 
 /// Texels per tile; also the margin for the filtering of smaller copies.
 const TILE: usize = 16;
@@ -41,16 +41,24 @@ impl<'a> Holes<'a> {
 
     /// Moves the triangles without holes to the front and returns the number
     /// of their indices. `uvs` belongs to the vertices of `indices`.
+    ///
+    /// With `changes` ([`Model::holes_change`]) every triangle may get one.
     pub fn split(
         &mut self,
         p: &Primitive,
         m: &Material,
+        changes: bool,
         indices: &mut [u32],
         uv: impl Fn(u32) -> Vec2,
     ) -> usize {
         // Alpha of vertices counts too, except for MToon.
         let faded = m.toon.is_none() && p.colors.iter().any(|c| c.w < 1.0);
-        if m.alpha != Alpha::Mask || m.base_color.w < 1.0 || m.alpha_cutoff > 0.95 || faded {
+        if changes
+            || m.alpha != Alpha::Mask
+            || m.base_color.w < 1.0
+            || m.alpha_cutoff > 0.95
+            || faded
+        {
             return 0;
         }
         let tiles = match m.base_texture {
@@ -61,11 +69,12 @@ impl<'a> Holes<'a> {
                 .or_insert_with(|| self.model.textures.get(i).and_then(Tiles::new)),
         };
         let Some(tiles) = tiles else { return 0 };
+        let place = m.uv[Map::Base as usize];
         let (whole, cut): (Vec<[u32; 3]>, Vec<[u32; 3]>) = indices
             .as_chunks::<3>()
             .0
             .iter()
-            .partition(|t| tiles.whole(t.map(&uv)));
+            .partition(|t| tiles.whole(t.map(|i| place.apply(uv(i)))));
         for (to, from) in indices
             .as_chunks_mut::<3>()
             .0
@@ -168,16 +177,31 @@ mod tests {
         let uvs = [at(0.7), at(0.3), at(0.9)].concat();
         let mut indices: Vec<u32> = (0..9).collect();
         let p = Primitive::default();
-        let whole = Holes::new(&model).split(&p, &m, &mut indices, |i| uvs[i as usize]);
+        let split = |m: &Material, changes, indices: &mut [u32]| {
+            Holes::new(&model).split(&p, m, changes, indices, |i| uvs[i as usize])
+        };
+        let whole = split(&m, false, &mut indices);
         assert_eq!(whole, 3);
         assert_eq!(indices, [3, 4, 5, 0, 1, 2, 6, 7, 8]);
+        assert_eq!(split(&m, true, &mut indices), 0, "pictures that move");
+        let mut moved = m.clone();
+        moved.uv[Map::Base as usize].offset.x = 0.3;
+        let mut order: Vec<u32> = (0..9).collect();
+        assert_eq!(
+            split(&moved, false, &mut order),
+            0,
+            "0.3 lies at the hole now"
+        );
+        moved.uv[Map::Base as usize].offset.x = -0.3;
+        assert_eq!(
+            split(&moved, false, &mut order),
+            6,
+            "0.7 and 0.9 do not any more"
+        );
         let faded = Material {
             base_color: glam::Vec4::splat(0.5),
             ..m
         };
-        assert_eq!(
-            Holes::new(&model).split(&p, &faded, &mut indices, |i| uvs[i as usize]),
-            0
-        );
+        assert_eq!(split(&faded, false, &mut indices), 0);
     }
 }

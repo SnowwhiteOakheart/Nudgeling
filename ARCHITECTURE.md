@@ -305,6 +305,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * **Order in the figure** (`Avatar`): clips with cross-fades → breathing, gestures, posture → IK (two bones per limb, look-at,
   spine lean) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
   `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`; the built-in ones are in the program itself.
+* **Faces** (`Faces`): all expressions add up per shape, color and texture place, after the file's rules about which one
+  switches blinking, gaze or mouth off. The gaze comes from the IK of the same frame, as turned eye bones or as expressions.
+  `Pose::materials` carries what faces and time (`Flows`, MToon's moving textures) change; the renderer uploads only the
+  materials that differ from the last frame.
 * **Without a usable file** a simple figure built in code (`placeholder`) goes through the same clips.
 * **Picture** (`nudgeling-render`): forward renderer, one shader for toon (MToon's parameters) and PBR surfaces, outlines as
   a second pass, 4x multisampling, one sample with "Sparsame Grafik". Skinning on the card, face shapes on the processor.

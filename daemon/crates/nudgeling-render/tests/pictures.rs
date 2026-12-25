@@ -4,7 +4,8 @@
 use glam::{Affine3A, Vec2, Vec3, Vec4};
 use nudgeling_figure::Model;
 use nudgeling_figure::model::{
-    Alpha, Material, MeshInstance, Morph, Node, OutlineMode, Primitive, Skin, Texture, Toon, Trs,
+    Alpha, ColorSlot, Map, Material, MeshInstance, Morph, Node, OutlineMode, Primitive, Skin,
+    Texture, Toon, Trs, UvAnimation, UvBind,
 };
 use nudgeling_figure::rig::{Pose, Prop, PropShape};
 use nudgeling_render::offscreen::{Offscreen, Picture, ShotError, rest_pose};
@@ -436,4 +437,131 @@ fn wrong_input_does_no_harm() {
     shoot(&mut o, Some(&Model::default()), Some(&Pose::default()), &[]);
     o.resize(0, 0);
     shoot(&mut o, None, None, &[]);
+}
+
+/// Red, green, blue and white: top left, top right, bottom left, bottom right.
+fn four_colors() -> Texture {
+    let rgba = (0..64 * 64)
+        .flat_map(|i| match (i % 64 < 32, i / 64 < 32) {
+            (true, true) => [255, 0, 0, 255],
+            (false, true) => [0, 255, 0, 255],
+            (true, false) => [0, 0, 255, 255],
+            (false, false) => [255; 4],
+        })
+        .collect();
+    Texture {
+        width: 64,
+        height: 64,
+        rgba,
+        repeat: true,
+    }
+}
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+const WHITE: [u8; 4] = [255; 4];
+
+/// The colors in the four quarters of the square.
+fn quarters(p: &Picture) -> [[u8; 4]; 4] {
+    let (a, b) = (SIZE / 2 - 12, SIZE / 2 + 12);
+    [(a, a), (b, a), (a, b), (b, b)].map(|(x, y)| p.pixel(x, y))
+}
+
+#[test]
+fn pictures_are_placed_and_move() {
+    let Some(mut o) = open(TextureFormat::Rgba8Unorm, 4) else {
+        return;
+    };
+    let mut m = model(
+        vec![square(0, Vec3::ZERO, 1.0)],
+        vec![Material {
+            base_texture: Some(1),
+            ..unlit(Vec4::ONE)
+        }],
+    );
+    m.textures.push(four_colors());
+    let p = shoot(&mut o, Some(&m), Some(&rest_pose(&m)), &[]);
+    assert_eq!(quarters(&p), [RED, GREEN, BLUE, WHITE]);
+
+    // Fixed in the file: half a picture to the side.
+    m.materials[0].uv[Map::Base as usize].offset = Vec2::new(0.5, 0.0);
+    let p = shoot(&mut o, Some(&m), Some(&rest_pose(&m)), &[]);
+    assert_eq!(quarters(&p), [GREEN, RED, WHITE, BLUE]);
+    m.materials[0].uv[Map::Base as usize].offset = Vec2::ZERO;
+
+    // By time: a quarter turn of the coordinates to the left turns the
+    // picture to the right.
+    m.materials[0].uv_animation = Some(UvAnimation::default());
+    let mut pose = rest_pose(&m);
+    pose.materials = vec![m.materials[0].at_rest()];
+    pose.materials[0].turn = std::f32::consts::FRAC_PI_2;
+    let turned = shoot(&mut o, Some(&m), Some(&pose), &[]);
+    assert_eq!(quarters(&turned), [BLUE, RED, WHITE, GREEN]);
+    pose.materials[0].turn = 0.0;
+    pose.materials[0].scroll = Vec2::new(0.0, 0.5);
+    let p = shoot(&mut o, None, Some(&pose), &[]);
+    assert_eq!(quarters(&p), [BLUE, WHITE, RED, GREEN]);
+
+    // The mask has red everywhere on top, blue nowhere there.
+    m.materials[0].uv_animation = Some(UvAnimation {
+        mask: Some(2),
+        mask_in_red: true,
+        ..UvAnimation::default()
+    });
+    m.textures.push(Texture {
+        width: 1,
+        height: 1,
+        rgba: vec![255, 0, 0, 255],
+        repeat: true,
+    });
+    let p = shoot(&mut o, Some(&m), Some(&pose), &[]);
+    assert_eq!(quarters(&p), [BLUE, WHITE, RED, GREEN]);
+    m.materials[0].uv_animation = Some(UvAnimation {
+        mask: Some(2),
+        ..UvAnimation::default()
+    });
+    let p = shoot(&mut o, Some(&m), Some(&pose), &[]);
+    assert_eq!(quarters(&p), [RED, GREEN, BLUE, WHITE], "held by the mask");
+}
+
+#[test]
+fn faces_change_materials_and_give_them_back() {
+    let Some(mut o) = open(TextureFormat::Rgba8Unorm, 4) else {
+        return;
+    };
+    let mut m = model(
+        vec![square(0, Vec3::ZERO, 1.0)],
+        vec![Material {
+            base_texture: Some(1),
+            alpha: Alpha::Mask,
+            ..unlit(Vec4::ONE)
+        }],
+    );
+    // Right half of the first picture is a hole, which must move along.
+    m.materials[0].base_texture = Some(0);
+    m.expressions.insert(
+        "happy".into(),
+        nudgeling_figure::model::Expression {
+            uvs: vec![UvBind {
+                material: 0,
+                offset: Vec2::new(-0.5, 0.0),
+                scale: Vec2::ONE,
+            }],
+            ..Default::default()
+        },
+    );
+    m.textures[0].repeat = true;
+    let rest = rest_pose(&m);
+    let before = shoot(&mut o, Some(&m), Some(&rest), &[]);
+    assert_eq!(quarters(&before), [WHITE, [0; 4], WHITE, [0; 4]]);
+    let mut happy = rest.clone();
+    nudgeling_figure::wear(&m, &[("happy", 1.0)], &mut happy);
+    let p = shoot(&mut o, None, Some(&happy), &[]);
+    assert_eq!(quarters(&p), [[0; 4], WHITE, [0; 4], WHITE]);
+    happy.materials[0] = m.materials[0].at_rest();
+    happy.materials[0].colors[ColorSlot::Base as usize] = Vec4::new(1.0, 0.0, 0.0, 1.0);
+    let p = shoot(&mut o, None, Some(&happy), &[]);
+    assert_eq!(quarters(&p), [RED, [0; 4], RED, [0; 4]]);
+    assert_eq!(before, shoot(&mut o, None, Some(&rest), &[]));
 }

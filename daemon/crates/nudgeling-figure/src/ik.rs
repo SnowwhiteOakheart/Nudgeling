@@ -8,7 +8,7 @@ use crate::doll_pose::{self, DollPose};
 use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
 use crate::gesture::{Gesture, side};
-use crate::model::NodeId;
+use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::Posture;
 use crate::ragdoll::Points;
 use crate::skeleton::{Skeleton, arc};
@@ -21,7 +21,8 @@ const ELBOW_POLE_OUT: Vec3 = Vec3::new(1.0, 0.0, -0.2);
 const KNEE_POLE: Vec3 = Vec3::new(0.0, 0.2, 1.0);
 /// 55 degrees.
 const MAX_HEAD_ANGLE: f32 = 0.959_931;
-/// The eyes turn this much further than the head at most (9 degrees).
+/// The eyes turn this much further than the head at most (9 degrees), if the
+/// file says nothing about them.
 const MAX_EYE_ANGLE: f32 = 0.157_08;
 /// Share of the gaze the head turns; the eyes do the rest.
 const HEAD_SHARE: f32 = 0.8;
@@ -65,6 +66,8 @@ pub(crate) struct Ik {
     pub(crate) soles: Reach,
     pub(crate) look_target: Vec3,
     pub(crate) look_weight: f32,
+    /// How far the eyes go, from the file.
+    pub(crate) look_at: Option<LookAt>,
     /// Bent knees: 1 = a usual crouch, up to 1.6 = squatting deeply.
     pub(crate) crouch: f32,
     pub(crate) lean: f32,
@@ -95,6 +98,7 @@ impl Ik {
             soles: Reach::default(),
             look_target: Vec3::ZERO,
             look_weight: 0.0,
+            look_at: None,
             crouch: 0.0,
             lean: 0.0,
             breath: 0.0,
@@ -112,13 +116,15 @@ impl Ik {
         }
     }
 
-    /// `to_model`: from world to model space.
-    pub(crate) fn apply(&self, skeleton: &mut Skeleton, to_model: &Affine3A) {
+    /// `to_model`: from world to model space. Returns where it looks as seen
+    /// from the body, for [`Faces::set_look`](crate::faces::Faces::set_look):
+    /// degrees to its left and down.
+    pub(crate) fn apply(&self, skeleton: &mut Skeleton, to_model: &Affine3A) -> (f32, f32) {
         if let (Some(doll), Some(rest)) = (&self.doll, &self.rest_points)
             && self.doll_weight > 0.001
         {
             doll_pose::apply(skeleton, doll, to_model, rest, self.doll_weight);
-            return;
+            return (0.0, 0.0);
         }
         let t = self.gesture_time;
         let bend =
@@ -147,9 +153,11 @@ impl Ik {
         }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
-        if self.look_weight > 0.001 {
-            self.look(skeleton, to_model.transform_point3(self.look_target));
-        }
+        let gaze = if self.look_weight > 0.001 {
+            self.look(skeleton, to_model.transform_point3(self.look_target))
+        } else {
+            (0.0, 0.0)
+        };
         self.tilt_head(skeleton);
         // Window pushing owns the arms; gestures only play with free hands.
         if self.hands.weight > 0.001 {
@@ -175,6 +183,7 @@ impl Ik {
         if self.grounded > 0.001 {
             self.stand_on_ground(skeleton);
         }
+        gaze
     }
 
     /// Clips come from bodies with other proportions: lifts or lowers the hips so
@@ -301,25 +310,81 @@ impl Ik {
         solve_leg(skeleton, false, feet.1, 1.0);
     }
 
-    fn look(&self, skeleton: &mut Skeleton, target: Vec3) {
+    /// The head turns most of the way and the eyes add to it. Returns the yaw
+    /// and pitch of the target in degrees.
+    ///
+    /// The file's ranges for the eyes are meant for a head that keeps still.
+    /// So they get the angle from before the head turned: after it, there is
+    /// so little left that the eyes would hardly move. They never go past the
+    /// target.
+    fn look(&self, skeleton: &mut Skeleton, target: Vec3) -> (f32, f32) {
+        const STRAIGHT: (f32, f32) = (0.0, 0.0);
         let Some(head) = skeleton.bone(B::Head) else {
-            return;
+            return STRAIGHT;
         };
-        let want = (target - skeleton.at(head)).normalize_or(Vec3::Z);
+        let eyes = self.look_at.map_or(skeleton.at(head), |l| {
+            skeleton.globals[head].transform_point3(l.offset)
+        });
+        let want = (target - eyes).normalize_or(Vec3::Z);
         let angle = Vec3::Z.angle_between(want);
         // Straight ahead, or exactly behind: no meaningful turn.
         let Some(axis) = Vec3::Z.cross(want).try_normalize() else {
-            return;
+            return STRAIGHT;
         };
         if angle < 0.0001 {
-            return;
+            return STRAIGHT;
         }
         let head_angle = (angle * HEAD_SHARE).min(MAX_HEAD_ANGLE) * self.look_weight;
         skeleton.rotate_bone(B::Head, axis, head_angle);
-        let eye_angle = (angle * self.look_weight - head_angle).min(MAX_EYE_ANGLE);
-        skeleton.rotate_bone(B::LeftEye, axis, eye_angle);
-        skeleton.rotate_bone(B::RightEye, axis, eye_angle);
+        let Some(look) = self.look_at else {
+            let eye_angle = (angle * self.look_weight - head_angle).min(MAX_EYE_ANGLE);
+            skeleton.rotate_bone(B::LeftEye, axis, eye_angle);
+            skeleton.rotate_bone(B::RightEye, axis, eye_angle);
+            return STRAIGHT;
+        };
+        let seen = yaw_pitch(Quat::from_axis_angle(axis, angle * self.look_weight) * Vec3::Z);
+        if look.kind == LookKind::Bone {
+            let left = yaw_pitch(
+                Quat::from_axis_angle(axis, angle * self.look_weight - head_angle) * Vec3::Z,
+            );
+            let turned = Quat::from_axis_angle(axis, head_angle);
+            for bone in [B::LeftEye, B::RightEye] {
+                let Some(node) = skeleton.bone(bone) else {
+                    continue;
+                };
+                let (yaw, pitch) = eye_angles(&look, bone == B::LeftEye, seen, left);
+                let eye = Quat::from_rotation_y(yaw.to_radians())
+                    * Quat::from_rotation_x(pitch.to_radians());
+                skeleton.rotate(node, turned * eye * turned.inverse());
+            }
+        }
+        seen
     }
+}
+
+/// Degrees to the left (+X) and down.
+fn yaw_pitch(direction: Vec3) -> (f32, f32) {
+    let flat = direction.x.hypot(direction.z);
+    (
+        direction.x.atan2(direction.z).to_degrees(),
+        (-direction.y).atan2(flat).to_degrees(),
+    )
+}
+
+/// How far one eye turns for a target at `seen`, of which `left` is still
+/// missing after the head turned.
+fn eye_angles(look: &LookAt, is_left: bool, seen: (f32, f32), left: (f32, f32)) -> (f32, f32) {
+    let side = if (seen.0 > 0.0) == is_left {
+        look.outer
+    } else {
+        look.inner
+    };
+    let height = if seen.1 > 0.0 { look.down } else { look.up };
+    let limited = |want: f32, left: f32| want.clamp(0.0, left.abs()).copysign(left);
+    (
+        limited(side.map(seen.0), left.0),
+        limited(height.map(seen.1), left.1),
+    )
 }
 
 /// Height of the lower foot (ankle or toes) above its place while standing.

@@ -383,7 +383,9 @@ fn finish(mut model: Model, at: &[Vec3], head: NodeId, neck: NodeId) -> Model {
             morph,
             weight: 1.0,
         };
-        model.expressions.insert(face.0.to_owned(), vec![bind]);
+        model
+            .expressions
+            .insert(face.0.to_owned(), vec![bind].into());
     }
     for mesh in model.primitives.iter_mut().filter(|p| p.instance == FACE) {
         for (_, eyes, lips, smile) in FACES {

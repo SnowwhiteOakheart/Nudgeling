@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{Model, MorphBind};
+use crate::model::{
+    ColorBind, LookAt, LookKind, MaterialState, Model, MorphBind, Override, UvBind, UvShift,
+};
+use crate::rig::Pose;
 
 /// VRM 1.0 preset names and common names of VRM 0.x and `VRoid`.
 const NAMES: [(&str, &[&str]); 13] = [
@@ -86,16 +89,81 @@ fn composite(face: &str) -> Shapes {
 }
 
 const VISEMES: [&str; 5] = ["aa", "ih", "ou", "ee", "oh"];
+const BLINKS: [&str; 3] = ["blink", "blinkLeft", "blinkRight"];
+const LOOKS: [&str; 4] = ["lookLeft", "lookRight", "lookDown", "lookUp"];
+
+/// How much of blinking, of the gaze and of the mouth is left.
+#[derive(Debug, Clone, Copy)]
+struct Left {
+    blink: f32,
+    look: f32,
+    mouth: f32,
+}
+
+impl Left {
+    fn of(&self, name: &str) -> f32 {
+        if BLINKS.contains(&name) {
+            self.blink
+        } else if LOOKS.contains(&name) {
+            self.look
+        } else if VISEMES.contains(&name) {
+            self.mouth
+        } else {
+            1.0
+        }
+    }
+}
 
 #[derive(Debug, Clone, Default)]
 struct Face {
     binds: Vec<MorphBind>,
+    colors: Vec<ColorBind>,
+    uvs: Vec<UvBind>,
+    is_binary: bool,
+    blink: Override,
+    look: Override,
+    mouth: Override,
     weight: f32,
+}
+
+impl Face {
+    fn is_empty(&self) -> bool {
+        self.binds.is_empty() && self.colors.is_empty() && self.uvs.is_empty()
+    }
+
+    /// How much of it is seen as long as no other face says something about it.
+    fn output(&self) -> f32 {
+        if self.is_binary {
+            f32::from(u8::from(self.weight > 0.5))
+        } else {
+            self.weight
+        }
+    }
+
+    /// The same with this share left by the others. All or nothing stays that.
+    fn seen(&self, left: f32) -> f32 {
+        if self.is_binary && left < 1.0 {
+            0.0
+        } else {
+            self.output() * left
+        }
+    }
+
+    fn takes(&self, rule: Override) -> f32 {
+        let output = self.output();
+        match rule {
+            Override::None => 0.0,
+            Override::Block => f32::from(u8::from(output > 0.0)),
+            Override::Blend => output,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct Faces {
     faces: BTreeMap<String, Face>,
+    /// The materials without any face.
+    rest: Vec<MaterialState>,
     changed: bool,
 }
 
@@ -104,21 +172,36 @@ impl Faces {
     /// shapes of `ARKit`, a mixture of others.
     pub(crate) fn new(model: &Model) -> Self {
         let mut faces: BTreeMap<String, Face> = BTreeMap::new();
-        for (name, binds) in &model.expressions {
-            let binds = binds.iter().copied().filter(|b| b.weight > 0.0).collect();
-            faces.insert(name.clone(), Face { binds, weight: 0.0 });
+        for (name, e) in &model.expressions {
+            let face = Face {
+                binds: e
+                    .morphs
+                    .iter()
+                    .copied()
+                    .filter(|b| b.weight > 0.0)
+                    .collect(),
+                colors: e.colors.clone(),
+                uvs: e.uvs.clone(),
+                is_binary: e.is_binary,
+                blink: e.blink,
+                look: e.look,
+                mouth: e.mouth,
+                weight: 0.0,
+            };
+            faces.insert(name.clone(), face);
         }
         for (name, candidates) in NAMES {
             let face = faces.entry(name.to_owned()).or_default();
-            if face.binds.is_empty() {
+            // One that only changes colors or pictures is a face too.
+            if face.is_empty() {
                 face.binds = by_name(model, candidates);
             }
-            if face.binds.is_empty() {
+            if face.is_empty() {
                 face.binds = by_arkit(model, arkit(name));
             }
         }
         for (name, _) in NAMES {
-            if !faces[name].binds.is_empty() {
+            if !faces[name].is_empty() {
                 continue;
             }
             let mixed = composite(name)
@@ -130,17 +213,60 @@ impl Faces {
                     })
                 })
                 .collect();
-            faces.insert(
-                name.to_owned(),
-                Face {
-                    binds: mixed,
-                    weight: 0.0,
-                },
-            );
+            faces.entry(name.to_owned()).or_default().binds = mixed;
         }
         Self {
             faces,
+            rest: model.materials.iter().map(|m| m.at_rest()).collect(),
             changed: true,
+        }
+    }
+
+    /// `yaw` (positive = to the figure's left) and `pitch` (positive = down)
+    /// in degrees, for figures whose gaze is an expression.
+    pub(crate) fn set_look(&mut self, look: &LookAt, yaw: f32, pitch: f32) {
+        if look.kind != LookKind::Expression {
+            return;
+        }
+        let (side, height) = (
+            look.outer.map(yaw),
+            if pitch > 0.0 { look.down } else { look.up },
+        );
+        let height = height.map(pitch);
+        for (name, weight) in LOOKS.into_iter().zip([
+            if yaw > 0.0 { side } else { 0.0 },
+            if yaw < 0.0 { side } else { 0.0 },
+            if pitch > 0.0 { height } else { 0.0 },
+            if pitch < 0.0 { height } else { 0.0 },
+        ]) {
+            self.set(name, weight);
+        }
+    }
+
+    /// What the faces leave of each other. A rule of a face about its own
+    /// kind does not count.
+    fn left(&self) -> Left {
+        let mut left = Left {
+            blink: 1.0,
+            look: 1.0,
+            mouth: 1.0,
+        };
+        for (name, face) in &self.faces {
+            let name = name.as_str();
+            if !BLINKS.contains(&name) {
+                left.blink -= face.takes(face.blink);
+            }
+            if !LOOKS.contains(&name) {
+                left.look -= face.takes(face.look);
+            }
+            if !VISEMES.contains(&name) {
+                left.mouth -= face.takes(face.mouth);
+            }
+        }
+        Left {
+            blink: left.blink.max(0.0),
+            look: left.look.max(0.0),
+            mouth: left.mouth.max(0.0),
         }
     }
 
@@ -165,24 +291,66 @@ impl Faces {
         }
     }
 
-    /// Adds up all faces per shape: happy and blinking go together.
-    pub(crate) fn write(&mut self, morphs: &mut [Vec<f32>]) {
+    /// Adds up all faces per shape, color and place of a picture: happy and
+    /// blinking go together.
+    pub(crate) fn write(&mut self, morphs: &mut [Vec<f32>], materials: &mut [MaterialState]) {
         if !std::mem::take(&mut self.changed) {
             return;
         }
         for bind in self.faces.values().flat_map(|f| &f.binds) {
             morphs[bind.instance][bind.morph] = 0.0;
         }
-        for face in self.faces.values().filter(|f| f.weight > 0.0) {
-            for bind in &face.binds {
-                morphs[bind.instance][bind.morph] += face.weight * bind.weight;
+        for (state, rest) in materials.iter_mut().zip(&self.rest) {
+            state.colors = rest.colors;
+            state.shift = UvShift::default();
+        }
+        let left = self.left();
+        for (name, face) in &self.faces {
+            let weight = face.seen(left.of(name));
+            if weight <= 0.0 {
+                continue;
             }
+            for bind in &face.binds {
+                morphs[bind.instance][bind.morph] += weight * bind.weight;
+            }
+            for bind in &face.colors {
+                let slot = bind.slot as usize;
+                if let (Some(state), Some(rest)) = (
+                    materials.get_mut(bind.material),
+                    self.rest.get(bind.material),
+                ) {
+                    state.colors[slot] += (bind.target - rest.colors[slot]) * weight;
+                }
+            }
+            for bind in &face.uvs {
+                if let Some(state) = materials.get_mut(bind.material) {
+                    state.shift.share += weight;
+                    state.shift.offset += bind.offset * weight;
+                    state.shift.scale += bind.scale * weight;
+                }
+            }
+        }
+        // Two faces together must not ask for less than black.
+        for color in materials.iter_mut().flat_map(|m| &mut m.colors) {
+            *color = color.max(glam::Vec4::ZERO);
         }
         for bind in self.faces.values().flat_map(|f| &f.binds) {
             let weight = &mut morphs[bind.instance][bind.morph];
             *weight = weight.clamp(0.0, 1.0);
         }
     }
+}
+
+/// Puts these faces on a figure that does not move, for pictures and tests.
+pub fn wear(model: &Model, faces: &[(&str, f32)], pose: &mut Pose) {
+    let mut all = Faces::new(model);
+    for (name, weight) in faces {
+        all.set(name, *weight);
+    }
+    if pose.materials.len() != model.materials.len() {
+        pose.materials.clone_from(&all.rest);
+    }
+    all.write(&mut pose.morphs, &mut pose.materials);
 }
 
 fn by_name(model: &Model, candidates: &[&str]) -> Vec<MorphBind> {
@@ -235,8 +403,13 @@ fn by_arkit(model: &Model, shapes: Shapes) -> Vec<MorphBind> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Faces, NAMES, arkit, by_arkit};
-    use crate::model::{MeshInstance, Model, MorphBind};
+    use super::{Faces, NAMES, arkit, by_arkit, wear};
+    use crate::model::{
+        ColorBind, ColorSlot, Expression, Material, MeshInstance, Model, MorphBind, Override,
+        UvBind, UvTransform,
+    };
+    use crate::rig::Pose;
+    use glam::{Vec2, Vec4};
 
     fn head(names: &[&str]) -> Model {
         let mesh = MeshInstance {
@@ -276,31 +449,135 @@ mod tests {
     }
 
     #[test]
+    fn faces_switch_others_off_as_the_file_says() {
+        let mut model = head(&["Joy", "Blink", "A", "lookLeft"]);
+        let morph = |morph| Expression {
+            morphs: vec![MorphBind {
+                instance: 0,
+                morph,
+                weight: 1.0,
+            }],
+            ..Expression::default()
+        };
+        for (name, e) in [
+            (
+                "happy",
+                Expression {
+                    blink: Override::Block,
+                    mouth: Override::Blend,
+                    look: Override::Blend,
+                    ..morph(0)
+                },
+            ),
+            // About its own kind: does not count.
+            (
+                "blink",
+                Expression {
+                    blink: Override::Block,
+                    ..morph(1)
+                },
+            ),
+            ("aa", morph(2)),
+            ("lookLeft", morph(3)),
+        ] {
+            model.expressions.insert(name.into(), e);
+        }
+        let look = |happy: f32, model: &Model| {
+            let mut pose = Pose {
+                morphs: vec![vec![0.0; 4]],
+                ..Pose::default()
+            };
+            let faces = [
+                ("happy", happy),
+                ("blink", 1.0),
+                ("aa", 0.8),
+                ("lookLeft", 0.5),
+            ];
+            wear(model, &faces, &mut pose);
+            pose.morphs.remove(0)
+        };
+        assert_eq!(look(0.0, &model), [0.0, 1.0, 0.8, 0.5]);
+        assert_eq!(look(0.25, &model), [0.25, 0.0, 0.6, 0.375]);
+        assert_eq!(look(1.0, &model), [1.0, 0.0, 0.0, 0.0]);
+
+        // All or nothing: half of the mouth is left, so it is not seen at all.
+        model.expressions.get_mut("aa").expect("aa").is_binary = true;
+        assert_eq!(look(0.0, &model)[2], 1.0);
+        assert_eq!(look(0.25, &model)[2], 0.0);
+        model.expressions.get_mut("happy").expect("happy").is_binary = true;
+        assert_eq!(look(0.5, &model), [0.0, 1.0, 1.0, 0.5], "not yet seen");
+        assert_eq!(look(0.6, &model), [1.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn faces_change_colors_and_pictures_and_give_them_back() {
+        let mut model = head(&["Joy"]);
+        model.materials = vec![Material {
+            base_color: Vec4::new(1.0, 0.5, 0.0, 1.0),
+            ..Material::default()
+        }];
+        let face = |target, offset| Expression {
+            colors: vec![ColorBind {
+                material: 0,
+                slot: ColorSlot::Base,
+                target,
+            }],
+            uvs: vec![UvBind {
+                material: 0,
+                offset,
+                scale: Vec2::splat(2.0),
+            }],
+            ..Expression::default()
+        };
+        let red = face(Vec4::new(1.0, 0.0, 0.0, 1.0), Vec2::X);
+        model.expressions.insert("happy".into(), red);
+        let blue = face(Vec4::new(1.0, 0.5, 1.0, 1.0), Vec2::Y);
+        model.expressions.insert("angry".into(), blue);
+
+        let mut faces = Faces::new(&model);
+        let mut morphs = vec![vec![0.0]];
+        let mut states = vec![model.materials[0].at_rest()];
+        faces.set("happy", 0.5);
+        faces.set("angry", 0.25);
+        faces.write(&mut morphs, &mut states);
+        assert_eq!(morphs[0], [0.0], "colors are a face too, no shape for it");
+        assert_eq!(states[0].colors[0], Vec4::new(1.0, 0.25, 0.25, 1.0));
+        let moved = UvTransform::default().shifted(&states[0].shift);
+        assert_eq!(moved.offset, Vec2::new(0.5, 0.25));
+        assert_eq!(moved.scale, Vec2::splat(1.75));
+        faces.set("happy", 0.0);
+        faces.set("angry", 0.0);
+        faces.write(&mut morphs, &mut states);
+        assert_eq!(states[0], model.materials[0].at_rest());
+    }
+
+    #[test]
     fn an_empty_expression_falls_back_and_faces_add_up() {
         let mut model = head(&["Joy", "Angry", "Blink", "ih"]);
-        model.expressions.insert("happy".into(), Vec::new());
+        model.expressions.insert("happy".into(), Vec::new().into());
         model.expressions.insert(
             "angry".into(),
             vec![MorphBind {
                 instance: 0,
                 morph: 1,
                 weight: 0.5,
-            }],
+            }]
+            .into(),
         );
         let mut faces = Faces::new(&model);
         let mut morphs = vec![vec![0.0; 4]];
         faces.set("happy", 1.0);
         faces.set("strain", 1.0);
         faces.set("blink", 0.9);
-        faces.write(&mut morphs);
+        faces.write(&mut morphs, &mut []);
         assert_eq!(morphs[0], [1.0, 0.3, 1.0, 0.45]);
         faces.set("strain", 0.0);
         faces.set("nonsense", 1.0);
         faces.set_viseme("ih", 0.5);
-        faces.write(&mut morphs);
+        faces.write(&mut morphs, &mut []);
         assert_eq!(morphs[0], [1.0, 0.0, 0.9, 0.5]);
         faces.set_viseme("sil", 1.0);
-        faces.write(&mut morphs);
+        faces.write(&mut morphs, &mut []);
         assert_eq!(morphs[0], [1.0, 0.0, 0.9, 0.0]);
     }
 }

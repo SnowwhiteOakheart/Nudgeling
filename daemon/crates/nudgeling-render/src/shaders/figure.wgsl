@@ -17,23 +17,38 @@ struct Material {
     // kind (0 PBR, 1 toon, 2 unlit), outline mode (1 world, 2 screen),
     // base and shade map hold colors multiplied by alpha
     kind: vec4<u32>,
+    // Where each picture lies: two rows for (u, v, 1), in the order of the maps
+    uv: array<vec4<f32>, 14>,
+    // How far the pictures have moved: scroll, turn; w: 0 they do not,
+    // 1 mask in the blue channel, 2 in the red one
+    motion: vec4<f32>,
 }
+
+const BASE = 0;
+const SHADE = 1;
+const EMISSIVE = 2;
+const NORMAL = 3;
+const RIM = 4;
+const MOTION = 5;
+const WIDTH = 6;
 
 @group(1) @binding(0) var<uniform> material: Material;
 @group(1) @binding(1) var base_map: texture_2d<f32>;
 @group(1) @binding(2) var shade_map: texture_2d<f32>;
 @group(1) @binding(3) var emissive_map: texture_2d<f32>;
 @group(1) @binding(4) var normal_map: texture_2d<f32>;
-@group(1) @binding(5) var matcap_map: texture_2d<f32>;
-@group(1) @binding(6) var rim_map: texture_2d<f32>;
+@group(1) @binding(5) var rim_map: texture_2d<f32>;
+@group(1) @binding(6) var motion_map: texture_2d<f32>;
 @group(1) @binding(7) var width_map: texture_2d<f32>;
-@group(1) @binding(8) var base_sampler: sampler;
-@group(1) @binding(9) var shade_sampler: sampler;
-@group(1) @binding(10) var emissive_sampler: sampler;
-@group(1) @binding(11) var normal_sampler: sampler;
-@group(1) @binding(12) var matcap_sampler: sampler;
+@group(1) @binding(8) var matcap_map: texture_2d<f32>;
+@group(1) @binding(9) var base_sampler: sampler;
+@group(1) @binding(10) var shade_sampler: sampler;
+@group(1) @binding(11) var emissive_sampler: sampler;
+@group(1) @binding(12) var normal_sampler: sampler;
 @group(1) @binding(13) var rim_sampler: sampler;
-@group(1) @binding(14) var width_sampler: sampler;
+@group(1) @binding(14) var motion_sampler: sampler;
+@group(1) @binding(15) var width_sampler: sampler;
+@group(1) @binding(16) var matcap_sampler: sampler;
 
 @group(2) @binding(0) var<storage, read> joints: array<mat4x4<f32>>;
 
@@ -53,6 +68,29 @@ struct VertexOut {
     @location(1) @interpolate(perspective, centroid) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+}
+
+// A point of the surface in one of its pictures.
+fn placed(uv: vec2<f32>, map: i32) -> vec2<f32> {
+    let at = vec3(uv, 1.0);
+    return vec2(dot(material.uv[map * 2].xyz, at), dot(material.uv[map * 2 + 1].xyz, at));
+}
+
+// MToon: around the middle and then along, before the pictures are placed.
+fn moved(in: VertexOut) -> VertexOut {
+    var out = in;
+    if material.motion.w == 0.0 {
+        return out;
+    }
+    let texel = textureSample(motion_map, motion_sampler, placed(in.uv, MOTION));
+    let share = select(texel.b, texel.r, material.motion.w > 1.5);
+    let turn = material.motion.z * share;
+    let from_middle = in.uv - 0.5;
+    out.uv = vec2(
+        cos(turn) * from_middle.x + sin(turn) * from_middle.y,
+        cos(turn) * from_middle.y - sin(turn) * from_middle.x,
+    ) + 0.5 + material.motion.xy * share;
+    return out;
 }
 
 fn place(in: VertexIn) -> VertexOut {
@@ -77,7 +115,7 @@ fn vs_surface(in: VertexIn) -> VertexOut {
 @vertex
 fn vs_outline(in: VertexIn) -> VertexOut {
     var out = place(in);
-    let width = material.outline.w * textureSampleLevel(width_map, width_sampler, in.uv, 0.0).g;
+    let width = material.outline.w * textureSampleLevel(width_map, width_sampler, placed(in.uv, WIDTH), 0.0).g;
     if material.kind.y == 2u {
         // Where the normal points to on the screen, in units of its height.
         let along = frame.view_proj * vec4(out.normal, 0.0);
@@ -103,8 +141,9 @@ fn mapped_normal(in: VertexOut) -> vec3<f32> {
     let n = safe_normal(in.normal);
     let dx = dpdx(in.world);
     let dy = dpdy(in.world);
-    let du = dpdx(in.uv);
-    let dv = dpdy(in.uv);
+    let uv = placed(in.uv, NORMAL);
+    let du = dpdx(uv);
+    let dv = dpdy(uv);
     if material.surface.z == 0.0 {
         return n;
     }
@@ -114,7 +153,7 @@ fn mapped_normal(in: VertexOut) -> vec3<f32> {
     let t = -(a * du.x + b * dv.x);
     let up = a * du.y + b * dv.y;
     let scale = inverseSqrt(max(max(dot(t, t), dot(up, up)), 1e-20));
-    var texel = textureSample(normal_map, normal_sampler, in.uv).xyz * 2.0 - 1.0;
+    var texel = textureSample(normal_map, normal_sampler, uv).xyz * 2.0 - 1.0;
     texel = vec3(texel.xy * material.surface.z, texel.z);
     return safe_normal(t * scale * texel.x + up * scale * texel.y + n * texel.z);
 }
@@ -132,7 +171,7 @@ fn lit_share(n: vec3<f32>, l: vec3<f32>) -> f32 {
 }
 
 fn toon(in: VertexOut, base: vec3<f32>, n: vec3<f32>, v: vec3<f32>, outline: bool) -> vec3<f32> {
-    let shade = material.shade.rgb * unpacked(textureSample(shade_map, shade_sampler, in.uv), material.kind.w).rgb;
+    let shade = material.shade.rgb * unpacked(textureSample(shade_map, shade_sampler, placed(in.uv, SHADE)), material.kind.w).rgb;
     let gi = mix(ambient(n), (frame.sky.rgb + frame.ground.rgb) * 0.5, material.toon.x);
     let light = frame.key.rgb + frame.fill.rgb + gi;
     // More light than white would only wash out the painted colors.
@@ -147,7 +186,7 @@ fn toon(in: VertexOut, base: vec3<f32>, n: vec3<f32>, v: vec3<f32>, outline: boo
     var rim = material.matcap.rgb * textureSample(matcap_map, matcap_sampler, at).rgb;
     let edge = clamp(1.0 - dot(n, v) + material.toon.y, 0.0, 1.0);
     rim += material.rim.rgb * pow(max(edge, 1e-5), max(material.rim.w, 1e-5));
-    rim *= textureSample(rim_map, rim_sampler, in.uv).rgb;
+    rim *= textureSample(rim_map, rim_sampler, placed(in.uv, RIM)).rgb;
     rim *= mix(vec3(1.0), light * exposure, material.toon.z);
     if outline {
         return material.outline.rgb * mix(vec3(1.0), color, material.toon.w);
@@ -183,7 +222,7 @@ fn plain(base: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
 }
 
 fn base_color(in: VertexOut) -> vec4<f32> {
-    var color = material.base * unpacked(textureSample(base_map, base_sampler, in.uv), material.kind.z);
+    var color = material.base * unpacked(textureSample(base_map, base_sampler, placed(in.uv, BASE)), material.kind.z);
     // MToon does not know vertex colors; some files hold rubbish there.
     if material.kind.x != 1u {
         color *= in.color;
@@ -203,7 +242,7 @@ fn shaded(in: VertexOut, base: vec3<f32>, front: bool, outline: bool) -> vec3<f3
     if outline {
         return toon(in, base, n, v, true);
     }
-    let emissive = material.emissive.rgb * textureSample(emissive_map, emissive_sampler, in.uv).rgb;
+    let emissive = material.emissive.rgb * textureSample(emissive_map, emissive_sampler, placed(in.uv, EMISSIVE)).rgb;
     if material.kind.x == 1u {
         return toon(in, base, n, v, false) + emissive;
     }
@@ -224,12 +263,14 @@ fn coverage(alpha: f32) -> u32 {
 }
 
 @fragment
-fn fs_opaque(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_opaque(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let in = moved(raw);
     return premultiplied(shaded(in, base_color(in).rgb, front, false), 1.0);
 }
 
 @fragment
-fn fs_mask(in: VertexOut, @builtin(front_facing) front: bool) -> Masked {
+fn fs_mask(raw: VertexOut, @builtin(front_facing) front: bool) -> Masked {
+    let in = moved(raw);
     let base = base_color(in);
     let mask = coverage(base.a);
     let color = shaded(in, base.rgb, front, false);
@@ -240,7 +281,8 @@ fn fs_mask(in: VertexOut, @builtin(front_facing) front: bool) -> Masked {
 }
 
 @fragment
-fn fs_blend(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_blend(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let in = moved(raw);
     let base = base_color(in);
     let color = shaded(in, base.rgb, front, false);
     // Invisible parts must not write depth.
@@ -252,12 +294,14 @@ fn fs_blend(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
 
 // The hull shows its inner side; its normals point outwards all the same.
 @fragment
-fn fs_outline_opaque(in: VertexOut) -> @location(0) vec4<f32> {
+fn fs_outline_opaque(raw: VertexOut) -> @location(0) vec4<f32> {
+    let in = moved(raw);
     return premultiplied(shaded(in, base_color(in).rgb, true, true), 1.0);
 }
 
 @fragment
-fn fs_outline_mask(in: VertexOut) -> Masked {
+fn fs_outline_mask(raw: VertexOut) -> Masked {
+    let in = moved(raw);
     let base = base_color(in);
     let mask = coverage(base.a);
     let color = shaded(in, base.rgb, true, true);
@@ -268,7 +312,8 @@ fn fs_outline_mask(in: VertexOut) -> Masked {
 }
 
 @fragment
-fn fs_outline_blend(in: VertexOut) -> @location(0) vec4<f32> {
+fn fs_outline_blend(raw: VertexOut) -> @location(0) vec4<f32> {
+    let in = moved(raw);
     let base = base_color(in);
     let color = shaded(in, base.rgb, true, true);
     if base.a < 0.002 {

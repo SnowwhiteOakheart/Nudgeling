@@ -70,3 +70,21 @@ File → Export → glTF 2.0, format **glTF Binary**; then
 
 `.vrm` files need no conversion. To change one in Blender: rename it to `.glb`, import it, name the bones as above,
 set the properties and export.
+
+What the file says about these is followed, in VRM 1.0 and 0.x:
+
+- **Gaze** (`lookAt`): the point between the eyes, how far they turn inwards, outwards, up and down, and whether the gaze
+  is made of bones or of the expressions `lookUp`, `lookDown`, `lookLeft`, `lookRight`. The head does most of the turn, so
+  the ranges get the angle from before it moved. Eye bones never turn past the target.
+- **Expressions:** shapes, colors of materials, places of textures; `isBinary`; and what they do to blinking, gaze and
+  mouth (`overrideBlink`, `overrideLookAt`, `overrideMouth`: `block` or `blend`; VRM 1.0 only).
+- **Textures:** `KHR_texture_transform` (also in plain GLB files; `_MainTex` in 0.x) and MToon's moving textures (scroll,
+  rotation, mask).
+
+Not followed: a second set of UVs (`texCoord` 1), curves of `lookAt` in 0.x (taken as straight), `shadingShiftTexture`.
+
+`inspect` lists what it found. To see an expression, or a moving texture after some seconds, without a window:
+
+```powershell
+cargo run --release -p nudgeling-render --example shot -- figure.vrm face.png --face --morph lookLeft=1 --time 2
+```

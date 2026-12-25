@@ -1,6 +1,6 @@
 //! All pipelines; they are created once and do not depend on the figure.
 
-use nudgeling_figure::model::Alpha;
+use nudgeling_figure::model::{Alpha, Map};
 use wgpu::{
     BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingType, BlendState,
     BufferBindingType, ColorTargetState, ColorWrites, CompareFunction, DepthStencilState, Device,
@@ -12,8 +12,10 @@ use wgpu::{
 
 use crate::targets::{COLOR, DEPTH};
 
-/// Number of textures of a material, each with its sampler.
-pub(crate) const MAPS: u32 = 7;
+/// Number of textures of a material, each with its sampler: first those that
+/// lie on the surface, in the order of [`Map`], then the matcap.
+#[allow(clippy::cast_possible_truncation)]
+pub(crate) const PICTURES: u32 = Map::COUNT as u32 + 1;
 
 /// Which figure pipeline a surface needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,9 +94,8 @@ impl Pipelines {
             )],
         );
         let mut entries = vec![buffer(0, both, BufferBindingType::Uniform)];
-        for i in 0..MAPS {
-            // The last one is the width of the outline.
-            let visibility = if i == MAPS - 1 {
+        for i in 0..PICTURES {
+            let visibility = if i == Map::Outline as u32 {
                 ShaderStages::VERTEX
             } else {
                 ShaderStages::FRAGMENT
@@ -106,7 +107,7 @@ impl Pipelines {
                 count: None,
             });
             entries.push(BindGroupLayoutEntry {
-                binding: 1 + MAPS + i,
+                binding: 1 + PICTURES + i,
                 visibility,
                 ty: BindingType::Sampler(SamplerBindingType::Filtering),
                 count: None,
