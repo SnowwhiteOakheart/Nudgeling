@@ -29,6 +29,14 @@ const FLING: Swing = Swing {
 /// How far a gentle push goes, compared to the height of the figure.
 const FAR: Vec2 = vec2(0.34, -0.05);
 
+/// Where a fling goes (desktop pixels).
+#[derive(Debug, Clone, Copy)]
+pub struct Flight {
+    pub to: Vec2,
+    /// It stays between these corners: on its screen.
+    pub within: (Vec2, Vec2),
+}
+
 #[derive(Debug, Default)]
 pub struct Shove {
     running: Option<Running>,
@@ -40,33 +48,34 @@ struct Running {
     time: f32,
     /// Whole way in pixels.
     way: Vec2,
+    flight: Option<Flight>,
     done: Vec2,
 }
 
 impl Shove {
     /// A gentle push. `side`: -1 to the left, 1 to the right.
     pub fn push(&mut self, side: f32, height_px: f32) {
-        self.start(GENTLE, vec2(side, 1.0) * FAR * height_px);
+        self.start(GENTLE, vec2(side, 1.0) * FAR * height_px, None);
     }
 
-    /// Flings it all the `way` (pixels).
-    pub fn fling(&mut self, way: Vec2) {
-        self.start(FLING, way);
+    /// Flings it to the end of the `flight`, from wherever the hand catches it.
+    pub fn fling(&mut self, flight: Flight) {
+        self.start(FLING, Vec2::ZERO, Some(flight));
     }
 
-    fn start(&mut self, swing: Swing, way: Vec2) {
+    fn start(&mut self, swing: Swing, way: Vec2, flight: Option<Flight>) {
         self.running = Some(Running {
             swing,
             time: 0.0,
             way,
+            flight,
             done: Vec2::ZERO,
         });
     }
 
-    /// How far the pointer has to move in this frame, whole pixels.
-    /// `on_figure` counts until the hand has caught it, `is_held` (a button is
+    /// Where the pointer, now `at`, has to go in this frame. `on_figure` counts until the hand has caught it, `is_held` (a button is
     /// down) always.
-    pub fn update(&mut self, delta: f32, on_figure: bool, is_held: bool) -> Option<Vec2> {
+    pub fn update(&mut self, delta: f32, at: Vec2, on_figure: bool, is_held: bool) -> Option<Vec2> {
         let run = self.running.as_mut()?;
         run.time += delta;
         let share = ((run.time - run.swing.reaches) / run.swing.moves).clamp(0.0, 1.0);
@@ -77,14 +86,23 @@ impl Shove {
             self.running = None;
             return None;
         }
+        if let Some(flight) = run.flight
+            && run.done == Vec2::ZERO
+        {
+            run.way = flight.to - at;
+        }
         // Fast at first, then it rolls to a stop.
         let there = (run.way * (1.0 - (1.0 - share).powi(run.swing.power))).round();
         let step = there - run.done;
         run.done = there;
+        let to = match run.flight {
+            Some(Flight { within, .. }) => (at + step).clamp(within.0, within.1),
+            None => at + step,
+        };
         if share >= 1.0 {
             self.running = None;
         }
-        (step != Vec2::ZERO).then_some(step)
+        (step != Vec2::ZERO).then_some(to)
     }
 
     pub fn stop(&mut self) {
@@ -97,9 +115,9 @@ mod tests {
     use super::*;
 
     fn moved(mut shove: Shove, on: impl Fn(usize) -> bool, held: impl Fn(usize) -> bool) -> Vec2 {
-        (0..60)
-            .filter_map(|i| shove.update(1.0 / 60.0, on(i), held(i)))
-            .sum()
+        (0..60).fold(Vec2::ZERO, |at, i| {
+            shove.update(1.0 / 60.0, at, on(i), held(i)).unwrap_or(at)
+        })
     }
 
     fn push(side: f32) -> Shove {
@@ -123,7 +141,10 @@ mod tests {
         let way = vec2(-900.0, -40.0);
         let fling = || {
             let mut shove = Shove::default();
-            shove.fling(way);
+            shove.fling(Flight {
+                to: way,
+                within: (way, vec2(500.0, 500.0)),
+            });
             shove
         };
         assert_eq!(moved(fling(), |_| true, |_| false), way);

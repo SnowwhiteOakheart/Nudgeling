@@ -620,9 +620,9 @@ impl Stage {
         c.update(delta);
         let on_figure = Touch::is_on_figure(c, c.pointer);
         let is_held = !self.buttons.is_empty();
-        if let Some(step) = self.shove.update(delta, on_figure, is_held) {
-            let at = to_point(c.pointer + step);
-            self.requests.push(Request::MovePointer(at));
+        let to = self.shove.update(delta, c.pointer, on_figure, is_held);
+        if let Some(to) = to {
+            self.requests.push(Request::MovePointer(to_point(to)));
         }
         self.handle_events();
         let c = &mut self.controller;
