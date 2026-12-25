@@ -45,6 +45,8 @@ const FEET: f32 = -0.52;
 const LIES: f32 = 0.07;
 /// The blanket ends here (feet, chest).
 const BLANKET: (f32, f32) = (-0.58, 0.24);
+/// The middle of its hem lies so far before the end.
+const HEM: f32 = 0.02;
 /// From the end of the bed to the figure that pushes it, and from there to the
 /// edge of the desktop.
 const REACH: f32 = 0.3;
@@ -364,6 +366,17 @@ impl Bedtime {
         middle + p * height
     }
 
+    /// Below the blanket nothing of the figure is drawn, else wide clothes
+    /// stick out of it: up to this x in the world, the middle of the hem.
+    #[must_use]
+    pub fn covered_to(&self, c: &Controller) -> Option<f32> {
+        let is_covered = matches!(
+            self.phase,
+            Phase::CoversUp | Phase::Sleeps | Phase::Uncovers
+        );
+        is_covered.then(|| self.at(c, Vec3::X * (self.blanket_end() - HEM)).x)
+    }
+
     fn blanket_end(&self) -> f32 {
         lerp(BLANKET.0 + 0.12, BLANKET.1, self.cover)
     }
@@ -464,7 +477,7 @@ impl Bedtime {
             PropShape::Cylinder,
             hem,
             along,
-            vec3(to - 0.02, y, 0.0),
+            vec3(to - HEM, y, 0.0),
             STRIPE,
         );
 
@@ -570,6 +583,12 @@ mod tests {
         until(&mut b, &mut c, Phase::Sleeps);
         assert!((seen.borrow().tilt - FRAC_PI_2).abs() < 1e-3);
         assert!(b.bed.x > 2560.0 * 0.8 && b.bed.x < 2560.0);
+        let hem = b.covered_to(&c).expect("a blanket");
+        let (feet, head) = (b.at(&c, Vec3::X * FEET).x, b.at(&c, Vec3::X * 0.36).x);
+        assert!(
+            feet < hem && hem < head,
+            "feet {feet}, hem {hem}, head {head}"
+        );
         let bare = b.props().len();
         play(&mut b, &mut c, 4.0);
         assert!(b.props().len() >= bare + 4, "z Z z");
@@ -586,6 +605,7 @@ mod tests {
         b.stop(&mut c);
         until(&mut b, &mut c, Phase::Off);
         assert!(!b.is_playing() && b.props().is_empty());
+        assert_eq!(b.covered_to(&c), None);
         assert_eq!(seen.borrow().state, BodyState::Idle);
         assert!(seen.borrow().tilt.abs() < 1e-6);
         assert!(c.anchor.x < 2560.0, "stands beside the bed");

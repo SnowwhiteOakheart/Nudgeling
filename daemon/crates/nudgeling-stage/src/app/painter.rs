@@ -61,6 +61,7 @@ impl Painter {
         }
         self.renderer.resize(size.0, size.1);
         self.renderer.set_opacity(stage.opacity());
+        self.renderer.cover_to(stage.covered_to());
         self.renderer.hide_behind(stage.hidden_by().map(|r| {
             let at = stage.window();
             [r.x - at.x, r.y - at.y, r.width, r.height]

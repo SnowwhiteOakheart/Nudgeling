@@ -262,10 +262,19 @@ fn coverage(alpha: f32) -> u32 {
     return (1u << u32(share * frame.screen.z + 0.5)) - 1u;
 }
 
+// Below a blanket: clothes must not stick out of it.
+fn is_covered(in: VertexOut) -> bool {
+    return in.world.x < frame.screen.w;
+}
+
 @fragment
 fn fs_opaque(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let in = moved(raw);
-    return premultiplied(shaded(in, base_color(in).rgb, front, false), 1.0);
+    let color = shaded(in, base_color(in).rgb, front, false);
+    if is_covered(raw) {
+        discard;
+    }
+    return premultiplied(color, 1.0);
 }
 
 @fragment
@@ -274,7 +283,7 @@ fn fs_mask(raw: VertexOut, @builtin(front_facing) front: bool) -> Masked {
     let base = base_color(in);
     let mask = coverage(base.a);
     let color = shaded(in, base.rgb, front, false);
-    if mask == 0u {
+    if mask == 0u || is_covered(raw) {
         discard;
     }
     return Masked(premultiplied(color, 1.0), mask);
@@ -286,7 +295,7 @@ fn fs_blend(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) 
     let base = base_color(in);
     let color = shaded(in, base.rgb, front, false);
     // Invisible parts must not write depth.
-    if base.a < 0.002 {
+    if base.a < 0.002 || is_covered(raw) {
         discard;
     }
     return premultiplied(color, min(base.a, 1.0));
@@ -296,7 +305,11 @@ fn fs_blend(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) 
 @fragment
 fn fs_outline_opaque(raw: VertexOut) -> @location(0) vec4<f32> {
     let in = moved(raw);
-    return premultiplied(shaded(in, base_color(in).rgb, true, true), 1.0);
+    let color = shaded(in, base_color(in).rgb, true, true);
+    if is_covered(raw) {
+        discard;
+    }
+    return premultiplied(color, 1.0);
 }
 
 @fragment
@@ -305,7 +318,7 @@ fn fs_outline_mask(raw: VertexOut) -> Masked {
     let base = base_color(in);
     let mask = coverage(base.a);
     let color = shaded(in, base.rgb, true, true);
-    if mask == 0u {
+    if mask == 0u || is_covered(raw) {
         discard;
     }
     return Masked(premultiplied(color, 1.0), mask);
@@ -316,7 +329,7 @@ fn fs_outline_blend(raw: VertexOut) -> @location(0) vec4<f32> {
     let in = moved(raw);
     let base = base_color(in);
     let color = shaded(in, base.rgb, true, true);
-    if base.a < 0.002 {
+    if base.a < 0.002 || is_covered(raw) {
         discard;
     }
     return premultiplied(color, min(base.a, 1.0));

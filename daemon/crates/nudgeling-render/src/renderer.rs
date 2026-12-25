@@ -29,6 +29,7 @@ pub struct Renderer {
     props: Props,
     hidden_by: Option<[i32; 4]>,
     opacity: f64,
+    covered_to: Option<f32>,
 }
 
 impl Renderer {
@@ -65,6 +66,7 @@ impl Renderer {
             props: Props::new(device),
             hidden_by: None,
             opacity: 1.0,
+            covered_to: None,
         }
     }
 
@@ -79,6 +81,12 @@ impl Renderer {
     /// if something stood in front of the figure there.
     pub fn hide_behind(&mut self, rect: Option<[i32; 4]>) {
         self.hidden_by = rect;
+    }
+
+    /// Leaves out the figure (not the props) to the left of this x, in the
+    /// world: a blanket lies on it there.
+    pub fn cover_to(&mut self, x: Option<f32>) {
+        self.covered_to = x;
     }
 
     /// How much of the whole picture shows, `0.0..=1.0`.
@@ -120,7 +128,14 @@ impl Renderer {
             return;
         };
         let scale = pose.map_or(1.0, |p| p.root.matrix3.determinant().abs().cbrt());
-        let frame = Frame::new(camera, lights, targets.size, self.samples, scale);
+        let frame = Frame::new(
+            camera,
+            lights,
+            targets.size,
+            self.samples,
+            scale,
+            self.covered_to,
+        );
         self.frame
             .write(&self.device, &self.queue, bytemuck::bytes_of(&frame));
         self.props

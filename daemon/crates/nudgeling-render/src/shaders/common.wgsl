@@ -2,7 +2,8 @@ struct Frame {
     view_proj: mat4x4<f32>,
     // w: size of the figure compared to its file
     eye: vec4<f32>,
-    // x: screen height / picture height, y: aspect of the picture, z: samples per pixel
+    // x: screen height / picture height, y: aspect of the picture, z: samples per pixel,
+    // w: the figure is covered to the left of this x (world)
     screen: vec4<f32>,
     // Towards the light.
     key_dir: vec4<f32>,

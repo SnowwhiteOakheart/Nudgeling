@@ -113,6 +113,7 @@ impl Frame {
         size: (u32, u32),
         samples: u32,
         figure_scale: f32,
+        covered_to: Option<f32>,
     ) -> Self {
         let (w, h) = (size.0 as f32, size.1 as f32);
         let dir = |l: &Light| l.direction.normalize_or(Vec3::Z).extend(0.0).to_array();
@@ -120,7 +121,12 @@ impl Frame {
         Self {
             view_proj: camera.view_proj.to_cols_array_2d(),
             eye: camera.position.extend(figure_scale).to_array(),
-            screen: [camera.screen_height / h, w / h, samples as f32, 0.0],
+            screen: [
+                camera.screen_height / h,
+                w / h,
+                samples as f32,
+                covered_to.unwrap_or(f32::MIN),
+            ],
             key_dir: dir(&lights.key),
             key: color(lights.key.color),
             fill_dir: dir(&lights.fill),

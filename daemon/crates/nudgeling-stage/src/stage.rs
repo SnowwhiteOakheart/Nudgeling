@@ -278,6 +278,12 @@ impl Stage {
         self.bedtime.opacity() * self.corner.opacity()
     }
 
+    /// The figure lies below a blanket to the left of this x, in the world.
+    #[must_use]
+    pub fn covered_to(&self) -> Option<f32> {
+        self.bedtime.covered_to(&self.controller)
+    }
+
     /// Seconds until the next frame is due: the figure mostly just stands
     /// there, all day long. Messages and the mouse may wake the app earlier.
     #[must_use]
