@@ -661,19 +661,19 @@ impl DesktopTools {
             effort: 0.6,
         };
         let runner = Arc::clone(&self.runner);
-        let title = window.title.clone();
+        let id = window.id;
         let companion = self.companion.clone();
         tokio::spawn(async move {
             match runner.execute(action).await {
                 Ok(report) => {
-                    tracing::info!(%title, outcome = ?report.outcome, "voice window action done");
+                    tracing::info!(window = %id, outcome = ?report.outcome, "voice window action done");
                     if let (ActionOutcome::Completed, Some(companion)) =
                         (report.outcome, &companion)
                     {
                         life::lock(companion).played(Now::at(&Local::now()));
                     }
                 }
-                Err(e) => tracing::warn!(%title, "voice window action failed: {e}"),
+                Err(e) => tracing::warn!(window = %id, "voice window action failed: {e}"),
             }
         });
         format!(

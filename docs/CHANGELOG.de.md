@@ -14,6 +14,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur antwortet rund eine Sekunde schneller, weil sie schon spricht, während der Rest des Satzes noch entsteht.
 
+### Fixed
+
+- Deine Figur antwortet nicht mehr auf Geräusche wie Husten oder einen Lüfter, in denen sie ein „Thank you“ oder ihren Namen zu hören glaubte.
+- Was du deiner Figur sagst, was sie für dich erledigt und die Titel deiner Fenster stehen nicht mehr in der Protokolldatei.
+
 ## [0.5.0] - 2026-12-25
 
 Die erste Version mit einer Liste der Änderungen. Alles davor steht in der [Roadmap](../ROADMAP.md).

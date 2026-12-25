@@ -367,48 +367,6 @@ fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'sta
     }
 }
 
-/// Whisper hallucinates these on silence/noise (TV subtitles etc.).
-fn is_hallucination(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    // One Chinese character can be an answer, one letter cannot.
-    let letters = lower.chars().filter(|c| c.is_alphanumeric());
-    if letters
-        .map(|c| if c >= '\u{3040}' { 2 } else { 1 })
-        .sum::<usize>()
-        < 2
-    {
-        return true;
-    }
-    // Captions of sounds: "*Rain*", "[Musik]", "(Applaus)".
-    if [('*', '*'), ('[', ']'), ('(', ')')]
-        .iter()
-        .any(|&(open, close)| lower.trim().starts_with(open) && lower.trim().ends_with(close))
-    {
-        return true;
-    }
-    const MARKERS: &[&str] = &[
-        "untertitel",
-        "vielen dank fürs zuschauen",
-        "danke fürs zuschauen",
-        "copyright",
-        "amara.org",
-        "thanks for watching",
-        "thank you for watching",
-        "subtitles by",
-        "sous-titr",
-        "subtítulos",
-        "sottotitoli",
-        "legendas pela",
-        "субтитры",
-        "продолжение следует",
-        "字幕",
-        "点赞",
-        "ご視聴ありがとうございました",
-        "시청해 주셔서 감사합니다",
-    ];
-    lower.len() < 80 && MARKERS.iter().any(|m| lower.contains(m))
-}
-
 impl Conversation {
     /// Creates the conversation and starts the playback-event forwarder.
     #[must_use]
@@ -795,13 +753,6 @@ impl Conversation {
         waiting.clear();
         drop(waiting);
         self.finished.notify_waiters();
-    }
-
-    /// Filters STT output; returns `None` for noise/hallucinations.
-    #[must_use]
-    pub fn accept_transcript(text: &str) -> Option<String> {
-        let text = text.trim();
-        (!is_hallucination(text)).then(|| text.to_owned())
     }
 
     /// Static system prompt. Must not change between turns: llama-server
@@ -1490,14 +1441,6 @@ mod tests {
     }
 
     #[test]
-    fn noise_is_not_answered() {
-        for text in ["Untertitelung des ZDF, 2020", "*Rain*", "[Musik]", " . "] {
-            assert!(is_hallucination(text), "{text}");
-        }
-        assert!(!is_hallucination("Spiel mal Musik (aber leise)."));
-    }
-
-    #[test]
     fn hears_a_request_to_remember() {
         for text in [
             "Merk dir bitte: Ich trinke gern Tee.",
@@ -1534,15 +1477,5 @@ mod tests {
         let mut history = vec![turn("alt"), turn(&"x".repeat(HISTORY_CHARS + 1))];
         assert!(trim_history(&mut history));
         assert!(history.is_empty());
-    }
-
-    #[test]
-    fn filters_whisper_hallucinations() {
-        assert!(Conversation::accept_transcript("Untertitel im Auftrag des ZDF, 2021").is_none());
-        assert!(Conversation::accept_transcript(" . ").is_none());
-        assert_eq!(
-            Conversation::accept_transcript(" Schieb das Fenster nach rechts. ").as_deref(),
-            Some("Schieb das Fenster nach rechts.")
-        );
     }
 }

@@ -402,7 +402,7 @@ and the model only finds the words; if it fails or stays silent, the fixed line 
 ### Conversation pipeline ✅ (Windows, verified)
 
 ```
-mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
+mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hearing::accept (noise or user?)
    → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (up to 24 turns)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
@@ -456,6 +456,11 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   otherwise promised it without storing anything.
 * **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made
   the model read everything after the cut again, two seconds and more, in every turn of a longer conversation.
+* **Noise or user** (`hearing`): Whisper finds words in every noise, and with the names in its prompt often just those. The filter uses
+  how sure it is (`avg_logprob` of the clearest segment; `no_speech_prob` is always 0 in CrispASR 0.8.61). Measured on 2026-12-25 with
+  made-up noises and synthetic speech: right words were above -0.75 even with noise as loud as the voice, inventions between -0.45 and
+  -1.7. Below -0.8 nothing counts; thanks, "Amen", "Okay" or only the name need -0.4. Thanks in another language than the figure's
+  never count. A hum that is surely an "Oh." still gets through. The log has the confidence and the length, never the words.
 * **Speech in pieces** (`Conversation::voice_out`): Qwen3-TTS sends its audio while it makes it (`"stream": true`, raw PCM at 24 kHz;
   compared with the whole sentence the samples are the same but for 0.3 % noise). A clip in the `Speaker` may grow while it plays, its
   lip-sync follows in several `speak_viseme`. It begins once 0.3 s are there and they were made 1.5 times faster than they play;

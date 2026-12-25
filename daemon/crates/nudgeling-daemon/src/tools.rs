@@ -155,9 +155,9 @@ impl Record {
 impl Drop for Record {
     fn drop(&mut self) {
         let entry = std::mem::take(&mut self.entry);
+        // What was said, remembered or read is only in the audit log.
         tracing::info!(
-            tool = %entry.tool, tier = %entry.tier, decision = %entry.decision,
-            args = %entry.args, result = %entry.result, "tool call"
+            tool = %entry.tool, tier = %entry.tier, decision = %entry.decision, "tool call"
         );
         let (Some(audit), Ok(runtime)) = (self.audit.take(), tokio::runtime::Handle::try_current())
         else {

@@ -85,7 +85,7 @@ The copies are on the same disk. Against a broken one, copy the folder elsewhere
 ### If something goes wrong
 
 The logs are in `%LOCALAPPDATA%\Nudgeling\logs`: `nudgeling.log` for the program, `stage.log` for the figure and `crash.log` after a
-crash. Nothing is sent anywhere. `crash.log` can contain bits of text, so read it before you pass it on.
+crash. Nothing is sent anywhere. What you say is not in there, only how long it was. `crash.log` can contain bits of text, so read it before you pass it on.
 
 ## Voice and mind
 

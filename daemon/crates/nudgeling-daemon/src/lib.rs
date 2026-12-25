@@ -40,6 +40,7 @@ pub mod dance_pack;
 pub mod dice;
 pub mod eyes;
 pub mod guessing;
+pub mod hearing;
 pub mod interpolator;
 pub mod ipc;
 pub mod life;

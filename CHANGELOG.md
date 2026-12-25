@@ -15,6 +15,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion answers aloud about a second sooner, because it begins to speak while the rest of the sentence is still being made.
 
+### Fixed
+
+- Your companion no longer answers noises such as a cough or a fan, in which it believed to hear a "Thank you" or its name.
+- What you say to your companion, what it does for you and the titles of your windows are no longer written to the log file.
+
 ## [0.5.0] - 2026-12-25
 
 The first version with a changelog. Everything before it is in the [roadmap](ROADMAP.md).

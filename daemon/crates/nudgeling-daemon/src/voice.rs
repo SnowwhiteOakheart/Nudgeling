@@ -33,6 +33,7 @@ use tokio_util::sync::CancellationToken;
 use crate::association::Associations;
 use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
+use crate::hearing;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::recollection;
@@ -502,6 +503,7 @@ pub async fn self_test(
                 &own.level_up,
             ],
         };
+        let own_language = language;
         let language = language.code();
         let wake_word = WakeWord::new(&config.wake_words);
         for name in &config.wake_words {
@@ -513,7 +515,8 @@ pub async fn self_test(
                 let pcm = tts.synthesize(&sentence, language, None).await?;
                 let heard = stt
                     .transcribe(&pcm.samples, pcm.sample_rate, language)
-                    .await?;
+                    .await?
+                    .text;
                 let woke = wake_word.accepts(&heard, Instant::now());
                 println!("wake word: said: {sentence}  heard: {heard}  woke: {woke}");
             }
@@ -526,10 +529,13 @@ pub async fn self_test(
             let heard = stt
                 .transcribe(&pcm.samples, pcm.sample_rate, language)
                 .await?;
+            let is_user = hearing::accept(&heard, own_language, &stt.names).is_some();
             println!(
-                "roundtrip: TTS {tts_ms} ms ({:.1}s audio) → STT {} ms\n  said:  {sentence}\n  heard: {heard}",
+                "roundtrip: TTS {tts_ms} ms ({:.1}s audio) → STT {} ms\n  said:  {sentence}\n  heard: {} (sure: {:?}, taken as the user: {is_user})",
                 pcm.duration_secs(),
-                t.elapsed().as_millis()
+                t.elapsed().as_millis(),
+                heard.text,
+                heard.confidence,
             );
         }
     }
@@ -668,15 +674,22 @@ impl Draft {
                 .await
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
                 .ok();
-            let usable = heard.as_deref().and_then(Conversation::accept_transcript);
-            let _ = sender.send(heard);
-            if let (Some(reader), Some(text)) = (reader, usable) {
+            let said = heard.and_then(|heard| {
+                let said = hearing::accept(&heard, language, &stt.names);
+                // Never the words, only how it was decided.
+                let (confidence, letters) = (heard.confidence, heard.text.chars().count());
+                tracing::info!(confidence, letters, is_user = said.is_some(), "transcribed");
+                said
+            });
+            let _ = sender.send(said.clone());
+            if let (Some(reader), Some(text)) = (reader, said) {
                 reader.prime(&text).await;
             }
         });
         Self { text, task }
     }
 
+    /// What the user said; `None` if it was only a noise.
     async fn finish(mut self) -> Option<String> {
         let text = (&mut self.text).await.ok().flatten();
         // The model may still be reading; its turn waits for that.
@@ -828,26 +841,21 @@ pub fn spawn_microphone(
                             let Some(text) = transcript else {
                                 return;
                             };
-                            match Conversation::accept_transcript(&text) {
-                                // Not logged: it was not meant for the buddy.
-                                Some(text) if !lock(&wake_word).accepts(&text, ended) => {
-                                    tracing::debug!("not called by name");
-                                }
-                                Some(text) => {
-                                    tracing::info!(%text, "heard");
-                                    let talked = || {
-                                        wake_word
-                                            .lock()
-                                            .unwrap_or_else(PoisonError::into_inner)
-                                            .talked(Instant::now());
-                                    };
-                                    // Before too: the user may interrupt it.
-                                    talked();
-                                    conversation.respond(&text).await;
-                                    talked();
-                                }
-                                None => tracing::debug!(%text, "ignored transcript"),
+                            if !lock(&wake_word).accepts(&text, ended) {
+                                tracing::debug!("not called by name");
+                                return;
                             }
+                            tracing::info!(letters = text.chars().count(), "heard");
+                            let talked = || {
+                                wake_word
+                                    .lock()
+                                    .unwrap_or_else(PoisonError::into_inner)
+                                    .talked(Instant::now());
+                            };
+                            // Before too: the user may interrupt it.
+                            talked();
+                            conversation.respond(&text).await;
+                            talked();
                         });
                     }
                 }

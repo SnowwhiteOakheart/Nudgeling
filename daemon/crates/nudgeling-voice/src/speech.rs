@@ -211,6 +211,8 @@ pub struct SttClient {
     /// Text the server takes as said before; names in it are recognized better.
     /// Empty = none.
     pub prompt: String,
+    /// The names in it.
+    pub names: Vec<String>,
     http: reqwest::Client,
 }
 
@@ -223,6 +225,7 @@ impl SttClient {
         Ok(Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             prompt: String::new(),
+            names: Vec::new(),
             http: client(Duration::from_secs(60))?,
         })
     }
@@ -242,6 +245,7 @@ impl SttClient {
             .map(|n| format!("{n}."))
             .collect::<Vec<_>>()
             .join(" ");
+        self.names = known.into_iter().map(str::to_owned).collect();
         self
     }
 
@@ -254,7 +258,7 @@ impl SttClient {
         samples: &[f32],
         sample_rate: u32,
         language: &str,
-    ) -> Result<String, SpeechError> {
+    ) -> Result<Transcript, SpeechError> {
         let wav = wav::encode_pcm16(samples, sample_rate);
         let part = reqwest::multipart::Part::bytes(wav)
             .file_name("speech.wav")
@@ -263,7 +267,7 @@ impl SttClient {
         let mut form = reqwest::multipart::Form::new()
             .part("file", part)
             .text("model", "whisper-1")
-            .text("response_format", "json")
+            .text("response_format", "verbose_json")
             .text("language", language.to_owned());
         if !self.prompt.is_empty() {
             form = form.text("prompt", self.prompt.clone());
@@ -280,17 +284,52 @@ impl SttClient {
             .json()
             .await
             .map_err(|e| SpeechError::Protocol(e.to_string()))?;
-        value
-            .get("text")
-            .and_then(|t| t.as_str())
-            .map(|t| t.trim().to_owned())
-            .ok_or_else(|| SpeechError::Protocol(format!("no text in {value}")))
+        Transcript::parse(&value).ok_or_else(|| SpeechError::Protocol("no text".into()))
+    }
+}
+
+/// What the server heard.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Transcript {
+    /// The words.
+    pub text: String,
+    /// How sure it is of its clearest part: 0 is certain, below -0.8 it
+    /// guesses. Not every server tells.
+    pub confidence: Option<f32>,
+}
+
+impl Transcript {
+    fn parse(value: &serde_json::Value) -> Option<Self> {
+        let text = value.get("text")?.as_str()?.trim().to_owned();
+        #[allow(clippy::cast_possible_truncation)] // a small number
+        let confidence = value
+            .get("segments")
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|segment| segment.get("avg_logprob")?.as_f64())
+            .map(|sure| sure as f32)
+            .reduce(f32::max);
+        Some(Self { text, confidence })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_how_sure_it_is() {
+        let parse = |json: &str| Transcript::parse(&serde_json::from_str(json).expect("json"));
+        let heard = parse(
+            r#"{"text": " Ja. Gut.", "segments": [{"avg_logprob": -0.9}, {"avg_logprob": -0.25}]}"#,
+        )
+        .expect("text");
+        assert_eq!(heard.text, "Ja. Gut.");
+        assert_eq!(heard.confidence, Some(-0.25));
+        assert_eq!(parse(r#"{"text": "Ja"}"#).expect("text").confidence, None);
+        assert_eq!(parse(r#"{"segments": []}"#), None);
+    }
 
     #[test]
     fn names_become_a_prompt() {
