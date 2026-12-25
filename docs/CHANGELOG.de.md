@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
 ### Fixed
 
 - Auf einem frischen Windows installiert die Einrichtung jetzt auch die Dateien von Microsoft, die Sprachmodell und Stimme brauchen. Bisher meldete Windows eine fehlende Datei, und beides startete nicht.

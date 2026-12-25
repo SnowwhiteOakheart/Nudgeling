@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
 ### Fixed
 
 - On a fresh Windows the setup now also installs the files from Microsoft that the language model and the voice need. Before, Windows reported a missing file, and neither of them started.
