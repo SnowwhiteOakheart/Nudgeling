@@ -4,7 +4,7 @@
 param(
     [string]$Out = (Join-Path $PSScriptRoot 'dist\Nudgeling'),
     # Figures to put in, if their licence allows it. The project's own by default.
-    [string[]]$Avatars = @('jonas_berg.vrm', 'mira_falk.vrm', 'thorin_eisenbart.vrm' |
+    [string[]]$Avatars = @('snowwhite_oakheart.vrm', 'finn_flinkfuss.vrm', 'nia_quill.vrm', 'lyra_sternenhain.vrm', 'leo_winter.vrm' |
         ForEach-Object { Join-Path $PSScriptRoot "avatars\$_" })
 )
 $ErrorActionPreference = 'Stop'
@@ -31,7 +31,7 @@ try {
 } finally { Pop-Location }
 foreach ($file in $Avatars) {
     if (Test-Path $file) { Copy-Item $file (Join-Path $Out 'avatars') -Force }
-    else { Write-Warning "no figure at $file" }
+    else { throw "no figure at $file" }
 }
 Write-Host "Done: $(Join-Path $Out 'Nudgeling.exe')"
 

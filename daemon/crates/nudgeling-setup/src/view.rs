@@ -18,21 +18,31 @@ use crate::hardware::Hardware;
 use crate::job::{Installation, Job, Order, Step};
 
 /// The figures that come with the program.
-const FIGURES: [(&str, &str, &[u8]); 3] = [
+const FIGURES: [(&str, &str, &[u8]); 5] = [
     (
-        "mira_falk.vrm",
-        "Mira Falk",
-        include_bytes!("../assets/mira_falk.png"),
+        "snowwhite_oakheart.vrm",
+        "Snowwhite Oakheart",
+        include_bytes!("../assets/snowwhite_oakheart.png"),
     ),
     (
-        "jonas_berg.vrm",
-        "Jonas Berg",
-        include_bytes!("../assets/jonas_berg.png"),
+        "finn_flinkfuss.vrm",
+        "Finn Flinkfuß",
+        include_bytes!("../assets/finn_flinkfuss.png"),
     ),
     (
-        "thorin_eisenbart.vrm",
-        "Thorin Eisenbart",
-        include_bytes!("../assets/thorin_eisenbart.png"),
+        "nia_quill.vrm",
+        "Nia Quill",
+        include_bytes!("../assets/nia_quill.png"),
+    ),
+    (
+        "lyra_sternenhain.vrm",
+        "Lyra Sternenhain",
+        include_bytes!("../assets/lyra_sternenhain.png"),
+    ),
+    (
+        "leo_winter.vrm",
+        "Leo Winter",
+        include_bytes!("../assets/leo_winter.png"),
     ),
 ];
 

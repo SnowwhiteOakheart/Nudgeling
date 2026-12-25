@@ -32,6 +32,7 @@ pub mod rig;
 mod rng;
 mod shape;
 mod skeleton;
+mod snowwhite;
 mod springs;
 pub mod thing;
 

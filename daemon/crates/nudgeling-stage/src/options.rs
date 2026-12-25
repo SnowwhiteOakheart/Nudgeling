@@ -107,10 +107,14 @@ impl Options {
 impl Options {
     /// Any model but the one that lives here; `None` if there is no other.
     fn visitor(&self, roll: usize) -> Option<PathBuf> {
-        let home = self.figure.clone().or_else(|| {
-            let first = self.figures.first_bundled()?;
-            Some(first.file_name()?.to_str()?.to_owned())
-        });
+        let home = self
+            .figure
+            .clone()
+            .filter(|file| self.figures.find(file).is_some())
+            .or_else(|| {
+                let first = self.figures.first_bundled()?;
+                Some(first.file_name()?.to_str()?.to_owned())
+            });
         let mut others = self.figures.available();
         others.retain(|f| Some(&f.file) != home.as_ref());
         let chosen = others.get(roll.checked_rem(others.len())?)?;

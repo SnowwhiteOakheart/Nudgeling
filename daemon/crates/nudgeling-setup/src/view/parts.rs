@@ -81,11 +81,11 @@ pub(super) fn portrait(
     picture: Option<&TextureHandle>,
     is_chosen: bool,
 ) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(148.0, 168.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(118.0, 156.0), Sense::click());
     let fill = if response.hovered() { CARD_HOVER } else { CARD };
     let painter = ui.painter().with_clip_rect(rect);
     painter.rect_filled(rect, CornerRadius::same(10), fill);
-    let face = Rect::from_min_size(rect.min + vec2(6.0, 4.0), vec2(136.0, 136.0));
+    let face = Rect::from_min_size(rect.min + vec2(6.0, 4.0), vec2(106.0, 106.0));
     if let Some(picture) = picture {
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         painter.image(picture.id(), face, whole, egui::Color32::WHITE);
@@ -99,15 +99,12 @@ pub(super) fn portrait(
             DIM,
         );
     }
+    let label = name.replacen(' ', "\n", 1);
     painter.text(
-        pos2(rect.center().x, rect.bottom() - 14.0),
+        pos2(rect.center().x, rect.bottom() - 23.0),
         Align2::CENTER_CENTER,
-        name,
-        FontId::proportional(if name.chars().count() > 18 {
-            SMALL_PX
-        } else {
-            TEXT_PX
-        }),
+        label,
+        FontId::proportional(TEXT_PX),
         TEXT,
     );
     if is_chosen {

@@ -52,6 +52,7 @@ pub struct Avatar {
     ik: Ik,
     constraints: Constraints,
     springs: Springs,
+    costume: Option<crate::snowwhite::Costume>,
     faces: Faces,
     flows: Flows,
     shape: BodyShape,
@@ -125,6 +126,7 @@ impl Avatar {
         let mut out = Self {
             ik,
             constraints: Constraints::new(&model, &skeleton),
+            costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
             faces: Faces::new(&model),
             flows: Flows::new(&model),
@@ -481,8 +483,17 @@ impl Rig for Avatar {
         self.faces
             .write(&mut self.pose.morphs, &mut self.pose.materials);
         self.flows.update(delta, &mut self.pose.materials);
+        if let Some(costume) = &mut self.costume {
+            let idle = self.state == BodyState::Idle && !self.talking && self.ik.gesture.is_none();
+            let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
+            costume.sit(&mut self.skeleton, self.ik.dangle, free);
+            costume.flap(&mut self.skeleton, delta, idle);
+        }
         self.constraints.apply(&mut self.skeleton);
         self.springs.update(&mut self.skeleton, &root, delta);
+        if let Some(costume) = &self.costume {
+            costume.drape(&mut self.skeleton, self.ik.dangle);
+        }
         // Something went very wrong (a target of NaN): better stiff than gone.
         if self.skeleton.globals.iter().any(|g| !g.is_finite()) {
             self.skeleton.reset();

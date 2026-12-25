@@ -5,10 +5,11 @@ param(
     [int]$Port = 47991,
     [string]$Models = '--brain none --voice off --no-ears',
     # Kept if given, to go on with a download.
-    [string]$Data
+    [string]$Data,
+    [string]$Dist = (Join-Path $PSScriptRoot 'dist')
 )
 $ErrorActionPreference = 'Stop'
-$setup = Join-Path $PSScriptRoot 'dist\Nudgeling-Setup.exe'
+$setup = Join-Path $Dist 'Nudgeling-Setup.exe'
 $base = Join-Path ([IO.Path]::GetTempPath()) "nudgeling-setup-test-$PID"
 $keep = [bool]$Data
 if (-not $keep) { $Data = Join-Path $base 'data' }
@@ -36,6 +37,9 @@ try {
     $code = Invoke-Hidden $setup "$places --folder `"$folder`" $Models"
     Test-That ($code -eq 0) "installs ($([int]((Get-Date) - $began).TotalSeconds) s)"
     Test-That ((Test-Path "$folder\Nudgeling.exe") -and (Test-Path "$Data\voice.toml")) 'program and settings are there'
+    $figures = Get-ChildItem -LiteralPath "$folder\avatars" -Filter '*.vrm' -File
+    $expected = @('snowwhite_oakheart.vrm', 'finn_flinkfuss.vrm', 'nia_quill.vrm', 'lyra_sternenhain.vrm', 'leo_winter.vrm')
+    Test-That (-not (Compare-Object $expected @($figures.Name))) 'all five bundled figures'
     Test-That ((Test-Path "$folder\LICENSE") -and (Select-String 'Silero Team' "$folder\THIRD-PARTY.txt" -Quiet)) 'with all licences'
     Test-That ((Get-ChildItem "$base\start-menu" -Filter *.lnk).Count -eq 2) 'two shortcuts'
     Test-That ((Get-ItemProperty $entry).UninstallString -match 'uninstall') 'listed among the programs'

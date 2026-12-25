@@ -8,6 +8,8 @@ Thumbs.db
 # Figures: only those whose licence allows it are committed.
 /avatars/*.glb
 /avatars/*.vrm
-!/avatars/jonas_berg.vrm
-!/avatars/mira_falk.vrm
-!/avatars/thorin_eisenbart.vrm
+!/avatars/snowwhite_oakheart.vrm
+!/avatars/finn_flinkfuss.vrm
+!/avatars/nia_quill.vrm
+!/avatars/lyra_sternenhain.vrm
+!/avatars/leo_winter.vrm

@@ -1,11 +1,12 @@
-![Nudgeling — A little company for your desktop. Jonas nudges a window while Mira sits on a title bar.](docs/images/desktop.png)
+![Nudgeling — A little company for your desktop. Nia nudges a window while Snowwhite sits on a title bar.](docs/images/desktop.png)
 
 # Nudgeling
 
 **A 3D desktop companion for Windows that can actually move your windows.**
 
-Drop Mira onto a title bar and she’ll sit there, legs swinging. Drag the window and she’ll ride along.
-Give her permission to nudge windows and she might push one aside to get your attention.
+The first time you open Nudgeling, **Snowwhite Oakheart** lands on your desktop. Leave her to herself
+for a moment and watch her stretch her wings. Drop her onto a title bar and she’ll sit there, legs swinging.
+Drag the window and she’ll ride along. Give her permission and she might even push it aside.
 
 Nudgeling works offline, even **without a language model**. You can play games, set timers and get to
 know each other without an account, a subscription or a model download.
@@ -14,11 +15,11 @@ know each other without an account, a subscription or a model download.
 
 ## Meet your companions
 
-![Jonas works on a tiny laptop, Thorin reads and Mira sleeps. The English menu shows chat, friendship, snacks and games.](docs/images/daily-life.png)
+![Finn types on a tiny laptop, Nia drinks tea, Lyra reads and Leo waves. Snowwhite spreads her wings beside the chat menu.](docs/images/daily-life.png)
 
 <sub>Figures and menu rendered by Nudgeling. The backgrounds and windows are illustrations.</sub>
 
-**While you work**, Jonas can pull out his own tiny laptop and type along. Start a focus timer, keep
+**While you work**, Finn Flinkfuß can pull out his own tiny laptop and type along. Start a focus timer, keep
 a to-do list or ask for a reminder. When you need a quiet stretch, press **Ctrl+Alt+N** to hide your companion
 and close the microphone.
 
@@ -26,7 +27,9 @@ and close the microphone.
 Your companion has moods and wishes of their own. As your friendship grows, you unlock accessories
 and skills, and an album records firsts like the day you danced together.
 
-**Make it personal.** Choose Mira Falk, Jonas Berg or Thorin Eisenbart, or bring your own [VRM or GLB figure](docs/FIGURES.md).
+**Make it personal.** Stay with Snowwhite, share a tea break with Nia Quill, settle in with Lyra Sternenhain
+and a good book, or invite Leo Winter to keep you company. All five companions come with Nudgeling.
+You can also bring your own [VRM or GLB figure](docs/FIGURES.md).
 Pick a temperament, from shy to playful. Tell your companion your name, birthday or favourite things
 and ask later what they remember.
 
@@ -45,6 +48,13 @@ From the repository root, run this in PowerShell with the Rust toolchain install
 
 For a quick first visit, skip the optional models and use text chat. You can [reopen setup](docs/GUIDE.md#windows-setup)
 later to add speech or a language model. The assistant shows download sizes, sources and licences before you decide.
+
+<details>
+<summary>Preview the companion and privacy settings in Windows setup</summary>
+
+![The five portraits in Windows setup with Snowwhite selected and controls for desktop activity and window nudging.](docs/images/choose-companion.png)
+
+</details>
 
 > [!NOTE]
 > The installer is unsigned, so Windows may show an unknown publisher warning. Local models use Vulkan
@@ -111,7 +121,8 @@ cargo test --workspace
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)
   by the same author and relicensed under MIT for this project.
 * Silero VAD weights by the Silero Team (MIT, `daemon/crates/nudgeling-voice/assets`).
-* Figures Mira Falk, Jonas Berg and Thorin Eisenbart by Snowwhite Oakheart, see [avatars/README.md](avatars/README.md).
+* All five [bundled figures](avatars/README.md) by Snowwhite Oakheart. The idle wing animation is a Rust port
+  of the same author's [OtakuSoul wing motion](https://github.com/SnowwhiteOakheart/OtakuSoul/blob/main/src/components/avatar/wingIdle.ts).
 * Animations by Quaternius (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
   versions used godot-vrm and the MToon shader by V-Sekai (MIT).
 

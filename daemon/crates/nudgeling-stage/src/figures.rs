@@ -61,9 +61,14 @@ impl Figures {
     /// Model to start with if the user has not chosen one.
     #[must_use]
     pub fn first_bundled(&self) -> Option<PathBuf> {
-        self.bundled
-            .iter()
-            .find_map(|dir| models_in(dir).into_iter().min())
+        self.bundled.iter().find_map(|dir| {
+            let default = dir.join("snowwhite_oakheart.vrm");
+            if default.is_file() {
+                Some(default)
+            } else {
+                models_in(dir).into_iter().min()
+            }
+        })
     }
 
     /// Sorted by name.
@@ -109,6 +114,9 @@ fn models_in(dir: &PathBuf) -> Vec<PathBuf> {
 /// `mira_falk.vrm` -> `Mira Falk`.
 #[must_use]
 pub fn title(file: &str) -> String {
+    if file == "finn_flinkfuss.vrm" {
+        return "Finn Flinkfuß".into();
+    }
     let stem = Path::new(file)
         .file_stem()
         .and_then(OsStr::to_str)
@@ -177,6 +185,9 @@ mod tests {
         );
         let files: Vec<_> = figures.available().into_iter().map(|f| f.file).collect();
         assert_eq!(files, ["came_along.glb", "zz_mine.VRM"]);
+        let snow = bundled.join("snowwhite_oakheart.vrm");
+        std::fs::write(&snow, "model").expect("file");
+        assert_eq!(figures.first_bundled(), Some(snow));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

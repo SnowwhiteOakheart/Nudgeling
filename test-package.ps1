@@ -1,10 +1,11 @@
 # Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
 # start is refused, the memory is backed up, a visitor comes when invited, and "Beenden" in the menu ends all of it.
 param(
-    [int]$Port = 47990
+    [int]$Port = 47990,
+    [string]$Dist = (Join-Path $PSScriptRoot 'dist')
 )
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PSScriptRoot 'dist\Nudgeling\Nudgeling.exe'
+$exe = Join-Path $Dist 'Nudgeling\Nudgeling.exe'
 $data = Join-Path ([IO.Path]::GetTempPath()) "nudgeling-test-$PID"
 $token = Join-Path $env:LOCALAPPDATA "Nudgeling\session-$Port.token"
 $options = @('--unattended', '--no-voice', '--port', $Port, '--data-dir', "`"$data`"")

@@ -62,7 +62,9 @@ fn without_a_card_nothing_is_loaded_and_the_choice_is_written() {
     assert_eq!(window.state().page(), Page::Mind);
     click(&mut window, Role::Button, "Next");
     click(&mut window, Role::Button, "Next");
-    click(&mut window, Role::RadioButton, "Jonas Berg");
+    let snow = window.get_by_role_and_label(Role::RadioButton, "Snowwhite Oakheart");
+    assert_eq!(snow.accesskit_node().toggled(), Some(Toggled::True));
+    click(&mut window, Role::RadioButton, "Nia Quill");
     click(&mut window, Role::CheckBox, "Remember window titles");
     click(&mut window, Role::Button, "Next");
     assert_eq!(window.state().page(), Page::Summary);
@@ -80,7 +82,7 @@ fn without_a_card_nothing_is_loaded_and_the_choice_is_written() {
     let settings = after.settings.expect("settings");
     assert!(settings.remembers_titles && !settings.microphone);
     assert_eq!(settings.ui_language, UiLanguage::En);
-    assert_eq!(after.figure.as_deref(), Some("jonas_berg.vrm"));
+    assert_eq!(after.figure.as_deref(), Some("nia_quill.vrm"));
     drop(window);
     std::fs::remove_dir_all(folder).expect("cleaned");
 }
