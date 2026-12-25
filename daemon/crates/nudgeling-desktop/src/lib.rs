@@ -23,6 +23,7 @@
 
 mod autostart;
 mod camera;
+mod clipboard;
 mod computer;
 mod error;
 mod keys;
@@ -304,6 +305,15 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             operation: "now_playing",
             hint: "the buddy does not know which song is playing",
         })
+    }
+
+    /// Puts `text` into the clipboard, in place of what is there. Only on the
+    /// user's request; may block.
+    ///
+    /// # Errors
+    /// [`DesktopError::Os`] if another program holds it.
+    fn copy_text(&self, text: &str) -> Result<()> {
+        clipboard::copy(text)
     }
 
     /// Picture of one window, taken only when the user agreed to it. May

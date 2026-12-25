@@ -222,6 +222,8 @@ fn windows_note(memory: &dyn MemoryStore, language: UiLanguage) -> String {
     format!("{label} {}.", parts.join("; "))
 }
 
+/// Most tokens of a turn that may write a text.
+const TOKENS_TO_WRITE: u32 = 1500;
 /// Titles are noted every ten seconds.
 const WINDOW_IS_OPEN_MS: i64 = 30_000;
 
@@ -294,6 +296,18 @@ const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is
 /// Without it the model says that it cannot open programs.
 const LAUNCH_GUIDE: &str = " Du kannst Programme und Spiele starten: Soll etwas geöffnet oder \
     gestartet werden, rufe launch_app mit dem Namen auf. Sag nie, dass du das nicht kannst.";
+
+/// Without it the model reads long texts aloud or says that it cannot write.
+const COPY_GUIDE: &str = " Sollst du etwas schreiben (Mail, Notiz, Liste, Code, auch 'in Notepad'), \
+    rufe copy_text mit dem ganzen fertigen Text auf. Selbst in Programme tippen kannst du nicht: \
+    Der Text liegt dann in der Zwischenablage, sag dem Nutzer, dass er ihn mit Strg+V einfügen \
+    kann. Lies ihn nicht vor. 'Kopier mir das' meint, was du zuletzt gesagt oder geschrieben hast: \
+    frag nicht nach.";
+
+const COPY_GUIDE_EN: &str = " If you are to write something (a mail, a note, a list, code, also 'into \
+    Notepad'), call copy_text with the whole finished text. You cannot type into programs \
+    yourself: the text is in the clipboard then, tell the user that they can paste it with Ctrl+V. \
+    Do not read it aloud. 'Copy that for me' means what you said or wrote last: do not ask back.";
 
 const LAUNCH_GUIDE_EN: &str = " You can start programs and games: if something is to be opened or \
     started, call launch_app with its name. Never say that you cannot do that.";
@@ -408,15 +422,13 @@ fn acknowledgement(
     }
     let lines = lines::of(language);
     match tool {
-        "move_window" | "resize_window" => Some(&lines.will_do),
+        "move_window" | "resize_window" | "copy_text" | "launch_app" => Some(&lines.will_do),
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),
         "song_info" | "web_search" => Some(&lines.will_check),
         "look_at_window" if !asks => Some(&lines.will_check),
-        "launch_app" | "forget" | "look_at_window" | "look_through_camera" => {
-            Some(&lines.agree_in_bubble)
-        }
+        "forget" | "look_at_window" | "look_through_camera" => Some(&lines.agree_in_bubble),
         plugin if plugins::is_plugin(plugin) => Some(&lines.agree_in_bubble),
         _ => None,
     }
@@ -842,6 +854,7 @@ impl Conversation {
             for (tool, guide) in [
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
                 ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
+                ("copy_text", prompts.pick(COPY_GUIDE, COPY_GUIDE_EN)),
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
                 ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
                 (closet::TOOL, prompts.pick(CLOTHES_GUIDE, CLOTHES_GUIDE_EN)),
@@ -1160,7 +1173,13 @@ impl Conversation {
             .last_line
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
-        let mut request = self.request(user_message.clone(), self.max_tokens);
+        // A text for the clipboard is longer than anything it says.
+        let most = if self.tools.is_some() {
+            self.max_tokens.max(TOKENS_TO_WRITE)
+        } else {
+            self.max_tokens
+        };
+        let mut request = self.request(user_message.clone(), most);
         // As if the model had called the tool: told in words instead, it learns
         // to claim moves without calling it.
         let mut tool_exchange: Vec<ChatMessage> = moved.map(Vec::from).unwrap_or_default();

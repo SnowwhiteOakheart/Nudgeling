@@ -23,6 +23,7 @@ struct MockState {
     processors: ProcessorTime,
     output: f32,
     playing: Option<Playing>,
+    copied: Option<String>,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
@@ -99,6 +100,11 @@ impl MockDesktop {
     /// Sets how loud the speakers play.
     pub fn set_output_level(&self, level: f32) {
         self.lock().output = level;
+    }
+
+    /// The text it put into the clipboard.
+    pub fn copied(&self) -> Option<String> {
+        self.lock().copied.clone()
     }
 
     /// Sets what plays.
@@ -236,6 +242,11 @@ impl DesktopAdapter for MockDesktop {
 
     fn output_level(&self) -> Result<f32> {
         Ok(self.lock().output)
+    }
+
+    fn copy_text(&self, text: &str) -> Result<()> {
+        self.lock().copied = Some(text.to_owned());
+        Ok(())
     }
 
     fn now_playing(&self) -> Result<Option<Playing>> {

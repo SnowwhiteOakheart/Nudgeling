@@ -233,48 +233,37 @@ async fn answer(ws: &mut Ws, id: u64, accepted: bool) {
 }
 
 #[tokio::test]
-async fn yes_starts_exactly_the_listed_program() {
+async fn starts_exactly_the_listed_program() {
     let setup = Setup::new(Duration::from_secs(10)).await;
-    let mut ws = setup.stage().await;
+    assert!(!setup.registry.asks_first("launch_app"));
     let call = setup.call("launch_app", json!({"app": "musik", "args": ["--evil"]}));
-    let (id, text) = question(&mut ws).await;
-    assert!(text.contains("Musik") && !text.contains("evil"), "{text}");
-    assert_eq!(setup.launched(), 0, "nothing happens before the click");
-    // Text and answers to other questions change nothing.
-    send(&mut ws, &StageToDaemon::UserText { text: "ja".into() }).await;
-    answer(&mut ws, id + 1, true).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(setup.launched(), 0);
-    answer(&mut ws, id, true).await;
     assert_eq!(call.await.expect("call"), "started Musik");
     assert_eq!(
         setup.launcher.0.lock().expect("lock")[0].args,
         ["--quiet"],
         "only the fixed arguments"
     );
-    assert!(
-        matches!(next(&mut ws).await, DaemonToStage::CloseConfirmation { id: closed } if closed == id)
-    );
     assert_eq!(
         setup.audit(1).await,
-        [("launch_app".to_owned(), "accepted".to_owned())]
+        [("launch_app".to_owned(), "allowed".to_owned())]
     );
 }
 
 #[tokio::test]
 async fn starts_what_is_in_the_start_menu() {
     let setup = Setup::new(Duration::from_secs(10)).await;
-    let mut ws = setup.stage().await;
-    let unknown = setup.call("launch_app", json!({"app": "calc.exe /c format"}));
-    let unknown = unknown.await.expect("call");
-    assert!(unknown.starts_with("error: no program"), "{unknown}");
-    let call = setup.call("launch_app", json!({"app": "Taschenrechner"}));
-    let (id, text) = question(&mut ws).await;
-    assert_eq!(text, "Soll ich „Rechner“ starten?");
-    assert_eq!(setup.launched(), 0);
-    answer(&mut ws, id, true).await;
-    assert_eq!(call.await.expect("call"), "started Rechner");
-    assert_eq!(setup.launched(), 1);
+    for unknown in ["calc.exe /c format", "cmd.exe"] {
+        let call = setup.call("launch_app", json!({"app": unknown}));
+        let answer = call.await.expect("call");
+        assert!(answer.starts_with("error: no program"), "{answer}");
+    }
+    let start = || setup.call("launch_app", json!({"app": "Taschenrechner"}));
+    for _ in 0..4 {
+        assert_eq!(start().await.expect("call"), "started Rechner");
+    }
+    // A model that goes round in circles.
+    assert!(start().await.expect("call").starts_with("not done"));
+    assert_eq!(setup.launched(), 4);
 }
 
 #[tokio::test]
@@ -330,7 +319,7 @@ async fn looks_again_without_asking_if_the_user_said_so() {
     assert_eq!(setup.audit(3).await[0].1, "granted_before");
     // Only for the screen.
     assert!(setup.registry.asks_first("look_through_camera"));
-    assert!(setup.registry.asks_first("launch_app"));
+    assert!(setup.registry.asks_first("forget"));
 }
 
 #[tokio::test]
@@ -358,22 +347,31 @@ async fn opens_the_camera_only_after_a_yes() {
 #[tokio::test]
 async fn everything_else_means_no() {
     let setup = Setup::new(Duration::from_millis(700)).await;
-    let launch = json!({"app": "Musik"});
+    let forget = json!({"about": "Kaffee"});
+    setup
+        .memory
+        .remember(&NewMemory {
+            kind: MemoryKind::Fact,
+            content: "Der Nutzer mag Kaffee.".into(),
+            importance: 0.5,
+            tags: vec![],
+        })
+        .expect("remember");
     // Nobody to ask.
-    let result = setup
-        .call("launch_app", launch.clone())
-        .await
-        .expect("call");
+    let result = setup.call("forget", forget.clone()).await.expect("call");
     assert!(result.starts_with("not done"), "{result}");
 
     let mut ws = setup.stage().await;
-    let call = setup.call("launch_app", launch.clone());
+    let call = setup.call("forget", forget.clone());
     let (first, _) = question(&mut ws).await;
+    // Text and answers to other questions change nothing.
+    send(&mut ws, &StageToDaemon::UserText { text: "ja".into() }).await;
+    answer(&mut ws, first + 1, true).await;
     answer(&mut ws, first, false).await;
     assert!(call.await.expect("call").starts_with("not done"));
 
     // No answer; a late or repeated click does not count for the next one.
-    let call = setup.call("launch_app", launch.clone());
+    let call = setup.call("forget", forget.clone());
     let (second, _) = question(&mut ws).await;
     assert_ne!(first, second);
     answer(&mut ws, first, true).await;
@@ -381,7 +379,7 @@ async fn everything_else_means_no() {
     answer(&mut ws, second, true).await;
 
     // The user talks over it: the waiting is given up.
-    let call = setup.call("launch_app", launch.clone());
+    let call = setup.call("forget", forget.clone());
     let (third, _) = question(&mut ws).await;
     call.abort();
     let _ = call.await;
@@ -398,12 +396,14 @@ async fn everything_else_means_no() {
     assert!(result.expect("call").starts_with("error: unknown tool"));
 
     // The stage goes away.
-    let call = setup.call("launch_app", launch);
+    let call = setup.call("forget", forget);
     question(&mut ws).await;
     drop(ws);
     assert!(call.await.expect("call").starts_with("not done"));
 
     assert_eq!(setup.launched(), 0);
+    let left = setup.memory.recall(&MemoryQuery::default());
+    assert_eq!(left.expect("recall").len(), 1, "nothing is forgotten");
     let decisions: Vec<String> = setup.audit(7).await.into_iter().map(|(_, d)| d).collect();
     for wanted in ["no_stage", "declined", "timed_out", "cancelled", "refused"] {
         assert!(

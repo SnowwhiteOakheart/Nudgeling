@@ -1,7 +1,9 @@
 //! Tools the LLM may call during a spoken conversation.
 //!
-//! Security tiers (ARCHITECTURE.md §9): starting one of the user's allowed
-//! programs, using a plugin and deleting a memory need the user's click. The others are `safe` — they only
+//! Security tiers (ARCHITECTURE.md §9): using a plugin, looking at the screen
+//! and deleting a memory need the user's click. The others are `safe` — they
+//! start programs the user has installed or listed, put a text into the
+//! clipboard (without reading it),
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, ask one fixed service for the weather at the place the user chose,
@@ -65,13 +67,18 @@ pub struct DesktopTools {
     weather: Weather,
     library: Library,
     search: Search,
-    /// When it moved windows lately.
+    /// When it moved windows and when it started programs lately.
     moves: Mutex<VecDeque<Instant>>,
+    starts: Mutex<VecDeque<Instant>>,
 }
 
 /// Most window moves the model gets within [`MOVES_WITHIN`].
 const MAX_MOVES: usize = 6;
+/// Most programs it starts in that time: nobody has to agree to them.
+const MAX_STARTS: usize = 4;
 const MOVES_WITHIN: Duration = Duration::from_secs(60);
+/// Longest text for the clipboard (letters).
+const MOST_COPIED: usize = 20_000;
 const TOO_MANY_MOVES: &str = "not done: you moved enough windows for now, take a break";
 
 /// What the model wants to know about a picture.
@@ -129,6 +136,7 @@ impl DesktopTools {
             library: Library::default(),
             search: Search::default(),
             moves: Mutex::default(),
+            starts: Mutex::default(),
         }
     }
 
@@ -336,7 +344,24 @@ impl DesktopTools {
         self
     }
 
-    fn prepare_launch(&self, args: &Value) -> Result<Prepared, String> {
+    /// Starts a program of the two lists. The user is not asked: they just
+    /// said so, and only what they have installed or listed can start.
+    async fn launch(&self, args: &Value) -> String {
+        let start = match self.find_program(args) {
+            Ok(start) => start,
+            Err(problem) => return format!("error: {problem}"),
+        };
+        if !Self::may(&self.starts, MAX_STARTS) {
+            return "not done: you started enough programs for now, take a break".into();
+        }
+        let started = tokio::task::spawn_blocking(start).await;
+        started.unwrap_or_else(|_| "error: it could not be started".into())
+    }
+
+    fn find_program(
+        &self,
+        args: &Value,
+    ) -> Result<impl FnOnce() -> String + Send + 'static, String> {
         let (apps, launcher) = self.apps.as_ref().ok_or("no programs are allowed")?;
         let wanted = args.get("app").and_then(Value::as_str).unwrap_or_default();
         let launcher = Arc::clone(launcher);
@@ -354,19 +379,39 @@ impl DesktopTools {
                 let name = entry.name.chars().take(80).collect();
                 (name, Box::new(move || launcher.launch_entry(&entry)))
             };
-        Ok(Prepared {
-            question: match self.languages().0 {
-                UiLanguage::De => format!("Soll ich „{name}“ starten?"),
-                UiLanguage::En => format!("Shall I start “{name}”?"),
-            },
-            run: Box::new(move || match start() {
-                Ok(()) => format!("started {name}"),
-                Err(err) => {
-                    tracing::warn!("cannot start program: {err:#}");
-                    format!("error: {name} could not be started")
-                }
-            }),
+        Ok(move || match start() {
+            Ok(()) => format!("started {name}"),
+            Err(err) => {
+                tracing::warn!("cannot start program: {err:#}");
+                format!("error: {name} could not be started")
+            }
         })
+    }
+
+    /// Puts a text into the clipboard for the user.
+    async fn copy_text(&self, args: &Value) -> String {
+        let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+        let text = text.trim();
+        if text.is_empty() {
+            return "error: 'text' is required".into();
+        }
+        if text.chars().count() > MOST_COPIED {
+            return "error: the text is too long".into();
+        }
+        let (desktop, text) = (Arc::clone(&self.desktop), text.to_owned());
+        let copied = tokio::task::spawn_blocking(move || desktop.copy_text(&text)).await;
+        match copied {
+            Ok(Ok(())) => {
+                "done: the text is in the clipboard. Tell the user in ONE short sentence \
+                that they can paste it with Ctrl+V where they want it; do not read it aloud"
+                    .into()
+            }
+            Ok(Err(err)) => {
+                tracing::warn!(%err, "text not copied");
+                "not done: the clipboard does not answer; tell the user".into()
+            }
+            Err(_) => "not done: the clipboard does not answer; tell the user".into(),
+        }
     }
 
     fn prepare_forget(&self, args: &Value) -> Result<Prepared, String> {
@@ -475,10 +520,10 @@ impl DesktopTools {
             if !apps.names().is_empty() {
                 to_start.push_str(&format!(". Also: {}", apps.names().join(", ")));
             }
-            tools.push(Tool::confirm(ToolSpec {
+            tools.push(Tool::safe(ToolSpec {
                 name: "launch_app".into(),
                 description: "Start (open) a program, app or game that is installed on the \
-                    user's computer. The user has to agree first."
+                    user's computer. Only when the user asks for it."
                     .into(),
                 parameters: json!({
                     "type": "object",
@@ -685,11 +730,15 @@ impl DesktopTools {
 
     /// Notes a move; `false` if there were too many.
     fn may_move(&self) -> bool {
-        let mut moves = self.moves.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::may(&self.moves, MAX_MOVES)
+    }
+
+    fn may(moves: &Mutex<VecDeque<Instant>>, most: usize) -> bool {
+        let mut moves = moves.lock().unwrap_or_else(PoisonError::into_inner);
         while moves.front().is_some_and(|at| at.elapsed() >= MOVES_WITHIN) {
             moves.pop_front();
         }
-        if moves.len() >= MAX_MOVES {
+        if moves.len() >= most {
             return false;
         }
         moves.push_back(Instant::now());
@@ -1034,6 +1083,22 @@ impl ToolBox for DesktopTools {
             })
             .private(),
             Tool::safe(ToolSpec {
+                name: "copy_text".into(),
+                description: "Write a text for the user and put it into their clipboard, so that \
+                    they can paste it anywhere: a mail, a letter, a list, a note, code, a \
+                    translation. Use it whenever the user wants something written, also into \
+                    Notepad or another program, or wants something copied."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string", "description": "The whole finished text, nothing else"}
+                    },
+                    "required": ["text"]
+                }),
+            })
+            .private(),
+            Tool::safe(ToolSpec {
                 name: "now_playing".into(),
                 description: "Name of the song or video that is playing on the computer. \
                     Use it when the user asks which song this is or talks about the music."
@@ -1118,7 +1183,6 @@ impl ToolBox for DesktopTools {
 
     fn prepare(&self, name: &str, args: &Value) -> Result<Prepared, String> {
         match name {
-            "launch_app" => self.prepare_launch(args),
             "forget" => self.prepare_forget(args),
             "look_at_window" => self.prepare_look(args),
             "look_through_camera" => self.prepare_camera(args),
@@ -1137,6 +1201,8 @@ impl ToolBox for DesktopTools {
             },
             ("move_window", _) => self.move_window(args),
             ("resize_window", _) => self.resize_window(args),
+            ("launch_app", _) => self.launch(args).await,
+            ("copy_text", _) => self.copy_text(args).await,
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
             ("song_info", _) if self.settings.get().looks_up => self.song_info().await,
@@ -1199,6 +1265,12 @@ impl DesktopAdapter for RestrictedDesktop {
             .iter()
             .filter_map(|id| self.inner.window_info(*id).ok())
             .collect())
+    }
+
+    /// The clipboard of the user stays as it is.
+    fn copy_text(&self, text: &str) -> nudgeling_desktop::Result<()> {
+        println!("  clipboard: {text}");
+        Ok(())
     }
 
     fn window_info(
@@ -1402,6 +1474,24 @@ mod tests {
             .expect("recall");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].kind, MemoryKind::Preference);
+    }
+
+    #[tokio::test]
+    async fn puts_texts_into_the_clipboard() {
+        let (tools, desk, _) = tools();
+        let r = tools
+            .call("copy_text", &json!({"text": " Hallo Ada,\nbis morgen! "}))
+            .await;
+        assert!(r.starts_with("done"), "{r}");
+        assert_eq!(desk.copied().as_deref(), Some("Hallo Ada,\nbis morgen!"));
+        assert!(
+            tools
+                .call("copy_text", &json!({"text": " "}))
+                .await
+                .starts_with("error")
+        );
+        let long = json!({"text": "x".repeat(MOST_COPIED + 1)});
+        assert!(tools.call("copy_text", &long).await.starts_with("error"));
     }
 
     #[tokio::test]

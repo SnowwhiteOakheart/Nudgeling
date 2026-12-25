@@ -100,7 +100,7 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Questions** it cannot answer by itself are searched on the internet. [Exa](https://exa.ai), or Wikipedia if Exa does not answer, gets
   the words to search for, not the conversation. The same switch turns this off.
 * **New versions** of llama.cpp and CrispASR: Nudgeling asks GitHub once a week and loads them only if you agree. You can switch this off.
-* **App launches** are limited to your start menu and your own list, and need confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
+* **App launches** are limited to your start menu and your own list, and happen only when you ask. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,
   Nudgeling can start on another.

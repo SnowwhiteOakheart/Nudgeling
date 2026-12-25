@@ -13,11 +13,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A key to talk: hold it and speak, and the microphone is open only for as long. Under Voice you choose any key, a combination or a mouse button such as button 4.
 - Your companion can stand behind your windows: with Ctrl+Alt+U, a key of your own or at the icon beside the clock it goes there and comes back in front.
 - Your companion raises a leg and does push-ups when you ask for it.
-- Ask your companion to make a window bigger or smaller, or to let it fill the screen. It walks over and pulls or pushes it into size.
+- Ask your companion to make a window bigger or smaller, or to let it fill the screen. It walks over and pulls or pushes it into size at one side, as you would with the mouse.
 - On one leg it has trouble keeping its balance, asks whether it may put the leg down, and falls over if you let it wait too long.
 - Ask her to look at your whole screen, not just at one window.
 - When she asks whether she may look at the screen, you can agree for the whole session, so she does not ask again until you end Nudgeling.
-- She starts the programs and games in your start menu when you ask her to, after a short question.
+- She starts the programs and games in your start menu when you ask her to.
 - Ask her about the song that is playing: she looks it up on the internet and tells you about it in a sentence. You can switch this off.
 - Choose the voice of the figure: nine voices are on the menu page Voice, and she says a sentence with the new one right away.
 - Nudgeling looks once a week for newer versions of llama.cpp and CrispASR and asks you before it loads them. If a new version does not work, the old one comes back. You can switch this off or check right away on the System page.
@@ -25,6 +25,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A wardrobe: take off or put on the parts that the file of a figure brings, such as wings, jewelry or a bag, and switch between its shapes and looks. Each figure remembers it.
 - Ask her something she does not know, and she searches the internet and answers in a sentence or two. You can switch this off.
 - She knows what she wears and changes it when you ask, by voice or in writing: Take off your wings, put on the crown.
+- Ask her to write something, such as a mail or a list: she puts the text into the clipboard, and you paste it where you want it.
 
 ### Changed
 

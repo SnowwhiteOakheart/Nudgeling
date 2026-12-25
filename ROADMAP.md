@@ -201,7 +201,7 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
 - ✅ Evening diary: two or three sentences about the day, by the language model or without one, in the album
-- ✅ More on request: raise a leg and lose the balance, push-ups, resize windows, start a program from the start menu (asks first), look at
+- ✅ More on request: raise a leg and lose the balance, push-ups, resize windows, start a program from the start menu, write a text into the clipboard, look at
   the whole screen (asks, once or for the session), look up the song that is playing (Wikipedia), search the web for what it does not know (Exa, then Wikipedia), nine voices to choose from.
   **Not yet watched on the real desktop**
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)

@@ -1,9 +1,8 @@
 //! Programs the buddy may start: those in the user's start menu and those in
 //! `<data dir>/apps.toml`, with full path and fixed arguments.
 //!
-//! The model only says a name. It is looked up in these two lists, and the
-//! user is asked with the name from the list; nothing the model writes ever
-//! reaches a command line.
+//! The model only says a name. It is looked up in these two lists; nothing the
+//! model writes ever reaches a command line.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -15,7 +14,7 @@ use serde::Deserialize;
 
 const TEMPLATE: &str = r#"# On Windows your Nudgeling finds the programs in your start menu by itself.
 # Here you can add others, or give one a name of your own.
-# It asks you every time before it starts one. Full path, no shell, fixed arguments.
+# It starts them when you ask for it. Full path, no shell, fixed arguments.
 #
 # [apps.Rechner]
 # path = 'C:\Windows\System32\calc.exe'

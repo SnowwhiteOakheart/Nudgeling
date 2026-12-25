@@ -56,8 +56,8 @@ pub struct WindowAction {
     pub kind: InteractionKind,
     /// Target window.
     pub window: WindowId,
-    /// Movement direction. [`InteractionKind::Grow`] takes the side with more
-    /// room instead.
+    /// Movement direction. [`InteractionKind::Grow`] and
+    /// [`InteractionKind::Shrink`] take the side with room instead.
     pub direction: HorizontalDirection,
     /// Requested distance (positive pixels); a change of the size has its own.
     pub distance_px: i32,
@@ -187,9 +187,37 @@ const LEAST_SIZE_PX: (i32, i32) = (480, 320);
 /// Stays free at the bottom of the screen, where the taskbar may be.
 const TASKBAR_PX: i32 = 56;
 
-/// The window bigger or smaller around its middle, within `screen`; `None` if
-/// it makes no difference.
-fn resized(from: ScreenRect, grows: bool, screen: Option<ScreenRect>) -> Option<ScreenRect> {
+/// Closer to the edge of the screen the figure has no place to stand (px).
+const PLACE_PX: i32 = 160;
+
+/// The side where it grabs the window to make it bigger or smaller: the right
+/// one, as long as there is room.
+fn grabs(window: &ScreenRect, grows: bool, screen: Option<ScreenRect>) -> HorizontalDirection {
+    let Some(screen) = screen else {
+        return HorizontalDirection::Right;
+    };
+    let (left, right) = (window.x - screen.x, screen.right() - window.right());
+    let needed = if grows {
+        window.width * (GROWS_TO - 100) / 100
+    } else {
+        PLACE_PX
+    };
+    if right >= needed || right >= left {
+        HorizontalDirection::Right
+    } else {
+        HorizontalDirection::Left
+    }
+}
+
+/// The window bigger or smaller, within `screen`; `None` if it makes no
+/// difference. Only the edge on the `side` where it is grabbed and the lower
+/// one move, as with the mouse; the others give way when there is no room left.
+fn resized(
+    from: ScreenRect,
+    grows: bool,
+    side_grabbed: HorizontalDirection,
+    screen: Option<ScreenRect>,
+) -> Option<ScreenRect> {
     let side = |now: i32, least: i32, most: Option<i32>| {
         if grows {
             let wanted = now.saturating_mul(GROWS_TO) / 100;
@@ -201,8 +229,11 @@ fn resized(from: ScreenRect, grows: bool, screen: Option<ScreenRect>) -> Option<
     let usable = screen.map(|s| ScreenRect::new(s.x, s.y, s.width, s.height - TASKBAR_PX));
     let width = side(from.width, LEAST_SIZE_PX.0, usable.map(|s| s.width));
     let height = side(from.height, LEAST_SIZE_PX.1, usable.map(|s| s.height));
-    let mut x = from.x - (width - from.width) / 2;
-    let mut y = from.y - (height - from.height) / 2;
+    let mut x = match side_grabbed {
+        HorizontalDirection::Right => from.x,
+        HorizontalDirection::Left => from.right() - width,
+    };
+    let mut y = from.y;
     if let Some(s) = usable.filter(|_| grows) {
         x = x.min(s.right() - width).max(s.x);
         y = y.min(s.bottom() - height).max(s.y);
@@ -377,22 +408,21 @@ impl ActionRunner {
         }
 
         let grows = action.kind == InteractionKind::Grow;
+        let screen = self.screen_of(&info.rect);
+        let side = grabs(&info.rect, grows, screen);
         let resize = if resizes {
-            let to = resized(info.rect, grows, self.screen_of(&info.rect));
+            let to = resized(info.rect, grows, side, screen);
             let no_room = ActionError::NoRoom(if grows { "bigger" } else { "smaller" });
             Some((info.rect, to.ok_or(no_room)?))
         } else {
             None
         };
-        let direction = match resize {
-            Some((from, to)) if grows => {
-                if to.right() - from.right() >= from.x - to.x {
-                    HorizontalDirection::Right
-                } else {
-                    HorizontalDirection::Left
-                }
-            }
-            _ => action.direction,
+        let direction = match (resize, side) {
+            (None, _) => action.direction,
+            // It pulls outwards and pushes inwards.
+            (Some(_), side) if grows => side,
+            (Some(_), HorizontalDirection::Right) => HorizontalDirection::Left,
+            (Some(_), HorizontalDirection::Left) => HorizontalDirection::Right,
         };
 
         let action_id = self.next_id.fetch_add(1, Ordering::Relaxed);
@@ -469,8 +499,13 @@ impl ActionRunner {
             start: info.rect.origin(),
             end,
             duration: action.duration,
-            easing: Easing::Struggle {
-                effort: interaction.effort,
+            // In surges the contents of the window would jump.
+            easing: if resizes {
+                Easing::SmoothStep
+            } else {
+                Easing::Struggle {
+                    effort: interaction.effort,
+                }
             },
             tick_rate_hz: self.config.tick_rate_hz,
         };
@@ -817,6 +852,7 @@ mod tests {
             .expect("grow");
         let big = rect();
         assert_eq!((big.width, big.height), (810, 540));
+        assert_eq!((big.x, big.y), (was.x, was.y), "only right and below");
         for _ in 0..8 {
             let _ = r.execute(as_now(InteractionKind::Grow)).await;
         }
@@ -839,6 +875,25 @@ mod tests {
         assert!(rect() != was);
         r.give_back(true);
         assert_eq!(rect().width, LEAST_SIZE_PX.0, "it stays for good");
+    }
+
+    #[test]
+    fn a_window_grows_where_it_is_pulled() {
+        use HorizontalDirection::{Left, Right};
+        let screen = Some(ScreenRect::new(0, 0, 1920, 1080));
+        let grown = |from: ScreenRect| {
+            let side = grabs(&from, true, screen);
+            (side, resized(from, true, side, screen).expect("room"))
+        };
+        let (side, to) = grown(ScreenRect::new(1000, 100, 800, 400));
+        assert_eq!((side, to), (Left, ScreenRect::new(720, 100, 1080, 540)));
+        // No room below: upwards then.
+        let (side, to) = grown(ScreenRect::new(100, 600, 800, 400));
+        assert_eq!((side, to), (Right, ScreenRect::new(100, 484, 1080, 540)));
+        let at_the_edge = ScreenRect::new(1100, 100, 800, 400);
+        let side = grabs(&at_the_edge, false, screen);
+        let to = resized(at_the_edge, false, side, screen).expect("smaller");
+        assert_eq!((side, to), (Left, ScreenRect::new(1300, 100, 600, 320)));
     }
 
     #[test]

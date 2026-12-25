@@ -12,11 +12,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Eine Sprechtaste: Halte sie gedrückt und sprich, nur so lange ist das Mikrofon offen. Unter Stimme wählst du dafür eine beliebige Taste, eine Kombination oder eine Maustaste, zum Beispiel Maustaste 4.
 - Deine Figur kann hinter deinen Fenstern stehen: Mit Strg+Alt+U, einer eigenen Taste oder am Symbol neben der Uhr geht sie dorthin und kommt wieder nach vorn.
 - Deine Figur hebt auf Zuruf ein Bein und macht Liegestütze.
-- Bitte deine Figur, ein Fenster größer oder kleiner zu machen oder den Bildschirm füllen zu lassen. Sie geht hin und zieht oder schiebt es in Form.
+- Bitte deine Figur, ein Fenster größer oder kleiner zu machen oder den Bildschirm füllen zu lassen. Sie geht hin und zieht oder schiebt es an einer Seite in Form, wie du mit der Maus.
 - Auf einem Bein hat sie Mühe mit dem Gleichgewicht, fragt, ob sie das Bein absetzen darf, und fällt um, wenn du sie zu lange warten lässt.
 - Bitte sie, sich deinen ganzen Bildschirm anzusehen, nicht nur ein einzelnes Fenster.
 - Wenn sie fragt, ob sie auf den Bildschirm schauen darf, kannst du für die ganze Sitzung zustimmen. Dann fragt sie nicht mehr, bis du Nudgeling beendest.
-- Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü, nach einer kurzen Rückfrage.
+- Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü.
 - Frag sie nach dem Lied, das gerade läuft: Sie sieht im Internet nach und erzählt dir in einem Satz davon. Das lässt sich abschalten.
 - Such der Figur eine Stimme aus: Neun Stimmen stehen auf der Menüseite Stimme, und sie sagt gleich einen Satz mit der neuen.
 - Nudgeling sieht einmal in der Woche nach, ob es llama.cpp und CrispASR neuer gibt, und fragt dich, bevor es sie lädt. Läuft eine neue Version nicht, kommt die alte zurück. Auf der Seite System lässt sich das abschalten oder gleich nachsehen.
@@ -24,6 +24,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Eine Garderobe: Teile, die die Datei einer Figur mitbringt, lassen sich ablegen und anlegen, etwa Flügel, Schmuck oder eine Tasche, und ihre Formen und Varianten umschalten. Jede Figur merkt es sich.
 - Frag sie etwas, das sie nicht weiß: Sie sucht im Internet und antwortet in ein, zwei Sätzen. Du kannst das abschalten.
 - Sie weiß, was sie trägt, und wechselt es auf Zuruf, gesprochen oder geschrieben: Leg die Flügel ab, setz die Krone auf.
+- Lass sie etwas schreiben, etwa eine Mail oder eine Liste: Sie legt den Text in die Zwischenablage, und du fügst ihn ein, wo du willst.
 
 ### Changed
 

@@ -760,8 +760,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
      the user's alarms, which only make the buddy say something, the weather: no arguments, fixed addresses, and the
-     answer is put together from checked numbers and own words).
-   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`, every plugin,
+     answer is put together from checked numbers and own words, `launch_app`, see 3, and `copy_text`, which puts a text
+     into the clipboard and never reads it).
+   * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `forget`, every plugin,
      `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
      about a third person).
      A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
@@ -776,7 +777,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      audit log nor diary keep it. A plugin is a program with the user's rights, not a sandbox.
 3. **App launch** ✅ (`apps.rs`): entries from `<data dir>/apps.toml` (`name → absolute path + fixed args`) and, on
    Windows, programs in the start menu (`shell:AppsFolder`, started as if clicked). The model says a name, the lists decide
-   what it means, and the user is asked with the name from the list. No documents, web pages, scripts or uninstallers, no
+   what it means. It starts without a question, because the user has just asked for it, at most four times a minute, and never after
+   a result from outside in the same turn. No documents, web pages, scripts or uninstallers, no
    command line, nothing of the model in an argument.
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
    windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the

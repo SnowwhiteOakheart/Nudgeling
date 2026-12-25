@@ -132,7 +132,7 @@ name from the media display of the system, so nothing is recorded. If it says no
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
 
 It knows what it wears and what else it has: "Was hast du an?", "Leg die Flügel ab", "Setz die Krone auf", spoken or written.
-That covers everything from the pages "Accessoires" and "Garderobe" of the menu, and nothing else: clothes with nothing below them stay on.
+That covers everything under "Zubehör" and "Garderobe" in the menu, and nothing else: clothes with nothing below them stay on.
 
 "Erzähl mir was über das Lied" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
 and only when you ask.
@@ -199,7 +199,10 @@ min_similarity = 0.5                 # from which on a memory is related; depend
 
 On Windows it starts what is in your start menu, programs and games ("Öffne den Rechner", "Start Blender"). Others go into
 `apps.toml` in the same folder (name, full path, fixed arguments); on Linux only those are started.
-It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.
+It starts them right away when you ask, at most four a minute; `audit` in the console lists what it did.
+
+Ask it to write something ("Schreib mir eine Mail an ...", "Schreib eine Einkaufsliste in Notepad"), and it puts the finished text into
+the clipboard and tells you; you paste it with Ctrl+V where you want it. It never reads the clipboard and does not type into programs.
 
 With `microphone = true` you can just speak. Without a headset switch off "Unterbrechen erlauben" in the menu so the buddy does not hear itself.
 With "Nur auf Namen hören" it only answers after it is called by its name, and for 30 seconds after it spoke
