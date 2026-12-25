@@ -52,6 +52,15 @@ fn u32_at(b: &[u8], i: usize) -> Option<u32> {
     ]))
 }
 
+/// Samples from 16-bit little-endian PCM; a single byte at the end is left out.
+#[must_use]
+pub fn from_pcm16(bytes: &[u8]) -> Vec<f32> {
+    let samples = bytes.as_chunks::<2>().0.iter();
+    samples
+        .map(|c| f32::from(i16::from_le_bytes(*c)) / 32768.0)
+        .collect()
+}
+
 /// Decodes PCM16 or float32 WAV into mono (channels are averaged).
 ///
 /// # Errors
@@ -88,12 +97,7 @@ pub fn decode(bytes: &[u8]) -> Result<Pcm, WavError> {
             };
             let data = &bytes[body..end];
             let interleaved: Vec<f32> = match (format, bits) {
-                (1, 16) => data
-                    .as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / 32768.0)
-                    .collect(),
+                (1, 16) => from_pcm16(data),
                 (3, 32) => data
                     .as_chunks::<4>()
                     .0

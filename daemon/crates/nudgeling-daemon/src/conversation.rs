@@ -5,7 +5,7 @@
 //! [`Reflexes`] answer; without a voice the words stand in the speech bubble.
 //!
 //! Pipelining: the LLM keeps streaming while finished sentences are already
-//! synthesized and queued; the first sentence plays as soon as it exists.
+//! synthesized and queued; the first one plays while its end is still being made.
 //! Visemes are sent to the stage when a clip *actually starts playing*
 //! (speaker callback), so the mouth stays in sync with what is heard.
 
@@ -25,8 +25,8 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{DaemonToStage, Expression, Language, MoodLabel, UiLanguage, VisemeFrame};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
-use nudgeling_voice::speech::TtsClient;
-use nudgeling_voice::visemes;
+use nudgeling_voice::speech::{SpeechError, TtsClient};
+use nudgeling_voice::visemes::LipSync;
 use nudgeling_voice::wav::Pcm;
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -38,6 +38,7 @@ use crate::life::{self, SharedCompanion, bubble_ms};
 use crate::plugins;
 use crate::recollection::Talk;
 use crate::reflexes::{ForModel, Handled, Reflexes};
+use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
@@ -87,6 +88,15 @@ pub struct Rest {
     pub stand_in: Option<Arc<dyn LlmProvider>>,
 }
 
+/// Whether speech may begin to play: `made` seconds of it took `took` seconds.
+/// Unless it is made well ahead of what is heard, it would stop in the middle of
+/// a word. Then it is better to wait for the whole sentence.
+fn is_far_enough(made: f32, took: f32) -> bool {
+    const AHEAD_SECS: f32 = 0.3;
+    const TIMES_FASTER: f32 = 1.5;
+    made >= AHEAD_SECS && made >= took * TIMES_FASTER
+}
+
 /// Shared state of the spoken conversation.
 #[derive(Debug)]
 pub struct Conversation {
@@ -104,6 +114,7 @@ pub struct Conversation {
     companion: Option<SharedCompanion>,
     reflexes: Reflexes,
     associations: Option<Associations>,
+    model_process: ModelProcess,
     /// Last fixed line, told to the model once so it knows what an answer
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
@@ -156,6 +167,8 @@ pub struct ConversationParts {
     pub reflexes: Reflexes,
     /// Finds memories by meaning.
     pub associations: Option<Associations>,
+    /// Lets the voice go first when it is about to begin.
+    pub model_process: ModelProcess,
 }
 
 fn tts_style(label: MoodLabel) -> &'static str {
@@ -418,6 +431,7 @@ impl Conversation {
             companion: parts.companion,
             reflexes: parts.reflexes,
             associations: parts.associations,
+            model_process: parts.model_process,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             talk: Mutex::default(),
@@ -438,7 +452,9 @@ impl Conversation {
                 match event {
                     PlaybackEvent::Started(id) => {
                         this.lock_started().insert(id, Instant::now());
-                        let frames = this.lock_visemes().remove(&id).unwrap_or_default();
+                        // Locked until they are sent: what comes later follows.
+                        let mut waiting = this.lock_visemes();
+                        let frames = waiting.remove(&id).unwrap_or_default();
                         if !frames.is_empty() {
                             tracing::debug!(clip = id, frames = frames.len(), "lip-sync sent");
                             this.hub.send(DaemonToStage::SpeakViseme {
@@ -592,13 +608,114 @@ impl Conversation {
         self.local_llm.clone().filter(|_| !self.rests())
     }
 
-    /// Queues synthesized speech; returns its clip id.
-    fn enqueue(&self, speaker: &Speaker, pcm: &Pcm, text: &str) -> u64 {
-        let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
-        self.lock_visemes()
-            .insert(id, visemes::from_audio(pcm, text));
-        speaker.enqueue(id, pcm);
-        id
+    /// Makes the speech for `text` and queues it. It begins to play while the
+    /// rest is being made, if that is fast enough. Returns its clip id, `None`
+    /// if the turn ended before.
+    async fn voice_out(
+        &self,
+        voice: &Voice,
+        text: &str,
+        language: Language,
+        style: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Option<u64>, SpeechError> {
+        let started = Instant::now();
+        /// With this much in reserve the model may work at full speed again.
+        const LEAD_SECS: f32 = 1.2;
+        // Nobody hears anything yet: the model may write the rest later.
+        let mut aside = voice
+            .speaker
+            .is_idle()
+            .then(|| self.model_process.step_aside());
+        let mut lips = LipSync::new(text);
+        let mut speech = tokio::select! {
+            () = cancel.cancelled() => return Ok(None),
+            speech = voice.tts.speak(text, language.code(), Some(style)) => speech?,
+        };
+        let mut clip = None;
+        let mut begun: Option<Instant> = None;
+        // Seconds of speech so far.
+        let mut made = 0.0;
+        // Made, but not queued yet.
+        let mut waiting: Option<Pcm> = None;
+        loop {
+            let piece = tokio::select! {
+                biased;
+                () = cancel.cancelled() => return Ok(clip),
+                piece = speech.next() => piece,
+            };
+            let is_over = match piece {
+                Ok(Some(pcm)) => {
+                    made += pcm.duration_secs();
+                    if let Some(id) = clip {
+                        self.add_visemes(id, lips.push(&pcm), cancel);
+                        voice.speaker.append(id, &pcm);
+                    } else if let Some(waiting) = &mut waiting {
+                        waiting.samples.extend(pcm.samples);
+                    } else {
+                        waiting = Some(pcm);
+                    }
+                    false
+                }
+                Ok(None) => true,
+                Err(err) if clip.is_none() => return Err(err),
+                Err(err) => {
+                    tracing::warn!(%err, "the speech broke off");
+                    true
+                }
+            };
+            let may_begin = |pcm: &mut Pcm| {
+                is_over || is_far_enough(pcm.duration_secs(), started.elapsed().as_secs_f32())
+            };
+            if let Some(pcm) = waiting.take_if(may_begin) {
+                let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
+                self.lock_visemes().insert(id, lips.push(&pcm));
+                voice.speaker.begin(id, pcm);
+                tracing::debug!(
+                    clip = id,
+                    ms = started.elapsed().as_millis(),
+                    "speech begins"
+                );
+                clip = Some(id);
+                begun = Some(Instant::now());
+            }
+            if begun.is_some_and(|t| made - t.elapsed().as_secs_f32() > LEAD_SECS) {
+                aside.take();
+            }
+            if is_over {
+                if let Some(id) = clip {
+                    voice.speaker.finish(id);
+                }
+                return Ok(clip);
+            }
+        }
+    }
+
+    /// Makes a sentence that nobody hears: the first one takes a second longer.
+    pub async fn warm_voice(&self) {
+        const ANYTHING: &str = "Hallo, da bin ich wieder.";
+        let Some(voice) = self.voice() else { return };
+        let (language, style) = (self.language().code(), self.style());
+        let speech = voice.tts.speak(ANYTHING, language, Some(style)).await;
+        let Ok(mut speech) = speech else { return };
+        while let Ok(Some(_)) = speech.next().await {}
+    }
+
+    /// More lip-sync for a clip: it waits for the start, or goes out at once if
+    /// the clip plays already.
+    fn add_visemes(&self, clip: u64, frames: Vec<VisemeFrame>, cancel: &CancellationToken) {
+        let mut waiting = self.lock_visemes();
+        if cancel.is_cancelled() {
+            return;
+        }
+        if let Some(earlier) = waiting.get_mut(&clip) {
+            earlier.extend(frames);
+        } else if !frames.is_empty() {
+            self.hub.send(DaemonToStage::SpeakViseme {
+                utterance_id: clip,
+                frames,
+            });
+        }
     }
 
     /// Forgets the current turn if it is still `turn`.
@@ -640,15 +757,11 @@ impl Conversation {
             }
             *current = Some((turn, cancel.clone()));
         }
-        let language = self.language().code();
-        let pcm = tokio::select! {
-            () = cancel.cancelled() => return Ok(false),
-            pcm = voice.tts.synthesize(text, language, Some(self.style())) => pcm,
-        };
-        let spoken = match pcm {
-            Ok(_) if cancel.is_cancelled() => Ok(false),
-            Ok(pcm) => {
-                let clip = self.enqueue(&voice.speaker, &pcm, text);
+        let (language, style) = (self.language(), self.style());
+        let clip = self.voice_out(voice, text, language, style, &cancel).await;
+        let spoken = match clip {
+            Ok(None) => Ok(false),
+            Ok(Some(clip)) => {
                 tracing::debug!(clip, "fixed line queued");
                 *self
                     .last_line
@@ -673,11 +786,14 @@ impl Conversation {
         {
             token.cancel();
         }
+        // Locked: a piece that is just coming in must not move the lips again.
+        let mut waiting = self.lock_visemes();
         for id in self.voice.iter().flat_map(|voice| voice.speaker.stop_all()) {
             self.hub
                 .send(DaemonToStage::StopSpeaking { utterance_id: id });
         }
-        self.lock_visemes().clear();
+        waiting.clear();
+        drop(waiting);
         self.finished.notify_waiters();
     }
 
@@ -940,18 +1056,15 @@ impl Conversation {
         let mut first_audio = None;
         if let Some(voice) = self.voice() {
             let started = Instant::now();
-            let language = self.language().code();
-            tokio::select! {
-                () = cancel.cancelled() => {}
-                pcm = voice.tts.synthesize(&line, language, Some(self.style())) => match pcm {
-                    Ok(pcm) if !cancel.is_cancelled() => {
-                        self.enqueue(&voice.speaker, &pcm, &line);
-                        first_audio = Some(started.elapsed());
-                        self.heard_out(cancel).await;
-                    }
-                    Ok(_) => {}
-                    Err(e) => tracing::warn!(%e, "TTS failed, the line is only shown"),
-                },
+            let (language, style) = (self.language(), self.style());
+            match self.voice_out(voice, &line, language, style, cancel).await {
+                Ok(Some(clip)) => {
+                    self.heard_out(cancel).await;
+                    let begun = self.lock_started().get(&clip).copied();
+                    first_audio = begun.map(|t| t.duration_since(started));
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!(%e, "TTS failed, the line is only shown"),
             }
         }
         self.clear_current(turn);
@@ -1045,18 +1158,10 @@ impl Conversation {
                         spoken.push(this.write(&sentence, written.trim_end()));
                         continue;
                     };
-                    let pcm = tokio::select! {
-                        () = cancel.cancelled() => break,
-                        pcm = voice.tts.synthesize(&sentence, language.code(), Some(style)) => pcm,
-                    };
-                    match pcm {
-                        Ok(pcm) => {
-                            if cancel.is_cancelled() {
-                                break;
-                            }
-                            let clip = this.enqueue(&voice.speaker, &pcm, &sentence);
-                            spoken.push((clip, sentence));
-                        }
+                    let said = this.voice_out(voice, &sentence, language, style, &cancel);
+                    match said.await {
+                        Ok(Some(clip)) => spoken.push((clip, sentence)),
+                        Ok(None) => break,
                         Err(e) => {
                             tracing::warn!(%e, "TTS failed, the sentence is only shown");
                             spoken.push(this.write(&sentence, &sentence));
@@ -1275,6 +1380,14 @@ mod tests {
     use nudgeling_brain::mood::Personality;
     use nudgeling_protocol::Temperament;
 
+    #[test]
+    fn begins_to_speak_only_well_ahead() {
+        assert!(is_far_enough(0.64, 0.16), "a fast card");
+        assert!(!is_far_enough(0.1, 0.01), "hardly anything yet");
+        assert!(!is_far_enough(0.64, 0.6) && !is_far_enough(3.2, 3.0));
+        assert!(is_far_enough(1.92, 1.1), "slow only at first");
+    }
+
     #[tokio::test]
     async fn goes_on_talking_after_a_rest() {
         let says = |text: &str| -> Arc<dyn LlmProvider> {
@@ -1312,6 +1425,7 @@ mod tests {
                 companion: None,
                 reflexes: Reflexes::new(hub, companion, None, settings, mood),
                 associations: None,
+                model_process: ModelProcess::default(),
             },
             mpsc::unbounded_channel().1,
         );

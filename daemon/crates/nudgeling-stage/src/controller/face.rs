@@ -38,6 +38,8 @@ struct Fade {
 struct Speech {
     utterance: u64,
     frames: Vec<VisemeFrame>,
+    /// Where it began, in milliseconds.
+    missed: u32,
     /// Set by the first frame that shows it.
     start: Option<f64>,
 }
@@ -301,11 +303,21 @@ impl Controller {
         self.face.speech.is_some()
     }
 
+    /// More frames of the sentence it says already are added to it.
     pub fn speak(&mut self, utterance: u64, frames: Vec<VisemeFrame>) {
+        if let Some(speech) = &mut self.face.speech
+            && speech.utterance == utterance
+        {
+            speech.frames.extend(frames);
+            return;
+        }
         self.rig.set_talking(!frames.is_empty());
+        // Frames that come too late begin now.
+        let missed = frames.first().map_or(0, |f| f.start_ms);
         self.face.speech = (!frames.is_empty()).then_some(Speech {
             utterance,
             frames,
+            missed,
             start: None,
         });
     }
@@ -331,7 +343,8 @@ impl Controller {
         let Some(speech) = &mut self.face.speech else {
             return;
         };
-        let t = ((self.time - *speech.start.get_or_insert(self.time)) * 1000.0) as u32;
+        let t =
+            speech.missed + ((self.time - *speech.start.get_or_insert(self.time)) * 1000.0) as u32;
         let end = |f: &VisemeFrame| f.start_ms.saturating_add(f.duration_ms);
         if speech.frames.iter().all(|f| t >= end(f)) {
             self.fall_silent();

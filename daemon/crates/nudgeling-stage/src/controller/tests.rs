@@ -551,6 +551,14 @@ fn moves_its_lips() {
     run(&mut c, 0.12);
     assert!(!c.is_talking() && !seen.borrow().talking && seen.borrow().viseme.0 == "sil");
     c.speak(3, vec![frame(0, Viseme::Aa)]);
+    c.speak(3, vec![frame(100, Viseme::Ou)]);
+    run(&mut c, 0.12);
+    assert_eq!(seen.borrow().viseme.0, "ou", "the rest came later");
+    run(&mut c, 0.12);
+    assert!(!c.is_talking());
+    c.speak(3, vec![frame(200, Viseme::Ih)]);
+    c.update(DT);
+    assert_eq!(seen.borrow().viseme.0, "ih", "too late, but still");
     c.stop_speaking(3);
     assert!(!c.is_talking());
 }

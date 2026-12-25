@@ -51,6 +51,18 @@ pub fn graphics_memory() -> Option<GraphicsMemory> {
     })
 }
 
+/// Lets other programs go first on the graphics card, or not any more. For
+/// processes of this user; `false` if it did not work (only Windows can).
+pub fn set_aside(process_id: u32, aside: bool) -> bool {
+    #[cfg(windows)]
+    return crate::windows::graphics_priority::set_aside(process_id, aside);
+    #[cfg(not(windows))]
+    {
+        let _ = (process_id, aside);
+        false
+    }
+}
+
 /// Bytes the user may still write into `folder`, which need not exist yet.
 /// `None` if the system does not tell.
 #[must_use]
@@ -77,6 +89,14 @@ pub fn speaks_german() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_process_steps_aside_and_comes_back() {
+        let me = std::process::id();
+        assert_eq!(set_aside(me, true), cfg!(windows));
+        assert_eq!(set_aside(me, false), cfg!(windows));
+        assert!(!set_aside(0, true), "nobody");
+    }
 
     #[test]
     fn looks_without_failing() {

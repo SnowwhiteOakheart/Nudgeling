@@ -1,6 +1,6 @@
 //! HTTP clients for OpenAI-compatible speech servers (CrispASR).
 //!
-//! * TTS: `POST /v1/audio/speech` (JSON) → WAV.
+//! * TTS: `POST /v1/audio/speech` (JSON) → WAV, or raw PCM while it is made.
 //! * STT: `POST /v1/audio/transcriptions` (multipart WAV) → `{"text": …}`.
 //!
 //! Note: CrispASR's JSON parser rejects `\uXXXX` escapes; serde_json writes
@@ -60,6 +60,8 @@ pub struct TtsClient {
     base_url: String,
     /// Preset voice name (Qwen3-TTS: vivian, serena, ono_anna, sohee, ryan, …).
     pub voice: Option<String>,
+    /// See [`Self::in_pieces`].
+    in_pieces: bool,
     http: reqwest::Client,
 }
 
@@ -72,8 +74,16 @@ impl TtsClient {
         Ok(Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             voice,
+            in_pieces: false,
             http: client(Duration::from_secs(60))?,
         })
+    }
+
+    /// The server is Qwen3-TTS, which sends its audio while it makes it.
+    #[must_use]
+    pub const fn in_pieces(mut self, in_pieces: bool) -> Self {
+        self.in_pieces = in_pieces;
+        self
     }
 
     /// Synthesizes one chunk. `language` is a code, e.g. `de`; `style` an
@@ -88,10 +98,45 @@ impl TtsClient {
         language: &str,
         style: Option<&str>,
     ) -> Result<Pcm, SpeechError> {
+        let response = self.ask(text, language, style, false).await?;
+        Ok(wav::decode(&response.bytes().await.map_err(lost)?)?)
+    }
+
+    /// Like [`Self::synthesize`], but the audio comes in pieces if the server
+    /// can do that.
+    ///
+    /// # Errors
+    /// [`SpeechError`] on transport or server failure.
+    pub async fn speak(
+        &self,
+        text: &str,
+        language: &str,
+        style: Option<&str>,
+    ) -> Result<Speech, SpeechError> {
+        let source = if self.in_pieces {
+            Source::Pieces(self.ask(text, language, style, true).await?)
+        } else {
+            Source::Whole(Some(self.synthesize(text, language, style).await?))
+        };
+        Ok(Speech {
+            source,
+            rest: Vec::new(),
+            is_empty: true,
+        })
+    }
+
+    async fn ask(
+        &self,
+        text: &str,
+        language: &str,
+        style: Option<&str>,
+        in_pieces: bool,
+    ) -> Result<reqwest::Response, SpeechError> {
         let mut body = json!({
             "input": text,
             "language": language,
-            "response_format": "wav",
+            "response_format": if in_pieces { "pcm" } else { "wav" },
+            "stream": in_pieces,
         });
         if let Some(voice) = &self.voice {
             body["voice"] = voice.clone().into();
@@ -99,19 +144,63 @@ impl TtsClient {
         if let Some(style) = style.filter(|s| !s.trim().is_empty()) {
             body["instructions"] = style.trim().into();
         }
-        let response = self
+        let request = self
             .http
             .post(format!("{}/v1/audio/speech", self.base_url))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| SpeechError::Unreachable(e.to_string()))?;
-        let bytes = check(response)
-            .await?
-            .bytes()
-            .await
-            .map_err(|e| SpeechError::Unreachable(e.to_string()))?;
-        Ok(wav::decode(&bytes)?)
+            .json(&body);
+        check(request.send().await.map_err(lost)?).await
+    }
+}
+
+fn lost(error: reqwest::Error) -> SpeechError {
+    SpeechError::Unreachable(error.to_string())
+}
+
+/// Qwen3-TTS speaks at this rate; raw PCM does not tell.
+const PIECES_RATE: u32 = 24_000;
+
+#[derive(Debug)]
+enum Source {
+    Whole(Option<Pcm>),
+    Pieces(reqwest::Response),
+}
+
+/// Audio of one chunk on its way. Dropped early, the server stops making it.
+#[derive(Debug)]
+pub struct Speech {
+    source: Source,
+    /// Half a sample.
+    rest: Vec<u8>,
+    is_empty: bool,
+}
+
+impl Speech {
+    /// The next piece, `None` at the end.
+    ///
+    /// # Errors
+    /// [`SpeechError`] if the connection breaks, or ends without any audio: the
+    /// server cannot report a failure once it began to answer.
+    pub async fn next(&mut self) -> Result<Option<Pcm>, SpeechError> {
+        let response = match &mut self.source {
+            Source::Whole(pcm) => return Ok(pcm.take()),
+            Source::Pieces(response) => response,
+        };
+        while let Some(bytes) = response.chunk().await.map_err(lost)? {
+            self.rest.extend_from_slice(&bytes);
+            let samples = wav::from_pcm16(&self.rest);
+            self.rest.drain(..samples.len() * 2);
+            if !samples.is_empty() {
+                self.is_empty = false;
+                return Ok(Some(Pcm {
+                    sample_rate: PIECES_RATE,
+                    samples,
+                }));
+            }
+        }
+        if self.is_empty {
+            return Err(SpeechError::Protocol("no audio".into()));
+        }
+        Ok(None)
     }
 }
 
@@ -209,5 +298,48 @@ mod tests {
         assert_eq!(client.prompt, "");
         let client = client.with_names(["Mira", " ", "Nudgeling", "Mira"]);
         assert_eq!(client.prompt, "Mira. Nudgeling.");
+    }
+
+    /// Answers one request with `body`, sent in the given pieces.
+    async fn server(pieces: &'static [&'static [u8]]) -> String {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let mut request = vec![0; 4096];
+            let _ = stream.read(&mut request).await;
+            let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";
+            stream.write_all(head.as_bytes()).await.expect("head");
+            for piece in pieces {
+                let size = format!("{:x}\r\n", piece.len());
+                let all = [size.as_bytes(), piece, b"\r\n"].concat();
+                stream.write_all(&all).await.expect("piece");
+                stream.flush().await.expect("flush");
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+            let _ = stream.write_all(b"0\r\n\r\n").await;
+        });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn audio_comes_in_pieces() {
+        // The second sample is split between two pieces.
+        let url = server(&[&[0, 64, 0], &[192], &[0, 32]]).await;
+        let client = TtsClient::new(url, None).expect("client").in_pieces(true);
+        let mut speech = client.speak("Hallo", "de", None).await.expect("speech");
+        let mut heard = Vec::new();
+        while let Some(pcm) = speech.next().await.expect("piece") {
+            assert_eq!(pcm.sample_rate, PIECES_RATE);
+            heard.push(pcm.samples);
+        }
+        assert_eq!(heard, [[0.5], [-0.5], [0.25]]);
+
+        let client = TtsClient::new(server(&[]).await, None).expect("client");
+        let speech = client.in_pieces(true).speak("Hallo", "de", None).await;
+        assert!(speech.expect("speech").next().await.is_err(), "no audio");
     }
 }

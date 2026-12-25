@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Over your companion the mouse pointer turns into a hand that lies along its head and body, so that petting looks like petting. Carrying it, the hand closes.
 - When graphics memory runs short during a game, voice and language model give theirs back and return by themselves afterwards. Until then your companion only knows fixed phrases. Under System you choose whether this happens always, automatically or never.
 
+### Changed
+
+- Your companion answers aloud about a second sooner, because it begins to speak while the rest of the sentence is still being made.
+
 ## [0.5.0] - 2026-12-25
 
 The first version with a changelog. Everything before it is in the [roadmap](ROADMAP.md).

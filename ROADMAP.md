@@ -18,7 +18,6 @@ The details are in the phases below.
 - Linux with a real window manager, Hyprland or Plasma; faces with ARKit's shapes
 
 **Not built yet:**
-- first audio below 1.2 s (now 1.2–2.2 s)
 - webcam on Linux, looking at windows on Wayland, an overlay layer for Wayland (`wlr-layer-shell`)
 - a signed installer, packages for Linux, everything for macOS
 
@@ -71,11 +70,9 @@ The first four points were made with Godot; the same clips and rules now run in 
 - ✅ Persona prompt + mood hint (and TTS style) + memory recall in context
 - ✅ `nudgeling-daemon voice-test` (roundtrip + scripted turns + latency); `say <text>` console
   command; stage chat text goes to the voice loop
-- Measured first audio 1.3–2.0 s warm, 1.2–2.2 s on 2026-12-23 (target < 1.2 s): the prompt is cached and read
-  ahead during the pause; a smaller first chunk
-  does not help (replies rarely have an early comma, and very short starts left gaps of 0.4 and 0.7 s before the
-  second chunk); TTS streaming is no option (CrispASR 0.8.60
-  only streams whole sentences, which are sent one by one already). ✅ The GPU is woken when the user starts to speak
+- ✅ First audio after 0.4–0.7 s (11 turns on 2026-12-25, before 1.4–1.7 s, target < 1.2 s): the voice plays while the rest of the
+  sentence is being made, and goes before the language model on the graphics card until it is ahead. The prompt is cached and
+  read ahead during the pause, and the GPU is woken when the user starts to speak. Measured on one NVIDIA card without a game
 - ✅ Barge-in verified live with a headset
 - ✅ whisper large-v3-turbo (all 4 hard test sentences correct, base got 2)
 - ✅ Voice tool calls: move_window, list_windows, remember (memory written from conversation)

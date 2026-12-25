@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
@@ -31,12 +33,49 @@ impl ManagedServer {
         self.child.is_some()
     }
 
+    /// Its process, if this one owns it.
+    #[must_use]
+    pub fn process_id(&self) -> Option<u32> {
+        self.child.as_ref().and_then(Child::id)
+    }
+
     /// Ends it if this process owns it; its memory is free afterwards.
     pub async fn stop(mut self) {
         if let Some(child) = &mut self.child
             && let Err(err) = child.kill().await
         {
             tracing::warn!(name = self.name, %err, "server not stopped");
+        }
+    }
+}
+
+/// The process of the language model. While it writes, the voice takes several
+/// times as long on the same graphics card.
+#[derive(Debug, Clone, Default)]
+pub struct ModelProcess(Arc<AtomicU32>);
+
+impl ModelProcess {
+    /// Another one, or none that is ours.
+    pub fn set(&self, process_id: Option<u32>) {
+        self.0.store(process_id.unwrap_or(0), Ordering::Relaxed);
+    }
+
+    /// Others go first on the graphics card until the result is dropped.
+    #[must_use]
+    pub fn step_aside(&self) -> Aside {
+        let id = self.0.load(Ordering::Relaxed);
+        Aside((id != 0 && nudgeling_desktop::set_aside(id, true)).then_some(id))
+    }
+}
+
+/// See [`ModelProcess::step_aside`].
+#[derive(Debug)]
+pub struct Aside(Option<u32>);
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            nudgeling_desktop::set_aside(id, false);
         }
     }
 }

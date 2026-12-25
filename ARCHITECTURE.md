@@ -405,7 +405,7 @@ and the model only finds the words; if it fails or stays silent, the fixed line 
 mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) → hallucination filter
    → Conversation::respond: system prompt = persona + mood hint + recalled memories, history (up to 24 turns)
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
-   → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style)
+   → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
    → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
 barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_speaking, cancel stream
 ```
@@ -456,8 +456,19 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   otherwise promised it without storing anything.
 * **History** is cut in blocks (24 turns → 12), then read again while nobody talks. Cutting one turn at a time made
   the model read everything after the cut again, two seconds and more, in every turn of a longer conversation.
+* **Speech in pieces** (`Conversation::voice_out`): Qwen3-TTS sends its audio while it makes it (`"stream": true`, raw PCM at 24 kHz;
+  compared with the whole sentence the samples are the same but for 0.3 % noise). A clip in the `Speaker` may grow while it plays, its
+  lip-sync follows in several `speak_viseme`. It begins once 0.3 s are there and they were made 1.5 times faster than they play;
+  a slower card thus still gets whole sentences instead of holes in words. If a clip runs dry anyway, the log says for how long.
+* **The voice goes first** (`servers::ModelProcess`): while the model wrote the rest of its reply, the first piece took 430–840 instead of
+  130 ms. Until the voice is 1.2 s ahead, llama-server gets the lowest priority on the graphics card
+  (`D3DKMTSetProcessSchedulingPriorityClass`, Windows only, only for a server of our own), afterwards the normal one. Permanently it
+  would starve beside a game. A sentence nobody hears warms the voice up at the start.
+* **Measured on 2026-12-25** (RTX 5090 Laptop, Gemma 4 12B Q4, no game, `voice-test --read-ahead`, 5 to 11 turns): first audio 1.54 s on
+  average with whole sentences, 0.96–1.17 s in pieces, **0.53 s** with the voice first (0.44–0.68 s). The pause that tells the end of what
+  the user says (0.7 s) comes before that.
 * **Visemes** (`nudgeling-voice::visemes`): mouth opening from the 50 ms audio envelope (exactly in
-  sync with what is heard), mouth shape walks through the vowels of the sentence. TTS phoneme
+  sync with what is heard), mouth shape walks through the vowels of the sentence, four hops each. TTS phoneme
   timings can replace the shape heuristic later.
 * **VAD**: Silero (`silero.rs`: the 16 kHz network computed in plain Rust, weights embedded, 0.1 ms per 32 ms
   block) decides what is speech; an adaptive noise floor (300 ms calibration) adds the level check for barge-in.

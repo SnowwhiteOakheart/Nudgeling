@@ -37,7 +37,7 @@ use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
 use crate::recollection;
 use crate::reflexes::Reflexes;
-use crate::servers::{self, ManagedServer};
+use crate::servers::{self, ManagedServer, ModelProcess};
 use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
@@ -59,6 +59,7 @@ pub struct VoiceStack {
     data_dir: PathBuf,
     /// With the model that sees, if one does.
     eyes: Option<(Eyes, Arc<dyn LlmProvider>)>,
+    model_process: ModelProcess,
     /// Ends with the stack.
     _upkeep: tokio::task::JoinSet<()>,
 }
@@ -130,7 +131,9 @@ impl VoiceStack {
             .retain(|name| !self.servers.iter().any(|s| s.name == *name));
         let stand_in = self.conversation.llm().filter(|_| self.lacks(LLM));
         self.tell(stand_in);
-        if let Err(err) = self.conversation.warm_up().await {
+        let (warmed, ()) =
+            tokio::join!(self.conversation.warm_up(), self.conversation.warm_voice());
+        if let Err(err) = warmed {
             tracing::warn!("prompt cache warm-up failed: {err:#}");
         }
         let secs = started.elapsed().as_secs_f32();
@@ -147,6 +150,9 @@ impl VoiceStack {
     /// Tells conversation and eyes what is missing.
     fn tell(&self, stand_in: Option<Arc<dyn LlmProvider>>) {
         let mind = self.lacks(LLM);
+        let model = self.servers.iter().find(|server| server.name == LLM);
+        self.model_process
+            .set(model.and_then(ManagedServer::process_id));
         if let Some((eyes, llm)) = &self.eyes {
             if mind {
                 eyes.close();
@@ -304,7 +310,8 @@ pub async fn start(
     let tts_client = tts
         .as_ref()
         .map(|server| TtsClient::new(&server.url, voice))
-        .transpose()?;
+        .transpose()?
+        .map(|client| client.in_pieces(config.tts.backend.starts_with("qwen3-tts")));
     let voice = tts_client.clone().zip(speaker).map(|(tts, speaker)| Voice {
         tts,
         speaker: Arc::new(speaker),
@@ -317,6 +324,8 @@ pub async fn start(
             let names = config.wake_words.iter().map(String::as_str);
             client.with_names(names.chain([config.persona.name.as_str()]))
         });
+    let model_process = ModelProcess::default();
+    model_process.set(llm.as_ref().and_then(ManagedServer::process_id));
     let conversation = Conversation::new(
         ConversationParts {
             hub: deps.hub,
@@ -333,11 +342,13 @@ pub async fn start(
             temperature: config.llm.temperature,
             max_tokens: config.llm.max_tokens,
             associations,
+            model_process: model_process.clone(),
         },
         playback,
     );
     // Evaluate the static prompt prefix now, not on the user's first turn.
-    match conversation.warm_up().await {
+    let (warmed, ()) = tokio::join!(conversation.warm_up(), conversation.warm_voice());
+    match warmed {
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
         Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
     }
@@ -356,6 +367,7 @@ pub async fn start(
         config: config.clone(),
         data_dir: data_dir.to_owned(),
         eyes,
+        model_process,
         _upkeep: upkeep,
     })
 }

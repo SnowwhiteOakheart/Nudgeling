@@ -492,6 +492,8 @@ pub enum DaemonToStage {
 
     /// A batch of viseme keyframes for one spoken sentence chunk.
     /// Timestamps are relative to the start of audio playback of that chunk.
+    /// Several batches with the same id belong to one chunk: its audio is still
+    /// being made while it plays.
     SpeakViseme {
         /// Utterance (sentence chunk) id; used to cancel stale lip-sync.
         utterance_id: u64,

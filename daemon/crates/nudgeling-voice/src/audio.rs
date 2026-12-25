@@ -294,36 +294,46 @@ pub enum PlaybackEvent {
 #[derive(Debug)]
 struct Clip {
     id: u64,
-    samples: Vec<f32>,
-    pos: usize,
+    pcm: Pcm,
+    /// Position in the samples of `pcm`.
+    at: f64,
+    has_begun: bool,
+    /// More of it is on its way.
+    is_open: bool,
+    /// Samples of the device that passed in silence, waiting for more.
+    missed: u32,
+}
+
+impl Clip {
+    /// The next sample for a device where one lasts `step` samples of `pcm`.
+    /// `Some(None)` = the rest is not there yet, `None` = it is over.
+    #[allow(clippy::option_option)]
+    fn next(&mut self, step: f64) -> Option<Option<f32>> {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let index = self.at as usize;
+        let now = self.pcm.samples.get(index).copied();
+        let then = self.pcm.samples.get(index + 1).copied();
+        let (a, b) = match (now, then) {
+            (Some(a), Some(b)) => (a, b),
+            _ if self.is_open => {
+                self.missed = self.missed.saturating_add(1);
+                return Some(None);
+            }
+            (Some(a), None) => (a, a),
+            (None, _) => return None,
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let part = self.at.fract() as f32;
+        self.at += step;
+        Some(Some(a + (b - a) * part))
+    }
 }
 
 #[derive(Debug, Default)]
 struct Queue {
     clips: VecDeque<Clip>,
-    /// Sample rate of the device, and so of all clips.
+    /// Sample rate of the device.
     rate: u32,
-}
-
-impl Queue {
-    /// Another device: what is left of the clips has to fit its rate.
-    fn set_rate(&mut self, rate: u32) {
-        let old = std::mem::replace(&mut self.rate, rate);
-        if old == rate || old == 0 {
-            return;
-        }
-        for clip in &mut self.clips {
-            let begun = clip.pos > 0;
-            let rest = clip.samples.get(clip.pos..).unwrap_or_default();
-            clip.samples = resample(rest, old, rate);
-            clip.pos = 0;
-            if begun {
-                // Its beginning was reported already.
-                clip.samples.insert(0, 0.0);
-                clip.pos = 1;
-            }
-        }
-    }
 }
 
 /// Speaker output with a clip queue. Stops when dropped.
@@ -410,27 +420,53 @@ impl Speaker {
     }
 
     /// Queues a clip; `PlaybackEvent::Started(id)` fires when it is heard.
-    pub fn enqueue(&self, id: u64, pcm: &Pcm) {
-        loop {
-            let rate = self.lock().rate;
-            let mut samples = resample(&pcm.samples, pcm.sample_rate, rate);
-            if self.muted.load(Ordering::Relaxed) {
-                samples.fill(0.0);
+    pub fn enqueue(&self, id: u64, pcm: Pcm) {
+        self.begin(id, pcm);
+        self.finish(id);
+    }
+
+    /// Queues the beginning of a clip. [`Self::append`] adds to it, also while
+    /// it plays; it ends only after [`Self::finish`].
+    pub fn begin(&self, id: u64, mut pcm: Pcm) {
+        self.hush(&mut pcm.samples);
+        self.lock().clips.push_back(Clip {
+            id,
+            pcm,
+            at: 0.0,
+            has_begun: false,
+            is_open: true,
+            missed: 0,
+        });
+    }
+
+    /// The next piece of clip `id`; nothing happens if that was dropped.
+    pub fn append(&self, id: u64, pcm: &Pcm) {
+        let mut queue = self.lock();
+        if let Some(clip) = queue.clips.iter_mut().find(|c| c.id == id) {
+            let mut samples = resample(&pcm.samples, pcm.sample_rate, clip.pcm.sample_rate);
+            self.hush(&mut samples);
+            clip.pcm.samples.append(&mut samples);
+        }
+    }
+
+    /// Clip `id` is complete.
+    pub fn finish(&self, id: u64) {
+        let mut queue = self.lock();
+        let rate = queue.rate.max(1);
+        if let Some(clip) = queue.clips.iter_mut().find(|c| c.id == id) {
+            if clip.missed > 0 {
+                let ms = u64::from(clip.missed) * 1000 / u64::from(rate);
+                tracing::info!(clip = id, ms, "the speech had to wait for its rest");
             }
-            samples.extend(std::iter::repeat_n(
-                0.0,
-                (rate * CLIP_GAP_MS / 1000) as usize,
-            ));
-            let mut queue = self.lock();
-            // Another device in between?
-            if queue.rate == rate {
-                queue.clips.push_back(Clip {
-                    id,
-                    samples,
-                    pos: 0,
-                });
-                return;
-            }
+            let gap = (clip.pcm.sample_rate * CLIP_GAP_MS / 1000) as usize;
+            clip.pcm.samples.extend(std::iter::repeat_n(0.0, gap));
+            clip.is_open = false;
+        }
+    }
+
+    fn hush(&self, samples: &mut [f32]) {
+        if self.muted.load(Ordering::Relaxed) {
+            samples.fill(0.0);
         }
     }
 
@@ -497,17 +533,19 @@ fn fill(
 ) {
     let gain = gain(volume);
     let mut q = queue.lock().unwrap_or_else(PoisonError::into_inner);
+    let rate = q.rate;
     for frame in out.chunks_mut(channels.max(1)) {
         let sample = loop {
             let Some(clip) = q.clips.front_mut() else {
                 break 0.0;
             };
-            if clip.pos == 0 {
+            if !clip.has_begun {
+                clip.has_begun = true;
                 let _ = events.send(PlaybackEvent::Started(clip.id));
             }
-            if let Some(&s) = clip.samples.get(clip.pos) {
-                clip.pos += 1;
-                break s;
+            let step = f64::from(clip.pcm.sample_rate) / f64::from(rate.max(1));
+            if let Some(sample) = clip.next(step) {
+                break sample.unwrap_or(0.0);
             }
             let id = clip.id;
             q.clips.pop_front();
@@ -546,10 +584,7 @@ fn open_output(
             tracing::warn!(%e, "speaker stream error");
         }
     };
-    queue
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .set_rate(rate);
+    queue.lock().unwrap_or_else(PoisonError::into_inner).rate = rate;
     let stream = match format {
         SampleFormat::F32 => device.build_output_stream::<f32, _, _>(
             config,
@@ -599,17 +634,8 @@ mod tests {
 
     #[test]
     fn fill_plays_clips_in_order_and_reports_events() {
-        let queue = Mutex::new(Queue::default());
-        queue.lock().expect("lock").clips.push_back(Clip {
-            id: 1,
-            samples: vec![0.5; 3],
-            pos: 0,
-        });
-        queue.lock().expect("lock").clips.push_back(Clip {
-            id: 2,
-            samples: vec![-0.5; 2],
-            pos: 0,
-        });
+        let queue = queue_of(1000, &[(1, 3), (2, 2)]);
+        queue.lock().expect("lock").clips[1].pcm.samples.fill(-0.5);
         let (tx, mut rx) = unbounded_channel();
         let mut out = vec![9.0f32; 14]; // 7 stereo frames
         fill(&queue, &tx, &mut out, 2, 100);
@@ -637,8 +663,14 @@ mod tests {
     fn queue_of(rate: u32, clips: &[(u64, usize)]) -> Mutex<Queue> {
         let clips = clips.iter().map(|&(id, samples)| Clip {
             id,
-            samples: vec![0.5; samples],
-            pos: 0,
+            pcm: Pcm {
+                sample_rate: rate,
+                samples: vec![0.5; samples],
+            },
+            at: 0.0,
+            has_begun: false,
+            is_open: false,
+            missed: 0,
         });
         Mutex::new(Queue {
             clips: clips.collect(),
@@ -647,11 +679,39 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_grows_while_it_plays() {
+        let queue = queue_of(1000, &[(1, 3)]);
+        let clip = |change: fn(&mut Clip)| change(&mut queue.lock().expect("lock").clips[0]);
+        clip(|c| {
+            c.is_open = true;
+            c.pcm.samples = vec![0.0, 0.2, 0.4];
+        });
+        let (tx, mut rx) = unbounded_channel();
+        let heard = |count| {
+            let mut out = vec![0.0; count];
+            fill(&queue, &tx, &mut out, 1, 100);
+            out
+        };
+        queue.lock().expect("lock").rate = 2000;
+        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(near(&heard(6), &[0.0, 0.1, 0.2, 0.3, 0.0, 0.0]), "waits");
+        clip(|c| c.pcm.samples.extend([0.6, 0.8]));
+        assert!(near(&heard(4), &[0.4, 0.5, 0.6, 0.7]), "without a seam");
+        clip(|c| c.is_open = false);
+        assert!(near(&heard(3), &[0.8, 0.8, 0.0]));
+        let events: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(
+            events,
+            [PlaybackEvent::Started(1), PlaybackEvent::Finished(1)]
+        );
+    }
+
+    #[test]
     fn another_device_plays_the_rest_at_its_own_rate() {
         let queue = queue_of(1000, &[(1, 100), (2, 100)]);
         let (tx, mut rx) = unbounded_channel();
         fill(&queue, &tx, &mut [0.0; 50], 1, 100);
-        queue.lock().expect("lock").set_rate(2000);
+        queue.lock().expect("lock").rate = 2000;
         // 50 ms are left of the first and 100 ms of the second.
         let mut out = vec![0.0; 320];
         fill(&queue, &tx, &mut out, 1, 100);
