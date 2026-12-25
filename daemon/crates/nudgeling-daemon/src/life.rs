@@ -462,7 +462,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 4]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 5]>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
@@ -1115,11 +1115,11 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 4];
+        *self.lock_shown() = [const { None }; 5];
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 4]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 5]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1172,7 +1172,10 @@ impl Life {
                     })
                     .collect(),
             };
-            [inner, clocks, tasks, album(state, language)]
+            let fitness = DaemonToStage::Fitness {
+                skill: state.skills.mastery(Skill::Acrobatics),
+            };
+            [inner, clocks, tasks, album(state, language), fitness]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {
@@ -1374,6 +1377,10 @@ impl Life {
             }
             HandstandState::Down | HandstandState::Failed | HandstandState::Fell => None,
         };
+        if state != HandstandState::Up {
+            // One learns from the failed ones too.
+            lock(&self.companion).exercised();
+        }
         if matches!(state, HandstandState::Failed | HandstandState::Fell) {
             let line = lock(&self.companion).words(Topic::HandstandLost);
             self.react(Reaction {
@@ -1382,6 +1389,11 @@ impl Life {
                 ..Reaction::default()
             });
         }
+    }
+
+    /// It rests its hands on its knees. Instead of any pride about what it did.
+    pub fn out_of_breath(&self) {
+        self.lock_stage().stunt = Some(Stunt::within(Topic::OutOfBreath, 0.5, 4.0));
     }
 
     /// Says something about its acrobatics, once nobody else talks.
@@ -2947,7 +2959,13 @@ mod tests {
         }
         assert!(said);
 
+        let skill = || {
+            let companion = lock(life.companion());
+            companion.state().skills.mastery(Skill::Acrobatics)
+        };
+        let before = skill();
         life.on_its_hands(HandstandState::Up, 0.0);
+        assert!(skill() <= before, "not over yet");
         tokio::time::advance(Duration::from_secs(7)).await;
         life.comments_on_stunt();
         assert!(!waits(&life) && events.try_recv().is_err(), "too late");
@@ -2955,6 +2973,11 @@ mod tests {
         assert!(!waits(&life), "nothing special");
         life.on_its_hands(HandstandState::Down, 12.0);
         assert!(waits(&life), "proud");
+        assert!(skill() > before, "practises");
+        life.out_of_breath();
+        tokio::time::advance(Duration::from_secs(1)).await;
+        life.comments_on_stunt();
+        assert!(!waits(&life) && events.try_recv().is_ok(), "pants");
         life.on_its_hands(HandstandState::Fell, 3.0);
         let mut said = false;
         while let Ok(command) = events.try_recv() {

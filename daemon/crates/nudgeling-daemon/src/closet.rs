@@ -501,6 +501,9 @@ impl Closet {
         let is_so = |other: &Item| other.piece == piece && other.is_on == wants;
         if self.items().iter().any(is_so) {
             format!("done: {name} is {} now", if on { "on" } else { "off" })
+        } else if on && matches!(&piece, Piece::Garment(id) if id == SHOES) {
+            // They may stand far away.
+            format!("done: you are on your way to where you left your {name} and put them on")
         } else {
             format!("not done: {name} did not change")
         }
@@ -571,6 +574,8 @@ mod tests {
         tokio::spawn(async move {
             while let Some(Order { piece, on, done }) = wishes.recv().await {
                 match piece {
+                    // Those it has to fetch first.
+                    Piece::Garment(id) if id == SHOES && on => {}
                     Piece::Garment(id) => {
                         let mut all = stage.garments.borrow().clone();
                         all.iter_mut()
@@ -618,7 +623,7 @@ mod tests {
         assert!(closet.call(&json!({})).await.starts_with("error"));
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn takes_off_its_shoes() {
         let closet = closet();
         closet.has_garments(vec![
@@ -640,6 +645,8 @@ mod tests {
         assert_eq!(off, "done: shoes is off now");
         let on = Some((Piece::Garment(SHOES.into()), true));
         assert_eq!(closet.hear("Zieh die Schuhe wieder an", Language::De), on);
+        let on = closet.call(&json!({"put_on": ["Schuhe"]})).await;
+        assert!(on.contains("on your way"), "{on}");
     }
 
     #[tokio::test]

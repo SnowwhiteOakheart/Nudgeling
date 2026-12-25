@@ -87,6 +87,8 @@ topics! {
     UpsideDown,
     /// Landed after a flip or a cartwheel.
     StuntDone,
+    /// Rests after its acrobatics.
+    OutOfBreath,
     /// Has spun on one leg.
     SpunAround,
     /// What it understands.

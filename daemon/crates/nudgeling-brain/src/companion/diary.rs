@@ -401,6 +401,11 @@ impl Companion {
         self.first(now, First::Climbed);
     }
 
+    /// It tried a handstand, a somersault or the like.
+    pub fn exercised(&mut self) {
+        self.practised(Skill::Acrobatics);
+    }
+
     /// The user threw the ball: it caught or missed it.
     pub fn ball(&mut self, now: Now, caught: bool) -> Option<Reaction> {
         /// It does not comment on every throw.

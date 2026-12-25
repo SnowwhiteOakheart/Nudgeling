@@ -365,6 +365,13 @@ pub enum DaemonToStage {
         skill: f32,
     },
 
+    /// How well it does acrobatics by now: whoever practises stands on its hands
+    /// for longer and gets out of breath later.
+    Fitness {
+        /// `0.0..=1.0`.
+        skill: f32,
+    },
+
     /// Begin this game, as if the user had chosen it in the menu.
     StartGame {
         /// Which one.
@@ -1420,6 +1427,9 @@ pub enum StageToDaemon {
         /// How long it stood on its hands so far (s).
         held_s: f32,
     },
+
+    /// Its acrobatics were too much: it rests its hands on its knees and pants.
+    OnOutOfBreath,
 
     /// How the game of [`DaemonToStage::PlayBall`] goes.
     Ball {

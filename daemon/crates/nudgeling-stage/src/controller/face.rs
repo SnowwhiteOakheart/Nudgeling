@@ -11,11 +11,14 @@ use super::Controller;
 use super::carry::{Carry, SWING_SPEED};
 use crate::body::blinker::Blinker;
 use crate::body::gaze::{GazeAttention, Target};
-use crate::geom::{Rng, follow, from_point, move_toward};
+use crate::geom::{Rng, follow, from_point, move_toward, smoothstep};
 use crate::touch::Touch;
 use nudgeling_figure::Breathing;
 use nudgeling_figure::Gesture;
 
+/// From so far out of breath on the mouth is open, and how far at most.
+const PANTS_FROM: f32 = 0.2;
+const PANTS_OPEN: f32 = 0.45;
 /// How sad it looks when it begs, and how fast that comes and goes.
 const BEG_WEIGHT: f32 = 0.9;
 const BEG_FADE_MS: f32 = 400.0;
@@ -60,6 +63,8 @@ pub(super) struct Face {
     attention: GazeAttention,
     blinker: Blinker,
     breathing: Breathing,
+    /// The mouth is open to pant.
+    pants: bool,
     rng: Rng,
     pub gaze: Vec3,
     gaze_goal: Vec3,
@@ -79,6 +84,7 @@ impl Default for Face {
             attention: GazeAttention::new(Rng::default()),
             blinker: Blinker::new(Rng::default()),
             breathing: Breathing::default(),
+            pants: false,
             rng: Rng::default(),
             gaze: Vec3::Z,
             gaze_goal: Vec3::Z,
@@ -210,8 +216,15 @@ impl Controller {
             }
         }
         // It blinks by itself on top of what is asked for.
+        let time = self.gesture.time;
+        let shut = (self.gesture.motion).map_or(0.0, |gesture| gesture.shuts_eyes(time));
+        let blinks = self.face.blinker.update(self.time);
         self.rig
-            .set_expression("blink", self.face.blinker.update(self.time).max(requested));
+            .set_expression("blink", blinks.max(requested).max(shut));
+    }
+
+    pub(super) fn blink(&mut self) {
+        self.face.blinker.soon(self.time);
     }
 
     pub(super) fn update_breath(&mut self, delta: f32) {
@@ -222,12 +235,42 @@ impl Controller {
         } else {
             0.0
         };
+        let workout = self.workout();
         let is_sleepy = matches!(self.face.mood, Some((MoodLabel::Sleepy, _)));
-        let breath = self
-            .face
-            .breathing
-            .update(delta, effort, if is_sleepy { 1.0 } else { 0.0 });
+        let breath =
+            self.face
+                .breathing
+                .update(delta, effort, workout, if is_sleepy { 1.0 } else { 0.0 });
         self.rig.set_breath(breath);
+        self.pant(breath);
+    }
+
+    /// Out of breath it breathes through the mouth, unless it needs that for
+    /// something else.
+    fn pant(&mut self, breath: f32) {
+        let needs_mouth =
+            self.is_talking() || matches!(self.gesture.motion, Some(Gesture::Eat | Gesture::Yawn));
+        let pants = self.is_panting() && !needs_mouth;
+        if pants {
+            let spent = self.out_of_breath();
+            // Widest while the air goes out.
+            let open = PANTS_OPEN * spent * (1.0 - 0.3 * breath / (1.0 + breath.abs()));
+            self.rig.set_viseme("aa", open);
+        } else if self.face.pants && !needs_mouth {
+            self.rig.set_viseme("sil", 0.0);
+        }
+        self.face.pants = pants;
+    }
+
+    /// `0.0..=1.0`.
+    #[must_use]
+    pub const fn out_of_breath(&self) -> f32 {
+        self.face.breathing.spent()
+    }
+
+    #[must_use]
+    pub fn is_panting(&self) -> bool {
+        self.out_of_breath() > PANTS_FROM
     }
 
     // --- Gaze -----------------------------------------------------------------
@@ -255,6 +298,8 @@ impl Controller {
             eyes + vec3(side * 0.8, -0.05, 1.0)
         } else if self.face.in_mirror {
             eyes + Vec3::Z
+        } else if let Some(hand) = self.watched_hand(eyes) {
+            hand
         } else if let Some(friend) = self.friend(eyes) {
             friend
         } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
@@ -290,6 +335,18 @@ impl Controller {
         };
         self.rig
             .set_look_target(eyes + self.face.gaze, 1.0 - turned);
+    }
+
+    /// Its own hand, while it follows that with its eyes.
+    fn watched_hand(&self, eyes: Vec3) -> Option<Vec3> {
+        let is_left = self.gesture.motion?.watches_hand(self.gesture.time)?;
+        let hand = Vec3::from(self.rig.hand_frame(is_left).translation);
+        // Right below its eyes it squints at it instead of bowing its head.
+        let user = (self.space.camera().position - eyes).normalize_or(Vec3::Z);
+        let far = eyes.distance(hand) / self.rig.height();
+        let share = smoothstep(0.05, 0.3, far).max(0.45);
+        let to = (hand - eyes).try_normalize()?;
+        Some(eyes + user.lerp(to, share))
     }
 
     /// World point the relaxed figure looks at: pointer, user or somewhere else.

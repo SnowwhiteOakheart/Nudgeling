@@ -975,9 +975,66 @@ fn bends_down_for_its_shoes() {
     stage.on_message(switch(false));
     assert!(!stage.controller.is_gesturing(), "they are off already");
     stage.on_message(switch(true));
+    stage.update(DT, None);
+    assert!(!is_on() && stage.controller.is_gesturing());
     stage.controller.stop_gesture();
     stage.update(DT, None);
     assert!(is_on(), "broken off, but not forgotten");
+}
+
+#[test]
+fn goes_back_to_its_shoes() {
+    let rig = TestRig::tall(1.6);
+    let seen = rig.seen();
+    let mut stage = Stage::new(Options::default(), vec![PRIMARY], Box::new(rig));
+    stage.on_connected();
+    run(&mut stage, 0.5);
+    let is_on = || seen.borrow().wishes.get("shoes").copied().unwrap_or(true);
+    let switch = |on| DaemonToStage::SwitchGarment {
+        id: "shoes".into(),
+        on,
+    };
+    assert!(seen.borrow().shoes.is_none());
+    stage.on_message(switch(false));
+    run(&mut stage, 4.0);
+    let left = seen.borrow().shoes.expect("beside it");
+    let feet = stage.controller.anchor;
+    let spot = stage.shoes.spot().expect("beside it");
+    assert!((0.2..0.4).contains(&((spot.x - feet.x).abs() / stage.controller.height_px())));
+    let far = feet - vec2(700.0, 0.0);
+    let c = &mut stage.controller;
+    c.move_to(far, nudgeling_protocol::Locomotion::Walk, 0.0);
+    run(&mut stage, 12.0);
+    assert!((stage.controller.anchor.x - far.x).abs() < 2.0);
+    let stays = seen.borrow().shoes.expect("still there");
+    assert!(stays.distance(left) < 0.02, "they do not move along");
+    assert!(
+        stage.controller.space.window().max.x > spot.x,
+        "in the picture"
+    );
+
+    stage.on_message(switch(true));
+    run(&mut stage, 1.0);
+    assert!(
+        !is_on() && stage.controller.is_walking(),
+        "goes there first"
+    );
+    run(&mut stage, 14.0);
+    assert!(is_on() && seen.borrow().shoes.is_none());
+    assert!((stage.controller.anchor.x - spot.x).abs() < stage.controller.height_px() * 0.5);
+
+    // Changed its mind on the way.
+    stage.on_message(switch(false));
+    run(&mut stage, 4.0);
+    stage
+        .controller
+        .move_to(far, nudgeling_protocol::Locomotion::Walk, 0.0);
+    run(&mut stage, 12.0);
+    stage.on_message(switch(true));
+    run(&mut stage, 0.5);
+    stage.on_message(switch(false));
+    run(&mut stage, 14.0);
+    assert!(!is_on() && seen.borrow().shoes.is_some());
 }
 
 #[test]

@@ -49,6 +49,8 @@ pub enum Event {
     OneLeg(OneLeg),
     /// How its handstand goes, and how long it was up (s).
     Handstand(HandstandState, f32),
+    /// It rests its hands on its knees and pants.
+    OutOfBreath,
     /// Its hands are at its shoes: now they come off or go on.
     HandsAtShoes,
     /// Something it says to itself.
@@ -221,6 +223,7 @@ impl Controller {
             || self.time - self.perch.moved_at < SEAT_RIDE_S
             || (self.perch.state.is_acrobatic() && !self.is_up_behind())
             || self.is_talking()
+            || self.is_panting()
     }
 
     /// The figure's box on the desktop, whole pixels.
@@ -298,6 +301,7 @@ impl Controller {
         self.update_offsets(delta);
         self.update_expressions(delta);
         self.update_breath(delta);
+        self.rest_a_little(delta);
         self.update_look(delta);
         self.update_visemes();
         let layout = &self.space.layout;

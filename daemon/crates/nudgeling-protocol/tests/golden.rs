@@ -1133,6 +1133,14 @@ fn games_and_handstands() {
             json!({"type": "on_handstand", "state": name, "held_s": 2.5}),
         );
     }
+    assert_daemon(
+        &DaemonToStage::Fitness { skill: 0.5 },
+        json!({"type": "fitness", "skill": 0.5}),
+    );
+    assert_stage(
+        &StageToDaemon::OnOutOfBreath,
+        json!({"type": "on_out_of_breath"}),
+    );
 }
 
 #[test]

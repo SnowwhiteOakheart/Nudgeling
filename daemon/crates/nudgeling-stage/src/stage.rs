@@ -36,6 +36,7 @@ use crate::meal::Meal;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
+use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
@@ -152,6 +153,9 @@ pub struct Stage {
     accessory: &'static str,
     /// What the user changed about the clothes of each figure (file name).
     wardrobes: BTreeMap<String, BTreeMap<String, bool>>,
+    shoes: Shoes,
+    /// It plays or does something, as of the last frame.
+    is_occupied: bool,
     /// From a content folder, worn instead of the accessory.
     thing: Option<(String, Arc<Thing>)>,
     dances: Vec<PathBuf>,
@@ -221,6 +225,8 @@ impl Stage {
             blossom: "",
             accessory: "",
             wardrobes: BTreeMap::new(),
+            shoes: Shoes::default(),
+            is_occupied: false,
             thing: None,
             dances: Vec::new(),
             time: 0.0,
@@ -797,6 +803,9 @@ impl Stage {
         self.groove.update(delta, hands_are_full, c);
         self.icon_play.update(delta, c);
         self.interaction.update(delta, c, &mut self.outgoing);
+        self.is_occupied = hands_are_full;
+        self.update_shoes(delta);
+        let c = &mut self.controller;
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
 
@@ -868,6 +877,7 @@ impl Stage {
                 Event::Handstand(state, held_s) => self
                     .outgoing
                     .push(StageToDaemon::OnHandstand { state, held_s }),
+                Event::OutOfBreath => self.outgoing.push(StageToDaemon::OnOutOfBreath),
                 Event::HandsAtShoes => self.dress(),
                 Event::Thought(text) => {
                     self.commands.push_back(UiCommand::ShowBubble {
@@ -978,15 +988,39 @@ impl Stage {
         if looks.contains(&&id) {
             parts.retain(|part, _| !looks.contains(&part));
         }
+        let is_off = id == SHOES && !on;
         parts.insert(id, on);
         let parts = parts.clone();
         self.outgoing
             .push(StageToDaemon::WardrobeChanged { figure, parts });
-        if is_shoes && self.controller.changes_shoes() {
+        if is_off {
+            self.shoes.leave();
+        }
+        let c = &mut self.controller;
+        if is_shoes && on && !self.is_occupied && self.shoes.fetch(c) {
+            return;
+        }
+        let side = c.roomier_side();
+        if is_shoes && c.changes_shoes(side) {
             // Once its hands are there.
             return;
         }
         self.dress();
+    }
+
+    fn update_shoes(&mut self, delta: f32) {
+        let is_barefoot = (self.ui.wardrobe.iter()).any(|g| g.id == SHOES && !g.is_on);
+        // Then it is somewhere else, or larger.
+        let shows = !self.closeup.is_playing() && !self.corner.is_playing();
+        let c = &mut self.controller;
+        let puts_on = match self.shoes.update(delta, is_barefoot, shows, c) {
+            Some(Next::BendDown(side)) => !c.changes_shoes(side),
+            Some(Next::PutOn) => true,
+            None => false,
+        };
+        if puts_on {
+            self.dress();
+        }
     }
 
     fn update_ui(&mut self) {

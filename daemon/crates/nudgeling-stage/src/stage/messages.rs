@@ -320,6 +320,7 @@ impl Stage {
                 self.pastime.stop(c);
                 self.ball.start(skill, c, &mut self.outgoing);
             }
+            M::Fitness { skill } => c.set_fitness(skill),
             M::StartGame { game } => {
                 if game == StageGame::HideAndSeek && self.is_menu_open {
                     self.set_menu(false);

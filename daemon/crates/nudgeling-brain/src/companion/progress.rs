@@ -28,17 +28,20 @@ pub enum Skill {
     Climbing,
     /// Catches the ball.
     Ball,
+    /// Handstands, somersaults, cartwheels, push-ups.
+    Acrobatics,
 }
 
 impl Skill {
     /// In the order of the names in the line files.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Fishing,
         Self::Dancing,
         Self::Reading,
         Self::Games,
         Self::Climbing,
         Self::Ball,
+        Self::Acrobatics,
     ];
 
     /// For the menu.
@@ -51,6 +54,7 @@ impl Skill {
             Self::Games => language.pick("Spiele", "Games"),
             Self::Climbing => language.pick("Klettern", "Climbing"),
             Self::Ball => language.pick("Ballspielen", "Ball"),
+            Self::Acrobatics => language.pick("Turnen", "Acrobatics"),
         }
     }
 }
@@ -81,6 +85,18 @@ impl Skills {
             let share = (practice - LEVELS[level]) as f32 / (next - LEVELS[level]) as f32;
             share
         })
+    }
+
+    /// How good it is, growing with every bit of practice, `0.0..=1.0`.
+    #[must_use]
+    pub fn mastery(&self, skill: Skill) -> f32 {
+        let level = self.level(skill);
+        if level == Self::TOP {
+            return 1.0;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let share = (level as f32 + self.progress(skill)) / Self::TOP as f32;
+        share
     }
 
     /// The new level if it rose.
@@ -284,6 +300,15 @@ mod tests {
         assert_eq!(skills.level(Skill::Fishing), Skills::TOP);
         assert!((skills.progress(Skill::Fishing) - 1.0).abs() < 1e-6);
         assert_eq!(skills.level(Skill::Ball), 0);
+        assert!((skills.mastery(Skill::Fishing) - 1.0).abs() < 1e-6);
+        let mut before = skills.mastery(Skill::Acrobatics);
+        assert!(before.abs() < 1e-6);
+        for _ in 0..110 {
+            skills.practise(Skill::Acrobatics);
+            let now = skills.mastery(Skill::Acrobatics);
+            assert!(now > before && now <= 1.0, "every time a little better");
+            before = now;
+        }
     }
 
     #[test]

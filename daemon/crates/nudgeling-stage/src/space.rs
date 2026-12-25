@@ -20,6 +20,9 @@ use crate::layout::Layout;
 /// How quickly the camera follows the figure (1/s).
 const CAMERA_FOLLOW: f32 = 6.0;
 const NEAR: f32 = 0.05;
+/// The window grows in such steps to show something else as well (pixels): it
+/// would cost too much to do so with every step of the figure.
+const WIDENS: f32 = 320.0;
 
 /// Looks down -Z without rotation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +75,8 @@ pub struct Space {
     /// the picture does not tremble inside the window while the figure moves.
     window: Rect,
     follower: Option<Follower>,
+    /// See [`Self::show_also`].
+    also: Option<Rect>,
     /// See [`Self::pin`].
     pinned: Option<(Rect, Vec2)>,
     pixels_per_meter: f32,
@@ -94,6 +99,7 @@ impl Space {
                 offset: Vec2::ZERO,
             },
             follower: None,
+            also: None,
             pinned: None,
             pixels_per_meter,
             fov: fov_degrees.to_radians(),
@@ -167,6 +173,12 @@ impl Space {
         self.window.max = self.window.min + f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y);
     }
 
+    /// A window that follows the figure grows as far as this (desktop pixels)
+    /// from the next [`Self::aim`] on.
+    pub fn show_also(&mut self, area: Option<Rect>) {
+        self.also = area;
+    }
+
     /// From now on the window shows exactly this area, wherever the figure is,
     /// and the camera stands in front of `eye` (desktop pixels).
     pub fn pin(&mut self, area: Rect, eye: Vec2) {
@@ -191,10 +203,13 @@ impl Space {
         if let Some(f) = self.follower {
             self.window = match self.pinned {
                 Some((area, _)) => area,
-                None => Rect::at(
-                    focus - f.feet - Vec2::new(0.0, f.more_room.x),
-                    self.window.size(),
-                ),
+                None => {
+                    let usual = Rect::at(
+                        focus - f.feet - Vec2::new(0.0, f.more_room.x),
+                        f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y),
+                    );
+                    self.also.map_or(usual, |also| widened(usual, also))
+                }
             };
         }
         let screen = self
@@ -275,6 +290,15 @@ impl Space {
     }
 }
 
+/// `usual` with whole steps more on the sides where `also` lies.
+fn widened(usual: Rect, also: Rect) -> Rect {
+    let steps = |missing: Vec2| (missing.max(Vec2::ZERO) / WIDENS).ceil() * WIDENS;
+    Rect {
+        min: usual.min - steps(usual.min - also.min),
+        max: usual.max + steps(also.max - usual.max),
+    }
+}
+
 /// Desktop area of the monitors. One pixel lower than they are: otherwise
 /// Windows treats a window over it as exclusive fullscreen, which breaks its
 /// transparency and makes the daemon believe in a game.
@@ -331,6 +355,28 @@ mod tests {
                 "{pixel} at z = {z}"
             );
         }
+    }
+
+    #[test]
+    fn grows_to_show_something_else() {
+        let mut space = Space::new(two_screens(), 190.0, 30.0);
+        space.follow_with(vec2(800.0, 700.0), vec2(400.0, 600.0));
+        let shoes = Rect::at(vec2(1000.0, 950.0), vec2(60.0, 60.0));
+        space.show_also(Some(shoes));
+        space.aim(vec2(1100.0, 1000.0), None);
+        assert_eq!(space.window_px().width, 800, "in the picture anyway");
+        let mut sizes = Vec::new();
+        for x in 1100..2000_u16 {
+            space.aim(vec2(f32::from(x), 1000.0), Some(0.02));
+            let window = space.window();
+            assert!(window.min.x <= shoes.min.x && window.max.x >= shoes.max.x);
+            sizes.push(space.window_px().width);
+        }
+        sizes.dedup();
+        assert_eq!(sizes, [800, 1120, 1440], "seldom");
+        space.show_also(None);
+        space.aim(vec2(1000.0, 1000.0), None);
+        assert_eq!(space.window_px(), ScreenRect::new(600, 400, 800, 700));
     }
 
     #[test]

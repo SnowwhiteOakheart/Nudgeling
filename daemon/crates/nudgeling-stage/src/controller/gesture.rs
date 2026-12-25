@@ -7,7 +7,7 @@ use nudgeling_protocol::{self as protocol, HandstandState};
 
 use super::perch::{Perch, SEAT_FACING};
 use super::{Controller, Event};
-use crate::geom::Rng;
+use crate::geom::{Rng, lerp};
 use crate::shove::Flight;
 
 /// Asked again after this long to turn around, it turns back.
@@ -20,12 +20,21 @@ const DANCE_S: (f32, f32) = (6.0, 20.0);
 /// (1/s) this fast. A gesture itself is never faster.
 const HOP_SINKS: f32 = 3.0;
 const SQUAT_RISES: f32 = 9.0;
-/// So often a handstand does not get up, and ends in a fall.
-const FAILS: f32 = 0.18;
-const FALLS: f32 = 0.25;
+/// So often a handstand does not get up, and ends in a fall: at the first try
+/// and after a lot of practice.
+const FAILS: (f32, f32) = (0.32, 0.04);
+const FALLS: (f32, f32) = (0.36, 0.08);
 /// Shortest handstand, how much longer the longest is, and how rare those are.
-const HOLDS_S: (f32, f32) = (1.6, 13.0);
+const HOLDS_S: (f32, f32) = (1.4, 3.0);
+const LONGER_S: (f32, f32) = (7.0, 24.0);
 const LONG_ONES: f32 = 1.8;
+/// Out of breath it has so much less of its skill.
+const TIRED: f32 = 0.6;
+/// So far out of breath it has to rest, this long after its last move (s), but
+/// not if it could not for that long.
+const RESTS_FROM: f32 = 0.6;
+const RESTS_AFTER_S: f32 = 0.5;
+const FORGETS_REST_S: f32 = 8.0;
 /// The hands are at the shoes (s).
 const AT_SHOES_S: f32 = 1.7;
 
@@ -39,11 +48,14 @@ pub struct Fate {
 }
 
 impl Fate {
-    fn roll(rng: &mut Rng) -> Self {
+    /// `skill`: 0 = never did it before, 1 = as good as it gets.
+    fn roll(skill: f32, rng: &mut Rng) -> Self {
+        let by_skill = |(new, trained): (f32, f32)| lerp(new, trained, skill);
+        let longer = by_skill(LONGER_S) * rng.share().powf(LONG_ONES);
         Self {
-            gets_up: rng.share() >= FAILS,
-            holds_s: HOLDS_S.0 + HOLDS_S.1 * rng.share().powf(LONG_ONES),
-            falls: rng.share() < FALLS,
+            gets_up: rng.share() >= by_skill(FAILS),
+            holds_s: by_skill(HOLDS_S) + longer,
+            falls: rng.share() < by_skill(FALLS),
         }
     }
 
@@ -78,6 +90,10 @@ pub(super) struct Playing {
     clock: f32,
     /// Where it touches the friend it greets.
     meet: Vec2,
+    /// How well it does acrobatics, 0..1.
+    fitness: f32,
+    /// It needs a rest, for so long now (s).
+    needs_rest: Option<f32>,
 }
 
 /// The gesture as the figure knows it.
@@ -175,7 +191,48 @@ fn dance_length(clip: f32) -> f32 {
 impl Controller {
     /// Ignored while it is occupied or carried.
     pub fn play(&mut self, motion: Gesture) {
-        self.play_with(motion, Fate::roll(&mut Rng::default()));
+        let skill = self.gesture.fitness * (1.0 - TIRED * self.out_of_breath());
+        self.play_with(motion, Fate::roll(skill, &mut Rng::default()));
+    }
+
+    /// See [`protocol::DaemonToStage::Fitness`].
+    pub const fn set_fitness(&mut self, skill: f32) {
+        self.gesture.fitness = skill.clamp(0.0, 1.0);
+    }
+
+    /// How much of its breath a second of what it does takes.
+    pub(super) fn workout(&self) -> f32 {
+        let effort = self.gesture.motion.map_or(0.0, Gesture::workout);
+        // Whoever is in training has more of it.
+        effort * (1.0 - 0.5 * self.gesture.fitness)
+    }
+
+    /// After too much acrobatics it puts its hands on its knees for a while.
+    pub(super) fn rest_a_little(&mut self, delta: f32) {
+        if self.workout() > 0.0 {
+            let is_spent = self.out_of_breath() >= RESTS_FROM;
+            self.gesture.needs_rest = is_spent.then_some(0.0);
+            return;
+        }
+        let Some(waited) = &mut self.gesture.needs_rest else {
+            return;
+        };
+        *waited += delta;
+        let waited = *waited;
+        if waited > FORGETS_REST_S {
+            self.gesture.needs_rest = None;
+        } else if waited >= RESTS_AFTER_S
+            && self.is_free()
+            && self.visible
+            && !self.walk.is_moving
+            && !self.is_gesturing()
+        {
+            self.gesture.needs_rest = None;
+            self.play(Gesture::CatchBreath);
+            if self.gesture.motion == Some(Gesture::CatchBreath) {
+                self.events.push(Event::OutOfBreath);
+            }
+        }
     }
 
     /// The same, but it is known how a handstand turns out.
@@ -241,14 +298,26 @@ impl Controller {
         self.gesture.clock = 0.0;
     }
 
-    /// Bends down to its shoes, if it stands there and has time for it; see
-    /// [`Event::HandsAtShoes`].
-    pub fn changes_shoes(&mut self) -> bool {
+    /// Bends down to its shoes, turned to `side` (-1 left, 1 right), if it stands
+    /// there and has time for it; see [`Event::HandsAtShoes`].
+    pub fn changes_shoes(&mut self, side: f32) -> bool {
         if !self.is_free() || !self.visible || self.is_eating() {
             return false;
         }
         self.play(Gesture::Shoes);
-        self.gesture.motion == Some(Gesture::Shoes)
+        let bends = self.gesture.motion == Some(Gesture::Shoes);
+        if bends {
+            self.rig.set_facing(side);
+        }
+        bends
+    }
+
+    /// While it bends down for its shoes: seconds until its hands are there,
+    /// negative afterwards.
+    #[must_use]
+    pub fn hands_at_shoes_in(&self) -> Option<f32> {
+        let bends = self.gesture.motion == Some(Gesture::Shoes);
+        bends.then_some(AT_SHOES_S - self.gesture.time)
     }
 
     /// Puts the raised leg down again.
@@ -294,7 +363,8 @@ impl Controller {
 
     /// Side of its screen that is farther away: -1 left, 1 right.
     #[allow(clippy::cast_precision_loss)]
-    fn roomier_side(&self) -> f32 {
+    #[must_use]
+    pub fn roomier_side(&self) -> f32 {
         let layout = &self.space.layout;
         let screen = layout.screens()[layout.index_at(self.anchor)].rect;
         let middle = screen.x as f32 + screen.width as f32 * 0.5;
@@ -469,6 +539,12 @@ impl Controller {
                 return;
             }
         }
+        if motion
+            .blinks_at()
+            .is_some_and(|at| before < at && time >= at)
+        {
+            self.blink();
+        }
         if motion == Gesture::Shoes && before < AT_SHOES_S && time >= AT_SHOES_S {
             self.events.push(Event::HandsAtShoes);
         }
@@ -502,11 +578,20 @@ mod tests {
     #[test]
     fn every_handstand_is_different() {
         let mut rng = Rng::new(7);
-        let all: Vec<Fate> = (0..400).map(|_| Fate::roll(&mut rng)).collect();
-        let share = |of: fn(&Fate) -> bool| all.iter().filter(|f| of(f)).count();
-        assert!((40..110).contains(&share(|f| !f.gets_up)), "some fail");
-        assert!((60..140).contains(&share(|f| f.falls)), "some fall");
-        assert!(share(|f| f.holds_s < 4.0) > 100 && share(|f| f.holds_s > 9.0) > 40);
+        let mut try_often =
+            |skill| -> Vec<Fate> { (0..400).map(|_| Fate::roll(skill, &mut rng)).collect() };
+        let share = |all: &[Fate], of: fn(&Fate) -> bool| all.iter().filter(|f| of(f)).count();
+        let (new, all) = (try_often(0.0), try_often(1.0));
+        let fails: fn(&Fate) -> bool = |f| !f.gets_up;
+        assert!(
+            (90..170).contains(&share(&new, fails)),
+            "many fail at first"
+        );
+        assert!((4..40).contains(&share(&all, fails)), "even the best fail");
+        assert!(share(&new, |f| f.falls) > 2 * share(&all, |f| f.falls));
+        assert_eq!(share(&new, |f| f.holds_s > 9.0), 0);
+        assert!(share(&all, |f| f.holds_s > 12.0) > 80);
+        assert!(share(&all, |f| f.holds_s < 6.0) > 80, "not always long");
         for fate in all.iter().take(50) {
             let end = 2.0 + fate.holds_s + 2.0;
             let mut before = 0.0;

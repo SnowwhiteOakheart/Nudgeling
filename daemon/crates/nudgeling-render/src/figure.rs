@@ -1,7 +1,7 @@
 //! A figure on the graphics card.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Affine3A, Mat4, Vec3, Vec4};
 use nudgeling_figure::Model;
 use nudgeling_figure::model::{
     Alpha, Map, Material, MaterialState, MeshInstance, Morph, OutlineMode, Primitive,
@@ -115,6 +115,13 @@ pub(crate) struct Figure {
     surfaces: Surfaces,
     matrices: Cached,
     joints: BindGroup,
+    /// The matrices as in the file, in model space, and those of what it left
+    /// somewhere.
+    rest: Vec<Mat4>,
+    left_matrices: Cached,
+    left_joints: BindGroup,
+    /// Per primitive: does not belong to that. Empty: nothing does.
+    not_left: Vec<bool>,
     slots: Vec<Slots>,
     nodes: usize,
     rest_weights: Vec<Vec<f32>>,
@@ -232,20 +239,24 @@ impl Figure {
             })
         };
         let count: usize = slots.iter().map(Slots::len).sum();
-        let matrices = Cached::new(
-            device,
-            "joints",
-            BufferUsages::STORAGE,
-            count * size_of::<Mat4>(),
-        );
-        let joints = device.create_bind_group(&BindGroupDescriptor {
-            label: Some("joints"),
-            layout: &pipelines.joints,
-            entries: &[BindGroupEntry {
-                binding: 0,
-                resource: matrices.buffer.as_entire_binding(),
-            }],
-        });
+        let joints = || {
+            let matrices = Cached::new(
+                device,
+                "joints",
+                BufferUsages::STORAGE,
+                count * size_of::<Mat4>(),
+            );
+            let group = device.create_bind_group(&BindGroupDescriptor {
+                label: Some("joints"),
+                layout: &pipelines.joints,
+                entries: &[BindGroupEntry {
+                    binding: 0,
+                    resource: matrices.buffer.as_entire_binding(),
+                }],
+            });
+            (matrices, group)
+        };
+        let ((matrices, joints), (left_matrices, left_joints)) = (joints(), joints());
         Some(Self {
             moved: buffer(
                 "moved",
@@ -265,6 +276,10 @@ impl Figure {
             surfaces: Surfaces::new(device, queue, pipelines, model),
             matrices,
             joints,
+            rest: in_model(&slots, &rest),
+            left_matrices,
+            left_joints,
+            not_left: Vec::new(),
             slots,
             nodes: model.nodes.len(),
             rest_weights: model
@@ -285,21 +300,25 @@ impl Figure {
         if pose.globals.len() != self.nodes {
             return false;
         }
-        let mut matrices: Vec<Mat4> = Vec::with_capacity(self.slots.iter().map(Slots::len).sum());
-        for s in &self.slots {
-            match s {
-                Slots::Skin(joints) => {
-                    matrices.extend(
-                        joints.iter().map(|(node, bind)| {
-                            Mat4::from(pose.root * pose.globals[*node]) * *bind
-                        }),
-                    );
-                }
-                Slots::Node(node) => matrices.push(Mat4::from(pose.root * pose.globals[*node])),
-            }
-        }
+        let placed = |root: Affine3A, matrices: &[Mat4]| -> Vec<Mat4> {
+            let root = Mat4::from(root);
+            matrices.iter().map(|m| root * *m).collect()
+        };
+        let matrices = placed(pose.root, &in_model(&self.slots, &pose.globals));
         self.matrices
             .write(device, queue, bytemuck::cast_slice(&matrices));
+        self.not_left.clear();
+        if let Some(left) = &pose.left {
+            let matrices = placed(left.root, &self.rest);
+            self.left_matrices
+                .write(device, queue, bytemuck::cast_slice(&matrices));
+            self.not_left.resize(self.rest_hidden.len(), true);
+            for primitive in &left.primitives {
+                if let Some(is_not) = self.not_left.get_mut(*primitive) {
+                    *is_not = false;
+                }
+            }
+        }
 
         self.surfaces.follow(queue, &pose.materials);
         self.hidden.clone_from(if pose.hidden.is_empty() {
@@ -325,23 +344,38 @@ impl Figure {
     }
 
     pub fn draw_solid(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines) {
-        self.draw(pass, pipelines, &self.solid);
+        self.draw(pass, pipelines, &self.solid, &self.joints, &self.hidden);
+        if !self.not_left.is_empty() {
+            let (joints, hidden) = (&self.left_joints, &self.not_left);
+            self.draw(pass, pipelines, &self.solid, joints, hidden);
+        }
     }
 
     pub fn draw_blended(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines) {
-        self.draw(pass, pipelines, &self.blended);
+        if !self.not_left.is_empty() {
+            let (joints, hidden) = (&self.left_joints, &self.not_left);
+            self.draw(pass, pipelines, &self.blended, joints, hidden);
+        }
+        self.draw(pass, pipelines, &self.blended, &self.joints, &self.hidden);
     }
 
-    fn draw(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines, draws: &[Draw]) {
+    fn draw(
+        &self,
+        pass: &mut RenderPass<'_>,
+        pipelines: &Pipelines,
+        draws: &[Draw],
+        joints: &BindGroup,
+        hidden: &[bool],
+    ) {
         if draws.is_empty() {
             return;
         }
-        pass.set_bind_group(2, &self.joints, &[]);
+        pass.set_bind_group(2, joints, &[]);
         pass.set_vertex_buffer(0, self.moved.slice(..));
         pass.set_vertex_buffer(1, self.fixed.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         let (mut pipeline, mut material) = (usize::MAX, usize::MAX);
-        let is_hidden = |d: &&Draw| self.hidden.get(d.primitive).copied().unwrap_or_default();
+        let is_hidden = |d: &&Draw| hidden.get(d.primitive).copied().unwrap_or_default();
         for d in draws.iter().filter(|d| !is_hidden(d)) {
             if d.pipeline != pipeline {
                 pipeline = d.pipeline;
@@ -363,6 +397,21 @@ impl Slots {
             Self::Node(_) => 1,
         }
     }
+}
+
+/// From the vertices of every slot to model space.
+fn in_model(slots: &[Slots], globals: &[Affine3A]) -> Vec<Mat4> {
+    let mut matrices = Vec::with_capacity(slots.iter().map(Slots::len).sum());
+    for slot in slots {
+        match slot {
+            Slots::Skin(joints) => {
+                let all = joints.iter();
+                matrices.extend(all.map(|(node, bind)| Mat4::from(globals[*node]) * *bind));
+            }
+            Slots::Node(node) => matrices.push(Mat4::from(globals[*node])),
+        }
+    }
+    matrices
 }
 
 /// The matrices the figure needs, and per instance the first one and their number.
@@ -729,6 +778,7 @@ pub(crate) fn rest_pose(model: &Model) -> Pose {
             .collect(),
         materials: Vec::new(),
         hidden: Vec::new(),
+        left: None,
     }
 }
 

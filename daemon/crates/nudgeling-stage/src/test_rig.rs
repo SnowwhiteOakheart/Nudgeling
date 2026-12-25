@@ -18,6 +18,8 @@ pub const DT: f32 = 1.0 / 60.0;
 /// What it was asked for last.
 #[derive(Debug, Default)]
 pub struct Seen {
+    /// Where its shoes stand.
+    pub shoes: Option<Vec3>,
     pub position: Vec3,
     pub state: BodyState,
     pub airborne: bool,
@@ -115,6 +117,9 @@ impl Rig for TestRig {
     }
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
         self.seen.borrow_mut().wishes.clone_from(wishes);
+    }
+    fn leave_shoes(&mut self, at: Option<(Vec3, f32)>) {
+        self.seen.borrow_mut().shoes = at.map(|(at, _)| at);
     }
     fn add_dances(&mut self, files: &[PathBuf]) {
         self.seen.borrow_mut().dances = files.len();

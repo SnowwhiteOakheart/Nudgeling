@@ -465,6 +465,19 @@ impl Body {
                 if ability.what == Move::Gesture(Gesture::Dance) {
                     life::lock(&self.companion).danced(now, false);
                 }
+                // A handstand counts once the stage tells how it went.
+                if matches!(
+                    ability.what,
+                    Move::Gesture(
+                        Gesture::Frontflip
+                            | Gesture::Backflip
+                            | Gesture::Cartwheel
+                            | Gesture::Pirouette
+                            | Gesture::PushUps
+                    )
+                ) {
+                    life::lock(&self.companion).exercised();
+                }
                 let stunt = match ability.what {
                     Move::Gesture(gesture) => Stunt::of(gesture),
                     _ => None,

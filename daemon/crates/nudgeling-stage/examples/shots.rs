@@ -495,6 +495,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.stage.stand_on_hands(view, fate);
                 } else if gesture == "shoes" {
                     s.tell(json!({"type": "switch_garment", "id": "shoes", "on": false}))?;
+                } else if gesture == "shoes_left" || gesture == "shoes_back" {
+                    // Walks away from them, and back to put them on.
+                    s.tell(json!({"type": "switch_garment", "id": "shoes", "on": false}))?;
+                    s.play(4.0);
+                    s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 450, "y": 1040}, "locomotion": "walk"}))?;
+                    if gesture == "shoes_back" {
+                        s.play(5.0);
+                        s.tell(json!({"type": "switch_garment", "id": "shoes", "on": true}))?;
+                    }
                 } else {
                     s.tell(json!({"type": "play_gesture", "gesture": gesture}))?;
                 }

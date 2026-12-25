@@ -432,7 +432,9 @@ impl Gesture {
                 vec3(-out * 0.75, -0.55, -0.3),
                 vec3(-out * 0.5, -0.8, 0.0),
             ),
-            Self::TouchKnees => (Spot::Knee, Part::Palm, vec3(0.0, -1.0, 0.25), Vec3::NEG_Z),
+            Self::TouchKnees | Self::CatchBreath => {
+                (Spot::Knee, Part::Palm, vec3(0.0, -1.0, 0.25), Vec3::NEG_Z)
+            }
             _ => return None,
         };
         let uses = self.uses_hand(is_left);

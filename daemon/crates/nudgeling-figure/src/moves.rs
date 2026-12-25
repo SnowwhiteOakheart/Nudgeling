@@ -485,7 +485,7 @@ impl Gesture {
                     roll: 0.0,
                 }
             }
-            Self::TouchKnees => {
+            Self::TouchKnees | Self::CatchBreath => {
                 let down = self.bows_to_its_knees(t);
                 Hips {
                     shift: Vec3::new(0.0, -0.015, -0.06) * down,
@@ -531,11 +531,52 @@ impl Gesture {
             Self::LookDown => Vec3::X * 0.5,
             Self::LookLeft => Vec3::Y * -0.95,
             Self::LookRight => Vec3::Y * 0.95,
+            // Up again, to the user.
+            Self::CatchBreath => Vec3::X * -0.4 * smoothstep(3.2, 4.0, t),
             Self::CircleHead => {
                 let (sin, cos) = (t / ROUND_S * TAU).sin_cos();
                 Vec3::new(0.3 * cos, 0.0, 0.36 * sin)
             }
             _ => Vec3::ZERO,
+        }
+    }
+
+    /// Its eyes follow a hand of its own at this moment: `true` the left one.
+    #[must_use]
+    pub fn watches_hand(self, t: f32) -> Option<bool> {
+        let within = |from: f32, to: f32| (from..to).contains(&t);
+        match self {
+            // Until the finger is there, and when it goes away again.
+            Self::TouchNose => (within(0.15, 1.5) || within(2.5, 3.0)).then_some(false),
+            Self::TouchBelly => within(0.2, 2.4).then_some(false),
+            Self::TouchShoulders => within(0.2, 1.1).then_some(true),
+            Self::HandsOnHips | Self::ThumbsUp | Self::Victory => {
+                within(0.15, 0.85).then_some(false)
+            }
+            Self::RaiseRightArm => within(0.2, 1.5).then_some(false),
+            Self::RaiseLeftArm => within(0.2, 1.5).then_some(true),
+            Self::WiggleFingers if within(0.2, 1.4) => Some(false),
+            Self::WiggleFingers => within(1.4, 2.6).then_some(true),
+            _ => None,
+        }
+    }
+
+    /// It blinks when a finger comes this close to its eyes (s).
+    #[must_use]
+    pub const fn blinks_at(self) -> Option<f32> {
+        match self {
+            Self::TouchNose | Self::TouchCheeks | Self::TouchEars => Some(0.68),
+            _ => None,
+        }
+    }
+
+    /// How far its eyes are shut below its hands.
+    #[must_use]
+    pub fn shuts_eyes(self, t: f32) -> f32 {
+        match self {
+            Self::CoverEyes => there_and_back(0.45, 0.75, self.duration(), t),
+            Self::RubEyes => self.weight(t),
+            _ => 0.0,
         }
     }
 
@@ -553,6 +594,8 @@ impl Gesture {
             | Self::TouchKnees
             | Self::Shoes
             | Self::Pirouette => self.weight(t),
+            // It looks up again before it straightens.
+            Self::CatchBreath => self.weight(t) * (1.0 - smoothstep(3.2, 4.0, t)),
             Self::ShowBack => self.turn(t) / PI,
             _ if self.tumbles() => self.weight(t),
             _ => 0.0,

@@ -293,6 +293,20 @@ impl Wardrobe {
         });
     }
 
+    /// The surfaces of its shoes, if they are off.
+    pub(crate) fn shoes_off(&self, model: &Model) -> Vec<usize> {
+        let look = self.items.iter().find_map(|item| match item.what {
+            What::Look(look) if item.is_on => Some(look),
+            _ => None,
+        });
+        let shoes = self.items.iter().find(|i| i.id == SHOES && !i.is_on);
+        let Some(What::Surfaces(all)) = shoes.map(|item| &item.what) else {
+            return Vec::new();
+        };
+        let is_in_look = |i: &&usize| model.primitives[**i].is_in(look.unwrap_or(0));
+        all.iter().filter(is_in_look).copied().collect()
+    }
+
     /// How far the bare feet are above the floor while the shoes are off.
     pub(crate) fn lifts_off(&self) -> f32 {
         let is_barefoot = self.items.iter().any(|i| i.id == SHOES && !i.is_on);

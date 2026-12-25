@@ -11,7 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - No two handstands are alike: sometimes your companion stays up for long, sometimes only briefly, and now and then it does not get up at all or falls over. Its hands now rest on the taskbar.
 - Your companion can touch itself where you say: a finger on its nose or lips, hands on cheeks, ears, eyes, head, belly, shoulders, knees or hips. It also shows a thumbs up and the victory sign.
 - Besides the backflip your companion now does a somersault forwards.
-- Your companion takes off its shoes and puts them on again when you ask for it, or in the wardrobe.
+- Your companion takes off its shoes and puts them on again when you ask for it, or in the wardrobe. Meanwhile they stand on the floor where it left them, and it goes back there to fetch them.
+- Your companion gets better at acrobatics with practice: handstands last longer and fail less often. You find the new skill in the album.
+- After a lot of exercise your companion is out of breath. It pants, rests its hands on its knees and recovers after a while.
+- Your companion's eyes follow its own hand, and it blinks when a finger comes close to its face.
 - Your companion knows its games. Ask which ones, or just say "Let's play hide and seek", "Start four in a row" or "Let's play tic-tac-toe".
 - Wide sleeves hang down, swing along and settle on the floor instead of standing off stiffly.
 - Your companion chooses a front or side view for each handstand. Ask for a handstand facing you or in profile to choose the view yourself.

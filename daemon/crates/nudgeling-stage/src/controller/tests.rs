@@ -434,6 +434,7 @@ fn keeps_its_back_to_the_user_until_asked_again() {
 fn handstand_respects_the_requested_view_and_turns_back() {
     use nudgeling_protocol::Gesture as P;
     let (mut c, seen) = controller_and_rig();
+    c.set_fitness(1.0);
     let fate = super::Fate {
         gets_up: true,
         holds_s: 3.0,
@@ -457,6 +458,7 @@ fn handstand_respects_the_requested_view_and_turns_back() {
 fn a_handstand_lasts_as_long_as_it_can() {
     use nudgeling_protocol::HandstandState::{Down, Failed, Fell, Up};
     let (mut c, _) = controller_and_rig();
+    c.set_fitness(1.0);
     let at = c.anchor;
     let mut fate = super::Fate {
         gets_up: true,
@@ -490,11 +492,52 @@ fn a_handstand_lasts_as_long_as_it_can() {
     assert_eq!(c.carry.state, Carry::Tumbling);
     run(&mut c, 7.0);
     assert!(c.is_free() && c.anchor.y == at.y, "gets up again");
+    // That was exhausting.
+    let _ = c.take_events();
     // Broken off it says nothing.
     c.play_with(Gesture::Handstand, fate);
     run(&mut c, 1.0);
     c.stop_gesture();
     assert!(c.take_events().is_empty());
+}
+
+#[test]
+fn its_eyes_follow_its_hand() {
+    let (mut c, seen) = controller_and_rig();
+    c.set_look_target(nudgeling_protocol::LookTarget::User);
+    run(&mut c, 1.0);
+    let eyes = c.rig().eye_position();
+    let ahead = seen.borrow().look.0 - eyes;
+    c.play(Gesture::ThumbsUp);
+    run(&mut c, 0.8);
+    let look = seen.borrow().look.0 - eyes;
+    assert!(look.y < ahead.y - 0.1, "down to its hand: {look}");
+    run(&mut c, 1.2);
+    let look = seen.borrow().look.0 - eyes;
+    assert!(look.distance(ahead) < 0.05, "back to the user");
+}
+
+#[test]
+fn acrobatics_leave_it_out_of_breath() {
+    let pants_after = |fitness| {
+        let (mut c, seen) = controller_and_rig();
+        c.set_fitness(fitness);
+        c.play(Gesture::PushUps);
+        run(&mut c, 8.6);
+        let rests = c.take_events().contains(&Event::OutOfBreath);
+        let mouth = seen.borrow().viseme.clone();
+        run(&mut c, 45.0);
+        assert!(!c.is_panting() && !c.is_gesturing());
+        (rests, mouth)
+    };
+    let (rests, (viseme, open)) = pants_after(0.0);
+    assert!(rests && viseme == "aa" && open > 0.2, "{viseme} {open}");
+    assert!(!pants_after(1.0).0, "in training it takes more than that");
+
+    let (mut c, seen) = controller_and_rig();
+    c.play(Gesture::Wave);
+    run(&mut c, 3.0);
+    assert!(!c.is_panting() && seen.borrow().viseme.0 != "aa");
 }
 
 #[test]

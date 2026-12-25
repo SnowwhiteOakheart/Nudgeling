@@ -119,6 +119,7 @@ gestures! {
     ThumbsUp "thumbs_up" 3.0,
     Victory "victory" 3.0,
     Shoes "shoes" 3.6,
+    CatchBreath "catch_breath" 6.0,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -211,8 +212,25 @@ impl Gesture {
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
                 | Self::TouchKnees
+                | Self::CatchBreath
                 | Self::Shoes
         )
+    }
+
+    /// How much of its breath a second of it takes from an untrained figure.
+    #[must_use]
+    pub const fn workout(self) -> f32 {
+        match self {
+            Self::Backflip | Self::Frontflip => 0.18,
+            Self::CartwheelLeft | Self::CartwheelRight => 0.15,
+            Self::PushUps => 0.13,
+            Self::Handstand | Self::HandstandFront => 0.075,
+            Self::HandstandFails | Self::HandstandFrontFails => 0.06,
+            Self::Jump => 0.12,
+            Self::Pirouette | Self::Kick => 0.07,
+            Self::Dance => 0.03,
+            _ => 0.0,
+        }
     }
 
     /// Greets a friend: turned to them, see [`Self::meets`].
@@ -312,6 +330,7 @@ impl Gesture {
                 | Self::TouchBelly
                 | Self::TouchShoulders
                 | Self::TouchKnees
+                | Self::CatchBreath
         )
     }
 
@@ -772,7 +791,7 @@ impl Gesture {
             }
             Self::Backflip | Self::Frontflip => 0.2 * self.squat(t),
             Self::Shoes => 0.45 * self.squat(t),
-            Self::TouchKnees => 0.4 * self.bows_to_its_knees(t),
+            Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
             Self::Crouch | Self::Jump => 0.22 * self.squat(t),
             _ => 0.0,

@@ -2219,6 +2219,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::OnHandstand { state, held_s } => {
                 ctx.life.on_its_hands(state, held_s);
             }
+            StageToDaemon::OnOutOfBreath => ctx.life.out_of_breath(),
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
             StageToDaemon::TakesClicks { on } => {

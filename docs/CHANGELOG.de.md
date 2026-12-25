@@ -10,7 +10,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Kein Handstand gleicht dem anderen: Mal bleibt deine Figur lange oben, mal nur kurz, und ab und zu kommt sie gar nicht hoch oder fällt um. Ihre Hände liegen jetzt auf der Taskleiste auf.
 - Deine Figur kann sich berühren, wo du es sagst: Finger an die Nase oder die Lippen, Hände an Wangen, Ohren, Augen, Kopf, Bauch, Schultern, Knie oder Hüften. Auch Daumen hoch und das Victory-Zeichen kann sie zeigen.
 - Neben dem Rückwärtssalto kann deine Figur jetzt auch einen Salto vorwärts.
-- Deine Figur zieht ihre Schuhe aus und wieder an, wenn du sie darum bittest oder in der Garderobe.
+- Deine Figur zieht ihre Schuhe aus und wieder an, wenn du sie darum bittest oder in der Garderobe. Solange bleiben sie auf dem Boden stehen, und zum Anziehen geht sie zu ihnen zurück.
+- Deine Figur wird durch Übung besser im Turnen: Der Handstand hält länger und misslingt seltener. Die neue Fähigkeit findest du im Album.
+- Nach viel Sport ist deine Figur außer Atem. Sie schnauft, stützt die Hände auf die Knie und erholt sich nach einer Weile.
+- Deine Figur schaut ihrer eigenen Hand nach und blinzelt, wenn ein Finger ihrem Gesicht nahe kommt.
 - Deine Figur kennt ihre Spiele. Frag sie, welche, oder sag einfach „Lass uns Verstecken spielen“, „Starte Vier gewinnt“ oder „Lass uns Tic-Tac-Toe spielen“.
 - Weite Ärmel hängen herunter, schwingen mit und legen sich auf den Boden, statt steif abzustehen.
 - Deine Figur macht den Handstand mal frontal, mal seitlich. Mit „Handstand von vorne“ oder „Handstand von der Seite“ bestimmst du die Richtung selbst.

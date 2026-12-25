@@ -43,6 +43,17 @@ pub struct Pose {
     /// Per primitive of the model: it is not there. May be empty (= all of
     /// the look the file starts with are).
     pub hidden: Vec<bool>,
+    /// Shoes that stand beside it, see [`Rig::leave_shoes`].
+    pub left: Option<Left>,
+}
+
+/// Parts of the model that stay somewhere, as they lie in the file.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Left {
+    /// Model space -> world.
+    pub root: Affine3A,
+    /// Primitives of the model.
+    pub primitives: Vec<usize>,
 }
 
 impl Pose {
@@ -202,6 +213,11 @@ pub trait Rig {
     /// Dresses as its file has it, except for these: id and whether it is on.
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
         let _ = wishes;
+    }
+    /// The shoes it took off stand on the floor there (world space), turned by
+    /// this angle around the vertical axis. `None`: nowhere.
+    fn leave_shoes(&mut self, at: Option<(Vec3, f32)>) {
+        let _ = at;
     }
     /// More dances: `.vrma` files.
     fn add_dances(&mut self, files: &[PathBuf]);

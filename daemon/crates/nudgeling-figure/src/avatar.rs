@@ -21,7 +21,7 @@ use crate::ik::{Ik, Reach};
 use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
 use crate::ragdoll::{Joint, Ragdoll};
-use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
+use crate::rig::{Aabb, BodyState, Left, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
@@ -143,6 +143,7 @@ impl Avatar {
                 .collect(),
             materials: model.materials.iter().map(Material::at_rest).collect(),
             hidden: Vec::new(),
+            left: None,
         };
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
@@ -514,6 +515,16 @@ impl Rig for Avatar {
             self.shape = BodyShape::new(&self.model, &self.skeleton, &changes.hidden);
             self.pose.hidden = changes.hidden;
         }
+    }
+
+    fn leave_shoes(&mut self, at: Option<(Vec3, f32)>) {
+        self.pose.left = at.and_then(|(at, turn)| {
+            let primitives = self.wardrobe.shoes_off(&self.model);
+            (!primitives.is_empty()).then(|| Left {
+                root: Affine3A::from_rotation_translation(Quat::from_rotation_y(turn), at),
+                primitives,
+            })
+        });
     }
 
     fn set_thing(&mut self, thing: Option<std::sync::Arc<crate::thing::Thing>>) {
