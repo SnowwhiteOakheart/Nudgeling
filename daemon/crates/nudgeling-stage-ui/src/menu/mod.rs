@@ -56,6 +56,7 @@ pub enum Page {
     System,
     Figures,
     MoreFigures,
+    Wardrobe,
     Languages,
     Memories,
     Board,
@@ -70,7 +71,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -79,6 +80,7 @@ impl Page {
         Self::System,
         Self::Figures,
         Self::MoreFigures,
+        Self::Wardrobe,
         Self::Languages,
         Self::Memories,
         Self::Board,
@@ -100,7 +102,7 @@ impl Page {
 
     fn parent(self) -> Self {
         match self {
-            Self::Figures | Self::Languages => Self::Figure,
+            Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
             Self::MoreFigures => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
             Self::About => Self::System,
@@ -119,6 +121,7 @@ impl Page {
             }
             Self::Figures => T::ChooseFigure.get(language),
             Self::MoreFigures => T::MoreFigures.get(language),
+            Self::Wardrobe => T::Wardrobe.get(language),
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
             Self::Board => T::TicTacToe.get(language),
@@ -477,6 +480,7 @@ impl Menu {
                 Page::System => self.system(ui, view, events),
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),
+                Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
                 Page::Board => self.board(ui, view, events),

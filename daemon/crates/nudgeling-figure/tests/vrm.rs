@@ -258,3 +258,49 @@ fn reads_the_same_from_vrm_0() {
     let color = happy.colors[0].target;
     assert!((color.x - 0.214).abs() < 0.001 && color.y > 0.999 && color.w == 0.5);
 }
+
+#[test]
+fn reads_variants_of_materials() {
+    let mut json: Value = json!({ "KHR_materials_variants": { "variants": [
+        { "name": "Day" }, { "name": "Night" }] } });
+    json["VRMC_vrm"] = json!({ "specVersion": "1.0", "humanoid": { "humanBones": {
+        "hips": { "node": 0 }, "head": { "node": 1 } } } });
+    let bytes = file(&json, &json!([{ "name": "red" }, { "name": "blue" }]));
+    let plain = load_bytes(&bytes).expect("loads");
+    assert_eq!(plain.looks, ["Day", "Night"]);
+    assert_eq!(plain.primitives.len(), 1, "all look the same");
+
+    let mapping = r#"{"extensions":{"KHR_materials_variants":{"mappings":[{"material":1,"variants":[1,9]},{"material":7,"variants":[0]}]}},"attributes""#;
+    let model = load_bytes(&with_primitive(&bytes, mapping)).expect("loads");
+    let looks: Vec<_> = model
+        .primitives
+        .iter()
+        .map(|p| (p.material, p.looks.clone()))
+        .collect();
+    assert_eq!(looks, [(0, vec![0, 1]), (1, vec![2])]);
+}
+
+/// The same file, its primitive beginning like this.
+fn with_primitive(bytes: &[u8], start: &str) -> Vec<u8> {
+    let length = |at: usize| {
+        let bytes = bytes[at..at + 4].try_into().expect("four");
+        usize::try_from(u32::from_le_bytes(bytes)).expect("small")
+    };
+    let end = 20 + length(12);
+    let json = std::str::from_utf8(&bytes[20..end]).expect("text");
+    let mut json = json
+        .replacen(r#"{"attributes""#, start, 1)
+        .trim_end()
+        .to_owned();
+    while !json.len().is_multiple_of(4) {
+        json.push(' ');
+    }
+    let size = |n: usize| u32::try_from(n).expect("small").to_le_bytes();
+    let mut out = bytes[..8].to_vec();
+    out.extend(size(20 + json.len() + bytes.len() - end));
+    out.extend(size(json.len()));
+    out.extend(b"JSON");
+    out.extend(json.as_bytes());
+    out.extend(&bytes[end..]);
+    out
+}

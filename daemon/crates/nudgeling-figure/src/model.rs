@@ -19,6 +19,8 @@ pub struct Model {
     pub instances: Vec<MeshInstance>,
     pub primitives: Vec<Primitive>,
     pub materials: Vec<Material>,
+    /// Names of the variants of its materials, see [`Primitive::looks`].
+    pub looks: Vec<String>,
     pub textures: Vec<Texture>,
     pub humanoid: BTreeMap<HumanBone, NodeId>,
     /// Named faces (VRM: `happy`, `blink`, `aa`, ...; lower-case VRM 1.0 names, custom ones as they are).
@@ -99,6 +101,17 @@ pub struct Primitive {
     pub indices: Vec<u32>,
     /// One per morph target of the instance.
     pub morphs: Vec<Morph>,
+    /// In which looks it is there: 0 is the one the file starts with, the
+    /// others are those of [`Model::looks`], from 1. Empty: in all.
+    pub looks: Vec<usize>,
+}
+
+impl Primitive {
+    /// Whether it is there in this look.
+    #[must_use]
+    pub fn is_in(&self, look: usize) -> bool {
+        self.looks.is_empty() || self.looks.contains(&look)
+    }
 }
 
 /// Only the vertices that move.

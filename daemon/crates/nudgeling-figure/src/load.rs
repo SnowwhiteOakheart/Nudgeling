@@ -33,6 +33,11 @@ pub enum LoadError {
     Content(&'static str),
 }
 
+/// Several materials for one surface.
+const VARIANTS: &str = "KHR_materials_variants";
+/// Nobody has more.
+const MAX_LOOKS: usize = 32;
+
 /// Clips of the file that are kept start with this.
 const WING_CLIPS: &str = "Wings_";
 
@@ -64,6 +69,10 @@ pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
     // For primitives without a material.
     let plain = model.materials.len();
     model.materials.push(Material::default());
+    model.looks = list(&json["extensions"][VARIANTS]["variants"])
+        .take(MAX_LOOKS)
+        .map(|v| v["name"].as_str().unwrap_or_default().to_owned())
+        .collect();
     read_skins(&file.document, blob, &map, &mut model);
     let instances = read_meshes(&file.document, blob, &json, &map, plain, &mut model)?;
 
@@ -411,6 +420,35 @@ fn read_skins(doc: &gltf::Document, blob: &[u8], map: &[usize], model: &mut Mode
     }
 }
 
+/// The materials of a primitive and the looks each is there in
+/// (`KHR_materials_variants`). Mostly there is only one, in all looks.
+fn read_looks(
+    raw: &Value,
+    first: usize,
+    materials: usize,
+    looks: usize,
+) -> Vec<(usize, Vec<usize>)> {
+    let mut of_look = vec![first; looks + 1];
+    for mapping in list(&raw["extensions"][VARIANTS]["mappings"]) {
+        let Some(material) = index(&mapping["material"]).filter(|m| *m < materials) else {
+            continue;
+        };
+        for look in list(&mapping["variants"]).filter_map(index) {
+            if let Some(place) = of_look.get_mut(look.saturating_add(1)) {
+                *place = material;
+            }
+        }
+    }
+    if of_look.iter().all(|m| *m == first) {
+        return vec![(first, Vec::new())];
+    }
+    let mut out: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (look, material) in of_look.into_iter().enumerate() {
+        out.entry(material).or_default().push(look);
+    }
+    out.into_iter().collect()
+}
+
 /// Where the meshes went: (old node, old mesh) per instance.
 type Instances = Vec<(usize, usize)>;
 
@@ -461,12 +499,19 @@ fn read_meshes(
             }
             if let Some(mut read) = read_primitive(&primitive, blob, count)? {
                 read.instance = instance;
-                read.material = primitive.material().index().unwrap_or(plain);
+                let material = primitive.material().index().unwrap_or(plain);
                 if model.instances[instance].skin.is_none() {
                     read.joints.clear();
                     read.weights.clear();
                 }
-                model.primitives.push(read);
+                let raw = &raw["primitives"][primitive.index()];
+                for (material, looks) in read_looks(raw, material, plain, model.looks.len()) {
+                    model.primitives.push(Primitive {
+                        material,
+                        looks,
+                        ..read.clone()
+                    });
+                }
             }
         }
     }

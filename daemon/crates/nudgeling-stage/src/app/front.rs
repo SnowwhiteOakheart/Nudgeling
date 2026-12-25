@@ -216,6 +216,15 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         accessories: model.accessories.clone(),
         things: model.things.clone(),
         worn_thing: model.worn_thing.clone(),
+        wardrobe: (model.wardrobe.iter())
+            .map(|g| ui::GarmentEntry {
+                id: g.id.clone(),
+                title: g.title.clone(),
+                is_on: g.is_on,
+                is_needed: g.is_needed,
+                is_look: g.is_look,
+            })
+            .collect(),
         tasks: model.tasks.clone(),
         weather: ui::WeatherPlace {
             name: model.weather.name.clone(),
@@ -261,6 +270,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
+        E::GarmentSwitched { id, on } => UiEvent::GarmentSwitched { id, on },
         E::FigureChosen(file) => UiEvent::FigureChosen(file),
         E::OnlineFiguresRequested => UiEvent::Tell(StageToDaemon::RequestOnlineFigures),
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),

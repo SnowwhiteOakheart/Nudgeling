@@ -90,6 +90,8 @@ struct Face {
 /// One call to draw.
 #[derive(Debug)]
 struct Draw {
+    /// Primitive of the model.
+    primitive: usize,
     pipeline: usize,
     material: usize,
     first_index: u32,
@@ -117,6 +119,9 @@ pub(crate) struct Figure {
     nodes: usize,
     rest_weights: Vec<Vec<f32>>,
     faces: Vec<Face>,
+    /// Per primitive: not in the look the file starts with.
+    rest_hidden: Vec<bool>,
+    hidden: Vec<bool>,
     /// Surfaces that hide what is behind them, then their outlines.
     solid: Vec<Draw>,
     /// From back to front, with their outlines.
@@ -196,6 +201,7 @@ impl Figure {
         for part in &parts {
             let m = &model.materials[part.material];
             let draw = |outline| Draw {
+                primitive: part.order,
                 pipeline: Variant {
                     outline,
                     alpha: part.alpha,
@@ -267,6 +273,8 @@ impl Figure {
                 .map(|i| i.morph_weights.clone())
                 .collect(),
             faces: geometry.faces,
+            hidden: Vec::new(),
+            rest_hidden: model.primitives.iter().map(|p| !p.is_in(0)).collect(),
             solid,
             blended,
         })
@@ -294,6 +302,11 @@ impl Figure {
             .write(device, queue, bytemuck::cast_slice(&matrices));
 
         self.surfaces.follow(queue, &pose.materials);
+        self.hidden.clone_from(if pose.hidden.is_empty() {
+            &self.rest_hidden
+        } else {
+            &pose.hidden
+        });
 
         for face in &mut self.faces {
             let wanted = pose
@@ -328,7 +341,8 @@ impl Figure {
         pass.set_vertex_buffer(1, self.fixed.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         let (mut pipeline, mut material) = (usize::MAX, usize::MAX);
-        for d in draws {
+        let is_hidden = |d: &&Draw| self.hidden.get(d.primitive).copied().unwrap_or_default();
+        for d in draws.iter().filter(|d| !is_hidden(d)) {
             if d.pipeline != pipeline {
                 pipeline = d.pipeline;
                 pass.set_pipeline(pipelines.figure(pipeline));
@@ -714,6 +728,7 @@ pub(crate) fn rest_pose(model: &Model) -> Pose {
             .map(|i: &MeshInstance| i.morph_weights.clone())
             .collect(),
         materials: Vec::new(),
+        hidden: Vec::new(),
     }
 }
 

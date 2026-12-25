@@ -36,6 +36,7 @@ mod snowwhite;
 mod spectacles;
 mod springs;
 pub mod thing;
+mod wardrobe;
 mod wings;
 
 pub use avatar::{Avatar, AvatarError};
@@ -47,3 +48,4 @@ pub use ik::CROUCH;
 pub use load::{LoadError, load_bytes, load_file};
 pub use model::Model;
 pub use ragdoll::{Joint, Ragdoll};
+pub use wardrobe::Garment;

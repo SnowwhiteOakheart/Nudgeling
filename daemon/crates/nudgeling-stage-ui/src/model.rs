@@ -208,6 +208,21 @@ pub struct Bond {
     pub progress: f32,
 }
 
+/// Something that the file of a figure brings to wear.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GarmentEntry {
+    /// Sent back in [`UiEvent::GarmentSwitched`].
+    pub id: String,
+    /// From the file; empty for the look it starts with.
+    pub title: String,
+    /// It wears it.
+    pub is_on: bool,
+    /// It would be bare without it.
+    pub is_needed: bool,
+    /// One of several looks, of which one is on.
+    pub is_look: bool,
+}
+
 /// A model the user can choose.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FigureEntry {
@@ -300,6 +315,8 @@ pub struct UiInput {
     pub things: Vec<Thing>,
     /// `name` of the one it wears instead of an accessory.
     pub worn_thing: Option<String>,
+    /// What the file of the figure brings to wear.
+    pub wardrobe: Vec<GarmentEntry>,
     /// The user's list.
     pub tasks: Vec<TaskItem>,
     /// Where the user wants to know the weather.
@@ -343,6 +360,7 @@ impl Default for UiInput {
             accessories: Vec::new(),
             things: Vec::new(),
             worn_thing: None,
+            wardrobe: Vec::new(),
             tasks: Vec::new(),
             weather: WeatherPlace::default(),
             shortcuts: None,
@@ -374,6 +392,13 @@ pub enum UiEvent {
     DiaryPageRemoved(String),
     /// Chose a model.
     FigureChosen(String),
+    /// A [`GarmentEntry`] goes on or off.
+    GarmentSwitched {
+        /// Its `id`.
+        id: String,
+        /// Whether it is on now.
+        on: bool,
+    },
     /// Looks at the figures on the internet.
     OnlineFiguresRequested,
     /// Wants one of them, by its `id`.

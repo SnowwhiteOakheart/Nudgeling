@@ -13,8 +13,8 @@ use nudgeling_protocol::{
     TaskItem, Temperament, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
-    Shortcuts, Ui, UiEvent, UiInput, Voice,
+    Album, Bond, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page, Question, Settings,
+    SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -1157,5 +1157,34 @@ fn accessories_and_the_new_switches() {
                 ..none()
             }),
         ]
+    );
+}
+
+#[test]
+fn the_wardrobe_offers_what_the_file_has() {
+    let garment = |id: &str, title: &str, is_on, is_needed, is_look| GarmentEntry {
+        id: id.into(),
+        title: title.into(),
+        is_on,
+        is_needed,
+        is_look,
+    };
+    let mut input = input();
+    let h = open(input.clone(), Page::Figure);
+    assert!(h.query_by_label_contains("Garderobe").is_none());
+    input.wardrobe = vec![
+        garment("look:", "", true, false, true),
+        garment("look:night", "Night", false, false, true),
+        garment("part:wings", "Wings", true, false, false),
+        garment("part:dress", "Dress", true, true, false),
+    ];
+    let mut h = open(input, Page::Wardrobe);
+    click(&mut h, "Night");
+    switch(&mut h, "Wings");
+    switch(&mut h, "Dress");
+    let switched = |id: &str, on| UiEvent::GarmentSwitched { id: id.into(), on };
+    assert_eq!(
+        events(&mut h),
+        [switched("look:night", true), switched("part:wings", false)]
     );
 }

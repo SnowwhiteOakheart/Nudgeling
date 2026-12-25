@@ -40,6 +40,9 @@ pub struct Pose {
     pub morphs: Vec<Vec<f32>>,
     /// Per material of the model; may be empty (= as in the file).
     pub materials: Vec<MaterialState>,
+    /// Per primitive of the model: it is not there. May be empty (= all of
+    /// the look the file starts with are).
+    pub hidden: Vec<bool>,
 }
 
 impl Pose {
@@ -191,6 +194,14 @@ pub trait Rig {
     /// Something to wear from a file, instead of the accessory.
     fn set_thing(&mut self, thing: Option<std::sync::Arc<crate::thing::Thing>>) {
         let _ = thing;
+    }
+    /// What it can take off, put on or change by itself.
+    fn wardrobe(&self) -> Vec<crate::Garment> {
+        Vec::new()
+    }
+    /// Dresses as its file has it, except for these: id and whether it is on.
+    fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
+        let _ = wishes;
     }
     /// More dances: `.vrma` files.
     fn add_dances(&mut self, files: &[PathBuf]);

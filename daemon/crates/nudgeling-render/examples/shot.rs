@@ -1,6 +1,6 @@
 //! Renders a figure at rest into a PNG, without a window:
 //! `shot <model> <out.png> [--size WxH] [--yaw deg] [--face] [--morph name=weight]
-//! [--time seconds] [--background r,g,b] [--props] [--wear accessory] [--no-outline] [--bench frames]`
+//! [--time seconds] [--background r,g,b] [--props] [--wear accessory] [--dress id=0|1] [--no-outline] [--bench frames]`
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -24,6 +24,8 @@ struct Options {
     background: Option<[u8; 3]>,
     props: bool,
     wears: String,
+    /// See `inspect`.
+    dress: std::collections::BTreeMap<String, bool>,
     no_outline: bool,
     bench: u32,
 }
@@ -56,10 +58,11 @@ fn main() -> Result<(), Failure> {
         Vec::new()
     };
     let mut eyes = None;
-    if !options.wears.is_empty() {
+    if !options.wears.is_empty() || !options.dress.is_empty() {
         // Stands as it does on the desktop, not in the pose of the file.
         let mut avatar = Avatar::new(nudgeling_figure::load_file(input)?)?;
         avatar.set_accessory(&options.wears);
+        avatar.dress(&options.dress);
         avatar.update(1.0 / 60.0);
         let root = pose.root;
         eyes = Some(root.transform_point3(avatar.eye_position()));
@@ -139,6 +142,11 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
             "--face" => o.face = true,
             "--props" => o.props = true,
             "--wear" => o.wears = value()?,
+            "--dress" => {
+                let v = value()?;
+                let (id, on) = v.rsplit_once('=').ok_or("--dress id=0|1")?;
+                o.dress.insert(id.to_owned(), on == "1");
+            }
             "--no-outline" => o.no_outline = true,
             "--bench" => o.bench = value()?.parse()?,
             "--morph" => {

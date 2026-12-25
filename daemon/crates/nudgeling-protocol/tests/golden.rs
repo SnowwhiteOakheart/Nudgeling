@@ -1259,3 +1259,21 @@ fn unknown_type_is_rejected() {
     let err = serde_json::from_value::<StageToDaemon>(json!({"type": "nope"}));
     assert!(err.is_err());
 }
+
+#[test]
+fn wardrobe() {
+    let parts = || std::collections::BTreeMap::from([("part:wings".to_owned(), false)]);
+    assert_daemon(
+        &DaemonToStage::Wardrobes {
+            figures: [("mira.glb".to_owned(), parts())].into(),
+        },
+        json!({"type": "wardrobes", "figures": {"mira.glb": {"part:wings": false}}}),
+    );
+    assert_stage(
+        &StageToDaemon::WardrobeChanged {
+            figure: "mira.glb".into(),
+            parts: parts(),
+        },
+        json!({"type": "wardrobe_changed", "figure": "mira.glb", "parts": {"part:wings": false}}),
+    );
+}

@@ -37,7 +37,8 @@ pub(crate) struct BodyShape {
 }
 
 impl BodyShape {
-    pub(crate) fn new(model: &Model, skeleton: &Skeleton) -> Self {
+    /// `hidden`: primitives that are not there, see [`crate::rig::Pose::hidden`].
+    pub(crate) fn new(model: &Model, skeleton: &Skeleton, hidden: &[bool]) -> Self {
         let whole = WHOLE.map(|b| skeleton.bone(b));
         let piece_of = |node: NodeId| {
             whole
@@ -47,7 +48,10 @@ impl BodyShape {
                 .unwrap_or(node)
         };
         let mut extremes: Vec<Option<Extremes>> = vec![None; skeleton.len()];
-        for primitive in &model.primitives {
+        for (place, primitive) in model.primitives.iter().enumerate() {
+            if hidden.get(place).copied().unwrap_or(!primitive.is_in(0)) {
+                continue;
+            }
             let mesh = &model.instances[primitive.instance];
             // Joint (or the node itself) -> piece, and the way into its space.
             let into = |node: NodeId, bind: Affine3A| {

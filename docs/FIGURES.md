@@ -27,6 +27,19 @@ cargo run -p nudgeling-figure --example inspect -- figure.glb
 Shape keys called `happy`, `angry`, `sad`, `relaxed`, `surprised`, `blink` (or `blinkLeft` and `blinkRight`), and for
 speaking `aa`, `ih`, `ou`, `ee`, `oh`. Alternatively the 52 shapes of ARKit (`mouthSmileLeft`, `jawOpen`, ...).
 
+## Wardrobe
+
+The menu offers what the user can switch, found by itself in GLB and VRM files:
+
+- **Meshes** of their own: every object that is not part of the body, called as in the file (`Mia_ChestGem` becomes "Chest Gem").
+  `..._L` and `..._R` go together. Objects with a material called "...skin", with shapes of the face, or with names such as `Hair`,
+  `Eyes` or `Body` belong to the body.
+- **Shape keys** on such objects, and own expressions of a VRM file, unless they are faces.
+- **Material variants** (`KHR_materials_variants`): one of them is on.
+
+What goes around chest or hips only comes off while something else does as well. Clothes in the mesh of the body count for that if
+their material is called "...cloth". Underwear and anything that undresses is never offered. `inspect` lists what was found.
+
 ## Custom properties
 
 **Material** (Properties → Material → Custom Properties). With `toon_shade_color` it is drawn as a toon surface,

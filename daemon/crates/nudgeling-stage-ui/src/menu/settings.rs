@@ -30,6 +30,9 @@ impl Menu {
         if widgets::link(ui, view.t(T::Figure), title).clicked() {
             self.go(Page::Figures, events);
         }
+        if !input.wardrobe.is_empty() && widgets::link(ui, view.t(T::Wardrobe), "").clicked() {
+            self.go(Page::Wardrobe, events);
+        }
         let spoken = text::spoken_name(view.settings.figure_language);
         if widgets::link(ui, view.t(T::Language), spoken).clicked() {
             self.go(Page::Languages, events);

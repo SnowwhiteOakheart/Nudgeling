@@ -142,6 +142,9 @@ The first four points were made with Godot; the same clips and rules now run in 
 - ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM
+- ✅ Wardrobe: switch meshes, shapes and material variants that a GLB or VRM figure brings along from the menu, remembered per
+  figure; clothes with nothing below them stay on. Checked with the bundled figures and made-up files, **not yet with a figure
+  that has several outfits**
 - macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell (needs a wlroots or Plasma
   session)
 - ✅ More than one figure: visitors (phase 8)
@@ -196,6 +199,10 @@ She should feel like a living being: a Sim, but with a language model of her own
   **Not yet watched on the real desktop**
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
+- ✅ Evening diary: two or three sentences about the day, by the language model or without one, in the album
+- ✅ More on request: raise a leg and lose the balance, push-ups, resize windows, start a program from the start menu (asks first), look at
+  the whole screen (asks, once or for the session), look up the song that is playing (Wikipedia), nine voices to choose from.
+  **Not yet watched on the real desktop**
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)
 - ✅ Rock, paper, scissors with the figure instead of the menu (large, both show their hands together, two wins end it),
   a coin it flicks, catches and lays on its hand, dice that roll above its head. **Not yet watched on the real desktop**
@@ -223,7 +230,11 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ The memory is backed up once a day and on demand, without window titles. What the user deletes disappears from the
   backups as well. A damaged memory is replaced by the newest sound backup at the start
 - ✅ `crash.log`: panics of the program, and the last words of a figure that crashed. It stays on the computer
-- Open: the shortcut cannot be changed, only switched off
+- ✅ Keys that work everywhere, to choose in the menu: hold one to talk, and one that puts the figure behind the windows or back.
+  **Holding one to talk does not work while a program with administrator rights is in front**
+- ✅ Looks for newer versions of llama.cpp and CrispASR once a week and asks before loading one; the old one returns if the new one
+  does not answer. The lists were read from GitHub, **a real update has not been run yet**
+- Open: Ctrl+Alt+N cannot be changed, only switched off
 - **Demo:** pull the plug of the headset while she talks; hide her before a meeting and get her back with one key.
 
 ## Ported from OtakuSoul's desktop pet

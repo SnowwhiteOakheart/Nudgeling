@@ -3,7 +3,7 @@
 
 mod messages;
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -140,6 +140,8 @@ pub struct Stage {
     is_behind: bool,
     blossom: &'static str,
     accessory: &'static str,
+    /// What the user changed about the clothes of each figure (file name).
+    wardrobes: BTreeMap<String, BTreeMap<String, bool>>,
     /// From a content folder, worn instead of the accessory.
     thing: Option<(String, Arc<Thing>)>,
     dances: Vec<PathBuf>,
@@ -169,6 +171,10 @@ impl Stage {
         let model = options.start_model().unwrap_or_default();
         let mut controller = Controller::new(space, rig, model);
         controller.ragdoll_falls = options.ragdoll_falls;
+        let ui = UiModel {
+            wardrobe: controller.rig().wardrobe(),
+            ..UiModel::default()
+        };
         let mut stage = Self {
             is_model_fixed: options.model.is_some(),
             options,
@@ -197,11 +203,12 @@ impl Stage {
             buttons: Vec::new(),
             panels: Vec::new(),
             monitors,
-            ui: UiModel::default(),
+            ui,
             is_menu_open: false,
             is_behind: false,
             blossom: "",
             accessory: "",
+            wardrobes: BTreeMap::new(),
             thing: None,
             dances: Vec::new(),
             time: 0.0,
@@ -499,6 +506,7 @@ impl Stage {
                 self.is_model_fixed = false;
                 self.outgoing.push(StageToDaemon::AvatarChosen { file });
             }
+            UiEvent::GarmentSwitched { id, on } => self.switch_garment(id, on),
             UiEvent::OpenFigureFolder => {
                 self.requests.push(Request::OpenFolder(
                     self.options.figures.own_dir().to_owned(),
@@ -836,9 +844,36 @@ impl Stage {
                     rig.set_accessory(self.accessory);
                     rig.set_thing(self.thing.as_ref().map(|(_, thing)| Arc::clone(thing)));
                     rig.add_dances(&self.dances);
+                    self.dress();
                 }
             }
         }
+    }
+
+    /// Wears what the user chose for this figure.
+    fn dress(&mut self) {
+        let file = self.controller.model().file_name().unwrap_or_default();
+        let wishes = self.wardrobes.get(&*file.to_string_lossy());
+        let rig = self.controller.rig_mut();
+        rig.dress(wishes.unwrap_or(&BTreeMap::new()));
+        self.ui.wardrobe = rig.wardrobe();
+    }
+
+    fn switch_garment(&mut self, id: String, on: bool) {
+        let file = self.controller.model().file_name().unwrap_or_default();
+        let figure = file.to_string_lossy().into_owned();
+        let parts = self.wardrobes.entry(figure.clone()).or_default();
+        let looks = self.ui.wardrobe.iter().filter(|g| g.is_look);
+        let looks: Vec<&String> = looks.map(|g| &g.id).collect();
+        // Only one of them is on.
+        if looks.contains(&&id) {
+            parts.retain(|part, _| !looks.contains(&part));
+        }
+        parts.insert(id, on);
+        let parts = parts.clone();
+        self.outgoing
+            .push(StageToDaemon::WardrobeChanged { figure, parts });
+        self.dress();
     }
 
     fn update_ui(&mut self) {

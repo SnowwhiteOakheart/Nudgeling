@@ -887,3 +887,43 @@ fn the_pointer_is_a_hand_only_on_the_figure() {
     let carried = hand_at(&mut stage, head - vec2(60.0, 200.0));
     assert!(carried.is_some_and(|h| h.is_closed), "holds on");
 }
+
+#[test]
+fn dresses_as_the_user_likes() {
+    let rig = TestRig::tall(1.6);
+    let seen = rig.seen();
+    let mut stage = Stage::new(
+        Options {
+            model: Some("mira.glb".into()),
+            ..Options::default()
+        },
+        vec![PRIMARY],
+        Box::new(rig),
+    );
+    stage.on_connected();
+    let wishes = |all: &[(&str, bool)]| {
+        let all = all.iter().map(|(id, on)| ((*id).to_owned(), *on));
+        all.collect::<std::collections::BTreeMap<_, _>>()
+    };
+    stage.on_message(DaemonToStage::Wardrobes {
+        figures: [("mira.glb".to_owned(), wishes(&[("day", true)]))].into(),
+    });
+    assert_eq!(seen.borrow().wishes, wishes(&[("day", true)]));
+    assert_eq!(stage.ui().wardrobe.len(), 3);
+    let switch = |id: &str, on| UiEvent::GarmentSwitched { id: id.into(), on };
+    stage.on_ui(switch("hat", false));
+    stage.on_ui(switch("night", true));
+    let now = wishes(&[("hat", false), ("night", true)]);
+    assert_eq!(seen.borrow().wishes, now, "one look only");
+    let told = told(&mut stage);
+    let last = told
+        .iter()
+        .rfind(|m| matches!(m, StageToDaemon::WardrobeChanged { .. }));
+    assert_eq!(
+        last,
+        Some(&StageToDaemon::WardrobeChanged {
+            figure: "mira.glb".into(),
+            parts: now,
+        })
+    );
+}

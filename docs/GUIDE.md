@@ -56,7 +56,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 "Einstellungen" has four pages:
 
 * **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
-  Russian, Chinese, Japanese, Korean), its character, its size, things to wear, more dances, ragdoll falls. Your own `.glb` and
+  Russian, Chinese, Japanese, Korean), its character, its size, things to wear, a wardrobe with what its file brings to take off or change (clothes with nothing below them stay on), more dances, ragdoll falls. Your own `.glb` and
   `.vrm` files go into the folder that "Eigene Figuren hinzufügen …" opens. "Weitere Figuren" there lists those of the
   collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Laden …", read size,
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.

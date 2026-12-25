@@ -130,6 +130,11 @@ texts! {
     LookNow: "Neue Versionen", "New versions";
     LookNowHelp: "Sieht gleich nach, ob es etwas Neues gibt.", "Checks right now whether there is anything new.";
     LookNowDo: "Nachsehen", "Check";
+    Wardrobe: "Garderobe", "Wardrobe";
+    WardrobeHelp: "Das bringt die Datei der Figur mit. Die Namen stehen so darin.", "This comes with the file of the figure. The names are those in it.";
+    WardrobeNeeded: "Bleibt an, darunter ist nichts.", "Stays on, there is nothing below it.";
+    WardrobeLooks: "Aussehen", "Look";
+    WardrobeOriginal: "Original", "Original";
     Diary: "Tagebuch", "Diary";
     DiaryHelp: "Abends schreibt Nudgeling auf, wie der Tag war.", "In the evening it writes down how the day was.";
     DiaryAll: "Alle Seiten", "All pages";

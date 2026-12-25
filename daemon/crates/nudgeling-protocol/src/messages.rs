@@ -1,5 +1,7 @@
 //! Message definitions for both IPC directions.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{HorizontalDirection, ScreenPoint, ScreenRect, WindowId};
@@ -469,6 +471,14 @@ pub enum DaemonToStage {
         /// The `name` of the one it wears instead of an accessory.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         worn: Option<String>,
+    },
+
+    /// What the user changed about the clothes of their figures. Sent after
+    /// connecting, before [`Self::Avatar`], if there is anything.
+    Wardrobes {
+        /// File name of the figure, then what its file calls the part and
+        /// whether it is on.
+        figures: BTreeMap<String, BTreeMap<String, bool>>,
     },
 
     /// Vanish for a while and look in from a corner of the screen, only the head
@@ -1291,6 +1301,14 @@ pub enum StageToDaemon {
     /// The user wants the optional dances. The daemon asks for consent before
     /// it loads anything and answers with [`DaemonToStage::Dances`].
     RequestDances,
+
+    /// The user changed what a figure wears of the things in its file.
+    WardrobeChanged {
+        /// File name of the figure.
+        figure: String,
+        /// All that differs from the file, as in [`DaemonToStage::Wardrobes`].
+        parts: BTreeMap<String, bool>,
+    },
 
     /// The user removes a page of the diary.
     RemoveDiaryPage {

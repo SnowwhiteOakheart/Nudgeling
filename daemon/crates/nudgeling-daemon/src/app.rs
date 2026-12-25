@@ -55,6 +55,7 @@ use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
+use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
 
 /// Pointer updates for a stage that cannot see the mouse itself.
@@ -947,6 +948,27 @@ impl Ctx {
             self.hub.send(DaemonToStage::Avatar { file });
         }
         Ok(())
+    }
+
+    /// What the user changed about the clothes of their figures.
+    async fn send_wardrobes(&self) -> anyhow::Result<()> {
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        let figures =
+            tokio::task::spawn_blocking(move || wardrobe::load(memory.as_ref())).await??;
+        if !figures.is_empty() {
+            self.hub.send(DaemonToStage::Wardrobes { figures });
+        }
+        Ok(())
+    }
+
+    async fn store_wardrobe(&self, figure: String, parts: Parts) -> anyhow::Result<()> {
+        anyhow::ensure!(is_file_name(&figure), "not a file name");
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        tokio::task::spawn_blocking(move || wardrobe::store(memory.as_ref(), figure, parts)).await?
     }
 
     async fn choose_avatar(&self, file: String) -> anyhow::Result<()> {
@@ -1905,6 +1927,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.send_things();
                 ctx.hub.send(ctx.weather.for_stage(None));
                 ctx.send_shortcuts();
+                if let Err(err) = ctx.send_wardrobes().await {
+                    tracing::warn!("wardrobe not read: {err:#}");
+                }
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
                 }
@@ -2010,6 +2035,12 @@ async fn stage_event_loop(ctx: Ctx) {
                 if let Err(err) = ctx.choose_avatar(file).await {
                     tracing::warn!("choice of the avatar not stored: {err:#}");
                 }
+            }
+            StageToDaemon::WardrobeChanged { figure, parts } => {
+                if let Err(err) = ctx.store_wardrobe(figure, parts).await {
+                    tracing::warn!("wardrobe not stored: {err:#}");
+                }
+                ctx.life.dressed();
             }
             StageToDaemon::RequestOnlineFigures => {
                 let ctx = ctx.clone();

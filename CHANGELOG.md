@@ -22,6 +22,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Choose the voice of the figure: nine voices are on the menu page Voice, and she says a sentence with the new one right away.
 - Nudgeling looks once a week for newer versions of llama.cpp and CrispASR and asks you before it loads them. If a new version does not work, the old one comes back. You can switch this off or check right away on the System page.
 - In the evening the figure writes a few sentences about the day into its diary. You find it in the album and can remove pages.
+- A wardrobe: take off or put on the parts that the file of a figure brings, such as wings, jewelry or a bag, and switch between its shapes and looks. Each figure remembers it.
 
 ### Changed
 

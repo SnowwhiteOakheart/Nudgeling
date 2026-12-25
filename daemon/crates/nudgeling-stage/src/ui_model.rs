@@ -48,6 +48,8 @@ pub struct UiModel {
     /// From content folders, and which one it wears.
     pub things: Vec<Thing>,
     pub worn_thing: Option<String>,
+    /// What the file of the figure brings to wear.
+    pub wardrobe: Vec<nudgeling_figure::Garment>,
     /// How the pomodoro stands, if one runs.
     pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,
@@ -193,6 +195,11 @@ pub enum UiEvent {
     FoodChosen(Food),
     HideAndSeekWanted,
     FigureChosen(String),
+    /// A part of its wardrobe (`id`) goes on or off.
+    GarmentSwitched {
+        id: String,
+        on: bool,
+    },
     /// Open the folder for own figures in the file manager.
     OpenFigureFolder,
     /// Open the folder with settings and logs.

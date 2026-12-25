@@ -239,6 +239,10 @@ impl Stage {
                     progress,
                 })
             }
+            M::Wardrobes { figures } => {
+                self.wardrobes = figures;
+                self.dress();
+            }
             M::Avatar { file } => {
                 let path = self
                     .options

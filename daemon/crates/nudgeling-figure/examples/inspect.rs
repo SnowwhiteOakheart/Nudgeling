@@ -2,6 +2,7 @@
 //! `cargo run -p nudgeling-figure --example inspect -- figure.glb`
 
 use nudgeling_figure::HumanBone;
+use nudgeling_figure::rig::Rig as _;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     for path in std::env::args().skip(1) {
@@ -47,6 +48,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .collect::<Vec<_>>()
         );
         println!("  gaze: {:?}", model.look);
+        match nudgeling_figure::Avatar::new(model.clone()) {
+            Ok(avatar) => {
+                for g in avatar.wardrobe() {
+                    println!("  wardrobe: {:?} {g:?}", g.id);
+                }
+            }
+            Err(err) => println!("  {err}"),
+        }
         for (name, e) in &model.expressions {
             let rules = (e.is_binary, e.blink, e.look, e.mouth);
             if !e.colors.is_empty() || !e.uvs.is_empty() || rules != Default::default() {

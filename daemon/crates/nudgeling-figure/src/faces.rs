@@ -90,6 +90,8 @@ fn composite(face: &str) -> Shapes {
 
 const VISEMES: [&str; 5] = ["aa", "ih", "ou", "ee", "oh"];
 const BLINKS: [&str; 3] = ["blink", "blinkLeft", "blinkRight"];
+/// Names of `ARKit`'s shapes begin like this.
+const ARKIT: [&str; 7] = ["brow", "cheek", "eye", "jaw", "mouth", "nose", "tongue"];
 const LOOKS: [&str; 4] = ["lookLeft", "lookRight", "lookDown", "lookUp"];
 
 /// How much of blinking, of the gaze and of the mouth is left.
@@ -220,6 +222,24 @@ impl Faces {
             rest: model.materials.iter().map(|m| m.at_rest()).collect(),
             changed: true,
         }
+    }
+
+    /// Whether shapes of this mesh make a face that everybody knows.
+    pub(crate) fn moves(&self, instance: usize) -> bool {
+        let known = self.faces.iter().filter(|(name, _)| Self::is_known(name));
+        let mut binds = known.flat_map(|(_, face)| &face.binds);
+        binds.any(|b| b.instance == instance)
+    }
+
+    /// Whether it is the name of a face, a viseme or a look, or of one of the
+    /// shapes they are made of.
+    pub(crate) fn is_known(name: &str) -> bool {
+        let is = |other: &str| other.eq_ignore_ascii_case(name);
+        let name = name.to_ascii_lowercase();
+        is("neutral")
+            || NAMES.iter().any(|(_, names)| names.iter().any(|n| is(n)))
+            || BLINKS.iter().chain(&LOOKS).any(|n| is(n))
+            || ARKIT.iter().any(|start| name.starts_with(start))
     }
 
     /// `yaw` (positive = to the figure's left) and `pitch` (positive = down)

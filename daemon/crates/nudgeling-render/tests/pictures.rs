@@ -595,3 +595,33 @@ fn faces_change_materials_and_give_them_back() {
     assert_eq!(quarters(&p), [RED, [0; 4], RED, [0; 4]]);
     assert_eq!(before, shoot(&mut o, None, Some(&rest), &[]));
 }
+
+#[test]
+fn leaves_out_what_is_taken_off() {
+    let Some(mut o) = open(TextureFormat::Rgba8Unorm, 1) else {
+        return;
+    };
+    let color = |color| Material {
+        base_color: color,
+        unlit: true,
+        ..Material::default()
+    };
+    let mut night = square(1, Vec3::ZERO, 1.0);
+    night.looks = vec![1];
+    let model = model(
+        vec![square(0, Vec3::ZERO, 1.0), night],
+        vec![
+            color(Vec4::new(1.0, 0.0, 0.0, 1.0)),
+            color(Vec4::new(0.0, 1.0, 0.0, 1.0)),
+        ],
+    );
+    let mut pose = rest_pose(&model);
+    let middle = |p: &Picture| p.pixel(SIZE / 2, SIZE / 2);
+    let red = middle(&shoot(&mut o, Some(&model), Some(&pose), &[]));
+    assert!(red[0] > 200 && red[1] < 50, "the look of the file: {red:?}");
+    pose.hidden = vec![true, false];
+    let green = middle(&shoot(&mut o, None, Some(&pose), &[]));
+    assert!(green[1] > 200 && green[0] < 50, "{green:?}");
+    pose.hidden = vec![true, true];
+    assert_eq!(middle(&shoot(&mut o, None, Some(&pose), &[])), [0; 4]);
+}

@@ -46,6 +46,48 @@ impl Menu {
         widgets::text(ui, view.t(T::AddFiguresHelp), DIM, SMALL_PX);
     }
 
+    /// What the file of the figure brings to take off, put on or change.
+    pub(super) fn wardrobe(ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        widgets::text(ui, view.t(T::WardrobeHelp), DIM, SMALL_PX);
+        let mut switched = |id: &String, on| {
+            events.push(UiEvent::GarmentSwitched { id: id.clone(), on });
+        };
+        let (looks, parts): (Vec<_>, Vec<_>) = view
+            .input
+            .wardrobe
+            .iter()
+            .partition(|garment| garment.is_look);
+        if !looks.is_empty() {
+            widgets::card(ui, |ui| {
+                widgets::text(ui, view.t(T::WardrobeLooks), TEXT, TEXT_PX);
+                let width = ui.available_width();
+                for look in looks {
+                    let title = if look.title.is_empty() {
+                        view.t(T::WardrobeOriginal)
+                    } else {
+                        &look.title
+                    };
+                    let button = widgets::Button::new(title, Kind::Choice)
+                        .selected(look.is_on)
+                        .sized(ui, vec2(width, 28.0));
+                    if button.clicked() && !look.is_on {
+                        switched(&look.id, true);
+                    }
+                }
+            });
+        }
+        for part in parts {
+            let help = if part.is_needed {
+                view.t(T::WardrobeNeeded)
+            } else {
+                ""
+            };
+            if widgets::switch(ui, &part.title, help, part.is_on, !part.is_needed) {
+                switched(&part.id, !part.is_on);
+            }
+        }
+    }
+
     /// Figures to load. Those that are there already can be chosen at once.
     pub(super) fn more_figures(
         &mut self,

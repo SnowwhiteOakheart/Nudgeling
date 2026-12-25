@@ -31,6 +31,7 @@ pub struct Seen {
     pub blossom: String,
     pub accessory: String,
     pub dances: usize,
+    pub wishes: std::collections::BTreeMap<String, bool>,
     pub talking: bool,
     pub tilt: f32,
 }
@@ -96,6 +97,23 @@ impl Rig for TestRig {
     }
     fn set_accessory(&mut self, name: &str) {
         self.seen.borrow_mut().accessory = name.to_owned();
+    }
+    fn wardrobe(&self) -> Vec<nudgeling_figure::Garment> {
+        let garment = |id: &str, is_look| nudgeling_figure::Garment {
+            id: id.into(),
+            title: id.into(),
+            is_on: true,
+            is_needed: false,
+            is_look,
+        };
+        vec![
+            garment("day", true),
+            garment("night", true),
+            garment("hat", false),
+        ]
+    }
+    fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
+        self.seen.borrow_mut().wishes.clone_from(wishes);
     }
     fn add_dances(&mut self, files: &[PathBuf]) {
         self.seen.borrow_mut().dances = files.len();

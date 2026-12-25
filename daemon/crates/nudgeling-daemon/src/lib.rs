@@ -73,5 +73,6 @@ pub mod voice;
 pub mod voice_config;
 pub mod voice_tools;
 pub mod wake_word;
+pub mod wardrobe;
 pub mod weather;
 pub mod web;

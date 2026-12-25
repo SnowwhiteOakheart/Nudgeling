@@ -21,6 +21,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Such der Figur eine Stimme aus: Neun Stimmen stehen auf der Menüseite Stimme, und sie sagt gleich einen Satz mit der neuen.
 - Nudgeling sieht einmal in der Woche nach, ob es llama.cpp und CrispASR neuer gibt, und fragt dich, bevor es sie lädt. Läuft eine neue Version nicht, kommt die alte zurück. Auf der Seite System lässt sich das abschalten oder gleich nachsehen.
 - Abends schreibt die Figur ein paar Sätze über den Tag in ihr Tagebuch. Du findest es im Album und kannst Seiten entfernen.
+- Eine Garderobe: Teile, die die Datei einer Figur mitbringt, lassen sich ablegen und anlegen, etwa Flügel, Schmuck oder eine Tasche, und ihre Formen und Varianten umschalten. Jede Figur merkt es sich.
 
 ### Changed
 

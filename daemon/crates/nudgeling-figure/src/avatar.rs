@@ -24,6 +24,7 @@ use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::Springs;
+use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
 
 /// The head bone sits this far up the body.
@@ -66,6 +67,7 @@ pub struct Avatar {
     head: Option<Head>,
     accessory: String,
     thing: Option<std::sync::Arc<crate::thing::Thing>>,
+    wardrobe: Wardrobe,
     /// Nodes that move the meshes.
     bones: Vec<NodeId>,
     /// Around all bones as posed, model space.
@@ -134,18 +136,21 @@ impl Avatar {
                 .map(|i| i.morph_weights.clone())
                 .collect(),
             materials: model.materials.iter().map(Material::at_rest).collect(),
+            hidden: Vec::new(),
         };
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
+        let faces = Faces::new(&model);
         let mut out = Self {
+            wardrobe: Wardrobe::new(&model, &skeleton, height, &faces),
             ik,
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
             chest: female_chest(&model),
-            faces: Faces::new(&model),
+            faces,
             flows: Flows::new(&model),
-            shape: BodyShape::new(&model, &skeleton),
+            shape: BodyShape::new(&model, &skeleton, &[]),
             blossom: None,
             blossom_color: String::new(),
             head: None,
@@ -173,6 +178,7 @@ impl Avatar {
             skeleton,
             body,
         };
+        out.dress(&std::collections::BTreeMap::new());
         out.update(0.0);
         Ok(out)
     }
@@ -465,6 +471,25 @@ impl Rig for Avatar {
             self.head = Head::measure(&self.model, &self.skeleton, self.height);
         }
         name.clone_into(&mut self.accessory);
+    }
+
+    fn wardrobe(&self) -> Vec<crate::Garment> {
+        self.wardrobe.garments()
+    }
+
+    fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
+        self.wardrobe.dress(wishes);
+        let changes = self.wardrobe.changes(&self.model);
+        for (instance, shape, weight) in changes.shapes {
+            self.pose.morphs[instance][shape] = weight;
+        }
+        for (name, weight) in changes.expressions {
+            self.faces.set(&name, weight);
+        }
+        if self.pose.hidden != changes.hidden {
+            self.shape = BodyShape::new(&self.model, &self.skeleton, &changes.hidden);
+            self.pose.hidden = changes.hidden;
+        }
     }
 
     fn set_thing(&mut self, thing: Option<std::sync::Arc<crate::thing::Thing>>) {
