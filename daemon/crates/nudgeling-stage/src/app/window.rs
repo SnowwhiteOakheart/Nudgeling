@@ -29,6 +29,8 @@ const LOOK_FOR_MONITORS: Duration = Duration::from_secs(2);
 const REPEAT_CLICKS: Duration = Duration::from_secs(1);
 /// Behind the windows it is put to the very back this often.
 const SINK_AGAIN: Duration = Duration::from_millis(300);
+/// So often it tries to get to the front before it leaves it at that.
+const RAISES: u32 = 10;
 /// A longer pause (standby) is no movement.
 const LONGEST_STEP_S: f32 = 0.1;
 /// The graphics card may come back this often (driver update).
@@ -77,6 +79,8 @@ struct Running {
     clicks_told: Instant,
     is_behind: bool,
     sunk: Instant,
+    /// Tries to get to the front since it was put there.
+    raises: u32,
     monitors_seen: Instant,
     last: Instant,
     next: Instant,
@@ -200,6 +204,7 @@ impl Running {
             clicks_told: now,
             is_behind: false,
             sunk: now,
+            raises: 0,
             monitors_seen: now,
             last: now,
             next: now,
@@ -424,20 +429,33 @@ impl Running {
     }
 
     /// In front of all windows or behind them. A click on the figure raises it
-    /// again, therefore it sinks again and again.
+    /// again, therefore it sinks again and again. Windows does not always bring
+    /// it to the front while another program is in use, so that is checked.
     fn switch_layer(&mut self, now: Instant) {
         let behind = self.stage.is_behind() && !self.front.is_asking();
         if self.is_behind != behind {
             self.is_behind = behind;
             self.sunk = now;
+            self.raises = 0;
             self.window.set_window_level(if behind {
                 WindowLevel::AlwaysOnBottom
             } else {
                 WindowLevel::AlwaysOnTop
             });
-        } else if behind && now - self.sunk > SINK_AGAIN {
+            let is_in_front = platform::is_in_front(&self.window);
+            tracing::info!(behind, is_in_front, "changed its place among the windows");
+        } else if now - self.sunk > SINK_AGAIN {
             self.sunk = now;
-            platform::sink(&self.window);
+            if behind {
+                platform::sink(&self.window);
+            } else if platform::is_in_front(&self.window) {
+                self.raises = 0;
+            } else if self.raises < RAISES {
+                self.raises += 1;
+                platform::raise(&self.window);
+                let is_in_front = platform::is_in_front(&self.window);
+                tracing::info!(is_in_front, "was covered and came to the front again");
+            }
         }
     }
 

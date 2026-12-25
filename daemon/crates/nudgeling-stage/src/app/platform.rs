@@ -45,7 +45,10 @@ pub fn monitors(event_loop: &ActiveEventLoop, only: Option<ScreenRect>) -> Vec<M
         .collect()
 }
 
-pub use imp::{decorate, is_button_down, on_wayland, open_folder, pass_clicks, pointer, sink};
+pub use imp::{
+    decorate, is_button_down, is_in_front, on_wayland, open_folder, pass_clicks, pointer, raise,
+    sink,
+};
 
 #[cfg(windows)]
 mod imp {
@@ -56,9 +59,10 @@ mod imp {
         GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, HWND_BOTTOM, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
+        GW_HWNDPREV, GWL_EXSTYLE, GetCursorPos, GetWindow, GetWindowLongPtrW, HWND_BOTTOM,
+        HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
-        SetWindowPos, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+        SetWindowPos, WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
     use egui_winit::winit::platform::windows::{
@@ -122,6 +126,41 @@ mod imp {
         // SAFETY: the window lives, no pointers.
         if let Err(err) = unsafe { SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, only_order) } {
             tracing::debug!(%err, "the window does not go to the back");
+        }
+    }
+
+    /// Whether no ordinary window lies in front of this one. Others that stay
+    /// on top, e.g. the taskbar, may.
+    pub fn is_in_front(window: &Window) -> bool {
+        /// More than there ever are on top; the order may change meanwhile.
+        const MOST: usize = 500;
+        let Some(hwnd) = hwnd(window) else {
+            return true;
+        };
+        let on_top = |hwnd: HWND| {
+            // SAFETY: plain query, a window that is gone gives 0.
+            let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+            style & WS_EX_TOPMOST.0 as isize != 0
+        };
+        // SAFETY: plain query, a window that is gone gives an error.
+        let above = |hwnd: &HWND| unsafe { GetWindow(*hwnd, GW_HWNDPREV) }.ok();
+        on_top(hwnd)
+            && !std::iter::successors(above(&hwnd), above)
+                .take(MOST)
+                // SAFETY: plain query.
+                .any(|other| unsafe { IsWindowVisible(other) }.as_bool() && !on_top(other))
+    }
+
+    /// Puts the window in front of all ordinary ones once more. Windows does
+    /// not move one that already counts as on top, so it stops being that first.
+    pub fn raise(window: &Window) {
+        let Some(hwnd) = hwnd(window) else { return };
+        for order in [HWND_NOTOPMOST, HWND_TOPMOST] {
+            let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            // SAFETY: the window lives and belongs to this thread, no pointers.
+            if let Err(err) = unsafe { SetWindowPos(hwnd, Some(order), 0, 0, 0, 0, only_order) } {
+                tracing::debug!(%err, "the window does not come to the front");
+            }
         }
     }
 
@@ -189,6 +228,14 @@ mod imp {
 
     /// The window manager keeps it there.
     pub fn sink(_window: &Window) {}
+
+    /// The window manager sees to it.
+    pub fn is_in_front(_window: &Window) -> bool {
+        true
+    }
+
+    /// The window manager sees to it.
+    pub fn raise(_window: &Window) {}
 
     pub fn pass_clicks(window: &Window, pass: bool) {
         if let Err(err) = window.set_cursor_hittest(!pass) {
