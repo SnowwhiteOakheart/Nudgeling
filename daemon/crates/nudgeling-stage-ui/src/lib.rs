@@ -21,6 +21,6 @@ pub use bubble::{Question, place as place_bubble};
 pub use menu::{Page, page_height, place as place_menu};
 pub use model::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Settings, SettingsChange, UiEvent,
-    UiInput, Voice,
+    UiInput, Voice, WeatherPlace,
 };
 pub use ui::Ui;

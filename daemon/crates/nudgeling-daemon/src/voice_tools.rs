@@ -4,7 +4,8 @@
 //! programs, using a plugin and deleting a memory need the user's click. The others are `safe` — they only
 //! move windows the user asked about (through the validated `ActionRunner`:
 //! never maximized, clamped to the screen, one at a time), read window
-//! titles, store a memory about the user, keep the user's alarms (which only
+//! titles, ask one fixed service for the weather at the place the user chose,
+//! store a memory about the user, keep the user's alarms (which only
 //! make the buddy say something) or move its own body. Nothing closes windows,
 //! types or reads files.
 
@@ -35,6 +36,7 @@ use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
 use crate::songs;
 use crate::tools::{Prepared, Tool, ToolBox};
+use crate::weather::{Day, Weather, WeatherError};
 
 /// How long it sits on a window when asked to.
 const SIT_WHEN_ASKED: std::time::Duration = std::time::Duration::from_secs(300);
@@ -54,6 +56,7 @@ pub struct DesktopTools {
     camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
     plugins: Plugins,
     settings: SharedSettings,
+    weather: Weather,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
 }
@@ -99,6 +102,7 @@ impl DesktopTools {
             camera: None,
             plugins: Plugins::default(),
             settings: SharedSettings::default(),
+            weather: Weather::default(),
             moves: Mutex::default(),
         }
     }
@@ -107,6 +111,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_settings(mut self, settings: SharedSettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    /// It knows this weather.
+    #[must_use]
+    pub fn with_weather(mut self, weather: Weather) -> Self {
+        self.weather = weather;
         self
     }
 
@@ -715,6 +726,30 @@ impl DesktopTools {
         }
     }
 
+    async fn tell_weather(&self) -> String {
+        let day = |day: Day| format!("{}, {} to {} °C", day.sky.name(), day.low, day.high);
+        match self.weather.report().await {
+            Ok(report) => format!(
+                "weather in {}: now {}, {} °C; today {}; tomorrow {}",
+                report
+                    .place
+                    .as_deref()
+                    .unwrap_or("the place of this computer"),
+                report.sky.name(),
+                report.temperature,
+                day(report.today),
+                day(report.tomorrow)
+            ),
+            Err(WeatherError::NoPlace) => "error: you do not know where the user lives. They can \
+                choose a place in your menu: settings, behaviour, weather"
+                .into(),
+            Err(err) => {
+                tracing::warn!("no weather: {err}");
+                "error: the weather service does not answer".into()
+            }
+        }
+    }
+
     fn remember(&self, args: &Value) -> String {
         let Some(memory) = &self.memory else {
             return "error: memory is not available".into();
@@ -793,6 +828,14 @@ impl ToolBox for DesktopTools {
             })
             .private(),
             Tool::safe(ToolSpec {
+                name: "weather".into(),
+                description: "Weather now, today and tomorrow at the place the user chose in the \
+                    menu. Other places and days are not possible."
+                    .into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            })
+            .private(),
+            Tool::safe(ToolSpec {
                 name: "remember".into(),
                 description: "Store something worth remembering about the user long-term \
                     (facts, preferences, shared moments). Use it when the user tells you \
@@ -845,6 +888,7 @@ impl ToolBox for DesktopTools {
             ("move_window", _) => self.move_window(args),
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
+            ("weather", _) => self.tell_weather().await,
             ("remember", _) => self.remember(args),
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
             ("list_alarms", Some(companion)) => Self::list_alarms(companion),

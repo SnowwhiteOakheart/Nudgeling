@@ -11,8 +11,8 @@ use nudgeling_protocol::{
     HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
     MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure, QuietHours,
     ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament, Thing,
-    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId,
-    WindowInteraction, WornAt,
+    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem,
+    WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -611,6 +611,49 @@ fn tasks_and_album() {
             "catches": [{"name": "Stiefel", "count": 3}],
             "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}]
         }),
+    );
+}
+
+#[test]
+fn place_of_the_weather() {
+    let place = |name: Option<&str>, problem| DaemonToStage::WeatherPlace {
+        name: name.map(Into::into),
+        is_located: false,
+        can_locate: true,
+        problem,
+    };
+    assert_daemon(
+        &place(Some("Bern, Schweiz"), None),
+        json!({"type": "weather_place", "name": "Bern, Schweiz", "is_located": false, "can_locate": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::WeatherPlace {
+            name: None,
+            is_located: true,
+            can_locate: true,
+            problem: None,
+        },
+        json!({"type": "weather_place", "is_located": true, "can_locate": true}),
+    );
+    assert_stage(
+        &StageToDaemon::LocateWeather,
+        json!({"type": "locate_weather"}),
+    );
+    for (problem, name) in [
+        (WeatherProblem::NotFound, "not_found"),
+        (WeatherProblem::Unreachable, "unreachable"),
+        (WeatherProblem::NotLocated, "not_located"),
+    ] {
+        assert_daemon(
+            &place(None, Some(problem)),
+            json!({"type": "weather_place", "is_located": false, "can_locate": true, "problem": name}),
+        );
+    }
+    assert_stage(
+        &StageToDaemon::SetWeatherPlace {
+            name: "Bern".into(),
+        },
+        json!({"type": "set_weather_place", "name": "Bern"}),
     );
 }
 

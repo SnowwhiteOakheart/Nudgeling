@@ -287,6 +287,25 @@ topics! {
     SongIs,
     /// ... but it does not know.
     SongUnknown,
+    /// Asked for the weather: `{now}` degrees and `{sky}` at the `{place}`; the
+    /// `{day}` with its `{low}` and `{high}`.
+    WeatherToday,
+    /// Asked for tomorrow's: the `{day}` with its `{low}` and `{high}`.
+    WeatherTomorrow,
+    /// The weather service does not answer.
+    WeatherUnknown,
+    /// It does not know where the user is.
+    WeatherNoPlace,
+    /// It will rain today.
+    WeatherRain,
+    /// It will snow today.
+    WeatherSnow,
+    /// There will be a thunderstorm today.
+    WeatherStorm,
+    /// Today is hot.
+    WeatherHot,
+    /// Today it freezes all day.
+    WeatherFrost,
     /// The battery is almost empty.
     BatteryLow,
     /// The computer is plugged in.
@@ -454,6 +473,10 @@ pub struct Lines {
     pub skills: Vec<String>,
     /// Everything it can catch, the most precious last.
     pub catches: Vec<String>,
+    /// Stands for the name of the place where the computer is.
+    pub here: String,
+    /// What the sky does: clear, cloudy, fog, rain, snow, thunderstorm.
+    pub skies: Vec<String>,
     topics: BTreeMap<Topic, Vec<String>>,
 }
 
@@ -526,6 +549,7 @@ fn with_more<'a>(
         let is_fixed = [
             "skills",
             "catches",
+            "skies",
             "friend_says",
             "friend_answers",
             "hand_count",
@@ -796,6 +820,7 @@ mod tests {
             let lines = of(language);
             assert_eq!(lines.skills.len(), Skill::ALL.len());
             assert_eq!(lines.catches.len(), Collection::KINDS);
+            assert_eq!(lines.skies.len(), 6);
             let talk = |topic| lines.all_about(topic).len();
             assert_eq!(talk(Topic::FriendSays), talk(Topic::FriendAnswers));
         }

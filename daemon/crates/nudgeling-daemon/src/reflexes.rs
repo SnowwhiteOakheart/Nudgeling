@@ -29,6 +29,7 @@ use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
+use crate::weather::{Report, Weather, WeatherError};
 
 /// It works along for as long as the user does.
 const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
@@ -104,6 +105,9 @@ pub struct Reflexes {
     desktop: Option<Arc<dyn DesktopAdapter>>,
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
+    weather: Weather,
+    /// What the user hears about it, since [`Self::listen`].
+    forecast: Arc<Mutex<Option<String>>>,
 }
 
 impl Reflexes {
@@ -127,6 +131,8 @@ impl Reflexes {
             backups: None,
             desktop: None,
             song: Arc::default(),
+            weather: Weather::default(),
+            forecast: Arc::default(),
         }
     }
 
@@ -144,10 +150,24 @@ impl Reflexes {
         self
     }
 
-    /// Finds out what plays if `text` asks for it; for before
-    /// [`Self::answer`], which cannot wait.
+    /// It knows this weather.
+    #[must_use]
+    pub fn with_weather(mut self, weather: Weather) -> Self {
+        self.weather = weather;
+        self
+    }
+
+    /// Finds out what plays or how the weather is if `text` asks for it; for
+    /// before [`Self::answer`], which cannot wait.
     pub async fn listen(&self, text: &str) {
-        let asks = hear(text) == Some(Order::Song) || self.meaning(text) == Some("song");
+        let (order, meaning) = (hear(text), self.meaning(text));
+        if order == Some(Order::Weather) || meaning == Some("weather") {
+            let report = self.weather.report().await;
+            let line = self.about_weather(report, is_about_tomorrow(text));
+            *self.forecast() = Some(line);
+            return;
+        }
+        let asks = order == Some(Order::Song) || meaning == Some("song");
         let Some(desktop) = self.desktop.as_ref().filter(|_| asks) else {
             return;
         };
@@ -157,6 +177,39 @@ impl Reflexes {
             None
         };
         *self.song() = song.as_ref().and_then(songs::name);
+    }
+
+    fn about_weather(&self, report: Result<Report, WeatherError>, tomorrow: bool) -> String {
+        let report = match report {
+            Ok(report) => report,
+            Err(WeatherError::NoPlace) => return self.words(Topic::WeatherNoPlace),
+            Err(err) => {
+                tracing::warn!("no weather: {err}");
+                return self.words(Topic::WeatherUnknown);
+            }
+        };
+        let lines = lines::of(self.language());
+        let sky = |sky| lines.skies.get(sky as usize).map_or("", String::as_str);
+        let (topic, day) = if tomorrow {
+            (Topic::WeatherTomorrow, report.tomorrow)
+        } else {
+            (Topic::WeatherToday, report.today)
+        };
+        fill(
+            &self.words(topic),
+            &[
+                ("{now}", &report.temperature.to_string()),
+                ("{sky}", sky(report.sky)),
+                ("{day}", sky(day.sky)),
+                ("{low}", &day.low.to_string()),
+                ("{high}", &day.high.to_string()),
+                ("{place}", report.place.as_deref().unwrap_or(&lines.here)),
+            ],
+        )
+    }
+
+    fn forecast(&self) -> MutexGuard<'_, Option<String>> {
+        self.forecast.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn song(&self) -> MutexGuard<'_, Option<String>> {
@@ -482,6 +535,7 @@ impl Reflexes {
             "time" => Order::Time,
             "date" => Order::Date,
             "song" => Order::Song,
+            "weather" => Order::Weather,
             "how_are_you" => Order::HowAreYou,
             "pomodoro_on" => Order::Pomodoro(true),
             "pomodoro_off" => Order::Pomodoro(false),
@@ -553,6 +607,10 @@ impl Reflexes {
                     || self.words(Topic::SongUnknown),
                     |song| fill(&self.words(Topic::SongIs), &[("{what}", &song)]),
                 )
+            }
+            Order::Weather => {
+                let line = self.forecast().take();
+                line.unwrap_or_else(|| self.words(Topic::WeatherUnknown))
             }
             Order::Say(topic) => self.words(topic),
         };
@@ -712,6 +770,8 @@ enum Order {
     Date,
     /// Which song is playing.
     Song,
+    /// How the weather is or will be.
+    Weather,
     HowAreYou,
     Say(Topic),
 }
@@ -727,6 +787,28 @@ impl Order {
                 | Self::Pomodoro(_)
         )
     }
+}
+
+/// Whether the question about the weather is about the next day.
+fn is_about_tomorrow(text: &str) -> bool {
+    const TOMORROW: &[&str] = &[
+        "morgen",
+        "tomorrow",
+        "demain",
+        "mañana",
+        "domani",
+        "amanhã",
+        "завтра",
+    ];
+    // "Heute Morgen", "esta mañana".
+    const THIS_MORNING: &[&str] = &["heute morgen", "esta mañana", "guten morgen"];
+    let lower = text.to_lowercase();
+    let words = words(&lower);
+    let is_said = has(&words, TOMORROW) && !any_phrase(&words, THIS_MORNING);
+    is_said
+        || ["明天", "明日", "あした", "내일"]
+            .iter()
+            .any(|w| lower.contains(w))
 }
 
 /// What the user wants with their list of tasks.
@@ -850,6 +932,24 @@ fn hear(text: &str) -> Option<Order> {
                 "which song is",
                 "name of this song",
                 "what s playing",
+            ],
+        ),
+        (
+            Order::Weather,
+            &[
+                "wetter",
+                "regnet es",
+                "es regnen",
+                "schneit es",
+                "es schneien",
+                "einen schirm",
+                "einen regenschirm",
+                "weather",
+                "it rain",
+                "it raining",
+                "it snow",
+                "it snowing",
+                "an umbrella",
             ],
         ),
         (
@@ -1360,6 +1460,8 @@ mod tests {
             ("Welcher Tag ist heute?", Order::Date),
             ("Welches Lied läuft da gerade?", Order::Song),
             ("What's playing?", Order::Song),
+            ("Wie wird das Wetter morgen?", Order::Weather),
+            ("Do I need an umbrella today?", Order::Weather),
             ("Wie geht's dir?", Order::HowAreYou),
             ("How are you?", Order::HowAreYou),
             ("Was kannst du?", Order::Say(Topic::CanDo)),
@@ -1500,6 +1602,40 @@ mod tests {
         it.listen("Welches Lied läuft gerade?").await;
         let line = it.answer("Welches Lied läuft gerade?").line;
         assert!(!line.contains("Regen"), "{line}");
+    }
+
+    #[tokio::test]
+    async fn tells_the_weather() {
+        use crate::weather::{Day, Sky};
+        let it = reflexes();
+        let text = "Wie wird das Wetter morgen?";
+        it.listen(text).await;
+        assert!(it.answer(text).line.contains("Menü"), "no place yet");
+        let day = |sky, low, high| Day { sky, low, high };
+        let report = |place: Option<&str>| Report {
+            place: place.map(Into::into),
+            sky: Sky::Cloudy,
+            temperature: 6,
+            today: day(Sky::Rain, -1, 8),
+            tomorrow: day(Sky::Snow, -4, 1),
+        };
+        let today = it.about_weather(Ok(report(Some("Bern"))), false);
+        for part in ["Bern", "Wolken", "6", "Regen", "-1 bis 8"] {
+            assert!(today.contains(part), "{today}");
+        }
+        let tomorrow = it.about_weather(Ok(report(None)), true);
+        for part in ["Bei dir", "Schnee", "-4 bis 1"] {
+            assert!(tomorrow.contains(part), "{tomorrow}");
+        }
+        assert!(!today.contains('{') && !tomorrow.contains('{'));
+        for (text, wanted) in [
+            (text, true),
+            ("明天天气怎么样", true),
+            ("Wie ist das Wetter heute Morgen?", false),
+            ("How is the weather?", false),
+        ] {
+            assert_eq!(is_about_tomorrow(text), wanted, "{text}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

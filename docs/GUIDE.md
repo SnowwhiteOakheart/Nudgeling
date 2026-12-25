@@ -45,6 +45,10 @@ mostly does, but it has a will of its own; ask again and it gives in.
 * reading, tea, fishing, working along, dancing
 * inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five
 
+**Ask for the weather**: "Wie wird das Wetter morgen?" First name your town under "Einstellungen" → "Verhalten" → "Wetter", or press
+"Standort automatisch bestimmen" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
+rain, snow, storms, heat or frost by itself, once a day at most. The cross beside the place switches it off again.
+
 "Einstellungen" has four pages:
 
 * **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,

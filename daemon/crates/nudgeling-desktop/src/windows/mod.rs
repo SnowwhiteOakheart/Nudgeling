@@ -15,6 +15,7 @@ pub(crate) mod computer;
 mod icons;
 pub mod installed;
 mod key_presses;
+pub(crate) mod location;
 mod media;
 mod message;
 mod readings;

@@ -58,3 +58,4 @@ read_a_book|lies ein buch|lies was|hol dir ein buch
 drink_tea|trink einen tee|mach dir einen tee|willst du einen tee trinken
 go_fishing|geh angeln|fang einen fisch|angel mal was|hast du lust zu angeln
 sleep|geh schlafen|leg dich hin|ab ins bett|mach ein nickerchen|ruh dich aus
+weather|wie wird das wetter|wie ist das wetter|wie wird das wetter morgen|was sagt der wetterbericht|wie warm ist es draußen|wie kalt ist es draußen|regnet es draußen|brauche ich einen schirm

@@ -25,6 +25,7 @@ windows-registry.workspace = true
 version = "0.101"
 features = [
     "Devices_Enumeration",
+    "Devices_Geolocation",
     "Graphics_Imaging",
     "Media_Capture",
     "Media_Control",

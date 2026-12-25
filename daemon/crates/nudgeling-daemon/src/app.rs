@@ -50,6 +50,7 @@ use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
+use crate::weather::{Weather, WeatherError};
 
 /// Pointer updates for a stage that cannot see the mouse itself.
 const CURSOR_TICK: Duration = Duration::from_millis(66);
@@ -122,6 +123,8 @@ struct Ctx {
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
     settings: SharedSettings,
+    /// At the place the user named.
+    weather: Weather,
     autostart: Option<Autostart>,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
@@ -383,6 +386,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     )
     .with_backups(ctx.backups.clone())
     .with_settings(ctx.settings.clone())
+    .with_weather(ctx.weather.clone())
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
     .with_percher(ctx.life.percher().clone())
@@ -603,6 +607,33 @@ impl Ctx {
             tokio::task::spawn_blocking(move || memory.set_fact(AVATAR_KEY, &file)).await??;
         }
         Ok(())
+    }
+
+    /// Takes the place the user typed for the weather, or forgets it.
+    async fn set_weather_place(&self, name: &str) {
+        let done = if name.trim().is_empty() {
+            let done = self.weather.forget_place().await;
+            self.backups.forget();
+            done
+        } else {
+            let language = self.settings().ui_language;
+            self.weather.move_to(name, language).await
+        };
+        self.show_weather_place(done);
+    }
+
+    /// Tells the menu how it went.
+    fn show_weather_place(&self, done: Result<(), WeatherError>) {
+        let problem = match done {
+            Ok(()) => None,
+            // The newer wish has its own answer.
+            Err(WeatherError::Outdated) => return,
+            Err(err) => {
+                tracing::warn!("place of the weather: {err}");
+                Some(err.problem())
+            }
+        };
+        self.hub.send(self.weather.for_stage(problem));
     }
 
     fn send_dances(&self) {
@@ -836,7 +867,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     };
     let stored = Settings::load(memory.as_deref(), defaults);
     let settings = SharedSettings::new(stored);
-    let life = life.with_nudges(Arc::clone(&runner), settings.clone());
+    let weather = Weather::new(memory.clone());
+    let life = life
+        .with_nudges(Arc::clone(&runner), settings.clone())
+        .with_weather(weather.clone());
     life.set_language(stored.figure_language);
     life.set_character(stored.temperament, stored.strict_needs);
     let ctx = Ctx {
@@ -848,7 +882,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             Arc::clone(&mood),
         )
         .with_backups(backups.clone())
-        .with_desktop(Arc::clone(&desktop)),
+        .with_desktop(Arc::clone(&desktop))
+        .with_weather(weather.clone()),
         backups: backups.clone(),
         restart: Arc::default(),
         muted: Arc::default(),
@@ -869,6 +904,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         hub,
         mood,
         settings,
+        weather,
         autostart: config.autostart.filter(Autostart::is_supported),
         listening: Arc::new(watch::Sender::new(listening(&stored, false))),
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
@@ -1227,6 +1263,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.send_voice();
                 ctx.send_dances();
                 ctx.send_things();
+                ctx.hub.send(ctx.weather.for_stage(None));
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
                 }
@@ -1378,6 +1415,17 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Ball { state } => ctx.life.played_ball(state),
             StageToDaemon::Shown { what } => ctx.life.shown(&ctx.reflexes, what),
             StageToDaemon::AddTask { text } => ctx.life.add_task(&text),
+            StageToDaemon::LocateWeather => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move {
+                    let done = ctx.weather.stay_here().await;
+                    ctx.show_weather_place(done);
+                });
+            }
+            StageToDaemon::SetWeatherPlace { name } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.set_weather_place(&name).await });
+            }
             StageToDaemon::FinishTask { id } => ctx.life.finish_task(id),
             StageToDaemon::DropTask { id } => life::lock(ctx.life.companion()).drop_task(id),
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),

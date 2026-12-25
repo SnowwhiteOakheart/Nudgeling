@@ -48,6 +48,7 @@ use crate::reflexes::Reflexes;
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
 use crate::songs;
+use crate::weather::{Report, Sky, Weather};
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -301,6 +302,19 @@ fn pick_icon<'a>(
     free.get(index.min(free.len().checked_sub(1)?)).copied()
 }
 
+/// What there is to say about the weather of the day.
+fn worth_a_word(report: &Report) -> Option<Topic> {
+    let day = report.today;
+    match day.sky {
+        Sky::Storm => Some(Topic::WeatherStorm),
+        Sky::Snow => Some(Topic::WeatherSnow),
+        Sky::Rain => Some(Topic::WeatherRain),
+        _ if day.high >= 30 => Some(Topic::WeatherHot),
+        _ if day.high <= 0 => Some(Topic::WeatherFrost),
+        _ => None,
+    }
+}
+
 /// Handles needed to live. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Life {
@@ -321,6 +335,7 @@ pub struct Life {
     notices: Arc<Mutex<Notices>>,
     pastimes: Pastimes,
     senses: Arc<Mutex<Senses>>,
+    weather: Weather,
     /// Open while music plays.
     ears: Arc<Mutex<Option<BeatListener>>>,
     /// A friend is there: it stays and starts nothing by itself.
@@ -342,6 +357,8 @@ struct Senses {
     music: Music,
     computer: Computer,
     types_along: TypesAlong,
+    /// The weather it wants to mention.
+    sky: Option<Topic>,
     /// It said so already; not again before this.
     next_song: Option<Instant>,
     /// What plays, and when to ask again.
@@ -374,6 +391,7 @@ impl Life {
         Self {
             pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
             senses: Arc::default(),
+            weather: Weather::default(),
             ears: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
@@ -398,6 +416,13 @@ impl Life {
     #[must_use]
     pub fn with_nudges(mut self, runner: Arc<ActionRunner>, settings: SharedSettings) -> Self {
         self.nudges = Some((runner, settings));
+        self
+    }
+
+    /// It mentions this weather by itself.
+    #[must_use]
+    pub fn with_weather(mut self, weather: Weather) -> Self {
+        self.weather = weather;
         self
     }
 
@@ -1731,6 +1756,7 @@ impl Life {
         } else if let Some(topic) = self
             .look_at_computer(now, settings.notices_computer)
             .or_else(|| self.remark(now, scene, lively && !typing))
+            .or_else(|| self.mention_weather(now, lively && !typing))
         {
             let song = song.filter(|_| topic == Topic::SeeMusic);
             self.remark_on(song, Topic::SeeSong, topic);
@@ -1771,6 +1797,34 @@ impl Life {
             Some(minutes) => self.body().works_along(Duration::from_secs(minutes * 60)),
             None => self.body().stops_work(),
         }
+    }
+
+    /// What it says about the weather of the day, if that is worth a word. It
+    /// looks out once a day, while the user is there; what it sees comes a
+    /// little later.
+    fn mention_weather(&self, now: Now, may_talk: bool) -> Option<Topic> {
+        /// In the evening nobody needs an umbrella for the day.
+        const UNTIL: u16 = 18 * 60;
+        if !may_talk || now.minute >= UNTIL {
+            return None;
+        }
+        if let Some(topic) = self.lock_senses().sky.take() {
+            return Some(topic);
+        }
+        let day = Local::now().date_naive();
+        if self.weather.is_curious(day) {
+            let life = self.clone();
+            tokio::spawn(async move {
+                match life.weather.report().await {
+                    Ok(report) => {
+                        life.lock_senses().sky = worth_a_word(&report);
+                        life.weather.thought_about(day).await;
+                    }
+                    Err(err) => tracing::debug!("no weather: {err}"),
+                }
+            });
+        }
+        None
     }
 
     /// What it says about what the user does, if anything.
@@ -2008,6 +2062,25 @@ mod tests {
             is_maximized: false,
             is_foreground: foreground,
         }
+    }
+
+    #[test]
+    fn only_some_weather_is_worth_a_word() {
+        use crate::weather::Day;
+        let said = |sky, low, high| {
+            let day = Day { sky, low, high };
+            worth_a_word(&Report {
+                place: None,
+                sky: Sky::Clear,
+                temperature: 0,
+                today: day,
+                tomorrow: day,
+            })
+        };
+        assert_eq!(said(Sky::Rain, 5, 31), Some(Topic::WeatherRain));
+        assert_eq!(said(Sky::Clear, 18, 30), Some(Topic::WeatherHot));
+        assert_eq!(said(Sky::Fog, -9, 0), Some(Topic::WeatherFrost));
+        assert_eq!(said(Sky::Cloudy, 5, 12), None);
     }
 
     #[tokio::test]

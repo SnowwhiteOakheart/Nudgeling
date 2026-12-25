@@ -287,6 +287,15 @@ impl Menu {
         if widgets::link(ui, view.t(T::ShowMemories), "").clicked() {
             self.go(Page::Memories, events);
         }
+        let weather = &view.input.weather;
+        let place = match &weather.name {
+            Some(name) => name,
+            None if weather.is_located => view.t(T::Located),
+            None => view.t(T::Off),
+        };
+        if widgets::link(ui, view.t(T::Weather), place).clicked() {
+            self.go(Page::Weather, events);
+        }
         let mut change = SettingsChange::default();
         let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
             widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)

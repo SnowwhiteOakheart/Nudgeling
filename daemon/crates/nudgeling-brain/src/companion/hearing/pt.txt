@@ -58,3 +58,4 @@ read_a_book|lê um livro|lê alguma coisa
 drink_tea|toma um chá|bebe um chá
 go_fishing|vai pescar|pesca alguma coisa
 sleep|vai dormir|deita|já para a cama|descansa
+weather|como está o clima|como vai estar o clima amanhã|o que diz a previsão do tempo|está chovendo lá fora|preciso de guarda-chuva

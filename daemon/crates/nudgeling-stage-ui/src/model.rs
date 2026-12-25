@@ -4,7 +4,7 @@ use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
     Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon,
-    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState,
+    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -215,6 +215,19 @@ pub struct FoodView {
     pub left: f32,
 }
 
+/// Last `weather_place`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WeatherPlace {
+    /// The town, if the user named one.
+    pub name: Option<String>,
+    /// It is wherever the computer is.
+    pub is_located: bool,
+    /// The system can tell where it is.
+    pub can_locate: bool,
+    /// Why the place they want is not taken.
+    pub problem: Option<WeatherProblem>,
+}
+
 /// Everything the UI needs to know for one frame.
 #[derive(Debug, Clone)]
 pub struct UiInput {
@@ -244,6 +257,8 @@ pub struct UiInput {
     pub worn_thing: Option<String>,
     /// The user's list.
     pub tasks: Vec<TaskItem>,
+    /// Where the user wants to know the weather.
+    pub weather: WeatherPlace,
     /// Last `album`.
     pub album: Album,
     /// The alarms that are set.
@@ -282,6 +297,7 @@ impl Default for UiInput {
             things: Vec::new(),
             worn_thing: None,
             tasks: Vec::new(),
+            weather: WeatherPlace::default(),
             album: Album::default(),
             alarms: Vec::new(),
             pomodoro: None,
@@ -324,6 +340,10 @@ pub enum UiEvent {
     HideAndSeek,
     /// Puts something on the list of tasks.
     TaskAdded(String),
+    /// Wants to know the weather there; empty: nowhere any more.
+    WeatherPlaceNamed(String),
+    /// Wants to know the weather wherever the computer is.
+    WeatherLocated,
     /// Did one of the tasks.
     TaskDone(u32),
     /// Takes a task off the list.

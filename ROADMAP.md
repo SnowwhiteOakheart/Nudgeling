@@ -9,6 +9,7 @@ The details are in the phases below.
 
 **Built, but only tested with played parts. Somebody has to try it for real:**
 - the figure on the real desktop: icons, peeking, visitors, noticing what the user does, dancing to real music
+- the location service of Windows for the weather
 - the icon beside the clock, its shortcut, and sound after changing the headset
 - a real webcam, a real microphone with the Silero detector, laptop speakers (echo)
 - remote models with a real key, the embedding model, the download of the optional dances
@@ -20,7 +21,6 @@ The details are in the phases below.
 - giving graphics memory back while a game runs
 - webcam on Linux, looking at windows on Wayland, an overlay layer for Wayland (`wlr-layer-shell`)
 - a signed installer, packages for Linux, everything for macOS
-- weather
 
 ## Phase 0 — Foundation ✅
 - ✅ Rust workspace (`protocol`, `desktop`, `brain`, `daemon`), warning-free clippy, 55 tests
@@ -192,6 +192,9 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Knows which song is playing, on a normal YouTube page as well (Windows and Linux): names it when it dances or remarks on it,
   and when asked "Welches Lied läuft gerade?". Reading was tried with a real browser, telling songs from videos only with
   made-up titles, **not yet with many real ones**
+- ✅ Weather from Open-Meteo at a place the user types, or wherever Windows says the computer is; off until then. Answers with and
+  without a language model, for now, today and tomorrow, and mentions rain, snow, storms, heat and frost once a day at most. Asked
+  the real service with a town; the location only with a played one, **not yet with the real one**. Linux: typed places only
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)
@@ -224,6 +227,6 @@ She should feel like a living being: a Sim, but with a language model of her own
 
 | | What |
 |---|---|
-| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, guess my number, hide and seek, tic-tac-toe, coin and dice, a blossom for the hair among friends (good friends choose its color), snacks, dance pack (optional download), being called by name, dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
-| Later | weather, blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
+| Taken over | sitting on windows, climbing up to high ones, rock-paper-scissors, guess my number, hide and seek, tic-tac-toe, coin and dice, a blossom for the hair among friends (good friends choose its color), snacks, dance pack (optional download), being called by name, weather (words only, no umbrella in its hand), dangling from the grabbed limb, ragdoll, gaze, blinking, breathing, gestures, petting/poking, carrying and falling, bond, greetings, break hint, habits, needs and temperament, alarms/timers, pomodoro, speech bubble |
+| Later | blush (none of the 98 test models has a shape for it); webcam/screen look belongs to Phase 4 (`confirm`) |
 | Left out | webview/Tauri plumbing, Live2D and picture pets, guest pet, accessory hub downloads, Python tools: they do not fit the engine, the licence or the no-Python rule |

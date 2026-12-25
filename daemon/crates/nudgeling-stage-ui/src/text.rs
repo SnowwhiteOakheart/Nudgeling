@@ -81,6 +81,18 @@ texts! {
     Crown: "Krone", "Crown";
     DanceAlong: "Zu Musik tanzen", "Dance to music";
     DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
+    Weather: "Wetter", "Weather";
+    Off: "Aus", "Off";
+    Town: "Dein Ort", "Your town";
+    FindTown: "Suchen", "Find";
+    Locate: "Standort automatisch bestimmen", "Find my location automatically";
+    Located: "Automatischer Standort", "Automatic location";
+    NotLocated: "Windows verrät den Standort nicht. Erlaube ihn in den Windows-Einstellungen unter Datenschutz und Sicherheit → Standort, auch für Desktop-Apps, oder tippe deinen Ort ein.", "Windows does not tell the location. Allow it in the Windows settings under Privacy & security → Location, for desktop apps as well, or type your town.";
+    DropTown: "Ort löschen", "Delete the place";
+    NoSuchTown: "Diesen Ort finde ich nicht.", "I cannot find this place.";
+    WeatherUnreachable: "Der Wetterdienst antwortet nicht. Bist du mit dem Internet verbunden?", "The weather service does not answer. Are you connected to the internet?";
+    WeatherHelp: "Frag einfach: „Wie wird das Wetter?“ Regen, Schnee, Gewitter, Hitze oder Frost erwähnt die Figur auch von selbst, höchstens einmal am Tag.", "Just ask: “What's the weather like?” Rain, snow, storms, heat or frost it also mentions by itself, once a day at most.";
+    WeatherSource: "Der Ort geht an Open-Meteo.com, danach nur noch seine ungefähren Koordinaten. Beim automatischen Standort gehen nur diese hinaus, auf etwa einen Kilometer gerundet. Ohne Ort wird nichts abgefragt. Wetterdaten: Open-Meteo.com, CC BY 4.0.", "The place goes to Open-Meteo.com, after that only its approximate coordinates. With the automatic location only those are sent, rounded to about a kilometre. Without a place nothing is requested. Weather data by Open-Meteo.com, CC BY 4.0.";
     NoticeComputer: "Akku und Auslastung bemerken", "Notice battery and load";
     NoticeComputerHelp: "Sagt Bescheid, wenn der Akku leer wird oder der Computer lange schwitzt.", "Tells you when the battery runs low or the computer works hard for long.";
     StartWithSystem: "Mit Windows starten", "Start with Windows";

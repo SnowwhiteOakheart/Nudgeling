@@ -160,6 +160,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
+| `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
@@ -187,6 +188,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
+| `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
@@ -595,6 +597,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   the video page counts as music and the remark or the dance names the song. It is asked only while such a window is in use,
   when a dance begins or when the user asks ("Welches Lied läuft gerade?", tool `now_playing`), and waited for at most 1 s.
   The switch for window titles covers it; what private windows play is left out.
+* **Weather** (`weather.rs`): Open-Meteo, for a town the user typed or for the location Windows tells (`location.rs` in
+  `nudgeling-desktop`). Kept for half an hour. Asked for when the user wants to know, and once a day before 6 p.m. by itself while the user
+  is there, for a remark if the day brings rain, snow, a thunderstorm, 30 °C or no degree above zero.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`) and they wave; if both
@@ -700,7 +705,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 2. **Tool registry** ✅ (`tools.rs`): the conversation only knows `ToolRegistry`; every tool declares a JSON
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
-     the user's alarms, which only make the buddy say something).
+     the user's alarms, which only make the buddy say something, the weather: no arguments, fixed addresses, and the
+     answer is put together from checked numbers and own words).
    * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `launch_app`, `forget`, every plugin,
      `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
      about a third person).
@@ -731,6 +737,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
    Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
+   Weather (`weather.rs`): **off until the user names a place** or lets the system find it. A typed name goes to Open-Meteo once,
+   afterwards only coordinates rounded to about a kilometre do. A town is stored, a location never is; neither is logged. If an
+   online model is configured and asks for the weather, it learns the name of the town. Deleting the place deletes the backups too.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
    the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks,
    and names of songs, are neither stored nor logged nor given to a model, and there is a switch as well. Only if the user talks about

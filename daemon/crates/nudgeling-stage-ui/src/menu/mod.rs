@@ -8,6 +8,7 @@ mod home;
 mod pages;
 mod settings;
 mod together;
+mod weather;
 
 use std::time::Duration;
 
@@ -61,11 +62,12 @@ pub enum Page {
     Four,
     Album,
     Tasks,
+    Weather,
 }
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -81,6 +83,7 @@ impl Page {
         Self::Four,
         Self::Album,
         Self::Tasks,
+        Self::Weather,
     ];
     /// Pages of the settings with their names.
     const TABS: [(Self, T); 4] = [
@@ -94,7 +97,7 @@ impl Page {
         match self {
             Self::Figures | Self::Languages => Self::Figure,
             Self::MoreFigures => Self::Figures,
-            Self::Memories => Self::Behaviour,
+            Self::Memories | Self::Weather => Self::Behaviour,
             Self::Four | Self::Tasks => Self::Together,
             Self::Talk | Self::Home => Self::Talk,
             _ => Self::Home,
@@ -116,6 +119,7 @@ impl Page {
             Self::Four => T::FourInARow.get(language),
             Self::Album => T::Album.get(language),
             Self::Tasks => T::Tasks.get(language),
+            Self::Weather => T::Weather.get(language),
         }
     }
 }
@@ -181,6 +185,8 @@ pub(crate) struct Menu {
     board: games::Table<Board>,
     four: games::Table<Four>,
     new_task: String,
+    /// Name of a town, for the weather.
+    town: String,
     /// Part of the name of a figure on the internet.
     searched: String,
     random: Random,
@@ -207,6 +213,7 @@ impl Menu {
             board: games::Table::default(),
             four: games::Table::default(),
             new_task: String::new(),
+            town: String::new(),
             searched: String::new(),
             random: Random::seeded(),
         }
@@ -451,6 +458,7 @@ impl Menu {
                 Page::Four => self.four(ui, view, events),
                 Page::Album => self.album(ui, view),
                 Page::Tasks => self.tasks(ui, view, events),
+                Page::Weather => self.weather(ui, view, events),
             }
         });
     }

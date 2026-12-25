@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food,
     Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament,
-    Together, UiLanguage, VoiceState,
+    Together, UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
@@ -916,6 +916,47 @@ fn tasks_are_added_ticked_off_and_dropped() {
     // Nothing is no task.
     click(&mut h, "Aufgabe hinzufügen");
     assert_eq!(events(&mut h), []);
+}
+
+#[test]
+fn the_place_of_the_weather_is_named_and_deleted() {
+    let mut h = open(input(), Page::Behaviour);
+    h.get_by_label("Wetter: Aus").scroll_to_me();
+    h.run_ok();
+    click(&mut h, "Wetter: Aus");
+    assert_eq!(h.state().ui.page(), Page::Weather);
+    // Nothing is no place.
+    click(&mut h, "Suchen");
+    h.get_by_role(Role::TextInput).focus();
+    h.run_ok();
+    h.get_by_role(Role::TextInput).type_text(" Bern ");
+    h.run_ok();
+    click(&mut h, "Suchen");
+    let named = |name: &str| UiEvent::WeatherPlaceNamed(name.into());
+    assert_eq!(events(&mut h), [named("Bern")]);
+    // To correct it.
+    h.state_mut().input.weather.problem = Some(WeatherProblem::NotFound);
+    h.run_ok();
+    h.get_by_label("Diesen Ort finde ich nicht.");
+    assert_eq!(
+        h.get_by_role(Role::TextInput).value().as_deref(),
+        Some(" Bern ")
+    );
+    assert!(h.query_by_label("Standort automatisch bestimmen").is_none());
+    h.state_mut().input.weather.can_locate = true;
+    h.run_ok();
+    click(&mut h, "Standort automatisch bestimmen");
+    assert_eq!(events(&mut h), [UiEvent::WeatherLocated]);
+    h.state_mut().input.weather.problem = None;
+    h.state_mut().input.weather.is_located = true;
+    h.run_ok();
+    h.get_by_label("Ort löschen: Automatischer Standort");
+    h.state_mut().input.weather.is_located = false;
+    h.state_mut().input.weather.name = Some("Bern, Schweiz".into());
+    h.run_ok();
+    assert!(h.query_by_role(Role::TextInput).is_none());
+    click(&mut h, "Ort löschen: Bern, Schweiz");
+    assert_eq!(events(&mut h), [named("")]);
 }
 
 #[test]

@@ -188,7 +188,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" | "more_figures" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "album" | "tasks" | "four" | "more_figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -218,6 +218,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "together" => s.front.show_page(Page::Together),
                     "figure" => s.front.show_page(Page::Figure),
                     "behaviour" => s.front.show_page(Page::Behaviour),
+                    "weather" => {
+                        s.tell(json!({"type": "weather_place", "can_locate": true, "problem": "not_found"}))?;
+                        s.front.show_page(Page::Weather);
+                    }
+                    "weather_place" => {
+                        s.tell(json!({"type": "weather_place", "name": "Neustadt an der Weinstraße, Rheinland-Pfalz, Deutschland"}))?;
+                        s.front.show_page(Page::Weather);
+                    }
                     "album" => s.front.show_page(Page::Album),
                     "tasks" => s.front.show_page(Page::Tasks),
                     "four" => s.front.show_page(Page::Four),

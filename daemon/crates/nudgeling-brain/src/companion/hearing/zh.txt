@@ -58,3 +58,4 @@ read_a_book|看书|读一本书
 drink_tea|喝茶|喝杯茶吧
 go_fishing|去钓鱼|钓一条鱼
 sleep|去睡觉|躺下|上床睡觉|休息吧
+weather|天气怎么样|明天天气怎么样|外面下雨吗|需要带伞吗

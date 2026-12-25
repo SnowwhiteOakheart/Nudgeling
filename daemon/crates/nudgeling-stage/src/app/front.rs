@@ -202,6 +202,12 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         things: model.things.clone(),
         worn_thing: model.worn_thing.clone(),
         tasks: model.tasks.clone(),
+        weather: ui::WeatherPlace {
+            name: model.weather.name.clone(),
+            is_located: model.weather.is_located,
+            can_locate: model.weather.can_locate,
+            problem: model.weather.problem,
+        },
         album: ui::Album {
             skills: model.album.skills.clone(),
             catches: model.album.catches.clone(),
@@ -237,6 +243,8 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
+        E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
+        E::WeatherLocated => UiEvent::Tell(StageToDaemon::LocateWeather),
         E::TaskDone(id) => UiEvent::Tell(StageToDaemon::FinishTask { id }),
         E::TaskDropped(id) => UiEvent::Tell(StageToDaemon::DropTask { id }),
         E::ThingChosen(name) => UiEvent::Tell(StageToDaemon::WearThing { name }),

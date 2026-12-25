@@ -275,6 +275,25 @@ pub enum DaemonToStage {
         items: Vec<TaskItem>,
     },
 
+    /// Where the user wants to know the weather, for the menu. Sent after
+    /// connecting and as answer to [`StageToDaemon::SetWeatherPlace`].
+    WeatherPlace {
+        /// The place as the weather service calls it; missing = the figure
+        /// knows no weather.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        /// It is wherever the computer is, as the system says; then it has
+        /// no `name`.
+        #[serde(default)]
+        is_located: bool,
+        /// The system can tell where it is.
+        #[serde(default)]
+        can_locate: bool,
+        /// Why the place the user wants is not taken.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<WeatherProblem>,
+    },
+
     /// What it learned, caught and lived through, for the menu. Sent after
     /// connecting and on change.
     Album {
@@ -575,6 +594,18 @@ pub struct FirstItem {
     /// The day, written out; missing = still to come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<String>,
+}
+
+/// Why there is no weather for the place the user wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeatherProblem {
+    /// No place has that name.
+    NotFound,
+    /// The service did not answer.
+    Unreachable,
+    /// The system does not tell where it is.
+    NotLocated,
 }
 
 /// Whether the buddy can talk.
@@ -1057,6 +1088,16 @@ pub enum StageToDaemon {
     AddTask {
         /// What.
         text: String,
+    },
+
+    /// The user wants the weather of wherever the computer is.
+    LocateWeather,
+
+    /// The user typed where they want to know the weather, or removed the
+    /// place.
+    SetWeatherPlace {
+        /// Name of a town; empty = none.
+        name: String,
     },
 
     /// The user did one of [`DaemonToStage::Tasks`].

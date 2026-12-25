@@ -58,3 +58,4 @@ read_a_book|lis un livre|lis quelque chose
 drink_tea|bois un thé|prends un thé
 go_fishing|va pêcher|attrape un poisson
 sleep|va dormir|couche-toi|va au lit|repose-toi
+weather|quel temps fait-il|quel temps fera-t-il demain|que dit la météo|il pleut dehors|j'ai besoin d'un parapluie

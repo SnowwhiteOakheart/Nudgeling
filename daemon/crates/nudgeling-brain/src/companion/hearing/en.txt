@@ -58,3 +58,4 @@ read_a_book|read a book|read something|get yourself a book
 drink_tea|drink some tea|make yourself a tea|do you want to have tea
 go_fishing|go fishing|catch a fish|fish something|do you want to go fishing
 sleep|go to sleep|lie down|off to bed|take a nap|get some rest
+weather|how is the weather|what's the weather like|how will the weather be tomorrow|what does the forecast say|how warm is it outside|how cold is it outside|is it raining outside|do i need an umbrella

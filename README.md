@@ -92,6 +92,9 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
 * **More figures** are listed only when you open their page, and loaded only after you agreed. GitHub sees such a request,
   like that of any visitor.
+* **Weather** is off until you name a town or let Windows find your location. Open-Meteo then receives the town's name once,
+  and after that only coordinates rounded to about a kilometre. Your location is never stored. An online model you enabled learns the
+  town's name if it looks up the weather.
 * **App launches** require an entry on your allowlist and confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,
@@ -125,6 +128,7 @@ cargo test --workspace
 * Silero VAD weights by the Silero Team (MIT, `daemon/crates/nudgeling-voice/assets`).
 * All five [bundled figures](avatars/README.md) by Snowwhite Oakheart. The idle wing animation is a Rust port
   of the same author's [OtakuSoul wing motion](https://github.com/SnowwhiteOakheart/OtakuSoul/blob/main/src/components/avatar/wingIdle.ts).
+* Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Its free service is for non-commercial use.
 * Animations by Quaternius (CC0). The toon shading follows the MToon specification of the VRM Consortium; earlier
   versions used godot-vrm and the MToon shader by V-Sekai (MIT).
 

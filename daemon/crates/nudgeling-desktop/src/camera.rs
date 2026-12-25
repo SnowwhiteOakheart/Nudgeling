@@ -58,21 +58,24 @@ mod backend {
 
 impl Camera for SystemCamera {
     fn is_there(&self) -> bool {
-        in_time(backend::is_there).unwrap_or(false)
+        in_time(PATIENCE, backend::is_there).unwrap_or(false)
     }
 
     fn take_picture(&self) -> Result<Picture, CameraError> {
-        in_time(backend::take_picture).unwrap_or(Err(CameraError::NoAnswer))
+        in_time(PATIENCE, backend::take_picture).unwrap_or(Err(CameraError::NoAnswer))
     }
 }
 
 /// Runs `work` on a thread of its own; `None` if it takes too long.
-fn in_time<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+pub(crate) fn in_time<T: Send + 'static>(
+    patience: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(work());
     });
-    rx.recv_timeout(PATIENCE).ok()
+    rx.recv_timeout(patience).ok()
 }
 
 #[cfg(test)]
