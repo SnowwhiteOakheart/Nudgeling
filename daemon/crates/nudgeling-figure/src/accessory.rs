@@ -11,10 +11,11 @@ use crate::bones::HumanBone;
 use crate::model::{Model, NodeId};
 use crate::rig::{Prop, PropShape};
 use crate::skeleton::Skeleton;
+use crate::spectacles::{Spectacles, wrap};
 use crate::thing::{Place, Thing};
 
 const DARK: [f32; 4] = [0.13, 0.13, 0.17, 1.0];
-const GLASS: [f32; 4] = [0.75, 0.88, 1.0, 0.22];
+const GLASS: [f32; 4] = [0.75, 0.88, 1.0, 0.14];
 const RED: [f32; 4] = [0.8, 0.18, 0.22, 1.0];
 const GOLD: [f32; 4] = [1.0, 0.78, 0.24, 1.0];
 const PARTY: [[f32; 4]; 2] = [[0.95, 0.42, 0.6, 1.0], [0.99, 0.86, 0.35, 1.0]];
@@ -34,12 +35,10 @@ pub(crate) struct Head {
     /// World -> head bone, in rest.
     into: Affine3A,
     middle: Vec3,
-    eyes: [Vec3; 2],
+    spectacles: Spectacles,
     /// From the middle to the top and to the sides, hair included.
     top: f32,
     side: f32,
-    /// How far in front the face is at the height of the eyes.
-    front: f32,
     /// Of a usual figure with a head like this.
     height: f32,
 }
@@ -69,17 +68,29 @@ impl Head {
         let eyes = [eye(HumanBone::LeftEye, 1.0), eye(HumanBone::RightEye, -1.0)];
         let between = (eyes[0] + eyes[1]) * 0.5;
         let start = vec3(middle.x, between.y, middle.z);
+        // Fringes hang over the face: from the eyes themselves.
+        let front = (between.z - middle.z + height * 0.012)
+            .max(far(start - Vec3::Y * height * 0.012, Vec3::Z, 0.05).min(height * 0.085));
+        let spectacles =
+            Spectacles::fit(model, skeleton, node, middle, height).unwrap_or_else(|| {
+                let apart = (eyes[0].x - eyes[1].x).abs().max(height * 0.036) * 0.5;
+                let radius = (apart * 0.84).min(height * 0.024);
+                Spectacles {
+                    centers: [1.0, -1.0].map(|side| {
+                        middle + vec3(side * apart, between.y - middle.y, front + height * 0.004)
+                    }),
+                    radius,
+                    temple: height * 0.05,
+                }
+            });
         Some(Self {
             node,
             into: skeleton.rest_globals[node].inverse(),
             middle,
-            eyes,
+            spectacles,
             top: far(middle, Vec3::Y, 0.09),
             // The wider side, lest one ear cup hides in the hair.
             side: far(middle, Vec3::X, 0.065).max(far(middle, Vec3::NEG_X, 0.065)),
-            // Fringes hang over the face: from the eyes themselves.
-            front: (between.z - middle.z + height * 0.012)
-                .max(far(start - Vec3::Y * height * 0.012, Vec3::Z, 0.05).min(height * 0.085)),
             height,
         })
     }
@@ -110,12 +121,8 @@ impl Head {
         let place = match thing.place {
             Place::Head => self.on_top(0.0),
             Place::Eyes => {
-                let between = (self.eyes[0] + self.eyes[1]) * 0.5;
-                Affine3A::from_translation(vec3(
-                    self.middle.x,
-                    between.y,
-                    self.middle.z + self.front + self.height * 0.004,
-                ))
+                let [left, right] = self.spectacles.centers;
+                Affine3A::from_translation((left + right) * 0.5)
             }
         };
         let size = Affine3A::from_scale(Vec3::splat(self.height / USUAL_HEIGHT));
@@ -140,46 +147,45 @@ impl Head {
     }
 
     fn glasses(&self, wear: &mut Wear) {
+        const FRAME: f32 = 0.0013;
         let h = self.height;
-        let apart = (self.eyes[0].x - self.eyes[1].x).abs().max(h * 0.036) * 0.5;
-        let radius = (apart * 0.84).min(h * 0.024);
-        let y = (self.eyes[0].y + self.eyes[1].y) * 0.5 - h * 0.002;
-        let z = self.middle.z + self.front + h * 0.004;
+        let Spectacles {
+            centers,
+            radius,
+            temple,
+        } = self.spectacles;
         let x = self.middle.x;
-        for side in [1.0_f32, -1.0] {
-            let center = vec3(x + side * apart, y, z);
-            let ring = (0..=20_u8).map(|i| {
-                let (sin, cos) = (TAU * f32::from(i) / 20.0).sin_cos();
-                center + vec3(cos * radius, sin * radius, 0.0)
+        for (side, center) in [(1.0_f32, centers[0]), (-1.0, centers[1])] {
+            let turn = wrap(side);
+            let ring = (0..=32_u8).map(|i| {
+                let (sin, cos) = (TAU * f32::from(i) / 32.0).sin_cos();
+                center + turn * vec3(cos * radius, sin * radius, 0.0)
             });
-            wear.tube(ring, 0.0024, DARK);
+            wear.tube(ring, FRAME, DARK);
             wear.part(
                 PropShape::Cylinder,
-                vec3(radius * 1.94, h * 0.001, radius * 1.94),
-                Quat::from_rotation_x(PI * 0.5),
+                vec3(radius * 1.97, h * 0.0006, radius * 1.97),
+                turn * Quat::from_rotation_x(PI * 0.5),
                 center,
                 GLASS,
             );
-            // Around the temple to the ear.
-            let hinge = center + vec3(side * radius, h * 0.004, 0.0);
-            let temple = vec3(
-                x + side * (apart + radius + h * 0.008),
-                y + h * 0.003,
-                z - h * 0.022,
-            );
-            let ear = vec3(x + side * h * 0.05, y, self.middle.z);
-            wear.tube([hinge, temple, ear], 0.002, DARK);
+            // Straight along the temple, then down behind the ear.
+            let hinge = center + turn * vec3(side * radius * 0.96, radius * 0.28, 0.0);
+            let beside = vec3(x + side * temple, hinge.y, hinge.z - radius * 0.7);
+            let ear = vec3(x + side * temple, hinge.y - radius * 0.05, self.middle.z);
+            let end = ear + vec3(-side * h * 0.002, -h * 0.012, -h * 0.01);
+            wear.tube([hinge, beside, ear, end], FRAME * 0.85, DARK);
         }
-        let inner = apart - radius;
-        wear.tube(
-            [
-                vec3(x + inner, y + h * 0.003, z),
-                vec3(x, y + h * 0.007, z + h * 0.001),
-                vec3(x - inner, y + h * 0.003, z),
-            ],
-            0.0022,
-            DARK,
-        );
+        // Arched over the nose.
+        let [left, right] = [(1.0, centers[0]), (-1.0, centers[1])].map(|(side, center)| {
+            center + wrap(side) * vec3(-side * radius * 0.96, radius * 0.28, 0.0)
+        });
+        let arch = (0..=8_u8).map(|i| {
+            let share = f32::from(i) / 8.0;
+            let up = (PI * share).sin() * radius * 0.16;
+            left.lerp(right, share) + vec3(0.0, up, up * 0.4)
+        });
+        wear.tube(arch, FRAME, DARK);
     }
 
     fn headphones(&self, wear: &mut Wear) {

@@ -33,6 +33,7 @@ mod rng;
 mod shape;
 mod skeleton;
 mod snowwhite;
+mod spectacles;
 mod springs;
 pub mod thing;
 

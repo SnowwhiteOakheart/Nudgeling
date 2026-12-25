@@ -4,7 +4,7 @@
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
 use crate::bones::HumanBone;
-use crate::model::{Model, NodeId};
+use crate::model::{Model, NodeId, Primitive};
 use crate::rig::{Prop, PropShape};
 use crate::skeleton::Skeleton;
 
@@ -104,37 +104,11 @@ pub(crate) fn surface(
 ) -> Option<f32> {
     let mut best: Option<f32> = None;
     for primitive in &model.primitives {
-        let mesh = &model.instances[primitive.instance];
-        let skin = mesh
-            .skin
-            .filter(|_| !primitive.joints.is_empty())
-            .map(|s| &model.skins[s]);
-        let joints: Vec<Affine3A> = match skin {
-            Some(skin) => skin
-                .joints
-                .iter()
-                .zip(&skin.inverse_binds)
-                .map(|(node, bind)| skeleton.rest_globals[*node] * Affine3A::from_mat4(*bind))
-                .collect(),
-            None if skeleton.is_within(mesh.node, head) => vec![skeleton.rest_globals[mesh.node]],
-            None => continue,
-        };
-        let corner = |i: u32| {
-            let i = i as usize;
-            let at = primitive.positions[i];
-            if skin.is_none() {
-                return joints[0].transform_point3(at);
-            }
-            primitive.joints[i]
-                .iter()
-                .zip(primitive.weights[i].to_array())
-                .filter_map(|(joint, weight)| {
-                    Some(joints.get(usize::from(*joint))?.transform_point3(at) * weight)
-                })
-                .sum()
+        let Some(corners) = rest_corners(model, skeleton, primitive, head) else {
+            continue;
         };
         for triangle in primitive.indices.as_chunks::<3>().0 {
-            let hit = distance(middle, outward, triangle.map(corner));
+            let hit = distance(middle, outward, triangle.map(|i| corners[i as usize]));
             if let Some(d) = hit.filter(|d| *d <= reach) {
                 best = Some(best.map_or(d, |b| b.max(d)));
             }
@@ -143,8 +117,43 @@ pub(crate) fn surface(
     best
 }
 
+/// Corners of a mesh in rest, model space; `None` for a rigid one that is not
+/// part of the head.
+pub(crate) fn rest_corners(
+    model: &Model,
+    skeleton: &Skeleton,
+    primitive: &Primitive,
+    head: NodeId,
+) -> Option<Vec<Vec3>> {
+    let mesh = &model.instances[primitive.instance];
+    let Some(skin) = mesh.skin.filter(|_| !primitive.joints.is_empty()) else {
+        let place = skeleton.rest_globals[mesh.node];
+        return skeleton.is_within(mesh.node, head).then(|| {
+            let corners = primitive.positions.iter();
+            corners.map(|at| place.transform_point3(*at)).collect()
+        });
+    };
+    let skin = &model.skins[skin];
+    let joints: Vec<Affine3A> = skin
+        .joints
+        .iter()
+        .zip(&skin.inverse_binds)
+        .map(|(node, bind)| skeleton.rest_globals[*node] * Affine3A::from_mat4(*bind))
+        .collect();
+    let corners = primitive.positions.iter().enumerate().map(|(i, at)| {
+        primitive.joints[i]
+            .iter()
+            .zip(primitive.weights[i].to_array())
+            .filter_map(|(joint, weight)| {
+                Some(joints.get(usize::from(*joint))?.transform_point3(*at) * weight)
+            })
+            .sum()
+    });
+    Some(corners.collect())
+}
+
 /// Where a ray hits a triangle (Möller-Trumbore), from either side.
-fn distance(from: Vec3, along: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+pub(crate) fn distance(from: Vec3, along: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     let (ab, ac) = (b - a, c - a);
     let p = along.cross(ac);
     let det = ab.dot(p);

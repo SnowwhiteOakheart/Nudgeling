@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use nudgeling_figure::HumanBone;
+use nudgeling_figure::rig::{PropShape, Rig as _};
+use nudgeling_figure::{Avatar, HumanBone, Model};
 
 #[test]
 fn models_at_hand_load_completely() {
@@ -41,6 +42,37 @@ fn models_at_hand_load_completely() {
         assert!(
             at(HumanBone::LeftToes).z > at(HumanBone::LeftFoot).z,
             "toes to the front"
+        );
+        if model.expressions.contains_key("blink") && model.bone(HumanBone::LeftEye).is_some() {
+            glasses_sit_on_the_eyes(model);
+        }
+    }
+}
+
+fn glasses_sit_on_the_eyes(model: Model) {
+    let mut avatar = Avatar::new(model).expect("avatar");
+    avatar.set_accessory("glasses");
+    let props = avatar.props();
+    let lenses: Vec<_> = props
+        .iter()
+        .filter(|p| matches!(p.shape, PropShape::Cylinder))
+        .map(|p| p.transform.translation)
+        .collect();
+    // Large heads have large eyes.
+    let at = |bone| avatar.bone_position(bone).expect("bone");
+    let size = at(HumanBone::LeftEye).y - at(HumanBone::Head).y;
+    assert_eq!(lenses.len(), 2);
+    for (bone, lens) in [HumanBone::LeftEye, HumanBone::RightEye]
+        .into_iter()
+        .zip(lenses)
+    {
+        let eye = at(bone);
+        let off = glam::Vec3::from(lens) - eye;
+        assert!(off.x.abs() < size, "{bone:?} beside: {off}");
+        assert!(off.y.abs() < size, "{bone:?} above: {off}");
+        assert!(
+            (0.0..size * 2.0).contains(&off.z),
+            "{bone:?} in front, but close: {off}"
         );
     }
 }

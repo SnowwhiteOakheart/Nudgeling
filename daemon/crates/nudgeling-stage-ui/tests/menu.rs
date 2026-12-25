@@ -70,7 +70,7 @@ fn input() -> UiInput {
             id: 7,
             text: "Milch kaufen".into(),
         }],
-        accessories: vec![Accessory::Glasses, Accessory::Headphones],
+        accessories: vec![Accessory::None, Accessory::Glasses, Accessory::Headphones],
         things: vec![nudgeling_protocol::Thing {
             name: "karneval/nase".into(),
             title: "Clownsnase".into(),
@@ -905,6 +905,8 @@ fn four_in_a_row_is_played_to_its_end() {
 #[test]
 fn accessories_and_the_new_switches() {
     let mut h = open(input(), Page::Figure);
+    let nothing = h.query_all_by_role_and_label(Role::Button, "Nichts");
+    assert_eq!(nothing.count(), 1, "the daemon lists it as well");
     click(&mut h, "Kopfhörer");
     click(&mut h, "Clownsnase");
     assert!(h.query_by_role_and_label(Role::Button, "Krone").is_none());

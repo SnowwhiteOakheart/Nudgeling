@@ -1,13 +1,13 @@
 //! Renders a figure at rest into a PNG, without a window:
 //! `shot <model> <out.png> [--size WxH] [--yaw deg] [--face] [--morph name=weight]
-//! [--time seconds] [--background r,g,b] [--props] [--no-outline] [--bench frames]`
+//! [--time seconds] [--background r,g,b] [--props] [--wear accessory] [--no-outline] [--bench frames]`
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use glam::{Affine3A, Mat4, Quat, Vec3};
-use nudgeling_figure::rig::{Pose, Prop, PropShape};
-use nudgeling_figure::{HumanBone, Model};
+use nudgeling_figure::rig::{Pose, Prop, PropShape, Rig as _};
+use nudgeling_figure::{Avatar, HumanBone, Model};
 use nudgeling_render::offscreen::{Offscreen, rest_pose};
 use nudgeling_render::{Camera, Lights};
 
@@ -23,6 +23,7 @@ struct Options {
     morphs: Vec<(String, f32)>,
     background: Option<[u8; 3]>,
     props: bool,
+    wears: String,
     no_outline: bool,
     bench: u32,
 }
@@ -49,8 +50,28 @@ fn main() -> Result<(), Failure> {
     }
     pose.root = Affine3A::from_quat(Quat::from_rotation_y(options.yaw.to_radians()));
 
+    let mut props = if options.props {
+        sample_props()
+    } else {
+        Vec::new()
+    };
+    let mut eyes = None;
+    if !options.wears.is_empty() {
+        // Stands as it does on the desktop, not in the pose of the file.
+        let mut avatar = Avatar::new(nudgeling_figure::load_file(input)?)?;
+        avatar.set_accessory(&options.wears);
+        avatar.update(1.0 / 60.0);
+        let root = pose.root;
+        eyes = Some(root.transform_point3(avatar.eye_position()));
+        pose = avatar.pose().clone();
+        props.extend(avatar.props().into_iter().map(|prop| turned(prop, root)));
+        pose.root = root * pose.root;
+    }
+
     let (low, high) = extent(&model, &pose);
-    let (centre, span) = if options.face {
+    let (centre, span) = if let Some(eyes) = eyes.filter(|_| options.face) {
+        (eyes, 0.26)
+    } else if options.face {
         let head = model.bone(HumanBone::Head).ok_or("the model has no head")?;
         let neck = pose.globals[head].translation.y;
         (Vec3::Y * (neck + high) * 0.5, (high - neck) * 1.25)
@@ -60,12 +81,6 @@ fn main() -> Result<(), Failure> {
     let fov = 30_f32.to_radians();
     let distance = span * 0.5 / (fov * 0.5).tan();
     let camera = Camera::front(centre + Vec3::Z * distance, fov, width, height);
-    let props = if options.props {
-        sample_props()
-    } else {
-        Vec::new()
-    };
-
     let mut shot = Offscreen::new(width, height)?;
     let started = Instant::now();
     shot.renderer.upload(&model);
@@ -123,6 +138,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, Failure> {
             "--time" => o.time = value()?.parse()?,
             "--face" => o.face = true,
             "--props" => o.props = true,
+            "--wear" => o.wears = value()?,
             "--no-outline" => o.no_outline = true,
             "--bench" => o.bench = value()?.parse()?,
             "--morph" => {
@@ -198,6 +214,17 @@ fn extent(model: &Model, pose: &Pose) -> (f32, f32) {
         }
     }
     range
+}
+
+/// The prop after the whole figure was turned.
+fn turned(mut prop: Prop, by: Affine3A) -> Prop {
+    if let PropShape::Tube { points, .. } = &mut prop.shape {
+        for point in points {
+            *point = by.transform_point3(*point);
+        }
+    }
+    prop.transform = by * prop.transform;
+    prop
 }
 
 fn sample_props() -> Vec<Prop> {

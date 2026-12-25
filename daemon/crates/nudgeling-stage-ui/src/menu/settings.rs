@@ -150,7 +150,14 @@ impl Menu {
     /// Comes with the friendship, one after the other.
     fn accessory(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         const GAP: f32 = 4.0;
-        let owned = &view.input.accessories;
+        // The daemon counts "nothing" as one of them.
+        let owned: Vec<Accessory> = view
+            .input
+            .accessories
+            .iter()
+            .copied()
+            .filter(|a| *a != Accessory::None)
+            .collect();
         let things = &view.input.things;
         if owned.is_empty() && things.is_empty() {
             return;
