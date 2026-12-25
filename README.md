@@ -11,7 +11,7 @@ Drag the window and she’ll ride along. Give her permission and she might even 
 Nudgeling works offline, even **without a language model**. You can play games, set timers and get to
 know each other without an account, a subscription or a model download.
 
-[Website](https://snowwhiteoakheart.github.io/Nudgeling/) ([Deutsch](https://snowwhiteoakheart.github.io/Nudgeling/de/)) · [Build on Windows](#build-on-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Website](https://snowwhiteoakheart.github.io/Nudgeling/) ([Deutsch](https://snowwhiteoakheart.github.io/Nudgeling/de/)) · [Download](#download-for-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ## See it in action
 
@@ -56,18 +56,11 @@ You can also load one of more than 90 others from the menu or bring your own [VR
 Pick a temperament, from shy to playful. Tell your companion your name, birthday or favourite things
 and ask later what they remember.
 
-## Build on Windows
+## Download for Windows
 
-From the repository root, run this in PowerShell with the Rust toolchain installed (Rust 1.89 or newer).
-
-```powershell
-.\package.ps1
-```
-
-| To… | Open |
-| --- | --- |
-| Install for your Windows account without administrator rights | `dist\Nudgeling-Setup.exe` |
-| Run directly from the build folder | `dist\Nudgeling\Nudgeling.exe` |
+**[Download Nudgeling-Setup.exe](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe)** (about 100 MB) and open it. It installs for your Windows
+account without administrator rights. Local speech and local models also need the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). [All releases](https://github.com/SnowwhiteOakheart/Nudgeling/releases)
 
 For a quick first visit, skip the optional models and use text chat. You can [reopen setup](docs/GUIDE.md#windows-setup)
 later to add speech or a language model. The assistant shows download sizes, sources and licences before you decide.
@@ -83,6 +76,19 @@ later to add speech or a language model. The assistant shows download sizes, sou
 > The installer is unsigned, so Windows may show an unknown publisher warning. Local models use Vulkan
 > on systems without a supported NVIDIA configuration (driver 580 or newer). Vulkan and Linux have had
 > limited testing. macOS support is a placeholder. See the [roadmap](ROADMAP.md) for testing gaps.
+
+### Build on Windows
+
+From the repository root, run this in PowerShell with the Rust toolchain installed (Rust 1.89 or newer).
+
+```powershell
+.\package.ps1
+```
+
+| To… | Open |
+| --- | --- |
+| Install for your Windows account without administrator rights | `dist\Nudgeling-Setup.exe` |
+| Run directly from the build folder | `dist\Nudgeling\Nudgeling.exe` |
 
 ## First steps
 
