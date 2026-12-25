@@ -25,6 +25,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur antwortet nicht mehr auf Geräusche wie Husten oder einen Lüfter, in denen sie ein „Thank you“ oder ihren Namen zu hören glaubte.
 - Was du deiner Figur sagst, was sie für dich erledigt und die Titel deiner Fenster stehen nicht mehr in der Protokolldatei.
 - Ein Geräusch bringt deine Figur nicht mehr zum Schweigen. Sie wird leiser und verstummt erst, wenn wirklich jemand etwas sagt, auch bei einem kurzen „Stopp!“, und verpasst den Anfang deines Satzes nicht mehr.
+- Die Taste, die sie hinter die Fenster und wieder nach vorne setzt, wirkt jetzt auch, wenn gerade ein Programm mit Administratorrechten vorne ist.
 
 ## [0.5.0] - 2026-12-25
 

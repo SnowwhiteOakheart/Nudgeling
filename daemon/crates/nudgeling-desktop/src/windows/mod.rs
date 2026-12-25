@@ -13,6 +13,7 @@ mod capture;
 mod child_job;
 pub(crate) mod computer;
 pub(crate) mod graphics_priority;
+pub(crate) mod hot_key;
 mod icons;
 pub mod installed;
 mod key_presses;

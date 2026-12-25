@@ -16,8 +16,8 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{
-    Autostart, DesktopAdapter, KeyChord, SystemCamera, Tray, TrayEvent, WindowInfo, can_watch_keys,
-    platform_adapter,
+    Autostart, DesktopAdapter, HotKey, KeyChord, SystemCamera, Tray, TrayEvent, WindowInfo,
+    can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
     Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, KeyUse, LookTarget,
@@ -1298,6 +1298,10 @@ async fn watch_keys(ctx: Ctx) {
     const IDLE: Duration = Duration::from_millis(200);
     let mut choosing: Option<Choosing> = None;
     let (mut talk, mut layer) = (Follower::default(), Follower::default());
+    // Asking for the keys gets no answer while a program with more rights is
+    // in front, so the key for the layer is registered if that is possible.
+    let layer_pressed = Arc::new(tokio::sync::Notify::new());
+    let mut registered: Option<(KeyChord, Option<HotKey>)> = None;
     loop {
         let settings = ctx.settings();
         let is_idle = ctx.wanted_key.borrow().what.is_none()
@@ -1307,6 +1311,15 @@ async fn watch_keys(ctx: Ctx) {
             () = ctx.shutdown.cancelled() => return,
             () = ctx.life.wants_front().notified() => {
                 if let Err(err) = ctx.put_behind(false).await {
+                    tracing::warn!("place of the figure not stored: {err:#}");
+                }
+                continue;
+            }
+            () = layer_pressed.notified() => {
+                // While one is being chosen it does nothing.
+                if choosing.is_none()
+                    && let Err(err) = ctx.put_behind(!settings.is_behind).await
+                {
                     tracing::warn!("place of the figure not stored: {err:#}");
                 }
                 continue;
@@ -1344,7 +1357,24 @@ async fn watch_keys(ctx: Ctx) {
         if let Some(is_held) = talk.look(usable(settings.talk_key), nudgeling_desktop::is_held) {
             ctx.hold_to_talk(is_held);
         }
-        let pressed = layer.look(usable(settings.layer_key), nudgeling_desktop::is_held);
+        if registered.as_ref().map(|(key, _)| *key) != settings.layer_key {
+            // Given back first; the new one only once it was let go, choosing
+            // it does not use it.
+            registered = None;
+            if let Some(key) = usable(settings.layer_key)
+                && !nudgeling_desktop::is_held(key)
+            {
+                let pressed = Arc::clone(&layer_pressed);
+                let hot_key = HotKey::start(key, Box::new(move || pressed.notify_one()));
+                if let Err(err) = &hot_key {
+                    tracing::info!(%err, "the key for the layer is only watched");
+                }
+                registered = Some((key, hot_key.ok()));
+            }
+        }
+        let is_registered = matches!(registered, Some((_, Some(_))));
+        let watched = usable(settings.layer_key).filter(|_| !is_registered);
+        let pressed = layer.look(watched, nudgeling_desktop::is_held);
         if pressed == Some(true)
             && let Err(err) = ctx.put_behind(!settings.is_behind).await
         {

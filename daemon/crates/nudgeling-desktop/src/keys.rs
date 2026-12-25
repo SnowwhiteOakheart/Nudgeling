@@ -110,6 +110,43 @@ pub const fn can_watch_keys() -> bool {
     cfg!(windows)
 }
 
+/// A key combination of its own for this program: it works whatever program is
+/// in front, and no other program gets it. Given back when dropped.
+#[derive(Debug)]
+pub struct HotKey {
+    #[cfg(windows)]
+    _key: crate::windows::hot_key::Registered,
+}
+
+impl HotKey {
+    /// Calls `on_press`, which must return at once, on a thread of its own.
+    /// Only for combinations with Ctrl, Alt or the Windows key: a key alone
+    /// would be missing everywhere else.
+    ///
+    /// # Errors
+    /// Another program has it already, or it cannot be registered.
+    pub fn start(chord: KeyChord, on_press: Box<dyn Fn() + Send>) -> crate::Result<Self> {
+        let refused = |message: &str| crate::DesktopError::Os {
+            code: -1,
+            message: message.into(),
+        };
+        let is_mouse = chord.key < 0x08;
+        if is_mouse || !(chord.ctrl || chord.alt || chord.win) {
+            return Err(refused("only a key together with Ctrl, Alt or Win"));
+        }
+        #[cfg(windows)]
+        {
+            let key = crate::windows::hot_key::Registered::start(chord, on_press)?;
+            Ok(Self { _key: key })
+        }
+        #[cfg(not(windows))]
+        {
+            drop(on_press);
+            Err(refused("not on this system"))
+        }
+    }
+}
+
 /// Whether `chord` is held right now. Other keys may be held too, for games.
 #[must_use]
 pub fn is_held(chord: KeyChord) -> bool {
