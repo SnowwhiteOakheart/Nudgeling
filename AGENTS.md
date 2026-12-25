@@ -49,7 +49,7 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 .\test-package.ps1        # start, second start, backup, visitor, "Beenden"; own port and data directory
 ```
 ```powershell
-.\test-setup.ps1          # install, start, remove; own folders and registry entry
+.\test-setup.ps1          # after `package.ps1 -Setup`: install, start, remove; own folders and registry entry
 ```
 ```powershell
 cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
@@ -68,7 +68,7 @@ Report honestly which of these you could not run.
 
 ## Rust conventions
 
-* Edition 2024, MSRV 1.89, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
+* Edition 2024, MSRV 1.95, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
 * Errors: `thiserror` enums in library crates (`nudgeling-*` except the binary), `anyhow` only in
   application code (`app.rs`, `main.rs`, `ipc.rs` of the daemon, `app/` of the stage). Never `unwrap()`/`expect()`
   outside tests; `todo!()`/`unimplemented!()` are denied.
@@ -119,6 +119,8 @@ releases will be made from them, so:
 A new version: `version` in `daemon/Cargo.toml`, and `## [Unreleased]` becomes `## [x.y.z] - YYYY-MM-DD` with a new empty `## [Unreleased]`
 above it. Tests in `nudgeling-stage-ui/src/changes.rs` compare version, both files and their form. Do this only when the user asks for it.
 
+The installer (`package.ps1 -Setup`) is only built for a release that goes to GitHub, never with an ordinary build.
+
 ## Repository layout
 
 ```
@@ -135,7 +137,7 @@ daemon/                     Rust workspace
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
 daemon/assets/              program icon and how it is made
-package.ps1                 builds dist/Nudgeling, the program for users, and its installer
+package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 avatars/                    figures that are part of the program; own ones are not committed

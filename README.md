@@ -80,15 +80,16 @@ later to add speech or a language model. The assistant shows download sizes, sou
 
 ### Build on Windows
 
-From the repository root, run this in PowerShell with the Rust toolchain installed (Rust 1.89 or newer).
+From the repository root, run this in PowerShell with the Rust toolchain installed (Rust 1.95 or newer).
 
 ```powershell
-.\package.ps1
+.\package.ps1          # the program
+.\package.ps1 -Setup   # the program and its installer
 ```
 
 | To… | Open |
 | --- | --- |
-| Install for your Windows account without administrator rights | `dist\Nudgeling-Setup.exe` |
+| Install for your Windows account without administrator rights | `dist\Nudgeling-Setup.exe` (with `-Setup`) |
 | Run directly from the build folder | `dist\Nudgeling\Nudgeling.exe` |
 
 ## First steps
