@@ -8,11 +8,12 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
     CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice, FirstItem,
-    Food, Gesture, Hand, HideState, HorizontalDirection, InterruptReason, KeyUse, Language,
-    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem,
-    StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage,
-    Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
+    Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection, InterruptReason, KeyUse,
+    Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
+    MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
+    SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
+    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1005,10 +1006,23 @@ fn play_gesture_and_bubble() {
         (Gesture::Kick, "kick"),
         (Gesture::Pirouette, "pirouette"),
         (Gesture::Backflip, "backflip"),
+        (Gesture::Frontflip, "frontflip"),
         (Gesture::Handstand, "handstand"),
         (Gesture::HandstandFront, "handstand_front"),
         (Gesture::HandstandSide, "handstand_side"),
         (Gesture::Cartwheel, "cartwheel"),
+        (Gesture::TouchNose, "touch_nose"),
+        (Gesture::FingerToLips, "finger_to_lips"),
+        (Gesture::TouchCheeks, "touch_cheeks"),
+        (Gesture::TouchEars, "touch_ears"),
+        (Gesture::CoverEyes, "cover_eyes"),
+        (Gesture::TouchHead, "touch_head"),
+        (Gesture::TouchBelly, "touch_belly"),
+        (Gesture::TouchShoulders, "touch_shoulders"),
+        (Gesture::TouchKnees, "touch_knees"),
+        (Gesture::HandsOnHips, "hands_on_hips"),
+        (Gesture::ThumbsUp, "thumbs_up"),
+        (Gesture::Victory, "victory"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
@@ -1092,6 +1106,31 @@ fn hide_and_seek() {
         assert_stage(
             &StageToDaemon::HideAndSeek { state },
             json!({"type": "hide_and_seek", "state": s}),
+        );
+    }
+}
+
+#[test]
+fn games_and_handstands() {
+    for (game, name) in [
+        (StageGame::HideAndSeek, "hide_and_seek"),
+        (StageGame::TicTacToe, "tic_tac_toe"),
+        (StageGame::FourInARow, "four_in_a_row"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::StartGame { game },
+            json!({"type": "start_game", "game": name}),
+        );
+    }
+    for (state, name) in [
+        (HandstandState::Up, "up"),
+        (HandstandState::Failed, "failed"),
+        (HandstandState::Fell, "fell"),
+        (HandstandState::Down, "down"),
+    ] {
+        assert_stage(
+            &StageToDaemon::OnHandstand { state, held_s: 2.5 },
+            json!({"type": "on_handstand", "state": name, "held_s": 2.5}),
         );
     }
 }

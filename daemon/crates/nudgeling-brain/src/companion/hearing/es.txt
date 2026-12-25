@@ -36,8 +36,12 @@ coin|cara o cruz|lanza una moneda
 dice|tira un dado|tira los dados
 guess|adivina el número|piensa en un número|juguemos a adivinar un número
 number|dime un número|dame un número al azar|elige un número
-rps|piedra papel o tijera|juguemos a algo|jugamos
+rps|piedra papel o tijera|jugamos
 ball|juguemos a la pelota|atrapa la pelota
+games_are|qué juegos conoces|juguemos a algo
+play_hide_and_seek|juguemos al escondite|escóndete
+play_tic_tac_toe|juguemos al tres en raya|tic tac toe
+play_four_in_a_row|juguemos al cuatro en raya|conecta cuatro
 tasks_are|qué hay en mi lista|enséñame mis tareas|qué me falta por hacer
 work_along|trabaja conmigo|trabajemos juntos|coge tu portátil
 know_name|cómo me llamo|sabes mi nombre|quién soy

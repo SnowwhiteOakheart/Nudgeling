@@ -36,8 +36,12 @@ coin|cara ou coroa|joga uma moeda
 dice|joga um dado|joga os dados
 guess|adivinha o número|pensa em um número|vamos jogar de adivinhar o número
 number|me diz um número|me dá um número aleatório|escolhe um número
-rps|pedra papel tesoura|vamos jogar alguma coisa|vamos jogar
+rps|pedra papel tesoura|vamos jogar
 ball|vamos jogar bola|pega a bola
+games_are|que jogos você conhece|vamos jogar alguma coisa
+play_hide_and_seek|vamos brincar de esconde-esconde|se esconde
+play_tic_tac_toe|vamos jogar jogo da velha
+play_four_in_a_row|vamos jogar quatro em linha
 tasks_are|o que tem na minha lista|mostra as minhas tarefas|o que ainda tenho que fazer
 work_along|trabalha comigo|vamos trabalhar juntos|pega o seu notebook
 know_name|qual é o meu nome|sabe o meu nome|quem sou eu

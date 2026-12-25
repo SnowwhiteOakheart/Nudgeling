@@ -36,8 +36,12 @@ coin|抛硬币|扔个硬币
 dice|掷骰子|扔骰子
 guess|猜数字|我们来猜数字|想一个数字
 number|说一个数字|给我一个随机数|选一个数字
-rps|石头剪刀布|我们玩游戏吧|一起玩吧
+rps|石头剪刀布|一起玩吧
 ball|我们玩球吧|接球
+games_are|你会玩什么游戏|我们玩游戏吧
+play_hide_and_seek|我们玩捉迷藏吧|你躲起来
+play_tic_tac_toe|我们下井字棋吧
+play_four_in_a_row|我们下四子棋吧
 tasks_are|我的清单上有什么|给我看看我的任务|我还要做什么
 work_along|和我一起工作|我们一起工作吧|拿出你的电脑
 know_name|我叫什么名字|你知道我叫什么吗|我是谁

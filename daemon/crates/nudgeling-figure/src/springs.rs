@@ -43,8 +43,11 @@ struct Chain {
     joints: Vec<Joint>,
     /// Indices into [`Springs::colliders`].
     colliders: Vec<usize>,
-    /// Hair, as opposed to clothes, see [`Springs::update`].
-    is_hair: bool,
+    /// Hair and loose sleeves always hang to the ground, other clothes do not,
+    /// see [`Springs::update`].
+    is_free: bool,
+    /// Loose sleeves: they lie on the floor around the hands.
+    is_sleeve: bool,
     center: Option<NodeId>,
     /// Where the center was a frame ago, model space.
     center_before: Affine3A,
@@ -160,8 +163,10 @@ impl Springs {
                 let is_hair = head
                     .zip(first)
                     .is_none_or(|(head, first)| skeleton.is_within(first, head));
+                let is_sleeve = spring.name == crate::sleeves::SLEEVE;
                 Chain {
-                    is_hair,
+                    is_free: is_hair || is_sleeve,
+                    is_sleeve,
                     joints: joints.collect(),
                     colliders: own,
                     center: spring.center,
@@ -213,7 +218,7 @@ impl Springs {
         self.skirt.update(skeleton, root, whirl.over, delta, fresh);
         let torso = self.skirt.torso(skeleton, upright);
         for (index, chain) in self.chains.iter_mut().enumerate() {
-            let which = usize::from(!chain.is_hair);
+            let which = usize::from(!chain.is_free);
             let root = roots[which];
             let from_world = root.inverse();
             let root_turn = root.to_scale_rotation_translation().1;
@@ -249,7 +254,7 @@ impl Springs {
                     straight
                 };
                 let mut force = target * joint.stiffness + joint.gravity;
-                if !chain.is_hair {
+                if !chain.is_free {
                     let wind = bend.map_or(1.0, |(_, angle)| (1.0 - angle * 2.0).max(0.0));
                     force += whirl.force(from) * joint.stiffness * wind;
                 }
@@ -273,6 +278,9 @@ impl Springs {
                     && let Some(body) = &torso
                 {
                     next = body.push(which, next, joint.hit_radius, from, joint.length, straight);
+                }
+                if chain.is_sleeve {
+                    next = crate::sleeves::above_floor(next, from, at.y, joint.length, straight);
                 }
                 if !next.is_finite() {
                     next = from + straight * joint.length;

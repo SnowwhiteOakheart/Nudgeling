@@ -110,6 +110,7 @@ impl Rig for TestRig {
             garment("day", true),
             garment("night", true),
             garment("hat", false),
+            garment("shoes", false),
         ]
     }
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {

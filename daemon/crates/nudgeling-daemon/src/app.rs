@@ -2216,6 +2216,9 @@ async fn stage_event_loop(ctx: Ctx) {
             // Answered by the server itself.
             StageToDaemon::Console { .. } => {}
             StageToDaemon::OnOneLeg { state } => ctx.life.on_one_leg(state),
+            StageToDaemon::OnHandstand { state, held_s } => {
+                ctx.life.on_its_hands(state, held_s);
+            }
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
             StageToDaemon::TakesClicks { on } => {

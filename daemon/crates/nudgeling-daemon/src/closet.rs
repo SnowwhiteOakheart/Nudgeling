@@ -22,8 +22,10 @@ use crate::settings::SharedSettings;
 /// Name of the tool for the language model.
 pub const TOOL: &str = "change_clothes";
 
-/// The stage has to load nothing for it.
-const PATIENCE: Duration = Duration::from_millis(1500);
+/// The stage has to load nothing for it, but it bends down for its shoes.
+const PATIENCE: Duration = Duration::from_millis(4000);
+/// `id` of its shoes; the stage gives them this name.
+const SHOES: &str = "shoes";
 /// Names come from files of others.
 const LONGEST_NAME: usize = 40;
 const MOST_GARMENTS: usize = 40;
@@ -39,11 +41,13 @@ const ACCESSORIES: [(Accessory, &str, &str); 5] = [
     (Accessory::Crown, "Krone", "crown"),
 ];
 
-/// What German words begin with, and what files call it.
-const GERMAN: [(&str, &[&str]); 33] = [
+/// What German words begin with, and what files call it. All kinds of shoes are
+/// just "Shoes" to the stage.
+const GERMAN: [(&str, &[&str]); 37] = [
     ("beutel", &["bag"]),
     ("bleistift", &["pencil"]),
     ("blume", &["blossom"]),
+    ("boot", &["shoe"]),
     ("brosche", &["brooch"]),
     ("edelstein", &["gem"]),
     ("flügel", &["wing"]),
@@ -69,10 +73,13 @@ const GERMAN: [(&str, &[&str]); 33] = [
     ("schleife", &["bow", "ribbon"]),
     ("schließe", &["clasp"]),
     ("schuh", &["shoe"]),
+    ("sandale", &["shoe"]),
     ("schulter", &["pauldron"]),
+    ("sneaker", &["shoe"]),
     ("spange", &["clasp"]),
-    ("stiefel", &["boot"]),
+    ("stiefel", &["boot", "shoe"]),
     ("stift", &["pencil"]),
+    ("turnschuh", &["shoe"]),
     ("umhang", &["cloak", "cape"]),
 ];
 
@@ -337,6 +344,8 @@ impl Closet {
             let title = tidy(&garment.title);
             let (german, english) = if garment.is_look && title.is_empty() {
                 ("normales Aussehen", "usual look")
+            } else if garment.id == SHOES {
+                ("Schuhe", "shoes")
             } else {
                 (title.as_str(), title.as_str())
             };
@@ -607,6 +616,30 @@ mod tests {
         let unknown = closet.call(&json!({"put_on": ["crown"]})).await;
         assert_eq!(unknown, "not done: you have no crown");
         assert!(closet.call(&json!({})).await.starts_with("error"));
+    }
+
+    #[tokio::test]
+    async fn takes_off_its_shoes() {
+        let closet = closet();
+        closet.has_garments(vec![
+            garment("part:wings", "Wings"),
+            garment(SHOES, "Shoes"),
+        ]);
+        let shoes = Some((Piece::Garment(SHOES.into()), false));
+        for text in [
+            "Zieh deine Schuhe aus",
+            "Kannst du bitte mal deine Stiefel ausziehen?",
+            "Zieh dir die Turnschuhe aus!",
+            "Take off your shoes",
+            "Take your boots off",
+        ] {
+            assert_eq!(closet.hear(text, Language::De), shoes, "{text}");
+        }
+        assert!(closet.note(UiLanguage::De).contains("Schuhe"));
+        let off = closet.call(&json!({"take_off": ["Schuhe"]})).await;
+        assert_eq!(off, "done: shoes is off now");
+        let on = Some((Piece::Garment(SHOES.into()), true));
+        assert_eq!(closet.hear("Zieh die Schuhe wieder an", Language::De), on);
     }
 
     #[tokio::test]

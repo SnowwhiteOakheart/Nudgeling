@@ -82,7 +82,12 @@ impl Menu {
             } else {
                 ""
             };
-            if widgets::switch(ui, &part.title, help, part.is_on, !part.is_needed) {
+            // The file has no name for them: they are found by their surfaces.
+            let title = match part.id.as_str() {
+                "shoes" => view.t(T::WardrobeShoes),
+                _ => &part.title,
+            };
+            if widgets::switch(ui, title, help, part.is_on, !part.is_needed) {
                 switched(&part.id, !part.is_on);
             }
         }

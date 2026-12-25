@@ -12,6 +12,7 @@ use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::Posture;
 use crate::ragdoll::Points;
 use crate::skeleton::{Skeleton, arc};
+use crate::touch::{Contact, Touch};
 
 /// Elbows point down and back.
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
@@ -91,6 +92,8 @@ pub(crate) struct Ik {
     /// Body height; distances of gestures scale with it.
     height: f32,
     fingers: Fingers,
+    /// Where it can touch itself.
+    pub(crate) touch: Touch,
 }
 
 impl Ik {
@@ -116,6 +119,7 @@ impl Ik {
             rest_points: doll_pose::points(skeleton, true, height),
             height,
             fingers: Fingers::new(skeleton),
+            touch: Touch::default(),
         }
     }
 
@@ -127,6 +131,7 @@ impl Ik {
             && self.doll_weight > 0.001
         {
             doll_pose::apply(skeleton, doll, to_model, rest, self.doll_weight);
+            self.rise_above_ground(skeleton);
             return (0.0, 0.0);
         }
         let t = self.gesture_time;
@@ -143,6 +148,7 @@ impl Ik {
             self.crouch_down(skeleton);
         }
         self.raise_leg(skeleton);
+        self.stand_on_hands(skeleton);
         self.move_legs(skeleton);
         if self.soles.weight > 0.001 {
             solve_leg(
@@ -201,6 +207,17 @@ impl Ik {
             let at = skeleton.at(hips);
             let share = self.gesture.map_or(1.0, |g| g.grounded(self.gesture_time));
             skeleton.move_to(hips, at - Vec3::Y * gap * self.grounded * share);
+        }
+    }
+
+    /// Getting up, no foot goes through the floor on its way below the body.
+    fn rise_above_ground(&self, skeleton: &mut Skeleton) {
+        let share = smoothstep(0.0, 0.3, 1.0 - self.doll_weight);
+        if let (Some(gap), Some(hips)) = (foot_height(skeleton), skeleton.bone(B::Hips))
+            && gap < 0.0
+        {
+            let at = skeleton.at(hips);
+            skeleton.move_to(hips, at - Vec3::Y * gap * share);
         }
     }
 
@@ -298,6 +315,14 @@ impl Ik {
                 ELBOW_POLE
             };
             let mut target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            if let Some((down, up, wrist)) = gesture.hands_on_floor(t) {
+                let depth = self.touch.palm_depth(is_left, self.height);
+                target += up * (depth - wrist * self.height) * down;
+            }
+            if let Some(contact) = gesture.contact(is_left) {
+                self.touch_itself(skeleton, is_left, contact, pole);
+                continue;
+            }
             let meets = gesture.meets(t);
             if let Some(at) = self.meeting.filter(|_| meets > 0.0) {
                 let at = to_model.transform_point3(at);
@@ -312,6 +337,75 @@ impl Ik {
                 self.fingers.apply(skeleton, is_left, &curls, weight);
             }
         }
+    }
+
+    /// The hand comes to a place on the own body, and the finger or the palm
+    /// meets it.
+    fn touch_itself(&self, skeleton: &mut Skeleton, is_left: bool, contact: Contact, pole: Vec3) {
+        let (Some(gesture), Some(hand)) =
+            (self.gesture, skeleton.bone(ARMS[usize::from(is_left)][2]))
+        else {
+            return;
+        };
+        let t = self.gesture_time;
+        let weight = gesture.weight(t);
+        // First the fingers, as they are what touches.
+        if let Some(curls) = fingers::curls(gesture, is_left, t) {
+            self.fingers.apply(skeleton, is_left, &curls, weight);
+        }
+        let contact = contact.turned(skeleton);
+        let fingers = contact.fingers.normalize_or(Vec3::Y);
+        let (Some(spot), Some(part), Some(wanted)) = (
+            self.touch.spot(skeleton, contact.spot, is_left),
+            self.touch.part(skeleton, contact.part, is_left),
+            hand_turn(skeleton, is_left, fingers, contact.palm),
+        ) else {
+            return;
+        };
+        let from_wrist = skeleton.turn(hand).inverse() * (part - skeleton.at(hand));
+        let away = contact.away(gesture.near(t)) * self.height;
+        let wrist = spot + away - wanted * from_wrist;
+        solve_limb(skeleton, ARMS[usize::from(is_left)], wrist, weight, pole);
+        aim_hand(skeleton, is_left, fingers, contact.palm, weight);
+    }
+
+    /// Arms are not equally long: moves the body down until its hands reach the
+    /// floor, and up above them until the arms are straight.
+    fn stand_on_hands(&self, skeleton: &mut Skeleton) {
+        const STRAIGHT: f32 = 0.985;
+        const MOST: f32 = 0.2;
+        let Some(gesture) = self.gesture else { return };
+        let t = self.gesture_time;
+        let (lowers, raises) = gesture.on_its_arms(t);
+        let (Some(head), Some(hips)) = (skeleton.bone(B::Head), skeleton.bone(B::Hips)) else {
+            return;
+        };
+        let Some((_, up, wrist)) = gesture.hands_on_floor(t).filter(|_| lowers > 0.0) else {
+            return;
+        };
+        let (head_at, hips_at) = (skeleton.at(head), skeleton.at(hips));
+        let mut way: Option<f32> = None;
+        for is_left in [true, false] {
+            let [Some(upper), Some(lower), Some(hand)] =
+                ARMS[usize::from(is_left)].map(|b| skeleton.bone(b))
+            else {
+                continue;
+            };
+            let (shoulder, elbow) = (skeleton.at(upper), skeleton.at(lower));
+            let arm = shoulder.distance(elbow) + elbow.distance(skeleton.at(hand));
+            let depth = self.touch.palm_depth(is_left, self.height) - wrist * self.height;
+            let target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            let from = shoulder - target - up * depth;
+            let high = from.dot(up);
+            let aside = from.length_squared() - high * high;
+            let reach = arm * STRAIGHT;
+            let to = (reach * reach - aside).max(0.0).sqrt() - high;
+            way = Some(way.map_or(to, |way| way.min(to)));
+        }
+        let Some(way) = way else { return };
+        let way = way.clamp(-MOST * self.height, MOST * self.height);
+        let share = if way < 0.0 { lowers } else { raises };
+        skeleton.move_to(hips, hips_at + up * way * share);
     }
 
     /// Hips down, feet stay.
@@ -489,20 +583,28 @@ pub(crate) fn foot_height(skeleton: &Skeleton) -> Option<f32> {
         .reduce(f32::min)
 }
 
+/// Turn of the hand for fingers and palm that point there.
+fn hand_turn(skeleton: &Skeleton, is_left: bool, fingers: Vec3, palm: Vec3) -> Option<Quat> {
+    let hand = skeleton.bone(ARMS[usize::from(is_left)][2])?;
+    let out = Vec3::X * side(is_left);
+    let back = (fingers * palm.dot(fingers) - palm).try_normalize()?;
+    let turned = Mat3::from_cols(fingers, back, fingers.cross(back))
+        * Mat3::from_cols(out, Vec3::Y, out.cross(Vec3::Y)).transpose();
+    Some(Quat::from_mat3(&turned) * skeleton.rest_turns[hand])
+}
+
 /// Turns the hand from its rest (T-pose, palm down) to where fingers and palm
 /// should point. The forearm takes half of the twist, as a real one does.
 fn aim_hand(skeleton: &mut Skeleton, is_left: bool, fingers: Vec3, palm: Vec3, weight: f32) {
     let [_, lower, hand] = ARMS[usize::from(is_left)];
-    let (Some(lower), Some(hand)) = (skeleton.bone(lower), skeleton.bone(hand)) else {
+    let (Some(lower), Some(hand), Some(wanted)) = (
+        skeleton.bone(lower),
+        skeleton.bone(hand),
+        hand_turn(skeleton, is_left, fingers, palm),
+    ) else {
         return;
     };
     let out = Vec3::X * side(is_left);
-    let Some(back) = (fingers * palm.dot(fingers) - palm).try_normalize() else {
-        return;
-    };
-    let turned = Mat3::from_cols(fingers, back, fingers.cross(back))
-        * Mat3::from_cols(out, Vec3::Y, out.cross(Vec3::Y)).transpose();
-    let wanted = Quat::from_mat3(&turned) * skeleton.rest_turns[hand];
     let along = (skeleton.at(hand) - skeleton.at(lower)).normalize_or(out);
     let change = wanted * skeleton.turn(hand).inverse();
     let twist = wrap_angle(2.0 * change.xyz().dot(along).atan2(change.w));

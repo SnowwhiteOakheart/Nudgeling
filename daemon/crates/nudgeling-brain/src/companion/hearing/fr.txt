@@ -36,8 +36,12 @@ coin|pile ou face|lance une pièce
 dice|lance un dé|lance les dés
 guess|devine le nombre|pense à un nombre|jouons à deviner un nombre
 number|donne-moi un nombre|dis un nombre au hasard|choisis un nombre
-rps|pierre papier ciseaux|on joue|jouons à quelque chose
+rps|pierre papier ciseaux|on joue
 ball|jouons au ballon|attrape le ballon|on joue à la balle
+games_are|quels jeux connais-tu|jouons à quelque chose
+play_hide_and_seek|jouons à cache-cache|cache-toi
+play_tic_tac_toe|jouons au morpion|tic tac toe
+play_four_in_a_row|jouons à puissance quatre
 tasks_are|qu'est-ce qu'il y a sur ma liste|montre-moi mes tâches|qu'est-ce que je dois encore faire
 work_along|travaille avec moi|travaillons ensemble|prends ton ordinateur
 know_name|comment je m'appelle|tu connais mon nom|qui suis-je

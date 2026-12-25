@@ -99,10 +99,26 @@ gestures! {
     Kick "kick" 2.0,
     Pirouette "pirouette" 4.4,
     Backflip "backflip" 2.5,
+    Frontflip "frontflip" 2.5,
     Handstand "handstand" 7.6,
     HandstandFront "handstand_front" 7.6,
+    HandstandFails "handstand_fails" 5.2,
+    HandstandFrontFails "handstand_front_fails" 5.9,
     CartwheelLeft "cartwheel_left" 4.4,
     CartwheelRight "cartwheel_right" 4.4,
+    TouchNose "touch_nose" 3.4,
+    FingerToLips "finger_to_lips" 3.4,
+    TouchCheeks "touch_cheeks" 3.4,
+    TouchEars "touch_ears" 3.4,
+    CoverEyes "cover_eyes" 4.0,
+    TouchHead "touch_head" 3.4,
+    TouchBelly "touch_belly" 3.4,
+    TouchShoulders "touch_shoulders" 3.4,
+    TouchKnees "touch_knees" 3.8,
+    HandsOnHips "hands_on_hips" 4.0,
+    ThumbsUp "thumbs_up" 3.0,
+    Victory "victory" 3.0,
+    Shoes "shoes" 3.6,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -150,7 +166,8 @@ const PRONE_LOW: f32 = 1.45;
 /// Shares of the body height: it lies on its toes, and its hands are so far
 /// from them, so far apart and the wrists so high.
 const TOES: f32 = 0.08;
-const PRONE_HANDS: (f32, f32, f32) = (0.11, 0.025, 0.75);
+const PRONE_HANDS: (f32, f32) = (0.11, 0.75);
+pub(crate) const PRONE_WRIST: f32 = 0.025;
 /// A leg is raised to the side this far (radians).
 const LEG_UP: f32 = 0.85;
 /// On one leg it begins to sway, asks whether it may put the other one down,
@@ -186,10 +203,15 @@ impl Gesture {
                 | Self::Kick
                 | Self::Pirouette
                 | Self::Backflip
+                | Self::Frontflip
                 | Self::Handstand
                 | Self::HandstandFront
+                | Self::HandstandFails
+                | Self::HandstandFrontFails
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
+                | Self::TouchKnees
+                | Self::Shoes
         )
     }
 
@@ -267,8 +289,29 @@ impl Gesture {
                 | Self::Kick
                 | Self::Pirouette
                 | Self::HandstandFront
+                | Self::HandstandFrontFails
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
+                | Self::HandsOnHips
+                | Self::ThumbsUp
+                | Self::Victory
+        ) || self.touches_itself()
+    }
+
+    /// A hand goes to a place on its own body.
+    #[must_use]
+    pub const fn touches_itself(self) -> bool {
+        matches!(
+            self,
+            Self::TouchNose
+                | Self::FingerToLips
+                | Self::TouchCheeks
+                | Self::TouchEars
+                | Self::CoverEyes
+                | Self::TouchHead
+                | Self::TouchBelly
+                | Self::TouchShoulders
+                | Self::TouchKnees
         )
     }
 
@@ -290,6 +333,13 @@ impl Gesture {
                 | Self::CircleHips
                 | Self::BendSideways
                 | Self::Pirouette
+                | Self::HandsOnHips
+                | Self::TouchCheeks
+                | Self::TouchEars
+                | Self::CoverEyes
+                | Self::TouchHead
+                | Self::TouchBelly
+                | Self::TouchShoulders
         )
     }
 
@@ -331,6 +381,11 @@ impl Gesture {
             | Self::FlingAwayLeft
             | Self::FistBump
             | Self::HighFive
+            | Self::TouchNose
+            | Self::FingerToLips
+            | Self::TouchHead
+            | Self::ThumbsUp
+            | Self::Victory
             | Self::Fan => !is_left,
             _ => true,
         }
@@ -365,7 +420,7 @@ impl Gesture {
     /// Height of the feet above the floor in body heights.
     #[must_use]
     pub fn hop(self, t: f32) -> f32 {
-        if self == Self::Backflip {
+        if self.flips() {
             return Self::flip_hop(t);
         }
         if self != Self::Jump || t <= 0.0 || t >= HOPS * HOP_S {
@@ -387,7 +442,10 @@ impl Gesture {
                 let near = |t: f32| smoothstep(0.0, 0.75, t) * (1.0 - smoothstep(0.75, 1.6, t));
                 1.3 * near(t).max(near(self.duration() - t))
             }
-            Self::Backflip => Self::flip_squat(t),
+            Self::Backflip | Self::Frontflip => Self::flip_squat(t),
+            Self::Shoes => {
+                1.3 * smoothstep(0.1, 0.9, t) * smoothstep(0.1, 0.9, self.duration() - t)
+            }
             Self::Crouch => 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t)),
             Self::Jump => {
                 let (now, end) = (t % HOP_S, HOP_AIR.1);
@@ -540,10 +598,9 @@ impl Gesture {
             )),
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
             Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
-            Self::Handstand | Self::HandstandFront | Self::CartwheelLeft | Self::CartwheelRight => {
-                self.tumbling_aim(t)
-            }
-            _ => None,
+            Self::ThumbsUp => Some((Vec3::new(-out * 0.35, 0.1, 1.0), Vec3::new(-out, 0.0, 0.0))),
+            Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
+            _ => self.tumbling_aim(t),
         }
     }
 
@@ -634,10 +691,14 @@ impl Gesture {
             Self::PushUps => {
                 let angle = self.prone(t);
                 let (sin, cos) = angle.sin_cos();
-                let (apart, up, ahead) = PRONE_HANDS;
-                let up = up - toes(angle);
+                let (apart, ahead) = PRONE_HANDS;
+                let up = PRONE_WRIST - toes(angle);
                 Vec3::new(out * apart, up * cos + ahead * sin, ahead * cos - up * sin) * height
             }
+            Self::ThumbsUp => from_hips(out * 0.11, 0.2, 0.17),
+            Self::Victory => from_head(out * 0.13, -0.05, 0.1),
+            // At its feet.
+            Self::Shoes => Vec3::new(out * 0.075, 0.07, 0.1) * height,
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
             Self::Jump => {
@@ -677,9 +738,15 @@ impl Gesture {
             // Beside the head of the friend, who does the same.
             Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
             // Up to its hands on the floor.
-            Self::Handstand => Vec3::X * -0.45,
-            Self::HandstandFront => Vec3::X * -0.15,
+            Self::Handstand | Self::HandstandFails => Vec3::X * -0.45,
+            Self::HandstandFront | Self::HandstandFrontFails => Vec3::X * -0.15,
             Self::Backflip => Vec3::X * -0.2,
+            // Chin to the chest.
+            Self::Frontflip => Vec3::X * 0.35,
+            Self::FingerToLips => Vec3::X * 0.08,
+            Self::CoverEyes => Vec3::X * 0.18,
+            Self::Victory => Vec3::Z * -0.14,
+            Self::Shoes => Vec3::X * 0.2,
             _ => self.head_move(t),
         }
     }
@@ -703,7 +770,9 @@ impl Gesture {
             Self::TouchToes => {
                 0.75 * smoothstep(0.2, 1.2, t) * smoothstep(0.2, 1.2, self.duration() - t)
             }
-            Self::Backflip => 0.2 * self.squat(t),
+            Self::Backflip | Self::Frontflip => 0.2 * self.squat(t),
+            Self::Shoes => 0.45 * self.squat(t),
+            Self::TouchKnees => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
             Self::Crouch | Self::Jump => 0.22 * self.squat(t),
             _ => 0.0,

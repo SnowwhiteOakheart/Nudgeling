@@ -25,6 +25,7 @@ use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
+use crate::touch::Touch;
 use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
 
@@ -145,6 +146,7 @@ impl Avatar {
         };
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
+        ik.touch = Touch::measure(&model, &skeleton, height);
         let faces = Faces::new(&model);
         let mut out = Self {
             wardrobe: Wardrobe::new(&model, &skeleton, height, &faces),
@@ -213,9 +215,11 @@ impl Avatar {
     /// The same as if it was not turned over.
     fn upright_root(&self) -> Affine3A {
         let grip = Vec3::Y * self.height * GRIP_HEIGHT;
+        let upright = 0.5 + 0.5 * self.tumble.angle().cos();
         let tilted = Affine3A::from_rotation_translation(
             Quat::from_rotation_z(self.sway - self.tilt),
-            self.position,
+            // Without its shoes it stands on its soles.
+            self.position - Vec3::Y * self.wardrobe.lifts_off() * upright,
         );
         tilted
             * Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), grip)

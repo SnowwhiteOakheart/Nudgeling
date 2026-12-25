@@ -365,6 +365,12 @@ pub enum DaemonToStage {
         skill: f32,
     },
 
+    /// Begin this game, as if the user had chosen it in the menu.
+    StartGame {
+        /// Which one.
+        game: StageGame,
+    },
+
     /// Play rock, paper, scissors with the user, until [`Shown::HandsOver`]. A
     /// hand the user chooses comes as [`Together::ShowHand`].
     PlayHands,
@@ -996,7 +1002,10 @@ pub enum Gesture {
     Pirouette,
     /// A somersault backwards.
     Backflip,
-    /// Stands on its hands, choosing the view each time.
+    /// A somersault forwards.
+    Frontflip,
+    /// Stands on its hands, choosing the view each time. How long it stays up,
+    /// if at all, is different every time: [`StageToDaemon::OnHandstand`].
     Handstand,
     /// Faces the user while upside down.
     HandstandFront,
@@ -1004,6 +1013,56 @@ pub enum Gesture {
     HandstandSide,
     /// Two cartwheels, there and back.
     Cartwheel,
+    /// Puts a finger on its nose.
+    TouchNose,
+    /// Holds a finger to its lips.
+    FingerToLips,
+    /// Puts both forefingers to its cheeks.
+    TouchCheeks,
+    /// Touches its ears.
+    TouchEars,
+    /// Covers its eyes with its hands.
+    CoverEyes,
+    /// Lays a hand on its head.
+    TouchHead,
+    /// Lays its hands on its belly.
+    TouchBelly,
+    /// Touches its shoulders.
+    TouchShoulders,
+    /// Bends down and lays its hands on its knees.
+    TouchKnees,
+    /// Puts its hands on its hips.
+    HandsOnHips,
+    /// Shows the user a thumb.
+    ThumbsUp,
+    /// Shows the user two fingers.
+    Victory,
+}
+
+/// How a handstand goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HandstandState {
+    /// It is upside down.
+    Up,
+    /// It did not get up and stands on its feet again.
+    Failed,
+    /// It was up, lost its balance and fell over.
+    Fell,
+    /// It was up and stands on its feet again.
+    Down,
+}
+
+/// Games that only the stage can begin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StageGame {
+    /// The figure hides, the user seeks.
+    HideAndSeek,
+    /// On the board in the menu.
+    TicTacToe,
+    /// On the board in the menu.
+    FourInARow,
 }
 
 /// Standing on one leg.
@@ -1352,6 +1411,14 @@ pub enum StageToDaemon {
     OnOneLeg {
         /// What happened.
         state: OneLeg,
+    },
+
+    /// How a [`Gesture::Handstand`] goes.
+    OnHandstand {
+        /// What happened.
+        state: HandstandState,
+        /// How long it stood on its hands so far (s).
+        held_s: f32,
     },
 
     /// How the game of [`DaemonToStage::PlayBall`] goes.

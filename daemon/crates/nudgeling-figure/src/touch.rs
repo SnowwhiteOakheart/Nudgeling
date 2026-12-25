@@ -1,0 +1,446 @@
+//! Where a figure can touch itself, measured on its meshes at rest, so that a
+//! finger meets the nose of everybody and hands lie on the floor.
+
+use glam::{Quat, Vec3, vec3};
+
+use crate::blossom::{distance, rest_corners};
+use crate::bones::HumanBone as B;
+use crate::gesture::{Gesture, side};
+use crate::model::{Model, NodeId, Primitive};
+use crate::skeleton::Skeleton;
+
+/// From the head bone up to the eyes, compared to the height, as most have it.
+const EYES_ABOVE: f32 = 0.0365;
+/// From the wrist to the middle of the palm (body heights).
+const HALF_HAND: f32 = 0.045;
+/// How thick a hand is below the wrist, and how much that may differ.
+const PALM: (f32, f32, f32) = (0.012, 0.004, 0.03);
+/// Before and after it touches, the hand is so far away (body heights).
+const AWAY: f32 = 0.07;
+/// Hair hangs in front of what is meant.
+const HAIR: [&str; 6] = ["hair", "hairs", "bangs", "curl", "curls", "wings"];
+
+/// Places on the own body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Spot {
+    Nose,
+    Eye,
+    Cheek,
+    Ear,
+    Crown,
+    Belly,
+    Shoulder,
+    Knee,
+}
+
+const SPOTS: [Spot; 8] = [
+    Spot::Nose,
+    Spot::Eye,
+    Spot::Cheek,
+    Spot::Ear,
+    Spot::Crown,
+    Spot::Belly,
+    Spot::Shoulder,
+    Spot::Knee,
+];
+
+/// What of the hand touches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Tip of the index finger.
+    Tip,
+    Palm,
+}
+
+/// How a hand touches a spot, for a head that looks ahead.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Contact {
+    pub(crate) spot: Spot,
+    pub(crate) part: Part,
+    /// Where fingers and palm point.
+    pub(crate) fingers: Vec3,
+    pub(crate) palm: Vec3,
+}
+
+/// A point that moves with a bone, in its space.
+#[derive(Debug, Clone, Copy)]
+struct Mark {
+    node: NodeId,
+    at: Vec3,
+}
+
+impl Mark {
+    fn new(skeleton: &Skeleton, node: NodeId, at: Vec3) -> Self {
+        let into = skeleton.rest_globals[node].inverse();
+        Self {
+            node,
+            at: into.transform_point3(at),
+        }
+    }
+
+    fn now(self, skeleton: &Skeleton) -> Vec3 {
+        skeleton.globals[self.node].transform_point3(self.at)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Hand {
+    tip: Mark,
+    palm: Mark,
+    /// The palm is so far below the wrist (m).
+    depth: f32,
+}
+
+/// See the module.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Touch {
+    /// Of its right and its left side, as in [`SPOTS`].
+    spots: Vec<[Mark; 2]>,
+    hands: [Option<Hand>; 2],
+}
+
+impl Touch {
+    pub(crate) fn measure(model: &Model, skeleton: &Skeleton, height: f32) -> Self {
+        let body = Surface::new(model, skeleton);
+        Self {
+            spots: spots(&body, skeleton, height).unwrap_or_default(),
+            hands: [false, true].map(|is_left| hand(&body, skeleton, is_left, height)),
+        }
+    }
+
+    /// Where a spot is now, model space.
+    pub(crate) fn spot(&self, skeleton: &Skeleton, spot: Spot, is_left: bool) -> Option<Vec3> {
+        let place = SPOTS.iter().position(|s| *s == spot)?;
+        let marks = self.spots.get(place)?;
+        Some(marks[usize::from(is_left)].now(skeleton))
+    }
+
+    /// Where the touching part of a hand is now, model space.
+    pub(crate) fn part(&self, skeleton: &Skeleton, part: Part, is_left: bool) -> Option<Vec3> {
+        let hand = self.hands[usize::from(is_left)]?;
+        let mark = match part {
+            Part::Tip => hand.tip,
+            Part::Palm => hand.palm,
+        };
+        Some(mark.now(skeleton))
+    }
+
+    /// How high the wrist is above the floor if the hand lies on it (m).
+    pub(crate) fn palm_depth(&self, is_left: bool, height: f32) -> f32 {
+        self.hands[usize::from(is_left)].map_or(PALM.0 * height, |hand| hand.depth)
+    }
+}
+
+/// Every triangle of the figure at rest, and which bone moves its corners.
+struct Surface {
+    corners: Vec<Vec3>,
+    bones: Vec<NodeId>,
+    triangles: Vec<([usize; 3], Kind)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Skin,
+    Hair,
+    Other,
+}
+
+impl Surface {
+    fn new(model: &Model, skeleton: &Skeleton) -> Self {
+        let mut top = skeleton.bone(B::Hips).unwrap_or_default();
+        while let Some(parent) = skeleton.parent(top) {
+            top = parent;
+        }
+        let mut out = Self {
+            corners: Vec::new(),
+            bones: Vec::new(),
+            triangles: Vec::new(),
+        };
+        for primitive in &model.primitives {
+            let Some(corners) = rest_corners(model, skeleton, primitive, top) else {
+                continue;
+            };
+            let first = out.corners.len();
+            let count = corners.len();
+            let node = model.instances[primitive.instance].node;
+            let names = [
+                &model.nodes[node].name,
+                &model.materials[primitive.material].name,
+            ];
+            let named = |list: &[&str]| {
+                names.iter().any(|name| {
+                    let words = crate::wardrobe::words(name);
+                    words.iter().any(|w| list.contains(&w.as_str()))
+                })
+            };
+            let kind = if named(&HAIR) {
+                Kind::Hair
+            } else if named(&["skin"]) {
+                Kind::Skin
+            } else {
+                Kind::Other
+            };
+            out.bones
+                .extend((0..count).map(|i| bone_of(model, primitive, i)));
+            out.corners.extend(corners);
+            let corners = primitive.indices.as_chunks::<3>().0.iter();
+            out.triangles.extend(corners.filter_map(|c| {
+                let c = [c[0] as usize, c[1] as usize, c[2] as usize];
+                let is_whole = c.iter().all(|i| *i < count);
+                is_whole.then(|| (c.map(|i| first + i), kind))
+            }));
+        }
+        out
+    }
+
+    /// The first point of the figure on the way.
+    fn hit(&self, from: Vec3, along: Vec3, with_hair: bool) -> Option<Vec3> {
+        self.triangles
+            .iter()
+            .filter(|(_, kind)| with_hair || *kind != Kind::Hair)
+            .filter_map(|(c, _)| distance(from, along, c.map(|i| self.corners[i])))
+            .filter(|d| *d > 0.0)
+            .min_by(f32::total_cmp)
+            .map(|d| from + along * d)
+    }
+
+    /// Corners that move with `top` or what is below it; only the skin, without
+    /// a wide sleeve, if the file says what that is.
+    fn of(&self, skeleton: &Skeleton, top: NodeId) -> Vec<Vec3> {
+        let some = |is_wanted: fn(Kind) -> bool| -> Vec<Vec3> {
+            let triangles = self.triangles.iter().filter(|(_, kind)| is_wanted(*kind));
+            let used = triangles.flat_map(|(corners, _)| corners);
+            used.filter(|i| skeleton.is_within(self.bones[**i], top))
+                .map(|i| self.corners[*i])
+                .collect()
+        };
+        let skin = some(|kind| kind == Kind::Skin);
+        if skin.is_empty() {
+            some(|_| true)
+        } else {
+            skin
+        }
+    }
+}
+
+/// The bone that moves a corner most.
+fn bone_of(model: &Model, primitive: &Primitive, corner: usize) -> NodeId {
+    let mesh = &model.instances[primitive.instance];
+    let (Some(skin), Some(joints)) = (mesh.skin, primitive.joints.get(corner)) else {
+        return mesh.node;
+    };
+    let weights = primitive.weights[corner].to_array();
+    let most = joints
+        .iter()
+        .zip(weights)
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    most.and_then(|(joint, _)| model.skins[skin].joints.get(usize::from(*joint)))
+        .copied()
+        .unwrap_or(mesh.node)
+}
+
+fn hand(body: &Surface, skeleton: &Skeleton, is_left: bool, height: f32) -> Option<Hand> {
+    let (wrist, distal) = if is_left {
+        (B::LeftHand, B::LeftIndexDistal)
+    } else {
+        (B::RightHand, B::RightIndexDistal)
+    };
+    let wrist = skeleton.bone(wrist)?;
+    let at = skeleton.rest_at(wrist);
+    let out = Vec3::X * side(is_left);
+    let corners = body.of(skeleton, wrist);
+    let depth = corners.iter().map(|c| at.y - c.y).fold(0.0, f32::max);
+    let depth = if corners.is_empty() {
+        PALM.0 * height
+    } else {
+        depth.clamp(PALM.1 * height, PALM.2 * height)
+    };
+    let finger = skeleton.bone(distal).unwrap_or(wrist);
+    let far = |a: &Vec3, b: &Vec3| a.dot(out).total_cmp(&b.dot(out));
+    let tip = body.of(skeleton, finger).into_iter().max_by(far);
+    let tip = tip.unwrap_or(at + out * height * HALF_HAND * 2.2);
+    Some(Hand {
+        tip: Mark::new(skeleton, finger, tip),
+        palm: Mark::new(
+            skeleton,
+            wrist,
+            at + out * height * HALF_HAND - Vec3::Y * depth,
+        ),
+        depth,
+    })
+}
+
+/// `None` without a head.
+fn spots(body: &Surface, skeleton: &Skeleton, height: f32) -> Option<Vec<[Mark; 2]>> {
+    let head = skeleton.bone(B::Head)?;
+    let head_at = skeleton.rest_at(head);
+    let eye = |bone| skeleton.bone(bone).map(|eye| skeleton.rest_at(eye));
+    // Some have a larger head than others: the eyes tell.
+    let above = eye(B::LeftEye).map_or(0.0, |eye| eye.y - head_at.y);
+    let unit = height * (above / (height * EYES_ABOVE)).clamp(1.0, 1.8);
+    let eyes = [(B::RightEye, -1.0), (B::LeftEye, 1.0)].map(|(bone, out)| {
+        eye(bone).unwrap_or(head_at + vec3(out * 0.021, EYES_ABOVE, 0.045) * unit)
+    });
+    let level = eyes[0].y;
+    let face = |x: f32, y: f32| {
+        let from = vec3(head_at.x + x, y, head_at.z + unit * 0.5);
+        body.hit(from, Vec3::NEG_Z, false)
+            .filter(|at| at.z > head_at.z)
+            .unwrap_or(vec3(head_at.x + x, y, eyes[0].z + unit * 0.012))
+    };
+    // The point of the nose is what comes out most between eyes and mouth.
+    let nose = (4..=26_u8)
+        .map(|down| face(0.0, level - unit * 0.001 * f32::from(down)))
+        .max_by(|a, b| a.z.total_cmp(&b.z))?;
+    let hips = skeleton.bone(B::Hips)?;
+    let spine = skeleton.bone(B::Spine).unwrap_or(hips);
+    let pick = |spot: Spot, is_left: bool| {
+        let out = side(is_left);
+        let bone = |left, right| skeleton.bone(if is_left { left } else { right });
+        match spot {
+            Spot::Nose => (head, nose),
+            Spot::Eye => {
+                let eye = eyes[usize::from(is_left)];
+                (head, face(eye.x - head_at.x, eye.y))
+            }
+            Spot::Cheek => (head, face(out * unit * 0.024, nose.y - unit * 0.004)),
+            Spot::Ear => {
+                let level = vec3(head_at.x, level - unit * 0.008, head_at.z);
+                let from = level + Vec3::X * out * unit * 0.5;
+                let usual = level + Vec3::X * out * unit * 0.055;
+                (head, body.hit(from, Vec3::X * -out, true).unwrap_or(usual))
+            }
+            Spot::Crown => {
+                // On its side of the head, where the hand comes from.
+                let aside = head_at + Vec3::X * out * unit * 0.03;
+                let from = aside + Vec3::Y * unit * 0.5;
+                let usual = aside + Vec3::Y * unit * 0.12;
+                (head, body.hit(from, Vec3::NEG_Y, true).unwrap_or(usual))
+            }
+            Spot::Belly => {
+                let at = skeleton.rest_at(hips) + vec3(out * 0.05, 0.065, 0.0) * height;
+                let hit = body.hit(at + Vec3::Z * height * 0.5, Vec3::NEG_Z, false);
+                (spine, hit.unwrap_or(at + Vec3::Z * height * 0.07))
+            }
+            Spot::Shoulder => {
+                let node = bone(B::LeftUpperArm, B::RightUpperArm).unwrap_or(spine);
+                let at = skeleton.rest_at(node);
+                let hit = body.hit(at + Vec3::Y * height * 0.3, Vec3::NEG_Y, false);
+                // It moves with the chest, not with the arm.
+                let node = skeleton.parent(node).unwrap_or(node);
+                (node, hit.unwrap_or(at + Vec3::Y * height * 0.03))
+            }
+            Spot::Knee => {
+                let node = bone(B::LeftLowerLeg, B::RightLowerLeg).unwrap_or(hips);
+                let at = skeleton.rest_at(node);
+                let hit = body.hit(at + Vec3::Z * height * 0.3, Vec3::NEG_Z, false);
+                (node, hit.unwrap_or(at + Vec3::Z * height * 0.04))
+            }
+        }
+    };
+    let mark = |spot, is_left| {
+        let (node, at) = pick(spot, is_left);
+        Mark::new(skeleton, node, at)
+    };
+    Some(
+        SPOTS
+            .iter()
+            .map(|spot| [mark(*spot, false), mark(*spot, true)])
+            .collect(),
+    )
+}
+
+impl Spot {
+    const fn is_on_the_head(self) -> bool {
+        !matches!(self, Self::Belly | Self::Shoulder | Self::Knee)
+    }
+}
+
+impl Contact {
+    /// Turned as the head is now.
+    pub(crate) fn turned(self, skeleton: &Skeleton) -> Self {
+        let Some(head) = skeleton
+            .bone(B::Head)
+            .filter(|_| self.spot.is_on_the_head())
+        else {
+            return self;
+        };
+        let turn: Quat = skeleton.turn(head) * skeleton.rest_turns[head].inverse();
+        Self {
+            fingers: turn * self.fingers,
+            palm: turn * self.palm,
+            ..self
+        }
+    }
+
+    /// The way back from the spot until the hand touches it (body heights).
+    pub(crate) fn away(self, near: f32) -> Vec3 {
+        let to = match self.part {
+            Part::Tip => self.fingers,
+            Part::Palm => self.palm,
+        };
+        to.normalize_or_zero() * -AWAY * (1.0 - near)
+    }
+}
+
+impl Gesture {
+    /// What a hand touches in this gesture, if anything.
+    pub(crate) fn contact(self, is_left: bool) -> Option<Contact> {
+        let out = side(is_left);
+        let (spot, part, fingers, palm) = match self {
+            Self::TouchNose => (
+                Spot::Nose,
+                Part::Tip,
+                vec3(-out * 0.45, 0.45, -0.8),
+                vec3(-out * 0.6, -0.6, -0.3),
+            ),
+            // Upright before the lips.
+            Self::FingerToLips => (
+                Spot::Nose,
+                Part::Tip,
+                vec3(-out * 0.15, 1.0, -0.12),
+                vec3(-out, 0.0, -0.5),
+            ),
+            Self::TouchCheeks => (
+                Spot::Cheek,
+                Part::Tip,
+                vec3(-out * 0.6, 0.45, -0.7),
+                vec3(-out * 0.5, -0.4, -0.6),
+            ),
+            Self::TouchEars => (
+                Spot::Ear,
+                Part::Tip,
+                vec3(-out * 0.45, 0.9, -0.25),
+                vec3(-out, -0.2, -0.2),
+            ),
+            Self::CoverEyes => (
+                Spot::Eye,
+                Part::Palm,
+                vec3(-out * 0.45, 1.0, 0.0),
+                Vec3::NEG_Z,
+            ),
+            Self::TouchHead => (
+                Spot::Crown,
+                Part::Palm,
+                vec3(-out, 0.35, -0.2),
+                vec3(-out * 0.4, -1.0, 0.0),
+            ),
+            Self::TouchBelly => (Spot::Belly, Part::Palm, vec3(-out, -0.15, 0.0), Vec3::NEG_Z),
+            Self::TouchShoulders => (
+                Spot::Shoulder,
+                Part::Tip,
+                vec3(-out * 0.75, -0.55, -0.3),
+                vec3(-out * 0.5, -0.8, 0.0),
+            ),
+            Self::TouchKnees => (Spot::Knee, Part::Palm, vec3(0.0, -1.0, 0.25), Vec3::NEG_Z),
+            _ => return None,
+        };
+        let uses = self.uses_hand(is_left);
+        uses.then_some(Contact {
+            spot,
+            part,
+            fingers,
+            palm,
+        })
+    }
+}

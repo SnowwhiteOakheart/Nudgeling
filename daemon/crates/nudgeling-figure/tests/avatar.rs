@@ -597,3 +597,91 @@ fn a_clip_looks_the_same_on_every_figure() {
         assert!(most < 20.0, "{name}: {most} degrees off");
     }
 }
+
+/// Corners of the skin on a finger, a palm or the head, as posed.
+fn skin(avatar: &Avatar, below: B) -> Vec<Vec3> {
+    let (model, pose) = (avatar.model(), avatar.pose());
+    let top = model.bone(below).expect("bone");
+    let is_within = |mut node: usize| {
+        loop {
+            if node == top {
+                return true;
+            }
+            match model.nodes[node].parent {
+                Some(parent) => node = parent,
+                None => return false,
+            }
+        }
+    };
+    let mut out = Vec::new();
+    for primitive in &model.primitives {
+        let Some(skin) = model.instances[primitive.instance].skin else {
+            continue;
+        };
+        if !model.materials[primitive.material].name.contains("SKIN") {
+            continue;
+        }
+        let skin = &model.skins[skin];
+        for i in primitive.indices.iter().map(|i| *i as usize) {
+            let weights = primitive.weights[i].to_array();
+            let joints = primitive.joints[i].map(usize::from);
+            let most = (0..4).max_by(|a, b| weights[*a].total_cmp(&weights[*b]));
+            if !most.is_some_and(|m| is_within(skin.joints[joints[m]])) {
+                continue;
+            }
+            let at = joints.iter().zip(weights).map(|(joint, weight)| {
+                let global = pose.globals[skin.joints[*joint]] * skin.inverse_binds[*joint];
+                global.transform_point3(primitive.positions[i]) * weight
+            });
+            out.push(pose.root.transform_point3(at.sum()));
+        }
+    }
+    out
+}
+
+#[test]
+fn puts_its_hands_on_the_floor_and_its_finger_on_its_nose() {
+    for (name, mut avatar) in avatars() {
+        if avatar.model().skins.is_empty() || name == "placeholder" {
+            continue;
+        }
+        let h = avatar.height();
+        for (how, t) in [
+            ("handstand", 3.8),
+            ("handstand_front", 3.8),
+            ("push_ups", 3.2),
+        ] {
+            run(&mut avatar, 1.0);
+            for _ in 0..60 {
+                avatar.set_gesture(how, t);
+                avatar.update(FRAME);
+            }
+            for hand in [B::LeftHand, B::RightHand] {
+                let low = skin(&avatar, hand)
+                    .iter()
+                    .map(|c| c.y)
+                    .fold(f32::MAX, f32::min);
+                assert!(
+                    low.abs() < 0.012 * h,
+                    "{name}: {how}, {hand:?} {low} above the floor"
+                );
+            }
+            avatar.set_gesture("", 0.0);
+        }
+        run(&mut avatar, 1.0);
+        for _ in 0..60 {
+            avatar.set_gesture("touch_nose", 1.7);
+            avatar.update(FRAME);
+        }
+        let head = skin(&avatar, B::Head);
+        let closest = skin(&avatar, B::RightIndexDistal)
+            .iter()
+            .flat_map(|tip| head.iter().map(move |c| c.distance(*tip)))
+            .fold(f32::MAX, f32::min);
+        assert!(
+            closest < 0.012 * h,
+            "{name}: its finger is {closest} from the nose"
+        );
+        avatar.set_gesture("", 0.0);
+    }
+}

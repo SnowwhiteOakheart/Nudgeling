@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 use glam::{Affine3A, Quat, Vec3};
 
 use crate::ease::{lerp, smoothstep, wrap_angle};
-use crate::gesture::{Gesture, side};
+use crate::gesture::{Gesture, PRONE_WRIST, side};
 
 /// The body turns around this height.
 const CENTER: f32 = 0.53;
@@ -102,6 +102,13 @@ const SPINS: f32 = 3.0;
 const HANDSTAND_WAY: f32 = 0.45;
 /// Finish the half turn before planting the hands.
 const FRONT_TURN_S: f32 = 0.7;
+/// Then it is upside down (s).
+const HANDSTAND_UP_S: f32 = 2.0;
+const FRONT_UP_S: f32 = 2.25;
+/// How far it gets when it fails: once hardly, then nearly.
+const TRIES: (f32, f32) = (1.35, 1.8);
+/// A wrist above the floor, before the hand is measured.
+pub(crate) const WRIST: f32 = 0.03;
 const CARTWHEEL_WAY: f32 = 1.1;
 
 /// There from `from` to `to`, back the same way at the end of `total`.
@@ -115,7 +122,13 @@ impl Gesture {
     pub const fn is_from_the_side(self) -> bool {
         matches!(
             self,
-            Self::PushUps | Self::Kick | Self::Backflip | Self::Handstand
+            Self::PushUps
+                | Self::Shoes
+                | Self::Kick
+                | Self::Backflip
+                | Self::Frontflip
+                | Self::Handstand
+                | Self::HandstandFails
         )
     }
 
@@ -130,14 +143,56 @@ impl Gesture {
     }
 
     const fn tumbles(self) -> bool {
+        self.flips() || self.on_its_hands()
+    }
+
+    /// Turns over in the air.
+    pub(crate) const fn flips(self) -> bool {
+        matches!(self, Self::Backflip | Self::Frontflip)
+    }
+
+    /// A handstand that works out or not.
+    #[must_use]
+    pub const fn is_handstand(self) -> bool {
         matches!(
             self,
-            Self::Backflip
-                | Self::Handstand
+            Self::Handstand
                 | Self::HandstandFront
-                | Self::CartwheelLeft
-                | Self::CartwheelRight
+                | Self::HandstandFails
+                | Self::HandstandFrontFails
         )
+    }
+
+    /// Turns over with the hands on the floor.
+    const fn on_its_hands(self) -> bool {
+        self.is_handstand() || matches!(self, Self::CartwheelLeft | Self::CartwheelRight)
+    }
+
+    /// Shows a handstand to the viewer, so it turns its back to them first.
+    const fn turns_before(self) -> bool {
+        matches!(self, Self::HandstandFront | Self::HandstandFrontFails)
+    }
+
+    /// From when to when it stands on its hands (s). Whoever plays it may make
+    /// this longer or shorter.
+    #[must_use]
+    pub fn hold(self) -> Option<(f32, f32)> {
+        let up = match self {
+            Self::Handstand => HANDSTAND_UP_S,
+            Self::HandstandFront => FRONT_UP_S,
+            _ => return None,
+        };
+        Some((up, self.duration() - up))
+    }
+
+    /// The same handstand, but it does not get up.
+    #[must_use]
+    pub const fn failing(self) -> Self {
+        match self {
+            Self::Handstand => Self::HandstandFails,
+            Self::HandstandFront => Self::HandstandFrontFails,
+            other => other,
+        }
     }
 
     /// When it turns back to the user at the end of showing its back.
@@ -152,7 +207,7 @@ impl Gesture {
         match self {
             Self::TurnAround => true,
             Self::ShowBack => t < TURNS_S || t > self.turns_back_at(),
-            Self::HandstandFront => t.min(self.duration() - t) < FRONT_TURN_S,
+            _ if self.turns_before() => t.min(self.duration() - t) < FRONT_TURN_S,
             _ => false,
         }
     }
@@ -164,7 +219,7 @@ impl Gesture {
             Self::TurnAround => TAU * smoothstep(0.1, 1.7, t),
             Self::ShowBack => PI * there_and_back(0.1, TURNS_S, self.duration(), t),
             // Pitching forward by pi reverses the face's direction.
-            Self::HandstandFront => PI * there_and_back(0.0, FRONT_TURN_S, self.duration(), t),
+            _ if self.turns_before() => PI * there_and_back(0.0, FRONT_TURN_S, self.duration(), t),
             Self::Pirouette => SPINS * TAU * smoothstep(0.8, 3.4, t),
             _ => 0.0,
         }
@@ -174,13 +229,19 @@ impl Gesture {
     fn over(self, t: f32) -> f32 {
         match self {
             // There, stays, and back.
-            Self::Handstand => PI * there_and_back(0.4, 2.0, self.duration(), t),
-            Self::HandstandFront => PI * there_and_back(FRONT_TURN_S, 2.25, self.duration(), t),
+            Self::Handstand => PI * there_and_back(0.4, HANDSTAND_UP_S, self.duration(), t),
+            Self::HandstandFront => {
+                PI * there_and_back(FRONT_TURN_S, FRONT_UP_S, self.duration(), t)
+            }
+            Self::HandstandFails => tries(t - 0.4),
+            Self::HandstandFrontFails => tries(t - FRONT_TURN_S),
             // The second wheel takes the way of the first one back.
             Self::CartwheelLeft | Self::CartwheelRight => {
                 TAU * there_and_back(0.3, 1.95, self.duration(), t)
             }
-            Self::Backflip => TAU * smoothstep(FLIP_AIR.0 + 0.02, FLIP_AIR.1 - 0.03, t),
+            Self::Backflip | Self::Frontflip => {
+                TAU * smoothstep(FLIP_AIR.0 + 0.02, FLIP_AIR.1 - 0.03, t)
+            }
             _ => 0.0,
         }
     }
@@ -196,9 +257,14 @@ impl Gesture {
                 pitch: -over,
                 ..Tumble::default()
             },
-            Self::Handstand | Self::HandstandFront => {
+            Self::Frontflip => Tumble {
+                pitch: over,
+                ..Tumble::default()
+            },
+            _ if self.is_handstand() => {
                 let balances = 0.03 * (t * 4.3).sin() * smoothstep(PI - 0.4, PI, over);
-                let ahead = HANDSTAND_WAY * smoothstep(0.0, 2.4, over);
+                let ahead =
+                    self.hands_ahead(over) - HANDSTAND_WAY * (1.0 - smoothstep(0.0, 2.4, over));
                 Tumble {
                     pitch: over + balances,
                     roll: 0.0,
@@ -221,7 +287,7 @@ impl Gesture {
     pub(crate) fn tumbling_hand(self, is_left: bool, t: f32, head: Vec3, height: f32) -> Vec3 {
         let out = side(is_left);
         let from_head = |x: f32, y: f32, z: f32| head + Vec3::new(x, y, z) * height;
-        if self == Self::Backflip {
+        if self.flips() {
             // Swings back, up, and then holds the shins.
             let back = smoothstep(0.1, 0.45, t) * (1.0 - smoothstep(0.5, 0.75, t));
             let hold = flip_tuck(t);
@@ -229,12 +295,12 @@ impl Gesture {
                 from_head(out * 0.12, 0.2, 0.08).lerp(from_head(out * 0.14, -0.42, -0.2), back);
             return up.lerp(from_head(out * 0.08, -0.4, 0.2), hold);
         }
-        let floor = if matches!(self, Self::Handstand | Self::HandstandFront) {
-            Vec3::new(out * 0.1, 0.03, HANDSTAND_WAY)
+        let floor = if self.is_handstand() {
+            Vec3::new(out * 0.1, WRIST, self.hands_ahead(self.over(t)))
         } else {
             Vec3::new(
                 self.wheels_to() * CARTWHEEL_WAY * 0.5 + out * 0.12,
-                0.03,
+                WRIST,
                 0.03,
             )
         };
@@ -242,9 +308,54 @@ impl Gesture {
         from_head(out * 0.14, 0.28, 0.06).lerp(floor, self.hands_down(t))
     }
 
+    /// How far the hands of a handstand are before the place where it stood. Seen
+    /// from the front they would be behind the edge it stands on, and look as if
+    /// they hovered: there the body comes forward above them, and they with it.
+    fn hands_ahead(self, over: f32) -> f32 {
+        let comes = if self.turns_before() {
+            smoothstep(1.7, 2.7, over)
+        } else {
+            0.0
+        };
+        HANDSTAND_WAY * (1.0 - comes)
+    }
+
     /// A place on the floor as seen from the turned body, model space.
     fn on_floor(self, t: f32, at: Vec3, height: f32) -> Vec3 {
         self.tumble(t).place(height).inverse().transform_point3(at)
+    }
+
+    /// Lies with its hands on the floor: how firmly, where up is in model space,
+    /// and how high the wrists are in [`Self::hand_target`] (body heights).
+    pub(crate) fn hands_on_floor(self, t: f32) -> Option<(f32, Vec3, f32)> {
+        if self == Self::PushUps {
+            let (sin, cos) = self.prone(t).sin_cos();
+            return Some((1.0, Vec3::new(0.0, cos, -sin), PRONE_WRIST));
+        }
+        let down = self.on_its_hands().then(|| self.hands_down(t));
+        let up = self.tumble(t).place(1.0).inverse();
+        down.filter(|down| *down > 0.0)
+            .map(|down| (down, up.transform_vector3(Vec3::Y), WRIST))
+    }
+
+    /// How far the body is moved so that the arms carry it: down until they reach
+    /// the floor, and up until they are straight.
+    pub(crate) fn on_its_arms(self, t: f32) -> (f32, f32) {
+        if !self.on_its_hands() {
+            return (0.0, 0.0);
+        }
+        let angle = self.tumble(t).angle();
+        (smoothstep(0.9, 1.6, angle), smoothstep(2.0, 2.9, angle))
+    }
+
+    /// Bends down until its hands are at the knees.
+    pub(crate) fn bows_to_its_knees(self, t: f32) -> f32 {
+        there_and_back(0.1, 0.9, self.duration(), t)
+    }
+
+    /// How close a hand is to what it touches on its own body.
+    pub(crate) fn near(self, t: f32) -> f32 {
+        there_and_back(0.45, 0.85, self.duration(), t)
     }
 
     /// How far the hands are on the floor.
@@ -254,7 +365,7 @@ impl Gesture {
 
     /// Fingers and palm of a hand while the body turns over.
     pub(crate) fn tumbling_aim(self, t: f32) -> Option<(Vec3, Vec3)> {
-        if self == Self::Backflip {
+        if !self.on_its_hands() {
             return None;
         }
         let into = self.tumble(t).place(1.0).inverse();
@@ -277,7 +388,7 @@ impl Gesture {
         let over = self.over(t);
         let goes = |over: f32| smoothstep(0.0, 0.2, over) * (1.0 - smoothstep(1.6, 2.3, over));
         let (weight, shift) = match self {
-            Self::Handstand | Self::HandstandFront if is_left => (goes(over), Vec3::ZERO),
+            _ if self.is_handstand() && is_left => (goes(over), Vec3::ZERO),
             Self::CartwheelLeft | Self::CartwheelRight => {
                 let way = self.wheels_to();
                 if is_left == (way > 0.0) {
@@ -296,13 +407,13 @@ impl Gesture {
     pub(crate) fn leg(self, is_left: bool, t: f32) -> Leg {
         let over = self.over(t);
         match self {
-            Self::Backflip => Leg {
+            Self::Backflip | Self::Frontflip => Leg {
                 pitch: -1.9 * flip_tuck(t),
                 out: 0.0,
                 knee: 2.0 * flip_tuck(t),
             },
             // One goes up first; above, they balance.
-            Self::Handstand | Self::HandstandFront => {
+            _ if self.is_handstand() => {
                 let first = if is_left {
                     0.0
                 } else {
@@ -374,6 +485,14 @@ impl Gesture {
                     roll: 0.0,
                 }
             }
+            Self::TouchKnees => {
+                let down = self.bows_to_its_knees(t);
+                Hips {
+                    shift: Vec3::new(0.0, -0.015, -0.06) * down,
+                    pitch: 0.5 * down,
+                    roll: 0.0,
+                }
+            }
             // Over the foot it stands on.
             Self::Pirouette => Hips {
                 shift: Vec3::X * 0.035 * self.spins(t),
@@ -431,6 +550,8 @@ impl Gesture {
             | Self::TiltHeadRight
             | Self::CircleHead
             | Self::TouchToes
+            | Self::TouchKnees
+            | Self::Shoes
             | Self::Pirouette => self.weight(t),
             Self::ShowBack => self.turn(t) / PI,
             _ if self.tumbles() => self.weight(t),
@@ -471,7 +592,7 @@ impl Gesture {
         let from_head = |x: f32, y: f32, z: f32| head + Vec3::new(x, y, z) * height;
         let from_hips = |x: f32, y: f32, z: f32| hips + Vec3::new(x, y, z) * height;
         Some(match self {
-            Self::SwayHips | Self::CircleHips | Self::BendSideways => {
+            Self::SwayHips | Self::CircleHips | Self::BendSideways | Self::HandsOnHips => {
                 from_hips(out * 0.105, 0.045, 0.035)
             }
             Self::WiggleFingers => from_head(out * 0.17, -0.03, 0.12),
@@ -487,17 +608,20 @@ impl Gesture {
     }
 }
 
+/// How far over it gets in two tries that both fail.
+fn tries(t: f32) -> f32 {
+    let first = smoothstep(0.0, 0.9, t) * (1.0 - smoothstep(1.1, 1.9, t));
+    let second = smoothstep(2.0, 2.9, t) * (1.0 - smoothstep(3.2, 4.4, t));
+    TRIES.0 * first + TRIES.1 * second
+}
+
 /// How tightly it is rolled up during the flip.
 fn flip_tuck(t: f32) -> f32 {
     smoothstep(0.82, 0.98, t) * (1.0 - smoothstep(1.16, 1.38, t))
 }
 
 fn flip_tuck_of(gesture: Gesture, t: f32) -> f32 {
-    if gesture == Gesture::Backflip {
-        flip_tuck(t)
-    } else {
-        0.0
-    }
+    if gesture.flips() { flip_tuck(t) } else { 0.0 }
 }
 
 /// Each finger on its own, one after the other.
@@ -516,8 +640,9 @@ mod tests {
     use super::*;
     use Gesture as G;
 
-    const TUMBLES: [G; 5] = [
+    const TUMBLES: [G; 6] = [
         G::Backflip,
+        G::Frontflip,
         G::Handstand,
         G::HandstandFront,
         G::CartwheelLeft,
@@ -543,6 +668,12 @@ mod tests {
         }
         assert!(G::Handstand.tumble(3.5).angle() > 3.0, "and stays there");
         assert!(G::Wave.tumble(1.0) == Tumble::default());
+        assert!(G::Frontflip.tumble(1.0).pitch > 0.0 && G::Backflip.tumble(1.0).pitch < 0.0);
+        for fails in [G::Handstand, G::HandstandFront].map(G::failing) {
+            let most = times(fails).map(|t| fails.tumble(t).angle());
+            assert!((1.5..2.0).contains(&most.fold(0.0, f32::max)), "{fails:?}");
+            assert!(fails.tumble(fails.duration()).angle() < 1e-3);
+        }
     }
 
     #[test]

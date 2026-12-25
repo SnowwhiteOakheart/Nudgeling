@@ -7,8 +7,8 @@
 use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food, KeyUse, MemoryItem,
-    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState,
-    WeatherProblem,
+    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon, TaskItem, Thing,
+    VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -184,6 +184,8 @@ pub enum UiCommand {
     Hearts(Vec2),
     OpenMenu,
     CloseMenu,
+    /// Shows the board of this game in the open menu.
+    ShowBoard(StageGame),
 }
 
 /// What the user did in the UI.

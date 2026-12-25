@@ -89,6 +89,7 @@ pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
     if model.primitives.is_empty() {
         return Err(LoadError::Content("there is nothing to see in it"));
     }
+    crate::sleeves::loosen(&mut model);
     Ok(model)
 }
 

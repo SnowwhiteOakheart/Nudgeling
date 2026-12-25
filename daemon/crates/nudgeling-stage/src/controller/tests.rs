@@ -434,11 +434,16 @@ fn keeps_its_back_to_the_user_until_asked_again() {
 fn handstand_respects_the_requested_view_and_turns_back() {
     use nudgeling_protocol::Gesture as P;
     let (mut c, seen) = controller_and_rig();
+    let fate = super::Fate {
+        gets_up: true,
+        holds_s: 3.0,
+        falls: false,
+    };
     for (request, expected, facing) in [
         (P::HandstandSide, Gesture::Handstand, 1.0),
         (P::HandstandFront, Gesture::HandstandFront, 0.0),
     ] {
-        c.play(super::gesture_of(request));
+        c.play_with(super::gesture_of(request), fate);
         run(&mut c, 3.5);
         assert_eq!(c.gesture.motion, Some(expected));
         assert_eq!(seen.borrow().facing.abs(), facing);
@@ -446,6 +451,50 @@ fn handstand_respects_the_requested_view_and_turns_back() {
         assert!(!c.is_gesturing());
         assert_eq!(seen.borrow().facing, 0.0);
     }
+}
+
+#[test]
+fn a_handstand_lasts_as_long_as_it_can() {
+    use nudgeling_protocol::HandstandState::{Down, Failed, Fell, Up};
+    let (mut c, _) = controller_and_rig();
+    let at = c.anchor;
+    let mut fate = super::Fate {
+        gets_up: true,
+        holds_s: 10.0,
+        falls: false,
+    };
+    c.play_with(Gesture::Handstand, fate);
+    run(&mut c, 11.5);
+    assert!(c.is_gesturing(), "still up");
+    run(&mut c, 3.0);
+    assert!(!c.is_gesturing());
+    assert_eq!(
+        c.take_events(),
+        [Event::Handstand(Up, 0.0), Event::Handstand(Down, 10.0)]
+    );
+    fate.gets_up = false;
+    c.play_with(Gesture::HandstandFront, fate);
+    run(&mut c, 6.2);
+    assert_eq!(c.take_events(), [Event::Handstand(Failed, 0.0)]);
+    fate = super::Fate {
+        gets_up: true,
+        holds_s: 2.0,
+        falls: true,
+    };
+    c.play_with(Gesture::Handstand, fate);
+    run(&mut c, 4.3);
+    assert_eq!(
+        c.take_events(),
+        [Event::Handstand(Up, 0.0), Event::Handstand(Fell, 2.0)]
+    );
+    assert_eq!(c.carry.state, Carry::Tumbling);
+    run(&mut c, 7.0);
+    assert!(c.is_free() && c.anchor.y == at.y, "gets up again");
+    // Broken off it says nothing.
+    c.play_with(Gesture::Handstand, fate);
+    run(&mut c, 1.0);
+    c.stop_gesture();
+    assert!(c.take_events().is_empty());
 }
 
 #[test]

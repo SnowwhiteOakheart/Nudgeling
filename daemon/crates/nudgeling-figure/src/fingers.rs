@@ -23,6 +23,10 @@ const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
 const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
 const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
+/// Around something round.
+const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
+/// The thumb stands out of the fist.
+const THUMB: Curls = [0.0, 1.0, 1.0, 1.0, 1.0];
 const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
 
 const LEFT: [[B; 3]; 5] = [
@@ -88,10 +92,17 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
     }
     match gesture {
         G::Wave | G::Stretch | G::Flinch | G::Bow | G::Paper | G::Clap | G::Shrug => Some(OPEN),
-        G::RaiseRightLeg | G::RaiseLeftLeg | G::Pirouette => Some(OPEN),
+        G::RaiseRightLeg | G::RaiseLeftLeg | G::Pirouette | G::CoverEyes => Some(OPEN),
         G::Fan | G::Shelter | G::PushUps | G::TouchToes => Some(FLAT),
         G::Handstand | G::HandstandFront | G::CartwheelLeft | G::CartwheelRight => Some(FLAT),
+        G::HandstandFails | G::HandstandFrontFails => Some(FLAT),
+        G::TouchNose | G::FingerToLips | G::TouchCheeks | G::TouchEars => Some(POINTING),
+        G::TouchHead | G::TouchBelly | G::TouchKnees => Some(CUPPED),
+        G::TouchShoulders | G::Shoes => Some(SOFT),
+        G::ThumbsUp => Some(THUMB),
+        G::Victory => Some(SCISSORS),
         G::SwayHips | G::CircleHips | G::BendSideways | G::Backflip => Some(CURVED),
+        G::Frontflip | G::HandsOnHips => Some(CURVED),
         G::Kick => Some(FIST),
         G::WiggleFingers => Some(wiggling(t)),
         G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms => Some(OPEN),

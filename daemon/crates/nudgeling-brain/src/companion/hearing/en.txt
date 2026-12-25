@@ -1,7 +1,7 @@
 time|what time is it|tell me the time|do you know how late it is|what's the time
 date|what day is it today|what's the date|which date do we have
 how_are_you|how are you|how do you feel|how's it going|are you all right|what's up|are you in a good mood
-can_do|what can you do|what are you able to do|how can you help me|what should i ask you|which games do you know
+can_do|what can you do|what are you able to do|how can you help me|what should i ask you
 joke|tell me a joke|do you know a joke|make me laugh|say something funny
 story|tell me a story|tell me something|do you know a story|tell me something interesting|do you know a fun fact
 sing|sing for me|can you sing|sing a song
@@ -36,8 +36,12 @@ coin|flip a coin|heads or tails|toss a coin
 dice|roll a die|roll the dice|let's roll dice
 guess|let's play guess the number|think of a number|i want to guess a number
 number|give me a number|tell me a random number|pick any number
-rps|let's play rock paper scissors|let's play something|shall we play a round|do you want to play something|will you play with me
+rps|let's play rock paper scissors|shall we play a round|will you play with me
 ball|let's play ball|get the ball|do you want to play ball|catch the ball|will you play ball with me
+games_are|which games do you know|let's play something|do you want to play something|what can we play
+play_hide_and_seek|let's play hide and seek|go hide
+play_tic_tac_toe|let's play tic tac toe|start tic tac toe
+play_four_in_a_row|let's play four in a row|start connect four
 tasks_are|what's on my list|what do i still have to do|show me my tasks|which tasks are left|read me the list|what is left on my list|what is still to do
 work_along|work with me|let's work together|get your laptop|type along
 know_name|what's my name|do you know my name|who am i

@@ -33,10 +33,12 @@ pub mod rig;
 mod rng;
 mod shape;
 mod skeleton;
+mod sleeves;
 mod snowwhite;
 mod spectacles;
 mod springs;
 pub mod thing;
+mod touch;
 mod wardrobe;
 mod wings;
 
@@ -49,4 +51,4 @@ pub use ik::CROUCH;
 pub use load::{LoadError, load_bytes, load_file};
 pub use model::Model;
 pub use ragdoll::{Joint, Ragdoll};
-pub use wardrobe::Garment;
+pub use wardrobe::{Garment, SHOES};

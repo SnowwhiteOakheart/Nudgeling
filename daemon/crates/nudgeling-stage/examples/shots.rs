@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use egui::{Event, PointerButton, RawInput, pos2, vec2};
 use glam::Vec2;
+use nudgeling_figure::Gesture;
 use nudgeling_protocol::{DaemonToStage, MouseButton, ScreenRect};
 use nudgeling_render::gpu::Card;
 use nudgeling_render::offscreen::Offscreen;
@@ -14,6 +15,7 @@ use nudgeling_stage::app::{
     front::Front,
     painter::{Painter, UiPicture},
 };
+use nudgeling_stage::controller::Fate;
 use nudgeling_stage::ui_model::UiEvent;
 use nudgeling_stage::{Monitor, Options, PointerEvent, Request, Stage};
 use nudgeling_stage_ui::Page;
@@ -478,7 +480,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // "backflip@0.9": at that time of the gesture.
             gesture => {
                 let (gesture, at) = gesture.split_once('@').unwrap_or((gesture, "1.1"));
-                s.tell(json!({"type": "play_gesture", "gesture": gesture}))?;
+                if let Some(how) = gesture.strip_prefix("handstand_") {
+                    // Otherwise it is different every time.
+                    let view = if how.starts_with("front") {
+                        Gesture::HandstandFront
+                    } else {
+                        Gesture::Handstand
+                    };
+                    let fate = Fate {
+                        gets_up: !how.ends_with("fails"),
+                        holds_s: 3.6,
+                        falls: how.ends_with("falls"),
+                    };
+                    s.stage.stand_on_hands(view, fate);
+                } else if gesture == "shoes" {
+                    s.tell(json!({"type": "switch_garment", "id": "shoes", "on": false}))?;
+                } else {
+                    s.tell(json!({"type": "play_gesture", "gesture": gesture}))?;
+                }
                 if name.contains('@') {
  s.play(at.parse::<f32>()?);
  }

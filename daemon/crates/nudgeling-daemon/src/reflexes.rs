@@ -26,6 +26,7 @@ use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
 use crate::closet::Closet;
 use crate::dice::Throw;
+use crate::games::{self, Wish as GameWish};
 use crate::guessing::{self, Picked, Range, number_word};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
@@ -40,7 +41,7 @@ use crate::weather::{Day, Report, Weather, WeatherError};
 const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
 /// A stage that does not answer; hopping down from a window is included.
 const SHOWN_WITHIN: Duration = Duration::from_secs(14);
-const GAME_BUBBLE_MS: u32 = 4000;
+pub(crate) const GAME_BUBBLE_MS: u32 = 4000;
 /// Longer sentences are no small talk.
 const SMALL_TALK_WORDS: usize = 6;
 
@@ -80,10 +81,11 @@ pub enum Tone {
     Scolding,
 }
 
+/// The games that run here. [`Body`] can begin them as well.
 #[derive(Debug, Default)]
-struct Games {
-    hands: rps::Game,
-    guessing: guessing::Game,
+pub(crate) struct Games {
+    pub(crate) hands: rps::Game,
+    pub(crate) guessing: guessing::Game,
     shows: Option<Shows>,
 }
 
@@ -131,13 +133,14 @@ impl Reflexes {
         settings: SharedSettings,
         mood: Arc<Mutex<DefaultMoodEngine>>,
     ) -> Self {
+        let games = body.as_ref().map(|body| Arc::clone(&body.games));
         Self {
             hub,
             companion,
             body,
             settings,
             mood,
-            games: Arc::default(),
+            games: games.unwrap_or_default(),
             shown: Arc::default(),
             backups: None,
             closet: None,
@@ -386,6 +389,21 @@ impl Reflexes {
         }
         if let Some(throw) = Throw::hear(text, language) {
             return Some(self.threw(&throw));
+        }
+        match games::hear(&self.identity.called_as_usual(text)) {
+            Some(GameWish::Begin(name)) => {
+                let begun = body::ability(name).and_then(|ability| self.asked(ability));
+                if begun.is_some() {
+                    return begun;
+                }
+            }
+            Some(GameWish::List) => {
+                return Some(Handled {
+                    for_model: ForModel::Note(games::note(language.of_prompts())),
+                    line: self.words(Topic::GamesAre),
+                });
+            }
+            None => {}
         }
         let relief = self.body.as_ref().and_then(|b| b.hears_relief(text));
         relief

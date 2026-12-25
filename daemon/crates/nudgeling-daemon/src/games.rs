@@ -1,0 +1,322 @@
+//! The games the figure knows: what it says about them and how it hears which
+//! one the user wants. Rock, paper, scissors, guessing, coins and dice are
+//! heard in more detail by [`crate::rps`], [`crate::guessing`] and
+//! [`crate::dice`] before.
+
+use nudgeling_protocol::UiLanguage;
+
+/// Longer sentences are about something else.
+const MOST_WORDS: usize = 9;
+/// So short it is only the name of a game: "Verstecken, bitte!"
+const JUST_THE_NAME: usize = 2;
+
+/// What the user wants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wish {
+    /// To play this one; name of the ability of [`crate::body`].
+    Begin(&'static str),
+    /// To play anything, or to know what there is.
+    List,
+}
+
+struct Known {
+    /// Of [`crate::body`].
+    ability: &'static str,
+    german: &'static str,
+    english: &'static str,
+    /// What the user calls it.
+    names: &'static [&'static str],
+}
+
+const GAMES: [Known; 6] = [
+    Known {
+        ability: "play_rock_paper_scissors",
+        german: "Schere, Stein, Papier",
+        english: "rock, paper, scissors",
+        names: &[
+            "schere stein papier",
+            "stein schere papier",
+            "schnick schnack schnuck",
+            "rock paper scissors",
+        ],
+    },
+    Known {
+        ability: "guess_the_number",
+        german: "Zahlenraten",
+        english: "guess the number",
+        names: &["zahlenraten", "zahlen raten", "guess the number"],
+    },
+    Known {
+        ability: "play_hide_and_seek",
+        german: "Verstecken",
+        english: "hide and seek",
+        names: &[
+            "verstecken",
+            "verstecke",
+            "versteckspiel",
+            "versteckspielen",
+            "hide and seek",
+        ],
+    },
+    Known {
+        ability: "play_tic_tac_toe",
+        german: "Tic-Tac-Toe",
+        english: "tic-tac-toe",
+        names: &[
+            "tic tac toe",
+            "tictactoe",
+            "drei gewinnt",
+            "3 gewinnt",
+            "noughts and crosses",
+        ],
+    },
+    Known {
+        ability: "play_four_in_a_row",
+        german: "Vier gewinnt",
+        english: "four in a row",
+        names: &[
+            "vier gewinnt",
+            "viergewinnt",
+            "4 gewinnt",
+            "vier in einer reihe",
+            "four in a row",
+            "4 in a row",
+            "connect four",
+            "connect 4",
+        ],
+    },
+    Known {
+        ability: "play_ball",
+        german: "Ball",
+        english: "ball",
+        names: &["ball", "fangen", "catch"],
+    },
+];
+
+/// The names of all of them.
+fn list(language: UiLanguage) -> String {
+    GAMES
+        .iter()
+        .map(|game| language.pick(game.german, game.english))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// For the system prompt.
+#[must_use]
+pub fn guide(language: UiLanguage) -> String {
+    let list = list(language);
+    match language {
+        UiLanguage::De => format!(
+            " Spiele, die du kennst und mit use_body startest: {list}. Außerdem wirfst du eine Münze \
+             oder würfelst, wenn der Nutzer das sagt. Andere Spiele kannst du nicht, biete sie nicht an."
+        ),
+        UiLanguage::En => format!(
+            " Games you know and start with use_body: {list}. You also flip a coin or roll dice when \
+             the user says so. You cannot play other games, do not offer them."
+        ),
+    }
+}
+
+/// For the model, when the user asks what there is to play.
+#[must_use]
+pub fn note(language: UiLanguage) -> String {
+    let list = list(language);
+    match language {
+        UiLanguage::De => format!(
+            "[Diese Spiele kannst du starten: {list}; dazu Münze werfen und Würfeln. Nenne sie kurz \
+             und frag, welches es sein soll. Es läuft noch keines.]"
+        ),
+        UiLanguage::En => format!(
+            "[These are the games you can start: {list}; also flipping a coin and rolling dice. Name \
+             them briefly and ask which one it shall be. None is running yet.]"
+        ),
+    }
+}
+
+/// Recognises "Lass uns Verstecken spielen", "Starte Vier gewinnt" and "What
+/// games do you know?", in German and English.
+#[must_use]
+pub fn hear(text: &str) -> Option<Wish> {
+    const NO: [&str; 24] = [
+        "nicht",
+        "nie",
+        "kein",
+        "keine",
+        "keinen",
+        "ohne",
+        "warum",
+        "wann",
+        "regeln",
+        "gern",
+        "gerne",
+        "gestern",
+        "aufhören",
+        "stopp",
+        "not",
+        "don",
+        "never",
+        "no",
+        "why",
+        "when",
+        "how",
+        "rules",
+        "stop",
+        "yesterday",
+    ];
+    const BEGIN: [&str; 21] = [
+        "spiel", "spiele", "spielen", "spielst", "spielt", "starte", "start", "starten", "beginne",
+        "beginnen", "öffne", "öffnen", "mach", "machen", "wäre", "wär", "wärs", "play", "begin",
+        "open", "about",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let suggests = has(&["wäre", "wär", "wärs", "about"]);
+    if words.is_empty()
+        || words.len() > MOST_WORDS
+        || (has(&NO) && !suggests)
+        || (has(&["wie"]) && !suggests)
+        // Tells what they are doing.
+        || (has(&["ich"]) && has(&["spiel", "spiele"]))
+        || (has(&["i"]) && !has(&["want", "wanna", "like", "can"]))
+    {
+        return None;
+    }
+    if words.len() <= 5 && hides(&words) {
+        return Some(Wish::Begin("play_hide_and_seek"));
+    }
+    let padded = format!(" {} ", words.join(" "));
+    let named = |known: &&Known| {
+        let name = |name: &&str| padded.contains(&format!(" {name} "));
+        known.names.iter().any(name)
+    };
+    if let Some(known) = GAMES.iter().find(named) {
+        let is_ball = known.ability == "play_ball";
+        let length = known.names.iter().filter(|n| padded.contains(**n));
+        let length = length.map(|n| n.split(' ').count()).max().unwrap_or(1);
+        let is_just_the_name = !is_ball && words.len() < length + JUST_THE_NAME;
+        return (has(&BEGIN) || is_just_the_name).then_some(Wish::Begin(known.ability));
+    }
+    (asks_for_list(&words) || wants_any(&words)).then_some(Wish::List)
+}
+
+/// "Versteck dich!"
+fn hides(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    (has(&["versteck", "verstecke", "verstecken"]) && has(&["dich"]))
+        || (has(&["hide"]) && has(&["go", "yourself"]))
+}
+
+/// "Welche Spiele kennst du?"
+fn asks_for_list(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    has(&["welche", "welches", "was", "what", "which"])
+        && has(&["spiele", "spiel", "spielen", "games", "game", "play"])
+        && has(&[
+            "kennst", "kannst", "können", "könnten", "wollen", "sollen", "know", "can", "could",
+            "shall",
+        ])
+        && has(&["du", "wir", "you", "we"])
+        && !has(&[
+            "ich",
+            "mir",
+            "empfehlen",
+            "steam",
+            "pc",
+            "recommend",
+            "computer",
+            "musik",
+            "music",
+            "lied",
+            "song",
+        ])
+}
+
+/// "Lass uns was spielen!"
+fn wants_any(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let pair = |a: &str, b: &str| words.windows(2).any(|w| w == [a, b]);
+    has(&["spiel", "spiele", "spielen", "spielst", "play"])
+        && (has(&["was", "etwas", "something"]) || pair("ein", "spiel") || pair("a", "game"))
+        && (has(&["uns", "wir", "us", "we"])
+            || pair("let", "s")
+            || pair("mit", "mir")
+            || pair("with", "me"))
+        && !has(&[
+            "vor", "von", "musik", "lied", "song", "music", "by", "auf", "on",
+        ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body;
+
+    #[test]
+    fn hears_which_game_the_user_wants() {
+        for (text, name) in [
+            ("Lass uns Verstecken spielen!", "play_hide_and_seek"),
+            ("Versteck dich mal", "play_hide_and_seek"),
+            ("Wollen wir Verstecken spielen?", "play_hide_and_seek"),
+            ("Verstecken!", "play_hide_and_seek"),
+            ("Starte Tic-Tac-Toe", "play_tic_tac_toe"),
+            ("Ich will Vier gewinnt spielen", "play_four_in_a_row"),
+            ("Wie wäre es mit Vier gewinnt?", "play_four_in_a_row"),
+            ("Vier gewinnt bitte", "play_four_in_a_row"),
+            ("Können wir Ball spielen?", "play_ball"),
+            ("Spiel mit mir Fangen", "play_ball"),
+            ("Starte Zahlenraten", "guess_the_number"),
+            ("Let's play hide and seek", "play_hide_and_seek"),
+            ("Start connect four", "play_four_in_a_row"),
+            ("I want to play tic-tac-toe", "play_tic_tac_toe"),
+        ] {
+            assert_eq!(hear(text), Some(Wish::Begin(name)), "{text}");
+            assert!(body::ability(name).is_some(), "{name}");
+        }
+        for text in [
+            "Welche Spiele kennst du?",
+            "Was kannst du alles spielen?",
+            "Lass uns was spielen",
+            "Spiel was mit mir!",
+            "Wollen wir ein Spiel spielen?",
+            "What games do you know?",
+            "Let's play something",
+        ] {
+            assert_eq!(hear(text), Some(Wish::List), "{text}");
+        }
+    }
+
+    #[test]
+    fn leaves_the_rest_alone() {
+        for text in [
+            "",
+            "Wie spielt man Vier gewinnt?",
+            "Ich spiele gerade Vier gewinnt",
+            "Ich will nicht Verstecken spielen",
+            "Kennst du Tic-Tac-Toe?",
+            "Der Ball ist rund",
+            "Ball",
+            "Spiel was von Queen",
+            "Welche Spiele habe ich gestern gespielt?",
+            "Welche Spiele kannst du mir empfehlen?",
+            "Er hat vier Kinder und gewinnt immer",
+            "I play hide and seek with my kids",
+            "Verstecke das Fenster hinter dem Browser und mach dann weiter",
+        ] {
+            assert_eq!(hear(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn tells_the_model_what_it_can_start() {
+        for game in &GAMES {
+            assert!(body::ability(game.ability).is_some(), "{}", game.ability);
+            assert!(body::guide(UiLanguage::De).contains(game.german));
+            assert!(note(UiLanguage::En).contains(game.english));
+        }
+    }
+}

@@ -8,7 +8,7 @@ use glam::Vec3;
 use crate::blossom::rest_corners;
 use crate::bones::HumanBone as B;
 use crate::faces::Faces;
-use crate::model::{Model, NodeId};
+use crate::model::{Model, NodeId, Primitive};
 use crate::skeleton::Skeleton;
 
 /// More would be no wardrobe any more but a file with many small meshes.
@@ -87,6 +87,15 @@ const PRIVATE: [&str; 27] = [
 ];
 /// A mesh as high as this (share of the height) is the body.
 const WHOLE: f32 = 0.85;
+/// Materials of what is worn on the feet, and the one garment they are.
+const FOOTWEAR: [&str; 7] = [
+    "boot", "boots", "sandals", "shoe", "shoes", "slippers", "sneakers",
+];
+pub const SHOES: &str = "shoes";
+/// Feet are there if the skin goes this far down, and is so long there (shares
+/// of the height).
+const SOLE: f32 = 0.02;
+const FOOT_LENGTH: f32 = 0.09;
 const SIDES: [&str; 4] = ["l", "left", "r", "right"];
 
 /// Something in the wardrobe of a figure.
@@ -107,6 +116,8 @@ pub struct Garment {
 enum What {
     /// Mesh instances.
     Parts(Vec<usize>),
+    /// Primitives: shoes that are one mesh with the body.
+    Surfaces(Vec<usize>),
     /// Shapes: mesh instance and index.
     Shapes(Vec<(usize, usize)>),
     /// An expression of the file that is none of the face.
@@ -151,6 +162,8 @@ pub(crate) struct Wardrobe {
     items: Vec<Item>,
     /// What clothes cover that are part of the body's mesh.
     always: Covers,
+    /// Lowest point of the bare feet (m).
+    sole: f32,
 }
 
 /// What changes at the figure.
@@ -213,6 +226,7 @@ impl Wardrobe {
                 );
             if is_body {
                 self.always = self.always.and(covers(true));
+                self.find_shoes(model, skeleton, rings, instance);
                 continue;
             }
             let covers = covers(false);
@@ -233,6 +247,56 @@ impl Wardrobe {
                 covers,
             });
         }
+    }
+
+    /// Many figures have their shoes in the mesh of the body, as a material of
+    /// their own. They come off if there is a foot in each of them.
+    fn find_shoes(&mut self, model: &Model, skeleton: &Skeleton, rings: &Rings, body: usize) {
+        let named = |primitive: &Primitive, list: &[&str]| {
+            let words = words(&model.materials[primitive.material].name);
+            words.iter().any(|w| list.contains(&w.as_str()))
+        };
+        let own = || {
+            let all = model.primitives.iter().enumerate();
+            all.filter(|(_, p)| p.instance == body)
+        };
+        let shoes: Vec<usize> = own()
+            .filter(|(_, p)| named(p, &FOOTWEAR))
+            .map(|(place, _)| place)
+            .collect();
+        if shoes.is_empty() || self.items.iter().any(|item| item.id == SHOES) {
+            return;
+        }
+        let mut soles = [Sole::default(); 2];
+        for (_, primitive) in own().filter(|(_, p)| named(p, &["skin"])) {
+            let corners = rest_corners(model, skeleton, primitive, rings.top).unwrap_or_default();
+            // Files keep corners that no triangle uses any more.
+            for at in primitive
+                .indices
+                .iter()
+                .filter_map(|i| corners.get(*i as usize))
+            {
+                soles[usize::from(at.x > 0.0)].add(*at, rings.height);
+            }
+        }
+        if !soles.iter().all(|sole| sole.is_foot(rings.height)) {
+            return;
+        }
+        self.sole = soles[0].lowest.min(soles[1].lowest);
+        self.items.push(Item {
+            id: SHOES.into(),
+            title: "Shoes".into(),
+            what: What::Surfaces(shoes),
+            is_on: true,
+            starts_on: true,
+            covers: Covers::default(),
+        });
+    }
+
+    /// How far the bare feet are above the floor while the shoes are off.
+    pub(crate) fn lifts_off(&self) -> f32 {
+        let is_barefoot = self.items.iter().any(|i| i.id == SHOES && !i.is_on);
+        if is_barefoot { self.sole } else { 0.0 }
     }
 
     fn find_shapes(&mut self, model: &Model, faces: &Faces) {
@@ -373,13 +437,15 @@ impl Wardrobe {
     pub(crate) fn changes(&self, model: &Model) -> Changes {
         let mut out = Changes::default();
         let mut gone: BTreeSet<usize> = BTreeSet::new();
+        let mut bare: BTreeSet<usize> = BTreeSet::new();
         let mut look = 0;
         for item in &self.items {
             let weight = f32::from(u8::from(item.is_on));
             match &item.what {
                 What::Parts(parts) if !item.is_on => gone.extend(parts),
+                What::Surfaces(all) if !item.is_on => bare.extend(all),
                 What::Look(this) if item.is_on => look = *this,
-                What::Parts(_) | What::Look(_) => {}
+                What::Parts(_) | What::Surfaces(_) | What::Look(_) => {}
                 What::Shapes(shapes) => {
                     for &(instance, shape) in shapes {
                         // As it was, the file may have half of it.
@@ -397,9 +463,43 @@ impl Wardrobe {
         out.hidden = model
             .primitives
             .iter()
-            .map(|p| gone.contains(&p.instance) || !p.is_in(look))
+            .enumerate()
+            .map(|(i, p)| gone.contains(&p.instance) || bare.contains(&i) || !p.is_in(look))
             .collect();
         out
+    }
+}
+
+/// What a foot stands on, as far as it is known.
+#[derive(Debug, Clone, Copy)]
+struct Sole {
+    lowest: f32,
+    heel: f32,
+    toes: f32,
+}
+
+impl Default for Sole {
+    fn default() -> Self {
+        Self {
+            lowest: f32::MAX,
+            heel: f32::MAX,
+            toes: f32::MIN,
+        }
+    }
+}
+
+impl Sole {
+    fn add(&mut self, at: Vec3, height: f32) {
+        self.lowest = self.lowest.min(at.y);
+        // Up to the ankle; in high heels the heel is no lower.
+        if at.y < height * 0.06 {
+            self.heel = self.heel.min(at.z);
+            self.toes = self.toes.max(at.z);
+        }
+    }
+
+    fn is_foot(self, height: f32) -> bool {
+        self.lowest < height * SOLE && self.toes - self.heel > height * FOOT_LENGTH
     }
 }
 
@@ -464,7 +564,7 @@ impl Rings {
 }
 
 /// `Snowwhite_ChestGem.001` -> snowwhite, chest, gem, 001.
-fn words(name: &str) -> Vec<String> {
+pub(crate) fn words(name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut before = ' ';
     for c in name.chars() {
@@ -520,7 +620,7 @@ fn shorten_titles(items: &mut [Item]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Expression, Material, MeshInstance, MorphBind, Node, Primitive, Trs};
+    use crate::model::{Expression, Material, MeshInstance, MorphBind, Node, Trs};
     use crate::placeholder;
 
     /// The simple figure with these rigid meshes: a tube around its middle or

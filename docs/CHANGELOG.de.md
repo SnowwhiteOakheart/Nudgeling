@@ -7,6 +7,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Kein Handstand gleicht dem anderen: Mal bleibt deine Figur lange oben, mal nur kurz, und ab und zu kommt sie gar nicht hoch oder fällt um. Ihre Hände liegen jetzt auf der Taskleiste auf.
+- Deine Figur kann sich berühren, wo du es sagst: Finger an die Nase oder die Lippen, Hände an Wangen, Ohren, Augen, Kopf, Bauch, Schultern, Knie oder Hüften. Auch Daumen hoch und das Victory-Zeichen kann sie zeigen.
+- Neben dem Rückwärtssalto kann deine Figur jetzt auch einen Salto vorwärts.
+- Deine Figur zieht ihre Schuhe aus und wieder an, wenn du sie darum bittest oder in der Garderobe.
+- Deine Figur kennt ihre Spiele. Frag sie, welche, oder sag einfach „Lass uns Verstecken spielen“, „Starte Vier gewinnt“ oder „Lass uns Tic-Tac-Toe spielen“.
+- Weite Ärmel hängen herunter, schwingen mit und legen sich auf den Boden, statt steif abzustehen.
 - Deine Figur macht den Handstand mal frontal, mal seitlich. Mit „Handstand von vorne“ oder „Handstand von der Seite“ bestimmst du die Richtung selbst.
 - Deine Figur kennt ihren Namen aus ihrer Datei. Gib ihr in den Einstellungen oder mit „Ich nenne dich Lumi“ einen eigenen, und sie hört darauf.
 - Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
@@ -17,6 +23,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Nach einem Sturz hüpft deine Figur beim Aufstehen nicht mehr kurz in die Luft.
 - Bei Röcken mit beweglichen Falten fällt der Saum im Handstand jetzt mehr Richtung Boden und schwingt bei der Landung wieder zurück.
 - Bei „Dreh dich um“ und „Zeig deinen Rücken“ dreht dir deine Figur jetzt wirklich den Rücken zu und bleibt so stehen, statt sich einmal im Kreis zu drehen. Mit „Schau mich an“ dreht sie sich zurück.
 - Deine Figur weiß, wenn sie Besuch hat, wie er heißt und worüber sie gerade geredet haben.

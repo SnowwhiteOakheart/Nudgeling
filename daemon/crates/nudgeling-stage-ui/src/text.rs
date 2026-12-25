@@ -141,6 +141,7 @@ texts! {
     Wardrobe: "Garderobe", "Wardrobe";
     WardrobeHelp: "Das bringt die Datei der Figur mit. Die Namen stehen so darin.", "This comes with the file of the figure. The names are those in it.";
     WardrobeNeeded: "Bleibt an, darunter ist nichts.", "Stays on, there is nothing below it.";
+    WardrobeShoes: "Schuhe", "Shoes";
     WardrobeLooks: "Aussehen", "Look";
     WardrobeOriginal: "Original", "Original";
     Diary: "Tagebuch", "Diary";

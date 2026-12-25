@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nudgeling_figure::thing::{Place, Thing};
-use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage, WornAt};
+use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage, StageGame, WornAt};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -319,6 +319,12 @@ impl Stage {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.ball.start(skill, c, &mut self.outgoing);
+            }
+            M::StartGame { game } => {
+                if game == StageGame::HideAndSeek && self.is_menu_open {
+                    self.set_menu(false);
+                }
+                self.start_game(game);
             }
             M::PeekFromCorner => {
                 self.game.cancel(c);

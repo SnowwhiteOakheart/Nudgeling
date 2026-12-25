@@ -81,6 +81,8 @@ topics! {
     MayLowerLeg,
     /// Lost its balance and fell over.
     FellOver,
+    /// Did not get into a handstand, or fell out of it.
+    HandstandLost,
     /// Stands on its hands.
     UpsideDown,
     /// Landed after a flip or a cartwheel.
@@ -89,6 +91,8 @@ topics! {
     SpunAround,
     /// What it understands.
     CanDo,
+    /// The games it knows; asks which one.
+    GamesAre,
     /// A joke.
     Joke,
     /// Did not understand.

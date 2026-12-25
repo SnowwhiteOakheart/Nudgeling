@@ -3,7 +3,7 @@
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::rig::BodyState;
 use nudgeling_figure::{Joint, Ragdoll};
-use nudgeling_protocol::{Locomotion, OneLeg};
+use nudgeling_protocol::Locomotion;
 
 use super::perch::Perch;
 use super::{Controller, Event};
@@ -124,7 +124,6 @@ impl Controller {
     /// it falls as a ragdoll otherwise or not.
     pub(super) fn topple(&mut self, side: f32) {
         self.stop_gesture();
-        self.events.push(Event::OneLeg(OneLeg::Fell));
         let push = Vec3::new(side * TOPPLE_SPEED, 0.0, 0.0);
         let Some(doll) = self.rig.make_ragdoll(push) else {
             return;
@@ -263,6 +262,8 @@ impl Controller {
         self.anchor.y = self.space.layout.floor_at(self.anchor);
         self.carry.body.feet = self.anchor;
         self.sync_position();
+        // The body gets up from where it lies.
+        self.carry.doll_root = self.space.screen_to_world(self.anchor, 0.0);
         self.land();
     }
 

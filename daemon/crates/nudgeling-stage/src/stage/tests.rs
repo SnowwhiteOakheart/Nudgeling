@@ -914,7 +914,7 @@ fn dresses_as_the_user_likes() {
         figures: [("mira.glb".to_owned(), wishes(&[("day", true)]))].into(),
     });
     assert_eq!(seen.borrow().wishes, wishes(&[("day", true)]));
-    assert_eq!(stage.ui().wardrobe.len(), 3);
+    assert_eq!(stage.ui().wardrobe.len(), 4);
     let switch = |id: &str, on| UiEvent::GarmentSwitched { id: id.into(), on };
     stage.on_ui(switch("hat", false));
     stage.on_ui(switch("night", true));
@@ -949,6 +949,59 @@ fn dresses_as_the_user_likes() {
     };
     let known = stage.take_outgoing().iter().rev().find_map(is_hat_on);
     assert_eq!(known, Some(true), "and knows it");
+}
+
+#[test]
+fn bends_down_for_its_shoes() {
+    let rig = TestRig::tall(1.6);
+    let seen = rig.seen();
+    let mut stage = Stage::new(Options::default(), vec![PRIMARY], Box::new(rig));
+    stage.on_connected();
+    run(&mut stage, 0.5);
+    let is_on = || seen.borrow().wishes.get("shoes").copied().unwrap_or(true);
+    let switch = |on| DaemonToStage::SwitchGarment {
+        id: "shoes".into(),
+        on,
+    };
+    stage.on_message(switch(false));
+    assert!(
+        is_on() && stage.controller.is_gesturing(),
+        "bends down first"
+    );
+    run(&mut stage, 2.0);
+    assert!(!is_on(), "off they are");
+    run(&mut stage, 2.0);
+    assert!(!stage.controller.is_gesturing());
+    stage.on_message(switch(false));
+    assert!(!stage.controller.is_gesturing(), "they are off already");
+    stage.on_message(switch(true));
+    stage.controller.stop_gesture();
+    stage.update(DT, None);
+    assert!(is_on(), "broken off, but not forgotten");
+}
+
+#[test]
+fn starts_games_when_told_to() {
+    use nudgeling_protocol::StageGame;
+    let mut stage = stage_with(Options::default());
+    let _ = stage.take_ui_commands();
+    stage.on_message(DaemonToStage::StartGame {
+        game: StageGame::FourInARow,
+    });
+    let commands = stage.take_ui_commands();
+    assert_eq!(
+        commands,
+        [
+            UiCommand::OpenMenu,
+            UiCommand::ShowBoard(StageGame::FourInARow)
+        ]
+    );
+    stage.on_message(DaemonToStage::StartGame {
+        game: StageGame::HideAndSeek,
+    });
+    assert_eq!(stage.take_ui_commands(), [UiCommand::CloseMenu]);
+    let hides = |m: &StageToDaemon| matches!(m, StageToDaemon::HideAndSeek { .. });
+    assert!(stage.take_outgoing().iter().any(hides));
 }
 
 #[test]

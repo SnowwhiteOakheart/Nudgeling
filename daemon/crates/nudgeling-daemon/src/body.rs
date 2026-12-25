@@ -21,14 +21,17 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, DaemonToStage, Descent, Gesture, Language, Locomotion, MoodLabel, ScreenPoint,
-    UiLanguage,
+    StageGame, UiLanguage,
 };
 use serde_json::json;
 
+use crate::games;
+use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, StageView, Stunt};
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
+use crate::reflexes::{GAME_BUBBLE_MS, Games};
 
 /// Name of the tool for the language model.
 pub const TOOL: &str = "use_body";
@@ -78,6 +81,19 @@ pub enum Move {
     LowerLeg,
     /// Looks in from a corner of the screen with a very large head.
     Corner,
+    /// Begins a game with the user.
+    Game(Game),
+}
+
+/// A game it can begin; its ball is [`Move::Ball`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Game {
+    /// Rock, paper, scissors.
+    Hands,
+    /// The user guesses its number.
+    Guessing,
+    /// One the stage runs.
+    OnStage(StageGame),
 }
 
 /// Something the body can do.
@@ -140,9 +156,24 @@ const fn pastime(
     }
 }
 
+const fn game(
+    name: &'static str,
+    game: Game,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what: Move::Game(game),
+        hard: false,
+        german,
+        english,
+    }
+}
+
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 61] = [
+pub const ABILITIES: [Ability; 79] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -185,8 +216,21 @@ pub const ABILITIES: [Ability; 61] = [
     gesture("wiggle_fingers", Gesture::WiggleFingers, false, "wackelst mit den Fingern", "wiggle your fingers"),
     gesture("kick", Gesture::Kick, true, "trittst mit dem rechten Bein in die Luft", "kick into the air with your right leg"),
     gesture("pirouette", Gesture::Pirouette, true, "drehst eine Pirouette auf einem Bein", "spin a pirouette on one leg"),
+    gesture("touch_nose", Gesture::TouchNose, false, "tippst dir mit dem Finger an die Nase", "put your finger on your nose"),
+    gesture("finger_to_lips", Gesture::FingerToLips, false, "hältst den Finger an die Lippen", "hold a finger to your lips"),
+    gesture("touch_cheeks", Gesture::TouchCheeks, false, "legst die Finger an die Wangen", "touch your cheeks"),
+    gesture("touch_ears", Gesture::TouchEars, false, "fasst dir an die Ohren", "touch your ears"),
+    gesture("cover_eyes", Gesture::CoverEyes, false, "hältst dir die Augen zu", "cover your eyes"),
+    gesture("touch_head", Gesture::TouchHead, false, "legst die Hand auf den Kopf", "put your hand on your head"),
+    gesture("touch_belly", Gesture::TouchBelly, false, "legst die Hände auf den Bauch", "put your hands on your belly"),
+    gesture("touch_shoulders", Gesture::TouchShoulders, false, "fasst dir an die Schultern", "touch your shoulders"),
+    gesture("touch_knees", Gesture::TouchKnees, false, "legst die Hände auf die Knie", "put your hands on your knees"),
+    gesture("hands_on_hips", Gesture::HandsOnHips, false, "stemmst die Hände in die Hüften", "put your hands on your hips"),
+    gesture("thumbs_up", Gesture::ThumbsUp, false, "zeigst den Daumen hoch", "give a thumbs up"),
+    gesture("victory", Gesture::Victory, false, "machst das Victory-Zeichen", "make the victory sign"),
+    gesture("frontflip", Gesture::Frontflip, true, "machst einen Salto vorwärts", "do a somersault"),
     gesture("backflip", Gesture::Backflip, true, "machst einen Rückwärtssalto", "do a backflip"),
-    gesture("handstand", Gesture::Handstand, true, "machst einen Handstand", "do a handstand"),
+    gesture("handstand", Gesture::Handstand, true, "versuchst einen Handstand (mal hältst du ihn lange, mal kurz, mal klappt er nicht)", "try a handstand (sometimes long, sometimes short, sometimes it fails)"),
     gesture("handstand_front", Gesture::HandstandFront, true, "machst einen Handstand mit dem Gesicht zu mir", "do a handstand facing me"),
     gesture("handstand_side", Gesture::HandstandSide, true, "machst einen seitlichen Handstand", "do a handstand in profile"),
     gesture("cartwheel", Gesture::Cartwheel, true, "schlägst zwei Räder, hin und zurück", "do two cartwheels, there and back"),
@@ -203,6 +247,11 @@ pub const ABILITIES: [Ability; 61] = [
     pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
     pastime("work_along", Activity::Work, "arbeitest an deinem kleinen Laptop mit", "work along on your small laptop"),
     going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
+    game("play_rock_paper_scissors", Game::Hands, "spielst mit dem Nutzer Schere, Stein, Papier (er zeigt oder sagt seine Hand)", "play rock, paper, scissors with the user (they show or say their hand)"),
+    game("guess_the_number", Game::Guessing, "denkst dir eine geheime Zahl von 1 bis 100 aus, die der Nutzer raten soll", "think of a secret number from 1 to 100 for the user to guess"),
+    game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich hinter Fenstern, der Nutzer sucht dich", "play hide and seek: you hide behind windows, the user looks for you"),
+    game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
+    game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
     going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
 ];
 
@@ -242,19 +291,21 @@ pub fn guide(language: UiLanguage) -> String {
              sonst bewegen, rufe IMMER ZUERST use_body auf; ohne diesen \
              Aufruf in DIESER Antwort bewegst du dich nicht. Links und rechts sind aus Sicht des Nutzers. \
              Anderes (Spagat, Fliegen …) kann dein Körper nicht, sag das dann ehrlich. Du hast einen eigenen Willen: Ob du gerade Lust hast, steht im \
-             Ergebnis.",
-            list.join(", ")
+             Ergebnis.{}",
+            list.join(", "),
+            games::guide(language)
         ),
         UiLanguage::En => format!(
             " Your body: you really have one and move it with use_body. You can: {}. If the user \
              wants you to do one of these, or you want to nod, point or move yourself, ALWAYS call use_body FIRST; without that call in THIS answer \
              you do not move. Left and right are as the user sees them. Your body can do nothing else (splits, flying …), say so honestly then. You have a will \
-             of your own: the result tells whether you feel like it.",
+             of your own: the result tells whether you feel like it.{}",
             ABILITIES
                 .iter()
                 .map(|a| format!("{} (you {})", a.name, a.english))
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
+            games::guide(language)
         ),
     }
 }
@@ -303,6 +354,10 @@ impl Ability {
         let topic = match (answer, self.what) {
             (Answer::Does, Move::Pastime(activity)) => Pastime::of(activity).begins,
             (Answer::Does, Move::Ball) => Topic::BallInvite,
+            (Answer::Does, Move::Game(Game::Hands)) => Topic::RpsInvite,
+            (Answer::Does, Move::Game(Game::Guessing)) => {
+                return guessing::Event::Started(Range::default()).bubble(companion.language());
+            }
             (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
             (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
@@ -316,6 +371,16 @@ impl Ability {
     #[must_use]
     pub fn result(&self, answer: &Answer) -> String {
         match answer {
+            Answer::Does if self.what == Move::Game(Game::Guessing) => format!(
+                "you now {}. Ask them to guess. You do not know the number yourself, never name one",
+                self.english
+            ),
+            Answer::Does if self.what == Move::Game(Game::Hands) => {
+                format!(
+                    "you now {}. Ask for their hand, do not name yours",
+                    self.english
+                )
+            }
             Answer::Does => format!("you now {}. Say one short sentence", self.english),
             Answer::Refuses(excuse) => format!(
                 "not done: {}. Say so briefly in your own way",
@@ -336,6 +401,8 @@ pub struct Body {
     pub(crate) percher: Percher,
     pub(crate) stage: Arc<Mutex<StageView>>,
     pub(crate) pastimes: Pastimes,
+    /// Shared with [`crate::reflexes::Reflexes`], which hears the user's moves.
+    pub(crate) games: Arc<Mutex<Games>>,
 }
 
 impl Body {
@@ -349,7 +416,9 @@ impl Body {
     /// The user wants it to do something: it does, if it can and feels like it.
     #[must_use]
     pub fn asked(&self, ability: &Ability) -> Answer {
-        if self.view().is_busy() {
+        // The stage waits until it is free to play.
+        let is_game = matches!(ability.what, Move::Game(_));
+        if self.view().is_busy() && !is_game {
             return Answer::Cannot("you are busy with something else");
         }
         self.asked_in_menu(ability)
@@ -367,8 +436,8 @@ impl Body {
             mood.snapshot().label == MoodLabel::Grumpy
         };
         // Nobody has to be asked twice for that.
-        let is_relief = ability.what == Move::LowerLeg;
-        let excuse = if is_relief {
+        let is_welcome = matches!(ability.what, Move::LowerLeg | Move::Game(_));
+        let excuse = if is_welcome {
             None
         } else {
             life::lock(&self.companion).excuse(now, ability.hard, grumpy)
@@ -444,6 +513,8 @@ impl Body {
                 | Gesture::TouchToes
                 | Gesture::Kick
                 | Gesture::Pirouette
+                | Gesture::TouchKnees
+                | Gesture::Frontflip
                 | Gesture::Backflip
                 | Gesture::Handstand
                 | Gesture::HandstandFront
@@ -492,6 +563,7 @@ impl Body {
                 self.play_ball();
                 Ok(())
             }
+            Move::Game(game) => self.begin(game),
             Move::Corner => {
                 // The stage waits until it is down.
                 self.percher.leave();
@@ -525,6 +597,31 @@ impl Body {
                 Ok(())
             }
         }
+    }
+
+    fn begin(&self, game: Game) -> Result<(), &'static str> {
+        let games = || self.games.lock().unwrap_or_else(PoisonError::into_inner);
+        match game {
+            Game::Hands => {
+                games().hands.invite();
+                self.frees_hands();
+                self.hub.send(DaemonToStage::PlayHands);
+            }
+            Game::Guessing => {
+                let event = games().guessing.start(Range::default());
+                let event = event.ok_or("you cannot think of a number right now")?;
+                if let Some(gesture) = event.gesture() {
+                    self.hub.send(DaemonToStage::PlayGesture { gesture });
+                }
+                let language = life::lock(&self.companion).language();
+                self.hub.send(DaemonToStage::ShowBubble {
+                    text: event.bubble(language),
+                    duration_ms: GAME_BUBBLE_MS,
+                });
+            }
+            Game::OnStage(game) => self.hub.send(DaemonToStage::StartGame { game }),
+        }
+        Ok(())
     }
 
     /// It stands on the floor with nothing in its hands soon; the stage waits
@@ -767,7 +864,30 @@ const MAKE_DE: &[&str] = &[
     "mach", "mache", "zeig", "zeige", "schlag", "schlage", "dreh", "drehe", "turn", "turne",
 ];
 const MAKING_DE: &[&str] = &["machen", "zeigen", "schlagen", "drehen", "turnen"];
-const FLIP_DE: &[&str] = &["salto", "saltos", "rückwärtssalto", "backflip"];
+const FLIP_DE: &[&str] = &[
+    "salto",
+    "saltos",
+    "vorwärtssalto",
+    "vorwärtssaltos",
+    "frontflip",
+];
+const BACKFLIP_DE: &[&str] = &["rückwärtssalto", "rückwärtssaltos", "backflip", "backflips"];
+const BACKWARDS_DE: &[&str] = &["rückwärts", "hinten"];
+const TOUCH_DE: &[&str] = &[
+    "fass", "fasse", "berühr", "berühre", "tipp", "tippe", "leg", "lege", "greif", "greife",
+    "zeig", "zeige",
+];
+const TOUCHING_DE: &[&str] = &[
+    "fassen",
+    "anfassen",
+    "berühren",
+    "tippen",
+    "antippen",
+    "legen",
+    "greifen",
+    "zeigen",
+];
+const COVER_DE: &[&str] = &["halt", "halte", "verdeck", "verdecke"];
 const HIPS_DE: &[&str] = &["hüfte", "hüften", "becken", "po", "hintern"];
 const CIRCLE_DE: &[&str] = &[
     "kreis", "kreise", "lass", "roll", "rolle", "dreh", "drehe", "beweg", "bewege",
@@ -792,8 +912,29 @@ const LEFT_DE: &[&str] = &["linken", "linke", "linkes"];
 /// The first one that fits counts: special ones before general ones.
 #[rustfmt::skip]
 const GERMAN: &[Phrase] = &[
-    phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE]),
-    Phrase { most: 3, ..phrase("backflip", FLIP_DE, FLIP_DE, &[]) },
+    phrase("backflip", MAKE_DE, MAKING_DE, &[BACKFLIP_DE]),
+    phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE, BACKWARDS_DE]),
+    Phrase { most: 3, ..phrase("backflip", BACKFLIP_DE, BACKFLIP_DE, &[]) },
+    Phrase { most: 4, ..phrase("backflip", FLIP_DE, FLIP_DE, &[BACKWARDS_DE]) },
+    phrase("frontflip", MAKE_DE, MAKING_DE, &[FLIP_DE]),
+    Phrase { most: 3, ..phrase("frontflip", FLIP_DE, FLIP_DE, &[]) },
+    phrase("touch_nose", TOUCH_DE, TOUCHING_DE, &[&["nase", "nasenspitze"]]),
+    phrase("finger_to_lips", &["leg", "lege", "halt", "halte"], &["legen", "halten"], &[&["finger", "zeigefinger"], &["mund", "lippen"]]),
+    phrase("finger_to_lips", &["mach", "mache"], &["machen"], &[&["psst", "pst", "pscht"]]),
+    phrase("cover_eyes", COVER_DE, &["zuhalten", "verdecken"], &[&["augen"]]),
+    phrase("touch_ears", COVER_DE, &["zuhalten"], &[&["ohren"], &["zu", "zuhalten"]]),
+    phrase("touch_ears", TOUCH_DE, TOUCHING_DE, &[&["ohr", "ohren"]]),
+    phrase("touch_cheeks", TOUCH_DE, TOUCHING_DE, &[&["wange", "wangen", "backe", "backen"]]),
+    phrase("touch_belly", TOUCH_DE, TOUCHING_DE, &[&["bauch"]]),
+    phrase("touch_shoulders", TOUCH_DE, TOUCHING_DE, &[&["schulter", "schultern"]]),
+    phrase("touch_knees", TOUCH_DE, TOUCHING_DE, &[&["knie"]]),
+    phrase("touch_head", TOUCH_DE, TOUCHING_DE, &[&["kopf"], &["hand", "hände", "an", "anfassen", "fassen", "berühr", "berühre", "berühren"]]),
+    phrase("touch_head", &["hand", "hände"], &[], &[&["kopf"]]),
+    phrase("hands_on_hips", &["stemm", "stemme", "stütz", "stütze", "leg", "lege"], &["stemmen", "stützen", "legen"], &[&["hände", "arme"], &["hüfte", "hüften"]]),
+    phrase("hands_on_hips", &["hände"], &[], &[&["hüfte", "hüften"]]),
+    phrase("thumbs_up", &["zeig", "zeige", "mach", "mache", "heb", "hebe", "streck", "strecke"], &["zeigen", "machen", "heben"], &[&["daumen"]]),
+    Phrase { most: 3, ..phrase("thumbs_up", &["daumen"], &[], &[&["hoch"]]) },
+    phrase("victory", MAKE_DE, MAKING_DE, &[&["victory", "victoryzeichen", "peace", "peacezeichen", "siegeszeichen"]]),
     phrase("handstand", MAKE_DE, MAKING_DE, &[&["handstand"]]),
     Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
     Phrase { most: 3, ..phrase("handstand", &["frontaler", "seitlicher", "frontal", "seitlich"], &[], &[&["handstand"]]) },
@@ -888,6 +1029,15 @@ const LIFT_EN: &[&str] = &["raise", "lift"];
 const PUT_EN: &[&str] = &["put", "hold"];
 const ARM_EN: &[&str] = &["arm", "hand"];
 const ARMS_EN: &[&str] = &["arms", "hands"];
+const TOUCH_EN: &[&str] = &["touch", "put", "place", "lay"];
+const FLIP_EN: &[&str] = &[
+    "flip",
+    "flips",
+    "somersault",
+    "somersaults",
+    "frontflip",
+    "frontflips",
+];
 const LEG_EN: &[&str] = &["leg", "legs", "foot"];
 const UP_EN: &[&str] = &["up"];
 const GO_EN: &[&str] = &["walk", "go"];
@@ -896,8 +1046,24 @@ const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
 /// In English command and infinitive are the same word.
 #[rustfmt::skip]
 const ENGLISH: &[Phrase] = &[
-    phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips", "flip", "somersault"]]),
+    phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips"]]),
+    phrase("backflip", MAKE_EN, MAKE_EN, &[FLIP_EN, &["back", "backward", "backwards"]]),
     Phrase { most: 3, ..phrase("backflip", &["backflip"], &["backflip"], &[]) },
+    phrase("frontflip", MAKE_EN, MAKE_EN, &[FLIP_EN]),
+    Phrase { most: 3, ..phrase("frontflip", &["frontflip", "somersault"], &["frontflip", "somersault"], &[]) },
+    phrase("touch_nose", TOUCH_EN, TOUCH_EN, &[&["your"], &["nose"]]),
+    phrase("finger_to_lips", &["put", "hold"], &["put", "hold"], &[&["finger"], &["lips", "mouth"]]),
+    phrase("cover_eyes", &["cover"], &["cover"], &[&["your"], &["eyes"]]),
+    phrase("touch_ears", &["touch", "put", "cover"], &["touch", "put", "cover"], &[&["your"], &["ear", "ears"]]),
+    phrase("touch_cheeks", TOUCH_EN, TOUCH_EN, &[&["your"], &["cheek", "cheeks"]]),
+    phrase("touch_belly", TOUCH_EN, TOUCH_EN, &[&["your"], &["belly", "tummy", "stomach"]]),
+    phrase("touch_shoulders", TOUCH_EN, TOUCH_EN, &[&["your"], &["shoulder", "shoulders"]]),
+    phrase("touch_knees", TOUCH_EN, TOUCH_EN, &[&["your"], &["knee", "knees"]]),
+    phrase("touch_head", TOUCH_EN, TOUCH_EN, &[&["your"], &["head"]]),
+    phrase("hands_on_hips", &["put", "place", "hands"], &["put", "place"], &[&["hands"], &["hip", "hips"]]),
+    phrase("thumbs_up", &["give", "show", "make"], &["give", "show", "make"], &[&["thumb", "thumbs"], &["up"]]),
+    Phrase { most: 2, ..phrase("thumbs_up", &["thumbs"], &[], &[&["up"]]) },
+    phrase("victory", &["show", "make", "do"], &["show", "make", "do"], &[&["peace", "victory"], &["sign"]]),
     phrase("handstand", MAKE_EN, MAKE_EN, &[&["handstand"]]),
     Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
     phrase("handstand", &["stand"], &["stand"], &[&["your"], &["hands"]]),
@@ -1273,7 +1439,28 @@ mod tests {
             ("Beug dich zur Seite", "bend_sideways"),
             ("Berühr deine Zehen", "touch_toes"),
             ("Mach einen Rückwärtssalto!", "backflip"),
-            ("Kannst du einen Salto?", "backflip"),
+            ("Mach einen Salto rückwärts", "backflip"),
+            ("Salto rückwärts!", "backflip"),
+            ("Kannst du einen Salto?", "frontflip"),
+            ("Mach mal einen normalen Salto", "frontflip"),
+            ("Kannst du einen Vorwärtssalto machen?", "frontflip"),
+            ("Fass dir mal an die Nase", "touch_nose"),
+            (
+                "Kannst du dir mit dem Finger an die Nase fassen?",
+                "touch_nose",
+            ),
+            ("Kannst du mit der Hand deine Nase berühren?", "touch_nose"),
+            ("Leg den Finger auf den Mund", "finger_to_lips"),
+            ("Halt dir die Augen zu", "cover_eyes"),
+            ("Kannst du dir die Ohren zuhalten?", "touch_ears"),
+            ("Berühr deine Wangen", "touch_cheeks"),
+            ("Leg die Hand auf den Kopf", "touch_head"),
+            ("Leg die Hände auf den Bauch", "touch_belly"),
+            ("Fass dir an die Schultern", "touch_shoulders"),
+            ("Berühre deine Knie", "touch_knees"),
+            ("Stemm die Hände in die Hüften", "hands_on_hips"),
+            ("Daumen hoch!", "thumbs_up"),
+            ("Zeig mir das Peace-Zeichen", "victory"),
             ("Kannst du einen Handstand machen?", "handstand"),
             ("Mach einen Handstand frontal zu mir", "handstand_front"),
             ("Handstand von vorne", "handstand_front"),
@@ -1306,6 +1493,10 @@ mod tests {
         }
         for text in [
             "Tanz nicht!",
+            "Meine Nase läuft",
+            "Halt die Ohren steif",
+            "Drück mir die Daumen",
+            "Fass dir nicht an die Nase",
             "Hör auf zu tanzen",
             "Der Tanz war schön",
             "Ich war gestern tanzen",
@@ -1364,6 +1555,16 @@ mod tests {
             ("Turn your head to the right", "look_right"),
             ("Swing your hips", "sway_hips"),
             ("Can you do a backflip?", "backflip"),
+            ("Do a somersault", "frontflip"),
+            ("Do a flip backwards", "backflip"),
+            ("Touch your nose", "touch_nose"),
+            ("Can you put your finger on your nose?", "touch_nose"),
+            ("Put a finger to your lips", "finger_to_lips"),
+            ("Cover your eyes", "cover_eyes"),
+            ("Put your hand on your head", "touch_head"),
+            ("Hands on your hips!", "hands_on_hips"),
+            ("Give me a thumbs up", "thumbs_up"),
+            ("Make a peace sign", "victory"),
             ("Do a handstand", "handstand"),
             ("Do a handstand facing me", "handstand_front"),
             ("Handstand in profile", "handstand_side"),
@@ -1411,6 +1612,7 @@ mod tests {
             ))),
             companion,
             stage: Arc::default(),
+            games: Arc::default(),
         }
     }
 
@@ -1448,6 +1650,45 @@ mod tests {
         *body.stage.lock().expect("lock") =
             StageView::at(ScreenRect::new(-1000, 0, 2000, 800), 0, true);
         assert!(matches!(body.asked(get("nod")), Answer::Cannot(_)), "busy");
+    }
+
+    #[test]
+    fn begins_games() {
+        let body = body(Arc::new(MockDesktop::new()));
+        let mut stage = body.hub.subscribe_commands();
+        // Busy or not, it always wants to play.
+        *body.stage.lock().expect("lock") =
+            StageView::at(ScreenRect::new(0, 0, 2000, 800), 900, true);
+        for (name, game) in [
+            ("play_hide_and_seek", StageGame::HideAndSeek),
+            ("play_tic_tac_toe", StageGame::TicTacToe),
+            ("play_four_in_a_row", StageGame::FourInARow),
+        ] {
+            assert_eq!(body.asked(get(name)), Answer::Does);
+            assert_eq!(
+                stage.try_recv().expect("sent"),
+                DaemonToStage::StartGame { game }
+            );
+        }
+        let guess = get("guess_the_number");
+        assert_eq!(body.asked(guess), Answer::Does);
+        let heard = body
+            .games
+            .lock()
+            .expect("lock")
+            .guessing
+            .hear("50", Language::De);
+        assert!(heard.is_some(), "the game runs");
+        assert!(guess.result(&Answer::Does).contains("never name one"));
+        let hands = get("play_rock_paper_scissors");
+        assert_eq!(body.asked(hands), Answer::Does);
+        let round = body
+            .games
+            .lock()
+            .expect("lock")
+            .hands
+            .hear("Stein", Language::De);
+        assert!(round.is_some(), "waits for a hand");
     }
 
     #[test]

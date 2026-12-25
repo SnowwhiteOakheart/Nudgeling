@@ -28,9 +28,10 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo, graphics_memory};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
-    DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting, HideState,
-    HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, OneLeg, ScreenPoint,
-    ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting,
+    HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel,
+    OneLeg, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone,
+    UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, watch};
@@ -47,7 +48,7 @@ use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::playtime::is_short;
-use crate::reflexes::Reflexes;
+use crate::reflexes::{Games, Reflexes};
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
 use crate::songs;
@@ -216,22 +217,24 @@ pub(crate) struct Stunt {
 impl Stunt {
     /// What there is to say about a gesture that begins now.
     pub(crate) fn of(gesture: Gesture) -> Option<Self> {
-        // Upside down it is from the third to the sixth second.
+        // The stage tells how a handstand goes.
         let (topic, from, until) = match gesture {
-            Gesture::Handstand | Gesture::HandstandFront | Gesture::HandstandSide => {
-                (Topic::UpsideDown, 2.5, 5.8)
-            }
-            Gesture::Backflip => (Topic::StuntDone, 2.0, 8.0),
+            Gesture::Backflip | Gesture::Frontflip => (Topic::StuntDone, 2.0, 8.0),
             Gesture::Cartwheel => (Topic::StuntDone, 4.0, 10.0),
             Gesture::Pirouette => (Topic::SpunAround, 3.8, 10.0),
             _ => return None,
         };
+        Some(Self::within(topic, from, until))
+    }
+
+    /// `from` and `until`: seconds from now.
+    fn within(topic: Topic, from: f32, until: f32) -> Self {
         let now = Instant::now();
-        Some(Self {
+        Self {
             topic,
             from: now + Duration::from_secs_f32(from),
             until: now + Duration::from_secs_f32(until),
-        })
+        }
     }
 }
 
@@ -449,6 +452,7 @@ pub struct Life {
     nudges: Option<(Arc<ActionRunner>, SharedSettings)>,
     notices: Arc<Mutex<Notices>>,
     pastimes: Pastimes,
+    games: Arc<Mutex<Games>>,
     senses: Arc<Mutex<Senses>>,
     weather: Weather,
     /// Open while music plays.
@@ -520,6 +524,7 @@ impl Life {
         let percher = Percher::new(Arc::clone(&desktop), hub.clone());
         Self {
             pastimes: Pastimes::new(hub.clone(), Arc::clone(&companion), percher.clone()),
+            games: Arc::default(),
             senses: Arc::default(),
             weather: Weather::default(),
             ears: Arc::default(),
@@ -1077,6 +1082,7 @@ impl Life {
             percher: self.percher.clone(),
             stage: Arc::clone(&self.stage),
             pastimes: self.pastimes.clone(),
+            games: Arc::clone(&self.games),
         }
     }
 
@@ -1354,6 +1360,28 @@ impl Life {
             line: Some(line),
             ..Reaction::default()
         });
+    }
+
+    /// It is upside down, came down again or did not make it.
+    pub fn on_its_hands(&self, state: HandstandState, held_s: f32) {
+        /// It is proud of itself from here on.
+        const LONG_S: f32 = 8.0;
+        tracing::info!(?state, held_s, "handstand");
+        self.lock_stage().stunt = match state {
+            HandstandState::Up => Some(Stunt::within(Topic::UpsideDown, 0.4, 2.5)),
+            HandstandState::Down if held_s >= LONG_S => {
+                Some(Stunt::within(Topic::StuntDone, 0.4, 6.0))
+            }
+            HandstandState::Down | HandstandState::Failed | HandstandState::Fell => None,
+        };
+        if matches!(state, HandstandState::Failed | HandstandState::Fell) {
+            let line = lock(&self.companion).words(Topic::HandstandLost);
+            self.react(Reaction {
+                face: Some((Expression::Surprised, 2500)),
+                line: Some(line),
+                ..Reaction::default()
+            });
+        }
     }
 
     /// Says something about its acrobatics, once nobody else talks.
@@ -2907,9 +2935,9 @@ mod tests {
         let life = life(Arc::new(MockDesktop::new()), memory());
         let waits = |life: &Life| life.lock_stage().stunt.is_some();
         let mut events = life.hub.subscribe_commands();
-        life.lock_stage().stunt = Stunt::of(Gesture::Handstand);
+        life.lock_stage().stunt = Stunt::of(Gesture::Frontflip);
         life.comments_on_stunt();
-        assert!(waits(&life), "not on the way up");
+        assert!(waits(&life), "not in the air");
         tokio::time::advance(Duration::from_secs(3)).await;
         life.comments_on_stunt();
         assert!(!waits(&life));
@@ -2919,10 +2947,20 @@ mod tests {
         }
         assert!(said);
 
-        life.lock_stage().stunt = Stunt::of(Gesture::Handstand);
+        life.on_its_hands(HandstandState::Up, 0.0);
         tokio::time::advance(Duration::from_secs(7)).await;
         life.comments_on_stunt();
         assert!(!waits(&life) && events.try_recv().is_err(), "too late");
+        life.on_its_hands(HandstandState::Down, 2.0);
+        assert!(!waits(&life), "nothing special");
+        life.on_its_hands(HandstandState::Down, 12.0);
+        assert!(waits(&life), "proud");
+        life.on_its_hands(HandstandState::Fell, 3.0);
+        let mut said = false;
+        while let Ok(command) = events.try_recv() {
+            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+        }
+        assert!(said && !waits(&life));
     }
 
     #[test]

@@ -3,10 +3,11 @@
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, eating_mouth};
-use nudgeling_protocol as protocol;
+use nudgeling_protocol::{self as protocol, HandstandState};
 
 use super::perch::{Perch, SEAT_FACING};
 use super::{Controller, Event};
+use crate::geom::Rng;
 use crate::shove::Flight;
 
 /// Asked again after this long to turn around, it turns back.
@@ -19,6 +20,49 @@ const DANCE_S: (f32, f32) = (6.0, 20.0);
 /// (1/s) this fast. A gesture itself is never faster.
 const HOP_SINKS: f32 = 3.0;
 const SQUAT_RISES: f32 = 9.0;
+/// So often a handstand does not get up, and ends in a fall.
+const FAILS: f32 = 0.18;
+const FALLS: f32 = 0.25;
+/// Shortest handstand, how much longer the longest is, and how rare those are.
+const HOLDS_S: (f32, f32) = (1.6, 13.0);
+const LONG_ONES: f32 = 1.8;
+/// The hands are at the shoes (s).
+const AT_SHOES_S: f32 = 1.7;
+
+/// How a handstand turns out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fate {
+    pub gets_up: bool,
+    pub holds_s: f32,
+    /// Loses the balance in the end.
+    pub falls: bool,
+}
+
+impl Fate {
+    fn roll(rng: &mut Rng) -> Self {
+        Self {
+            gets_up: rng.share() >= FAILS,
+            holds_s: HOLDS_S.0 + HOLDS_S.1 * rng.share().powf(LONG_ONES),
+            falls: rng.share() < FALLS,
+        }
+    }
+
+    /// Time in the gesture after `clock` seconds: it stays upside down for as
+    /// long as it can, and sways back and forth meanwhile.
+    fn time(self, (from, to): (f32, f32), clock: f32) -> f32 {
+        if clock <= from {
+            return clock;
+        }
+        let share = (clock - from) / self.holds_s;
+        if share >= 1.0 {
+            return to + clock - from - self.holds_s;
+        }
+        // An odd number of ways from one end to the other.
+        let ways = 1.0 + 2.0 * (0.5 * (self.holds_s / (to - from) - 1.0)).round().max(0.0);
+        let there = 0.5 - 0.5 * (share * ways * std::f32::consts::PI).cos();
+        from + (to - from) * there
+    }
+}
 
 #[derive(Debug, Default)]
 pub(super) struct Playing {
@@ -29,6 +73,9 @@ pub(super) struct Playing {
     /// the anchor stays on the floor.
     pub hop: f32,
     pub squat: f32,
+    /// Of a handstand that gets up, and the seconds since it began.
+    fate: Option<Fate>,
+    clock: f32,
     /// Where it touches the friend it greets.
     meet: Vec2,
 }
@@ -93,8 +140,21 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::Kick => Gesture::Kick,
         P::Pirouette => Gesture::Pirouette,
         P::Backflip => Gesture::Backflip,
+        P::Frontflip => Gesture::Frontflip,
+        P::TouchNose => Gesture::TouchNose,
+        P::FingerToLips => Gesture::FingerToLips,
+        P::TouchCheeks => Gesture::TouchCheeks,
+        P::TouchEars => Gesture::TouchEars,
+        P::CoverEyes => Gesture::CoverEyes,
+        P::TouchHead => Gesture::TouchHead,
+        P::TouchBelly => Gesture::TouchBelly,
+        P::TouchShoulders => Gesture::TouchShoulders,
+        P::TouchKnees => Gesture::TouchKnees,
+        P::HandsOnHips => Gesture::HandsOnHips,
+        P::ThumbsUp => Gesture::ThumbsUp,
+        P::Victory => Gesture::Victory,
         // Choose once, before the controller starts the motion.
-        P::Handstand if crate::geom::Rng::default().share() < 0.5 => Gesture::HandstandFront,
+        P::Handstand if Rng::default().share() < 0.5 => Gesture::HandstandFront,
         P::Handstand | P::HandstandSide => Gesture::Handstand,
         P::HandstandFront => Gesture::HandstandFront,
         // `Controller::play` takes the side with more room.
@@ -114,7 +174,12 @@ fn dance_length(clip: f32) -> f32 {
 
 impl Controller {
     /// Ignored while it is occupied or carried.
-    pub fn play(&mut self, mut motion: Gesture) {
+    pub fn play(&mut self, motion: Gesture) {
+        self.play_with(motion, Fate::roll(&mut Rng::default()));
+    }
+
+    /// The same, but it is known how a handstand turns out.
+    pub fn play_with(&mut self, mut motion: Gesture, fate: Fate) {
         if self.busy || self.is_carried() || self.perch.state == Perch::Explore {
             return;
         }
@@ -149,6 +214,9 @@ impl Controller {
         } else if motion.is_standing_only() {
             motion = Gesture::Cheer;
         }
+        if !fate.gets_up {
+            motion = motion.failing();
+        }
         let mut length = motion.duration();
         if motion == Gesture::Dance {
             let clip = self.rig.choose_dance();
@@ -169,6 +237,18 @@ impl Controller {
         }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
+        self.gesture.fate = motion.hold().map(|_| fate);
+        self.gesture.clock = 0.0;
+    }
+
+    /// Bends down to its shoes, if it stands there and has time for it; see
+    /// [`Event::HandsAtShoes`].
+    pub fn changes_shoes(&mut self) -> bool {
+        if !self.is_free() || !self.visible || self.is_eating() {
+            return false;
+        }
+        self.play(Gesture::Shoes);
+        self.gesture.motion == Some(Gesture::Shoes)
     }
 
     /// Puts the raised leg down again.
@@ -292,8 +372,8 @@ impl Controller {
         let Some(motion) = self.gesture.motion.take() else {
             return;
         };
-        let finished = self.gesture.time >= self.gesture.length;
-        self.gesture.time = 0.0;
+        let time = std::mem::take(&mut self.gesture.time);
+        let finished = time >= self.gesture.length;
         if motion.is_from_the_side() && !self.walk.is_moving {
             self.rig.set_facing(0.0);
         }
@@ -313,6 +393,16 @@ impl Controller {
         self.rig.set_gesture("", 0.0);
         if motion.is_on_one_leg() {
             self.events.push(Event::OneLeg(protocol::OneLeg::Down));
+        }
+        if motion == Gesture::Shoes && time < AT_SHOES_S {
+            // Broken off: they change all the same.
+            self.events.push(Event::HandsAtShoes);
+        }
+        if motion.is_handstand() && finished {
+            let held = self.gesture.fate.map(|fate| fate.holds_s);
+            let state = held.map_or(HandstandState::Failed, |_| HandstandState::Down);
+            self.events
+                .push(Event::Handstand(state, held.unwrap_or_default()));
         }
         if motion == Gesture::Eat {
             if !self.is_talking() {
@@ -351,7 +441,11 @@ impl Controller {
             return;
         };
         let before = self.gesture.time;
-        self.gesture.time += delta;
+        self.gesture.clock += delta;
+        self.gesture.time = match (self.gesture.fate, motion.hold()) {
+            (Some(fate), Some(hold)) => fate.time(hold, self.gesture.clock),
+            _ => before + delta,
+        };
         let time = self.gesture.time;
         let lost_floor = (self.is_carried() || self.is_seat_bound()) && motion.is_standing_only();
         if self.busy || self.walk.is_moving || lost_floor || time >= self.gesture.length {
@@ -371,6 +465,25 @@ impl Controller {
                     -1.0
                 };
                 self.topple(side);
+                self.events.push(Event::OneLeg(protocol::OneLeg::Fell));
+                return;
+            }
+        }
+        if motion == Gesture::Shoes && before < AT_SHOES_S && time >= AT_SHOES_S {
+            self.events.push(Event::HandsAtShoes);
+        }
+        if let (Some(fate), Some((up, _))) = (self.gesture.fate, motion.hold()) {
+            let clock = self.gesture.clock;
+            let passes = |at: f32| clock - delta < at && clock >= at;
+            if passes(up) {
+                self.events.push(Event::Handstand(HandstandState::Up, 0.0));
+            }
+            if fate.falls && passes(up + fate.holds_s) {
+                // On over its back, or to a side.
+                let side = self.roomier_side();
+                self.topple(side);
+                self.events
+                    .push(Event::Handstand(HandstandState::Fell, fate.holds_s));
                 return;
             }
         }
@@ -383,7 +496,31 @@ impl Controller {
 
 #[cfg(test)]
 mod tests {
-    use super::dance_length;
+    use super::{Fate, dance_length};
+    use crate::geom::Rng;
+
+    #[test]
+    fn every_handstand_is_different() {
+        let mut rng = Rng::new(7);
+        let all: Vec<Fate> = (0..400).map(|_| Fate::roll(&mut rng)).collect();
+        let share = |of: fn(&Fate) -> bool| all.iter().filter(|f| of(f)).count();
+        assert!((40..110).contains(&share(|f| !f.gets_up)), "some fail");
+        assert!((60..140).contains(&share(|f| f.falls)), "some fall");
+        assert!(share(|f| f.holds_s < 4.0) > 100 && share(|f| f.holds_s > 9.0) > 40);
+        for fate in all.iter().take(50) {
+            let end = 2.0 + fate.holds_s + 2.0;
+            let mut before = 0.0;
+            for i in 0..2000_u16 {
+                let clock = f32::from(i) * 0.01;
+                let now = fate.time((2.0, 5.6), clock);
+                assert!((now - before).abs() < 0.05, "no jump: {fate:?} at {clock}");
+                let is_up = clock > 2.0 && clock < 2.0 + fate.holds_s;
+                assert!(!is_up || (2.0..=5.6).contains(&now));
+                before = now;
+            }
+            assert!((fate.time((2.0, 5.6), end) - 7.6).abs() < 1e-3);
+        }
+    }
 
     #[test]
     fn dances_whole_rounds() {

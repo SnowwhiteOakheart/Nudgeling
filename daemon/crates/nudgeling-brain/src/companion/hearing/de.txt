@@ -1,7 +1,7 @@
 time|wie spät ist es|wie viel uhr haben wir|sag mir die uhrzeit|weißt du wie spät es ist
 date|welcher tag ist heute|welches datum haben wir|den wievielten haben wir heute
 how_are_you|wie geht es dir|wie fühlst du dich|na wie läuft's bei dir|was macht die laune|geht es dir gut|bist du gut drauf
-can_do|was kannst du alles|was für sachen kannst du|womit kannst du mir helfen|was soll ich dich fragen|welche spiele kennst du
+can_do|was kannst du alles|was für sachen kannst du|womit kannst du mir helfen|was soll ich dich fragen
 joke|erzähl mir einen witz|kennst du einen witz|bring mich zum lachen|sag was lustiges
 story|erzähl mir eine geschichte|erzähl mir was|kennst du eine geschichte|weißt du was interessantes|erzähl mir was spannendes
 sing|sing mir was vor|kannst du singen|sing ein lied
@@ -36,8 +36,12 @@ coin|wirf eine münze|kopf oder zahl|entscheide du mit einer münze
 dice|würfel mal|wirf einen würfel|lass uns würfeln
 guess|lass uns zahlenraten spielen|denk dir eine zahl aus|ich will eine zahl raten
 number|nenn mir eine zahl|sag eine zufällige zahl|gib mir irgendeine zahl
-rps|lass uns schere stein papier spielen|schnick schnack schnuck|spielen wir eine runde|lass uns was spielen|wollen wir was spielen|spielst du mit mir|hast du lust auf ein spiel
+rps|lass uns schere stein papier spielen|schnick schnack schnuck|spielen wir eine runde|spielst du mit mir|hast du lust auf ein spiel
 ball|lass uns ball spielen|hol den ball|willst du ball spielen|fang den ball|magst du mit mir ball spielen|wollen wir ball spielen
+games_are|welche spiele kennst du|lass uns was spielen|wollen wir was spielen|was können wir spielen
+play_hide_and_seek|lass uns verstecken spielen|versteck dich|ich suche dich
+play_tic_tac_toe|lass uns tic tac toe spielen|starte tic tac toe
+play_four_in_a_row|lass uns vier gewinnt spielen|starte vier gewinnt
 tasks_are|was steht auf meiner liste|was muss ich noch machen|zeig mir meine aufgaben|welche aufgaben habe ich noch|lies mir die liste vor|was ist noch auf der liste|was ist noch zu tun
 work_along|arbeite mit mir|lass uns zusammen arbeiten|hol deinen laptop|tipp mit
 know_name|wie heiße ich|weißt du wie ich heiße|kennst du meinen namen|wer bin ich

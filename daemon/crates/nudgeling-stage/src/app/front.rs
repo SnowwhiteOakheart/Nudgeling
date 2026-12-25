@@ -10,7 +10,7 @@ use egui::{
     Color32, ColorImage, Context, FullOutput, Id, LayerId, Order, Pos2, RawInput, TextureHandle,
     TextureOptions, pos2, vec2,
 };
-use nudgeling_protocol::StageToDaemon;
+use nudgeling_protocol::{StageGame, StageToDaemon};
 use nudgeling_stage_ui as ui;
 
 /// Hearts per stroke.
@@ -173,6 +173,10 @@ impl Front {
             }
             UiCommand::OpenMenu => self.ui.open_menu(),
             UiCommand::CloseMenu => self.ui.close_menu(),
+            UiCommand::ShowBoard(StageGame::TicTacToe) => self.ui.show_page(ui::Page::Board),
+            UiCommand::ShowBoard(StageGame::FourInARow) => self.ui.show_page(ui::Page::Four),
+            // It has no board.
+            UiCommand::ShowBoard(StageGame::HideAndSeek) => {}
         }
     }
 }

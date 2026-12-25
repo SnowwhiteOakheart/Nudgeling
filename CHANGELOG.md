@@ -8,6 +8,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- No two handstands are alike: sometimes your companion stays up for long, sometimes only briefly, and now and then it does not get up at all or falls over. Its hands now rest on the taskbar.
+- Your companion can touch itself where you say: a finger on its nose or lips, hands on cheeks, ears, eyes, head, belly, shoulders, knees or hips. It also shows a thumbs up and the victory sign.
+- Besides the backflip your companion now does a somersault forwards.
+- Your companion takes off its shoes and puts them on again when you ask for it, or in the wardrobe.
+- Your companion knows its games. Ask which ones, or just say "Let's play hide and seek", "Start four in a row" or "Let's play tic-tac-toe".
+- Wide sleeves hang down, swing along and settle on the floor instead of standing off stiffly.
 - Your companion chooses a front or side view for each handstand. Ask for a handstand facing you or in profile to choose the view yourself.
 - Your companion knows its own name, the one in its file. Give it another one in the settings or by saying "I'll call you Lumi", and it answers to that.
 - With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
@@ -18,6 +24,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- After a fall your companion no longer hops into the air for a moment when it gets up.
 - Skirts with movable folds now dip towards the ground during handstands and settle as your companion lands.
 - "Turn around" and "show me your back" now make your companion turn its back to you and stay like that, instead of spinning in a full circle. "Look at me" turns it back.
 - Your companion knows when a friend is visiting, what the friend is called and what they just talked about.

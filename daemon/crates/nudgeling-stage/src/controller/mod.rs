@@ -12,7 +12,7 @@ mod perch;
 mod tests;
 mod trip;
 
-pub use gesture::gesture_of;
+pub use gesture::{Fate, gesture_of};
 pub use trip::Exploration;
 
 use std::fmt;
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Joint;
 use nudgeling_figure::rig::{Prop, Rig};
-use nudgeling_protocol::{OneLeg, ScreenRect};
+use nudgeling_protocol::{HandstandState, OneLeg, ScreenRect};
 
 use crate::body::carry_physics::SIDE_MARGIN;
 use crate::geom::Rect;
@@ -47,6 +47,10 @@ pub enum Event {
     },
     /// How it gets on standing on one leg.
     OneLeg(OneLeg),
+    /// How its handstand goes, and how long it was up (s).
+    Handstand(HandstandState, f32),
+    /// Its hands are at its shoes: now they come off or go on.
+    HandsAtShoes,
     /// Something it says to itself.
     Thought(String),
 }

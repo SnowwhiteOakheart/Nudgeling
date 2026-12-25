@@ -11,8 +11,9 @@ use std::time::UNIX_EPOCH;
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_figure::thing::Thing;
+use nudgeling_figure::{Gesture, SHOES};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect,
+    CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageGame,
     StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
 
@@ -21,7 +22,7 @@ use crate::bedtime::Bedtime;
 use crate::caress::Caress;
 use crate::clicks::ClickSwitch;
 use crate::closeup::{Change, Closeup};
-use crate::controller::{Controller, Event};
+use crate::controller::{Controller, Event, Fate};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
 use crate::geom::{Rect, to_point};
@@ -512,11 +513,7 @@ impl Stage {
                 self.handle_events();
                 self.meal.serve(food, &mut self.controller);
             }
-            UiEvent::HideAndSeekWanted => {
-                self.corner.cancel(&mut self.controller);
-                self.ball.stop(&mut self.controller, &mut self.outgoing);
-                self.game.start(&mut self.controller, &mut self.outgoing);
-            }
+            UiEvent::HideAndSeekWanted => self.start_game(StageGame::HideAndSeek),
             UiEvent::FigureChosen(file) => {
                 self.is_model_fixed = false;
                 self.outgoing.push(StageToDaemon::AvatarChosen { file });
@@ -600,6 +597,28 @@ impl Stage {
             && shortcuts.choosing.is_some()
         {
             self.outgoing.push(StageToDaemon::KeepKeys);
+        }
+    }
+
+    /// A handstand that turns out as it is told, for pictures.
+    pub fn stand_on_hands(&mut self, view: Gesture, fate: Fate) {
+        self.controller.play_with(view, fate);
+    }
+
+    /// Hides from the user, or gets the board out of the menu.
+    fn start_game(&mut self, game: StageGame) {
+        match game {
+            StageGame::HideAndSeek => {
+                self.corner.cancel(&mut self.controller);
+                self.ball.stop(&mut self.controller, &mut self.outgoing);
+                self.game.start(&mut self.controller, &mut self.outgoing);
+            }
+            StageGame::TicTacToe | StageGame::FourInARow => {
+                if !self.is_menu_open {
+                    self.set_menu(true);
+                }
+                self.commands.push_back(UiCommand::ShowBoard(game));
+            }
         }
     }
 
@@ -846,6 +865,10 @@ impl Stage {
                     );
                 }
                 Event::OneLeg(state) => self.outgoing.push(StageToDaemon::OnOneLeg { state }),
+                Event::Handstand(state, held_s) => self
+                    .outgoing
+                    .push(StageToDaemon::OnHandstand { state, held_s }),
+                Event::HandsAtShoes => self.dress(),
                 Event::Thought(text) => {
                     self.commands.push_back(UiCommand::ShowBubble {
                         text,
@@ -947,6 +970,8 @@ impl Stage {
         let file = self.controller.model().file_name().unwrap_or_default();
         let figure = file.to_string_lossy().into_owned();
         let parts = self.wardrobes.entry(figure.clone()).or_default();
+        let is_shoes = id == SHOES
+            && (self.ui.wardrobe.iter()).any(|garment| garment.id == id && garment.is_on != on);
         let looks = self.ui.wardrobe.iter().filter(|g| g.is_look);
         let looks: Vec<&String> = looks.map(|g| &g.id).collect();
         // Only one of them is on.
@@ -957,6 +982,10 @@ impl Stage {
         let parts = parts.clone();
         self.outgoing
             .push(StageToDaemon::WardrobeChanged { figure, parts });
+        if is_shoes && self.controller.changes_shoes() {
+            // Once its hands are there.
+            return;
+        }
         self.dress();
     }
 

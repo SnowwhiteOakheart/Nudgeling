@@ -163,6 +163,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
+| `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
@@ -180,7 +181,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, backflip, handstand (stage chooses the view), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room) |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, hands_on_hips, thumbs_up, victory |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
@@ -200,6 +201,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
 | `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row in the menu is over |
 | `on_one_leg` | `stands`, `wobbles` (it asks whether it may put the leg down), `down`, `fell` |
+| `on_handstand` | `up`, `failed`, `fell`, `down`, and for how many seconds it was up |
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
@@ -453,6 +455,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   (`hands.rs`): three hands float in front of the figure to click, both count along and open their hands together.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+* **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
+  names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage
   (`throws.rs`) lets the figure flick the coin, catch it and lay it on the back of its hand, or rolls the dice above its head.
 * **Not before it can be seen**: how a throw or round ended is only said once the stage reports `shown`
@@ -668,11 +672,16 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are
-  held where they touch the floor. Hair feels that. Clothing springs use an upright frame with a
+  held where they touch the floor. Hair and loose sleeves feel that. Other clothing springs use an upright frame with a
   bounded push (`Whirl` in `springs.rs`). During a tumble, linked skirt folds instead bend around
   the hips towards world gravity (`springs/skirt.rs`) before the springs resolve collisions.
+  The stage draws how long each handstand lasts and whether it fails (`Fate` in `controller/gesture.rs`) and tells the daemon.
   While it stands on its hands and after landing it says something
   (`Stunt` in `life.rs`), unless somebody talks. The anchor stays, so two cartwheels lead there and back.
+* **Hands that find their place** (`touch.rs`, `ik.rs` in `nudgeling-figure`): nose, ears, crown and so on are measured on the
+  surface of each figure at rest and follow its bones, so a fingertip ends on the skin. In a handstand the hips move so that the palms reach the floor.
+* **Loose sleeves** (`sleeves.rs`): most files fix wide sleeves to the forearm. On loading they get a ring of eight spring chains;
+  tight sleeves and those with bones of their own stay as they are. **Shoes** are found by their surfaces (`wardrobe.rs`); barefoot the figure stands lower.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
   embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and
   flings the pointer away, then it sulks. That never counts as care, brings no hearts and is not told to the language model.

@@ -11,7 +11,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - playing with desktop icons, peeking over a window, looking in from a corner, the hand as mouse pointer
 - visitors, private places, rock-paper-scissors with the figure, coin and dice
 - the livelier idle life, what it notices of the user's work, its reactions to the weather
-- the wings, the acrobatics (backflip, handstand, cartwheel, pirouette) and the moves of head, hips and shoulders
+- the wings, the acrobatics (somersaults, handstands that last or fail, cartwheel, pirouette) and the moves of head, hips and shoulders
+- touching nose, ears and so on; taking off the shoes; loose sleeves; starting every game by voice, with and without a language model
 - the icon beside the clock with its shortcut
 - the list of figures to download, clicked through in the menu
 
