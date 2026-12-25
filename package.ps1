@@ -1,11 +1,14 @@
 # Builds the program for users into dist/Nudgeling: Nudgeling.exe starts figure and
-# daemon together. Then the installer dist/Nudgeling-Setup.exe with all of it.
+# daemon together. With -Setup also the installer dist/Nudgeling-Setup.exe with all
+# of it, for a release.
 # Needs only cargo.
 param(
     [string]$Out = (Join-Path $PSScriptRoot 'dist\Nudgeling'),
     # Figures to put in, if their licence allows it. The project's own by default.
     [string[]]$Avatars = @('snowwhite_oakheart.vrm', 'finn_flinkfuss.vrm', 'nia_quill.vrm', 'lyra_sternenhain.vrm', 'leo_winter.vrm' |
-        ForEach-Object { Join-Path $PSScriptRoot "avatars\$_" })
+        ForEach-Object { Join-Path $PSScriptRoot "avatars\$_" }),
+    # Also packs the installer.
+    [switch]$Setup
 )
 $ErrorActionPreference = 'Stop'
 
@@ -42,8 +45,8 @@ foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup', 'nudgeling-
 Copy-Item (Join-Path $built 'nudgeling.exe') (Join-Path $Out 'Nudgeling.exe') -Force
 Copy-Item (Join-Path $built 'nudgeling-stage.exe') $Out -Force
 # The assistant for models and settings.
-$setup = Join-Path $built 'nudgeling-setup.exe'
-Copy-Item $setup $Out -Force
+$assistant = Join-Path $built 'nudgeling-setup.exe'
+Copy-Item $assistant $Out -Force
 # Console and set-key.
 Copy-Item (Join-Path $built 'nudgeling-daemon.exe') $Out -Force
 Copy-Item (Join-Path $PSScriptRoot 'LICENSE') $Out -Force
@@ -60,7 +63,8 @@ foreach ($file in $Avatars) {
 }
 Write-Host "Done: $(Join-Path $Out 'Nudgeling.exe')"
 
+if (-not $Setup) { return }
 $installer = Join-Path (Split-Path $Out) 'Nudgeling-Setup.exe'
-$packing = Start-Process $setup -ArgumentList '--pack', "`"$Out`"", '--out', "`"$installer`"" -PassThru -Wait
+$packing = Start-Process $assistant -ArgumentList '--pack', "`"$Out`"", '--out', "`"$installer`"" -PassThru -Wait
 if ($packing.ExitCode -ne 0) { throw 'packing the installer failed' }
 Write-Host "Done: $installer"
