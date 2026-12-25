@@ -38,6 +38,11 @@ commands:
   alarms                                    list alarms
   alarm cancel <number>                     remove an alarm
   pomodoro <start|stop>                     25 min work, 5 min break, ...
+  hide | show                               put the figure away, let it come back
+  mute <on|off>                             only write instead of speaking
+  backup                                    copy the memory now
+  backups                                   list the copies
+  restore <file>                            go back to a copy; starts again
   say <text>                                talk to the buddy (voice loop)
   quit                                      shut down";
 
@@ -122,6 +127,16 @@ pub enum ConsoleCommand {
     CancelAlarm(u32),
     /// Start (`true`) or stop the pomodoro.
     Pomodoro(bool),
+    /// Hide the figure (`true`) or let it come back.
+    Hide(bool),
+    /// Only write.
+    Mute(bool),
+    /// Copy the memory.
+    BackUp,
+    /// List the copies of the memory.
+    Backups,
+    /// Go back to the copy with this file name.
+    Restore(String),
     /// Print bond, habits and needs.
     Bond,
     /// Print mood.
@@ -246,6 +261,19 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["on"] => ConsoleCommand::Microphone(true),
             ["off"] => ConsoleCommand::Microphone(false),
             _ => return err("usage: mic <on|off>"),
+        },
+        "hide" => ConsoleCommand::Hide(true),
+        "show" => ConsoleCommand::Hide(false),
+        "mute" => match rest.as_slice() {
+            ["on"] => ConsoleCommand::Mute(true),
+            ["off"] => ConsoleCommand::Mute(false),
+            _ => return err("usage: mute <on|off>"),
+        },
+        "backup" => ConsoleCommand::BackUp,
+        "backups" => ConsoleCommand::Backups,
+        "restore" => match rest.as_slice() {
+            [name] => ConsoleCommand::Restore((*name).to_owned()),
+            _ => return err("usage: restore <file from 'backups'>"),
         },
         "lean" => match rest.as_slice() {
             ["on"] => ConsoleCommand::LeanGraphics(true),
@@ -452,6 +480,15 @@ mod tests {
             Some(ConsoleCommand::Forget(12))
         );
         assert!(parse("forget alles").is_err());
+        assert_eq!(
+            parse("show").expect("ok"),
+            Some(ConsoleCommand::Hide(false))
+        );
+        assert_eq!(
+            parse("restore a.sqlite3").expect("ok"),
+            Some(ConsoleCommand::Restore("a.sqlite3".into()))
+        );
+        assert!(parse("restore").is_err() && parse("mute").is_err());
         assert_eq!(
             parse("nudges on").expect("ok"),
             Some(ConsoleCommand::Nudges(Some(true)))

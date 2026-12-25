@@ -17,6 +17,9 @@
 //! * [`pastimes`] — what it does for minutes at a time.
 //! * [`senses`] — that the user types, and roughly what they are busy with.
 //! * [`settings`] — switches of the user.
+//! * [`backup`] — copies of the memory, and putting them back.
+//! * [`crash`] — writes down what crashed.
+//! * [`tray`] — the menu of the icon beside the clock.
 //! * [`app`] — wiring of all subsystems for `nudgeling-daemon run`.
 
 pub mod actions;
@@ -25,11 +28,13 @@ pub mod app;
 pub mod apps;
 pub mod around;
 pub mod association;
+pub mod backup;
 pub mod body;
 pub mod child;
 pub mod confirm;
 pub mod console;
 pub mod conversation;
+pub mod crash;
 pub mod dance_pack;
 pub mod dice;
 pub mod eyes;
@@ -51,6 +56,7 @@ pub mod session_token;
 pub mod settings;
 pub mod stage_process;
 pub mod tools;
+pub mod tray;
 pub mod visit;
 pub mod voice;
 pub mod voice_config;

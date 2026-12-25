@@ -9,7 +9,7 @@ demand, remembers, has moods — and can physically push and pull real OS window
 
 ## 1. Process model
 
-Two strictly separated processes. **No Python anywhere in the stack.**
+Two strictly separated processes, all of it Rust. **No Python, no game engine, no web view.**
 
 ```
 ┌──────────────────────────── Rust companion daemon (daemon/) ───────────────────────────┐
@@ -19,7 +19,8 @@ Two strictly separated processes. **No Python anywhere in the stack.**
 │  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
 │   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
 │             │               Initiative engine ✅              ├ Fallback ✅              │
-│  Vision 🟡 (windows ✅)     Tool registry + policy ✅         └ macOS 🟡                 │
+│  Vision 🟡 (windows ✅)     Tool registry + policy ✅         ├ macOS 🟡                 │
+│                                                              └ Tray (Windows) ✅        │
 │             │                      │                                 ▲                  │
 │             ▼                      ▼                                 │ 60 Hz moves      │
 │        ┌──────────────── nudgeling-daemon (tokio) ───────────────────────┴─────────────┐   │
@@ -52,6 +53,28 @@ model servers; if the stage cannot be kept running, the program says so and ends
 `Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
 folder above it (examples and tests of a checkout).
 
+### Everyday running
+
+* **Icon beside the clock** (`nudgeling-desktop::Tray`, menu in `tray.rs` of the daemon; Windows only, elsewhere the daemon goes
+  on without): it belongs to the daemon, because it has to be there while there is no figure. A hidden window on a thread
+  of its own gets clicks and the shortcut Ctrl+Alt+N (`RegisterHotKey`, setting `shortcut`) and passes them on as `TrayEvent`.
+  It hears when the Explorer starts again and puts the icon back. `nudgeling-daemon` and `--unattended` have none;
+  the console does the same with `hide`, `show`, `mute`, `backup`, `backups` and `restore`.
+* **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
+  microphone is closed, no title or typing is noticed, no music listened to, and nothing starts by itself. Needs go on. An alarm,
+  the pomodoro or news about the memory bring the figure back.
+* **Mute** (not stored): the conversation goes on in the speech bubble. Moving the volume slider ends it.
+* **Backups** (`backup.rs`, `<data>/backups`): one copy a day and on demand, written with `VACUUM INTO`, checked, and without
+  `windows_used`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
+  are deleted at once and a new one is made ten seconds later. To restore, a note (`put-back.txt`) is left and the program starts
+  again: before the memory is opened, the present one is backed up and the wanted one takes its place. A memory that does
+  not pass `quick_check` at the start is set aside as `memory-damaged-….sqlite3` and the newest sound copy is used.
+  Nothing deletes that file, so it can still hold what is forgotten later. The port is bound first, so a second start never
+  touches the memory of the first.
+* **Crashes** (`crash.rs`, `<data>/logs/crash.log`): a panic hook writes thread, place and message; for a stage that ended with an
+  error `look_after` adds the exit code and the last 8 KB of what it logged. At most 1 MB and one older file. Nothing is sent.
+  A panic message can contain a bit of text, which the head of the file says.
+
 A third program, `nudgeling-setup`, runs only before the first start and when the user opens it again. It writes what the
 daemon reads (`voice.toml`, settings and figure in the memory, the key in the password store) and downloads models and
 model servers; it never talks to daemon or stage and refuses to work while they run. `nudgeling` opens it when there is no
@@ -74,8 +97,9 @@ a mark), written by `nudgeling-setup --pack`.
 | Crate | Responsibility | Key items |
 |---|---|---|
 | `nudgeling-protocol` ✅ | Wire contract, geometry, codec | `DaemonToStage`, `StageToDaemon`, `WindowInteraction`, `codec::{Codec, JsonCodec}`, golden tests |
-| `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop` |
+| `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `X11Desktop`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop`, `Tray`, `Autostart` |
 | `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
+| `nudgeling-voice` ✅ | Sound and speech | `Speaker`, `MicCapture`, `Vad`, `SentenceChunker`, `BeatListener`, clients for voice and transcription servers |
 | `nudgeling-daemon` ✅ | Orchestration + CLI | `IpcServer`, `StageHub`, `ActionRunner`, `interpolator::run_push`, console, `run` / `list-windows` / `demo-push` |
 | `nudgeling-figure` ✅ | The figure without a picture | `Model`, `load_file`, `Rig`, `Avatar`, `Motion`, `Ragdoll`, `Gesture` |
 | `nudgeling-render` ✅ | Draws it | `Renderer`, `gpu::Gpu`, `offscreen` |
@@ -83,8 +107,8 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 
-Dependency direction: `protocol ← desktop`, `protocol ← brain`,
-`{protocol, desktop, brain} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
+Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
+`{protocol, desktop, brain, voice} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
 `{desktop, brain, daemon, stage-ui} ← setup`. Daemon and stage share only the protocol. `brain` and `desktop` never depend on each other.
 
 ---
@@ -120,7 +144,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed attention around the pointer) / `screen{point}` / `user` / `forward` |
@@ -175,8 +199,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 ### Phase protocol
 
 ```
- Daemon (ActionRunner)                         Stage (WindowInteractionRig)
- ─────────────────────                         ────────────────────────────
+ Daemon (ActionRunner)                         Stage (interaction.rs)
+ ─────────────────────                         ──────────────────────
  validate: caps, not maximized, clamp target
  push_window{rect,dir,dist,dur,effort} ──────▶ APPROACH: walk (floor) / float (window above floor)
                                                          to edge ± reach, facing the edge
@@ -297,7 +321,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`,
 * **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.
 * **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
   exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.
-* **Monitors:** `DesktopLayout` knows each monitor's rect and floor line (top of the taskbar).
+* **Monitors:** `Layout` knows each monitor's rect and floor line (top of the taskbar).
   Monitors that touch side by side form a walkway; where their floors differ the avatar floats
   along a short ramp on the monitor with the deeper floor, never through the invisible corner.
   Stacked monitors are reached by floating, teleporting or being carried. The layout is checked
@@ -347,7 +371,7 @@ Language model, voice and ears start on their own (`voice.rs`); each may be miss
 nothing configured, or it failed). What the user says then goes to `Reflexes` (`reflexes.rs`): fixed phrases in German and
 English for timers and alarms, pomodoro, time and date, movements and pastimes (`body.rs`), rock-paper-scissors, number
 guessing, coin and dice, praise and scolding. Everything else gets a line that says what it understands.
-Without a model `hearing.rs` helps out in all ten languages: it compares the sentence with about 60 meanings and their example
+Without a model `companion/hearing.rs` helps out in all ten languages: it compares the sentence with about 60 meanings and their example
 phrases (`hearing/*.txt`), by shared words and parts of words, rare ones counting more. No model, no graphics card. Below a clear
 match it stays silent rather than guess. New phrases go into the text files. With a model the same reflexes act at once
 and the model only finds the words; if it fails or stays silent, the fixed line answers. Without a voice the words stand in the bubble.
@@ -363,6 +387,10 @@ mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) 
 barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_speaking, cancel stream
 ```
 
+* **Another device** (`audio.rs`, `keep_open`): Windows ends a stream when its device goes or the user chooses another one.
+  The thread that owns the stream then opens the new default device, trying once a second until there is one. Clips that wait are
+  converted to its sample rate. After 3 s without any device they pass unheard at their normal speed, because the conversation
+  waits for their end. Microphone and beat listener do the same. Tested without devices, **not yet with a real change**.
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
   already running server is used when no executable is configured. The model is started without thinking
@@ -384,7 +412,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
   whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
-* **Languages:** two settings. `ui_language` (German, English) is for the menu (`ui/ui_text.gd`), the questions and the
+* **Languages:** two settings. `ui_language` (German, English) is for the menu (`text.rs` in `nudgeling-stage-ui`), the questions and the
   daemon's messages, so that the user understands what they agree to. `figure_language` (ten: those that both Qwen3-TTS
   and whisper know) is for everything the figure says and hears. Voice and transcription get it with every request, so
   a change needs no restart. Its fixed lines are in `companion/lines/<code>.json`, all with the same fields and
@@ -465,8 +493,9 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
 * SQLite (bundled, WAL). Schema versioned with `PRAGMA user_version`; each migration in its
   own transaction; newer DB than binary → `SchemaTooNew` (no silent downgrade).
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
-  `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value profile),
-  `mood_log`, `sessions`.
+  `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value: settings, companion state),
+  `mood_log`, `sessions`, the audit log of the tools and `windows_used` (window titles, only with consent, §9).
+* Backups: §1, "Everyday running".
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
   so query syntax injection is impossible.
 * 🟡 Recall by meaning (`association.rs`, `nudgeling-brain::embedding`), off unless `[embedding]` names a model: a
@@ -555,7 +584,7 @@ when the user is away. Alarms and pomodoro always ring.
 ### Initiative engine ✅
 
 Bored, the buddy may push a window 60 px to get attention (`initiative.rs`, `Life::nudge_a_window`).
-**Off by default** (`nudges on` in the console). It acts only if *all* gates are open; `nudges` without
+**Off by default** (menu "Fenster anstupsen", console `nudges on`). It acts only if *all* gates are open; `nudges` without
 an argument names the first closed one:
 
 * allowed by the user; not in the quiet hours (22:00-08:00, `quiet <from> <to>`); no fullscreen app
@@ -578,20 +607,21 @@ Never the window in use, a maximized or tiny one, or one hidden behind another.
 | Vision projector (`--mmproj`) | 0.6–1.2 GB | — | only loaded with vision-capable models |
 | KV cache 16k ctx (q8_0) | 1–2 GB | — | `--cache-type-k/v q8_0`, flash attention |
 | STT whisper large-v3-turbo (q5) | 0.6–1.0 GB | — | or CPU (≈ real-time ×5 on modern CPUs) |
-| TTS Piper or Kokoro | ~0 | 0.1–0.5 GB | CPU via ONNX Runtime |
+| TTS Qwen3-TTS 0.6B or 1.7B (CrispASR) | see `catalog.rs` of the setup | — | on the graphics card |
+| Embedding model (optional) | 0 | size of the model | a second llama-server on the processor |
 | VAD Silero | ~0 | 1.2 MB | CPU, plain Rust |
 | Headroom (compositor, browser, games) | ≥ 1.5 GB | — | daemon checks free VRAM before model load ⏳ |
 | **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
 
-Policy: when a fullscreen game is detected, the daemon may unload/suspend the LLM
-(configurable) to free VRAM; remote providers can take over if allowed.
+Planned ⏳: when a fullscreen game is detected, the daemon may unload the LLM to free VRAM; remote providers can take over if
+allowed. Until then hiding the figure frees only the stage's share, the models stay loaded.
 
 ---
 
 ## 8. Platforms
 
 ### Windows ✅
-Full support: enumeration, moves, fullscreen detection, cursor, test window.
+Full support: enumeration, moves, fullscreen detection, cursor, icon beside the clock, shortcut, test window.
 
 ### Linux / Wayland
 Wayland forbids clients from inspecting or moving other clients' windows and from
@@ -610,9 +640,9 @@ empty `Capabilities`, and the daemon degrades instead of failing.
 
 Overlay on Wayland: xdg-shell has no always-on-top, no absolute positioning, and global
 cursor position is only known while hovering the surface. Fallbacks, in order:
-1. Run the stage via XWayland (`--display-driver x11`): always-on-top, positioning and input
-   shapes work; daemon streams the cursor from the compositor IPC (`cursor`, 15 Hz while it moves).
-2. Later: a `wlr-layer-shell` overlay layer (Hyprland, KWin, Sway) via a small GDExtension ⏳.
+1. Run the stage via XWayland (without `WAYLAND_DISPLAY`): always-on-top, positioning and input
+   shapes should work, not tried yet; the daemon streams the cursor from the compositor IPC (`cursor`, 15 Hz while it moves).
+2. Later: a `wlr-layer-shell` overlay layer (Hyprland, KWin, Sway) ⏳.
 3. If passthrough is unsupported: shrink the overlay window to the avatar bounds and move it.
 
 ### macOS 🟡
@@ -663,7 +693,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
    Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
-   vision requests so images never leave the machine; memories are inspectable/deletable.
+   vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
    the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks
    are neither stored nor logged nor given to a model, and there is a switch as well. A second switch, **off by default**, is the
@@ -678,7 +708,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 
 ## 10. Data flows (examples)
 
-**"Schieb das Fenster nach rechts!"** — STT text → LLM emits `push_window{target:"focused", direction:"right"}` →
+**"Schieb das Fenster nach rechts!"** — STT text → LLM emits `move_window{target:"focused", direction:"right"}` →
 policy (`safe` for the focused window the user referred to) → `ActionRunner.execute` → phase protocol above →
 `TaskSucceeded` + `PhysicalEffort` stimuli → mood update → short spoken reaction.
 

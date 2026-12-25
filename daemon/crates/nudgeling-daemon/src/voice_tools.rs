@@ -25,6 +25,7 @@ use tokio::time::Instant;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
+use crate::backup::Backups;
 use crate::body::{self, Body};
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
@@ -43,6 +44,7 @@ pub struct DesktopTools {
     desktop: Arc<dyn DesktopAdapter>,
     runner: Arc<ActionRunner>,
     memory: Option<Arc<dyn MemoryStore>>,
+    backups: Option<Backups>,
     companion: Option<SharedCompanion>,
     percher: Option<Percher>,
     body: Option<Body>,
@@ -87,6 +89,7 @@ impl DesktopTools {
             desktop,
             runner,
             memory,
+            backups: None,
             companion: None,
             percher: None,
             body: None,
@@ -103,6 +106,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_settings(mut self, settings: SharedSettings) -> Self {
         self.settings = settings;
+        self
+    }
+
+    /// What the user wants forgotten disappears from `backups` as well.
+    #[must_use]
+    pub fn with_backups(mut self, backups: Backups) -> Self {
+        self.backups = Some(backups);
         self
     }
 
@@ -269,6 +279,7 @@ impl DesktopTools {
 
     fn prepare_forget(&self, args: &Value) -> Result<Prepared, String> {
         let memory = self.memory.clone().ok_or("memory is not available")?;
+        let backups = self.backups.clone();
         let about = args
             .get("about")
             .and_then(Value::as_str)
@@ -293,7 +304,12 @@ impl DesktopTools {
                 UiLanguage::En => format!("Shall I forget this for good?\n“{}”", found.content),
             },
             run: Box::new(move || match memory.forget(found.id) {
-                Ok(true) => format!("forgotten: {}", found.content),
+                Ok(true) => {
+                    if let Some(backups) = backups {
+                        backups.forget();
+                    }
+                    format!("forgotten: {}", found.content)
+                }
                 Ok(false) => "it was already forgotten".into(),
                 Err(e) => format!("error: {e}"),
             }),

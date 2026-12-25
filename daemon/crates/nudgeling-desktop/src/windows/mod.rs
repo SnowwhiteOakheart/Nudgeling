@@ -18,9 +18,10 @@ mod key_presses;
 mod message;
 mod readings;
 mod test_window;
+pub(crate) mod tray;
 
 pub use child_job::end_with_this_process;
-pub use message::show_error;
+pub use message::{ask, show_error};
 
 use std::collections::HashSet;
 use std::ffi::c_void;

@@ -14,6 +14,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::crash;
 use crate::ipc::StageHub;
 
 /// A stage that runs already gets this long to connect before one is started.
@@ -135,6 +136,8 @@ impl StageCommand {
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
+            // Says in its log where it crashed.
+            .env("RUST_BACKTRACE", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::from(log.try_clone()?))
             .stderr(Stdio::from(log));
@@ -148,23 +151,29 @@ impl StageCommand {
 }
 
 /// Keeps a stage running until `shutdown`. When `lean` changes it starts again
-/// with the other renderer.
+/// with the other renderer. While `hidden` there is none.
 pub async fn look_after(
     command: StageCommand,
     hub: StageHub,
     patience: Patience,
     mut lean: watch::Receiver<bool>,
+    mut hidden: watch::Receiver<bool>,
     shutdown: CancellationToken,
 ) -> End {
     let work = async {
         tokio::time::sleep(EXISTING).await;
         let mut crashes: VecDeque<Instant> = VecDeque::new();
         loop {
+            if hidden.wait_for(|hidden| !hidden).await.is_err() {
+                // Nobody can show it any more.
+                return End::Shutdown;
+            }
             // E.g. started by hand.
             while hub.connected_stages() > 0 {
                 tokio::time::sleep(LOOK_EVERY).await;
             }
             let is_lean = *lean.borrow_and_update();
+            let logged = crash::length(&command.log);
             let outcome = match command.with_lean_graphics(is_lean).spawn() {
                 Ok(mut child) => {
                     tracing::info!(pid = child.id(), is_lean, "stage started");
@@ -178,6 +187,13 @@ pub async fn look_after(
                             // Until its connection is gone it counts as a foreign stage.
                             continue;
                         }
+                        true = async { hidden.wait_for(|hidden| *hidden).await.is_ok() } => {
+                            tracing::info!("the figure hides");
+                            if let Err(err) = child.kill().await {
+                                tracing::warn!(%err, "cannot end the stage");
+                            }
+                            continue;
+                        }
                     }
                 }
                 Err(err) => Err(err),
@@ -189,6 +205,11 @@ pub async fn look_after(
                 }
                 Ok(status) => {
                     tracing::warn!(%status, log = %command.log.display(), "stage crashed");
+                    let last = crash::tail_since(&command.log, logged);
+                    let logs = command.log.parent().unwrap_or(Path::new("."));
+                    if let Err(err) = crash::record(logs, "stage", &format!("{status}\n{last}")) {
+                        tracing::warn!(%err, "the crash is not written down");
+                    }
                 }
                 Err(err) => {
                     tracing::error!(%err, program = %command.program.display(), "cannot start the stage");
@@ -227,8 +248,9 @@ mod tests {
         } else {
             ("sh", "-c")
         };
-        let log = std::env::temp_dir().join(format!("nudgeling-{name}-{}.log", std::process::id()));
-        let _ = std::fs::remove_file(&log);
+        let logs = std::env::temp_dir().join(format!("nudgeling-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&logs);
+        let log = logs.join("stage.log");
         StageCommand {
             program: program.into(),
             args: vec![flag.into(), line.into()],
@@ -244,7 +266,8 @@ mod tests {
         }
     }
 
-    async fn run(command: &StageCommand) -> (End, usize) {
+    /// How it ended, how often it started and how many crashes were written down.
+    async fn run(command: &StageCommand) -> (End, usize, usize) {
         let shutdown = CancellationToken::new();
         let lean = watch::Sender::new(false);
         let end = look_after(
@@ -252,15 +275,65 @@ mod tests {
             StageHub::new(),
             quick(),
             lean.subscribe(),
+            watch::Sender::new(false).subscribe(),
             shutdown,
         )
         .await;
-        let starts = std::fs::read_to_string(&command.log)
-            .unwrap_or_default()
-            .matches("start")
-            .count();
-        let _ = std::fs::remove_file(&command.log);
-        (end, starts)
+        let count = |file: &Path| {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            text.lines().filter(|l| l.trim() == "start").count()
+        };
+        let starts = count(&command.log);
+        let crashes = count(&command.log.with_file_name(crash::FILE));
+        if let Some(logs) = command.log.parent() {
+            let _ = std::fs::remove_dir_all(logs);
+        }
+        (end, starts, crashes)
+    }
+
+    #[tokio::test]
+    async fn hides_and_comes_back() {
+        let line = if cfg!(windows) {
+            "echo start&& ping -n 60 127.0.0.1 >NUL"
+        } else {
+            "echo start; exec sleep 60"
+        };
+        let command = shell("hidden", line);
+        let shutdown = CancellationToken::new();
+        let hidden = watch::Sender::new(false);
+        let lean = watch::Sender::new(false);
+        let task = tokio::spawn(look_after(
+            command.clone(),
+            StageHub::new(),
+            quick(),
+            lean.subscribe(),
+            hidden.subscribe(),
+            shutdown.clone(),
+        ));
+        let starts = || {
+            let text = std::fs::read_to_string(&command.log).unwrap_or_default();
+            text.matches("start").count()
+        };
+        let wait_for = async |wanted: usize| {
+            for _ in 0..200 {
+                if starts() == wanted {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            panic!("{} instead of {wanted} starts", starts());
+        };
+        wait_for(1).await;
+        hidden.send_replace(true);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(starts(), 1, "stays away");
+        hidden.send_replace(false);
+        wait_for(2).await;
+        shutdown.cancel();
+        assert_eq!(task.await.expect("ends"), End::Shutdown);
+        if let Some(logs) = command.log.parent() {
+            let _ = std::fs::remove_dir_all(logs);
+        }
     }
 
     #[tokio::test]
@@ -274,9 +347,9 @@ mod tests {
             ..shell("missing", "")
         };
         let (a, b, c) = tokio::join!(run(&crashing), run(&closed), run(&missing));
-        assert_eq!(a, (End::GaveUp, 3));
-        assert_eq!(b, (End::Closed, 1));
-        assert_eq!(c, (End::GaveUp, 0));
+        assert_eq!(a, (End::GaveUp, 3, 3));
+        assert_eq!(b, (End::Closed, 1, 0));
+        assert_eq!(c, (End::GaveUp, 0, 0));
     }
 
     #[tokio::test]
@@ -285,7 +358,9 @@ mod tests {
         shutdown.cancel();
         let command = shell("never", "echo start");
         let lean = watch::Sender::new(false).subscribe();
-        let end = look_after(command.clone(), StageHub::new(), quick(), lean, shutdown).await;
+        let hidden = watch::Sender::new(false).subscribe();
+        let hub = StageHub::new();
+        let end = look_after(command.clone(), hub, quick(), lean, hidden, shutdown).await;
         assert_eq!(end, End::Shutdown);
         assert!(!command.log.exists());
     }

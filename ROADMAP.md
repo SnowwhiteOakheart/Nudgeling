@@ -1,8 +1,28 @@
 # Roadmap
 
-Each phase ends with a demo that a user can actually see. ✅ = done.
+Each phase ends with a demo that a user can actually see. ✅ = done, 🟡 = built but not finished or not proven.
+As of 25 December 2026.
 
-## Phase 0 — Foundation ✅ (this milestone)
+## What is still open
+
+The details are in the phases below.
+
+**Built, but only tested with played parts. Somebody has to try it for real:**
+- the figure on the real desktop: icons, peeking, visitors, noticing what the user does, dancing to real music
+- the icon beside the clock, its shortcut, and sound after changing the headset
+- a real webcam, a real microphone with the Silero detector, laptop speakers (echo)
+- remote models with a real key, the embedding model, the download of the optional dances
+- AMD and Intel graphics cards (Vulkan)
+- Linux with a real window manager, Hyprland or Plasma; faces with ARKit's shapes
+
+**Not built yet:**
+- first audio below 1.2 s (now 1.2–2.2 s)
+- giving graphics memory back while a game runs
+- webcam on Linux, looking at windows on Wayland, an overlay layer for Wayland (`wlr-layer-shell`)
+- a signed installer, packages for Linux, everything for macOS
+- weather
+
+## Phase 0 — Foundation ✅
 - ✅ Rust workspace (`protocol`, `desktop`, `brain`, `daemon`), warning-free clippy, 55 tests
 - ✅ Typed IPC protocol with golden JSON tests, loopback WebSocket server, Origin rejection
 - ✅ `DesktopAdapter`: Win32 (DPI-aware, visible-frame correct, async moves), Hyprland,
@@ -10,14 +30,16 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ 60 Hz time-based push interpolator with struggle easing and drift check
 - ✅ Push/pull 4-phase handshake (`ActionRunner`), `demo-push` E2E against a real window
 - ✅ SQLite memory (migrations, FTS5), mood state machine, LLM router + trait
-- ✅ Godot stage: transparent overlay, IPC client, placeholder avatar, VRM adapter,
+- ✅ Godot stage (replaced since, see "The stage without an engine"): transparent overlay, IPC client, placeholder avatar, VRM adapter,
   IK modifier, push/pull rig, selective click-through
 - **Demo:** `nudgeling-daemon demo-push --wait-stage 15` + stage → the placeholder avatar walks to the
   test window, docks, and the window moves at 60 Hz (handshake verified; visuals still to be reviewed on screen).
 - Open checks: run the Linux tests on a real Linux box / live Hyprland.
 - ✅ The macOS stub is built and tested on every system (it still does nothing).
 
-## Phase 1 — Living avatar (2–3 weeks)
+## Phase 1 — Living avatar
+
+The first four points were made with Godot; the same clips and rules now run in `nudgeling-figure`.
 - ✅ Real VRM model via vendored godot-vrm (Seed-san, hinzka): expressions from VRM animations,
   composites for strain/focused, `tools/vrm_diagnose.gd`, frame capture for visual checks
 - ✅ `.vrma` body motions retargeted onto any humanoid VRM (`VrmaClip`), idle/walk/talk with
@@ -63,7 +85,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - Check echo behaviour on laptop speakers
 - **Demo:** talk to the buddy hands-free.
 
-## Phase 3 — Tools & desktop actions (2–3 weeks)
+## Phase 3 — Tools & desktop actions
 - ✅ Tool registry with JSON schemas, risk tiers, confirmation by speech bubble, audit log (`audit`)
 - ✅ push/pull window (by name/focused), list windows, remember (Phase 2, `safe` tier)
 - ✅ Alarms, pomodoro and body moves as tools (`safe` tier)
@@ -72,7 +94,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ KWin script bridge (D-Bus via `zbus`), tested against a played KWin; **not yet run in a real Plasma session**
 - **Demo:** "Schieb Firefox nach links und starte Spotify" works on Windows, Hyprland, KDE.
 
-## Phase 4 — Perception (2–3 weeks)
+## Phase 4 — Perception
 - ✅ Looking at a window on request (Windows, X11), after a click on "Ja"; no other tools in that turn. Checked with
   Qwen3-VL-30B on the test window: about 1.5 s per look. Without a firm rule in the prompt the model made the content up
 - 🟡 One webcam picture on request after a click on "Ja" (Windows). **Not yet tried with a real camera**:
@@ -81,7 +103,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - ✅ Vision routing: only models that accept pictures get them, and the local one goes first (`LlmRouter`, `model_for`)
 - **Demo:** hold a plant into the camera — "Das ist eine Monstera deliciosa …"
 
-## Phase 5 — Personality & initiative (2 weeks)
+## Phase 5 — Personality & initiative
 - ✅ Bond, presence (greetings, break hint), habits, needs, temperament (`companion`)
 - ✅ Initiative engine with all gates (fullscreen, typing, quiet hours, rate limits); off by default, tested with
   mocks only
@@ -93,7 +115,7 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
   memories to look at and delete. Follows the scale of the monitor. Persisted by the daemon
 - **Demo:** after 30 min of silence the bored buddy wanders over and nudges your editor (if allowed).
 
-## Phase 6 — Remote providers & hardening (2 weeks)
+## Phase 6 — Remote providers & hardening
 - ✅ OpenAI-compatible remote model as a fallback, off by default (key in the OS keyring, `set-key`); not yet tried
   with a real provider
 - ✅ Native Gemini and Anthropic providers; routing by cost or measured latency, with a limit on the wait for the first
@@ -121,7 +143,8 @@ Each phase ends with a demo that a user can actually see. ✅ = done.
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM
 - macOS adapter (CoreGraphics + Accessibility; needs a Mac), wlr-layer-shell (needs a wlroots or Plasma
-  session), multiple characters
+  session)
+- ✅ More than one figure: visitors (phase 8)
 
 ## The stage without an engine
 - ✅ Godot replaced by Rust: own loader, skeleton, IK, springs, ragdoll (`nudgeling-figure`), own renderer with wgpu, menu with
@@ -163,6 +186,19 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Visitors: another figure drops in, chats, dances along and goes home (menu "Besuch einladen", or now and then with the
   switch "Bekommt Besuch", off at first). It has no mind of its own. **Not yet watched on the real desktop**
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
+
+## Phase 9 — Made for every day
+- ✅ Sound comes back by itself when the output or the microphone changes or is unplugged. What it was saying goes on; with no
+  device for more than three seconds it passes unheard, so that nothing waits for it. If there is no output at all when the
+  program starts, there is no voice until the next start. **Not yet tried with a real change**
+- ✅ Icon beside the clock (Windows): hide and show, mute, microphone, back up and restore, logs, quit. Ctrl+Alt+N hides and shows
+  from anywhere. **Not yet watched on the real desktop**; Windows 11 puts new icons behind the little arrow at first
+- ✅ Hidden there is no figure, no open microphone and nothing unasked. An alarm brings it back
+- ✅ The memory is backed up once a day and on demand, without window titles. What the user deletes disappears from the
+  backups as well. A damaged memory is replaced by the newest sound backup at the start
+- ✅ `crash.log`: panics of the program, and the last words of a figure that crashed. It stays on the computer
+- Open: the shortcut cannot be changed, only switched off
+- **Demo:** pull the plug of the headset while she talks; hide her before a meeting and get her back with one key.
 
 ## Ported from OtakuSoul's desktop pet
 

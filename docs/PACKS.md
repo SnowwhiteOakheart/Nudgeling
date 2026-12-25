@@ -62,4 +62,4 @@ A binary glTF file (`.glb`), for example from Blender:
   several colors. Bones and animations do nothing.
 - At most 20,000 triangles and 16 MB.
 
-It then stands in the menu under "Einstellungen" → "Figur" → "Zubehör".
+It then stands in the menu under "Einstellungen" → "Figur" → "Zubehör". A few things of the program itself are there as well; they come with the friendship.

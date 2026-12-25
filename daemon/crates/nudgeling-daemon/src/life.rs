@@ -33,6 +33,7 @@ use nudgeling_protocol::{
     Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
+use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -64,6 +65,8 @@ const ALARM_BUBBLE_MS: u32 = 20_000;
 /// Longest wait for the voice to load before things are only shown.
 const VOICE_PATIENCE: Duration = Duration::from_secs(120);
 const STROLL_SPEED_PX: f32 = 160.0;
+/// Longest wait for a hidden figure to be back.
+const COMES_WITHIN: Duration = Duration::from_secs(15);
 
 /// Running number of the day, for the windows in use.
 #[must_use]
@@ -313,6 +316,8 @@ pub struct Life {
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
     shown: Arc<Mutex<[Option<DaemonToStage>; 4]>>,
+    /// The user put it away: no stage, and it keeps quiet until an alarm.
+    hidden: Arc<watch::Sender<bool>>,
 }
 
 /// What it notices of the user's work.
@@ -359,6 +364,7 @@ impl Life {
             ears: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
+            hidden: Arc::default(),
             percher,
             desktop,
             hub,
@@ -380,6 +386,40 @@ impl Life {
     pub fn with_nudges(mut self, runner: Arc<ActionRunner>, settings: SharedSettings) -> Self {
         self.nudges = Some((runner, settings));
         self
+    }
+
+    /// Whether the user put it away; send `true` to do so.
+    #[must_use]
+    pub const fn hidden(&self) -> &Arc<watch::Sender<bool>> {
+        &self.hidden
+    }
+
+    fn is_hidden(&self) -> bool {
+        *self.hidden.borrow()
+    }
+
+    /// It is about to be put away: ends what it does and gives windows back.
+    pub(crate) fn drops_everything(&self) {
+        self.pastimes.stop();
+        self.percher.leave();
+        if let Some((runner, _)) = &self.nudges {
+            runner.give_back(true);
+        }
+    }
+
+    /// Comes back if it was put away, and waits until it is there.
+    async fn come_out(&self) {
+        if !self.is_hidden() {
+            return;
+        }
+        tracing::info!("comes back by itself");
+        self.hidden.send_replace(false);
+        let deadline = Instant::now() + COMES_WITHIN;
+        while self.hub.connected_stages() == 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        // It still has to load its figure.
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
 
     fn settings(&self) -> Settings {
@@ -1228,6 +1268,12 @@ impl Life {
 
     /// Shows a reaction; its line is dropped if a conversation is going on.
     pub fn react(&self, reaction: Reaction) {
+        if self.is_hidden() {
+            if let Some(stimulus) = reaction.stimulus {
+                self.apply_mood(stimulus);
+            }
+            return;
+        }
         self.wake_up();
         self.show(&reaction);
         let Some(line) = reaction.line else { return };
@@ -1309,6 +1355,7 @@ impl Life {
     /// Tells the user something they asked to be told. `false` if there was
     /// neither a stage nor a voice.
     async fn announce(&self, reaction: &Reaction) -> bool {
+        self.come_out().await;
         lock(&self.companion).rouse(Now::at(&Local::now()));
         self.wake_up();
         self.show(reaction);
@@ -1316,6 +1363,15 @@ impl Life {
         self.bubble(line, ALARM_BUBBLE_MS);
         let shown = self.hub.connected_stages() > 0;
         self.speak_when_free(line).await || shown
+    }
+
+    /// Tells the user something important about itself.
+    pub(crate) async fn tells(&self, line: String) {
+        self.announce(&Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        })
+        .await;
     }
 
     async fn ring(&self, alarm: Alarm) -> bool {
@@ -1389,8 +1445,12 @@ impl Life {
             }
         }
         let settings = self.settings();
-        self.feel_typing(now, settings.notices_typing);
-        self.keep_titles(now, settings.keeps_titles(), idle).await;
+        let is_hidden = self.is_hidden();
+        self.feel_typing(now, settings.notices_typing && !is_hidden);
+        // Put away it does not watch. "Not agreed" would delete the titles.
+        if !is_hidden || !settings.keeps_titles() {
+            self.keep_titles(now, settings.keeps_titles(), idle).await;
+        }
         if self.hub.connected_stages() > 0 {
             self.update_menu(now);
         }
@@ -1399,7 +1459,7 @@ impl Life {
             return;
         }
         let has_stage = self.hub.connected_stages() > 0;
-        if !has_stage && self.conversation.get().is_none() {
+        if !has_stage && !is_hidden && self.conversation.get().is_none() {
             return; // Nobody could notice anything; alarms wait.
         }
         if Instant::now() >= bell.next {
@@ -1420,6 +1480,10 @@ impl Life {
             }
         }
 
+        if self.is_hidden() {
+            self.hear_music(now, false).await;
+            return;
+        }
         let stage = *self.lock_stage();
         if self.is_talking() {
             self.lock_initiative().attention(now.ms);
@@ -1936,6 +2000,22 @@ mod tests {
             .take_due_alarm(&Local::now())
             .expect("due");
         assert!(!life.ring(alarm).await);
+        assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn put_away_it_keeps_quiet_but_comes_back_for_an_alarm() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        life.hidden().send_replace(true);
+        life.tick(&mut Bell::new()).await;
+        assert!(life.is_hidden(), "nothing to tell");
+        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        lock(life.companion())
+            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .expect("alarm");
+        life.tick(&mut Bell::new()).await;
+        assert!(!life.is_hidden(), "it wants to be seen");
+        // Nobody came in this test, so the alarm is not lost.
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
     }
 

@@ -33,6 +33,12 @@ pub enum MemoryError {
         /// Highest version this build knows.
         supported: i64,
     },
+    /// The file cannot be written or put in place.
+    #[error("file error: {0}")]
+    File(#[from] std::io::Error),
+    /// The database file is damaged.
+    #[error("the database is damaged: {0}")]
+    Damaged(String),
     /// Invalid stored data.
     #[error("corrupt memory row: {0}")]
     Corrupt(String),
@@ -164,6 +170,13 @@ pub struct WindowUse {
 
 /// Long-term memory storage.
 pub trait MemoryStore: Send + Sync + std::fmt::Debug {
+    /// Writes a copy of everything to the new file `to`, except the titles of
+    /// windows: they are only kept for a while.
+    ///
+    /// # Errors
+    /// Storage failures, or if this memory is damaged; then there is no file.
+    fn back_up(&self, to: &std::path::Path) -> Result<(), MemoryError>;
+
     /// Stores a memory.
     ///
     /// # Errors

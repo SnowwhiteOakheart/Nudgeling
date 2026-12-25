@@ -18,6 +18,7 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Together};
 
+use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
 use crate::dice::Throw;
 use crate::guessing::{self, number_word};
@@ -83,6 +84,7 @@ pub struct Reflexes {
     settings: SharedSettings,
     mood: Arc<Mutex<DefaultMoodEngine>>,
     games: Arc<Mutex<Games>>,
+    backups: Option<Backups>,
 }
 
 impl Reflexes {
@@ -102,7 +104,15 @@ impl Reflexes {
             settings,
             mood,
             games: Arc::default(),
+            backups: None,
         }
+    }
+
+    /// What the user wants forgotten disappears from `backups` as well.
+    #[must_use]
+    pub fn with_backups(mut self, backups: Backups) -> Self {
+        self.backups = Some(backups);
+        self
     }
 
     fn language(&self) -> Language {
@@ -352,6 +362,9 @@ impl Reflexes {
             "forgot_user" => {
                 let mut companion = life::lock(&self.companion);
                 companion.forget_user(None);
+                if let Some(backups) = &self.backups {
+                    backups.forget();
+                }
                 return Some(companion.words(Topic::ForgotUser));
             }
             "forgiven" => return life::lock(&self.companion).reconciled(moment).line,

@@ -14,7 +14,8 @@ use anyhow::Context;
 use clap::Parser;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::mood::Personality;
-use nudgeling_daemon::app::{self, DaemonConfig};
+use nudgeling_daemon::app::{self, DaemonConfig, Ending};
+use nudgeling_daemon::crash;
 use nudgeling_daemon::paths::default_data_dir;
 use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_desktop::Autostart;
@@ -56,13 +57,27 @@ fn main() {
     if is_new && !cli.no_voice && !cli.unattended && open_assistant(&data_dir) {
         return;
     }
-    if let Err(err) = run(&cli, data_dir, &logs) {
+    crash::watch_panics(logs.clone(), "nudgeling");
+    let ended = run(&cli, data_dir, &logs).and_then(|ending| match ending {
+        Ending::Quit => Ok(()),
+        Ending::Restart => start_again(),
+    });
+    if let Err(err) = ended {
         tracing::error!("{err:#}");
         if !cli.unattended {
             nudgeling_desktop::show_error("Nudgeling", &explain(&err, &logs));
         }
         std::process::exit(1);
     }
+}
+
+/// The same program with the same arguments; this one ends right away.
+fn start_again() -> anyhow::Result<()> {
+    std::process::Command::new(std::env::current_exe()?)
+        .args(std::env::args_os().skip(1))
+        .spawn()
+        .context("cannot start again")?;
+    Ok(())
 }
 
 /// On the first start the setup assistant comes first; it starts this program
@@ -80,7 +95,7 @@ fn open_assistant(data_dir: &Path) -> bool {
 }
 
 #[tokio::main]
-async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
+async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending> {
     let log = open_log(logs)?;
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -110,6 +125,7 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<()> {
         stage: Some(stage),
         needs_stage: true,
         autostart: is_usual.then(|| Autostart::new("Nudgeling")),
+        tray: !cli.unattended,
     })
     .await
 }

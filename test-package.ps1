@@ -1,5 +1,5 @@
 # Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
-# start is refused, a visitor comes when invited, and "Beenden" in the menu ends all of it.
+# start is refused, the memory is backed up, a visitor comes when invited, and "Beenden" in the menu ends all of it.
 param(
     [int]$Port = 47990
 )
@@ -34,6 +34,9 @@ try {
     $problems = @(Select-String $lacks (Join-Path $data 'logs\stage.log'))
     Test-That ($problems.Count -eq 0) 'the figure loads without errors'
     $problems | Select-Object -First 5 | ForEach-Object { Write-Host "       $($_.Line)" }
+
+    $copies = @(Get-ChildItem (Join-Path $data 'backups') -Filter 'memory-*.sqlite3' -ErrorAction SilentlyContinue)
+    Test-That ($copies.Count -eq 1) 'the memory is backed up'
 
     $second = Start-Process $exe -ArgumentList $options -PassThru
     $null = $second.Handle

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nudgeling_protocol::MoodSnapshot;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, Row, params};
 
 use super::{
     AuditEntry, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore,
@@ -58,8 +58,38 @@ impl SqliteMemoryStore {
             .pragma_query_value(None, "user_version", |row| row.get(0))?)
     }
 
+    /// Looks whether the file at `path` is a sound memory that this version
+    /// can read. Changes nothing.
+    ///
+    /// # Errors
+    /// [`MemoryError::Damaged`], [`MemoryError::SchemaTooNew`], or it cannot be
+    /// opened.
+    pub fn check(path: impl AsRef<Path>) -> Result<(), MemoryError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        check(&conn)?;
+        migrations::check_version(&conn)?;
+        Ok(())
+    }
+
     fn lock(&self) -> MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn check(conn: &Connection) -> Result<(), MemoryError> {
+    let found: Result<String, _> = conn.pragma_query_value(None, "quick_check", |row| row.get(0));
+    match found {
+        Ok(found) if found == "ok" => Ok(()),
+        Ok(found) => Err(MemoryError::Damaged(found)),
+        Err(err)
+            if matches!(
+                err.sqlite_error_code(),
+                Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+            ) =>
+        {
+            Err(MemoryError::Damaged(err.to_string()))
+        }
+        Err(err) => Err(err.into()),
     }
 }
 
@@ -193,6 +223,36 @@ fn row_to_window(row: &rusqlite::Row<'_>) -> rusqlite::Result<WindowUse> {
 }
 
 impl MemoryStore for SqliteMemoryStore {
+    fn back_up(&self, to: &Path) -> Result<(), MemoryError> {
+        // Under another name until it is complete.
+        let unfinished = to.with_extension("unfinished");
+        let remove = |file: &Path| match std::fs::remove_file(file) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        };
+        remove(&unfinished)?;
+        let name = unfinished
+            .to_str()
+            .ok_or_else(|| std::io::Error::other("the path is not Unicode"))?;
+        let written = (|| {
+            {
+                let conn = self.lock();
+                check(&conn)?;
+                conn.execute("VACUUM INTO ?1", params![name])?;
+            }
+            let copy = Connection::open(&unfinished)?;
+            copy.execute_batch("DELETE FROM windows_used; VACUUM;")?;
+            check(&copy)?;
+            copy.close().map_err(|(_, err)| err)?;
+            std::fs::rename(&unfinished, to)?;
+            Ok(())
+        })();
+        if written.is_err() {
+            let _ = remove(&unfinished);
+        }
+        written
+    }
+
     fn remember(&self, memory: &NewMemory) -> Result<MemoryId, MemoryError> {
         let now = now_ms();
         let tags = memory
@@ -471,6 +531,46 @@ mod tests {
         assert!(s.window_in_use(60_000).expect("window").is_some());
         s.forget_windows().expect("forget");
         assert_eq!(s.window_in_use(60_000).expect("window"), None);
+    }
+
+    #[test]
+    fn a_backup_has_everything_but_the_windows() {
+        let folder = std::env::temp_dir().join(format!("nudgeling-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let (file, copy) = (folder.join("memory.sqlite3"), folder.join("copy.sqlite3"));
+        {
+            let s = SqliteMemoryStore::open(&file).expect("open");
+            s.remember(&mem(MemoryKind::Fact, "mag Tee", 0.5))
+                .expect("remember");
+            s.set_fact("key", "value").expect("fact");
+            s.note_window(1, "Geheimer Titel", "app", 5).expect("note");
+            s.back_up(&copy).expect("backup");
+        }
+        SqliteMemoryStore::check(&copy).expect("sound");
+        let bytes = std::fs::read(&copy).expect("read");
+        let title = b"Geheimer Titel";
+        assert!(!bytes.windows(title.len()).any(|part| part == title));
+        {
+            let s = SqliteMemoryStore::open(&copy).expect("open");
+            assert_eq!(s.get_fact("key").expect("fact").as_deref(), Some("value"));
+            let query = MemoryQuery {
+                text: Some("Tee".into()),
+                ..MemoryQuery::default()
+            };
+            assert_eq!(s.recall(&query).expect("recall").len(), 1, "still found");
+        }
+        // Damage in the middle of the file is noticed, and so is another file.
+        let mut damaged = bytes;
+        for byte in damaged.iter_mut().skip(4096).take(8192) {
+            *byte = 0x5a;
+        }
+        std::fs::write(&copy, damaged).expect("write");
+        let check = SqliteMemoryStore::check(&copy);
+        assert!(matches!(check, Err(MemoryError::Damaged(_))), "{check:?}");
+        std::fs::write(&copy, "nothing of the kind, not a database at all").expect("write");
+        let check = SqliteMemoryStore::check(&copy);
+        assert!(matches!(check, Err(MemoryError::Damaged(_))), "{check:?}");
+        std::fs::remove_dir_all(&folder).expect("tidy");
     }
 
     #[test]

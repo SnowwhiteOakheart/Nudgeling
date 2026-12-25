@@ -72,6 +72,9 @@ pub struct Settings {
     /// A friend visits now and then. Off unless the user wants it: a second
     /// figure needs memory.
     pub has_visitors: bool,
+    /// The key combination that hides it works. Switched at the icon beside
+    /// the clock; the stage does not know it.
+    pub shortcut: bool,
 }
 
 /// The settings as everybody sees them, changes included.
@@ -130,6 +133,7 @@ impl Default for Settings {
             notices_computer: true,
             accessory: Accessory::None,
             has_visitors: false,
+            shortcut: true,
         }
     }
 }
@@ -291,6 +295,7 @@ mod tests {
             notices_computer: false,
             accessory: Accessory::Crown,
             has_visitors: true,
+            shortcut: false,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

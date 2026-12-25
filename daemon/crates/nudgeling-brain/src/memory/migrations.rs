@@ -93,8 +93,8 @@ pub(crate) fn latest_version() -> i64 {
     i64::try_from(MIGRATIONS.len()).unwrap_or(i64::MAX)
 }
 
-/// Applies all pending migrations, each in its own transaction.
-pub(crate) fn migrate(conn: &mut Connection) -> Result<i64, MemoryError> {
+/// Version of the database, if this build can read it.
+pub(crate) fn check_version(conn: &Connection) -> Result<i64, MemoryError> {
     let current: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let latest = latest_version();
     if current > latest {
@@ -103,6 +103,13 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<i64, MemoryError> {
             supported: latest,
         });
     }
+    Ok(current)
+}
+
+/// Applies all pending migrations, each in its own transaction.
+pub(crate) fn migrate(conn: &mut Connection) -> Result<i64, MemoryError> {
+    let current = check_version(conn)?;
+    let latest = latest_version();
     for (index, sql) in MIGRATIONS
         .iter()
         .enumerate()

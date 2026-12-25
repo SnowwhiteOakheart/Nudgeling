@@ -1,0 +1,180 @@
+//! The menu of the icon beside the clock: what is there also while the figure
+//! is hidden.
+
+use nudgeling_desktop::{SHORTCUT_DE, SHORTCUT_EN, TrayEntry};
+use nudgeling_protocol::UiLanguage;
+
+use crate::backup::Backup;
+
+/// What the menu depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct View {
+    /// Language of the menu.
+    pub language: UiLanguage,
+    /// The figure is hidden.
+    pub hidden: bool,
+    /// It only writes.
+    pub muted: bool,
+    /// The user wants the microphone open.
+    pub microphone: bool,
+    /// There is one that could listen.
+    pub can_listen: bool,
+    /// The key combination is on.
+    pub shortcut: bool,
+    /// Copies of the memory, newest first.
+    pub backups: Vec<Backup>,
+}
+
+/// What the user chose.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wish {
+    /// Hide the figure or let it come back.
+    Hide,
+    /// Make it silent or let it speak again.
+    Mute,
+    /// Open or close the microphone.
+    Microphone,
+    /// Copy the memory now.
+    BackUp,
+    /// Go back to this copy.
+    PutBack(Backup),
+    /// Open the folder of the logs.
+    Logs,
+    /// Switch the key combination on or off.
+    Shortcut,
+    /// End everything.
+    Quit,
+}
+
+const HIDE: u16 = 1;
+const MUTE: u16 = 2;
+const MICROPHONE: u16 = 3;
+const BACK_UP: u16 = 4;
+const LOGS: u16 = 5;
+const SHORTCUT: u16 = 6;
+const QUIT: u16 = 7;
+/// The first copy; the others follow.
+const PUT_BACK: u16 = 100;
+
+impl View {
+    /// The lines of the menu.
+    #[must_use]
+    pub fn entries(&self) -> Vec<TrayEntry> {
+        let t = |de, en| self.language.pick(de, en).to_owned();
+        let choice = |id, text, checked, enabled| TrayEntry::Choice {
+            id,
+            text,
+            checked,
+            enabled,
+        };
+        let keys = self.language.pick(SHORTCUT_DE, SHORTCUT_EN);
+        let mut hide = if self.hidden {
+            t("Zeigen", "Show")
+        } else {
+            t("Verstecken", "Hide")
+        };
+        if self.shortcut {
+            // Stands at the right edge of the menu.
+            hide = format!("{hide}\t{keys}");
+        }
+        let copies = (PUT_BACK..).zip(&self.backups);
+        vec![
+            choice(HIDE, hide, false, true),
+            choice(MUTE, t("Stumm", "Mute"), self.muted, true),
+            choice(
+                MICROPHONE,
+                t("Mikrofon", "Microphone"),
+                self.microphone && self.can_listen,
+                self.can_listen,
+            ),
+            TrayEntry::Line,
+            choice(
+                BACK_UP,
+                t("Erinnerungen jetzt sichern", "Back up memories now"),
+                false,
+                true,
+            ),
+            TrayEntry::More {
+                text: t("Sicherung zurückholen", "Restore a backup"),
+                entries: copies
+                    .map(|(id, backup)| choice(id, backup.label(self.language), false, true))
+                    .collect(),
+            },
+            TrayEntry::Line,
+            choice(LOGS, t("Protokolle öffnen", "Open logs"), false, true),
+            choice(
+                SHORTCUT,
+                format!("{} {keys}", t("Tastenkürzel", "Shortcut")),
+                self.shortcut,
+                true,
+            ),
+            TrayEntry::Line,
+            choice(QUIT, t("Beenden", "Quit"), false, true),
+        ]
+    }
+
+    /// What the entry `id` means.
+    #[must_use]
+    pub fn wish(&self, id: u16) -> Option<Wish> {
+        Some(match id {
+            HIDE => Wish::Hide,
+            MUTE => Wish::Mute,
+            MICROPHONE => Wish::Microphone,
+            BACK_UP => Wish::BackUp,
+            LOGS => Wish::Logs,
+            SHORTCUT => Wish::Shortcut,
+            QUIT => Wish::Quit,
+            _ => {
+                let index = usize::from(id.checked_sub(PUT_BACK)?);
+                Wish::PutBack(self.backups.get(index)?.clone())
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::NaiveDate;
+
+    fn choices(entries: &[TrayEntry]) -> Vec<(u16, &str)> {
+        entries
+            .iter()
+            .flat_map(|entry| match entry {
+                TrayEntry::Choice { id, text, .. } => vec![(*id, text.as_str())],
+                TrayEntry::More { entries, .. } => choices(entries),
+                TrayEntry::Line => vec![],
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_entry_means_something() {
+        let backup = |day| Backup {
+            name: format!("{day}"),
+            made: NaiveDate::from_ymd_opt(2026, 12, day)
+                .and_then(|d| d.and_hms_opt(9, 5, 0))
+                .expect("time"),
+        };
+        let mut view = View {
+            language: UiLanguage::De,
+            hidden: false,
+            muted: false,
+            microphone: true,
+            can_listen: false,
+            shortcut: true,
+            backups: vec![backup(24), backup(23)],
+        };
+        let entries = view.entries();
+        let all = choices(&entries);
+        let wishes: Vec<Wish> = all.iter().filter_map(|(id, _)| view.wish(*id)).collect();
+        assert_eq!(wishes.len(), all.len());
+        assert_eq!(wishes.last(), Some(&Wish::Quit));
+        assert!(wishes.contains(&Wish::PutBack(backup(23))));
+        assert_eq!(all[0].1, "Verstecken\tStrg+Alt+N");
+        assert!(all.iter().any(|(_, text)| *text == "23.12.2026, 09:05 Uhr"));
+        assert_eq!((view.wish(0), view.wish(102)), (None, None));
+        (view.hidden, view.shortcut, view.language) = (true, false, UiLanguage::En);
+        assert_eq!(choices(&view.entries())[0].1, "Show");
+    }
+}

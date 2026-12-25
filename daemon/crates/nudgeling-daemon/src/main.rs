@@ -11,11 +11,12 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
-use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions};
+use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions, Ending};
 use nudgeling_daemon::body::Body;
+use nudgeling_daemon::crash;
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
-use nudgeling_daemon::life::{self, Life, SharedCompanion};
+use nudgeling_daemon::life::{self, SharedCompanion};
 use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::{Settings, SharedSettings};
 use nudgeling_daemon::stage_process::StageCommand;
@@ -237,7 +238,7 @@ fn test_tools(
             hub.clone(),
             ActionConfig::default(),
         ));
-        let body = Life::new(
+        let body = life::Life::new(
             Arc::clone(&desktop),
             hub.clone(),
             Arc::clone(mood),
@@ -306,7 +307,8 @@ async fn main() -> anyhow::Result<()> {
                 None if no_stage => None,
                 None => StageCommand::find(&std::env::current_exe()?, cli.port, &logs),
             };
-            app::run(DaemonConfig {
+            crash::watch_panics(logs, "nudgeling-daemon");
+            let ending = app::run(DaemonConfig {
                 ipc_addr,
                 data_dir,
                 stage,
@@ -316,8 +318,13 @@ async fn main() -> anyhow::Result<()> {
                 personality: Personality::default(),
                 temperament: temperament.into(),
                 voice: !no_voice,
+                tray: false,
             })
-            .await
+            .await?;
+            if ending == Ending::Restart {
+                println!("Start the daemon again: it then has the older memory.");
+            }
+            Ok(())
         }
         Command::VoiceTest {
             data_dir,

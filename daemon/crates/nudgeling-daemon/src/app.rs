@@ -15,7 +15,9 @@ use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
-use nudgeling_desktop::{Autostart, DesktopAdapter, SystemCamera, WindowInfo, platform_adapter};
+use nudgeling_desktop::{
+    Autostart, DesktopAdapter, SystemCamera, Tray, TrayEvent, WindowInfo, platform_adapter,
+};
 use nudgeling_protocol::{
     Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem,
     QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
@@ -26,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, ProcessLauncher};
+use crate::backup::{self, Backups};
 use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
@@ -41,6 +44,7 @@ use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
+use crate::tray::{View, Wish};
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps};
 use crate::voice_config::VoiceConfig;
@@ -75,6 +79,17 @@ pub struct DaemonConfig {
     pub needs_stage: bool,
     /// Entry that starts it with the user's session; `None`: not to be changed.
     pub autostart: Option<Autostart>,
+    /// Show an icon beside the clock, where the system has such a place.
+    pub tray: bool,
+}
+
+/// Why [`run`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// The user wanted it to.
+    Quit,
+    /// It has to start again to go back to an older memory.
+    Restart,
 }
 
 /// Shared handles used by command execution and event handling.
@@ -109,6 +124,16 @@ struct Ctx {
     /// Whether the stage uses the leaner renderer.
     lean_graphics: Arc<watch::Sender<bool>>,
     shutdown: CancellationToken,
+    /// Copies of the memory.
+    backups: Backups,
+    /// The program is to start again after the shutdown.
+    restart: Arc<AtomicBool>,
+    /// It only writes. Not stored: after a start it can be heard.
+    muted: Arc<AtomicBool>,
+    /// What it has to tell about its memory once somebody can see it.
+    news: Arc<Mutex<Option<String>>>,
+    /// Folder of the logs.
+    logs: PathBuf,
     /// Set once the voice stack is up.
     conversation: Arc<OnceLock<Arc<Conversation>>>,
 }
@@ -195,10 +220,10 @@ const fn waking_up(language: UiLanguage) -> &'static str {
     )
 }
 
-/// How `settings` want the microphone used.
-const fn listening(settings: &Settings) -> Listening {
+/// How `settings` want the microphone used. Put away it does not listen.
+const fn listening(settings: &Settings, is_hidden: bool) -> Listening {
     Listening {
-        on: settings.microphone,
+        on: settings.microphone && !is_hidden,
         barge_in: settings.barge_in,
         needs_name: settings.needs_name,
     }
@@ -301,13 +326,17 @@ async fn memories_text(ctx: &Ctx) -> String {
 async fn forget(ctx: &Ctx, id: i64) -> String {
     if let Some(about) = About::ALL.into_iter().find(|a| number_of(*a) == id) {
         life::lock(ctx.life.companion()).forget_user(Some(about));
+        ctx.backups.forget();
         return format!("{id} forgotten");
     }
     let Some(memory) = ctx.memory.clone() else {
         return "error: no memory".to_owned();
     };
     match tokio::task::spawn_blocking(move || memory.forget(id)).await {
-        Ok(Ok(true)) => format!("{id} forgotten"),
+        Ok(Ok(true)) => {
+            ctx.backups.forget();
+            format!("{id} forgotten")
+        }
         Ok(Ok(false)) => format!("error: there is no memory {id}"),
         Ok(Err(err)) => format!("error: {err}"),
         Err(err) => format!("error: {err}"),
@@ -337,6 +366,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         Arc::clone(&ctx.runner),
         ctx.memory.clone(),
     )
+    .with_backups(ctx.backups.clone())
     .with_settings(ctx.settings.clone())
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
@@ -378,7 +408,10 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         }
     };
     stack.conversation.set_volume(ctx.settings().volume);
+    // Muted it has one, too.
+    let has_voice = stack.conversation.has_voice();
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
+    ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
     let names = if config.wake_words.is_empty() {
         vec![config.persona.name.clone()]
@@ -402,7 +435,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         _ => None,
     };
     let now = VoiceNow {
-        state: if stack.conversation.has_voice() {
+        state: if has_voice {
             VoiceState::Ready
         } else {
             VoiceState::Failed
@@ -448,7 +481,10 @@ impl Ctx {
         }
         self.life
             .set_character(settings.temperament, settings.strict_needs);
-        self.listening.send_replace(listening(&settings));
+        self.set_listening();
+        if settings.volume != before.volume {
+            self.mute(false);
+        }
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
             if before.keeps_titles() && !settings.keeps_titles() {
@@ -462,6 +498,49 @@ impl Ctx {
             tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
         }
         Ok(())
+    }
+
+    fn is_hidden(&self) -> bool {
+        *self.life.hidden().borrow()
+    }
+
+    fn set_listening(&self) {
+        let now = listening(&self.settings(), self.is_hidden());
+        self.listening.send_replace(now);
+    }
+
+    /// Puts the figure away until the user wants it back or an alarm rings, or
+    /// lets it come back.
+    fn hide(&self, hide: bool) {
+        if hide && !self.is_hidden() {
+            self.life.drops_everything();
+        }
+        self.life.hidden().send_replace(hide);
+    }
+
+    /// Only writes from now on, or speaks again.
+    fn mute(&self, mute: bool) {
+        self.muted.store(mute, Ordering::Relaxed);
+        if let Some(conversation) = self.conversation.get() {
+            conversation.set_silent(mute);
+        }
+    }
+
+    /// Ends the program, which starts again with the copy `name`.
+    async fn put_back(&self, name: &str) -> anyhow::Result<()> {
+        self.backups.put_back(name).await?;
+        tracing::info!(name, "starts again with an older memory");
+        self.restart.store(true, Ordering::Relaxed);
+        self.shutdown.cancel();
+        Ok(())
+    }
+
+    /// Shows `text` in the bubble, if the figure is there.
+    fn note(&self, (de, en): (&str, &str)) {
+        self.hub.send(DaemonToStage::ShowBubble {
+            text: self.settings().ui_language.pick(de, en).to_owned(),
+            duration_ms: 6000,
+        });
     }
 
     /// Whether this program starts with the user's session.
@@ -607,7 +686,7 @@ impl Ctx {
 /// # Errors
 /// Startup failures (port in use, unreadable data directory), or no stage
 /// although it is needed.
-pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
+pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let desktop = platform_adapter();
     tracing::info!(
         backend = %desktop.backend(),
@@ -615,7 +694,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         "desktop adapter ready"
     );
 
+    // First of all: who has the port has the memory for itself.
+    let hub = StageHub::new();
+    let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone()).await?;
+    let guests = server.guests();
+    let repair = backup::look_after(&config.data_dir, &config.data_dir.join(MEMORY_FILE));
     let memory = open_memory(&config.data_dir);
+    let backups = Backups::new(&config.data_dir, memory.clone());
     let packs = Packs::load(&config.data_dir.join("packs"));
     if !lines::add(packs.lines) {
         tracing::debug!("lines of content folders come too late");
@@ -624,9 +709,6 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         .as_ref()
         .and_then(|m| m.get_fact(THING_KEY).ok().flatten())
         .filter(|name| !name.is_empty());
-    let hub = StageHub::new();
-    let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone()).await?;
-    let guests = server.guests();
     let shutdown = CancellationToken::new();
 
     let seed = std::time::SystemTime::now()
@@ -670,7 +752,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
             Some(life.body()),
             settings.clone(),
             Arc::clone(&mood),
-        ),
+        )
+        .with_backups(backups.clone()),
+        backups: backups.clone(),
+        restart: Arc::default(),
+        muted: Arc::default(),
+        news: Arc::new(Mutex::new(repair.map(|r| r.words(stored.ui_language)))),
+        logs: config.data_dir.join("logs"),
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
         pack_dances: packs.dances.into(),
@@ -684,7 +772,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         mood,
         settings,
         autostart: config.autostart.filter(Autostart::is_supported),
-        listening: Arc::new(watch::Sender::new(listening(&stored))),
+        listening: Arc::new(watch::Sender::new(listening(&stored, false))),
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
         lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
         memory,
@@ -719,11 +807,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
         let command = command.with_avatars(&avatars, figure.as_deref());
         let (hub, shutdown) = (ctx.hub.clone(), shutdown.clone());
         let lean = ctx.lean_graphics.subscribe();
+        let hidden = ctx.life.hidden().subscribe();
         let (gave_up, needs_stage) = (Arc::clone(&gave_up), config.needs_stage);
         tasks.spawn(async move {
             let patience = Patience::default();
             let end =
-                stage_process::look_after(command, hub, patience, lean, shutdown.clone()).await;
+                stage_process::look_after(command, hub, patience, lean, hidden, shutdown.clone())
+                    .await;
             match end {
                 End::Closed => shutdown.cancel(),
                 End::GaveUp if needs_stage => {
@@ -736,6 +826,11 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     }
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    tasks.spawn(backups.run(shutdown.clone()));
+    tasks.spawn(quiet_while_hidden(ctx.clone()));
+    if config.tray {
+        tasks.spawn(tray_loop(ctx.clone()));
+    }
     if ctx.desktop.backend().hides_cursor_from_clients() {
         tasks.spawn(cursor_stream(
             Arc::clone(&ctx.desktop),
@@ -781,7 +876,176 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<()> {
     })
     .await;
     anyhow::ensure!(!gave_up.load(Ordering::Relaxed), "the stage does not run");
-    Ok(())
+    Ok(if ctx.restart.load(Ordering::Relaxed) {
+        Ending::Restart
+    } else {
+        Ending::Quit
+    })
+}
+
+/// Closes the microphone and falls silent while the figure is hidden.
+async fn quiet_while_hidden(ctx: Ctx) {
+    let mut hidden = ctx.life.hidden().subscribe();
+    loop {
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            changed = hidden.changed() => if changed.is_err() { return },
+        }
+        let is_hidden = *hidden.borrow_and_update();
+        ctx.set_listening();
+        if is_hidden && let Some(conversation) = ctx.conversation.get() {
+            conversation.interrupt();
+        }
+    }
+}
+
+/// The icon beside the clock, until the shutdown.
+async fn tray_loop(ctx: Ctx) {
+    /// The menu is at most this old.
+    const REFRESH: Duration = Duration::from_millis(500);
+    let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let started = tokio::task::spawn_blocking(move || {
+        let on_event = move |event| {
+            let _ = tx.send(event);
+        };
+        Tray::start("Nudgeling", Box::new(on_event))
+    });
+    let tray = match started.await {
+        Ok(Ok(tray)) => tray,
+        Ok(Err(err)) => {
+            tracing::info!(%err, "no icon beside the clock");
+            return;
+        }
+        Err(err) => {
+            tracing::warn!(%err, "no icon beside the clock");
+            return;
+        }
+    };
+    let all = ctx.backups.all();
+    let mut shown: Option<View> = None;
+    loop {
+        let settings = ctx.settings();
+        let view = View {
+            language: settings.ui_language,
+            hidden: ctx.is_hidden(),
+            muted: ctx.muted.load(Ordering::Relaxed),
+            microphone: settings.microphone,
+            can_listen: ctx.voice().can_listen,
+            shortcut: settings.shortcut,
+            backups: all.borrow().clone(),
+        };
+        if shown.as_ref().map(|v| v.shortcut) != Some(view.shortcut) {
+            tray.set_shortcut(view.shortcut);
+        }
+        if shown.as_ref() != Some(&view) {
+            tray.set_menu(view.entries());
+        }
+        let event = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            event = events.recv() => match event {
+                Some(event) => event,
+                None => return,
+            },
+            () = tokio::time::sleep(REFRESH) => {
+                shown = Some(view);
+                continue;
+            }
+        };
+        let wish = match event {
+            TrayEvent::Clicked | TrayEvent::Shortcut => Some(Wish::Hide),
+            // Of the menu that the user saw.
+            TrayEvent::Chosen(id) => shown.as_ref().unwrap_or(&view).wish(id),
+        };
+        shown = Some(view);
+        if let Some(wish) = wish {
+            fulfil(&ctx, wish).await;
+        }
+    }
+}
+
+/// Does what the user chose at the icon.
+async fn fulfil(ctx: &Ctx, wish: Wish) {
+    let changed = match wish {
+        Wish::Hide => {
+            ctx.hide(!ctx.is_hidden());
+            Ok(())
+        }
+        Wish::Mute => {
+            ctx.mute(!ctx.muted.load(Ordering::Relaxed));
+            Ok(())
+        }
+        Wish::Microphone => ctx.change_settings(|s| s.microphone = !s.microphone).await,
+        Wish::Shortcut => ctx.change_settings(|s| s.shortcut = !s.shortcut).await,
+        Wish::Logs => nudgeling_desktop::open_folder(&ctx.logs).map_err(Into::into),
+        Wish::Quit => {
+            tracing::info!("the user ends the program at the icon");
+            ctx.shutdown.cancel();
+            Ok(())
+        }
+        Wish::BackUp => {
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                ctx.note(match ctx.backups.make().await {
+                    Ok(()) => (
+                        "Meine Erinnerungen sind gesichert.",
+                        "My memories are backed up.",
+                    ),
+                    Err(err) => {
+                        tracing::warn!("no backup of the memory: {err:#}");
+                        (
+                            "Ich konnte meine Erinnerungen nicht sichern.",
+                            "I could not back up my memories.",
+                        )
+                    }
+                });
+            });
+            Ok(())
+        }
+        Wish::PutBack(backup) => {
+            tokio::spawn(ask_to_put_back(ctx.clone(), backup));
+            Ok(())
+        }
+    };
+    if let Err(err) = changed {
+        tracing::warn!("wish at the icon not fulfilled: {err:#}");
+    }
+}
+
+/// Puts `backup` back if the user really wants that.
+async fn ask_to_put_back(ctx: Ctx, backup: backup::Backup) {
+    let language = ctx.settings().ui_language;
+    let when = backup.label(language);
+    let question = match language {
+        UiLanguage::De => format!(
+            "Soll ich zu den Erinnerungen vom {when} zurückkehren?\n\nWas danach kam, vergesse \
+             ich. Vorher sichere ich den jetzigen Stand. Nudgeling startet dafür neu."
+        ),
+        UiLanguage::En => format!(
+            "Shall I go back to the memories of {when}?\n\nI forget what came after that. \
+             Before, I back up what is there now. Nudgeling starts again for this."
+        ),
+    };
+    let (tx, answer) = tokio::sync::oneshot::channel();
+    // Not a thread of the runtime: the program can end while the question is open.
+    let asks = std::thread::Builder::new()
+        .name("nudgeling-question".into())
+        .spawn(move || {
+            let _ = tx.send(nudgeling_desktop::ask("Nudgeling", &question));
+        });
+    if let Err(err) = asks {
+        tracing::warn!(%err, "cannot ask");
+        return;
+    }
+    if answer.await != Ok(true) {
+        return;
+    }
+    if let Err(err) = ctx.put_back(&backup.name).await {
+        tracing::warn!("the backup is not put back: {err:#}");
+        ctx.note((
+            "Diese Sicherung kann ich nicht zurückholen.",
+            "I cannot restore this backup.",
+        ));
+    }
 }
 
 /// Has visitors, each another figure than the one the user chose.
@@ -857,6 +1121,19 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.send_things();
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
+                }
+                let news = ctx
+                    .news
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take();
+                if let Some(news) = news {
+                    let life = ctx.life.clone();
+                    tokio::spawn(async move {
+                        // It still has to load its figure.
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        life.tells(news).await;
+                    });
                 }
                 ctx.hub.send(DaemonToStage::SetMood(ctx.mood_snapshot()));
                 ctx.hub.send(DaemonToStage::LookAt {
@@ -1201,6 +1478,31 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             ctx.shutdown.cancel();
             "bye".to_owned()
         }
+        ConsoleCommand::Hide(hide) => {
+            ctx.hide(hide);
+            if hide { "hidden" } else { "comes back" }.to_owned()
+        }
+        ConsoleCommand::Mute(mute) => {
+            ctx.mute(mute);
+            if mute { "only writes" } else { "speaks" }.to_owned()
+        }
+        ConsoleCommand::BackUp => match ctx.backups.make().await {
+            Ok(()) => "memory backed up".to_owned(),
+            Err(err) => format!("error: {err:#}"),
+        },
+        ConsoleCommand::Backups => {
+            let all = ctx.backups.all();
+            let names: Vec<String> = all.borrow().iter().map(|b| b.name.clone()).collect();
+            if names.is_empty() {
+                "no backups".to_owned()
+            } else {
+                names.join("\n")
+            }
+        }
+        ConsoleCommand::Restore(name) => match ctx.put_back(&name).await {
+            Ok(()) => "ends; at the next start the memory is as it was then".to_owned(),
+            Err(err) => format!("error: {err:#}"),
+        },
         ConsoleCommand::Say(text) => {
             ctx.talk(text.clone());
             format!("> {text}")

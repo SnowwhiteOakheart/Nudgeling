@@ -10,7 +10,7 @@
 //! (speaker callback), so the mouth stays in sync with what is heard.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -108,6 +108,8 @@ pub struct Conversation {
     /// clip id -> started instant, for latency measurement.
     started_at: Mutex<HashMap<u64, Instant>>,
     finished: Notify,
+    /// It has a voice but the user wants it silent: it writes.
+    silent: AtomicBool,
 }
 
 /// Construction parameters.
@@ -414,6 +416,7 @@ impl Conversation {
             pending_visemes: Mutex::new(HashMap::new()),
             started_at: Mutex::new(HashMap::new()),
             finished: Notify::new(),
+            silent: AtomicBool::new(false),
         });
         let weak = Arc::downgrade(&this);
         tokio::spawn(async move {
@@ -456,10 +459,23 @@ impl Conversation {
         self.voice.as_ref().is_some_and(|v| !v.speaker.is_idle())
     }
 
-    /// Whether it can be heard at all.
+    /// Its voice, unless it is silent.
+    fn voice(&self) -> Option<&Voice> {
+        let is_silent = self.silent.load(Ordering::Relaxed);
+        self.voice.as_ref().filter(|_| !is_silent)
+    }
+
+    /// Whether it can be heard right now.
     #[must_use]
-    pub const fn has_voice(&self) -> bool {
-        self.voice.is_some()
+    pub fn has_voice(&self) -> bool {
+        self.voice().is_some()
+    }
+
+    /// Only writes from now on, or speaks again. Cuts off what it is saying.
+    pub fn set_silent(&self, silent: bool) {
+        if !self.silent.swap(silent, Ordering::Relaxed) && silent && self.is_speaking() {
+            self.interrupt();
+        }
     }
 
     /// Whether a language model answers.
@@ -562,7 +578,7 @@ impl Conversation {
     /// # Errors
     /// TTS failure.
     pub async fn say(&self, text: &str) -> anyhow::Result<bool> {
-        let Some(voice) = &self.voice else {
+        let Some(voice) = self.voice() else {
             return Ok(false);
         };
         let cancel = CancellationToken::new();
@@ -864,7 +880,7 @@ impl Conversation {
             fade_ms: 300,
         });
         let mut first_audio = None;
-        if let Some(voice) = &self.voice {
+        if let Some(voice) = self.voice() {
             let started = Instant::now();
             let language = self.language().code();
             tokio::select! {
@@ -964,7 +980,7 @@ impl Conversation {
                     }
                     written.push_str(&sentence);
                     written.push(' ');
-                    let Some(voice) = &this.voice else {
+                    let Some(voice) = this.voice() else {
                         spoken.push(this.write(&sentence, written.trim_end()));
                         continue;
                     };

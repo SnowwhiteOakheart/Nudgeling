@@ -26,6 +26,7 @@ mod camera;
 mod computer;
 mod error;
 mod mock;
+mod tray;
 mod types;
 
 mod icon_picture;
@@ -50,6 +51,7 @@ pub use icon_picture::IconPicture;
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
+pub use tray::{OnTrayEvent, SHORTCUT_DE, SHORTCUT_EN, Tray, TrayEntry, TrayEvent};
 pub use types::{BackendKind, Capabilities, DesktopIcon, Power, ProcessorTime, WindowInfo};
 
 /// Tells the user about an error of a program without a terminal and waits until
@@ -59,6 +61,35 @@ pub fn show_error(title: &str, text: &str) {
     windows::show_error(title, text);
     #[cfg(not(windows))]
     eprintln!("{title}: {text}");
+}
+
+/// Asks the user in a window of the system and waits for the answer. Elsewhere
+/// than on Windows nobody can answer, that counts as no.
+#[must_use]
+pub fn ask(title: &str, question: &str) -> bool {
+    #[cfg(windows)]
+    return windows::ask(title, question);
+    #[cfg(not(windows))]
+    {
+        let _ = (title, question);
+        false
+    }
+}
+
+/// Opens `folder` in the file manager.
+///
+/// # Errors
+/// There is none that could be started.
+pub fn open_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(folder)
+        .spawn()
+        .map(drop)
 }
 
 /// Convenience result alias.

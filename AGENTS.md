@@ -46,7 +46,7 @@ cargo run -p nudgeling-stage -- --monitor=-20000,0,1920,1080
 The packaged program (after `package.ps1`), without anything on the desktop:
 
 ```powershell
-.\test-package.ps1        # start, second start, "Beenden"; own port and data directory
+.\test-package.ps1        # start, second start, backup, visitor, "Beenden"; own port and data directory
 ```
 ```powershell
 .\test-setup.ps1          # install, start, remove; own folders and registry entry
@@ -55,8 +55,8 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
 ```
 
-Tests must not disturb the user: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
-message box), always with a port and data directory of their own. Look at pictures from the examples above instead of
+Tests must not disturb the user, neither with windows nor with an icon beside the clock or a shortcut taken from them: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no
+message box, no icon), always with a port and data directory of their own. Look at pictures from the examples above instead of
 showing something on the desktop.
 
 Report honestly which of these you could not run.
@@ -81,6 +81,9 @@ Report honestly which of these you could not run.
   `PoisonError::into_inner` where the data stays valid.
 * Logging: `tracing` with structured fields (`tracing::info!(action_id, ?reason, "…")`);
   never log API keys, raw audio, images or full user transcripts at `info` level.
+* The user's data: whatever lets the user delete something calls `Backups::forget`, or it lives on in the backups. A new table with
+  data that is only kept for a while is left out in `SqliteMemoryStore::back_up`.
+* Audio streams end when the device changes: open them through `keep_open` (`nudgeling-voice::audio`).
 * Tests: unit tests next to the code, cross-crate/IPC tests in `crates/*/tests/`. New message
   variants need a golden test; new adapters need at least a no-panic test.
 * Licences: `package.ps1` collects them and fails at one that is not on the list in
@@ -104,8 +107,9 @@ Report honestly which of these you could not run.
 ARCHITECTURE.md  ROADMAP.md  AGENTS.md  CLAUDE.md  README.md
 daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
-  crates/nudgeling-desktop/     DesktopAdapter + platform backends
-  crates/nudgeling-brain/       LLM routing, memory, mood
+  crates/nudgeling-desktop/     DesktopAdapter + platform backends, icon beside the clock, autostart
+  crates/nudgeling-brain/       LLM routing, memory, mood, companion (needs, bond, words)
+  crates/nudgeling-voice/       microphone, speaker, speech detection, lip-sync, beat
   crates/nudgeling-figure/      loads GLB/VRM, skeleton, clips, IK, springs, ragdoll, gestures
   crates/nudgeling-render/      draws figure and props (wgpu)
   crates/nudgeling-stage-ui/    menu, speech bubble, games (egui)
@@ -118,6 +122,8 @@ test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 avatars/                    figures that are part of the program; own ones are not committed
 docs/FIGURES.md             how to make a figure in Blender
+docs/PACKS.md               how to make a content folder
+docs/images/                pictures of the README, made with the example `shots`
 ```
 
 ## Commits

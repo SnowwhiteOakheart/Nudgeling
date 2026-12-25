@@ -7,14 +7,86 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{SampleFormat, StreamConfig};
+use cpal::{ErrorKind, SampleFormat, StreamConfig};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::vad::VAD_SAMPLE_RATE;
 use crate::wav::{Pcm, resample};
+
+/// How often an audio thread looks whether it has to do something.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+/// A lost device is searched for this often.
+const SEARCH_EVERY: Duration = Duration::from_secs(1);
+/// Clips wait this long for another device, then they pass unheard. Otherwise
+/// whoever waits for their end would wait forever.
+const HOLD_CLIPS: Duration = Duration::from_secs(3);
+
+/// Set by a stream that will not go on: its device is gone, or the user chose
+/// another one.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Lost(Arc<AtomicBool>);
+
+impl Lost {
+    /// Takes note of an error of the stream; `false` if the stream goes on.
+    pub(crate) fn hears(&self, error: &cpal::Error) -> bool {
+        let goes_on = matches!(
+            error.kind(),
+            ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied
+        );
+        if !goes_on {
+            self.0.store(true, Ordering::Release);
+        }
+        !goes_on
+    }
+
+    fn is_set(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+/// Keeps `stream` until `stop`. Once it is lost, `open` is asked for another
+/// one, again and again; meanwhile `without` gets the time since the loss.
+pub(crate) fn keep_open<S>(
+    stop: &AtomicBool,
+    what: &str,
+    (stream, mut lost): (S, Lost),
+    mut open: impl FnMut() -> Result<(S, Lost), AudioError>,
+    mut without: impl FnMut(Duration),
+) {
+    let mut stream = Some(stream);
+    let mut since = Instant::now();
+    let mut next = since;
+    let mut opened = since;
+    while !stop.load(Ordering::Acquire) {
+        if stream.is_some() && lost.is_set() {
+            tracing::info!(what, "audio device lost or changed, looking for another");
+            stream = None;
+            since = Instant::now();
+            // One that is lost at once, over and over, is no reason to hurry.
+            next = since.max(opened + SEARCH_EVERY);
+        }
+        if stream.is_none() && Instant::now() >= next {
+            match open() {
+                Ok((new, its_loss)) => {
+                    stream = Some(new);
+                    lost = its_loss;
+                    opened = Instant::now();
+                }
+                Err(err) => {
+                    tracing::debug!(what, %err, "no audio device yet");
+                    next = Instant::now() + SEARCH_EVERY;
+                }
+            }
+        }
+        if stream.is_none() {
+            without(since.elapsed());
+        }
+        std::thread::sleep(LOOK_EVERY);
+    }
+}
 
 /// Audio device errors.
 #[derive(Debug, thiserror::Error)]
@@ -55,7 +127,7 @@ fn mix_to_mono<T: Copy>(data: &[T], channels: usize, to_f32: impl Fn(T) -> f32) 
 /// opened for listening.
 pub(crate) fn listen_to_output(
     mut hear: impl FnMut(&[f32], u32) + Send + 'static,
-) -> Result<cpal::Stream, AudioError> {
+) -> Result<(cpal::Stream, Lost), AudioError> {
     if !cfg!(windows) {
         return Err(AudioError::NoDevice("output for listening"));
     }
@@ -68,7 +140,12 @@ pub(crate) fn listen_to_output(
     let format = supported.sample_format();
     let config: StreamConfig = supported.config();
     let (channels, rate) = (usize::from(config.channels), config.sample_rate);
-    let err_fn = |e: cpal::Error| tracing::debug!(%e, "listening to the speakers");
+    let lost = Lost::default();
+    let loss = lost.clone();
+    let err_fn = move |e: cpal::Error| {
+        loss.hears(&e);
+        tracing::debug!(%e, "listening to the speakers");
+    };
     let stream = match format {
         SampleFormat::F32 => device.build_input_stream::<f32, _, _>(
             config,
@@ -89,7 +166,7 @@ pub(crate) fn listen_to_output(
     }
     .map_err(device_err("listening"))?;
     stream.play().map_err(device_err("listening start"))?;
-    Ok(stream)
+    Ok((stream, lost))
 }
 
 /// Running microphone capture. Stops when dropped.
@@ -97,12 +174,13 @@ pub(crate) fn listen_to_output(
 pub struct MicCapture {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
-    /// Device name for logs.
+    /// Name of the first device, for logs.
     pub device_name: String,
 }
 
 impl MicCapture {
     /// Opens the default input device. The receiver yields 16 kHz mono chunks.
+    /// If the device goes away or the user chooses another one, that one is opened.
     ///
     /// # Errors
     /// [`AudioError`] if no device or no supported format is available.
@@ -114,20 +192,18 @@ impl MicCapture {
         let thread = std::thread::Builder::new()
             .name("nudgeling-mic".into())
             .spawn(move || {
-                let stream = match open_input(tx) {
-                    Ok((stream, name)) => {
+                let first = match open_input(tx.clone()) {
+                    Ok((stream, lost, name)) => {
                         let _ = ready_tx.send(Ok(name));
-                        stream
+                        (stream, lost)
                     }
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
                         return;
                     }
                 };
-                while !stop_thread.load(Ordering::Acquire) {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                drop(stream);
+                let again = || open_input(tx.clone()).map(|(stream, lost, _)| (stream, lost));
+                keep_open(&stop_thread, "microphone", first, again, |_| {});
             })
             .map_err(|e| AudioError::Device {
                 what: "thread spawn",
@@ -156,7 +232,7 @@ impl Drop for MicCapture {
     }
 }
 
-fn open_input(tx: UnboundedSender<Vec<f32>>) -> Result<(cpal::Stream, String), AudioError> {
+fn open_input(tx: UnboundedSender<Vec<f32>>) -> Result<(cpal::Stream, Lost, String), AudioError> {
     let host = cpal::default_host();
     let device = host
         .default_input_device()
@@ -172,7 +248,13 @@ fn open_input(tx: UnboundedSender<Vec<f32>>) -> Result<(cpal::Stream, String), A
     let config: StreamConfig = supported.config();
     let channels = usize::from(config.channels);
     let rate = config.sample_rate;
-    let err_fn = |e: cpal::Error| tracing::warn!(%e, "microphone stream error");
+    let lost = Lost::default();
+    let loss = lost.clone();
+    let err_fn = move |e: cpal::Error| {
+        if loss.hears(&e) {
+            tracing::warn!(%e, "microphone stream error");
+        }
+    };
     let stream = match format {
         SampleFormat::F32 => device.build_input_stream::<f32, _, _>(
             config,
@@ -197,7 +279,7 @@ fn open_input(tx: UnboundedSender<Vec<f32>>) -> Result<(cpal::Stream, String), A
     .map_err(device_err("input stream"))?;
     stream.play().map_err(device_err("input start"))?;
     tracing::info!(device = %name, rate, channels, ?format, "microphone open");
-    Ok((stream, name))
+    Ok((stream, lost, name))
 }
 
 /// Playback notifications.
@@ -219,13 +301,35 @@ struct Clip {
 #[derive(Debug, Default)]
 struct Queue {
     clips: VecDeque<Clip>,
+    /// Sample rate of the device, and so of all clips.
+    rate: u32,
+}
+
+impl Queue {
+    /// Another device: what is left of the clips has to fit its rate.
+    fn set_rate(&mut self, rate: u32) {
+        let old = std::mem::replace(&mut self.rate, rate);
+        if old == rate || old == 0 {
+            return;
+        }
+        for clip in &mut self.clips {
+            let begun = clip.pos > 0;
+            let rest = clip.samples.get(clip.pos..).unwrap_or_default();
+            clip.samples = resample(rest, old, rate);
+            clip.pos = 0;
+            if begun {
+                // Its beginning was reported already.
+                clip.samples.insert(0, 0.0);
+                clip.pos = 1;
+            }
+        }
+    }
 }
 
 /// Speaker output with a clip queue. Stops when dropped.
 #[derive(Debug)]
 pub struct Speaker {
     queue: Arc<Mutex<Queue>>,
-    device_rate: u32,
     muted: AtomicBool,
     /// Shared with the audio thread.
     volume: Arc<AtomicU8>,
@@ -237,14 +341,15 @@ pub struct Speaker {
 const CLIP_GAP_MS: u32 = 150;
 
 impl Speaker {
-    /// Opens the default output device.
+    /// Opens the default output device. If it goes away or the user chooses
+    /// another one, that one plays the rest.
     ///
     /// # Errors
     /// [`AudioError`] if no device or no supported format is available.
     pub fn start() -> Result<(Self, UnboundedReceiver<PlaybackEvent>), AudioError> {
         let (events_tx, events_rx) = unbounded_channel();
         let queue = Arc::new(Mutex::new(Queue::default()));
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<u32, AudioError>>();
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), AudioError>>();
         let stop = Arc::new(AtomicBool::new(false));
         let stop_thread = Arc::clone(&stop);
         let queue_thread = Arc::clone(&queue);
@@ -253,32 +358,38 @@ impl Speaker {
         let thread = std::thread::Builder::new()
             .name("nudgeling-speaker".into())
             .spawn(move || {
-                let stream = match open_output(queue_thread, volume_thread, events_tx) {
-                    Ok((stream, rate)) => {
-                        let _ = ready_tx.send(Ok(rate));
-                        stream
+                let open = || {
+                    open_output(
+                        Arc::clone(&queue_thread),
+                        Arc::clone(&volume_thread),
+                        events_tx.clone(),
+                    )
+                };
+                let first = match open() {
+                    Ok(first) => {
+                        let _ = ready_tx.send(Ok(()));
+                        first
                     }
                     Err(e) => {
                         let _ = ready_tx.send(Err(e));
                         return;
                     }
                 };
-                while !stop_thread.load(Ordering::Acquire) {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                drop(stream);
+                let mut unheard = Unheard::default();
+                keep_open(&stop_thread, "speaker", first, open, |since| {
+                    unheard.pass(&queue_thread, &events_tx, since);
+                });
             })
             .map_err(|e| AudioError::Device {
                 what: "thread spawn",
                 message: e.to_string(),
             })?;
-        let device_rate = ready_rx
+        ready_rx
             .recv()
             .map_err(|_| AudioError::NoDevice("output"))??;
         Ok((
             Self {
                 queue,
-                device_rate,
                 muted: AtomicBool::new(false),
                 volume,
                 stop,
@@ -300,19 +411,27 @@ impl Speaker {
 
     /// Queues a clip; `PlaybackEvent::Started(id)` fires when it is heard.
     pub fn enqueue(&self, id: u64, pcm: &Pcm) {
-        let mut samples = resample(&pcm.samples, pcm.sample_rate, self.device_rate);
-        if self.muted.load(Ordering::Relaxed) {
-            samples.fill(0.0);
+        loop {
+            let rate = self.lock().rate;
+            let mut samples = resample(&pcm.samples, pcm.sample_rate, rate);
+            if self.muted.load(Ordering::Relaxed) {
+                samples.fill(0.0);
+            }
+            samples.extend(std::iter::repeat_n(
+                0.0,
+                (rate * CLIP_GAP_MS / 1000) as usize,
+            ));
+            let mut queue = self.lock();
+            // Another device in between?
+            if queue.rate == rate {
+                queue.clips.push_back(Clip {
+                    id,
+                    samples,
+                    pos: 0,
+                });
+                return;
+            }
         }
-        samples.extend(std::iter::repeat_n(
-            0.0,
-            (self.device_rate * CLIP_GAP_MS / 1000) as usize,
-        ));
-        self.lock().clips.push_back(Clip {
-            id,
-            samples,
-            pos: 0,
-        });
     }
 
     /// Drops all queued and playing clips (barge-in). Returns their ids.
@@ -337,6 +456,34 @@ impl Drop for Speaker {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+    }
+}
+
+/// Plays to nobody while there is no device: clips begin and end as usual.
+#[derive(Debug, Default)]
+struct Unheard {
+    /// Time since the loss up to which was played.
+    until: Duration,
+}
+
+impl Unheard {
+    fn pass(
+        &mut self,
+        queue: &Mutex<Queue>,
+        events: &UnboundedSender<PlaybackEvent>,
+        since: Duration,
+    ) {
+        // Smaller: another loss than the last time.
+        if since < HOLD_CLIPS || since < self.until {
+            self.until = since;
+            return;
+        }
+        let time = since - self.until;
+        self.until = since;
+        let rate = queue.lock().unwrap_or_else(PoisonError::into_inner).rate;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let samples = (time.as_secs_f64() * f64::from(rate)) as usize;
+        fill(queue, events, &mut vec![0.0; samples], 1, 0);
     }
 }
 
@@ -380,7 +527,7 @@ fn open_output(
     queue: Arc<Mutex<Queue>>,
     volume: Arc<AtomicU8>,
     events: UnboundedSender<PlaybackEvent>,
-) -> Result<(cpal::Stream, u32), AudioError> {
+) -> Result<(cpal::Stream, Lost), AudioError> {
     let host = cpal::default_host();
     let device = host
         .default_output_device()
@@ -392,7 +539,17 @@ fn open_output(
     let config: StreamConfig = supported.config();
     let channels = usize::from(config.channels);
     let rate = config.sample_rate;
-    let err_fn = |e: cpal::Error| tracing::warn!(%e, "speaker stream error");
+    let lost = Lost::default();
+    let loss = lost.clone();
+    let err_fn = move |e: cpal::Error| {
+        if loss.hears(&e) {
+            tracing::warn!(%e, "speaker stream error");
+        }
+    };
+    queue
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_rate(rate);
     let stream = match format {
         SampleFormat::F32 => device.build_output_stream::<f32, _, _>(
             config,
@@ -433,7 +590,7 @@ fn open_output(
     .map_err(device_err("output stream"))?;
     stream.play().map_err(device_err("output start"))?;
     tracing::info!(rate, channels, ?format, "speaker open");
-    Ok((stream, rate))
+    Ok((stream, lost))
 }
 
 #[cfg(test)]
@@ -475,6 +632,78 @@ mod tests {
                 PlaybackEvent::Finished(2)
             ]
         );
+    }
+
+    fn queue_of(rate: u32, clips: &[(u64, usize)]) -> Mutex<Queue> {
+        let clips = clips.iter().map(|&(id, samples)| Clip {
+            id,
+            samples: vec![0.5; samples],
+            pos: 0,
+        });
+        Mutex::new(Queue {
+            clips: clips.collect(),
+            rate,
+        })
+    }
+
+    #[test]
+    fn another_device_plays_the_rest_at_its_own_rate() {
+        let queue = queue_of(1000, &[(1, 100), (2, 100)]);
+        let (tx, mut rx) = unbounded_channel();
+        fill(&queue, &tx, &mut [0.0; 50], 1, 100);
+        queue.lock().expect("lock").set_rate(2000);
+        // 50 ms are left of the first and 100 ms of the second.
+        let mut out = vec![0.0; 320];
+        fill(&queue, &tx, &mut out, 1, 100);
+        let heard = out.iter().filter(|s| **s > 0.4).count();
+        assert!((290..=305).contains(&heard), "{heard}");
+        let events: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(
+            events,
+            [
+                PlaybackEvent::Started(1),
+                PlaybackEvent::Finished(1),
+                PlaybackEvent::Started(2),
+                PlaybackEvent::Finished(2)
+            ],
+            "each of them once"
+        );
+    }
+
+    #[test]
+    fn without_a_device_clips_wait_and_then_pass_unheard() {
+        let queue = queue_of(1000, &[(1, 1000)]);
+        let (tx, mut rx) = unbounded_channel();
+        let mut unheard = Unheard::default();
+        let mut pass = |ms| unheard.pass(&queue, &tx, Duration::from_millis(ms));
+        pass(0);
+        pass(2900);
+        assert!(rx.try_recv().is_err(), "another device may come");
+        pass(3400);
+        assert_eq!(rx.try_recv(), Ok(PlaybackEvent::Started(1)));
+        pass(4500);
+        assert_eq!(rx.try_recv(), Ok(PlaybackEvent::Finished(1)));
+    }
+
+    #[test]
+    fn a_lost_device_is_replaced() {
+        let stop = AtomicBool::new(false);
+        let (first, mut opened, mut waited) = (Lost::default(), 0, 0);
+        assert!(!first.hears(&ErrorKind::Xrun.into()), "it goes on");
+        assert!(!first.is_set());
+        assert!(first.hears(&ErrorKind::StreamInvalidated.into()));
+        let open = || {
+            opened += 1;
+            stop.store(opened == 2, Ordering::Release);
+            if opened == 2 {
+                Ok(((), Lost::default()))
+            } else {
+                Err(AudioError::NoDevice("output"))
+            }
+        };
+        keep_open(&stop, "test", ((), first), open, |_| waited += 1);
+        assert_eq!(opened, 2, "tries again after a failure");
+        assert!(waited > 0);
     }
 
     #[test]

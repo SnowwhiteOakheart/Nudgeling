@@ -188,31 +188,32 @@ impl BeatListener {
         let thread = std::thread::Builder::new()
             .name("nudgeling-beat".into())
             .spawn(move || {
-                let mut tracker: Option<Tracker> = None;
-                let stream = crate::audio::listen_to_output(move |samples, sample_rate| {
-                    let tracker = tracker.get_or_insert_with(|| Tracker::new(sample_rate));
-                    for sample in samples {
-                        if let Some(new) = tracker.hear(*sample) {
-                            #[allow(clippy::cast_precision_loss)]
-                            let seconds = |values: f32| values / RATE as f32;
-                            let new = new.map(|(period, since, clarity)| Beat {
-                                period: Duration::from_secs_f32(seconds(period)),
-                                at: Instant::now()
-                                    .checked_sub(Duration::from_secs_f32(seconds(since)))
-                                    .unwrap_or_else(Instant::now),
-                                clarity,
-                            });
-                            *found.lock().unwrap_or_else(PoisonError::into_inner) = new;
+                let open = || {
+                    *found.lock().unwrap_or_else(PoisonError::into_inner) = None;
+                    let found = Arc::clone(&found);
+                    let mut tracker: Option<Tracker> = None;
+                    crate::audio::listen_to_output(move |samples, sample_rate| {
+                        let tracker = tracker.get_or_insert_with(|| Tracker::new(sample_rate));
+                        for sample in samples {
+                            if let Some(new) = tracker.hear(*sample) {
+                                #[allow(clippy::cast_precision_loss)]
+                                let seconds = |values: f32| values / RATE as f32;
+                                let new = new.map(|(period, since, clarity)| Beat {
+                                    period: Duration::from_secs_f32(seconds(period)),
+                                    at: Instant::now()
+                                        .checked_sub(Duration::from_secs_f32(seconds(since)))
+                                        .unwrap_or_else(Instant::now),
+                                    clarity,
+                                });
+                                *found.lock().unwrap_or_else(PoisonError::into_inner) = new;
+                            }
                         }
-                    }
-                });
-                match stream {
-                    Ok(stream) => {
+                    })
+                };
+                match open() {
+                    Ok(first) => {
                         let _ = tx.send(Ok(()));
-                        while !stops.load(Ordering::Acquire) {
-                            std::thread::park_timeout(Duration::from_millis(500));
-                        }
-                        drop(stream);
+                        crate::audio::keep_open(&stops, "music", first, open, |_| {});
                     }
                     Err(err) => {
                         let _ = tx.send(Err(err));
@@ -242,7 +243,6 @@ impl Drop for BeatListener {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
-            thread.thread().unpark();
             let _ = thread.join();
         }
     }
