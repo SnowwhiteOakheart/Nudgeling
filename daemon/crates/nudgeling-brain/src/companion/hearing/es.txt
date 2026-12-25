@@ -35,6 +35,7 @@ pomodoro_off|para el pomodoro
 coin|cara o cruz|lanza una moneda
 dice|tira un dado|tira los dados
 guess|adivina el número|piensa en un número|juguemos a adivinar un número
+number|dime un número|dame un número al azar|elige un número
 rps|piedra papel o tijera|juguemos a algo|jugamos
 ball|juguemos a la pelota|atrapa la pelota
 tasks_are|qué hay en mi lista|enséñame mis tareas|qué me falta por hacer

@@ -24,7 +24,7 @@ use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
 use crate::closet::Closet;
 use crate::dice::Throw;
-use crate::guessing::{self, number_word};
+use crate::guessing::{self, Picked, Range, number_word};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
@@ -342,6 +342,9 @@ impl Reflexes {
         if let Some(event) = event {
             return Some(self.guessed(event));
         }
+        if let Some(picked) = Picked::hear(text, language) {
+            return Some(self.picked(picked));
+        }
         let (round, waits) = {
             let mut games = self.games();
             let round = games.hands.hear(text, language);
@@ -464,6 +467,16 @@ impl Reflexes {
         })
     }
 
+    fn picked(&self, picked: Picked) -> Handled {
+        let language = self.language();
+        let line = picked.line(language);
+        self.show(None, line.clone());
+        Handled {
+            for_model: ForModel::Note(picked.note(language)),
+            line,
+        }
+    }
+
     fn guessed(&self, event: guessing::Event) -> Handled {
         let language = self.language();
         let bubble = event.bubble(language);
@@ -556,7 +569,7 @@ impl Reflexes {
     fn understand(&self, text: &str, now: &DateTime<Local>) -> Option<String> {
         let meaning = self.meaning(text)?;
         tracing::debug!(meaning, "understood without a model");
-        self.answer_to(meaning, now)
+        self.answer_to(meaning, text, now)
     }
 
     /// Like the keywords also in German and English.
@@ -566,7 +579,7 @@ impl Reflexes {
             .find_map(|language| hearing::meaning(text, language))
     }
 
-    fn answer_to(&self, meaning: &str, now: &DateTime<Local>) -> Option<String> {
+    fn answer_to(&self, meaning: &str, text: &str, now: &DateTime<Local>) -> Option<String> {
         if let Some(ability) = body::ability(meaning) {
             return Some(self.asked(ability)?.line);
         }
@@ -581,8 +594,9 @@ impl Reflexes {
             "pomodoro_off" => Order::Pomodoro(false),
             "coin" => return Some(self.threw(&Throw::coin()?).line),
             "dice" => return Some(self.threw(&Throw::dice(1)?).line),
+            "number" => return Some(self.picked(Picked::from(text)?).line),
             "guess" => {
-                let event = self.games().guessing.start()?;
+                let event = self.games().guessing.start(Range::hear(text))?;
                 return Some(self.guessed(event).line);
             }
             "rps" => {
@@ -759,7 +773,7 @@ impl Reflexes {
                 return self.once_shown(line);
             }
             Together::GuessNumber => {
-                let event = self.games().guessing.start()?;
+                let event = self.games().guessing.start(Range::default())?;
                 self.guessed(event).line
             }
             Together::Dance => return self.moves("dance"),
@@ -1561,7 +1575,7 @@ mod tests {
             if body::ability(meaning).is_some() || meaning == "ball" {
                 continue;
             }
-            let line = it.answer_to(meaning, &Local::now());
+            let line = it.answer_to(meaning, "", &Local::now());
             let line = line.unwrap_or_default();
             assert!(!line.is_empty() && !line.contains('{'), "{meaning}: {line}");
         }

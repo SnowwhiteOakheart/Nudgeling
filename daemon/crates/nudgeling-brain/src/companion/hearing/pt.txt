@@ -35,6 +35,7 @@ pomodoro_off|para o pomodoro
 coin|cara ou coroa|joga uma moeda
 dice|joga um dado|joga os dados
 guess|adivinha o número|pensa em um número|vamos jogar de adivinhar o número
+number|me diz um número|me dá um número aleatório|escolhe um número
 rps|pedra papel tesoura|vamos jogar alguma coisa|vamos jogar
 ball|vamos jogar bola|pega a bola
 tasks_are|o que tem na minha lista|mostra as minhas tarefas|o que ainda tenho que fazer

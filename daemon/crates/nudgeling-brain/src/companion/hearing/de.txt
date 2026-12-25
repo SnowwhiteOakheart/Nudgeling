@@ -35,6 +35,7 @@ pomodoro_off|beende den pomodoro|hör mit dem pomodoro auf
 coin|wirf eine münze|kopf oder zahl|entscheide du mit einer münze
 dice|würfel mal|wirf einen würfel|lass uns würfeln
 guess|lass uns zahlenraten spielen|denk dir eine zahl aus|ich will eine zahl raten
+number|nenn mir eine zahl|sag eine zufällige zahl|gib mir irgendeine zahl
 rps|lass uns schere stein papier spielen|schnick schnack schnuck|spielen wir eine runde|lass uns was spielen|wollen wir was spielen|spielst du mit mir|hast du lust auf ein spiel
 ball|lass uns ball spielen|hol den ball|willst du ball spielen|fang den ball|magst du mit mir ball spielen|wollen wir ball spielen
 tasks_are|was steht auf meiner liste|was muss ich noch machen|zeig mir meine aufgaben|welche aufgaben habe ich noch|lies mir die liste vor|was ist noch auf der liste|was ist noch zu tun

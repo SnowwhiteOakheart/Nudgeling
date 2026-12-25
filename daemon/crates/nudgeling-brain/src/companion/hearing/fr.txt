@@ -35,6 +35,7 @@ pomodoro_off|arrête le pomodoro
 coin|pile ou face|lance une pièce
 dice|lance un dé|lance les dés
 guess|devine le nombre|pense à un nombre|jouons à deviner un nombre
+number|donne-moi un nombre|dis un nombre au hasard|choisis un nombre
 rps|pierre papier ciseaux|on joue|jouons à quelque chose
 ball|jouons au ballon|attrape le ballon|on joue à la balle
 tasks_are|qu'est-ce qu'il y a sur ma liste|montre-moi mes tâches|qu'est-ce que je dois encore faire

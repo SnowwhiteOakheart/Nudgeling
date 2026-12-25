@@ -41,6 +41,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A noise no longer cuts your companion off. It lowers its voice and falls silent only when somebody really says something, also after a short "Stop!", and it no longer misses the beginning of what you say.
 - The key that puts her behind the windows and back in front now also works while a program with administrator rights is in use.
 - If a window covers her although she belongs in front, she comes back to the front by herself.
+- Ask your companion for a number, and it gives you one, from the range you name. Before, it only ever said "My number: 1 to 100". When you play guess the number, it now keeps to your range as well and says clearly that you are to guess.
 
 ## [0.5.0] - 2026-12-25
 

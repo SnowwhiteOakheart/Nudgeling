@@ -40,6 +40,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Ein Geräusch bringt deine Figur nicht mehr zum Schweigen. Sie wird leiser und verstummt erst, wenn wirklich jemand etwas sagt, auch bei einem kurzen „Stopp!“, und verpasst den Anfang deines Satzes nicht mehr.
 - Die Taste, die sie hinter die Fenster und wieder nach vorne setzt, wirkt jetzt auch, wenn gerade ein Programm mit Administratorrechten vorne ist.
 - Verdeckt ein Fenster sie, obwohl sie nach vorn gehört, kommt sie von selbst wieder nach vorn.
+- Bitte deine Figur um eine Zahl, und du bekommst eine, aus dem Bereich, den du nennst. Bisher sagte sie immer nur „Meine Zahl: 1 bis 100“. Auch beim Zahlenraten hält sie sich jetzt an deinen Bereich und sagt deutlich, dass du raten sollst.
 
 ## [0.5.0] - 2026-12-25
 

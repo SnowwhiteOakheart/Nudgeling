@@ -35,6 +35,7 @@ pomodoro_off|ferma il pomodoro
 coin|testa o croce|lancia una moneta
 dice|tira un dado|lancia i dadi
 guess|indovina il numero|pensa a un numero|giochiamo a indovinare un numero
+number|dimmi un numero|dammi un numero a caso|scegli un numero
 rps|sasso carta forbici|giochiamo a qualcosa|giochiamo
 ball|giochiamo a palla|prendi la palla
 tasks_are|cosa c'è nella mia lista|mostrami le mie attività|cosa devo ancora fare

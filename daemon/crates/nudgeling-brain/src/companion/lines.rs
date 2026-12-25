@@ -465,9 +465,9 @@ pub struct Lines {
     pub and: String,
     /// Several `{dice}` and their `{sum}`.
     pub dice_sum: String,
-    /// Its number goes up to `{highest}`.
+    /// Its number goes from `{lowest}` to `{highest}`.
     pub guess_start: String,
-    /// A guess beyond `{highest}`.
+    /// A guess outside of `{lowest}` to `{highest}`.
     pub guess_range: String,
     /// Its number is higher than `{number}`.
     pub guess_higher: String,
@@ -477,6 +477,8 @@ pub struct Lines {
     pub guess_right: String,
     /// The user gave up; it was `{number}`.
     pub guess_was: String,
+    /// The user wanted any number and gets `{number}`.
+    pub picked_number: String,
     /// Names in the order of [`Skill::ALL`](super::progress::Skill::ALL).
     pub skills: Vec<String>,
     /// Everything it can catch, the most precious last.

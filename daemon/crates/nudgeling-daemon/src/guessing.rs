@@ -1,4 +1,4 @@
-//! "Guess my number" by voice or text. Runs without the model, which cannot
+//! "Guess my number" and "Give me a number" by voice or text. Runs without the model, which cannot
 //! keep a number secret from itself: the daemon draws it, compares every
 //! guess and only tells the model how to answer. Understands German and, unless
 //! the figure speaks German, English.
@@ -6,8 +6,10 @@
 use nudgeling_brain::companion::lines::{self, fill};
 use nudgeling_protocol::{Gesture, Language, UiLanguage};
 
-/// Highest number; the lowest is 1.
-const HIGHEST: u32 = 100;
+/// The highest number the user can ask for.
+const MOST: u32 = 1_000_000;
+/// Longer sentences only mention a number.
+const MAX_WORDS: usize = 16;
 /// The game is over after this many turns in a row without a guess.
 const PATIENCE: u8 = 3;
 /// What may stand around the number in a guess ("Ist es vielleicht die 40?").
@@ -103,13 +105,116 @@ const TENS: [&str; 10] = [
     "neunzig",
 ];
 
+/// Where a number is drawn from, both ends included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Range {
+    lowest: u32,
+    highest: u32,
+}
+
+impl Default for Range {
+    fn default() -> Self {
+        Self {
+            lowest: 1,
+            highest: 100,
+        }
+    }
+}
+
+impl Range {
+    /// "Between 5 and 20", "up to 50", in any language with digits, in German
+    /// and English also in words. Otherwise 1 to 100.
+    #[must_use]
+    pub fn hear(text: &str) -> Self {
+        let lower = text.to_lowercase();
+        let numbers = numbers_in(&words(&lower));
+        let (lowest, highest) = match numbers[..] {
+            [highest] => (1, highest),
+            [one, other] => (one.min(other), one.max(other)),
+            _ => return Self::default(),
+        };
+        if lowest < highest && highest <= MOST {
+            Self { lowest, highest }
+        } else {
+            Self::default()
+        }
+    }
+
+    const fn contains(self, number: u32) -> bool {
+        self.lowest <= number && number <= self.highest
+    }
+
+    /// Fairly drawn; `None` without a source of randomness.
+    fn draw(self) -> Option<u32> {
+        let count = self.highest - self.lowest + 1;
+        // Beyond the last multiple low numbers came more often.
+        let fair = u32::MAX - u32::MAX % count;
+        loop {
+            let mut bytes = [0_u8; 4];
+            getrandom::fill(&mut bytes).ok()?;
+            let drawn = u32::from_le_bytes(bytes);
+            if drawn < fair {
+                return Some(self.lowest + drawn % count);
+            }
+        }
+    }
+}
+
+/// A number the user only wanted to be told. A model nearly always takes the
+/// same ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Picked(u32);
+
+impl Picked {
+    /// Picks one if `text` asks for it: "Give me a number from 1 to 10".
+    #[must_use]
+    pub fn hear(text: &str, language: Language) -> Option<Self> {
+        let lower = text.to_lowercase();
+        let words = words(&lower);
+        let asks =
+            wants_a_number(&words) || language != Language::De && wants_a_number_in_english(&words);
+        if asks { Self::from(text) } else { None }
+    }
+
+    /// Picks one from the range in `text`.
+    #[must_use]
+    pub fn from(text: &str) -> Option<Self> {
+        Range::hear(text).draw().map(Self)
+    }
+
+    /// What the model has to know.
+    #[must_use]
+    pub fn note(self, language: Language) -> String {
+        let number = self.0;
+        match language.of_prompts() {
+            UiLanguage::De => format!(
+                "[Du hast gerade zufällig eine Zahl gezogen: {number}. Sag genau diese Zahl in \
+                 einem kurzen Satz.]"
+            ),
+            UiLanguage::En => format!(
+                "[You just drew a number at random: {number}. Say exactly this number in one \
+                 short sentence.]"
+            ),
+        }
+    }
+
+    /// What the figure says without a model.
+    #[must_use]
+    pub fn line(self, language: Language) -> String {
+        fill(
+            &lines::of(language).picked_number,
+            &[("{number}", &self.0.to_string())],
+        )
+    }
+}
+
 /// What happened in the game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
-    /// The buddy thought of a number.
-    Started,
-    /// No number of this game.
-    OutOfRange,
+    /// The buddy thought of a number in this range.
+    Started(Range),
+    /// No number of this game, which has this range.
+    OutOfRange(Range),
     /// The number is higher than this guess.
     Higher(u32),
     /// The number is lower than this guess.
@@ -138,13 +243,13 @@ impl Event {
     fn english_note(self, language: Language) -> String {
         let only = |answer: &str| format!("Answer only, in {}: “{answer}”", language.name());
         let what = match self {
-            Self::Started => format!(
-                "You just thought of a secret number from 1 to {HIGHEST}. Ask the user to guess \
-                 and do not name any number as solution or hint."
+            Self::Started(Range { lowest, highest }) => format!(
+                "You just thought of a secret number from {lowest} to {highest}. Ask the user to guess \
+                 it, tell them this range, and do not name any number as solution or hint."
             ),
-            Self::OutOfRange => format!(
+            Self::OutOfRange(Range { lowest, highest }) => format!(
                 "That does not count. {}",
-                only(&format!("My number is between 1 and {HIGHEST}."))
+                only(&format!("My number is between {lowest} and {highest}."))
             ),
             Self::Higher(guess) => format!(
                 "Wrong guess. {}",
@@ -167,13 +272,13 @@ impl Event {
 
     fn german_note(self) -> String {
         let what = match self {
-            Self::Started => format!(
-                "Du hast dir gerade eine geheime Zahl von 1 bis {HIGHEST} ausgedacht. Fordere den \
-                 Nutzer zum Raten auf und nenne selbst keine Zahl als Lösung oder Tipp."
+            Self::Started(Range { lowest, highest }) => format!(
+                "Du hast dir gerade eine geheime Zahl von {lowest} bis {highest} ausgedacht. Fordere den \
+                 Nutzer zum Raten auf, sag ihm diesen Bereich und nenne selbst keine Zahl als Lösung oder Tipp."
             ),
-            Self::OutOfRange => {
+            Self::OutOfRange(Range { lowest, highest }) => {
                 format!(
-                    "Das zählt nicht. Antworte nur: „Meine Zahl liegt zwischen 1 und {HIGHEST}.“"
+                    "Das zählt nicht. Antworte nur: „Meine Zahl liegt zwischen {lowest} und {highest}.“"
                 )
             }
             Self::Higher(guess) => {
@@ -198,22 +303,32 @@ impl Event {
     pub fn bubble(self, language: Language) -> String {
         let lines = lines::of(language);
         let (line, number) = match self {
-            Self::Started => (&lines.guess_start, HIGHEST),
-            Self::OutOfRange => (&lines.guess_range, HIGHEST),
+            Self::Started(range) | Self::OutOfRange(range) => {
+                let line = match self {
+                    Self::Started(_) => &lines.guess_start,
+                    _ => &lines.guess_range,
+                };
+                return fill(
+                    line,
+                    &[
+                        ("{lowest}", &range.lowest.to_string()),
+                        ("{highest}", &range.highest.to_string()),
+                    ],
+                );
+            }
             Self::Higher(guess) => (&lines.guess_higher, guess),
             Self::Lower(guess) => (&lines.guess_lower, guess),
             Self::Found { number, .. } => (&lines.guess_right, number),
             Self::GaveUp(number) => (&lines.guess_was, number),
         };
-        let number = number.to_string();
-        fill(line, &[("{highest}", &number), ("{number}", &number)])
+        fill(line, &[("{number}", &number.to_string())])
     }
 
     /// Goes with it.
     #[must_use]
     pub const fn gesture(self) -> Option<Gesture> {
         match self {
-            Self::Started => Some(Gesture::Think),
+            Self::Started(_) => Some(Gesture::Think),
             Self::Found { .. } => Some(Gesture::Cheer),
             _ => None,
         }
@@ -223,6 +338,7 @@ impl Event {
 #[derive(Debug)]
 struct Secret {
     number: u32,
+    range: Range,
     tries: u32,
     /// Turns left without a guess.
     patience: u8,
@@ -236,25 +352,23 @@ pub struct Game {
 
 impl Game {
     /// Thinks of a number; `None` without a source of randomness.
-    pub fn start(&mut self) -> Option<Event> {
+    pub fn start(&mut self, range: Range) -> Option<Event> {
         self.secret = Some(Secret {
-            number: draw()?,
+            number: range.draw()?,
+            range,
             tries: 0,
             patience: PATIENCE,
         });
-        Some(Event::Started)
+        Some(Event::Started(range))
     }
 
     /// What `text` does in the game, if anything.
     pub fn hear(&mut self, text: &str, language: Language) -> Option<Event> {
         let english = language != Language::De;
         let lower = text.to_lowercase();
-        let words: Vec<&str> = lower
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| !w.is_empty())
-            .collect();
+        let words = words(&lower);
         if asks_to_play(&words) || english && asks_to_play_in_english(&words) {
-            return self.start();
+            return self.start(Range::hear(text));
         }
         let secret = self.secret.as_mut()?;
         if gives_up(&words) || english && words.windows(2).any(|w| w == ["give", "up"]) {
@@ -269,8 +383,8 @@ impl Game {
             return None;
         };
         secret.patience = PATIENCE;
-        if !(1..=HIGHEST).contains(&guess) {
-            return Some(Event::OutOfRange);
+        if !secret.range.contains(guess) {
+            return Some(Event::OutOfRange(secret.range));
         }
         secret.tries += 1;
         Some(match secret.number.cmp(&guess) {
@@ -288,6 +402,109 @@ impl Game {
     }
 }
 
+fn words(lower: &str) -> Vec<&str> {
+    lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// All numbers in `words`, German or English.
+fn numbers_in(words: &[&str]) -> Vec<u32> {
+    let mut found = Vec::new();
+    let mut rest = words;
+    while !rest.is_empty() {
+        let (number, used) = english_number(rest);
+        // "1,000" and "1.000" came apart.
+        let thousands = rest
+            .get(1)
+            .filter(|w| w.len() == 3 && w.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(|w| w.parse::<u32>().ok())
+            .filter(|_| matches!(number, Some(1..=999)) && rest[0].parse::<u32>().is_ok());
+        if let (Some(number), Some(more)) = (number, thousands) {
+            found.push(number * 1000 + more);
+            rest = &rest[2..];
+            continue;
+        }
+        found.extend(number.or_else(|| self::number(rest[0])));
+        rest = &rest[used..];
+    }
+    found
+}
+
+/// "Nenn mir eine Zahl", "Ich brauche eine Zufallszahl".
+fn wants_a_number(words: &[&str]) -> bool {
+    let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
+    if words.len() > MAX_WORDS || has(&["nicht", "kein", "keine", "warum", "wie", "was"]) {
+        return false;
+    }
+    let is_random = has(&["zufallszahl", "zufällige", "irgendeine"]);
+    let any_number = has(&["zufallszahl"])
+        || words.windows(2).any(|pair| {
+            let article = [
+                "eine",
+                "ne",
+                "irgendeine",
+                "zufällige",
+                "andere",
+                "weitere",
+                "neue",
+            ];
+            article.contains(&pair[0]) && pair[1] == "zahl"
+        });
+    let asked = has(&[
+        "nenn",
+        "nenne",
+        "nennst",
+        "nennen",
+        "sag",
+        "sage",
+        "sagst",
+        "sagen",
+        "gib",
+        "gibst",
+        "geben",
+        "wähl",
+        "wähle",
+        "wählst",
+        "wählen",
+        "such",
+        "suche",
+        "zieh",
+        "ziehe",
+        "würfel",
+        "brauche",
+        "bräuchte",
+    ]);
+    // "Ich nenne dir eine Zahl"
+    let user_does = has(&["ich"]) && !has(&["brauche", "bräuchte"]);
+    any_number && (asked && !user_does || is_random && words.len() <= 6)
+}
+
+/// "Give me a number", "Pick a random number between 1 and 10".
+fn wants_a_number_in_english(words: &[&str]) -> bool {
+    let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
+    let other = [
+        "not", "don", "never", "why", "how", "phone", "guess", "guessing", "let", "ll",
+    ];
+    if words.len() > MAX_WORDS || has(&other) {
+        return false;
+    }
+    let any_number = words.iter().enumerate().any(|(i, word)| {
+        let before = i.checked_sub(1).map(|i| words[i]).unwrap_or_default();
+        *word == "number"
+            && ["a", "any", "random", "another", "new"].contains(&before)
+            // "A number of things"
+            && words.get(i + 1) != Some(&"of")
+    });
+    let asked = has(&[
+        "give", "tell", "say", "name", "pick", "choose", "draw", "generate", "need", "get",
+    ]);
+    // "I pick a number"
+    let user_does = has(&["i"]) && !has(&["need", "get"]);
+    any_number && (asked && !user_does || has(&["random"]) && words.len() <= 6)
+}
+
 /// The only number in `words`, if the rest just goes with a guess.
 fn guess(words: &[&str]) -> Option<u32> {
     let mut found = None;
@@ -303,25 +520,11 @@ fn guess(words: &[&str]) -> Option<u32> {
 
 /// The same in English, where numbers have several words.
 fn english_guess(words: &[&str]) -> Option<u32> {
-    let index = |list: &[&str], word: &str| {
-        let at = list.iter().position(|w| !w.is_empty() && *w == word)?;
-        u32::try_from(at).ok()
-    };
     let mut found = None;
     let mut rest = words;
-    while let [word, more @ ..] = rest {
-        rest = more;
-        let next = rest.first().copied().unwrap_or_default();
-        let number = if matches!(*word, "a" | "one") && next == "hundred" {
-            rest = &rest[1..];
-            Some(100)
-        } else if let Some(tens) = index(&TENS_EN, word) {
-            let unit = index(&UNITS_EN, next).filter(|n| (1..10).contains(n));
-            rest = &rest[usize::from(unit.is_some())..];
-            Some(tens * 10 + unit.unwrap_or(0))
-        } else {
-            index(&UNITS_EN, word).or_else(|| word.parse().ok())
-        };
+    while let [word, ..] = rest {
+        let (number, used) = english_number(rest);
+        rest = &rest[used..];
         match number {
             Some(n) if found.is_none() => found = Some(n),
             None if FILLERS_EN.contains(word) => {}
@@ -329,6 +532,25 @@ fn english_guess(words: &[&str]) -> Option<u32> {
         }
     }
     found
+}
+
+/// The number `words` begin with and how many of them it takes, at least one.
+fn english_number(words: &[&str]) -> (Option<u32>, usize) {
+    let index = |list: &[&str], word: &str| {
+        let at = list.iter().position(|w| !w.is_empty() && *w == word)?;
+        u32::try_from(at).ok()
+    };
+    let word = words.first().copied().unwrap_or_default();
+    let next = words.get(1).copied().unwrap_or_default();
+    if matches!(word, "a" | "one") && next == "hundred" {
+        (Some(100), 2)
+    } else if let Some(tens) = index(&TENS_EN, word) {
+        let unit = index(&UNITS_EN, next).filter(|n| (1..10).contains(n));
+        let used = 1 + usize::from(unit.is_some());
+        (Some(tens * 10 + unit.unwrap_or(0)), used)
+    } else {
+        (index(&UNITS_EN, word).or_else(|| word.parse().ok()), 1)
+    }
 }
 
 /// "Let's play guess the number", "Think of a number".
@@ -360,18 +582,6 @@ fn asks_to_play(words: &[&str]) -> bool {
 fn gives_up(words: &[&str]) -> bool {
     words.contains(&"aufgeben")
         || words.contains(&"auf") && words.iter().any(|w| matches!(*w, "gebe" | "geb" | "löse"))
-}
-
-/// Fairly drawn; `None` without a source of randomness.
-fn draw() -> Option<u32> {
-    loop {
-        let mut byte = [0_u8];
-        getrandom::fill(&mut byte).ok()?;
-        // 200 of the 256 values divide evenly.
-        if byte[0] < 200 {
-            return Some(u32::from(byte[0]) % HIGHEST + 1);
-        }
-    }
 }
 
 /// A number up to 99 in one word, German or English.
@@ -429,6 +639,7 @@ mod tests {
         Game {
             secret: Some(Secret {
                 number,
+                range: Range::default(),
                 tries: 0,
                 patience: PATIENCE,
             }),
@@ -468,7 +679,7 @@ mod tests {
         ] {
             assert_eq!(
                 Game::default().hear(text, Language::De),
-                Some(Event::Started),
+                Some(Event::Started(Range::default())),
                 "{text}"
             );
         }
@@ -491,7 +702,7 @@ mod tests {
             "Can you think of a number and I guess it?",
         ] {
             let event = Game::default().hear(text, english);
-            assert_eq!(event, Some(Event::Started), "{text}");
+            assert_eq!(event, Some(Event::Started(Range::default())), "{text}");
         }
         for text in [
             "I'm thinking of a number, guess it.",
@@ -529,7 +740,10 @@ mod tests {
             game.hear("Ist es die 25?", Language::De),
             Some(Event::Higher(25))
         );
-        assert_eq!(game.hear("200", Language::De), Some(Event::OutOfRange));
+        assert_eq!(
+            game.hear("200", Language::De),
+            Some(Event::OutOfRange(Range::default()))
+        );
         assert_eq!(game.hear("Hm, 40 oder 41?", Language::De), None);
         assert_eq!(
             game.hear("Stell einen Timer auf 10 Minuten.", Language::De),
@@ -558,8 +772,97 @@ mod tests {
 
     #[test]
     fn the_number_is_in_range() {
+        let range = Range {
+            lowest: 5,
+            highest: 7,
+        };
+        let mut drawn = std::collections::BTreeSet::new();
         for _ in 0..2000 {
-            assert!((1..=HIGHEST).contains(&draw().expect("random")));
+            drawn.insert(range.draw().expect("random"));
+        }
+        assert_eq!(drawn.into_iter().collect::<Vec<_>>(), [5, 6, 7]);
+    }
+
+    #[test]
+    fn hears_the_range() {
+        for (text, lowest, highest) in [
+            ("Give me a number", 1, 100),
+            ("Pick a number between 5 and 20", 5, 20),
+            ("a number from one to ten", 1, 10),
+            ("a number from twenty to thirty-five", 20, 35),
+            ("a number up to 1,000", 1, 1000),
+            ("eine Zahl von 1 bis 10.000", 1, 10_000),
+            ("eine Zahl zwischen zehn und siebenunddreißig", 10, 37),
+            ("eine Zahl von 20 bis 10", 10, 20),
+            ("un número del 1 al 6", 1, 6),
+            ("a number from 7 to 7", 1, 100),
+            ("a number up to 99999999999", 1, 100),
+        ] {
+            assert_eq!(Range::hear(text), Range { lowest, highest }, "{text}");
+        }
+    }
+
+    #[test]
+    fn gives_a_number_when_asked() {
+        for text in [
+            "Give me a number.",
+            "Can you tell me a random number?",
+            "Pick a number between 1 and 10",
+            "I need a random number",
+            "Another number, a random number",
+            "Nenn mir eine Zahl von 1 bis 10",
+        ] {
+            assert!(Picked::hear(text, Language::En).is_some(), "{text}");
+            assert_eq!(Game::default().hear(text, Language::En), None, "{text}");
+        }
+        for text in [
+            "Nenn mir eine Zahl",
+            "Sag mal eine Zahl zwischen 1 und 10",
+            "Ich brauche eine Zufallszahl",
+            "Kannst du mir eine zufällige Zahl geben?",
+        ] {
+            assert!(Picked::hear(text, Language::De).is_some(), "{text}");
+            assert_eq!(Game::default().hear(text, Language::De), None, "{text}");
+        }
+        for text in [
+            "Think of a number",
+            "Give me a number and I guess it",
+            "What number comes after twelve?",
+            "Tell me a number of things about cats",
+            "Give me your phone number",
+            "I pick a number, you guess",
+            "Is it number 5?",
+            "Ich nenne dir eine Zahl",
+            "Denk dir eine Zahl aus",
+            "Welche Zahl kommt nach zwölf?",
+        ] {
+            assert_eq!(Picked::hear(text, Language::En), None, "{text}");
+        }
+        let picked = Picked(37);
+        for language in Language::ALL {
+            assert!(picked.line(language).contains("37"), "{language:?}");
+            assert!(picked.note(language).contains("37"), "{language:?}");
+        }
+    }
+
+    #[test]
+    fn plays_in_the_wanted_range() {
+        let mut game = Game::default();
+        let range = Range {
+            lowest: 1,
+            highest: 10,
+        };
+        let started = game.hear("Think of a number between 1 and 10", Language::En);
+        assert_eq!(started, Some(Event::Started(range)));
+        assert_eq!(
+            game.hear("50", Language::En),
+            Some(Event::OutOfRange(range))
+        );
+        for language in Language::ALL {
+            for event in [Event::Started(range), Event::OutOfRange(range)] {
+                let line = event.bubble(language);
+                assert!(line.contains("10") && !line.contains('{'), "{line}");
+            }
         }
     }
 

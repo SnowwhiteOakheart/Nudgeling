@@ -35,6 +35,7 @@ pomodoro_off|stop the pomodoro|end the pomodoro
 coin|flip a coin|heads or tails|toss a coin
 dice|roll a die|roll the dice|let's roll dice
 guess|let's play guess the number|think of a number|i want to guess a number
+number|give me a number|tell me a random number|pick any number
 rps|let's play rock paper scissors|let's play something|shall we play a round|do you want to play something|will you play with me
 ball|let's play ball|get the ball|do you want to play ball|catch the ball|will you play ball with me
 tasks_are|what's on my list|what do i still have to do|show me my tasks|which tasks are left|read me the list|what is left on my list|what is still to do
