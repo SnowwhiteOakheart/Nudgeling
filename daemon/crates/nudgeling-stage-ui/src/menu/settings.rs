@@ -1,7 +1,7 @@
 //! The four pages of the settings.
 
 use egui::{Color32, Stroke, vec2};
-use nudgeling_protocol::{Accessory, BlossomColor, MakesRoom, Temperament, VoiceState};
+use nudgeling_protocol::{Accessory, BlossomColor, KeyUse, MakesRoom, Temperament, VoiceState};
 
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
@@ -445,6 +445,7 @@ impl Menu {
         ) {
             change.microphone = Some(!settings.microphone);
         }
+        shortcut(ui, view, KeyUse::Talk, events);
         // Without an open microphone there is nothing to switch.
         let open = listens && settings.microphone;
         if widgets::switch(
@@ -528,6 +529,7 @@ impl Menu {
             );
         }
         self.makes_room(ui, view, events);
+        shortcut(ui, view, KeyUse::Layer, events);
         let (_, open) = widgets::row(
             ui,
             view.t(T::DataFolder),
@@ -543,6 +545,61 @@ impl Menu {
             self.go(Page::About, events);
         }
     }
+}
+
+/// A key that works everywhere: which one it is, and buttons to choose another
+/// one or none.
+fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<UiEvent>) {
+    let Some(shortcuts) = &view.input.shortcuts else {
+        return;
+    };
+    let (title, help, key) = match what {
+        KeyUse::Talk => (T::TalkKey, T::TalkKeyHelp, &shortcuts.talk),
+        KeyUse::Layer => (T::LayerKey, T::LayerKeyHelp, &shortcuts.layer),
+    };
+    let is_choosing = shortcuts.choosing == Some(what);
+    let title = view.t(title);
+    widgets::card(ui, |ui| {
+        widgets::name_and_help(ui, title, view.t(help));
+        ui.add_space(5.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let drop = vec2(30.0, 30.0);
+            let has_drop = key.is_some() && !is_choosing;
+            let room = if has_drop { drop.x + 6.0 } else { 0.0 };
+            let words = match key {
+                _ if is_choosing => view.t(T::PressKey),
+                Some(key) => key,
+                None => view.t(T::ChooseKey),
+            };
+            let kind = if is_choosing {
+                Kind::Accent
+            } else {
+                Kind::Inner
+            };
+            let button =
+                widgets::Button::new(words, kind).sized(ui, vec2(WIDTH - 24.0 - room, 30.0));
+            if button.clicked() {
+                events.push(if is_choosing {
+                    UiEvent::KeysKept
+                } else {
+                    UiEvent::KeyWanted(what)
+                });
+            }
+            if has_drop {
+                let name = format!("{}: {title}", view.t(T::DropKey));
+                let gone = widgets::icon_button(ui, &name, Kind::Flat, drop, |p, r| {
+                    draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
+                });
+                if gone.clicked() {
+                    events.push(UiEvent::KeyDropped(what));
+                }
+            }
+        });
+        if is_choosing && shortcuts.needs_modifier {
+            widgets::text(ui, view.t(T::KeyNeedsModifier), BAD, SMALL_PX);
+        }
+    });
 }
 
 fn step_button(ui: &mut egui::Ui, name: &str, sign: &str) -> bool {

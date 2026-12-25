@@ -136,6 +136,8 @@ pub struct Stage {
     monitors: Vec<Monitor>,
     ui: UiModel,
     is_menu_open: bool,
+    /// The user wants it behind their windows.
+    is_behind: bool,
     blossom: &'static str,
     accessory: &'static str,
     /// From a content folder, worn instead of the accessory.
@@ -197,6 +199,7 @@ impl Stage {
             monitors,
             ui: UiModel::default(),
             is_menu_open: false,
+            is_behind: false,
             blossom: "",
             accessory: "",
             thing: None,
@@ -258,6 +261,16 @@ impl Stage {
     #[must_use]
     pub fn takes_clicks(&self) -> bool {
         self.clicks.takes_clicks()
+    }
+
+    /// The window is behind all others. Not while the user is busy with the
+    /// figure, or it would slip out of sight.
+    #[must_use]
+    pub fn is_behind(&self) -> bool {
+        self.is_behind
+            && !self.is_menu_open
+            && self.asks_to_stay.is_none()
+            && !self.controller.is_in_hand()
     }
 
     /// The figure is drawn, together with [`Self::props`].
@@ -456,7 +469,10 @@ impl Stage {
 
     fn act_on(&mut self, event: UiEvent) {
         match event {
-            UiEvent::MenuClosed => self.is_menu_open = false,
+            UiEvent::MenuClosed => {
+                self.is_menu_open = false;
+                self.keep_keys();
+            }
             UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted })
                 if id == QUIT_QUESTION =>
             {
@@ -554,7 +570,19 @@ impl Stage {
         self.panels = panels;
     }
 
+    /// Nobody chooses a key any more without the menu.
+    fn keep_keys(&mut self) {
+        if let Some(shortcuts) = &self.ui.shortcuts
+            && shortcuts.choosing.is_some()
+        {
+            self.outgoing.push(StageToDaemon::KeepKeys);
+        }
+    }
+
     fn set_menu(&mut self, open: bool) {
+        if !open {
+            self.keep_keys();
+        }
         self.is_menu_open = open;
         if open {
             self.ui.figures = self.options.figures.available();

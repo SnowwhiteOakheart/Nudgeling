@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use chrono::Local;
@@ -16,11 +16,13 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{
-    Autostart, DesktopAdapter, SystemCamera, Tray, TrayEvent, WindowInfo, platform_adapter,
+    Autostart, DesktopAdapter, KeyChord, SystemCamera, Tray, TrayEvent, WindowInfo, can_watch_keys,
+    platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MakesRoom,
-    MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
+    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, KeyUse, LookTarget,
+    MakesRoom, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState,
+    WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -44,6 +46,7 @@ use crate::plugins::Plugins;
 use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
+use crate::shortcuts::{Choosing, Chosen, Follower, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
@@ -84,6 +87,8 @@ pub struct DaemonConfig {
     pub autostart: Option<Autostart>,
     /// Show an icon beside the clock, where the system has such a place.
     pub tray: bool,
+    /// The keys the user chose work everywhere.
+    pub watches_keys: bool,
 }
 
 /// Why [`run`] ended.
@@ -129,6 +134,10 @@ struct Ctx {
     autostart: Option<Autostart>,
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
+    /// The user holds the key to talk.
+    talks: Arc<AtomicBool>,
+    /// What the user is choosing a key for.
+    wanted_key: Arc<watch::Sender<Wanted>>,
     voice: Arc<Mutex<VoiceNow>>,
     /// A game needs the graphics card and the models make room.
     playing: Arc<watch::Sender<bool>>,
@@ -245,11 +254,12 @@ const fn waking_up(language: UiLanguage) -> &'static str {
 
 /// How `settings` want the microphone used. Put away or without speech
 /// recognition it does not listen.
-const fn listening(settings: &Settings, is_away: bool) -> Listening {
+const fn listening(settings: &Settings, is_away: bool, is_held: bool) -> Listening {
     Listening {
         on: settings.microphone && !is_away,
         barge_in: settings.barge_in,
         needs_name: settings.needs_name,
+        held: is_held && !is_away,
     }
 }
 
@@ -597,6 +607,10 @@ impl Ctx {
         let (before, settings) = self.settings.change(change);
         self.hub
             .send(settings.for_stage(self.life.gifts(), self.starts_with_system()));
+        let shown = |s: &Settings| (s.talk_key, s.layer_key, s.is_behind, s.ui_language);
+        if shown(&settings) != shown(&before) {
+            self.send_shortcuts();
+        }
         if settings.ui_language != before.ui_language {
             self.hub.send(self.life.bond());
         }
@@ -640,7 +654,11 @@ impl Ctx {
 
     fn set_listening(&self) {
         let is_away = self.is_hidden() || self.is_deaf.load(Ordering::Relaxed);
-        let now = listening(&self.settings(), is_away);
+        let now = listening(
+            &self.settings(),
+            is_away,
+            self.talks.load(Ordering::Relaxed),
+        );
         self.listening.send_replace(now);
     }
 
@@ -682,6 +700,91 @@ impl Ctx {
             text: self.settings().ui_language.pick(de, en).to_owned(),
             duration_ms: 6000,
         });
+    }
+
+    /// The keys that work everywhere, for the menu.
+    fn send_shortcuts(&self) {
+        if !can_watch_keys() {
+            return;
+        }
+        let settings = self.settings();
+        let in_german = settings.ui_language == UiLanguage::De;
+        let name = |key: Option<KeyChord>| key.map(|key| key.name(in_german));
+        let wanted = *self.wanted_key.borrow();
+        self.hub.send(DaemonToStage::Shortcuts {
+            talk: name(settings.talk_key),
+            layer: name(settings.layer_key),
+            choosing: wanted.what,
+            needs_modifier: wanted.needs_modifier,
+            is_behind: settings.is_behind,
+        });
+    }
+
+    /// The next key pressed is taken for `what`, or none any more.
+    fn choose_key(&self, what: Option<KeyUse>) {
+        self.wanted_key.send_replace(Wanted {
+            what,
+            needs_modifier: false,
+        });
+        self.send_shortcuts();
+    }
+
+    /// Takes `key` for `what`; it cannot be for both.
+    async fn assign_key(&self, what: KeyUse, key: Option<KeyChord>) {
+        let changed = self.change_settings(|s| {
+            let (this, other) = match what {
+                KeyUse::Talk => (&mut s.talk_key, &mut s.layer_key),
+                KeyUse::Layer => (&mut s.layer_key, &mut s.talk_key),
+            };
+            *this = key;
+            if *other == key {
+                *other = None;
+            }
+        });
+        if let Err(err) = changed.await {
+            tracing::warn!("key not stored: {err:#}");
+        }
+    }
+
+    /// Puts the figure behind the windows of the user, or in front of them.
+    async fn put_behind(&self, behind: bool) -> anyhow::Result<()> {
+        if self.settings().is_behind == behind {
+            return Ok(());
+        }
+        self.change_settings(|s| s.is_behind = behind).await
+    }
+
+    /// The key to talk went down or up.
+    fn hold_to_talk(&self, is_held: bool) {
+        self.talks.store(is_held, Ordering::Relaxed);
+        self.set_listening();
+        if self.is_hidden() {
+            return;
+        }
+        let VoiceNow {
+            state, can_listen, ..
+        } = self.voice();
+        if can_listen {
+            // Empty takes the bubble away.
+            let (words, duration_ms) = if is_held {
+                (("Ich höre dir zu …", "I am listening …"), 30_000)
+            } else {
+                (("", ""), 0)
+            };
+            self.hub.send(DaemonToStage::ShowBubble {
+                text: self
+                    .settings()
+                    .ui_language
+                    .pick(words.0, words.1)
+                    .to_owned(),
+                duration_ms,
+            });
+        } else if is_held && state != VoiceState::Resting {
+            self.note((
+                "Ich kann dich gerade nicht hören.",
+                "I cannot hear you right now.",
+            ));
+        }
     }
 
     /// Whether this program starts with the user's session.
@@ -1041,7 +1144,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         settings,
         weather,
         autostart: config.autostart.filter(Autostart::is_supported),
-        listening: Arc::new(watch::Sender::new(listening(&stored, false))),
+        listening: Arc::new(watch::Sender::new(listening(&stored, false, false))),
+        talks: Arc::default(),
+        wanted_key: Arc::default(),
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
         playing: Arc::new(watch::Sender::new(is_playing)),
         is_deaf: Arc::default(),
@@ -1108,6 +1213,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     tasks.spawn(backups.run(shutdown.clone()));
     tasks.spawn(quiet_while_hidden(ctx.clone()));
     tasks.spawn(watch_for_games(ctx.clone(), playtime, room));
+    if config.watches_keys && can_watch_keys() {
+        tasks.spawn(watch_keys(ctx.clone()));
+    }
     if config.tray {
         tasks.spawn(tray_loop(ctx.clone()));
     }
@@ -1179,6 +1287,68 @@ async fn quiet_while_hidden(ctx: Ctx) {
     }
 }
 
+/// Follows the keys the user chose, until the shutdown.
+async fn watch_keys(ctx: Ctx) {
+    const TICK: Duration = Duration::from_millis(15);
+    /// While there is no key to look at.
+    const IDLE: Duration = Duration::from_millis(200);
+    let mut choosing: Option<Choosing> = None;
+    let (mut talk, mut layer) = (Follower::default(), Follower::default());
+    loop {
+        let settings = ctx.settings();
+        let is_idle = ctx.wanted_key.borrow().what.is_none()
+            && settings.talk_key.is_none()
+            && settings.layer_key.is_none();
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = ctx.life.wants_front().notified() => {
+                if let Err(err) = ctx.put_behind(false).await {
+                    tracing::warn!("place of the figure not stored: {err:#}");
+                }
+                continue;
+            }
+            () = tokio::time::sleep(if is_idle { IDLE } else { TICK }) => {}
+        }
+        let wanted = ctx.wanted_key.borrow().what;
+        if choosing.as_ref().map(|c| c.what) != wanted {
+            choosing = wanted.map(|what| Choosing::new(what, Instant::now()));
+        }
+        if let Some(now) = &mut choosing {
+            let end = if ctx.is_hidden() {
+                Some(Chosen::Nothing)
+            } else {
+                now.look(nudgeling_desktop::pressed(), Instant::now())
+            };
+            let (what, needs_modifier) = (now.what, now.needs_modifier);
+            if let Some(end) = end {
+                choosing = None;
+                ctx.wanted_key.send_replace(Wanted::default());
+                if let Chosen::Key(key) = end {
+                    ctx.assign_key(what, Some(key)).await;
+                } else {
+                    ctx.send_shortcuts();
+                }
+            } else if ctx.wanted_key.send_if_modified(|wanted| {
+                std::mem::replace(&mut wanted.needs_modifier, needs_modifier) != needs_modifier
+            }) {
+                ctx.send_shortcuts();
+            }
+        }
+        let settings = ctx.settings();
+        // The key that is just being chosen does nothing yet.
+        let usable = |key: Option<KeyChord>| key.filter(|_| choosing.is_none());
+        if let Some(is_held) = talk.look(usable(settings.talk_key), nudgeling_desktop::is_held) {
+            ctx.hold_to_talk(is_held);
+        }
+        let pressed = layer.look(usable(settings.layer_key), nudgeling_desktop::is_held);
+        if pressed == Some(true)
+            && let Err(err) = ctx.put_behind(!settings.is_behind).await
+        {
+            tracing::warn!("place of the figure not stored: {err:#}");
+        }
+    }
+}
+
 /// The icon beside the clock, until the shutdown.
 async fn tray_loop(ctx: Ctx) {
     /// The menu is at most this old.
@@ -1212,6 +1382,8 @@ async fn tray_loop(ctx: Ctx) {
             microphone: settings.microphone,
             can_listen: ctx.voice().can_listen,
             shortcut: settings.shortcut,
+            behind: can_watch_keys().then_some(settings.is_behind),
+            layer_key: settings.layer_key,
             backups: all.borrow().clone(),
         };
         if shown.as_ref().map(|v| v.shortcut) != Some(view.shortcut) {
@@ -1255,6 +1427,7 @@ async fn fulfil(ctx: &Ctx, wish: Wish) {
             Ok(())
         }
         Wish::Microphone => ctx.change_settings(|s| s.microphone = !s.microphone).await,
+        Wish::Behind => ctx.put_behind(!ctx.settings().is_behind).await,
         Wish::Shortcut => ctx.change_settings(|s| s.shortcut = !s.shortcut).await,
         Wish::Logs => nudgeling_desktop::open_folder(&ctx.logs).map_err(Into::into),
         Wish::Quit => {
@@ -1402,6 +1575,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.send_dances();
                 ctx.send_things();
                 ctx.hub.send(ctx.weather.for_stage(None));
+                ctx.send_shortcuts();
                 if let Err(err) = ctx.send_avatar().await {
                     tracing::warn!("choice of the avatar not read: {err:#}");
                 }
@@ -1555,6 +1729,12 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Ball { state } => ctx.life.played_ball(state),
             StageToDaemon::Shown { what } => ctx.life.shown(&ctx.reflexes, what),
             StageToDaemon::AddTask { text } => ctx.life.add_task(&text),
+            StageToDaemon::ChooseKey { what } => ctx.choose_key(Some(what)),
+            StageToDaemon::KeepKeys => ctx.choose_key(None),
+            StageToDaemon::DropKey { what } => {
+                ctx.choose_key(None);
+                ctx.assign_key(what, None).await;
+            }
             StageToDaemon::LocateWeather => {
                 let ctx = ctx.clone();
                 tokio::spawn(async move {

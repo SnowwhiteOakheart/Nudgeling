@@ -109,6 +109,11 @@ impl Front {
         self.ui.show_page(page);
     }
 
+    /// A question waits for its answer.
+    pub fn is_asking(&self) -> bool {
+        self.ui.is_asking()
+    }
+
     /// Whether something moves that needs every frame.
     pub fn is_lively(&self) -> bool {
         self.ui.wants_repaint_soon()
@@ -216,6 +221,12 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             can_locate: model.weather.can_locate,
             problem: model.weather.problem,
         },
+        shortcuts: model.shortcuts.as_ref().map(|s| ui::Shortcuts {
+            talk: s.talk.clone(),
+            layer: s.layer.clone(),
+            choosing: s.choosing,
+            needs_modifier: s.needs_modifier,
+        }),
         album: ui::Album {
             skills: model.album.skills.clone(),
             catches: model.album.catches.clone(),
@@ -252,6 +263,9 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
+        E::KeyWanted(what) => UiEvent::Tell(StageToDaemon::ChooseKey { what }),
+        E::KeyDropped(what) => UiEvent::Tell(StageToDaemon::DropKey { what }),
+        E::KeysKept => UiEvent::Tell(StageToDaemon::KeepKeys),
         E::WeatherLocated => UiEvent::Tell(StageToDaemon::LocateWeather),
         E::TaskDone(id) => UiEvent::Tell(StageToDaemon::FinishTask { id }),
         E::TaskDropped(id) => UiEvent::Tell(StageToDaemon::DropTask { id }),

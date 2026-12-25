@@ -58,6 +58,7 @@ pub mod senses;
 pub mod servers;
 pub mod session_token;
 pub mod settings;
+pub mod shortcuts;
 pub mod songs;
 pub mod stage_process;
 mod talk_over;

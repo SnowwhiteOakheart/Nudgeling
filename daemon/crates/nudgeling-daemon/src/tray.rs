@@ -1,7 +1,7 @@
 //! The menu of the icon beside the clock: what is there also while the figure
 //! is hidden.
 
-use nudgeling_desktop::{SHORTCUT_DE, SHORTCUT_EN, TrayEntry};
+use nudgeling_desktop::{KeyChord, SHORTCUT_DE, SHORTCUT_EN, TrayEntry};
 use nudgeling_protocol::UiLanguage;
 
 use crate::backup::Backup;
@@ -21,6 +21,10 @@ pub struct View {
     pub can_listen: bool,
     /// The key combination is on.
     pub shortcut: bool,
+    /// The figure is behind the windows; `None` where it cannot be.
+    pub behind: Option<bool>,
+    /// Puts it there and back.
+    pub layer_key: Option<KeyChord>,
     /// Copies of the memory, newest first.
     pub backups: Vec<Backup>,
 }
@@ -30,6 +34,8 @@ pub struct View {
 pub enum Wish {
     /// Hide the figure or let it come back.
     Hide,
+    /// Put it behind the windows or back in front.
+    Behind,
     /// Make it silent or let it speak again.
     Mute,
     /// Open or close the microphone.
@@ -53,6 +59,7 @@ const BACK_UP: u16 = 4;
 const LOGS: u16 = 5;
 const SHORTCUT: u16 = 6;
 const QUIT: u16 = 7;
+const BEHIND: u16 = 8;
 /// The first copy; the others follow.
 const PUT_BACK: u16 = 100;
 
@@ -77,9 +84,20 @@ impl View {
             // Stands at the right edge of the menu.
             hide = format!("{hide}\t{keys}");
         }
+        let mut behind = t("Hinter den Fenstern", "Behind the windows");
+        if let Some(key) = self.layer_key {
+            let name = key.name(self.language == UiLanguage::De);
+            behind = format!("{behind}\t{name}");
+        }
         let copies = (PUT_BACK..).zip(&self.backups);
         vec![
             choice(HIDE, hide, false, true),
+            choice(
+                BEHIND,
+                behind,
+                self.behind == Some(true),
+                self.behind.is_some(),
+            ),
             choice(MUTE, t("Stumm", "Mute"), self.muted, true),
             choice(
                 MICROPHONE,
@@ -118,6 +136,7 @@ impl View {
     pub fn wish(&self, id: u16) -> Option<Wish> {
         Some(match id {
             HIDE => Wish::Hide,
+            BEHIND => Wish::Behind,
             MUTE => Wish::Mute,
             MICROPHONE => Wish::Microphone,
             BACK_UP => Wish::BackUp,
@@ -163,6 +182,8 @@ mod tests {
             microphone: true,
             can_listen: false,
             shortcut: true,
+            behind: Some(false),
+            layer_key: Some(KeyChord::only(5)),
             backups: vec![backup(24), backup(23)],
         };
         let entries = view.entries();
@@ -172,6 +193,7 @@ mod tests {
         assert_eq!(wishes.last(), Some(&Wish::Quit));
         assert!(wishes.contains(&Wish::PutBack(backup(23))));
         assert_eq!(all[0].1, "Verstecken\tStrg+Alt+N");
+        assert_eq!(all[1].1, "Hinter den Fenstern\tMaustaste 4");
         assert!(all.iter().any(|(_, text)| *text == "23.12.2026, 09:05 Uhr"));
         assert_eq!((view.wish(0), view.wish(102)), (None, None));
         (view.hidden, view.shortcut, view.language) = (true, false, UiLanguage::En);

@@ -211,6 +211,14 @@ texts! {
     NeedsNameHelp: "Antwortet erst, wenn du es beim Namen rufst.", "Answers only after you call it by its name.";
     BargeIn: "Unterbrechen erlauben", "Allow interrupting";
     BargeInHelp: "Du kannst dazwischenreden. Ohne Headset besser aus.", "You can cut in. Better off without a headset.";
+    TalkKey: "Sprechtaste", "Key to talk";
+    TalkKeyHelp: "Halte sie gedrückt und sprich. So lange ist das Mikrofon offen, auch wenn es sonst aus ist.", "Hold it and speak. The microphone is open for as long, even if it is off otherwise.";
+    LayerKey: "Hinter die Fenster und zurück", "Behind the windows and back";
+    LayerKeyHelp: "Diese Taste stellt die Figur hinter deine Fenster oder wieder davor.", "This key puts the figure behind your windows or back in front of them.";
+    ChooseKey: "Taste wählen", "Choose a key";
+    PressKey: "Drück jetzt deine Taste … (Esc: abbrechen)", "Press your key now … (Esc: cancel)";
+    DropKey: "Taste entfernen", "Remove the key";
+    KeyNeedsModifier: "Diese Taste brauchst du zum Schreiben. Nimm Strg, Alt oder Windows dazu.", "You need this key to type. Add Ctrl, Alt or Windows.";
     MenuLanguage: "Sprache des Menüs", "Language of the menu";
     MenuLanguageHelp: "Die Figur hat ihre eigene, unter Figur.", "The figure has its own, under Figure.";
     LeanGraphics: "Sparsame Grafik", "Lean graphics";

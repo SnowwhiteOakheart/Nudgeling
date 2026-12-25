@@ -6,7 +6,7 @@
 
 use glam::Vec2;
 use nudgeling_protocol::{
-    Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, MemoryItem, MoodLabel,
+    Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, KeyUse, MemoryItem, MoodLabel,
     NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState, WeatherProblem,
 };
 
@@ -39,6 +39,8 @@ pub struct UiModel {
     pub alarms: Vec<AlarmItem>,
     pub tasks: Vec<TaskItem>,
     pub weather: WeatherPlace,
+    /// Missing where keys cannot be watched.
+    pub shortcuts: Option<Shortcuts>,
     pub album: Album,
     /// What it may wear.
     pub accessories: Vec<Accessory>,
@@ -64,6 +66,15 @@ pub struct WeatherPlace {
     pub is_located: bool,
     pub can_locate: bool,
     pub problem: Option<WeatherProblem>,
+}
+
+/// See [`DaemonToStage::Shortcuts`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Shortcuts {
+    pub talk: Option<String>,
+    pub layer: Option<String>,
+    pub choosing: Option<KeyUse>,
+    pub needs_modifier: bool,
 }
 
 /// See [`DaemonToStage::Album`].

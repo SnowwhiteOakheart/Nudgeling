@@ -45,7 +45,7 @@ pub fn monitors(event_loop: &ActiveEventLoop, only: Option<ScreenRect>) -> Vec<M
         .collect()
 }
 
-pub use imp::{decorate, is_button_down, on_wayland, open_folder, pass_clicks, pointer};
+pub use imp::{decorate, is_button_down, on_wayland, open_folder, pass_clicks, pointer, sink};
 
 #[cfg(windows)]
 mod imp {
@@ -56,8 +56,9 @@ mod imp {
         GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes,
-        SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_TRANSPARENT,
+        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, HWND_BOTTOM, LWA_ALPHA, SWP_ASYNCWINDOWPOS,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
+        SetWindowPos, WS_EX_LAYERED, WS_EX_TRANSPARENT,
     };
 
     use egui_winit::winit::platform::windows::{
@@ -107,17 +108,28 @@ mod imp {
         })
     }
 
+    fn hwnd(window: &Window) -> Option<HWND> {
+        match window.window_handle().ok()?.as_raw() {
+            RawWindowHandle::Win32(handle) => Some(HWND(handle.hwnd.get() as _)),
+            _ => None,
+        }
+    }
+
+    /// Puts the window behind all others, in front of the desktop only.
+    pub fn sink(window: &Window) {
+        let Some(hwnd) = hwnd(window) else { return };
+        let only_order = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+        // SAFETY: the window lives, no pointers.
+        if let Err(err) = unsafe { SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, only_order) } {
+            tracing::debug!(%err, "the window does not go to the back");
+        }
+    }
+
     /// Lets clicks pass on to what is below the window. That only works if it is
     /// layered as well; it stays so, because only changing `WS_EX_TRANSPARENT`
     /// does not disturb the picture.
     pub fn pass_clicks(window: &Window, pass: bool) {
-        let Ok(handle) = window.window_handle() else {
-            return;
-        };
-        let RawWindowHandle::Win32(handle) = handle.as_raw() else {
-            return;
-        };
-        let hwnd = HWND(handle.hwnd.get() as _);
+        let Some(hwnd) = hwnd(window) else { return };
         // SAFETY: the window lives, no pointers.
         let style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
         let (layered, transparent) = (WS_EX_LAYERED.0 as isize, WS_EX_TRANSPARENT.0 as isize);
@@ -174,6 +186,9 @@ mod imp {
     pub fn is_button_down() -> bool {
         x11::is_button_down()
     }
+
+    /// The window manager keeps it there.
+    pub fn sink(_window: &Window) {}
 
     pub fn pass_clicks(window: &Window, pass: bool) {
         if let Err(err) = window.set_cursor_hittest(!pass) {

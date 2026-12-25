@@ -4,6 +4,7 @@ use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::memory::MemoryStore;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
     Accessory, BlossomColor, DaemonToStage, Language, MakesRoom, QuietHours, Temperament,
     UiLanguage,
@@ -78,7 +79,20 @@ pub struct Settings {
     /// The key combination that hides it works. Switched at the icon beside
     /// the clock; the stage does not know it.
     pub shortcut: bool,
+    /// Opens the microphone while it is held.
+    pub talk_key: Option<KeyChord>,
+    /// Puts the figure behind the windows or back in front.
+    pub layer_key: Option<KeyChord>,
+    /// The figure is behind the windows.
+    pub is_behind: bool,
 }
+
+/// Ctrl+Alt+U, "under" the windows.
+const LAYER_KEY: KeyChord = KeyChord {
+    ctrl: true,
+    alt: true,
+    ..KeyChord::only(0x55)
+};
 
 /// The settings as everybody sees them, changes included.
 #[derive(Debug, Clone, Default)]
@@ -138,6 +152,9 @@ impl Default for Settings {
             has_visitors: false,
             makes_room: MakesRoom::default(),
             shortcut: true,
+            talk_key: None,
+            layer_key: Some(LAYER_KEY),
+            is_behind: false,
         }
     }
 }
@@ -302,6 +319,9 @@ mod tests {
             has_visitors: true,
             makes_room: MakesRoom::Never,
             shortcut: false,
+            talk_key: Some(KeyChord::only(5)),
+            layer_key: None,
+            is_behind: true,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

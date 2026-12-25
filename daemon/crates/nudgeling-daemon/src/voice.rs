@@ -471,6 +471,8 @@ pub struct SelfTest {
     pub make_room: bool,
     /// Talk to it while it speaks, and make noises. Not with the microphone.
     pub talk_over: bool,
+    /// Say something with the key to talk. Not with the microphone.
+    pub hold_key: bool,
     /// Listen to the microphone for this many seconds afterwards.
     pub listen_secs: u64,
 }
@@ -485,7 +487,7 @@ pub async fn self_test(
     deps: VoiceDeps,
     test: SelfTest,
 ) -> anyhow::Result<()> {
-    let with_stt = test.roundtrip || test.talk_over || test.listen_secs > 0;
+    let with_stt = test.roundtrip || test.talk_over || test.hold_key || test.listen_secs > 0;
     let settings = deps.settings.clone();
     let started = Instant::now();
     let mut stack = start(config, data_dir, deps, with_stt).await?;
@@ -647,7 +649,11 @@ pub async fn self_test(
     }
 
     if test.talk_over {
-        talk_over_test(&stack).await?;
+        Box::pin(talk_over_test(&stack)).await?;
+    }
+
+    if test.hold_key {
+        Box::pin(held_talk_test(&stack)).await?;
     }
 
     if test.listen_secs > 0 {
@@ -659,6 +665,7 @@ pub async fn self_test(
             on: true,
             barge_in: config.barge_in,
             needs_name: !config.wake_words.is_empty(),
+            held: false,
         });
         let task = spawn_microphone(
             Arc::clone(&stack.conversation),
@@ -672,6 +679,64 @@ pub async fn self_test(
         shutdown.cancel();
         let _ = task.await;
     }
+    Ok(())
+}
+
+/// Says something while the key to talk is held and the microphone is off
+/// otherwise, and prints whether it was answered.
+async fn held_talk_test(stack: &VoiceStack) -> anyhow::Result<()> {
+    let (Some(stt), Some(tts)) = (&stack.stt, &stack.tts) else {
+        bail!("no STT or no TTS server")
+    };
+    let conversation = &stack.conversation;
+    let pcm = tts.synthesize("Wie geht es dir heute?", "de", None).await?;
+    let said = resample(&pcm.samples, pcm.sample_rate, VAD_SAMPLE_RATE);
+    let off = Listening {
+        on: false,
+        barge_in: false,
+        needs_name: true,
+        held: false,
+    };
+    let (how, listening) = watch::channel(off);
+    let microphone = Arc::new(Mutex::new(None));
+    let opened = Arc::clone(&microphone);
+    let shutdown = CancellationToken::new();
+    let task = listen(
+        Arc::clone(conversation),
+        stt.clone(),
+        &["Nia".to_owned()],
+        listening,
+        shutdown.clone(),
+        move || {
+            let (sender, chunks) = unbounded_channel();
+            *opened.lock().unwrap_or_else(PoisonError::into_inner) = Some(sender);
+            Ok(((), chunks))
+        },
+    )?;
+    let sender = || {
+        let microphone = microphone.lock().unwrap_or_else(PoisonError::into_inner);
+        microphone.clone()
+    };
+    conversation.interrupt();
+    anyhow::ensure!(sender().is_none(), "open before the key was held");
+    how.send_replace(Listening { held: true, ..off });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let open = sender().ok_or_else(|| anyhow::anyhow!("not opened by the key"))?;
+    hear(&open, &said, audio_time(&said)).await;
+    how.send_replace(off);
+    let released = Instant::now();
+    while !conversation.is_speaking() && released.elapsed() < Duration::from_secs(10) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    println!(
+        "key to talk: answered {} after {} ms, microphone closed: {}",
+        conversation.is_speaking(),
+        released.elapsed().as_millis(),
+        open.is_closed()
+    );
+    shutdown.cancel();
+    let _ = task.await;
+    conversation.interrupt();
     Ok(())
 }
 
@@ -709,6 +774,7 @@ async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
         on: true,
         barge_in: true,
         needs_name: false,
+        held: false,
     });
     let task = listen(
         Arc::clone(conversation),
@@ -868,6 +934,44 @@ pub struct Listening {
     pub barge_in: bool,
     /// It has to be called first, see [`WakeWord`].
     pub needs_name: bool,
+    /// The user holds the key to talk: everything until it is up again is for
+    /// the buddy. The microphone is open then, even if it is not `on`.
+    pub held: bool,
+}
+
+/// What the user says while they hold the key to talk.
+#[derive(Debug, Default)]
+struct HeldTalk {
+    samples: Vec<f32>,
+    /// The key is up; the last word may still be on its way.
+    ends: Option<Instant>,
+}
+
+impl HeldTalk {
+    /// People let go a little early.
+    const TAIL: Duration = Duration::from_millis(250);
+    /// Shorter is a slip.
+    const SHORTEST: Duration = Duration::from_millis(500);
+    /// What the speech recognition takes in one piece.
+    const LONGEST: Duration = Duration::from_secs(30);
+
+    fn hear(&mut self, chunk: &[f32]) {
+        if audio_time(&self.samples) < Self::LONGEST {
+            self.samples.extend_from_slice(chunk);
+        }
+    }
+
+    /// Waits until it is over; forever while the key is down.
+    async fn over(held: Option<&Self>) {
+        match held.and_then(|held| held.ends) {
+            Some(end) => tokio::time::sleep_until(end.into()).await,
+            None => std::future::pending().await,
+        }
+    }
+
+    fn into_speech(self) -> Option<Vec<f32>> {
+        (audio_time(&self.samples) >= Self::SHORTEST).then_some(self.samples)
+    }
 }
 
 /// Listens to the microphone until `shutdown`: VAD → STT → conversation.
@@ -880,7 +984,8 @@ pub struct Listening {
 ///
 /// `names` are those it answers to if it has to be called.
 ///
-/// While it is not [`Listening::on`] the device is closed, not only ignored.
+/// While it is neither [`Listening::on`] nor [`Listening::held`] the device is
+/// closed, not only ignored.
 ///
 /// # Errors
 /// No microphone available.
@@ -911,7 +1016,11 @@ fn listen<M: Send + 'static>(
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
     let mut how = *listening.borrow_and_update();
-    let mut mic = if how.on { Some(open()?) } else { None };
+    let mut mic = if how.on || how.held {
+        Some(open()?)
+    } else {
+        None
+    };
     let mut wake_word = WakeWord::new(names);
     wake_word.set_required(how.needs_name);
     let wake_word = Arc::new(Mutex::new(wake_word));
@@ -925,6 +1034,7 @@ fn listen<M: Send + 'static>(
         let mut vad = Vad::neural(VadConfig::default());
         let mut draft: Option<Draft> = None;
         let mut talk_over: Option<(TalkOver, Looks)> = None;
+        let mut held: Option<HeldTalk> = None;
         let mut was_speaking = false;
         let mut quiet_since = Instant::now();
         loop {
@@ -939,18 +1049,53 @@ fn listen<M: Send + 'static>(
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .set_required(how.needs_name);
-                    if how.on != mic.is_some() {
+                    match &mut held {
+                        Some(talk) if how.held => talk.ends = None,
+                        Some(talk) => {
+                            talk.ends.get_or_insert(Instant::now() + HeldTalk::TAIL);
+                        }
+                        None if how.held => {
+                            held = Some(HeldTalk::default());
+                            draft = None;
+                            talk_over = None;
+                            vad.reset();
+                            conversation.interrupt();
+                            let conversation = Arc::clone(&conversation);
+                            tokio::spawn(async move { conversation.wake().await });
+                        }
+                        None => {}
+                    }
+                    let is_wanted = how.on || held.is_some();
+                    if is_wanted != mic.is_some() {
                         mic = None;
                         draft = None;
                         talk_over = None;
                         vad.reset();
-                        if how.on {
+                        if is_wanted {
                             mic = open()
                                 .inspect_err(|e| tracing::warn!(%e, "microphone unavailable"))
                                 .ok();
                         } else {
                             tracing::info!("microphone closed");
                         }
+                    }
+                    continue;
+                }
+                () = HeldTalk::over(held.as_ref()) => {
+                    if !how.on {
+                        mic = None;
+                        tracing::info!("microphone closed");
+                    }
+                    if let Some(samples) = held.take().and_then(HeldTalk::into_speech) {
+                        let conversation = Arc::clone(&conversation);
+                        let wake_word = Arc::clone(&wake_word);
+                        let language = conversation.language();
+                        let draft = Draft::start(stt.clone(), samples, language, None, None);
+                        tokio::spawn(async move {
+                            if let Some(text) = draft.finish().await {
+                                answer(&conversation, &wake_word, &text).await;
+                            }
+                        });
                     }
                     continue;
                 }
@@ -961,6 +1106,10 @@ fn listen<M: Send + 'static>(
                     }
                 } => match chunk { Some(c) => c, None => return },
             };
+            if let Some(held) = &mut held {
+                held.hear(&chunk);
+                continue;
+            }
             let speaking = conversation.is_speaking();
             if was_speaking && !speaking {
                 // Drop the echo tail of our own voice, but not what the user
@@ -1035,17 +1184,7 @@ fn listen<M: Send + 'static>(
                                 tracing::debug!("not called by name");
                                 return;
                             }
-                            tracing::info!(letters = text.chars().count(), "heard");
-                            let talked = || {
-                                wake_word
-                                    .lock()
-                                    .unwrap_or_else(PoisonError::into_inner)
-                                    .talked(Instant::now());
-                            };
-                            // Before too: the user may interrupt it.
-                            talked();
-                            conversation.respond(&text).await;
-                            talked();
+                            answer(&conversation, &wake_word, &text).await;
                         });
                     }
                 }
@@ -1066,6 +1205,21 @@ fn listen<M: Send + 'static>(
             }
         }
     }))
+}
+
+/// Answers what the user said to it.
+async fn answer(conversation: &Arc<Conversation>, wake_word: &Mutex<WakeWord>, text: &str) {
+    tracing::info!(letters = text.chars().count(), "heard");
+    let talked = || {
+        wake_word
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .talked(Instant::now());
+    };
+    // Before too: the user may interrupt it.
+    talked();
+    conversation.respond(text).await;
+    talked();
 }
 
 fn audio_time(samples: &[f32]) -> Duration {

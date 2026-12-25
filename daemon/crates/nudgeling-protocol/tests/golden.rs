@@ -8,8 +8,8 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
-    HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MakesRoom,
-    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure,
+    HideState, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, LookTarget,
+    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure,
     QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament,
     Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState,
     WeatherProblem, WindowId, WindowInteraction, WornAt,
@@ -425,6 +425,33 @@ fn stage_settings() {
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never"
         }),
     );
+}
+
+#[test]
+fn shortcuts() {
+    assert_daemon(
+        &DaemonToStage::Shortcuts {
+            talk: Some("Maustaste 4".into()),
+            layer: None,
+            choosing: Some(KeyUse::Layer),
+            needs_modifier: true,
+            is_behind: false,
+        },
+        json!({
+            "type": "shortcuts", "talk": "Maustaste 4", "choosing": "layer",
+            "needs_modifier": true, "is_behind": false
+        }),
+    );
+    let what = KeyUse::Talk;
+    assert_stage(
+        &StageToDaemon::ChooseKey { what },
+        json!({"type": "choose_key", "what": "talk"}),
+    );
+    assert_stage(
+        &StageToDaemon::DropKey { what },
+        json!({"type": "drop_key", "what": "talk"}),
+    );
+    assert_stage(&StageToDaemon::KeepKeys, json!({"type": "keep_keys"}));
 }
 
 #[test]

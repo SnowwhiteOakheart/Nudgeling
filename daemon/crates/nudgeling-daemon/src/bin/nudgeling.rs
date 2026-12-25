@@ -126,6 +126,7 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
         needs_stage: true,
         autostart: is_usual.then(|| Autostart::new("Nudgeling")),
         tray: !cli.unattended,
+        watches_keys: !cli.unattended,
     })
     .await
 }

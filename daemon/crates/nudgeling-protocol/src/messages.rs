@@ -278,6 +278,27 @@ pub enum DaemonToStage {
         items: Vec<TaskItem>,
     },
 
+    /// The keys that work everywhere, for the menu, and whether the figure is
+    /// behind the windows. Sent after connecting and on change; never where
+    /// keys cannot be watched.
+    Shortcuts {
+        /// Name of what opens the microphone while it is held; missing = none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        talk: Option<String>,
+        /// Name of what puts the figure behind the windows and back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layer: Option<String>,
+        /// The next key pressed is taken for this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        choosing: Option<KeyUse>,
+        /// The last key pressed is needed to type.
+        #[serde(default)]
+        needs_modifier: bool,
+        /// The figure is behind the windows, on the desktop.
+        #[serde(default)]
+        is_behind: bool,
+    },
+
     /// Where the user wants to know the weather, for the menu. Sent after
     /// connecting and as answer to [`StageToDaemon::SetWeatherPlace`].
     WeatherPlace {
@@ -611,6 +632,16 @@ pub enum WeatherProblem {
     Unreachable,
     /// The system does not tell where it is.
     NotLocated,
+}
+
+/// What a key is for that works everywhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyUse {
+    /// Opens the microphone while it is held.
+    Talk,
+    /// Puts the figure behind the windows or back in front.
+    Layer,
 }
 
 /// Whether the buddy can talk.
@@ -1105,6 +1136,22 @@ pub enum StageToDaemon {
         /// What.
         text: String,
     },
+
+    /// The user wants another key for something: the next one pressed counts.
+    /// Answered with [`DaemonToStage::Shortcuts`], as the other two.
+    ChooseKey {
+        /// What for.
+        what: KeyUse,
+    },
+
+    /// The user wants no key for that any more.
+    DropKey {
+        /// What for.
+        what: KeyUse,
+    },
+
+    /// The user does not want to choose a key after all.
+    KeepKeys,
 
     /// The user wants the weather of wherever the computer is.
     LocateWeather,

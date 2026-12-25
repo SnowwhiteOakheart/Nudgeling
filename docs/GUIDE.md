@@ -59,9 +59,22 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
 * **Verhalten:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
-* **Stimme:** volume, microphone, answering only to its name, interrupting it.
+* **Stimme:** volume, microphone, a key to talk, answering only to its name, interrupting it.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "Über Nudgeling" shows the version and what is new in it.
+
+### Keys of your own
+
+Press "Taste wählen" and then the key, a combination or a mouse button (the middle one, 4 or 5). Letters and other keys you type with need
+Ctrl, Alt or Windows; the cross removes the key again.
+
+* **Sprechtaste** (page Stimme, none at first): hold it and speak. The microphone is open only for as long, even if it is switched off
+  otherwise, and your companion needs no name and falls silent at once. A pause does not end your sentence, letting go does. At most 30 seconds.
+* **Hinter die Fenster und zurück** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
+  only, or comes back. Its menu, its questions and carrying it bring it in front meanwhile, an alarm for good.
+
+A key keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
+is in front, Windows does not tell Nudgeling about keys. Windows only.
 
 ### The icon beside the clock
 
@@ -69,6 +82,7 @@ A left click hides the figure or brings it back, just like **Ctrl+Alt+N** from a
 nothing by itself; an alarm brings it back. Windows 11 puts new icons behind the little arrow; drag it out to keep it in
 sight. A right click opens a menu:
 
+* **Hinter den Fenstern:** puts the figure behind your windows and back
 * **Stumm:** it only writes, until you switch it off again or move the volume
 * **Mikrofon:** opens and closes it
 * **Erinnerungen jetzt sichern** and **Sicherung zurückholen:** see below

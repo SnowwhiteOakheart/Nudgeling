@@ -17,7 +17,7 @@ use egui::{
     Align2, Area, Context, CornerRadius, FontId, Id, Key, Modifiers, Order, Pos2, Rect, Sense,
     Stroke, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{UiLanguage, VoiceState};
+use nudgeling_protocol::{KeyUse, UiLanguage, VoiceState};
 
 use crate::draw;
 use crate::four::Four;
@@ -443,6 +443,16 @@ impl Menu {
         let above = ui.cursor().top() - top;
         self.around = above + 2.0 * MARGIN.y + 2.0;
         let page = self.page;
+        let choosing = view.input.shortcuts.as_ref().and_then(|s| s.choosing);
+        let chooses_here = match page {
+            Page::Voice => choosing == Some(KeyUse::Talk),
+            Page::System => choosing == Some(KeyUse::Layer),
+            _ => false,
+        };
+        if choosing.is_some() && !chooses_here {
+            // Turned to another page: what is typed there is no choice.
+            events.push(UiEvent::KeysKept);
+        }
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt(page)
             .max_height(page_height(view.input.area.height() - self.around))

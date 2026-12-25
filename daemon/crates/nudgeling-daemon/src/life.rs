@@ -33,7 +33,7 @@ use nudgeling_protocol::{
     Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -337,6 +337,7 @@ pub struct Life {
     shown: Arc<Mutex<[Option<DaemonToStage>; 4]>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
+    wants_front: Arc<Notify>,
 }
 
 /// What it notices of the user's work.
@@ -391,6 +392,7 @@ impl Life {
             has_visitor: Arc::default(),
             shown: Arc::default(),
             hidden: Arc::default(),
+            wants_front: Arc::default(),
             percher,
             desktop,
             hub,
@@ -427,6 +429,13 @@ impl Life {
         &self.hidden
     }
 
+    /// Tells when it has something so important that it must not stay behind the
+    /// windows, as an alarm.
+    #[must_use]
+    pub const fn wants_front(&self) -> &Arc<Notify> {
+        &self.wants_front
+    }
+
     fn is_hidden(&self) -> bool {
         *self.hidden.borrow()
     }
@@ -442,6 +451,7 @@ impl Life {
 
     /// Comes back if it was put away, and waits until it is there.
     async fn come_out(&self) {
+        self.wants_front.notify_one();
         if !self.is_hidden() {
             return;
         }

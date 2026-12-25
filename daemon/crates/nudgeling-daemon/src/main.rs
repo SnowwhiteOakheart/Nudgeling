@@ -103,6 +103,9 @@ enum Command {
         /// Talk to it and make noises while it speaks, without the microphone.
         #[arg(long)]
         talk_over: bool,
+        /// Say something with the key to talk, without the microphone.
+        #[arg(long)]
+        hold_key: bool,
         /// Write a memory about the turns (in memory only) and print it.
         #[arg(long)]
         diary: bool,
@@ -325,6 +328,7 @@ async fn main() -> anyhow::Result<()> {
                 temperament: temperament.into(),
                 voice: !no_voice,
                 tray: false,
+                watches_keys: false,
             })
             .await?;
             if ending == Ending::Restart {
@@ -343,6 +347,7 @@ async fn main() -> anyhow::Result<()> {
             diary,
             make_room,
             talk_over,
+            hold_key,
             language,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
@@ -397,7 +402,7 @@ async fn main() -> anyhow::Result<()> {
                 eyes,
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());
-            let result = voice::self_test(
+            let result = Box::pin(voice::self_test(
                 &config,
                 &data_dir,
                 deps,
@@ -409,9 +414,10 @@ async fn main() -> anyhow::Result<()> {
                     diary,
                     make_room,
                     talk_over,
+                    hold_key,
                     listen_secs: listen,
                 },
-            )
+            ))
             .await;
             // Give background window actions time to finish, then report.
             if let Some(id) = window_id {

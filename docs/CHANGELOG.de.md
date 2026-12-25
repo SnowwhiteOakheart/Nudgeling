@@ -9,6 +9,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Über deiner Figur wird der Mauszeiger zu einer Hand, die sich an Kopf und Körper anschmiegt, sodass Kraulen auch wie Kraulen aussieht. Beim Tragen greift die Hand zu.
 - Wird der Grafikspeicher bei einem Spiel knapp, geben Stimme und Sprachmodell ihren Anteil frei und kommen danach von selbst zurück. So lange kennt deine Figur nur feste Sätze. Unter System wählst du, ob das immer, automatisch oder nie passiert.
+- Eine Sprechtaste: Halte sie gedrückt und sprich, nur so lange ist das Mikrofon offen. Unter Stimme wählst du dafür eine beliebige Taste, eine Kombination oder eine Maustaste, zum Beispiel Maustaste 4.
+- Deine Figur kann hinter deinen Fenstern stehen: Mit Strg+Alt+U, einer eigenen Taste oder am Symbol neben der Uhr geht sie dorthin und kommt wieder nach vorn.
 
 ### Changed
 

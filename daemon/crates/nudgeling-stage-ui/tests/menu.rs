@@ -8,13 +8,13 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food,
+    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food, KeyUse,
     Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament,
     Together, UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
-    Ui, UiEvent, UiInput, Voice,
+    Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -959,6 +959,40 @@ fn the_place_of_the_weather_is_named_and_deleted() {
     assert!(h.query_by_role(Role::TextInput).is_none());
     click(&mut h, "Ort löschen: Bern, Schweiz");
     assert_eq!(events(&mut h), [named("")]);
+}
+
+#[test]
+fn a_key_is_chosen_and_removed() {
+    let mut input = input();
+    assert!(input.shortcuts.is_none());
+    input.shortcuts = Some(Shortcuts {
+        layer: Some("Strg+Alt+U".into()),
+        ..Shortcuts::default()
+    });
+    let mut h = open(input, Page::Voice);
+    click(&mut h, "Taste wählen");
+    assert_eq!(events(&mut h), [UiEvent::KeyWanted(KeyUse::Talk)]);
+    let choose = |h: &mut Harness<'static, State>, what, needs_modifier| {
+        let shortcuts = h.state_mut().input.shortcuts.as_mut().expect("shortcuts");
+        (shortcuts.choosing, shortcuts.needs_modifier) = (what, needs_modifier);
+        h.run_ok();
+    };
+    choose(&mut h, Some(KeyUse::Talk), true);
+    h.get_by_label_contains("Diese Taste brauchst du zum Schreiben");
+    click(&mut h, "Drück jetzt deine Taste … (Esc: abbrechen)");
+    assert_eq!(events(&mut h), [UiEvent::KeysKept]);
+    // Turning the page gives up as well.
+    h.state_mut().ui.show_page(Page::Home);
+    h.run_ok();
+    assert!(events(&mut h).contains(&UiEvent::KeysKept));
+    choose(&mut h, None, false);
+    h.state_mut().ui.show_page(Page::System);
+    h.run_ok();
+    events(&mut h);
+    h.get_by_label("Strg+Alt+U").scroll_to_me();
+    h.run_ok();
+    click(&mut h, "Taste entfernen: Hinter die Fenster und zurück");
+    assert_eq!(events(&mut h), [UiEvent::KeyDropped(KeyUse::Layer)]);
 }
 
 #[test]

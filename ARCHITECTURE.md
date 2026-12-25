@@ -60,6 +60,12 @@ folder above it (examples and tests of a checkout).
   of its own gets clicks and the shortcut Ctrl+Alt+N (`RegisterHotKey`, setting `shortcut`) and passes them on as `TrayEvent`.
   It hears when the Explorer starts again and puts the icon back. `nudgeling-daemon` and `--unattended` have none;
   the console does the same with `hide`, `show`, `mute`, `backup`, `backups` and `restore`.
+* **Keys of the user** (`shortcuts.rs`, settings `talk_key` and `layer_key`; Windows only): `watch_keys` asks every 15 ms whether the chosen
+  keys are down (`GetAsyncKeyState`), because `RegisterHotKey` tells neither letting go nor mouse buttons. All keys are only looked at
+  while the user is choosing one, and which one it is never goes to the log. `Follower` ignores a key until it was up once,
+  so choosing it does not use it. `--unattended` watches none.
+* **Behind the windows** (setting `is_behind`): the stage gives its window the lowest place and repeats that every 0.3 s, since a click
+  raises it. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
   microphone is closed, no title or typing is noticed, no music listened to, and nothing starts by itself. Needs go on. An alarm,
   the pomodoro or news about the memory bring the figure back.
@@ -160,6 +166,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
+| `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
@@ -188,6 +195,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
+| `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
@@ -462,6 +470,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   made-up noises and synthetic speech: right words were above -0.75 even with noise as loud as the voice, inventions between -0.45 and
   -1.7. Below -0.8 nothing counts; thanks, "Amen", "Okay" or only the name need -0.4. Thanks in another language than the figure's
   never count. A hum that is surely an "Oh." still gets through. The log has the confidence and the length, never the words.
+* **Key to talk** (`Listening::held`, `HeldTalk`): opens the device if need be, interrupts and collects everything, without the VAD, until
+  0.25 s after the key is up. Less than 0.5 s is a slip. No name is needed; noises are still filtered.
 * **Talked over** (`talk_over`): 0.1 s of something like a voice lowers hers to a fifth within 0.12 s. Then the running utterance is
   transcribed every 0.25 s; two looks in a row with words, or one after a pause, silence her. Sounds such as "hm" or "oh" never do.
   Measured on 2026-12-25 with `voice-test --mute --talk-over` (a made-up microphone, 4 runs): 15 of 16 calls such as "Stopp!" silenced

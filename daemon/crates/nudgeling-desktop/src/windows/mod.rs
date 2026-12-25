@@ -16,6 +16,7 @@ pub(crate) mod graphics_priority;
 mod icons;
 pub mod installed;
 mod key_presses;
+pub(crate) mod keys;
 pub(crate) mod location;
 mod media;
 mod message;

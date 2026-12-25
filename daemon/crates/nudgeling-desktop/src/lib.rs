@@ -25,6 +25,7 @@ mod autostart;
 mod camera;
 mod computer;
 mod error;
+mod keys;
 mod location;
 mod mock;
 mod tray;
@@ -52,6 +53,7 @@ pub use computer::{
 };
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;
+pub use keys::{KeyChord, can_watch_keys, is_held, pressed};
 pub use location::{Location, LocationError, Locator, SystemLocator};
 pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};

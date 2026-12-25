@@ -12,7 +12,7 @@ use crate::geom::from_point;
 use crate::hands::Round;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
-use crate::ui_model::{Album, Bond, InnerLife, UiCommand, Voice, WeatherPlace};
+use crate::ui_model::{Album, Bond, InnerLife, Shortcuts, UiCommand, Voice, WeatherPlace};
 
 impl Stage {
     pub fn on_message(&mut self, message: DaemonToStage) {
@@ -321,6 +321,21 @@ impl Stage {
             }
             M::Music { beat } => self.groove.set_beat(beat),
             M::Tasks { items } => self.ui.tasks = items,
+            M::Shortcuts {
+                talk,
+                layer,
+                choosing,
+                needs_modifier,
+                is_behind,
+            } => {
+                self.is_behind = is_behind;
+                self.ui.shortcuts = Some(Shortcuts {
+                    talk,
+                    layer,
+                    choosing,
+                    needs_modifier,
+                });
+            }
             M::WeatherPlace {
                 name,
                 is_located,

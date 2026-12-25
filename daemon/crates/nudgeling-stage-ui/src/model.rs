@@ -3,8 +3,9 @@
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
-    Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem,
-    StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
+    KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours,
+    SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState,
+    WeatherProblem,
 };
 
 macro_rules! settings {
@@ -248,6 +249,19 @@ pub struct WeatherPlace {
     pub problem: Option<WeatherProblem>,
 }
 
+/// Last `shortcuts`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Shortcuts {
+    /// Name of the key to talk.
+    pub talk: Option<String>,
+    /// Name of the key that puts the figure behind the windows and back.
+    pub layer: Option<String>,
+    /// The next key pressed is for this.
+    pub choosing: Option<KeyUse>,
+    /// The last key pressed is needed to type.
+    pub needs_modifier: bool,
+}
+
 /// Everything the UI needs to know for one frame.
 #[derive(Debug, Clone)]
 pub struct UiInput {
@@ -279,6 +293,8 @@ pub struct UiInput {
     pub tasks: Vec<TaskItem>,
     /// Where the user wants to know the weather.
     pub weather: WeatherPlace,
+    /// The keys that work everywhere; `None` where there are none.
+    pub shortcuts: Option<Shortcuts>,
     /// Last `album`.
     pub album: Album,
     /// The alarms that are set.
@@ -318,6 +334,7 @@ impl Default for UiInput {
             worn_thing: None,
             tasks: Vec::new(),
             weather: WeatherPlace::default(),
+            shortcuts: None,
             album: Album::default(),
             alarms: Vec::new(),
             pomodoro: None,
@@ -352,6 +369,12 @@ pub enum UiEvent {
     Together(Together),
     /// Wants the optional dances.
     MoreDancesRequested,
+    /// Wants to choose a key for this.
+    KeyWanted(KeyUse),
+    /// Wants no key for this.
+    KeyDropped(KeyUse),
+    /// Does not want to choose a key after all.
+    KeysKept,
     /// Something from a content folder to wear, by its `name`.
     ThingChosen(String),
     /// Offers a snack.

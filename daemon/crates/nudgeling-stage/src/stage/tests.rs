@@ -3,8 +3,8 @@ use crate::figures::Figures;
 use crate::test_rig::{DT, TestRig, near};
 use nudgeling_protocol::DaemonToStage;
 use nudgeling_protocol::{
-    Food, Hand, HorizontalDirection, InterruptReason, Language, Locomotion, QuietHours, Shown,
-    Together, TouchKind, UiLanguage, WindowInteraction,
+    Food, Hand, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, QuietHours,
+    Shown, Together, TouchKind, UiLanguage, WindowInteraction,
 };
 
 const PRIMARY: Monitor = Monitor {
@@ -217,6 +217,29 @@ fn is_carried_by_the_mouse() {
         .collect();
     assert_eq!(carried[0], (CarryState::PickedUp, 0));
     assert!(carried.len() == 2 && carried[1].0 == CarryState::Landed && carried[1].1 > 400);
+}
+
+#[test]
+fn stays_behind_the_windows_unless_it_is_needed() {
+    let mut stage = stage();
+    let shortcuts = |choosing| DaemonToStage::Shortcuts {
+        talk: None,
+        layer: None,
+        choosing,
+        needs_modifier: false,
+        is_behind: true,
+    };
+    assert!(!stage.is_behind());
+    stage.on_message(shortcuts(Some(KeyUse::Talk)));
+    assert!(stage.is_behind());
+    let at = stage.controller.anchor - vec2(0.0, 100.0);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Right), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Right), at);
+    assert!(!stage.is_behind(), "the menu can be read");
+    told(&mut stage);
+    stage.on_ui(UiEvent::MenuClosed);
+    assert!(stage.is_behind());
+    assert_eq!(told(&mut stage), [StageToDaemon::KeepKeys]);
 }
 
 #[test]

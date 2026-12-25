@@ -1,4 +1,5 @@
-//! The overlay window: transparent, without a frame, above all others.
+//! The overlay window: transparent, without a frame, above all others or, if
+//! the user wants that, below them.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,6 +27,8 @@ use super::platform;
 const LOOK_FOR_MONITORS: Duration = Duration::from_secs(2);
 /// The click switch is repeated, in case somebody else changed the window.
 const REPEAT_CLICKS: Duration = Duration::from_secs(1);
+/// Behind the windows it is put to the very back this often.
+const SINK_AGAIN: Duration = Duration::from_millis(300);
 /// A longer pause (standby) is no movement.
 const LONGEST_STEP_S: f32 = 0.1;
 /// The graphics card may come back this often (driver update).
@@ -72,6 +75,8 @@ struct Running {
     placed: Option<ScreenRect>,
     passes_clicks: Option<bool>,
     clicks_told: Instant,
+    is_behind: bool,
+    sunk: Instant,
     monitors_seen: Instant,
     last: Instant,
     next: Instant,
@@ -193,6 +198,8 @@ impl Running {
             placed: None,
             passes_clicks: Some(true),
             clicks_told: now,
+            is_behind: false,
+            sunk: now,
             monitors_seen: now,
             last: now,
             next: now,
@@ -295,6 +302,7 @@ impl Running {
         self.stage.update(delta, pointer);
         self.place();
         self.switch_clicks(now);
+        self.switch_layer(now);
 
         let raw = self.input.take_egui_input(&self.window);
         let output = self.front.frame(&mut self.stage, raw);
@@ -413,6 +421,24 @@ impl Running {
         }
         self.window
             .set_outer_position(PhysicalPosition::new(place.x, place.y));
+    }
+
+    /// In front of all windows or behind them. A click on the figure raises it
+    /// again, therefore it sinks again and again.
+    fn switch_layer(&mut self, now: Instant) {
+        let behind = self.stage.is_behind() && !self.front.is_asking();
+        if self.is_behind != behind {
+            self.is_behind = behind;
+            self.sunk = now;
+            self.window.set_window_level(if behind {
+                WindowLevel::AlwaysOnBottom
+            } else {
+                WindowLevel::AlwaysOnTop
+            });
+        } else if behind && now - self.sunk > SINK_AGAIN {
+            self.sunk = now;
+            platform::sink(&self.window);
+        }
     }
 
     fn switch_clicks(&mut self, now: Instant) {
