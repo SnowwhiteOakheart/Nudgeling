@@ -415,6 +415,7 @@ fn stage_settings() {
             accessories: vec![Accessory::Glasses, Accessory::TopHat],
             has_visitors: false,
             makes_room: MakesRoom::Auto,
+            looks_up: true,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
@@ -424,7 +425,8 @@ fn stage_settings() {
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
             "remembers_titles": false, "dances_along": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
-            "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto"
+            "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
+            "looks_up": true
         }),
     );
     assert_stage(
@@ -455,13 +457,15 @@ fn stage_settings() {
             accessory: Some(Accessory::PartyHat),
             has_visitors: None,
             makes_room: Some(MakesRoom::Never),
+            looks_up: Some(false),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false,
-            "starts_with_system": true, "accessory": "party_hat", "makes_room": "never"
+            "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
+            "looks_up": false
         }),
     );
 }

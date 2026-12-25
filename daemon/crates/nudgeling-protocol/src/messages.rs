@@ -267,6 +267,9 @@ pub enum DaemonToStage {
         /// Whether the models leave the graphics card to a game.
         #[serde(default)]
         makes_room: MakesRoom,
+        /// It may look up songs on the internet.
+        #[serde(default)]
+        looks_up: bool,
     },
 
     /// Music plays: move to it until this comes without a beat. Sent again
@@ -1171,6 +1174,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         makes_room: Option<MakesRoom>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        looks_up: Option<bool>,
     },
 
     /// Puts something on the list of tasks.

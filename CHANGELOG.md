@@ -18,6 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Ask her to look at your whole screen, not just at one window.
 - When she asks whether she may look at the screen, you can agree for the whole session, so she does not ask again until you end Nudgeling.
 - She starts the programs and games in your start menu when you ask her to, after a short question.
+- Ask her about the song that is playing: she looks it up on the internet and tells you about it in a sentence. You can switch this off.
 
 ### Changed
 

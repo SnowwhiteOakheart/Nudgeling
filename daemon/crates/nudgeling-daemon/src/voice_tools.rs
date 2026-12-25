@@ -19,7 +19,7 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
-use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo, has_start_menu};
+use nudgeling_desktop::{Camera, DesktopAdapter, Picture, Playing, WindowInfo, has_start_menu};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, HorizontalDirection, Language, UiLanguage};
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -35,6 +35,7 @@ use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
+use crate::song_info::{Known, Library};
 use crate::songs;
 use crate::tools::{Prepared, Tool, ToolBox};
 use crate::weather::{Day, Weather, WeatherError};
@@ -58,6 +59,7 @@ pub struct DesktopTools {
     plugins: Plugins,
     settings: SharedSettings,
     weather: Weather,
+    library: Library,
     /// When it moved windows lately.
     moves: Mutex<VecDeque<Instant>>,
 }
@@ -118,6 +120,7 @@ impl DesktopTools {
             plugins: Plugins::default(),
             settings: SharedSettings::default(),
             weather: Weather::default(),
+            library: Library::default(),
             moves: Mutex::default(),
         }
     }
@@ -133,6 +136,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_weather(mut self, weather: Weather) -> Self {
         self.weather = weather;
+        self
+    }
+
+    /// Songs are looked up there.
+    #[must_use]
+    pub fn with_library(mut self, library: Library) -> Self {
+        self.library = library;
         self
     }
 
@@ -810,12 +820,47 @@ impl DesktopTools {
         }
     }
 
-    async fn now_playing(&self) -> String {
+    /// What plays, or why it does not know.
+    async fn playing(&self) -> Result<Option<Playing>, String> {
         if !self.settings.get().reads_titles {
-            return "error: the user does not want you to read titles".into();
+            return Err("error: the user does not want you to read titles".into());
         }
-        let Ok(playing) = songs::playing(&self.desktop).await else {
-            return "error: the player does not answer".into();
+        songs::playing(&self.desktop)
+            .await
+            .map_err(|_| "error: the player does not answer".into())
+    }
+
+    /// Looks the song up on the internet.
+    async fn song_info(&self) -> String {
+        let playing = match self.playing().await {
+            Ok(playing) => playing,
+            Err(problem) => return problem,
+        };
+        let Some(name) = playing.and_then(|p| songs::name(&p)) else {
+            return "nothing is playing, or the player does not tell".into();
+        };
+        let language = self.settings.get().figure_language;
+        match self.library.look_up(&name, language).await {
+            Ok(Some(Known::Song(text))) => format!(
+                "song: {name}. Tell the user the most interesting of this in ONE short \
+                 sentence: {text}"
+            ),
+            Ok(Some(Known::Artist(text))) => format!(
+                "song: {name}. Nothing was found about the song itself, only about the artist. \
+                 Tell the user the most interesting of this in ONE short sentence: {text}"
+            ),
+            Ok(None) => format!("song: {name}. Nothing else was found; say so and add nothing"),
+            Err(err) => {
+                tracing::info!(%err, "song not looked up");
+                format!("song: {name}. The internet does not answer; say so and add nothing")
+            }
+        }
+    }
+
+    async fn now_playing(&self) -> String {
+        let playing = match self.playing().await {
+            Ok(playing) => playing,
+            Err(problem) => return problem,
         };
         let named = playing.and_then(|p| Some((songs::name(&p)?, songs::is_song(&p, false))));
         match named {
@@ -973,6 +1018,20 @@ impl ToolBox for DesktopTools {
             })
             .private(),
         ];
+        if self.settings.get().looks_up {
+            tools.push(
+                Tool::safe(ToolSpec {
+                    name: "song_info".into(),
+                    description: "Look up on the internet what is known about the song that is \
+                        playing: who it is by, when it came out, what it is about. Use it when \
+                        the user wants to know more about the song or the artist than the name."
+                        .into(),
+                    parameters: json!({"type": "object", "properties": {}}),
+                })
+                .private()
+                .outside(),
+            );
+        }
         if self.companion.is_some() {
             tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
         }
@@ -1009,6 +1068,7 @@ impl ToolBox for DesktopTools {
             ("resize_window", _) => self.resize_window(args),
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
+            ("song_info", _) if self.settings.get().looks_up => self.song_info().await,
             ("weather", _) => self.tell_weather().await,
             ("remember", _) => self.remember(args),
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),

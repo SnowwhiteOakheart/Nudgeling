@@ -8,16 +8,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
-use futures_util::StreamExt as _;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::memory::{MemoryError, MemoryStore};
 use nudgeling_desktop::{Location, LocationError, Locator, SystemLocator};
 use nudgeling_protocol::{DaemonToStage, Expression, Gesture, UiLanguage, WeatherProblem};
-use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::senses::one_line;
+use crate::web::{WebError, ask};
 
 /// Finds places by their name.
 const PLACES: &str = "https://geocoding-api.open-meteo.com/v1/search";
@@ -35,8 +34,6 @@ const RETRY: Duration = Duration::from_secs(30 * 60);
 const PATIENCE: Duration = Duration::from_secs(8);
 /// The system may ask the user whether it may tell, when they switch it on.
 const TIME_TO_AGREE: Duration = Duration::from_secs(90);
-/// An answer has about 1 kB.
-const MOST_BYTES: usize = 64 * 1024;
 const PLACE_CHARS: usize = 60;
 /// Colder or hotter it is nowhere, °C.
 const TEMPERATURES: std::ops::RangeInclusive<f64> = -100.0..=70.0;
@@ -170,9 +167,12 @@ pub enum WeatherError {
     Memory(#[from] MemoryError),
 }
 
-impl From<reqwest::Error> for WeatherError {
-    fn from(err: reqwest::Error) -> Self {
-        Self::Download(err.without_url())
+impl From<WebError> for WeatherError {
+    fn from(err: WebError) -> Self {
+        match err {
+            WebError::Download(err) => Self::Download(err),
+            WebError::Unexpected => Self::Unexpected,
+        }
     }
 }
 
@@ -603,32 +603,6 @@ impl Weather {
             tracing::warn!("the day is not stored: {err}");
         }
     }
-}
-
-/// Asks a service; follows no redirects and reads no endless answers.
-async fn ask<T: DeserializeOwned>(
-    service: &str,
-    question: &[(&str, &str)],
-) -> Result<T, WeatherError> {
-    let url =
-        reqwest::Url::parse_with_params(service, question).map_err(|_| WeatherError::Unexpected)?;
-    let client = reqwest::Client::builder()
-        .timeout(PATIENCE)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
-    let response = client.get(url).send().await?.error_for_status()?;
-    if !response.status().is_success() {
-        return Err(WeatherError::Unexpected);
-    }
-    let mut stream = response.bytes_stream();
-    let mut bytes = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        bytes.extend_from_slice(&chunk?);
-        if bytes.len() > MOST_BYTES {
-            return Err(WeatherError::Unexpected);
-        }
-    }
-    serde_json::from_slice(&bytes).map_err(|_| WeatherError::Unexpected)
 }
 
 #[cfg(test)]

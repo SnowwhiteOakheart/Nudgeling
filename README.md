@@ -85,8 +85,8 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 
 * **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies.
   Remote providers are off by default. If you enable one, it can receive conversations and remembered details.
-* **Window and webcam snapshots** require permission each time. Nudgeling takes one picture, processes it locally
-  and discards it. Pictures never go to a remote model.
+* **Screen, window and webcam snapshots** require permission each time. For the screen and windows you can give it for the whole
+  session. Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
@@ -95,6 +95,8 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Weather** is off until you name a town or let Windows find your location. Open-Meteo then receives the town's name once,
   and after that only coordinates rounded to about a kilometre. Your location is never stored. An online model you enabled learns the
   town's name if it looks up the weather.
+* **Songs** are looked up only when you ask about the one that is playing. Wikipedia then gets its title and artist. You can switch
+  this off.
 * **App launches** are limited to your start menu and your own list, and need confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,

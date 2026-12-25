@@ -115,6 +115,8 @@ texts! {
     ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Dafür wird kein Titel gespeichert.", "Tells roughly what you are doing. No title is stored for that.";
     RememberTitles: "Fenstertitel merken", "Remember window titles";
     RememberTitlesHelp: "Du stimmst zu, dass Nudgeling Titel und Dauer deiner Fenster 30 Tage lang auf diesem Computer speichert und dem Sprachmodell mitgibt, auch einem Anbieter im Internet, falls du einen eingerichtet hast. Private Browserfenster und Passwortmanager bleiben außen vor. Beim Ausschalten wird alles gelöscht.", "You agree that Nudgeling stores title and duration of your windows on this computer for 30 days and gives them to the language model, also to a provider on the internet if you set one up. Private browser windows and password managers are left out. Switching it off deletes everything.";
+    LooksUp: "Lieder nachschlagen", "Look up songs";
+    LooksUpHelp: "Fragst du nach dem Lied, das gerade läuft, sucht Nudgeling es bei Wikipedia. Nur Titel und Künstler gehen ins Internet, und nur, wenn du fragst.", "If you ask about the song that is playing, Nudgeling looks it up in the Wikipedia. Only title and artist go to the internet, and only when you ask.";
     NoticeTyping: "Tippen bemerken", "Notice typing";
     NoticeTypingHelp: "Zählt nur Tastendrücke, um dich nicht zu stören. Welche Tasten es sind, erfährt Nudgeling nie.", "Only counts key presses, so that it does not disturb you. Nudgeling never learns which keys.";
     StrictNeeds: "Strenge Bedürfnisse", "Strict needs";

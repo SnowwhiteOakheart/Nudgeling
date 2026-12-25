@@ -17,6 +17,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Bitte sie, sich deinen ganzen Bildschirm anzusehen, nicht nur ein einzelnes Fenster.
 - Wenn sie fragt, ob sie auf den Bildschirm schauen darf, kannst du für die ganze Sitzung zustimmen. Dann fragt sie nicht mehr, bis du Nudgeling beendest.
 - Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü, nach einer kurzen Rückfrage.
+- Frag sie nach dem Lied, das gerade läuft: Sie sieht im Internet nach und erzählt dir in einem Satz davon. Das lässt sich abschalten.
 
 ### Changed
 

@@ -1658,6 +1658,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 accessory,
                 has_visitors,
                 makes_room,
+                looks_up,
             } => {
                 if let Some(on) = starts_with_system {
                     ctx.start_with_system(on);
@@ -1691,6 +1692,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
+                    s.looks_up = looks_up.unwrap_or(s.looks_up);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {

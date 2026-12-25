@@ -347,6 +347,7 @@ impl Menu {
             settings.reads_titles,
         )
         .then_some(!settings.remembers_titles);
+        change.looks_up = switch(ui, T::LooksUp, T::LooksUpHelp, settings.looks_up);
         change.notices_typing = switch(
             ui,
             T::NoticeTyping,

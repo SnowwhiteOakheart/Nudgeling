@@ -76,6 +76,8 @@ pub struct Settings {
     pub has_visitors: bool,
     /// When the models leave the graphics card to a game.
     pub makes_room: MakesRoom,
+    /// It may look up a song on the internet when the user asks about it.
+    pub looks_up: bool,
     /// The key combination that hides it works. Switched at the icon beside
     /// the clock; the stage does not know it.
     pub shortcut: bool,
@@ -151,6 +153,7 @@ impl Default for Settings {
             accessory: Accessory::None,
             has_visitors: false,
             makes_room: MakesRoom::default(),
+            looks_up: true,
             shortcut: true,
             talk_key: None,
             layer_key: Some(LAYER_KEY),
@@ -266,6 +269,7 @@ impl Settings {
             accessories: accessories.to_vec(),
             has_visitors: self.has_visitors,
             makes_room: self.makes_room,
+            looks_up: self.looks_up,
         }
     }
 }
@@ -318,6 +322,7 @@ mod tests {
             accessory: Accessory::Crown,
             has_visitors: true,
             makes_room: MakesRoom::Never,
+            looks_up: false,
             shortcut: false,
             talk_key: Some(KeyChord::only(5)),
             layer_key: None,

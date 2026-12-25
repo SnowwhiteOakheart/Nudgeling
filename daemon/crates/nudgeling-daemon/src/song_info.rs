@@ -1,0 +1,226 @@
+//! Looks up a song in the Wikipedia, when the user asks about it.
+//!
+//! Only the names of the song and the artist go out. What comes back was
+//! written by others: it goes to the model as text and no other tool runs in
+//! that turn (`Tool::outside`).
+
+use nudgeling_protocol::Language;
+use serde::Deserialize;
+
+use crate::web::{self, WebError};
+
+/// `{}` is the language.
+const WIKIPEDIA: &str = "https://{}.wikipedia.org/w/api.php";
+/// So much of a page is enough for a short answer.
+const MOST_CHARS: usize = 600;
+
+/// What is known about a song.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Known {
+    /// About the song itself.
+    Song(String),
+    /// Only about who plays it.
+    Artist(String),
+}
+
+/// Where songs are looked up.
+#[derive(Debug, Clone)]
+pub struct Library {
+    address: String,
+}
+
+impl Default for Library {
+    fn default() -> Self {
+        Self {
+            address: WIKIPEDIA.into(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Answer {
+    #[serde(default)]
+    query: Pages,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Pages {
+    #[serde(default)]
+    pages: Vec<Page>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Page {
+    title: String,
+    /// Place in the list of results; the pages come in any order.
+    #[serde(default)]
+    index: i64,
+    #[serde(default)]
+    extract: String,
+}
+
+/// Small letters and digits, a space around each word.
+fn words(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    format!(" {} ", words.join(" "))
+}
+
+/// "Regen (Lied)" is about "Regen", and what is in the brackets.
+fn split_title(title: &str) -> (&str, &str) {
+    title
+        .split_once(" (")
+        .map_or((title, ""), |(name, kind)| (name, kind))
+}
+
+/// "Ada – Regen feat. Bo" as artist and title.
+fn parts(name: &str) -> (Option<&str>, &str) {
+    let found = [" – ", " — ", " - "]
+        .iter()
+        .find_map(|dash| name.split_once(dash));
+    let (artist, title) = found.map_or((None, name), |(artist, title)| (Some(artist), title));
+    let lower = title.to_ascii_lowercase();
+    let end = [" feat", " ft.", " ft ", " (", " ["]
+        .iter()
+        .filter_map(|sign| lower.find(sign))
+        .filter(|end| *end > 0)
+        .min();
+    (artist, title[..end.unwrap_or(title.len())].trim())
+}
+
+/// The page about this song, not about a film or another song of that name.
+fn about_song<'a>(pages: &'a [Page], artist: Option<&str>, title: &str) -> Option<&'a Page> {
+    let title = words(title);
+    pages.iter().find(|page| {
+        let (name, kind) = split_title(&page.title);
+        let text = words(&page.extract);
+        let kind = words(kind);
+        let is_other = [" film ", " movie ", " roman ", " novel ", " album "];
+        words(name) == title
+            && !is_other.iter().any(|other| kind.contains(other))
+            && artist.is_some_and(|artist| text.contains(&words(artist)))
+    })
+}
+
+fn shortened(page: &Page) -> Option<String> {
+    let text = page
+        .extract
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!text.is_empty()).then(|| text.chars().take(MOST_CHARS).collect())
+}
+
+const fn code(language: Language) -> &'static str {
+    match language {
+        Language::De => "de",
+        Language::En => "en",
+        Language::Fr => "fr",
+        Language::Es => "es",
+        Language::It => "it",
+        Language::Pt => "pt",
+        Language::Ru => "ru",
+        Language::Zh => "zh",
+        Language::Ja => "ja",
+        Language::Ko => "ko",
+    }
+}
+
+impl Library {
+    /// Asks another server, for tests. `{}` in it stands for the language.
+    #[must_use]
+    pub fn at(address: &str) -> Self {
+        Self {
+            address: address.into(),
+        }
+    }
+
+    async fn search(&self, language: &str, wanted: &str) -> Result<Vec<Page>, WebError> {
+        let answer: Answer = web::ask(
+            &self.address.replace("{}", language),
+            &[
+                ("action", "query"),
+                ("format", "json"),
+                ("formatversion", "2"),
+                ("generator", "search"),
+                ("gsrsearch", wanted),
+                ("gsrlimit", "5"),
+                ("prop", "extracts"),
+                ("exintro", "1"),
+                ("explaintext", "1"),
+                ("exchars", "600"),
+                ("exlimit", "5"),
+            ],
+        )
+        .await?;
+        let mut pages = answer.query.pages;
+        pages.sort_by_key(|page| page.index);
+        Ok(pages)
+    }
+
+    /// Looks up the song `name` (as [`crate::songs::name`] writes it), first
+    /// in `language`, then in English. `None`: it is not known.
+    ///
+    /// # Errors
+    /// [`WebError`].
+    pub async fn look_up(&self, name: &str, language: Language) -> Result<Option<Known>, WebError> {
+        let (artist, title) = parts(name);
+        let mut languages = vec![code(language)];
+        if language != Language::En {
+            languages.push("en");
+        }
+        let wanted = artist.map_or_else(|| title.to_owned(), |artist| format!("{title} {artist}"));
+        for language in &languages {
+            let pages = self.search(language, &wanted).await?;
+            if let Some(text) = about_song(&pages, artist, title).and_then(shortened) {
+                return Ok(Some(Known::Song(text)));
+            }
+        }
+        let Some(artist) = artist else {
+            return Ok(None);
+        };
+        for language in &languages {
+            let pages = self.search(language, artist).await?;
+            let page = pages
+                .iter()
+                .find(|page| words(split_title(&page.title).0) == words(artist));
+            if let Some(text) = page.and_then(shortened) {
+                return Ok(Some(Known::Artist(text)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_names_apart() {
+        assert_eq!(parts("Ada – Regen"), (Some("Ada"), "Regen"));
+        assert_eq!(parts("Ada - Regen feat. Bo"), (Some("Ada"), "Regen"));
+        assert_eq!(parts("Regen (Bo Remix)"), (None, "Regen"));
+    }
+
+    #[test]
+    fn takes_only_the_page_about_the_song() {
+        let page = |title: &str, extract: &str| Page {
+            title: title.into(),
+            index: 0,
+            extract: extract.into(),
+        };
+        let pages = [
+            page("Regen (Film)", "Ein Film mit Musik von Ada."),
+            page("Regen", "Niederschlag aus Wolken."),
+            page("Regen (Lied)", "Ein Lied von Ada aus dem Jahr 1999."),
+        ];
+        let found = |artist| about_song(&pages, artist, "Regen").map(|p| p.title.as_str());
+        assert_eq!(found(Some("Ada")), Some("Regen (Lied)"));
+        assert_eq!(found(Some("Bo")), None);
+        assert_eq!(found(None), None, "it could be anything");
+    }
+}

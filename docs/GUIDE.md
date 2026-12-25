@@ -121,8 +121,11 @@ kurze Pause"), in all its languages, asks a small question now and then and reme
 Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubble.
 
 "Welches Lied läuft gerade?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
-name from the media display of the system, so nothing is recorded or looked up online. If it says nothing about a song, the title did
+name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
+
+"Erzähl mir was über das Lied" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
+and only when you ask. The switch is "Lieder nachschlagen" in the settings.
 
 With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?"), on Windows also at the whole screen the mouse
 pointer is on ("Schau dir mal meinen Desktop an") and through the webcam ("Was halte ich hier hoch?"). Each time it asks first,

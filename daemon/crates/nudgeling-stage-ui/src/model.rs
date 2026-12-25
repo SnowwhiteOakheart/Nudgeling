@@ -108,6 +108,8 @@ settings!(
     accessory: Accessory,
     /// A friend visits now and then.
     has_visitors: bool,
+    /// It may look up a song on the internet when the user asks about it.
+    looks_up: bool,
     /// When the models leave the graphics card to a game.
     makes_room: MakesRoom
     ;
@@ -146,6 +148,7 @@ impl Default for Settings {
             accessory: Accessory::None,
             has_visitors: false,
             makes_room: MakesRoom::default(),
+            looks_up: true,
             starts_with_system: None,
             blossom: None,
             blossom_color: None,
@@ -542,6 +545,7 @@ mod tests {
             accessories: vec![Accessory::Crown],
             has_visitors: false,
             makes_room: MakesRoom::Always,
+            looks_up: false,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });
