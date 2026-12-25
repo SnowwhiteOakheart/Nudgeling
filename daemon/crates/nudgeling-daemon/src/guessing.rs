@@ -171,9 +171,11 @@ impl Picked {
     pub fn hear(text: &str, language: Language) -> Option<Self> {
         let lower = text.to_lowercase();
         let words = words(&lower);
-        let asks =
-            wants_a_number(&words) || language != Language::De && wants_a_number_in_english(&words);
-        if asks { Self::from(text) } else { None }
+        if asks_for_one(&words, language) {
+            Self::from(text)
+        } else {
+            None
+        }
     }
 
     /// Picks one from the range in `text`.
@@ -367,7 +369,9 @@ impl Game {
         let english = language != Language::De;
         let lower = text.to_lowercase();
         let words = words(&lower);
-        if asks_to_play(&words) || english && asks_to_play_in_english(&words) {
+        let plays = asks_to_play(&words) || english && asks_to_play_in_english(&words);
+        // "Can you guess a number?" only wants to hear one.
+        if plays && !asks_for_one(&words, language) {
             return self.start(Range::hear(text));
         }
         let secret = self.secret.as_mut()?;
@@ -432,7 +436,12 @@ fn numbers_in(words: &[&str]) -> Vec<u32> {
     found
 }
 
-/// "Nenn mir eine Zahl", "Ich brauche eine Zufallszahl".
+/// Whether the user just wants to hear a number.
+fn asks_for_one(words: &[&str], language: Language) -> bool {
+    wants_a_number(words) || language != Language::De && wants_a_number_in_english(words)
+}
+
+/// "Nenn mir eine Zahl", "Rate mal eine Zahl", "Ich brauche eine Zufallszahl".
 fn wants_a_number(words: &[&str]) -> bool {
     let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
     if words.len() > MAX_WORDS || has(&["nicht", "kein", "keine", "warum", "wie", "was"]) {
@@ -477,17 +486,30 @@ fn wants_a_number(words: &[&str]) -> bool {
         "bräuchte",
     ]);
     // "Ich nenne dir eine Zahl"
-    let user_does = has(&["ich"]) && !has(&["brauche", "bräuchte"]);
-    any_number && (asked && !user_does || is_random && words.len() <= 6)
+    let wanted = !has(&["raten", "erraten"])
+        && words
+            .windows(2)
+            .any(|w| ["will", "möchte"].contains(&w[0]) && w[1] == "eine");
+    let user_does = has(&["ich"]) && !has(&["brauche", "bräuchte"]) && !wanted;
+    let buddy_guesses = words.first() == Some(&"rate");
+    any_number
+        && ((asked || buddy_guesses || wanted) && !user_does || is_random && words.len() <= 6)
 }
 
-/// "Give me a number", "Pick a random number between 1 and 10".
+/// "Give me a number", "Can you guess a number?", "Pick a random number between 1 and 10".
 fn wants_a_number_in_english(words: &[&str]) -> bool {
     let has = |any: &[&str]| words.iter().any(|w| any.contains(w));
     let other = [
-        "not", "don", "never", "why", "how", "phone", "guess", "guessing", "let", "ll",
+        "not", "don", "never", "why", "how", "phone", "guessing", "let", "ll", "play", "game",
+        "higher", "lower",
     ];
-    if words.len() > MAX_WORDS || has(&other) {
+    // Not "I guess it", nor "Pick a number and let me guess".
+    let buddy_guesses = words.iter().position(|w| *w == "guess").map(|i| {
+        let who = i.checked_sub(1).map(|i| words[i]);
+        matches!(who, None | Some("you" | "please" | "just"))
+            && matches!(words.get(i + 1), Some(&("a" | "any" | "another")))
+    });
+    if words.len() > MAX_WORDS || has(&other) || buddy_guesses == Some(false) {
         return false;
     }
     let any_number = words.iter().enumerate().any(|(i, word)| {
@@ -500,9 +522,13 @@ fn wants_a_number_in_english(words: &[&str]) -> bool {
     let asked = has(&[
         "give", "tell", "say", "name", "pick", "choose", "draw", "generate", "need", "get",
     ]);
+    let wanted = words
+        .windows(2)
+        .any(|w| w[0] == "want" && ["a", "any", "another"].contains(&w[1]));
     // "I pick a number"
-    let user_does = has(&["i"]) && !has(&["need", "get"]);
-    any_number && (asked && !user_does || has(&["random"]) && words.len() <= 6)
+    let user_does = has(&["i"]) && !has(&["need", "get"]) && !wanted;
+    let asked = asked || wanted || buddy_guesses == Some(true);
+    any_number && (asked && !user_does || has(&["random"]) && !has(&["i"]) && words.len() <= 8)
 }
 
 /// The only number in `words`, if the rest just goes with a guess.
@@ -810,6 +836,11 @@ mod tests {
             "Pick a number between 1 and 10",
             "I need a random number",
             "Another number, a random number",
+            "Guess a number",
+            "Can you guess a number between 1 and 10?",
+            "Can you think of a random number?",
+            "Think of a number and tell me",
+            "I want a number",
             "Nenn mir eine Zahl von 1 bis 10",
         ] {
             assert!(Picked::hear(text, Language::En).is_some(), "{text}");
@@ -820,6 +851,9 @@ mod tests {
             "Sag mal eine Zahl zwischen 1 und 10",
             "Ich brauche eine Zufallszahl",
             "Kannst du mir eine zufällige Zahl geben?",
+            "Rate mal eine Zahl",
+            "Ich will eine Zahl",
+            "Denk dir eine Zahl aus und sag sie mir",
         ] {
             assert!(Picked::hear(text, Language::De).is_some(), "{text}");
             assert_eq!(Game::default().hear(text, Language::De), None, "{text}");
@@ -832,6 +866,11 @@ mod tests {
             "Give me your phone number",
             "I pick a number, you guess",
             "Is it number 5?",
+            "I want to guess a number",
+            "Let me guess a number",
+            "Can you think of a number and I guess it?",
+            "Think of a number and tell me if I'm right",
+            "Let's play guess the number",
             "Ich nenne dir eine Zahl",
             "Denk dir eine Zahl aus",
             "Welche Zahl kommt nach zwölf?",

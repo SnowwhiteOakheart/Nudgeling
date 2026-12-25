@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Fixed
+
+- Auf „Rate mal eine Zahl“ oder „Ich will eine Zahl“ nennt dir deine Figur jetzt gleich eine Zahl, statt das Zahlenraten zu starten.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

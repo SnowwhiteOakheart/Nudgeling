@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Fixed
+
+- "Can you guess a number?" or "I want a number" now gets you a number right away instead of starting the guessing game.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
