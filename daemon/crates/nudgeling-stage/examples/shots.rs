@@ -278,6 +278,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.save(&folder.join(format!("{name}.png")))?;
                 continue;
             }
+            // One of two friends, "hug_left" and "hug_right": put the two
+            // pictures on top of each other.
+            _ if name.ends_with("_left") || name.ends_with("_right") => {
+                let is_left = name.ends_with("_left");
+                let (how, apart, up, time) = match name.rsplit_once('_').map_or("", |n| n.0) {
+                    "hug" => ("hug", 63, 187, 2.2),
+                    "fist_bump" => ("fist_bump", 123, 182, 1.15),
+                    _ => ("high_five", 115, 240, 1.08),
+                };
+                let x = 1000 + if is_left { -apart / 2 } else { apart / 2 };
+                s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 0.0, "target": {"x": x, "y": 1040}, "locomotion": "teleport"}))?;
+                s.play(1.0);
+                s.tell(json!({"type": "greet_friend", "how": how, "meet": {"x": 1000, "y": 1040 - up}}))?;
+                s.play(time);
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
             "die_rolls" | "die" | "dice" => {
                 let numbers = if name == "dice" { vec![1, 4, 6] } else { vec![5] };
                 s.tell(json!({"type": "roll_dice", "numbers": numbers}))?;

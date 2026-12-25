@@ -93,6 +93,10 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::Sulk | G::Yawn | G::Eat | G::Crouch | G::Jump => Some(SOFT),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(CURVED),
+        G::Hug | G::HighFive => Some(OPEN),
+        // It bursts after the bump.
+        G::FistBump if t > 1.4 => Some(OPEN),
+        G::FistBump => Some(FIST),
         G::TossCoin if is_left => Some(FLAT),
         G::TossCoin if t < COIN_UP_S => Some(FLICKS),
         G::TossCoin if (COIN_CAUGHT_S - 0.05..COIN_CAUGHT_S + 0.4).contains(&t) => Some(FIST),

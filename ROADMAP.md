@@ -201,7 +201,7 @@ She should feel like a living being: a Sim, but with a language model of her own
   pointer aside or flings it to the edge of the screen. Suitable for all ages. **Not yet watched on the real desktop**
 - Idea, not planned yet: a separate edition for adults (18+) with other reactions, only with an age check and only for
   figures that are clearly adults. This edition stays suitable for young people
-- ✅ Visitors: another figure drops in, chats, dances along and goes home (menu "Besuch einladen", or now and then with the
+- ✅ Visitors: another figure drops in, says hello with a hug, a fist bump or a high five, chats, dances along and goes home (menu "Besuch einladen", or now and then with the
   switch "Bekommt Besuch", off at first). It has no mind of its own. **Not yet watched on the real desktop**
 - **Demo:** "Heb deinen rechten Arm" and "Spring auf das nächste Fenster": she does it, or tells why not.
 

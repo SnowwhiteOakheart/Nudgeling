@@ -812,3 +812,25 @@ fn throws_are_told_once_they_can_be_seen() {
     assert!(told(&mut stage).is_empty(), "only once");
     assert!(about(stage.controller.height_px(), height, 0.1));
 }
+
+#[test]
+fn turns_to_a_friend_and_back() {
+    let rig = TestRig::tall(1.6);
+    let seen = rig.seen();
+    let mut stage = Stage::new(Options::default(), vec![PRIMARY], Box::new(rig));
+    stage.on_connected();
+    run(&mut stage, 1.0);
+    let anchor = to_point(stage.controller.anchor);
+    for side in [-1, 1] {
+        stage.on_message(DaemonToStage::GreetFriend {
+            how: nudgeling_protocol::Greeting::Hug,
+            meet: ScreenPoint::new(anchor.x + 40 * side, anchor.y - 200),
+        });
+        run(&mut stage, 1.0);
+        assert_eq!(seen.borrow().gesture, "hug");
+        assert!(seen.borrow().facing * side as f32 > 0.5);
+        run(&mut stage, 4.0);
+        assert_eq!(seen.borrow().gesture, "");
+        assert!(about(seen.borrow().facing, 0.0, 0.01));
+    }
+}

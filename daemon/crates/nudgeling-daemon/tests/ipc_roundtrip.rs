@@ -305,7 +305,7 @@ async fn moves_its_body_when_asked() {
     let screen = ScreenRect::new(0, 0, 1920, 1080);
     life.stage_connected(screen);
     life.percher().stage_connected(screen, vec![]);
-    life.avatar_state(ScreenPoint::new(600, 1080), false);
+    life.avatar_state(ScreenPoint::new(600, 1080), 300, false);
     let body = life.body();
     let ask = |text: &str| {
         let ability = body::hear(text, Language::De).expect("understood");
@@ -425,7 +425,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
     );
     let mut home = connect_stage(&daemon, &hub).await;
     life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
-    life.avatar_state(ScreenPoint::new(1000, 1040), false);
+    life.avatar_state(ScreenPoint::new(1000, 1040), 300, false);
 
     let invitation = Arc::new(tokio::sync::Notify::new());
     let visits = Visits {

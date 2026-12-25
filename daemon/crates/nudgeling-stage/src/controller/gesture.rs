@@ -1,6 +1,6 @@
 //! Playing gestures.
 
-use glam::vec2;
+use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::gesture::eating_mouth;
 use nudgeling_protocol as protocol;
@@ -9,6 +9,8 @@ use super::perch::{Perch, SEAT_FACING};
 use super::{Controller, Event};
 use crate::shove::Flight;
 
+/// How far it turns to a friend, 1 = completely.
+const FRIEND_FACING: f32 = 0.86;
 /// Shortest and longest dance (s).
 const DANCE_S: (f32, f32) = (6.0, 20.0);
 /// Broken off in a hop or crouch it comes down (body heights/s) and gets up
@@ -25,6 +27,8 @@ pub(super) struct Playing {
     /// the anchor stays on the floor.
     pub hop: f32,
     pub squat: f32,
+    /// Where it touches the friend it greets.
+    meet: Vec2,
 }
 
 /// The gesture as the figure knows it.
@@ -116,6 +120,39 @@ impl Controller {
         self.gesture.length = length;
     }
 
+    /// Greets the friend on the other side of `meet` (desktop pixels), where
+    /// their hands touch.
+    pub fn greet(&mut self, how: protocol::Greeting, meet: Vec2) {
+        if !self.is_free() {
+            return;
+        }
+        let motion = match how {
+            protocol::Greeting::Hug => Gesture::Hug,
+            protocol::Greeting::FistBump => Gesture::FistBump,
+            protocol::Greeting::HighFive => Gesture::HighFive,
+        };
+        self.play(motion);
+        if self.gesture.motion != Some(motion) {
+            return;
+        }
+        self.gesture.meet = meet;
+        self.rig
+            .set_meeting(Some(self.space.screen_to_world(meet, 0.0)));
+        // Not quite: one still sees the faces.
+        let side = if meet.x < self.anchor.x { -1.0 } else { 1.0 };
+        self.rig.set_facing(side * FRIEND_FACING);
+    }
+
+    /// Eyes of the friend it greets, about, for its own `eyes`.
+    pub(super) fn friend(&self, eyes: Vec3) -> Option<Vec3> {
+        self.gesture.motion.filter(|m| m.greets())?;
+        let x = 2.0 * self.gesture.meet.x - self.anchor.x;
+        let at = self
+            .space
+            .screen_to_world(vec2(x, self.gesture.meet.y), 0.0);
+        Some(at.with_y(eyes.y))
+    }
+
     /// Side of the figure the pointer is on, where it pushes it away to.
     #[must_use]
     pub fn pushes_to(&self) -> f32 {
@@ -195,6 +232,12 @@ impl Controller {
             } else {
                 0.0
             });
+        }
+        if motion.greets() {
+            self.rig.set_meeting(None);
+            if !self.walk.is_moving {
+                self.rig.set_facing(0.0);
+            }
         }
         self.rig.set_gesture("", 0.0);
         if motion == Gesture::Eat {

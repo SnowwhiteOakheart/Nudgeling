@@ -167,6 +167,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away |
+| `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
@@ -593,7 +594,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   The switch for window titles covers it; what private windows play is left out.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
-  `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`), the two say pairs of
+  `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`) and they wave; if both
+  stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. The two say pairs of
   fixed lines, dance and wave; after about three minutes, on a right-click, in the quiet hours or for a fullscreen app it
   leaves. Meanwhile the figure starts nothing by itself. On invitation, or every few hours if the user wants it (off at first,
   because a second figure costs memory on the graphics card).

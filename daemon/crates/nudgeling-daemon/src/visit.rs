@@ -12,7 +12,7 @@ use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::lines::{self, Topic};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    DaemonToStage, Gesture, Locomotion, LookTarget, MouseButton, ScreenPoint, ScreenRect,
+    DaemonToStage, Gesture, Greeting, Locomotion, LookTarget, MouseButton, ScreenPoint, ScreenRect,
     StageToDaemon,
 };
 use tokio::sync::broadcast::Receiver;
@@ -22,7 +22,7 @@ use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::ipc::{StageEvent, StageHub};
-use crate::life::{Life, bubble_ms};
+use crate::life::{Life, Stand, bubble_ms};
 use crate::settings::SharedSettings;
 use crate::stage_process::StageCommand;
 
@@ -42,6 +42,9 @@ const WALKS_WITHIN: Duration = Duration::from_secs(40);
 /// be from its place.
 const APART: i32 = 170;
 const CLOSE_ENOUGH: i32 = 40;
+/// The same when they are going to touch.
+const EXACTLY: i32 = 6;
+const GREETINGS: [Greeting; 3] = [Greeting::Hug, Greeting::FistBump, Greeting::HighFive];
 /// Things said per visit, and the pause between them.
 const TALKS: usize = 3;
 const PAUSE: Duration = Duration::from_secs(22);
@@ -158,13 +161,14 @@ impl Visits {
         &self,
         mut events: Receiver<StageEvent>,
         process: u32,
-        place: &watch::Sender<Option<i32>>,
+        place: &watch::Sender<Option<Stand>>,
     ) {
         let mut poked = 0_u8;
         while let Some(message) = next(&mut events).await {
             match message {
-                StageToDaemon::AvatarState { anchor, .. } => {
-                    place.send_replace(Some(anchor.x));
+                StageToDaemon::AvatarState { anchor, bounds, .. } => {
+                    let height = bounds.height;
+                    place.send_replace(Some(Stand { at: anchor, height }));
                 }
                 StageToDaemon::TakesClicks { on } => {
                     if let Err(err) = self.desktop.set_overlay_takes_clicks(process, on) {
@@ -198,11 +202,12 @@ impl Visits {
         }
     }
 
-    async fn chat(&self, mut place: watch::Receiver<Option<i32>>) {
-        self.come_near(&mut place).await;
+    async fn chat(&self, mut place: watch::Receiver<Option<Stand>>) {
+        self.come_near(&mut place, self.apart(), CLOSE_ENOUGH).await;
         self.life.welcomes();
         self.guest_plays(Gesture::Wave);
-        sleep(Duration::from_secs(5)).await;
+        sleep(Duration::from_secs(3)).await;
+        self.greet(&mut place).await;
         let language = self.settings.get().figure_language;
         let says = lines::of(language).all_about(Topic::FriendSays);
         let answers = lines::of(language).all_about(Topic::FriendAnswers);
@@ -211,7 +216,7 @@ impl Visits {
         for turn in 0..TALKS.min(pairs) {
             // Different ones, but not always in the same order.
             let index = (first + turn) % pairs;
-            self.come_near(&mut place).await;
+            self.come_near(&mut place, self.apart(), CLOSE_ENOUGH).await;
             if self.life.may_chat() {
                 self.guest_says(&says[index]).await;
                 self.life.answers(&answers[index]);
@@ -243,14 +248,40 @@ impl Visits {
         sleep(Duration::from_millis(u64::from(duration_ms.min(5000)))).await;
     }
 
-    /// Walks beside the figure and waits until it is there.
-    async fn come_near(&self, place: &mut watch::Receiver<Option<i32>>) {
+    /// A hug, a fist bump or a high five. If one of them sits on a window or
+    /// has something else to do, waving was enough.
+    async fn greet(&self, place: &mut watch::Receiver<Option<Stand>>) {
+        let how = GREETINGS[roll(GREETINGS.len())];
+        let stands = |guest: Option<Stand>| self.life.stand().zip(guest);
+        let Some(pair) = stands(*place.borrow()).filter(on_one_floor) else {
+            return;
+        };
+        self.come_near(place, reach(how, pair), EXACTLY).await;
+        // It turns to the front and stands still.
+        sleep(Duration::from_millis(600)).await;
+        let Some(meet) = stands(*place.borrow()).and_then(|pair| meeting(how, pair)) else {
+            return;
+        };
+        tracing::info!(?how, "the friends greet each other");
+        self.life.greets(how, meet);
+        self.guests.send(DaemonToStage::GreetFriend { how, meet });
+        sleep(Duration::from_secs(5)).await;
+    }
+
+    /// Usual distance between the two.
+    fn apart(&self) -> i32 {
+        APART * i32::from(self.settings.get().figure_size) / 100
+    }
+
+    /// Walks beside the figure, `apart` from it, and waits until it is there,
+    /// give or take `off`.
+    async fn come_near(&self, place: &mut watch::Receiver<Option<Stand>>, apart: i32, off: i32) {
         let Some((desktop, host)) = self.life.place() else {
             return;
         };
-        let apart = APART * i32::from(self.settings.get().figure_size) / 100;
-        let goal = beside(desktop, host, *place.borrow(), apart);
-        let is_there = |x: &Option<i32>| x.is_some_and(|x| (x - goal).abs() <= CLOSE_ENOUGH);
+        let guest = place.borrow().map(|guest| guest.at.x);
+        let goal = beside(desktop, host, guest, apart);
+        let is_there = |s: &Option<Stand>| s.is_some_and(|s| (s.at.x - goal).abs() <= off);
         if is_there(&place.borrow()) {
             return;
         }
@@ -263,6 +294,39 @@ impl Visits {
         // If something is in the way it talks from where it is.
         let _ = timeout(WALKS_WITHIN, place.wait_for(is_there)).await;
     }
+}
+
+/// Neither sits on a window, and no step is between them.
+fn on_one_floor((host, guest): &(Stand, Stand)) -> bool {
+    (host.at.y - guest.at.y).abs() <= EXACTLY
+}
+
+/// Distance for a greeting, in pixels: arms are as long as the body is tall.
+fn reach(how: Greeting, (host, guest): (Stand, Stand)) -> i32 {
+    let percent = match how {
+        Greeting::Hug => 22,
+        Greeting::FistBump => 43,
+        Greeting::HighFive => 40,
+    };
+    (host.height + guest.height) / 2 * percent / 100
+}
+
+/// Where they touch: between them, at a height the smaller one reaches.
+/// `None` = too far apart.
+fn meeting(how: Greeting, pair: (Stand, Stand)) -> Option<ScreenPoint> {
+    let (host, guest) = pair;
+    let apart = (host.at.x - guest.at.x).abs();
+    if !on_one_floor(&pair) || (apart - reach(how, pair)).abs() > 3 * EXACTLY {
+        return None;
+    }
+    let percent = match how {
+        Greeting::Hug => 74,
+        Greeting::FistBump => 72,
+        Greeting::HighFive => 95,
+    };
+    let up = host.height.min(guest.height) * percent / 100;
+    let x = i32::midpoint(host.at.x, guest.at.x);
+    Some(ScreenPoint::new(x, host.at.y - up))
 }
 
 /// Place beside `host`: on the side where the visitor is, it comes from the
@@ -325,6 +389,25 @@ mod tests {
         assert_eq!(beside(DESKTOP, 1000, Some(300), 170), 830, "same side");
         assert_eq!(beside(DESKTOP, 1800, None, 170), 1630, "no room there");
         assert_eq!(beside(DESKTOP, 100, Some(0), 170), 270);
+    }
+
+    #[test]
+    fn meets_between_the_two() {
+        let stand = |x, y, height| Stand {
+            at: ScreenPoint::new(x, y),
+            height,
+        };
+        for how in GREETINGS {
+            let host = stand(1000, 1040, 320);
+            let apart = reach(how, (host, stand(0, 1040, 300)));
+            let guest = stand(1000 + apart, 1040, 300);
+            let meet = meeting(how, (host, guest)).expect("they reach each other");
+            assert_eq!(meet.x, 1000 + apart / 2);
+            assert!(meet.y > 1040 - 300 && meet.y < 1040 - 200, "{meet:?}");
+            assert_eq!(meeting(how, (host, stand(1300, 1040, 300))), None);
+            let sits = stand(1000 + apart, 700, 300);
+            assert_eq!(meeting(how, (host, sits)), None, "on a window");
+        }
     }
 
     #[test]

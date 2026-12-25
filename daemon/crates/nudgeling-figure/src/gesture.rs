@@ -72,6 +72,9 @@ gestures! {
     FlingAwayLeft "fling_away_left" 1.4,
     FlingAwayRight "fling_away_right" 1.4,
     TossCoin "toss_coin" 6.0,
+    Hug "hug" 4.4,
+    FistBump "fist_bump" 2.6,
+    HighFive "high_five" 2.4,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -119,6 +122,35 @@ impl Gesture {
             self,
             Self::Dance | Self::Crouch | Self::Jump | Self::TurnAround
         )
+    }
+
+    /// Greets a friend: turned to them, see [`Self::meets`].
+    #[must_use]
+    pub const fn greets(self) -> bool {
+        matches!(self, Self::Hug | Self::FistBump | Self::HighFive)
+    }
+
+    /// How far a hand has come from its own pose to the friend.
+    pub(crate) fn meets(self, t: f32) -> f32 {
+        match self {
+            Self::Hug => smoothstep(0.7, 1.3, t) * (1.0 - smoothstep(3.3, 3.9, t)),
+            Self::FistBump => smoothstep(0.75, 0.95, t) * (1.0 - smoothstep(1.35, 1.7, t)),
+            Self::HighFive => smoothstep(0.75, 0.92, t) * (1.0 - smoothstep(1.25, 1.6, t)),
+            _ => 0.0,
+        }
+    }
+
+    /// Wrist of a hand that touches the friend at `at`, with `to` pointing at
+    /// the friend, level (model space).
+    pub(crate) fn touches(self, is_left: bool, at: Vec3, to: Vec3, height: f32) -> Vec3 {
+        let out = Vec3::Y.cross(to) * side(is_left);
+        let (sideways, up, on) = match self {
+            // One arm over the shoulder, one below, around the back.
+            Self::Hug => (0.05, if is_left { -0.08 } else { 0.03 }, 0.14),
+            Self::HighFive => (0.0, -0.05, -0.012),
+            _ => (0.0, 0.0, -0.038),
+        };
+        at + (out * sideways + Vec3::Y * up + to * on) * height
     }
 
     /// Turns to the user first.
@@ -183,7 +215,9 @@ impl Gesture {
             | Self::RaiseRightArm
             | Self::PointLeft
             | Self::PushAwayLeft
-            | Self::FlingAwayLeft => !is_left,
+            | Self::FlingAwayLeft
+            | Self::FistBump
+            | Self::HighFive => !is_left,
             _ => true,
         }
     }
@@ -310,6 +344,13 @@ impl Gesture {
             | Self::FlingAwayLeft
             | Self::FlingAwayRight => Some((Vec3::new(0.0, 0.8, 0.5), Vec3::new(out, 0.0, 0.6))),
             Self::TossCoin => Some(coin_hand(is_left, t).1),
+            Self::Hug => {
+                let held = self.meets(t);
+                let fingers = Vec3::new(out * 0.5, 0.2, 0.8).lerp(Vec3::new(-out, 0.1, 0.3), held);
+                Some((fingers, Vec3::new(-out, 0.0, 0.1).lerp(Vec3::NEG_Z, held)))
+            }
+            Self::FistBump => Some((Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0))),
+            Self::HighFive => Some((Vec3::new(0.0, 1.0, 0.1), Vec3::Z)),
             // The user sees all fingers.
             Self::Rock | Self::Paper | Self::Scissors => Some((
                 Vec3::new(out * 0.1, 1.0, 0.15),
@@ -384,6 +425,10 @@ impl Gesture {
                 from_hips(at.x, at.y, at.z)
             }
             Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
+            // Arms wide, or drawn back; from there to the friend.
+            Self::Hug => from_hips(out * 0.2, 0.22, 0.14),
+            Self::FistBump => from_hips(out * 0.1, 0.16, 0.08),
+            Self::HighFive => from_head(out * 0.13, 0.03, 0.02),
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
             Self::Jump => {
@@ -419,6 +464,8 @@ impl Gesture {
             Self::Nod => Vec3::new(0.34 * (0.5 - 0.5 * (t / NOD_S * TAU).cos()), 0.0, 0.0),
             Self::ShakeHead => Vec3::new(0.0, 0.45 * (t / SHAKE_S * TAU).sin(), 0.0),
             Self::Shrug => Vec3::new(-0.04, 0.0, 0.2),
+            // Beside the head of the friend, who does the same.
+            Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
             _ => Vec3::ZERO,
         }
     }
@@ -434,6 +481,7 @@ impl Gesture {
             // Leans into it.
             Self::FlingAwayLeft | Self::FlingAwayRight => 0.1 * w,
             Self::Sulk => -0.05 * w,
+            Self::Hug => 0.1 * self.meets(t),
             Self::Bow => 0.55 * bow_bend(t) * w,
             Self::Sigh => -0.06 * sigh_lift(t) * w,
             Self::Crouch | Self::Jump => 0.22 * self.squat(t),

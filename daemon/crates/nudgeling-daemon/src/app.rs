@@ -1414,12 +1414,12 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             StageToDaemon::AvatarState {
                 anchor,
+                bounds,
                 busy,
                 seated_on,
-                ..
             } => {
                 ctx.life.percher().stage_seated(seated_on);
-                ctx.life.avatar_state(anchor, busy);
+                ctx.life.avatar_state(anchor, bounds.height, busy);
             }
             StageToDaemon::AvatarClicked { .. }
             | StageToDaemon::WindowContactReached { .. }

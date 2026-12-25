@@ -28,9 +28,9 @@ use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
-    DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, HideState, HorizontalDirection,
-    Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect, Shown, SkillItem,
-    TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Greeting, HideState,
+    HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect,
+    Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::watch;
@@ -111,11 +111,18 @@ pub fn load_companion(
     )))
 }
 
+/// Where an avatar stands and how large it is, desktop pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stand {
+    pub at: ScreenPoint,
+    pub height: i32,
+}
+
 /// Where the avatar is, as last reported by the stage.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct StageView {
     overlay: Option<ScreenRect>,
-    anchor_x: Option<i32>,
+    stand: Option<Stand>,
     busy: bool,
 }
 
@@ -124,7 +131,10 @@ impl StageView {
     pub(crate) const fn at(overlay: ScreenRect, x: i32, busy: bool) -> Self {
         Self {
             overlay: Some(overlay),
-            anchor_x: Some(x),
+            stand: Some(Stand {
+                at: ScreenPoint::new(x, overlay.y + overlay.height),
+                height: 300,
+            }),
             busy,
         }
     }
@@ -135,20 +145,20 @@ impl StageView {
     }
 
     /// Where it stands, desktop pixels.
-    pub(crate) const fn x(&self) -> Option<i32> {
-        self.anchor_x
+    pub(crate) fn x(&self) -> Option<i32> {
+        self.stand.map(|stand| stand.at.x)
     }
 
     /// The whole desktop and where it stands on it.
     pub(crate) fn place(&self) -> Option<(ScreenRect, i32)> {
-        Some((self.overlay?, self.anchor_x?))
+        Some((self.overlay?, self.x()?))
     }
 
     /// Position on the floor, 0 left .. 1 right.
     #[allow(clippy::cast_precision_loss)]
     fn spot(&self) -> Option<f32> {
         let rect = self.overlay.filter(|r| r.width > 0)?;
-        let share = (self.anchor_x? - rect.x) as f32 / rect.width as f32;
+        let share = (self.x()? - rect.x) as f32 / rect.width as f32;
         Some(share.clamp(0.0, 1.0))
     }
 
@@ -486,7 +496,7 @@ impl Life {
             return false;
         };
         let stage = *self.lock_stage();
-        let (Some(overlay), Some(x)) = (stage.overlay, stage.anchor_x) else {
+        let (Some(overlay), Some(x)) = (stage.overlay, stage.x()) else {
             return false;
         };
         if runner.has_room() || !self.desktop.capabilities().resize_windows {
@@ -681,7 +691,7 @@ impl Life {
             // Carried away meanwhile, or called somewhere else.
             if stage.busy
                 || life.is_talking()
-                || stage.anchor_x.is_none_or(|x| (x - target.x).abs() > 60)
+                || stage.x().is_none_or(|x| (x - target.x).abs() > 60)
             {
                 return;
             }
@@ -803,7 +813,7 @@ impl Life {
             return false;
         }
         let stage = *self.lock_stage();
-        let (Some(overlay), Some(x)) = (stage.overlay, stage.anchor_x) else {
+        let (Some(overlay), Some(x)) = (stage.overlay, stage.x()) else {
             return false;
         };
         let Ok(windows) = self.desktop.get_visible_windows() else {
@@ -1185,6 +1195,17 @@ impl Life {
         self.lock_stage().place()
     }
 
+    /// Where it stands, if it has time for a friend.
+    pub(crate) fn stand(&self) -> Option<Stand> {
+        let stage = self.lock_stage();
+        stage.stand.filter(|_| !stage.busy)
+    }
+
+    /// Greets the friend with its hands.
+    pub(crate) fn greets(&self, how: Greeting, meet: ScreenPoint) {
+        self.hub.send(DaemonToStage::GreetFriend { how, meet });
+    }
+
     /// A friend comes or is gone.
     pub(crate) fn receives(&self, visitor: bool) {
         self.has_visitor.store(visitor, Ordering::Relaxed);
@@ -1196,7 +1217,7 @@ impl Life {
         }
     }
 
-    /// Greets the friend.
+    /// Says hello to the friend and waves.
     pub(crate) fn welcomes(&self) {
         tracing::info!("welcomes the visitor");
         let reaction = {
@@ -1283,9 +1304,9 @@ impl Life {
     }
 
     /// The avatar moved or became busy/free.
-    pub fn avatar_state(&self, anchor: ScreenPoint, busy: bool) {
+    pub fn avatar_state(&self, anchor: ScreenPoint, height: i32, busy: bool) {
         let mut stage = self.lock_stage();
-        stage.anchor_x = Some(anchor.x);
+        stage.stand = Some(Stand { at: anchor, height });
         stage.busy = busy;
     }
 
@@ -2085,7 +2106,7 @@ mod tests {
         ));
         let life = life(Arc::clone(&desktop), memory()).with_nudges(runner, settings.clone());
         life.stage_connected(ScreenRect::new(0, 0, 1920, 1080));
-        life.avatar_state(ScreenPoint::new(400, 1080), false);
+        life.avatar_state(ScreenPoint::new(400, 1080), 300, false);
         life.apply_mood(Stimulus::Custom {
             energy: 0.5,
             valence: 0.0,
@@ -2321,7 +2342,10 @@ mod tests {
     fn spots_map_to_the_overlay() {
         let view = StageView {
             overlay: Some(ScreenRect::new(-1000, 0, 1000, 800)),
-            anchor_x: Some(-250),
+            stand: Some(Stand {
+                at: ScreenPoint::new(-250, 0),
+                height: 300,
+            }),
             busy: false,
         };
         assert_eq!(view.spot(), Some(0.75));

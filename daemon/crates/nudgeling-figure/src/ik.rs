@@ -75,6 +75,8 @@ pub(crate) struct Ik {
     pub(crate) breath: f32,
     pub(crate) gesture: Option<Gesture>,
     pub(crate) gesture_time: f32,
+    /// Where it touches a friend it greets, world space.
+    pub(crate) meeting: Option<Vec3>,
     pub(crate) posture: Posture,
     /// How far the legs dangle (1 = sitting) and the time for it.
     pub(crate) dangle: f32,
@@ -104,6 +106,7 @@ impl Ik {
             breath: 0.0,
             gesture: None,
             gesture_time: 0.0,
+            meeting: None,
             posture: Posture::default(),
             dangle: 0.0,
             dangle_time: 0.0,
@@ -177,7 +180,7 @@ impl Ik {
         } else {
             self.pose_idle_hands(skeleton);
             if let Some(gesture) = self.gesture {
-                self.pose_hands(skeleton, gesture);
+                self.pose_hands(skeleton, gesture, to_model);
             }
         }
         if self.grounded > 0.001 {
@@ -263,7 +266,7 @@ impl Ik {
         }
     }
 
-    fn pose_hands(&self, skeleton: &mut Skeleton, gesture: Gesture) {
+    fn pose_hands(&self, skeleton: &mut Skeleton, gesture: Gesture, to_model: &Affine3A) {
         let t = self.gesture_time;
         let weight = gesture.weight(t);
         let (Some(head), Some(hips)) = (skeleton.bone(B::Head), skeleton.bone(B::Hips)) else {
@@ -282,7 +285,13 @@ impl Ik {
             } else {
                 ELBOW_POLE
             };
-            let target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            let mut target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            let meets = gesture.meets(t);
+            if let Some(at) = self.meeting.filter(|_| meets > 0.0) {
+                let at = to_model.transform_point3(at);
+                let to = at.with_y(0.0).normalize_or(Vec3::Z);
+                target = target.lerp(gesture.touches(is_left, at, to, self.height), meets);
+            }
             solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
             if let Some((fingers, palm)) = gesture.hand_aim(is_left, t) {
                 aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);

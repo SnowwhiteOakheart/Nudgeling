@@ -510,6 +510,21 @@ fn music_and_ball() {
 }
 
 #[test]
+fn greetings() {
+    for (how, name) in [
+        (nudgeling_protocol::Greeting::Hug, "hug"),
+        (nudgeling_protocol::Greeting::FistBump, "fist_bump"),
+        (nudgeling_protocol::Greeting::HighFive, "high_five"),
+    ] {
+        let meet = ScreenPoint::new(700, 900);
+        assert_daemon(
+            &DaemonToStage::GreetFriend { how, meet },
+            json!({"type": "greet_friend", "how": name, "meet": {"x": 700, "y": 900}}),
+        );
+    }
+}
+
+#[test]
 fn throws_and_hands() {
     assert_daemon(&DaemonToStage::PlayHands, json!({"type": "play_hands"}));
     assert_daemon(

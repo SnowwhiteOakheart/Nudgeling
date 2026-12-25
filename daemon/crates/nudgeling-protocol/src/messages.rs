@@ -165,6 +165,15 @@ pub enum DaemonToStage {
         gesture: Gesture,
     },
 
+    /// Greet the friend who stands beside the avatar. Both get the same place,
+    /// so their hands meet there.
+    GreetFriend {
+        /// How.
+        how: Greeting,
+        /// Where they touch, desktop pixels.
+        meet: ScreenPoint,
+    },
+
     /// Show text in a speech bubble above the avatar.
     ShowBubble {
         /// Plain text, one or two sentences.
@@ -1295,6 +1304,18 @@ pub enum BallState {
     Missed,
     /// They stopped.
     Over,
+}
+
+/// How two avatars greet each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Greeting {
+    /// Both arms around each other.
+    Hug,
+    /// Fist against fist.
+    FistBump,
+    /// Hand against hand, up high.
+    HighFive,
 }
 
 /// What [`StageToDaemon::Shown`] is about.

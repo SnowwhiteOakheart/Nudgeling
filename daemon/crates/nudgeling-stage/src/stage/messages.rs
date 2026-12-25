@@ -266,6 +266,14 @@ impl Stage {
                     self.shove.stop();
                 }
             }
+            M::GreetFriend { how, meet } => {
+                if !self.ball.is_playing()
+                    && !self.corner.is_playing()
+                    && !self.closeup.is_playing()
+                {
+                    c.greet(how, from_point(meet));
+                }
+            }
             M::PlayHands => {
                 self.make_room();
                 let c = &mut self.controller;

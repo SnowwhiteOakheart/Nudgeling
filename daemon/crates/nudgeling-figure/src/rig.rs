@@ -198,6 +198,10 @@ pub trait Rig {
     fn choose_dance(&mut self) -> f32;
     /// Running gesture and its time in seconds, `""` = none.
     fn set_gesture(&mut self, gesture: &str, time: f32);
+    /// Where its hands touch a friend during a gesture that greets, world space.
+    fn set_meeting(&mut self, at: Option<Vec3>) {
+        let _ = at;
+    }
     /// The body as a ragdoll in its present pose, moving with `velocity`.
     fn make_ragdoll(&self, velocity: Vec3) -> Option<crate::ragdoll::Ragdoll>;
     /// Lets the body follow the ragdoll by `weight`; `None` = not at all.

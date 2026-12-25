@@ -243,6 +243,8 @@ impl Controller {
         let user = self.space.camera().position;
         let at = if side != 0.0 {
             eyes + vec3(side * 0.8, -0.05, 1.0)
+        } else if let Some(friend) = self.friend(eyes) {
+            friend
         } else if self.is_begging() || matches!(gesture, Some(Gesture::Nod | Gesture::ShakeHead)) {
             user
         } else if let Some(look) = trip_look {

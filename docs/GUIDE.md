@@ -43,7 +43,7 @@ mostly does, but it has a will of its own; ask again and it gives in.
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
 * timer, pomodoro and a list of tasks ("Setz Müll rausbringen auf die Liste", "Der Müll ist erledigt")
 * reading, tea, fishing, working along, dancing
-* inviting a friend: a second figure drops in for a few minutes
+* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five
 
 "Einstellungen" has four pages:
 

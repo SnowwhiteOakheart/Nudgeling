@@ -449,6 +449,10 @@ impl Rig for Avatar {
         }
     }
 
+    fn set_meeting(&mut self, at: Option<Vec3>) {
+        self.ik.meeting = at;
+    }
+
     fn make_ragdoll(&self, velocity: Vec3) -> Option<Ragdoll> {
         let rest = self.ik.rest_points?;
         let now = doll_pose::points(&self.skeleton, false, self.height)?;

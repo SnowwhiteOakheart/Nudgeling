@@ -197,6 +197,29 @@ fn every_gesture_gives_a_sound_pose_in_every_state() {
 }
 
 #[test]
+fn reaches_the_hand_of_a_friend() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        for (side, how, up) in [
+            (1.0, "fist_bump", 0.72),
+            (-1.0, "fist_bump", 0.72),
+            (1.0, "high_five", 0.95),
+        ] {
+            let meet = avatar.position() + Vec3::new(side * 0.2, up, 0.0) * h;
+            avatar.set_facing(side);
+            run(&mut avatar, 1.0);
+            avatar.set_meeting(Some(meet));
+            avatar.set_gesture(how, 1.1);
+            run(&mut avatar, 0.1);
+            let hand = at(&avatar, B::RightHand);
+            let off = hand.distance(meet) / h;
+            assert!(off < 0.08, "{name}: {how} to {side}, off by {off}");
+            avatar.set_gesture("", 0.0);
+        }
+    }
+}
+
+#[test]
 fn crouches_sits_and_stands_up_again() {
     for (name, mut avatar) in avatars() {
         run(&mut avatar, 1.0);
