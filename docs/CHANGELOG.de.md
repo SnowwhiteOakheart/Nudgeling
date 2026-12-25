@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 ### Added
 
 - Über deiner Figur wird der Mauszeiger zu einer Hand, die sich an Kopf und Körper anschmiegt, sodass Kraulen auch wie Kraulen aussieht. Beim Tragen greift die Hand zu.
