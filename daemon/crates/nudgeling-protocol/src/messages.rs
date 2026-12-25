@@ -254,6 +254,9 @@ pub enum DaemonToStage {
         /// It watches the user play a game.
         #[serde(default)]
         watches_games: bool,
+        /// It takes a look at the game now and then and says something about it.
+        #[serde(default)]
+        comments_games: bool,
         /// It notices the battery and how busy the computer is.
         #[serde(default)]
         notices_computer: bool,
@@ -1220,6 +1223,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watches_games: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comments_games: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         notices_computer: Option<bool>,

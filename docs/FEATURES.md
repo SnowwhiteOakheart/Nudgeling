@@ -60,7 +60,7 @@ a will of its own, but gives in when you ask again.
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
 * **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
-* **Watching you play.** While a game fills one screen, it sits on the other with popcorn and does not say a word.
+* **Watching you play.** While a game fills one screen, it sits on the other with popcorn or a controller. If you like, it comments on the game now and then.
 * **Keeping out of the way:** quiet hours, silence while an app fills the screen, and graphics memory handed back when a game needs it.
 * **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories.
 

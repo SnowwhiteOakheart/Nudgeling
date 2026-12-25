@@ -125,11 +125,12 @@ pub struct Playtime {
 }
 
 impl Playtime {
-    /// The monitor the game fills. One that vanished may be back in a moment.
+    /// The game and the monitor it fills. One that vanished may be back in a
+    /// moment.
     #[must_use]
-    pub fn screen(&self) -> Option<ScreenRect> {
+    pub fn shown(&self) -> Option<(WindowId, ScreenRect)> {
         let is_there = self.away.is_none_or(|(patience, _)| patience == GONE);
-        self.screen.filter(|_| self.game.is_some() && is_there)
+        self.game.zip(self.screen).filter(|_| is_there)
     }
 
     /// Looks at the desktop when the program starts: a game that is there
@@ -299,13 +300,13 @@ mod tests {
         let mut p = Playtime::default();
         desktop.insert_window(window(1, "Cyberpunk 2077", "W2ViewportClass", SCREEN));
         desktop.set_fullscreen_windows(vec![SCREEN]);
-        assert!(!p.look(&desktop) && p.screen().is_none());
+        assert!(!p.look(&desktop) && p.shown().is_none());
         assert!(after(&mut p, &desktop, SETTLED).await);
-        assert_eq!(p.screen(), Some(SCREEN));
+        assert_eq!(p.shown(), Some((WindowId(1), SCREEN)));
         // Put away: the game goes on, but there is nothing to see.
         desktop.set_fullscreen_windows(Vec::new());
         assert!(after(&mut p, &desktop, LOOK_EVERY).await);
-        assert_eq!(p.screen(), None);
+        assert_eq!(p.shown(), None);
     }
 
     #[tokio::test(start_paused = true)]

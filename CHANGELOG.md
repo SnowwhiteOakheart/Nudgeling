@@ -10,7 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion knows its own name, the one in its file. Give it another one in the settings or by saying "I'll call you Lumi", and it answers to that.
 - With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
-- While you play a game on one screen, your companion sits down on another one with popcorn and quietly watches. You can switch this off under Behaviour.
+- While you play a game on one screen, your companion sits down on another one and watches, with popcorn or a controller of its own. You can switch this off under Behaviour.
+- If you like, your companion comments on your game now and then. Switch it on under Behaviour; it needs a language model that can see, and free graphics memory.
 
 ## [0.6.1] - 2026-12-25
 

@@ -69,6 +69,8 @@ pub struct Settings {
     pub dances_along: bool,
     /// It watches the user play a game.
     pub watches_games: bool,
+    /// It takes pictures of the game by itself and says something about them.
+    pub comments_games: bool,
     /// It notices the battery and how busy the computer is.
     pub notices_computer: bool,
     /// What it wears, if the bond brought it.
@@ -156,6 +158,8 @@ impl Default for Settings {
             remembers_titles: false,
             dances_along: true,
             watches_games: true,
+            // Pictures without a question need a yes first.
+            comments_games: false,
             notices_computer: true,
             accessory: Accessory::None,
             has_visitors: false,
@@ -275,6 +279,7 @@ impl Settings {
             remembers_titles: self.remembers_titles,
             dances_along: self.dances_along,
             watches_games: self.watches_games,
+            comments_games: self.comments_games,
             notices_computer: self.notices_computer,
             starts_with_system,
             accessory: if accessories.contains(&self.accessory) {
@@ -342,6 +347,7 @@ mod tests {
             remembers_titles: true,
             dances_along: false,
             watches_games: false,
+            comments_games: true,
             notices_computer: false,
             accessory: Accessory::Crown,
             has_visitors: true,

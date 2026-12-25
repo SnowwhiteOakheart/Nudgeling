@@ -1,5 +1,5 @@
 //! What the figure does for minutes: reads, drinks tea, fishes, types, watches
-//! a game with popcorn (sleeping is in `bedtime.rs`). The
+//! a game with popcorn or plays along (sleeping is in `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
 //! sits already, on the floor there is a cushion), holds its things and lets
 //! go of them while it has something else to do.
@@ -153,7 +153,15 @@ impl Pastime {
                 self.props.extend(rod(&body, self.time, out, floor));
             }
             Activity::Work => self.props.extend(laptop(&body, self.time, out)),
-            Activity::Watch => self.props.extend(popcorn(&body, self.time, out)),
+            Activity::Watch => {
+                // One shrinks away before the other grows.
+                let pad = pads(self.time) * 2.0 - 1.0;
+                if pad < 0.0 {
+                    self.props.extend(popcorn(&body, self.time, out * -pad));
+                } else if pad > 0.0 {
+                    self.props.extend(gamepad(&body, self.time, out * pad));
+                }
+            }
             Activity::Sleep => {}
         }
     }
@@ -266,8 +274,8 @@ fn pose(activity: Activity, time: f32) -> Pose {
             }
         }
         Activity::Watch => Pose {
-            left: BUCKET + vec3(0.045, -0.01, -0.005),
-            right: snack_at(time),
+            left: (BUCKET + vec3(0.045, -0.01, -0.005)).lerp(grip_at(time, 1.0), pads(time)),
+            right: snack_at(time).lerp(grip_at(time, -1.0), pads(time)),
             // The mouth meets the hand; else it looks at the game.
             looks_at: (bites(time) > 0.0).then_some(Vec3::Z),
             lean: 0.03 + 0.2 * thrill(time),
@@ -445,7 +453,7 @@ fn thrill(time: f32) -> f32 {
 
 /// How far the hand is on its way from the bucket to the mouth.
 fn bites(time: f32) -> f32 {
-    if thrill(time) > 0.0 {
+    if thrill(time) > 0.0 || pads(time) > 0.0 {
         return 0.0;
     }
     let t = time % THRILL_S % SNACK_S;
@@ -498,8 +506,131 @@ fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
     }
     // In its fingers until it is in the mouth.
     let t = time % THRILL_S % SNACK_S;
-    if thrill(time) <= 0.0 && (1.5..2.7).contains(&t) {
+    if thrill(time) <= 0.0 && pads(time) <= 0.0 && (1.5..2.7).contains(&t) {
         props.push(corn(snack_at(time) + vec3(0.012, 0.012, 0.01), 0.022 * out));
+    }
+    props
+}
+
+// --- Gamepad ------------------------------------------------------------------
+
+/// So long it eats popcorn before it plays along, and so long it does (s).
+/// Both end when nothing is exciting.
+const EATS_S: f32 = 3.0 * THRILL_S;
+const PLAYS_S: f32 = 2.0 * THRILL_S;
+/// Puts one away and takes the other (s).
+const SWAP_S: f32 = 1.0;
+const PAD: Vec3 = vec3(0.0, -0.245, 0.205);
+/// Larger than real, else the hands hide it.
+const PAD_SIZE: f32 = 1.35;
+const PAD_CASE: [f32; 4] = [0.93, 0.93, 0.96, 1.0];
+const PAD_DARK: [f32; 4] = [0.16, 0.16, 0.2, 1.0];
+const PAD_LIGHT: [f32; 4] = [0.25, 0.65, 1.0, 1.0];
+const PAD_BUTTONS: [[f32; 4]; 4] = [
+    [0.95, 0.75, 0.2, 1.0],
+    [0.9, 0.25, 0.25, 1.0],
+    [0.3, 0.75, 0.35, 1.0],
+    [0.3, 0.5, 0.95, 1.0],
+];
+
+/// Whether it holds the gamepad (1) or the popcorn (0).
+fn pads(time: f32) -> f32 {
+    let t = time % (EATS_S + PLAYS_S) - EATS_S;
+    smoothstep(0.0, SWAP_S, t) * (1.0 - smoothstep(PLAYS_S - SWAP_S, PLAYS_S, t))
+}
+
+/// The gamepad: its buttons on the side of +y, the player on that of -z. It
+/// steers with all of its body, most of all when it is exciting.
+fn pad_at(time: f32) -> Affine3A {
+    let wild = 0.35 + 0.65 * thrill(time);
+    let steer = ((time * 1.3).sin() + 0.6 * (time * 3.1).sin()) * 0.28 * wild;
+    let turn = Quat::from_rotation_z(steer) * Quat::from_rotation_x(-0.45);
+    let at = PAD + vec3(steer * -0.06, 0.03 * wild, 0.0);
+    part(Vec3::splat(PAD_SIZE), turn, at)
+}
+
+/// The hand on its left (1) or right (-1) end.
+fn grip_at(time: f32, side: f32) -> Vec3 {
+    let press = 0.003 * (time * 13.0 + side).sin().max(0.0);
+    pad_at(time).transform_point3(vec3(0.062 * side, -0.004 - press, -0.03))
+}
+
+fn gamepad(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+    let whole = pad_at(time) * Affine3A::from_scale(Vec3::splat(out));
+    let solid = |shape: PropShape, size: Vec3, at: Vec3, color| {
+        body.prop(shape, whole * part(size, Quat::IDENTITY, at), color)
+    };
+    let mut props = vec![
+        solid(
+            PropShape::Cube,
+            vec3(0.1, 0.022, 0.05),
+            Vec3::ZERO,
+            PAD_CASE,
+        ),
+        // The light on the side of the screen.
+        solid(
+            PropShape::Cube,
+            vec3(0.036, 0.006, 0.003),
+            vec3(0.0, 0.003, 0.026),
+            PAD_LIGHT,
+        ),
+    ];
+    for side in [-1.0, 1.0] {
+        let round = vec3(0.05 * side, 0.0, 0.0);
+        props.push(solid(
+            PropShape::Sphere,
+            vec3(0.052, 0.028, 0.056),
+            round,
+            PAD_CASE,
+        ));
+        let handle = [
+            vec3(0.052, 0.0, -0.01),
+            vec3(0.062, -0.008, -0.036),
+            vec3(0.066, -0.018, -0.058),
+        ]
+        .map(|p| whole.transform_point3(p * vec3(side, 1.0, 1.0)));
+        props.push(body.tube(handle, 0.0125 * PAD_SIZE * out, PAD_DARK));
+        let trigger = vec3(0.045 * side, 0.004, 0.026);
+        props.push(solid(
+            PropShape::Cube,
+            vec3(0.03, 0.012, 0.01),
+            trigger,
+            PAD_DARK,
+        ));
+        // The sticks follow what it steers.
+        let tilt = vec3((time * 2.1 + side).sin(), 0.0, (time * 2.9).cos()) * 0.003;
+        let stick = vec3(0.02 * side, 0.015, -0.012);
+        props.push(solid(
+            PropShape::Cylinder,
+            vec3(0.006, 0.01, 0.006),
+            stick,
+            PAD_DARK,
+        ));
+        let cap = stick + Vec3::Y * 0.006 + tilt;
+        props.push(solid(
+            PropShape::Cylinder,
+            vec3(0.015, 0.004, 0.015),
+            cap,
+            PAD_DARK,
+        ));
+    }
+    let buttons = [Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::X];
+    for (way, color) in buttons.into_iter().zip(PAD_BUTTONS) {
+        let at = vec3(-0.05, 0.0145, 0.006) + way * 0.0105;
+        props.push(solid(
+            PropShape::Sphere,
+            vec3(0.009, 0.006, 0.009),
+            at,
+            color,
+        ));
+    }
+    for size in [vec3(0.026, 0.004, 0.008), vec3(0.008, 0.004, 0.026)] {
+        props.push(solid(
+            PropShape::Cube,
+            size,
+            vec3(0.05, 0.0145, 0.006),
+            PAD_DARK,
+        ));
     }
     props
 }
@@ -630,6 +761,10 @@ mod tests {
         }
         assert!(thrill(THRILL_S - 3.0) > 0.9 && bites(THRILL_S - 3.0) <= 0.0);
         assert!(bites(2.6) > 0.9);
+        // Eats first, then plays along, then eats again.
+        assert!(pads(1.0) <= 0.0 && pads(EATS_S + 20.0) >= 1.0);
+        assert!(bites(EATS_S + 2.6) <= 0.0);
+        assert!(pads(EATS_S + PLAYS_S + 1.0) <= 0.0);
     }
 
     #[test]

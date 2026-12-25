@@ -104,6 +104,8 @@ settings!(
     dances_along: bool,
     /// Watches the user play.
     watches_games: bool,
+    /// Talks about the game.
+    comments_games: bool,
     /// Notices battery and load.
     notices_computer: bool,
     /// What it wears.
@@ -151,6 +153,7 @@ impl Default for Settings {
             remembers_titles: false,
             dances_along: false,
             watches_games: false,
+            comments_games: false,
             notices_computer: false,
             accessory: Accessory::None,
             has_visitors: false,
@@ -589,6 +592,7 @@ mod tests {
             remembers_titles: true,
             dances_along: true,
             watches_games: true,
+            comments_games: false,
             notices_computer: false,
             starts_with_system: Some(false),
             accessory: Accessory::Crown,

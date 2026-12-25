@@ -9,7 +9,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur kennt ihren Namen aus ihrer Datei. Gib ihr in den Einstellungen oder mit „Ich nenne dich Lumi“ einen eigenen, und sie hört darauf.
 - Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
-- Spielst du auf einem Bildschirm, setzt sich deine Figur auf einem anderen mit Popcorn hin und schaut still zu. Unter Verhalten lässt sich das abschalten.
+- Spielst du auf einem Bildschirm, setzt sich deine Figur auf einem anderen hin und schaut zu, mit Popcorn oder eigenem Controller. Unter Verhalten lässt sich das abschalten.
+- Auf Wunsch kommentiert deine Figur ab und zu dein Spiel. Schalte es unter Verhalten ein; es braucht ein Sprachmodell, das sehen kann, und freien Grafikspeicher.
 
 ## [0.6.1] - 2026-12-25
 

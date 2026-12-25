@@ -117,7 +117,8 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies.
   Remote providers are off by default. If you enable one, it can receive conversations and remembered details.
 * **Screen, window and webcam snapshots** require permission each time. For the screen and windows you can give it for the whole
-  session. Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.
+  session. Only if you switch on "Comment on the game" does it take pictures of your game by itself.
+  Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.

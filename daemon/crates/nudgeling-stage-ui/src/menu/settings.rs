@@ -459,6 +459,12 @@ impl Menu {
         };
         change.dances_along = switch(ui, T::DanceAlong, T::DanceAlongHelp, settings.dances_along);
         change.watches_games = switch(ui, T::WatchGames, T::WatchGamesHelp, settings.watches_games);
+        change.comments_games = switch(
+            ui,
+            T::CommentGames,
+            T::CommentGamesHelp,
+            settings.comments_games,
+        );
         change.notices_computer = switch(
             ui,
             T::NoticeComputer,

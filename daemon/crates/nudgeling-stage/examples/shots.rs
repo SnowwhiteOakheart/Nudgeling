@@ -433,12 +433,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "start_activity", "activity": name}))?;
                 s.play(5.2);
             }
-            // Watches a game on the right: before a bite, at it, spellbound.
-            "watch" | "watch_bites" | "watch_thrilled" => {
+            // Watches a game on the right: before a bite, at it, spellbound, and
+            // with a gamepad.
+            "watch" | "watch_bites" | "watch_thrilled" | "watch_plays" | "watch_plays_wildly" => {
                 s.tell(json!({"type": "start_activity", "activity": "watch", "at": {"x": 2600, "y": 500}}))?;
                 s.play(match name.as_str() {
                     "watch" => 5.2,
                     "watch_bites" => 7.1,
+                    "watch_plays" => 140.0,
+                    "watch_plays_wildly" => 168.5,
                     _ => 40.5,
                 });
             }

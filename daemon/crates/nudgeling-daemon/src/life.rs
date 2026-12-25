@@ -25,7 +25,7 @@ use nudgeling_brain::companion::{
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
+use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo, graphics_memory};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting, HideState,
@@ -42,9 +42,11 @@ use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
 use crate::console::Attention;
 use crate::conversation::Conversation;
+use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
+use crate::playtime::is_short;
 use crate::reflexes::Reflexes;
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
@@ -111,6 +113,42 @@ pub fn load_companion(
         seed,
         Now::at(&Local::now()),
     )))
+}
+
+/// It says something about a game after this time, and then again after one to
+/// two times the other.
+const FIRST_COMMENT: Duration = Duration::from_secs(90);
+const COMMENTS_EVERY: Duration = Duration::from_secs(4 * 60);
+
+fn question_about_game(language: UiLanguage, said: &[String]) -> String {
+    let mut question = language
+        .pick("Was sagst du dazu?", "What do you say to that?")
+        .to_owned();
+    if !said.is_empty() {
+        question.push_str(language.pick(
+            " Das hast du schon gesagt, sag etwas anderes: ",
+            " You said this already, say something else: ",
+        ));
+        question.push_str(&said.join(" | "));
+    }
+    question
+}
+
+/// What the model said about a game, if it is worth saying.
+fn comment(answer: &str) -> Option<String> {
+    /// More is not a remark any more.
+    const MAX_CHARS: usize = 200;
+    let line = answer.trim().trim_matches(['"', '„', '“', '”']).trim();
+    let is_nothing = ["NICHTS", "NOTHING"]
+        .iter()
+        .any(|word| line.starts_with(word));
+    let is_remark = !is_nothing && line.chars().filter(|c| c.is_alphabetic()).count() > 3;
+    (is_remark && line.chars().count() <= MAX_CHARS).then(|| line.to_owned())
+}
+
+/// Nearly black all over.
+fn is_dark(rgb: &[u8]) -> bool {
+    !rgb.iter().step_by(97).any(|&value| value > 24)
 }
 
 /// From where it can watch a game.
@@ -381,6 +419,8 @@ pub struct Life {
     weather: Weather,
     /// Open while music plays.
     ears: Arc<Mutex<Option<BeatListener>>>,
+    /// With them it sees the game it watches.
+    eyes: Arc<OnceLock<Eyes>>,
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
@@ -401,8 +441,12 @@ struct Senses {
     music: Music,
     computer: Computer,
     types_along: TypesAlong,
-    /// The monitor that the game of the user fills.
-    game: Option<ScreenRect>,
+    /// The game of the user and the monitor it fills.
+    game: Option<(WindowId, ScreenRect)>,
+    /// When it looks closer at the game and says something.
+    next_comment: Option<Instant>,
+    /// What it said about the game last.
+    comments: Vec<String>,
     /// It walked away from this game; it does so only once.
     made_way: bool,
     /// It does something else, so it does not watch before this.
@@ -445,6 +489,7 @@ impl Life {
             senses: Arc::default(),
             weather: Weather::default(),
             ears: Arc::default(),
+            eyes: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
             hidden: Arc::default(),
@@ -1794,6 +1839,10 @@ impl Life {
         }
         // Before it could fall asleep: a gamepad does not count as activity.
         if self.watch_game(settings.watches_games && has_stage && !quiet, stage) {
+            let is_watching = self.pastimes.doing() == Some(Activity::Watch);
+            if is_watching && settings.comments_games {
+                self.comment_on_game();
+            }
             return;
         }
         if has_stage && !stage.busy && self.sleep_or_wake(now, quiet, idle) {
@@ -1908,23 +1957,108 @@ impl Life {
         }
     }
 
-    /// The user plays a game that fills `screen`, or none.
-    pub fn sees_game(&self, screen: Option<ScreenRect>) {
+    /// The user plays this game, which fills that monitor, or none.
+    pub fn sees_game(&self, game: Option<(WindowId, ScreenRect)>) {
         let mut senses = self.lock_senses();
-        if senses.game != screen {
-            senses.game = screen;
+        if senses.game.map(|g| g.1) != game.map(|g| g.1) {
             senses.made_way = false;
         }
+        if game.is_none() {
+            senses.next_comment = None;
+            senses.comments.clear();
+        }
+        senses.game = game;
     }
 
-    /// Watches the game of the user from another monitor, without a word;
-    /// `true` while it does. On the one with the game it would be in the way.
+    /// There is a model on this machine that can see.
+    pub fn gets_eyes(&self, eyes: Eyes) {
+        let _ = self.eyes.set(eyes);
+    }
+
+    /// The game to say something about, if it is time, and what it said before.
+    fn game_to_comment(&self) -> Option<(WindowId, Vec<String>)> {
+        if self.is_talking() {
+            return None;
+        }
+        let time = Instant::now();
+        let mut senses = self.lock_senses();
+        let (window, _) = senses.game?;
+        if time < *senses.next_comment.get_or_insert(time + FIRST_COMMENT) {
+            return None;
+        }
+        let roll = lock(&self.companion).roll();
+        senses.next_comment = Some(time + COMMENTS_EVERY.mul_f32(1.0 + roll));
+        Some((window, senses.comments.clone()))
+    }
+
+    /// Now and then says something about the game it watches. The picture goes
+    /// to the model on this machine and is dropped; neither the diary nor the
+    /// conversation hears of the words.
+    fn comment_on_game(&self) {
+        let Some(eyes) = self.eyes.get().filter(|e| e.are_open()).cloned() else {
+            return;
+        };
+        let Some((window, said)) = self.game_to_comment() else {
+            return;
+        };
+        let life = self.clone();
+        tokio::spawn(async move {
+            match life.look_at_game(&eyes, window, &said).await {
+                Ok(Some(line)) => life.says_about_game(line),
+                Ok(None) => {}
+                Err(err) => tracing::debug!("says nothing about the game: {err:#}"),
+            }
+        });
+    }
+
+    async fn look_at_game(
+        &self,
+        eyes: &Eyes,
+        window: WindowId,
+        said: &[String],
+    ) -> anyhow::Result<Option<String>> {
+        let desktop = Arc::clone(&self.desktop);
+        let picture = tokio::task::spawn_blocking(move || {
+            // The game goes first, also if the card does not tell.
+            let is_full = graphics_memory().is_none_or(|m| is_short(m, 0));
+            anyhow::ensure!(!is_full, "the graphics card is full");
+            Ok(desktop.capture_window(window)?)
+        })
+        .await??;
+        // Some games let nobody take a picture.
+        anyhow::ensure!(!is_dark(&picture.rgb), "the picture is dark");
+        let language = lock(&self.companion).language();
+        let question = question_about_game(language.of_prompts(), said);
+        let answer = eyes.look(View::Game, picture, &question, language).await?;
+        Ok(comment(&answer))
+    }
+
+    fn says_about_game(&self, line: String) {
+        let is_watching = self.pastimes.doing() == Some(Activity::Watch);
+        if !is_watching || !self.settings().comments_games || self.is_talking() {
+            return;
+        }
+        {
+            let mut senses = self.lock_senses();
+            senses.comments.push(line.clone());
+            if senses.comments.len() > 3 {
+                senses.comments.remove(0);
+            }
+        }
+        let reaction = Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        };
+        self.react_with(reaction, false);
+    }
+
+    /// Watches the game of the user from another monitor; `true` while it does. On the one with the game it would be in the way.
     fn watch_game(&self, may: bool, stage: StageView) -> bool {
         /// So long it rests from something else before it sits down.
         const SETTLES: Duration = Duration::from_secs(5);
         let is_watching = self.pastimes.doing() == Some(Activity::Watch);
         let mut senses = self.lock_senses();
-        let Some(game) = senses.game.filter(|_| may) else {
+        let Some((_, game)) = senses.game.filter(|_| may) else {
             drop(senses);
             if is_watching {
                 self.pastimes.stop();
@@ -2582,7 +2716,7 @@ mod tests {
         let at = |x, busy| StageView::at(ScreenRect::new(-1920, 0, 4480, 1080), x, busy);
         let second = Duration::from_secs(1);
         assert!(!life.watch_game(true, at(-500, false)), "there is no game");
-        life.sees_game(Some(right));
+        life.sees_game(Some((WindowId(1), right)));
         assert!(!life.watch_game(false, at(-500, false)), "not wanted");
         assert!(!life.watch_game(true, at(-500, true)), "has no time");
         assert!(!life.watch_game(true, at(-500, false)), "settles first");
@@ -2597,6 +2731,40 @@ mod tests {
         life.sees_game(None);
         assert!(!life.watch_game(true, at(-420, false)));
         assert_eq!(life.pastimes.doing(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn talks_about_the_game_only_now_and_then() {
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        assert!(life.game_to_comment().is_none(), "there is no game");
+        let game = Some((WindowId(1), ScreenRect::new(0, 0, 2560, 1440)));
+        life.sees_game(game);
+        assert!(life.game_to_comment().is_none(), "looks for a while first");
+        tokio::time::advance(FIRST_COMMENT).await;
+        assert!(life.game_to_comment().is_some());
+        tokio::time::advance(COMMENTS_EVERY - Duration::from_secs(1)).await;
+        assert!(life.game_to_comment().is_none());
+        tokio::time::advance(COMMENTS_EVERY + Duration::from_secs(1)).await;
+        assert!(life.game_to_comment().is_some());
+        // Without a yes in the settings, nothing is said.
+        life.says_about_game("Schicke Burg!".into());
+        assert!(life.lock_senses().comments.is_empty());
+    }
+
+    #[test]
+    fn knows_a_remark_about_a_game() {
+        assert_eq!(
+            comment(" „Der Drache sieht hungrig aus!“ ").as_deref(),
+            Some("Der Drache sieht hungrig aus!")
+        );
+        assert!(
+            comment("NICHTS.").is_none()
+                && comment("-").is_none()
+                && comment(&"lang ".repeat(60)).is_none()
+        );
+        let asked = question_about_game(UiLanguage::De, &["Schicke Burg!".into()]);
+        assert!(asked.contains("Schicke Burg!"));
+        assert!(is_dark(&[3; 900]) && !is_dark(&[90; 900]));
     }
 
     #[test]

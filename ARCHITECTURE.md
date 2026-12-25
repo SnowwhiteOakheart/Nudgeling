@@ -150,14 +150,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `notices_computer`, `has_visitors`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
@@ -714,8 +714,11 @@ whatever the gates say (for debugging; not in the menu).
 | **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
 
 **Watches games** (`Life::watch_game`, setting `watches_games`, on at first): while a game (see below) fills a monitor, the figure sits
-on another one with popcorn and looks over, without a word and without a model. If it stands on the monitor with the game, it walks
+on another one with popcorn, in turns with a gamepad, and looks over. If it stands on the monitor with the game, it walks
 over once; with a single monitor it leaves the game alone. It stops when the game ends, is minimized or the quiet hours begin.
+With `comments_games` (off at first, as it takes pictures without a question) it says a sentence about the game after 90 s and then every 4 to 8 min: a
+picture of the game's window goes to the vision model on this machine (`View::Game`, no tools) and is dropped; neither diary nor conversation hear
+of the words. It says nothing if the card is short of memory (same limits as below) or does not tell, if the picture is black, or if there is only a menu.
 
 **Room for games** (`playtime.rs`, setting `makes_room`: `always`, `auto` or `never`): a window in front that has a monitor to itself for 5 s and is no
 browser, player or slide show counts as a game, until its window is gone (10 s), smaller (2 min) or minimized for 30 min. With `always` the models
@@ -805,7 +808,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    menu, only for the usual data directory; uninstalling removes it.
 7. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window or of the monitor with the pointer (Windows, `BitBlt`) after a click on "Ja",
    or without one after "Ja, für diese Sitzung" (`Lasting`, in memory only, never for the webcam),
-   says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
+   or by itself of the game the user plays if `comments_games` is on;
+   says so in a bubble (not for games), keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
    Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.

@@ -86,7 +86,9 @@ texts! {
     DanceAlong: "Zu Musik tanzen", "Dance to music";
     DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
     WatchGames: "Beim Spielen zuschauen", "Watch you play";
-    WatchGamesHelp: "Sitzt mit Popcorn auf einem anderen Bildschirm, solange ein Spiel einen ganzen ausfüllt.", "Sits on another screen with popcorn while a game fills a whole one.";
+    WatchGamesHelp: "Sitzt mit Popcorn oder Controller auf einem anderen Bildschirm, solange ein Spiel einen ganzen ausfüllt.", "Sits on another screen with popcorn or a controller while a game fills a whole one.";
+    CommentGames: "Dabei das Spiel kommentieren", "Comment on the game";
+    CommentGamesHelp: "Macht dafür alle paar Minuten ein Bild vom Spiel, ohne zu fragen. Es bleibt auf diesem Computer und wird nicht gespeichert. Braucht ein Sprachmodell, das sehen kann, und freien Grafikspeicher.", "Takes a picture of the game every few minutes without asking. It stays on this computer and is not stored. Needs a language model that can see, and free graphics memory.";
     WatchGame: "Zuschauen", "Watch";
     Weather: "Wetter", "Weather";
     Off: "Aus", "Off";

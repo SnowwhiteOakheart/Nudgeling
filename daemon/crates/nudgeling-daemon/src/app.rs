@@ -418,6 +418,9 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     });
     let eyes = Eyes::default();
     let can_see = !config.llm.mmproj.is_empty();
+    if can_see && ctx.desktop.capabilities().capture {
+        ctx.life.gets_eyes(eyes.clone());
+    }
     let toolbox = DesktopTools::new(
         Arc::clone(&ctx.desktop),
         Arc::clone(&ctx.runner),
@@ -753,7 +756,7 @@ async fn watch_for_games(ctx: Ctx, mut playtime: Playtime, mut room: Room) {
         }
         let wish = ctx.settings().makes_room;
         let is_playing = playtime.look(ctx.desktop.as_ref());
-        ctx.life.sees_game(playtime.screen());
+        ctx.life.sees_game(playtime.shown());
         let memory = if room.asks_for_memory(wish, is_playing) {
             let reading = tokio::task::spawn_blocking(nudgeling_desktop::graphics_memory);
             reading.await.ok().flatten()
@@ -2083,6 +2086,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 remembers_titles,
                 dances_along,
                 watches_games,
+                comments_games,
                 notices_computer,
                 starts_with_system,
                 accessory,
@@ -2121,6 +2125,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
+                    s.comments_games = comments_games.unwrap_or(s.comments_games);
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
