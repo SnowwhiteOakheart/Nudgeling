@@ -79,6 +79,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         accessory: nudgeling_protocol::Accessory::None,
         accessories: Vec::new(),
         has_visitors: false,
+        makes_room: nudgeling_protocol::MakesRoom::Auto,
     }
 }
 

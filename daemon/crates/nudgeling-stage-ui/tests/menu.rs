@@ -251,6 +251,7 @@ fn every_voice_state_has_its_words() {
         VoiceState::Loading,
         VoiceState::Ready,
         VoiceState::Failed,
+        VoiceState::Resting,
     ] {
         for listens in [true, false] {
             let mut input = input();
@@ -719,8 +720,9 @@ fn the_menu_language_changes_at_once() {
         })]
     );
     switch(&mut h, "Lean graphics");
+    click(&mut h, "Never");
     click(&mut h, "Open");
-    assert_eq!(events(&mut h).len(), 3);
+    assert_eq!(events(&mut h).len(), 4);
 }
 
 #[test]

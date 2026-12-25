@@ -26,6 +26,31 @@ pub fn graphics_cards() -> Vec<GraphicsCard> {
     cards
 }
 
+/// How full a graphics card is, in bytes and counting all programs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GraphicsMemory {
+    /// All it has.
+    pub total: u64,
+    /// Not in use.
+    pub free: u64,
+}
+
+/// How full the card with the most memory is. `None` if the system does not
+/// tell (Windows does, Linux only for AMD). May block shortly.
+#[must_use]
+pub fn graphics_memory() -> Option<GraphicsMemory> {
+    #[cfg(windows)]
+    let (total, used) = crate::windows::computer::graphics_memory()?;
+    #[cfg(target_os = "linux")]
+    let (total, used) = crate::linux::graphics_memory()?;
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let (total, used) = (0_u64, 0);
+    (total > 0).then(|| GraphicsMemory {
+        total,
+        free: total.saturating_sub(used),
+    })
+}
+
 /// Bytes the user may still write into `folder`, which need not exist yet.
 /// `None` if the system does not tell.
 #[must_use]
@@ -57,6 +82,9 @@ mod tests {
     fn looks_without_failing() {
         let cards = graphics_cards();
         assert!(cards.is_sorted_by(|a, b| a.memory >= b.memory));
+        if let Some(memory) = graphics_memory() {
+            assert!(memory.free <= memory.total && memory.total > 0);
+        }
         let folder = std::env::temp_dir().join("not/there/yet");
         assert_eq!(free_space(&folder).is_some(), cfg!(windows));
     }

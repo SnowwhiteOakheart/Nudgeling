@@ -258,6 +258,9 @@ pub enum DaemonToStage {
         /// A friend comes to visit now and then.
         #[serde(default)]
         has_visitors: bool,
+        /// Whether the models leave the graphics card to a game.
+        #[serde(default)]
+        makes_room: MakesRoom,
     },
 
     /// Music plays: move to it until this comes without a beat. Sent again
@@ -620,6 +623,8 @@ pub enum VoiceState {
     Ready,
     /// Not set up or not started; the log says why.
     Failed,
+    /// The models left the graphics card to a game and come back afterwards.
+    Resting,
 }
 
 /// How well its needs are met, in percent: 100 = satisfied.
@@ -1088,6 +1093,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         has_visitors: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        makes_room: Option<MakesRoom>,
     },
 
     /// Puts something on the list of tasks.
@@ -1263,6 +1271,24 @@ pub enum Activity {
     Sleep,
     /// Works on a small laptop.
     Work,
+}
+
+/// When the models leave the graphics card to a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MakesRoom {
+    /// As soon as a game runs.
+    Always,
+    /// When the memory gets short beside it.
+    #[default]
+    Auto,
+    /// They stay.
+    Never,
+}
+
+impl MakesRoom {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 3] = [Self::Always, Self::Auto, Self::Never];
 }
 
 /// What sets one buddy's life apart from another's.

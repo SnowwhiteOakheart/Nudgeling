@@ -19,8 +19,8 @@ use nudgeling_desktop::{
     Autostart, DesktopAdapter, SystemCamera, Tray, TrayEvent, WindowInfo, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MemoryItem,
-    QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
+    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, LookTarget, MakesRoom,
+    MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -39,6 +39,7 @@ use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
 use crate::packs::Packs;
 use crate::perch::Percher;
+use crate::playtime::{self, Playtime, Room};
 use crate::plugins::Plugins;
 use crate::recollection;
 use crate::reflexes::Reflexes;
@@ -47,7 +48,7 @@ use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
 use crate::visit::Visits;
-use crate::voice::{self, Listening, VoiceDeps};
+use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::VoiceConfig;
 use crate::voice_tools::{DesktopTools, RestrictedDesktop};
 use crate::weather::{Weather, WeatherError};
@@ -129,6 +130,10 @@ struct Ctx {
     /// How the microphone is used.
     listening: Arc<watch::Sender<Listening>>,
     voice: Arc<Mutex<VoiceNow>>,
+    /// A game needs the graphics card and the models make room.
+    playing: Arc<watch::Sender<bool>>,
+    /// Its ears are away together with the models.
+    is_deaf: Arc<AtomicBool>,
     /// What it does and answers without a language model.
     reflexes: Reflexes,
     /// Whether the stage uses the leaner renderer.
@@ -238,10 +243,11 @@ const fn waking_up(language: UiLanguage) -> &'static str {
     )
 }
 
-/// How `settings` want the microphone used. Put away it does not listen.
-const fn listening(settings: &Settings, is_hidden: bool) -> Listening {
+/// How `settings` want the microphone used. Put away or without speech
+/// recognition it does not listen.
+const fn listening(settings: &Settings, is_away: bool) -> Listening {
     Listening {
-        on: settings.microphone && !is_hidden,
+        on: settings.microphone && !is_away,
         barge_in: settings.barge_in,
         needs_name: settings.needs_name,
     }
@@ -368,6 +374,15 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         ctx.set_voice(VoiceNow::without(VoiceState::Off));
         return;
     }
+    if *ctx.playing.borrow() {
+        tracing::info!("a game runs, the models wait");
+        ctx.set_voice(VoiceNow::without(VoiceState::Resting));
+        ctx.life.voice_settled();
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = until_playing(&ctx, false) => {}
+        }
+    }
     ctx.set_voice(VoiceNow {
         state: VoiceState::Loading,
         can_listen: config.microphone,
@@ -415,7 +430,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         () = ctx.shutdown.cancelled() => return,
         stack = voice::start(&config, &data_dir, deps, config.microphone) => stack,
     };
-    let stack = match stack {
+    let mut stack = match stack {
         Ok(s) => s,
         Err(e) => {
             tracing::error!(
@@ -464,8 +479,108 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     };
     ctx.set_voice(now);
     tracing::info!(?now, "voice loop ready");
-    ctx.shutdown.cancelled().await;
+    tokio::select! {
+        () = ctx.shutdown.cancelled() => {}
+        () = make_room_for_games(&ctx, &mut stack, now) => {}
+    }
     drop(stack);
+}
+
+/// Waits until a game begins or is over.
+async fn until_playing(ctx: &Ctx, playing: bool) {
+    let mut now = ctx.playing.subscribe();
+    if now.wait_for(|p| *p == playing).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
+/// Stops the models while a game runs and starts them again afterwards.
+/// `ready`: how the voice is with all of them.
+async fn make_room_for_games(ctx: &Ctx, stack: &mut VoiceStack, ready: VoiceNow) {
+    /// A game that just ended may still hold its memory.
+    const TRIES: u32 = 4;
+    const AGAIN_AFTER: Duration = Duration::from_secs(20);
+    loop {
+        until_playing(ctx, true).await;
+        ctx.set_deaf(true);
+        if !stack.make_room().await {
+            tracing::info!("a game runs, but the models are not ours to stop");
+            ctx.set_deaf(false);
+            until_playing(ctx, false).await;
+            continue;
+        }
+        ctx.set_voice(VoiceNow {
+            thinks: stack.conversation.thinks(),
+            ..VoiceNow::without(VoiceState::Resting)
+        });
+        let mut tries = 0;
+        while tries < TRIES {
+            until_playing(ctx, false).await;
+            ctx.set_voice(VoiceNow {
+                state: VoiceState::Loading,
+                ..ready
+            });
+            let is_back = tokio::select! {
+                back = stack.come_back() => back,
+                // The next game does not wait until everything is there.
+                () = until_playing(ctx, true) => {
+                    ctx.set_voice(VoiceNow::without(VoiceState::Resting));
+                    stack.make_room().await;
+                    tries = 0;
+                    continue;
+                }
+            };
+            if is_back {
+                break;
+            }
+            tries += 1;
+            tokio::time::sleep(AGAIN_AFTER).await;
+            if *ctx.playing.borrow() {
+                stack.make_room().await;
+                ctx.set_voice(VoiceNow::without(VoiceState::Resting));
+                tries = 0;
+            }
+        }
+        let is_deaf = stack.lacks(voice::STT);
+        ctx.set_deaf(is_deaf);
+        ctx.set_voice(VoiceNow {
+            state: if stack.lacks(voice::TTS) {
+                VoiceState::Failed
+            } else {
+                ready.state
+            },
+            can_listen: ready.can_listen && !is_deaf,
+            thinks: stack.conversation.thinks(),
+        });
+    }
+}
+
+/// Looks for games as long as the user wants to make room for them.
+async fn watch_for_games(ctx: Ctx, mut playtime: Playtime, mut room: Room) {
+    let mut interval = tokio::time::interval(playtime::LOOK_EVERY);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        let wish = ctx.settings().makes_room;
+        let is_playing = if wish == MakesRoom::Never {
+            playtime = Playtime::default();
+            false
+        } else {
+            playtime.look(ctx.desktop.as_ref())
+        };
+        let memory = if room.asks_for_memory(wish, is_playing) {
+            let reading = tokio::task::spawn_blocking(nudgeling_desktop::graphics_memory);
+            reading.await.ok().flatten()
+        } else {
+            None
+        };
+        let makes_room = room.decide(wish, is_playing, memory);
+        ctx.playing
+            .send_if_modified(|p| std::mem::replace(p, makes_room) != makes_room);
+    }
 }
 
 impl Ctx {
@@ -524,8 +639,15 @@ impl Ctx {
     }
 
     fn set_listening(&self) {
-        let now = listening(&self.settings(), self.is_hidden());
+        let is_away = self.is_hidden() || self.is_deaf.load(Ordering::Relaxed);
+        let now = listening(&self.settings(), is_away);
         self.listening.send_replace(now);
+    }
+
+    /// Closes the microphone because nobody understands what it hears.
+    fn set_deaf(&self, is_deaf: bool) {
+        self.is_deaf.store(is_deaf, Ordering::Relaxed);
+        self.set_listening();
     }
 
     /// Puts the figure away until the user wants it back or an alarm rings, or
@@ -868,6 +990,19 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let stored = Settings::load(memory.as_deref(), defaults);
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
+    let mut playtime = Playtime::default();
+    let mut room = Room::default();
+    let is_playing = stored.makes_room != MakesRoom::Never && playtime.first_look(desktop.as_ref());
+    let need = match &voice_config {
+        Some(Ok(voice)) if is_playing => voice.graphics_need(),
+        _ => 0,
+    };
+    let is_playing = room.at_start(
+        stored.makes_room,
+        is_playing,
+        nudgeling_desktop::graphics_memory,
+        need,
+    );
     let life = life
         .with_nudges(Arc::clone(&runner), settings.clone())
         .with_weather(weather.clone());
@@ -908,6 +1043,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         autostart: config.autostart.filter(Autostart::is_supported),
         listening: Arc::new(watch::Sender::new(listening(&stored, false))),
         voice: Arc::new(Mutex::new(VoiceNow::without(VoiceState::Off))),
+        playing: Arc::new(watch::Sender::new(is_playing)),
+        is_deaf: Arc::default(),
         lean_graphics: Arc::new(watch::Sender::new(stored.lean_graphics)),
         memory,
         life,
@@ -970,6 +1107,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     tasks.spawn(mood_ticker(ctx.clone()));
     tasks.spawn(backups.run(shutdown.clone()));
     tasks.spawn(quiet_while_hidden(ctx.clone()));
+    tasks.spawn(watch_for_games(ctx.clone(), playtime, room));
     if config.tray {
         tasks.spawn(tray_loop(ctx.clone()));
     }
@@ -1311,6 +1449,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 starts_with_system,
                 accessory,
                 has_visitors,
+                makes_room,
             } => {
                 if let Some(on) = starts_with_system {
                     ctx.start_with_system(on);
@@ -1343,6 +1482,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
+                    s.makes_room = makes_room.unwrap_or(s.makes_room);
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {

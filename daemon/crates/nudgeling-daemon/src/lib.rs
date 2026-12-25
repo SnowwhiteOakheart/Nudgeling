@@ -16,6 +16,7 @@
 //! * [`reflexes`] — what it does and answers without a language model.
 //! * [`pastimes`] — what it does for minutes at a time.
 //! * [`senses`] — that the user types, and roughly what they are busy with.
+//! * [`playtime`] — whether a game needs the graphics card.
 //! * [`settings`] — switches of the user.
 //! * [`backup`] — copies of the memory, and putting them back.
 //! * [`crash`] — writes down what crashed.
@@ -47,6 +48,7 @@ pub mod packs;
 pub mod pastimes;
 pub mod paths;
 pub mod perch;
+pub mod playtime;
 pub mod plugins;
 pub mod recollection;
 pub mod reflexes;

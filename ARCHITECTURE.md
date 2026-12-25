@@ -144,13 +144,13 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `makes_room`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
-| `voice_status` | `off`, `loading`, `ready` or `failed`, `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
+| `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
@@ -659,8 +659,14 @@ Never the window in use, a maximized or tiny one, or one hidden behind another.
 | Headroom (compositor, browser, games) | ≥ 1.5 GB | — | daemon checks free VRAM before model load ⏳ |
 | **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
 
-Planned ⏳: when a fullscreen game is detected, the daemon may unload the LLM to free VRAM; remote providers can take over if
-allowed. Until then hiding the figure frees only the stage's share, the models stay loaded.
+**Room for games** (`playtime.rs`, setting `makes_room`: `always`, `auto` or `never`): a window in front that has a monitor to itself for 5 s and is no
+browser, player or slide show counts as a game, until its window is gone (10 s), smaller (2 min) or minimized for 30 min. With `always` the models
+then make room; with `auto` (at first) only when twice in a row less than 10 % of the card or 1.5 GB is free, and until the game ends. The
+reading counts all programs (Windows performance counters, `amdgpu` on Linux); a card that does not tell counts as full.
+`VoiceStack::make_room` lets the turn end and stops the servers it started on the card; the embedding model runs on the processor and
+stays. `Conversation` lives on with its history (`Rest`): fixed lines without a voice, or the remote model if the user allowed one.
+Afterwards `come_back` starts the servers on the same ports, four times at most. If a game runs already when the daemon starts, the
+models wait for its end, with `auto` only if they would not fit beside it (size of their files plus a quarter). Hiding the figure frees only the stage's share.
 
 ---
 

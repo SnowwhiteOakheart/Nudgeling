@@ -8,6 +8,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Added
 
 - Über deiner Figur wird der Mauszeiger zu einer Hand, die sich an Kopf und Körper anschmiegt, sodass Kraulen auch wie Kraulen aussieht. Beim Tragen greift die Hand zu.
+- Wird der Grafikspeicher bei einem Spiel knapp, geben Stimme und Sprachmodell ihren Anteil frei und kommen danach von selbst zurück. So lange kennt deine Figur nur feste Sätze. Unter System wählst du, ob das immer, automatisch oder nie passiert.
 
 ## [0.5.0] - 2026-12-25
 

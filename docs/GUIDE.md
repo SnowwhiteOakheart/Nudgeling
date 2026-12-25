@@ -60,7 +60,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 * **Verhalten:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
-* **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer and the
+* **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "Über Nudgeling" shows the version and what is new in it.
 
 ### The icon beside the clock
@@ -112,6 +112,17 @@ not tell that it is one; asking works anyway. Switching off window titles switch
 
 With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
 halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.
+
+**While you play** ("Grafikspeicher für Spiele freigeben" under System) you choose when the language model, the voice and the speech
+recognition leave the graphics card:
+
+- **Automatisch** (at first): only when less than a tenth of the memory, or 1.5 GB, is left beside the game
+- **Immer:** as soon as a game fills the screen for five seconds
+- **Nie:** they stay
+
+Until the game ends, the microphone is closed and the buddy only understands typed fixed phrases; then everything comes back by
+itself. A minimized game counts as running for half an hour. Films, browsers and slides are no games. Model servers you started
+yourself are left alone.
 
 Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation
 and what the buddy remembers go to that provider (pictures never do):

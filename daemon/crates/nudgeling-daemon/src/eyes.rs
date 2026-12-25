@@ -7,7 +7,7 @@
 //! in a window may try to give orders. The diary never sees the answer.
 
 use std::io::Cursor;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::Context as _;
@@ -75,18 +75,27 @@ impl View {
 
 /// The vision model, once it is running.
 #[derive(Debug, Clone, Default)]
-pub struct Eyes(Arc<OnceLock<Arc<dyn LlmProvider>>>);
+pub struct Eyes(Arc<Mutex<Option<Arc<dyn LlmProvider>>>>);
 
 impl Eyes {
-    /// The model is up. Only the first call counts.
+    fn lock(&self) -> MutexGuard<'_, Option<Arc<dyn LlmProvider>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The model is up.
     pub fn open(&self, llm: Arc<dyn LlmProvider>) {
-        let _ = self.0.set(llm);
+        *self.lock() = Some(llm);
+    }
+
+    /// The model is gone for now.
+    pub fn close(&self) {
+        *self.lock() = None;
     }
 
     /// `true` once it can see.
     #[must_use]
     pub fn are_open(&self) -> bool {
-        self.0.get().is_some()
+        self.lock().is_some()
     }
 
     /// Answers `question` about `picture`, a picture of `view`, in `language`.
@@ -100,7 +109,10 @@ impl Eyes {
         question: &str,
         language: Language,
     ) -> anyhow::Result<String> {
-        let llm = self.0.get().context("the vision model is not running")?;
+        let llm = self
+            .lock()
+            .clone()
+            .context("the vision model is not running")?;
         let data = tokio::task::spawn_blocking(move || encode(picture)).await??;
         let mut message = ChatMessage::text(Role::User, question);
         message.content.insert(
@@ -221,5 +233,7 @@ mod tests {
             .await
             .expect("answer");
         assert_eq!(seen, "Ein graues Bild.");
+        eyes.close();
+        assert!(!eyes.are_open());
     }
 }

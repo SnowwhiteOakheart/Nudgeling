@@ -3,8 +3,8 @@
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
-    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon,
-    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
+    Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem,
+    StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -106,7 +106,9 @@ settings!(
     /// What it wears.
     accessory: Accessory,
     /// A friend visits now and then.
-    has_visitors: bool
+    has_visitors: bool,
+    /// When the models leave the graphics card to a game.
+    makes_room: MakesRoom
     ;
     /// Starts with the session; `None` where that is impossible.
     starts_with_system: bool,
@@ -142,6 +144,7 @@ impl Default for Settings {
             notices_computer: false,
             accessory: Accessory::None,
             has_visitors: false,
+            makes_room: MakesRoom::default(),
             starts_with_system: None,
             blossom: None,
             blossom_color: None,
@@ -414,7 +417,15 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(bool, u8, UiLanguage, Language, Temperament, Accessory);
+same_on_the_wire!(
+    bool,
+    u8,
+    UiLanguage,
+    Language,
+    Temperament,
+    Accessory,
+    MakesRoom
+);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -505,6 +516,7 @@ mod tests {
             accessory: Accessory::Crown,
             accessories: vec![Accessory::Crown],
             has_visitors: false,
+            makes_room: MakesRoom::Always,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });

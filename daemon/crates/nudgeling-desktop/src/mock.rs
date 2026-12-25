@@ -54,6 +54,11 @@ impl MockDesktop {
         state.windows.push(info);
     }
 
+    /// The window `id` is closed.
+    pub fn remove_window(&self, id: WindowId) {
+        self.lock().windows.retain(|w| w.id != id);
+    }
+
     /// No window gets narrower than this.
     pub fn set_min_width(&self, width: i32) {
         self.lock().min_width = width;

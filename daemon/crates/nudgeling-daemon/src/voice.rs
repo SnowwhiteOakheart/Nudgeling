@@ -9,7 +9,7 @@
 //!                                         CrispASR TTS ─► Speaker ─► speak_viseme → stage
 //! ```
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -31,7 +31,7 @@ use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
-use crate::conversation::{Conversation, ConversationParts, Voice};
+use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
 use crate::ipc::StageHub;
 use crate::life::SharedCompanion;
@@ -53,6 +53,12 @@ pub struct VoiceStack {
     /// TTS client (None without a voice).
     pub tts: Option<TtsClient>,
     servers: Vec<ManagedServer>,
+    /// Names of the servers that were stopped to make room.
+    stopped: Vec<&'static str>,
+    config: VoiceConfig,
+    data_dir: PathBuf,
+    /// With the model that sees, if one does.
+    eyes: Option<(Eyes, Arc<dyn LlmProvider>)>,
     /// Ends with the stack.
     _upkeep: tokio::task::JoinSet<()>,
 }
@@ -66,7 +72,106 @@ impl VoiceStack {
             .map(|s| (s.name, s.url.clone(), s.is_owned()))
             .collect()
     }
+
+    /// Stops the servers on the graphics card, at the latest a moment after the
+    /// turn that is going on. Those that were running before stay. `false` if
+    /// there was nothing to give back.
+    pub async fn make_room(&mut self) -> bool {
+        let is_ours = |s: &ManagedServer| s.is_owned() && ON_THE_CARD.contains(&s.name);
+        if !self.servers.iter().any(is_ours) {
+            return !self.stopped.is_empty();
+        }
+        let deadline = Instant::now() + FINISHES_WITHIN;
+        while self.conversation.is_busy() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let (ours, others) = std::mem::take(&mut self.servers)
+            .into_iter()
+            .partition::<Vec<_>, _>(is_ours);
+        self.servers = others;
+        self.stopped.extend(ours.iter().map(|s| s.name));
+        let stand_in = {
+            let config = self.config.clone();
+            tokio::task::spawn_blocking(move || route(&config, None)).await
+        };
+        self.tell(stand_in.ok().flatten());
+        // Whatever still asks one of them would only get an error.
+        self.conversation.interrupt();
+        for server in ours {
+            server.stop().await;
+        }
+        tracing::info!(stopped = ?self.stopped, "graphics memory is free");
+        true
+    }
+
+    /// Starts the stopped servers again; `false` if one did not come back.
+    /// Dropped before it is done, nothing has changed.
+    pub async fn come_back(&mut self) -> bool {
+        let started = Instant::now();
+        let (config, data_dir) = (&self.config, self.data_dir.as_path());
+        let logs = data_dir.join("logs");
+        let starting = self.stopped.iter().map(|&name| {
+            let logs = &logs;
+            async move {
+                let language = config.language.as_str();
+                or_without(
+                    name,
+                    match name {
+                        LLM => servers::start_llm(&config.llm, logs).await,
+                        TTS => servers::start_speech(name, &config.tts, language, data_dir).await,
+                        _ => servers::start_speech(name, &config.stt, language, data_dir).await,
+                    },
+                )
+            }
+        });
+        let back = futures_util::future::join_all(starting).await;
+        self.servers.extend(back.into_iter().flatten());
+        self.stopped
+            .retain(|name| !self.servers.iter().any(|s| s.name == *name));
+        let stand_in = self.conversation.llm().filter(|_| self.lacks(LLM));
+        self.tell(stand_in);
+        if let Err(err) = self.conversation.warm_up().await {
+            tracing::warn!("prompt cache warm-up failed: {err:#}");
+        }
+        let secs = started.elapsed().as_secs_f32();
+        tracing::info!(secs, missing = ?self.stopped, "the models are back");
+        self.stopped.is_empty()
+    }
+
+    /// The server `name` was stopped and is not back yet.
+    #[must_use]
+    pub fn lacks(&self, name: &str) -> bool {
+        self.stopped.contains(&name)
+    }
+
+    /// Tells conversation and eyes what is missing.
+    fn tell(&self, stand_in: Option<Arc<dyn LlmProvider>>) {
+        let mind = self.lacks(LLM);
+        if let Some((eyes, llm)) = &self.eyes {
+            if mind {
+                eyes.close();
+            } else {
+                eyes.open(Arc::clone(llm));
+            }
+        }
+        self.conversation.set_rest(Rest {
+            mind,
+            voice: self.lacks(TTS),
+            stand_in,
+        });
+    }
 }
+
+/// Names of the servers.
+const LLM: &str = "llm";
+/// See [`LLM`].
+pub const TTS: &str = "tts";
+/// See [`LLM`].
+pub const STT: &str = "stt";
+/// They hold graphics memory; the embedding model does not.
+const ON_THE_CARD: [&str; 3] = [LLM, TTS, STT];
+/// A turn may go on this long before it is cut off to make room.
+const FINISHES_WITHIN: Duration = Duration::from_secs(8);
 
 /// Shared inputs for [`start`].
 #[derive(Debug, Clone)]
@@ -144,7 +249,7 @@ pub async fn start(
         }
         or_without(
             "voice",
-            servers::start_speech("tts", &config.tts, &config.language, data_dir).await,
+            servers::start_speech(TTS, &config.tts, &config.language, data_dir).await,
         )
     };
     let stt = async {
@@ -153,7 +258,7 @@ pub async fn start(
         }
         or_without(
             "speech recognition",
-            servers::start_speech("stt", &config.stt, &config.language, data_dir).await,
+            servers::start_speech(STT, &config.stt, &config.language, data_dir).await,
         )
     };
     let (llm, tts, stt, embedding) = tokio::join!(llm, tts, stt, embedding);
@@ -183,8 +288,12 @@ pub async fn start(
         .transpose()?
         .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>);
     // Pictures only ever go to the model on this machine.
-    if let Some(local) = local_llm.as_ref().filter(|_| can_see) {
-        deps.eyes.open(Arc::clone(local));
+    let eyes = local_llm
+        .clone()
+        .filter(|_| can_see)
+        .map(|local| (deps.eyes.clone(), local));
+    if let Some((eyes, local)) = &eyes {
+        eyes.open(Arc::clone(local));
     }
     let provider = {
         let (config, local) = (config.clone(), local_llm.clone());
@@ -243,6 +352,10 @@ pub async fn start(
         stt: stt_client,
         tts: tts_client,
         servers: all,
+        stopped: Vec::new(),
+        config: config.clone(),
+        data_dir: data_dir.to_owned(),
+        eyes,
         _upkeep: upkeep,
     })
 }
@@ -323,6 +436,8 @@ pub struct SelfTest {
     pub muted: bool,
     /// Write an episode about the turns into this memory and print it.
     pub diary: Option<Arc<dyn MemoryStore>>,
+    /// Then stop the models as for a game, start them again and talk once more.
+    pub make_room: bool,
     /// Listen to the microphone for this many seconds afterwards.
     pub listen_secs: u64,
 }
@@ -340,7 +455,7 @@ pub async fn self_test(
     let with_stt = test.roundtrip || test.listen_secs > 0;
     let settings = deps.settings.clone();
     let started = Instant::now();
-    let stack = start(config, data_dir, deps, with_stt).await?;
+    let mut stack = start(config, data_dir, deps, with_stt).await?;
     stack.conversation.set_muted(test.muted);
     println!(
         "servers ready after {:.1}s:",
@@ -447,6 +562,31 @@ pub async fn self_test(
                 ""
             }
         );
+    }
+
+    if test.make_room {
+        let free = || nudgeling_desktop::graphics_memory().map(|m| m.free >> 20);
+        println!("\nfree graphics memory: {:?} MiB", free());
+        let t = Instant::now();
+        anyhow::ensure!(stack.make_room().await, "there is nothing to stop");
+        println!("room made after {} ms", t.elapsed().as_millis());
+        println!("free graphics memory: {:?} MiB", free());
+        println!(
+            "the models need about {} MiB",
+            stack.config.graphics_need() >> 20
+        );
+        let report = stack.conversation.respond("Wie geht es dir?").await;
+        println!("without models: {}", report.reply);
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let t = Instant::now();
+        anyhow::ensure!(stack.come_back().await, "not every model came back");
+        println!("back after {:.1} s", t.elapsed().as_secs_f32());
+        let report = stack
+            .conversation
+            .respond("Worüber haben wir eben geredet?")
+            .await;
+        anyhow::ensure!(!report.without_model, "the language model did not answer");
+        println!("buddy: {}", report.reply);
     }
 
     if let Some(memory) = &test.diary {

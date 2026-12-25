@@ -1,7 +1,7 @@
 //! The four pages of the settings.
 
 use egui::{Color32, Stroke, vec2};
-use nudgeling_protocol::{Accessory, BlossomColor, Temperament, VoiceState};
+use nudgeling_protocol::{Accessory, BlossomColor, MakesRoom, Temperament, VoiceState};
 
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
@@ -102,6 +102,36 @@ impl Menu {
                     }
                 });
             }
+        });
+    }
+
+    fn makes_room(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        let chosen = view.settings.makes_room;
+        widgets::card(ui, |ui| {
+            let (_, help) = text::makes_room(chosen);
+            widgets::name_and_help(ui, view.t(T::MakesRoom), view.t(help));
+            ui.add_space(5.0);
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for choice in MakesRoom::ALL {
+                    let (name, _) = text::makes_room(choice);
+                    let button = widgets::Button::new(view.t(name), Kind::Choice)
+                        .selected(chosen == choice)
+                        .text_size(13.0)
+                        .sized(ui, vec2(width, 28.0));
+                    if button.clicked() {
+                        self.change(
+                            SettingsChange {
+                                makes_room: Some(choice),
+                                ..SettingsChange::default()
+                            },
+                            events,
+                        );
+                    }
+                }
+            });
         });
     }
 
@@ -384,6 +414,7 @@ impl Menu {
         let listens = voice.is_some_and(|v| v.can_listen);
         let help = match voice.map(|v| v.state) {
             Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
+            Some(VoiceState::Resting) => Some((T::RestingHelp, DIM)),
             Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
             Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
                 Some((T::FixedPhrasesHelp, DIM))
@@ -496,6 +527,7 @@ impl Menu {
                 events,
             );
         }
+        self.makes_room(ui, view, events);
         let (_, open) = widgets::row(
             ui,
             view.t(T::DataFolder),

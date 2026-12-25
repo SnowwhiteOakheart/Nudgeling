@@ -30,6 +30,15 @@ impl ManagedServer {
     pub const fn is_owned(&self) -> bool {
         self.child.is_some()
     }
+
+    /// Ends it if this process owns it; its memory is free afterwards.
+    pub async fn stop(mut self) {
+        if let Some(child) = &mut self.child
+            && let Err(err) = child.kill().await
+        {
+            tracing::warn!(name = self.name, %err, "server not stopped");
+        }
+    }
 }
 
 /// Models that think before they answer keep the user waiting for seconds and

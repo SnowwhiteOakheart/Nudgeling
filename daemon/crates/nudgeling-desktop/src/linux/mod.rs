@@ -194,6 +194,20 @@ pub(crate) fn now_playing() -> Result<Option<Playing>> {
     media::playing().map_err(|err| DesktopError::Ipc(format!("media players: {err}")))
 }
 
+/// Total and used memory of the largest card; only the driver for AMD tells.
+pub(crate) fn graphics_memory() -> Option<(u64, u64)> {
+    let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok()?.trim().parse().ok();
+    std::fs::read_dir("/sys/class/drm")
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let device = entry.path().join("device");
+            let total: u64 = read(device.join("mem_info_vram_total"))?;
+            Some((total, read(device.join("mem_info_vram_used"))?))
+        })
+        .max()
+}
+
 /// From the first line of `/proc/stat`.
 pub(crate) fn processor_time() -> Option<ProcessorTime> {
     parse_stat(&std::fs::read_to_string("/proc/stat").ok()?)

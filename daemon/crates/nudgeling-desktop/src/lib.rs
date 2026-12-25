@@ -46,7 +46,9 @@ use std::time::Duration;
 
 pub use autostart::Autostart;
 pub use camera::{Camera, CameraError, SystemCamera};
-pub use computer::{GraphicsCard, free_space, graphics_cards, speaks_german};
+pub use computer::{
+    GraphicsCard, GraphicsMemory, free_space, graphics_cards, graphics_memory, speaks_german,
+};
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;
 pub use location::{Location, LocationError, Locator, SystemLocator};

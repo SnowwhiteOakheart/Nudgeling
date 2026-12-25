@@ -76,6 +76,17 @@ pub struct Voice {
     pub speaker: Arc<Speaker>,
 }
 
+/// What it does without while its models leave the graphics card to a game.
+#[derive(Debug, Clone, Default)]
+pub struct Rest {
+    /// The language model on this machine is gone.
+    pub mind: bool,
+    /// The voice is gone.
+    pub voice: bool,
+    /// Answers meanwhile, if the user allowed one elsewhere.
+    pub stand_in: Option<Arc<dyn LlmProvider>>,
+}
+
 /// Shared state of the spoken conversation.
 #[derive(Debug)]
 pub struct Conversation {
@@ -110,6 +121,7 @@ pub struct Conversation {
     finished: Notify,
     /// It has a voice but the user wants it silent: it writes.
     silent: AtomicBool,
+    rest: Mutex<Rest>,
 }
 
 /// Construction parameters.
@@ -417,6 +429,7 @@ impl Conversation {
             started_at: Mutex::new(HashMap::new()),
             finished: Notify::new(),
             silent: AtomicBool::new(false),
+            rest: Mutex::default(),
         });
         let weak = Arc::downgrade(&this);
         tokio::spawn(async move {
@@ -459,9 +472,24 @@ impl Conversation {
         self.voice.as_ref().is_some_and(|v| !v.speaker.is_idle())
     }
 
-    /// Its voice, unless it is silent.
+    fn lock_rest(&self) -> MutexGuard<'_, Rest> {
+        self.rest.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What is missing from now on; the default is nothing.
+    pub fn set_rest(&self, rest: Rest) {
+        *self.lock_primed() = None;
+        *self.lock_rest() = rest;
+    }
+
+    /// The language model on this machine is away for a while.
+    pub(crate) fn rests(&self) -> bool {
+        self.lock_rest().mind
+    }
+
+    /// Its voice, unless it is silent or away.
     fn voice(&self) -> Option<&Voice> {
-        let is_silent = self.silent.load(Ordering::Relaxed);
+        let is_silent = self.silent.load(Ordering::Relaxed) || self.lock_rest().voice;
         self.voice.as_ref().filter(|_| !is_silent)
     }
 
@@ -480,8 +508,8 @@ impl Conversation {
 
     /// Whether a language model answers.
     #[must_use]
-    pub const fn thinks(&self) -> bool {
-        self.llm.is_some()
+    pub fn thinks(&self) -> bool {
+        self.llm().is_some()
     }
 
     /// `true` while a turn or a fixed line is prepared or spoken.
@@ -549,9 +577,19 @@ impl Conversation {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The language model, if there is one.
-    pub(crate) const fn llm(&self) -> Option<&Arc<dyn LlmProvider>> {
-        self.llm.as_ref()
+    /// The language model, if there is one right now.
+    pub(crate) fn llm(&self) -> Option<Arc<dyn LlmProvider>> {
+        let rest = self.lock_rest();
+        if rest.mind {
+            rest.stand_in.clone()
+        } else {
+            self.llm.clone()
+        }
+    }
+
+    /// The one on this machine, if it is there right now.
+    fn local_llm(&self) -> Option<Arc<dyn LlmProvider>> {
+        self.local_llm.clone().filter(|_| !self.rests())
     }
 
     /// Queues synthesized speech; returns its clip id.
@@ -758,7 +796,7 @@ impl Conversation {
     /// LLM unreachable.
     pub async fn warm_up(&self) -> anyhow::Result<Duration> {
         let started = Instant::now();
-        let Some(llm) = &self.local_llm else {
+        let Some(llm) = self.local_llm() else {
             return Ok(Duration::ZERO);
         };
         let hello = self
@@ -808,11 +846,8 @@ impl Conversation {
 
     /// What was read in a window stays on this machine if a model here can
     /// answer; it is the one that did the reading.
-    fn model_for(&self, outside: bool) -> Option<&Arc<dyn LlmProvider>> {
-        self.local_llm
-            .as_ref()
-            .filter(|_| outside)
-            .or(self.llm.as_ref())
+    fn model_for(&self, outside: bool) -> Option<Arc<dyn LlmProvider>> {
+        self.local_llm().filter(|_| outside).or_else(|| self.llm())
     }
 
     fn lock_primed(&self) -> MutexGuard<'_, Option<(String, ChatMessage)>> {
@@ -823,7 +858,7 @@ impl Conversation {
     /// done. If a turn with the same text follows, its prompt is in the
     /// server's cache already. Changes nothing else and may be dropped.
     pub async fn prime(&self, user_text: &str) {
-        let Some(llm) = self.local_llm.as_ref().filter(|_| !self.is_busy()) else {
+        let Some(llm) = self.local_llm().filter(|_| !self.is_busy()) else {
             return;
         };
         let message = self.user_message(user_text).await;
@@ -951,7 +986,7 @@ impl Conversation {
         if let Some(stimulus) = tone.and_then(|reaction| reaction.stimulus) {
             self.feel(stimulus);
         }
-        if self.llm.is_none() {
+        if !self.thinks() {
             let handled = self.reflexes.play_or_move(user_text);
             return self.answer_alone(turn, &cancel, user_text, handled).await;
         }
@@ -1235,7 +1270,72 @@ impl Conversation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nudgeling_brain::llm::{Locality, ProviderDescriptor, ScriptedProvider};
     use nudgeling_brain::memory::SqliteMemoryStore;
+    use nudgeling_brain::mood::Personality;
+    use nudgeling_protocol::Temperament;
+
+    #[tokio::test]
+    async fn goes_on_talking_after_a_rest() {
+        let says = |text: &str| -> Arc<dyn LlmProvider> {
+            Arc::new(ScriptedProvider::new(
+                ProviderDescriptor {
+                    id: text.into(),
+                    locality: Locality::Local,
+                    vision: false,
+                    tools: false,
+                },
+                vec![LlmChunk::TextDelta { text: text.into() }],
+            ))
+        };
+        let hub = StageHub::new();
+        let settings = SharedSettings::default();
+        let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
+            Personality::default(),
+            1,
+        )));
+        let companion = life::load_companion(None, Temperament::default(), 1);
+        let local = says("Ich bin hier.");
+        let conversation = Conversation::new(
+            ConversationParts {
+                hub: hub.clone(),
+                llm: Some(Arc::clone(&local)),
+                local_llm: Some(local),
+                voice: None,
+                persona: PersonaConfig::default(),
+                settings: settings.clone(),
+                mood: Arc::clone(&mood),
+                memory: None,
+                temperature: 0.5,
+                max_tokens: 50,
+                tools: None,
+                companion: None,
+                reflexes: Reflexes::new(hub, companion, None, settings, mood),
+                associations: None,
+            },
+            mpsc::unbounded_channel().1,
+        );
+        assert_eq!(conversation.respond("Hallo").await.reply, "Ich bin hier.");
+        conversation.set_rest(Rest {
+            mind: true,
+            ..Rest::default()
+        });
+        assert!(!conversation.thinks() && conversation.rests());
+        assert!(conversation.respond("Hallo").await.without_model);
+        conversation.set_rest(Rest {
+            mind: true,
+            stand_in: Some(says("Von anderswo.")),
+            ..Rest::default()
+        });
+        assert_eq!(conversation.respond("Hallo").await.reply, "Von anderswo.");
+        conversation.set_rest(Rest::default());
+        assert_eq!(conversation.respond("Hallo").await.reply, "Ich bin hier.");
+        assert_eq!(
+            conversation.talk().take_all().len(),
+            3,
+            "remembers all of it"
+        );
+    }
 
     #[test]
     fn duplicate_tool_calls_are_dropped() {

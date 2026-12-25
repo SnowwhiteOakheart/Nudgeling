@@ -10,6 +10,7 @@ The details are in the phases below.
 **Built, but only tested with played parts. Somebody has to try it for real:**
 - the figure on the real desktop: icons, peeking, visitors, noticing what the user does, dancing to real music
 - the location service of Windows for the weather
+- making room on the graphics card beside a real game
 - the icon beside the clock, its shortcut, and sound after changing the headset
 - a real webcam, a real microphone with the Silero detector, laptop speakers (echo)
 - remote models with a real key, the embedding model, the download of the optional dances
@@ -18,7 +19,6 @@ The details are in the phases below.
 
 **Not built yet:**
 - first audio below 1.2 s (now 1.2–2.2 s)
-- giving graphics memory back while a game runs
 - webcam on Linux, looking at windows on Wayland, an overlay layer for Wayland (`wlr-layer-shell`)
 - a signed installer, packages for Linux, everything for macOS
 
@@ -220,6 +220,8 @@ She should feel like a living being: a Sim, but with a language model of her own
   program starts, there is no voice until the next start. **Not yet tried with a real change**
 - ✅ Icon beside the clock (Windows): hide and show, mute, microphone, back up and restore, logs, quit. Ctrl+Alt+N hides and shows
   from anywhere. **Not yet watched on the real desktop**; Windows 11 puts new icons behind the little arrow at first
+- ✅ Room for games: always, or when graphics memory gets short beside one, the models leave the card and return afterwards. Measured with the real
+  models, **not yet beside a real game**
 - ✅ Hidden there is no figure, no open microphone and nothing unasked. An alarm brings it back
 - ✅ The memory is backed up once a day and on demand, without window titles. What the user deletes disappears from the
   backups as well. A damaged memory is replaced by the newest sound backup at the start

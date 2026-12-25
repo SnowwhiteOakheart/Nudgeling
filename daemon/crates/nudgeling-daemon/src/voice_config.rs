@@ -345,6 +345,29 @@ impl PersonaConfig {
 }
 
 impl VoiceConfig {
+    /// Roughly how much graphics memory the models of the servers it starts
+    /// take, in bytes. May block shortly.
+    #[must_use]
+    pub fn graphics_need(&self) -> u64 {
+        let llm = &self.llm;
+        let mut files: Vec<&str> = Vec::new();
+        if llm.enabled && !llm.server.is_empty() {
+            files.extend([llm.model.as_str(), &llm.mmproj]);
+        }
+        for speech in [&self.tts, &self.stt] {
+            if !speech.server.is_empty() {
+                files.extend([speech.model.as_str(), &speech.codec_model]);
+            }
+        }
+        let bytes: u64 = files
+            .iter()
+            .filter_map(|file| std::fs::metadata(file).ok())
+            .map(|about| about.len())
+            .sum();
+        // Context and scratch space come on top.
+        bytes + bytes / 4
+    }
+
     /// The language the figure starts with; English if it cannot speak the one
     /// in the file.
     #[must_use]

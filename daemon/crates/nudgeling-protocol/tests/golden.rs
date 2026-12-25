@@ -8,11 +8,11 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
-    HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
-    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure, QuietHours,
-    ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament, Thing,
-    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem,
-    WindowId, WindowInteraction, WornAt,
+    HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MakesRoom,
+    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure,
+    QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament,
+    Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState,
+    WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -375,6 +375,7 @@ fn stage_settings() {
             accessory: Accessory::TopHat,
             accessories: vec![Accessory::Glasses, Accessory::TopHat],
             has_visitors: false,
+            makes_room: MakesRoom::Auto,
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
@@ -384,7 +385,7 @@ fn stage_settings() {
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
             "remembers_titles": false, "dances_along": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
-            "accessories": ["glasses", "top_hat"], "has_visitors": false
+            "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto"
         }),
     );
     assert_stage(
@@ -414,13 +415,14 @@ fn stage_settings() {
             starts_with_system: Some(true),
             accessory: Some(Accessory::PartyHat),
             has_visitors: None,
+            makes_room: Some(MakesRoom::Never),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false,
-            "starts_with_system": true, "accessory": "party_hat"
+            "starts_with_system": true, "accessory": "party_hat", "makes_room": "never"
         }),
     );
 }
@@ -719,6 +721,7 @@ fn voice_status() {
         (VoiceState::Loading, "loading"),
         (VoiceState::Ready, "ready"),
         (VoiceState::Failed, "failed"),
+        (VoiceState::Resting, "resting"),
     ] {
         assert_daemon(
             &DaemonToStage::VoiceStatus {

@@ -2,7 +2,8 @@
 //! figure says comes from the daemon.
 
 use nudgeling_protocol::{
-    Accessory, Activity, BlossomColor, Food, Language, MoodLabel, Temperament, UiLanguage,
+    Accessory, Activity, BlossomColor, Food, Language, MakesRoom, MoodLabel, Temperament,
+    UiLanguage,
 };
 
 macro_rules! texts {
@@ -121,6 +122,8 @@ texts! {
     FixedPhrases: "Ohne Sprachmodell", "No language model";
     FixedPhrasesHelp: "Es antwortet kein Sprachmodell. Feste Befehle gehen trotzdem, zum Beispiel „Timer 10 Minuten“, „Setz dich“ oder „Wirf eine Münze“.", "No language model answers. Fixed commands still work, such as “timer 10 minutes”, “sit down” or “flip a coin”.";
     NoConnection: "Keine Verbindung", "No connection";
+    Resting: "Macht Platz für dein Spiel", "Makes room for your game";
+    RestingHelp: "Stimme und Sprachmodell geben den Grafikspeicher frei, solange du spielst. Danach kommen sie von selbst zurück. Abschalten kannst du das unter System.", "Voice and language model leave the graphics memory to your game and come back by themselves. You can switch this off under System.";
     WakingUp: "Wird gerade wach …", "Waking up …";
     VoiceMissing: "Stimme fehlt", "Voice missing";
     Ready: "Bereit", "Ready";
@@ -212,6 +215,13 @@ texts! {
     MenuLanguageHelp: "Die Figur hat ihre eigene, unter Figur.", "The figure has its own, under Figure.";
     LeanGraphics: "Sparsame Grafik", "Lean graphics";
     LeanGraphicsHelp: "Braucht weniger Speicher und sieht etwas anders aus. Startet die Figur neu.", "Needs less memory and looks slightly different. Restarts the figure.";
+    MakesRoom: "Grafikspeicher für Spiele freigeben", "Free graphics memory for games";
+    MakesRoomAlways: "Immer", "Always";
+    MakesRoomAuto: "Automatisch", "Automatic";
+    MakesRoomNever: "Nie", "Never";
+    MakesRoomAlwaysHelp: "Sobald ein Spiel den Bildschirm füllt, machen Stimme und Sprachmodell Platz. Bis es endet, gibt es nur feste Sätze ohne Stimme.", "As soon as a game fills the screen, voice and language model make room. Until it ends there are only fixed phrases without a voice.";
+    MakesRoomAutoHelp: "Stimme und Sprachmodell bleiben beim Spielen da. Erst wenn der Grafikspeicher knapp wird, machen sie bis zum Ende des Spiels Platz.", "Voice and language model stay while you play. Only when graphics memory runs short do they make room until the game ends.";
+    MakesRoomNeverHelp: "Stimme und Sprachmodell bleiben immer geladen, auch wenn ein Spiel dadurch ruckelt.", "Voice and language model always stay loaded, even if a game stutters because of it.";
     Open: "Öffnen", "Open";
     About: "Über Nudgeling", "About Nudgeling";
     AboutText: "Ein bisschen Gesellschaft für deinen Desktop.", "A little company for your desktop.";
@@ -259,6 +269,16 @@ pub const fn food(food: Food) -> T {
         Food::Cake => T::Cake,
         Food::Onigiri => T::Onigiri,
         Food::Tea => T::Tea,
+    }
+}
+
+/// Name of a choice and what it does.
+#[must_use]
+pub const fn makes_room(choice: MakesRoom) -> (T, T) {
+    match choice {
+        MakesRoom::Always => (T::MakesRoomAlways, T::MakesRoomAlwaysHelp),
+        MakesRoom::Auto => (T::MakesRoomAuto, T::MakesRoomAutoHelp),
+        MakesRoom::Never => (T::MakesRoomNever, T::MakesRoomNeverHelp),
     }
 }
 

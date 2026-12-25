@@ -282,6 +282,11 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
         biased;
         () = talks_again => conversation.talk().put_back(talk),
         done = work => if let Err(err) = done {
+            if conversation.rests() {
+                // The model had to go in the middle of it.
+                conversation.talk().put_back(talk);
+                return;
+            }
             tracing::warn!("cannot write down the conversation: {err:#}");
         },
     }

@@ -580,6 +580,7 @@ fn describe_voice(
     }
     match voice.map(|v| (v.state, v.can_listen)) {
         Some((VoiceState::Loading, _)) => (T::WakingUp, WAITING),
+        Some((VoiceState::Resting, _)) => (T::Resting, DIM),
         Some((VoiceState::Failed, _)) => (T::VoiceMissing, BAD),
         Some((VoiceState::Ready, listens)) => {
             let text = if voice.is_some_and(|v| !v.thinks) {
