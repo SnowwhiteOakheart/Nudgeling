@@ -6,6 +6,7 @@
 //! Note: CrispASR's JSON parser rejects `\uXXXX` escapes; serde_json writes
 //! raw UTF-8, which works.
 
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::json;
@@ -58,8 +59,8 @@ async fn check(response: reqwest::Response) -> Result<reqwest::Response, SpeechE
 #[derive(Debug, Clone)]
 pub struct TtsClient {
     base_url: String,
-    /// Preset voice name (Qwen3-TTS: vivian, serena, ono_anna, sohee, ryan, …).
-    pub voice: Option<String>,
+    /// The same for all clones. Preset voice name (Qwen3-TTS: vivian, serena, ono_anna, sohee, ryan, …).
+    voice: Arc<Mutex<Option<String>>>,
     /// See [`Self::in_pieces`].
     in_pieces: bool,
     http: reqwest::Client,
@@ -73,7 +74,7 @@ impl TtsClient {
     pub fn new(base_url: impl Into<String>, voice: Option<String>) -> Result<Self, SpeechError> {
         Ok(Self {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
-            voice,
+            voice: Arc::new(Mutex::new(voice)),
             in_pieces: false,
             http: client(Duration::from_secs(60))?,
         })
@@ -84,6 +85,20 @@ impl TtsClient {
     pub const fn in_pieces(mut self, in_pieces: bool) -> Self {
         self.in_pieces = in_pieces;
         self
+    }
+
+    /// The preset voice it speaks with.
+    #[must_use]
+    pub fn voice(&self) -> Option<String> {
+        self.voice
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// This client and its clones speak with another preset voice from now on.
+    pub fn set_voice(&self, voice: &str) {
+        *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = Some(voice.to_owned());
     }
 
     /// Synthesizes one chunk. `language` is a code, e.g. `de`; `style` an
@@ -138,8 +153,8 @@ impl TtsClient {
             "response_format": if in_pieces { "pcm" } else { "wav" },
             "stream": in_pieces,
         });
-        if let Some(voice) = &self.voice {
-            body["voice"] = voice.clone().into();
+        if let Some(voice) = self.voice() {
+            body["voice"] = voice.into();
         }
         if let Some(style) = style.filter(|s| !s.trim().is_empty()) {
             body["instructions"] = style.trim().into();
@@ -362,6 +377,13 @@ mod tests {
             let _ = stream.write_all(b"0\r\n\r\n").await;
         });
         format!("http://{address}")
+    }
+
+    #[test]
+    fn clones_change_their_voice_together() {
+        let client = TtsClient::new("http://127.0.0.1:1", Some("vivian".into())).expect("client");
+        client.clone().set_voice("serena");
+        assert_eq!(client.voice().as_deref(), Some("serena"));
     }
 
     #[tokio::test]

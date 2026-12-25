@@ -7,11 +7,11 @@
 
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
-    CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
-    HideState, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, LookTarget,
-    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg,
-    OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
+    CarryState, CatchItem, DaemonToStage, Descent, Expression, FigureVoice, FirstItem, Food,
+    Gesture, Hand, HideState, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion,
+    LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars,
+    OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon,
+    TaskItem, Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
     VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -416,6 +416,7 @@ fn stage_settings() {
             has_visitors: false,
             makes_room: MakesRoom::Auto,
             looks_up: true,
+            figure_voice: Some(FigureVoice::OnoAnna),
         },
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
@@ -426,7 +427,8 @@ fn stage_settings() {
             "remembers_titles": false, "dances_along": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
-            "looks_up": true
+            "looks_up": true,
+            "figure_voice": "ono_anna"
         }),
     );
     assert_stage(
@@ -458,6 +460,7 @@ fn stage_settings() {
             has_visitors: None,
             makes_room: Some(MakesRoom::Never),
             looks_up: Some(false),
+            figure_voice: Some(FigureVoice::Ryan),
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
@@ -465,7 +468,8 @@ fn stage_settings() {
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
-            "looks_up": false
+            "looks_up": false,
+            "figure_voice": "ryan"
         }),
     );
 }

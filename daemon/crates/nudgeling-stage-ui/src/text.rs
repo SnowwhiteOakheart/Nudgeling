@@ -2,8 +2,8 @@
 //! figure says comes from the daemon.
 
 use nudgeling_protocol::{
-    Accessory, Activity, BlossomColor, Food, Language, MakesRoom, MoodLabel, Temperament,
-    UiLanguage,
+    Accessory, Activity, BlossomColor, FigureVoice, Food, Language, MakesRoom, MoodLabel,
+    Temperament, UiLanguage,
 };
 
 macro_rules! texts {
@@ -115,6 +115,16 @@ texts! {
     ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Dafür wird kein Titel gespeichert.", "Tells roughly what you are doing. No title is stored for that.";
     RememberTitles: "Fenstertitel merken", "Remember window titles";
     RememberTitlesHelp: "Du stimmst zu, dass Nudgeling Titel und Dauer deiner Fenster 30 Tage lang auf diesem Computer speichert und dem Sprachmodell mitgibt, auch einem Anbieter im Internet, falls du einen eingerichtet hast. Private Browserfenster und Passwortmanager bleiben außen vor. Beim Ausschalten wird alles gelöscht.", "You agree that Nudgeling stores title and duration of your windows on this computer for 30 days and gives them to the language model, also to a provider on the internet if you set one up. Private browser windows and password managers are left out. Switching it off deletes everything.";
+    FigureVoice: "Stimme der Figur", "Voice of the figure";
+    VoiceVivian: "Hell und ein bisschen frech.", "Bright and a little cheeky.";
+    VoiceSerena: "Warm und sanft.", "Warm and gentle.";
+    VoiceOnoAnna: "Leicht und verspielt.", "Light and playful.";
+    VoiceSohee: "Warm und gefühlvoll.", "Warm and full of feeling.";
+    VoiceRyan: "Männlich, voller Schwung.", "Male, full of energy.";
+    VoiceAiden: "Männlich, sonnig und klar.", "Male, sunny and clear.";
+    VoiceDylan: "Männlich, jung und natürlich.", "Male, young and natural.";
+    VoiceEric: "Männlich, lebhaft und etwas rau.", "Male, lively and a little husky.";
+    VoiceUncleFu: "Männlich, tief und ruhig.", "Male, deep and calm.";
     LooksUp: "Lieder nachschlagen", "Look up songs";
     LooksUpHelp: "Fragst du nach dem Lied, das gerade läuft, sucht Nudgeling es bei Wikipedia. Nur Titel und Künstler gehen ins Internet, und nur, wenn du fragst.", "If you ask about the song that is playing, Nudgeling looks it up in the Wikipedia. Only title and artist go to the internet, and only when you ask.";
     NoticeTyping: "Tippen bemerken", "Notice typing";
@@ -280,6 +290,38 @@ pub const fn food(food: Food) -> T {
         Food::Cake => T::Cake,
         Food::Onigiri => T::Onigiri,
         Food::Tea => T::Tea,
+    }
+}
+
+/// How a voice sounds.
+#[must_use]
+pub const fn figure_voice(voice: FigureVoice) -> T {
+    match voice {
+        FigureVoice::Vivian => T::VoiceVivian,
+        FigureVoice::Serena => T::VoiceSerena,
+        FigureVoice::OnoAnna => T::VoiceOnoAnna,
+        FigureVoice::Sohee => T::VoiceSohee,
+        FigureVoice::Ryan => T::VoiceRyan,
+        FigureVoice::Aiden => T::VoiceAiden,
+        FigureVoice::Dylan => T::VoiceDylan,
+        FigureVoice::Eric => T::VoiceEric,
+        FigureVoice::UncleFu => T::VoiceUncleFu,
+    }
+}
+
+/// What a voice is called, in every language.
+#[must_use]
+pub const fn name_of_voice(voice: FigureVoice) -> &'static str {
+    match voice {
+        FigureVoice::Vivian => "Vivian",
+        FigureVoice::Serena => "Serena",
+        FigureVoice::OnoAnna => "Ono Anna",
+        FigureVoice::Sohee => "Sohee",
+        FigureVoice::Ryan => "Ryan",
+        FigureVoice::Aiden => "Aiden",
+        FigureVoice::Dylan => "Dylan",
+        FigureVoice::Eric => "Eric",
+        FigureVoice::UncleFu => "Uncle Fu",
     }
 }
 

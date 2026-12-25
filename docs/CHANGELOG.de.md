@@ -18,6 +18,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wenn sie fragt, ob sie auf den Bildschirm schauen darf, kannst du für die ganze Sitzung zustimmen. Dann fragt sie nicht mehr, bis du Nudgeling beendest.
 - Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü, nach einer kurzen Rückfrage.
 - Frag sie nach dem Lied, das gerade läuft: Sie sieht im Internet nach und erzählt dir in einem Satz davon. Das lässt sich abschalten.
+- Such der Figur eine Stimme aus: Neun Stimmen stehen auf der Menüseite Stimme, und sie sagt gleich einen Satz mit der neuen.
 
 ### Changed
 

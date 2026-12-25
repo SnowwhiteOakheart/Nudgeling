@@ -8,9 +8,9 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food, KeyUse,
-    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament,
-    Together, UiLanguage, VoiceState, WeatherProblem,
+    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FigureVoice, FirstItem,
+    Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem,
+    Temperament, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
@@ -37,6 +37,7 @@ fn input() -> UiInput {
             },
             blossom: Some(true),
             blossom_color: Some(BlossomColor::Pink),
+            figure_voice: Some(FigureVoice::Vivian),
             starts_with_system: Some(false),
             ..Settings::default()
         },
@@ -547,6 +548,24 @@ fn voice_switches_and_their_dependence_on_the_microphone() {
     // The microphone is off now.
     switch(&mut h, "Unterbrechen erlauben");
     assert_eq!(events(&mut h), []);
+}
+
+#[test]
+fn the_voice_can_be_chosen_where_there_is_a_choice() {
+    let mut h = open(input(), Page::Voice);
+    h.get_by_label("Ono Anna").click();
+    h.run_steps(3);
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            figure_voice: Some(FigureVoice::OnoAnna),
+            ..SettingsChange::default()
+        })]
+    );
+    let mut input = input();
+    input.settings.figure_voice = None;
+    let h = open(input, Page::Voice);
+    assert!(h.query_by_label("Ono Anna").is_none());
 }
 
 #[test]

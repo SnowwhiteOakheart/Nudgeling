@@ -452,6 +452,9 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         }
     };
     stack.conversation.set_volume(ctx.settings().volume);
+    if let Some(voice) = ctx.settings().figure_voice {
+        stack.conversation.set_figure_voice(voice);
+    }
     // Muted it has one, too.
     let has_voice = stack.conversation.has_voice();
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
@@ -626,6 +629,15 @@ impl Ctx {
                     life.confirm_language();
                 }
             });
+        }
+        if settings.figure_voice != before.figure_voice
+            && let (Some(conversation), Some(voice)) =
+                (self.conversation.get(), settings.figure_voice)
+        {
+            conversation.interrupt();
+            conversation.set_figure_voice(voice);
+            // The user hears it at once.
+            self.life.confirm_language();
         }
         self.life
             .set_character(settings.temperament, settings.strict_needs);
@@ -1659,6 +1671,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 has_visitors,
                 makes_room,
                 looks_up,
+                figure_voice,
             } => {
                 if let Some(on) = starts_with_system {
                     ctx.start_with_system(on);
@@ -1693,6 +1706,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
                     s.looks_up = looks_up.unwrap_or(s.looks_up);
+                    s.figure_voice = s.figure_voice.map(|now| figure_voice.unwrap_or(now));
                     *s = s.in_range();
                 });
                 if let Err(err) = changed.await {

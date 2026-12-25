@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use nudgeling_brain::llm::{Price, RoutingPolicy};
 use nudgeling_brain::{anthropic, gemini};
-use nudgeling_protocol::Language;
+use nudgeling_protocol::{FigureVoice, Language};
 use serde::{Deserialize, Serialize};
 
 /// Complete voice configuration.
@@ -255,6 +255,21 @@ pub struct SpeechServerConfig {
     /// See [`LlmServerConfig::card`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<u32>,
+}
+
+impl SpeechServerConfig {
+    /// The voice it begins with, if the user can choose one in the menu.
+    #[must_use]
+    pub fn figure_voice(&self) -> Option<FigureVoice> {
+        if !(self.backend.starts_with("qwen3-tts") && self.backend.contains("customvoice")) {
+            return None;
+        }
+        if self.voice.is_empty() {
+            Some(FigureVoice::Vivian)
+        } else {
+            FigureVoice::from_code(&self.voice)
+        }
+    }
 }
 
 /// Who it is unless `voice.toml` says otherwise.

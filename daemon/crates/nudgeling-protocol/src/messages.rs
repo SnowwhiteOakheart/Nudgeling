@@ -270,6 +270,9 @@ pub enum DaemonToStage {
         /// It may look up songs on the internet.
         #[serde(default)]
         looks_up: bool,
+        /// Its voice. Missing if the speech server offers no choice.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        figure_voice: Option<FigureVoice>,
     },
 
     /// Music plays: move to it until this comes without a beat. Sent again
@@ -1177,6 +1180,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         looks_up: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        figure_voice: Option<FigureVoice>,
     },
 
     /// Puts something on the list of tasks.
@@ -1577,6 +1583,69 @@ impl UiLanguage {
             Self::De => german,
             Self::En => english,
         }
+    }
+}
+
+/// The voices that Qwen3-TTS CustomVoice brings along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FigureVoice {
+    /// Bright, a little cheeky.
+    Vivian,
+    /// Warm and gentle.
+    Serena,
+    /// Light and playful.
+    OnoAnna,
+    /// Warm, with feeling.
+    Sohee,
+    /// Lively, a man.
+    Ryan,
+    /// Sunny, a man.
+    Aiden,
+    /// Young, a man.
+    Dylan,
+    /// Husky, a man.
+    Eric,
+    /// Deep and mellow, an old man.
+    UncleFu,
+}
+
+impl FigureVoice {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 9] = [
+        Self::Vivian,
+        Self::Serena,
+        Self::OnoAnna,
+        Self::Sohee,
+        Self::Ryan,
+        Self::Aiden,
+        Self::Dylan,
+        Self::Eric,
+        Self::UncleFu,
+    ];
+
+    /// What the speech server calls it.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Vivian => "vivian",
+            Self::Serena => "serena",
+            Self::OnoAnna => "ono_anna",
+            Self::Sohee => "sohee",
+            Self::Ryan => "ryan",
+            Self::Aiden => "aiden",
+            Self::Dylan => "dylan",
+            Self::Eric => "eric",
+            Self::UncleFu => "uncle_fu",
+        }
+    }
+
+    /// Finds the voice the speech server calls `code`.
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|voice| voice.code().eq_ignore_ascii_case(code.trim()))
     }
 }
 

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
-    Accessory, BlossomColor, DaemonToStage, Language, MakesRoom, QuietHours, Temperament,
-    UiLanguage,
+    Accessory, BlossomColor, DaemonToStage, FigureVoice, Language, MakesRoom, QuietHours,
+    Temperament, UiLanguage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -78,6 +78,8 @@ pub struct Settings {
     pub makes_room: MakesRoom,
     /// It may look up a song on the internet when the user asks about it.
     pub looks_up: bool,
+    /// Its voice; `None` if the speech server has none to choose from.
+    pub figure_voice: Option<FigureVoice>,
     /// The key combination that hides it works. Switched at the icon beside
     /// the clock; the stage does not know it.
     pub shortcut: bool,
@@ -154,6 +156,7 @@ impl Default for Settings {
             has_visitors: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
+            figure_voice: None,
             shortcut: true,
             talk_key: None,
             layer_key: Some(LAYER_KEY),
@@ -177,6 +180,7 @@ impl Settings {
             barge_in: config.barge_in,
             needs_name: !config.wake_words.is_empty(),
             figure_language: config.language(),
+            figure_voice: config.tts.figure_voice(),
             ..Self::default()
         }
     }
@@ -208,7 +212,12 @@ impl Settings {
         if let Some(all) = all.as_object_mut() {
             all.extend(stored);
         }
-        Ok(serde_json::from_value::<Self>(all)?.in_range())
+        let stored = serde_json::from_value::<Self>(all)?.in_range();
+        Ok(Self {
+            // The user may have another speech server by now.
+            figure_voice: self.figure_voice.and(stored.figure_voice),
+            ..stored
+        })
     }
 
     /// With every number where the menu could have put it.
@@ -270,6 +279,7 @@ impl Settings {
             has_visitors: self.has_visitors,
             makes_room: self.makes_room,
             looks_up: self.looks_up,
+            figure_voice: self.figure_voice,
         }
     }
 }
@@ -286,6 +296,11 @@ mod tests {
             barge_in: false,
             wake_words: vec!["Mia".into()],
             language: "en".into(),
+            tts: crate::voice_config::SpeechServerConfig {
+                backend: "qwen3-tts-1.7b-customvoice".into(),
+                voice: "vivian".into(),
+                ..VoiceConfig::default().tts
+            },
             ..VoiceConfig::default()
         };
         let defaults = Settings::from_config(&config);
@@ -323,6 +338,7 @@ mod tests {
             has_visitors: true,
             makes_room: MakesRoom::Never,
             looks_up: false,
+            figure_voice: Some(FigureVoice::Sohee),
             shortcut: false,
             talk_key: Some(KeyChord::only(5)),
             layer_key: None,
@@ -330,6 +346,12 @@ mod tests {
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);
+        let without_choice = Settings {
+            figure_voice: None,
+            ..defaults
+        };
+        let voice = Settings::load(Some(&memory), without_choice).figure_voice;
+        assert_eq!(voice, None, "another speech server");
         memory.set_fact(KEY, r#"{"other": 1}"#).expect("set");
         assert_eq!(load(), defaults);
         memory

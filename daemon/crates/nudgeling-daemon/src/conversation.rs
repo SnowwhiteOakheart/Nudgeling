@@ -22,7 +22,9 @@ use nudgeling_brain::llm::{
 };
 use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_protocol::{DaemonToStage, Expression, Language, MoodLabel, UiLanguage, VisemeFrame};
+use nudgeling_protocol::{
+    DaemonToStage, Expression, FigureVoice, Language, MoodLabel, UiLanguage, VisemeFrame,
+};
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::{SpeechError, TtsClient};
@@ -568,6 +570,13 @@ impl Conversation {
     pub fn set_volume(&self, percent: u8) {
         if let Some(voice) = &self.voice {
             voice.speaker.set_volume(percent);
+        }
+    }
+
+    /// Speaks with this voice from the next sentence on.
+    pub fn set_figure_voice(&self, voice: FigureVoice) {
+        if let Some(own) = &self.voice {
+            own.tts.set_voice(voice.code());
         }
     }
 

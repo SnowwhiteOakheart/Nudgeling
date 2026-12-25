@@ -196,7 +196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
                 s.tell(json!({"type": "clocks", "alarms": [{"id": 1, "text": "18:30 Pizza aus dem Ofen holen"}], "pomodoro": "Arbeit, noch 12 min"}))?;
-                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": true,
+                s.tell(json!({"type": "stage_settings", "figure_voice": "vivian", "ragdoll_falls": false, "nudges_windows": false, "microphone": true,
                     "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480}, "volume": 100, "figure_size": 100,
                     "barge_in": false, "needs_name": false, "starts_with_system": false, "accessories": ["glasses", "headphones", "party_hat"]}))?;
                 s.tell(json!({"type": "tasks", "items": [{"id": 1, "text": "Milch kaufen"}, {"id": 2, "text": "Den Antrag für die Bibliothek ausfüllen und abschicken"}]}))?;

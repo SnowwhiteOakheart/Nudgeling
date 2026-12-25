@@ -2,10 +2,10 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
-    KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours,
-    SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState,
-    WeatherProblem,
+    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FigureVoice,
+    FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure,
+    QuietHours, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage,
+    VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -118,7 +118,9 @@ settings!(
     /// Wears the blossom; `None` until the bond allows it.
     blossom: bool,
     /// Color of the blossom; `None` until the bond allows a choice.
-    blossom_color: BlossomColor
+    blossom_color: BlossomColor,
+    /// Its voice; `None` where there is no choice.
+    figure_voice: FigureVoice
 );
 
 /// What the menu shows before the daemon reported: everything off, full size.
@@ -152,6 +154,7 @@ impl Default for Settings {
             starts_with_system: None,
             blossom: None,
             blossom_color: None,
+            figure_voice: None,
         }
     }
 }
@@ -531,6 +534,7 @@ mod tests {
             needs_name: true,
             blossom: None,
             blossom_color: Some(BlossomColor::Blue),
+            figure_voice: Some(FigureVoice::Eric),
             ui_language: UiLanguage::En,
             figure_language: Language::Ja,
             temperament: Temperament::Shy,

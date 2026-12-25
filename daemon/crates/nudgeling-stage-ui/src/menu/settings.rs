@@ -1,7 +1,9 @@
 //! The four pages of the settings.
 
 use egui::{Color32, Stroke, vec2};
-use nudgeling_protocol::{Accessory, BlossomColor, KeyUse, MakesRoom, Temperament, VoiceState};
+use nudgeling_protocol::{
+    Accessory, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceState,
+};
 
 use super::{Menu, Page, View, WIDTH};
 use crate::draw;
@@ -132,6 +134,43 @@ impl Menu {
                     }
                 }
             });
+        });
+    }
+
+    fn figure_voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        let Some(chosen) = view.settings.figure_voice else {
+            return;
+        };
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(
+                ui,
+                view.t(T::FigureVoice),
+                view.t(text::figure_voice(chosen)),
+            );
+            ui.add_space(5.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            for row in FigureVoice::ALL.chunks(3) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    for &voice in row {
+                        let button = widgets::Button::new(text::name_of_voice(voice), Kind::Choice)
+                            .selected(chosen == voice)
+                            .text_size(13.0)
+                            .sized(ui, vec2(width, 28.0));
+                        if button.clicked() {
+                            self.change(
+                                SettingsChange {
+                                    figure_voice: Some(voice),
+                                    ..SettingsChange::default()
+                                },
+                                events,
+                            );
+                        }
+                    }
+                });
+            }
         });
     }
 
@@ -436,6 +475,7 @@ impl Menu {
             (0, 100, 5),
             |change, value| change.volume = Some(value),
         );
+        self.figure_voice(ui, view, events);
         let mut change = SettingsChange::default();
         if widgets::switch(
             ui,
