@@ -1125,6 +1125,7 @@ fn accessories_and_the_new_switches() {
     h.state_mut().ui.show_page(Page::Behaviour);
     h.run_steps(4);
     switch(&mut h, "Zu Musik tanzen");
+    switch(&mut h, "Beim Spielen zuschauen");
     switch(&mut h, "Akku und Auslastung bemerken");
     switch(&mut h, "Bekommt Besuch");
     h.state_mut().ui.show_page(Page::System);
@@ -1142,6 +1143,10 @@ fn accessories_and_the_new_switches() {
             UiEvent::ThingChosen("karneval/nase".into()),
             changed(SettingsChange {
                 dances_along: Some(true),
+                ..none()
+            }),
+            changed(SettingsChange {
+                watches_games: Some(true),
                 ..none()
             }),
             changed(SettingsChange {

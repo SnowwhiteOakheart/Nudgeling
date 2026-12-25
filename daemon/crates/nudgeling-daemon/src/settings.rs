@@ -67,6 +67,8 @@ pub struct Settings {
     pub remembers_titles: bool,
     /// It dances when the computer plays music.
     pub dances_along: bool,
+    /// It watches the user play a game.
+    pub watches_games: bool,
     /// It notices the battery and how busy the computer is.
     pub notices_computer: bool,
     /// What it wears, if the bond brought it.
@@ -153,6 +155,7 @@ impl Default for Settings {
             notices_typing: true,
             remembers_titles: false,
             dances_along: true,
+            watches_games: true,
             notices_computer: true,
             accessory: Accessory::None,
             has_visitors: false,
@@ -271,6 +274,7 @@ impl Settings {
             notices_typing: self.notices_typing,
             remembers_titles: self.remembers_titles,
             dances_along: self.dances_along,
+            watches_games: self.watches_games,
             notices_computer: self.notices_computer,
             starts_with_system,
             accessory: if accessories.contains(&self.accessory) {
@@ -337,6 +341,7 @@ mod tests {
             notices_typing: false,
             remembers_titles: true,
             dances_along: false,
+            watches_games: false,
             notices_computer: false,
             accessory: Accessory::Crown,
             has_visitors: true,

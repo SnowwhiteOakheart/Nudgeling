@@ -113,6 +113,40 @@ pub fn load_companion(
     )))
 }
 
+/// From where it can watch a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Here,
+    /// On another monitor, at this point.
+    Over(ScreenPoint),
+    /// The game has the only monitor.
+    Nowhere,
+}
+
+/// The monitor next to `game`, near the side where the game is. `at`: where it
+/// stands.
+fn place_to_watch(screens: &[ScreenRect], game: ScreenRect, at: ScreenPoint) -> Place {
+    const FROM_THE_EDGE_PX: i32 = 420;
+    // Its feet are on the lower edge or just above the taskbar.
+    let is_on =
+        |s: &ScreenRect| (s.x..s.right()).contains(&at.x) && (s.y + 1..=s.bottom()).contains(&at.y);
+    let middle = |s: &ScreenRect| s.x + s.width / 2;
+    let others = || screens.iter().filter(|s| **s != game);
+    if others().any(is_on) {
+        return Place::Here;
+    }
+    let Some(next) = others().min_by_key(|s| (middle(s) - middle(&game)).abs()) else {
+        return Place::Nowhere;
+    };
+    let inset = FROM_THE_EDGE_PX.min(next.width / 3);
+    let x = if middle(next) < middle(&game) {
+        next.right() - inset
+    } else {
+        next.x + inset
+    };
+    Place::Over(ScreenPoint::new(x, next.bottom()))
+}
+
 /// Where an avatar stands and how large it is, desktop pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stand {
@@ -367,6 +401,12 @@ struct Senses {
     music: Music,
     computer: Computer,
     types_along: TypesAlong,
+    /// The monitor that the game of the user fills.
+    game: Option<ScreenRect>,
+    /// It walked away from this game; it does so only once.
+    made_way: bool,
+    /// It does something else, so it does not watch before this.
+    next_watch: Option<Instant>,
     /// The weather it wants to mention, on that day.
     sky: Option<(NaiveDate, Stir)>,
     /// When it shows again how the weather feels (ms).
@@ -1752,6 +1792,10 @@ impl Life {
         if self.has_visitor.load(Ordering::Relaxed) {
             return;
         }
+        // Before it could fall asleep: a gamepad does not count as activity.
+        if self.watch_game(settings.watches_games && has_stage && !quiet, stage) {
+            return;
+        }
         if has_stage && !stage.busy && self.sleep_or_wake(now, quiet, idle) {
             return;
         }
@@ -1862,6 +1906,72 @@ impl Life {
         {
             lock(&self.companion).did(idea);
         }
+    }
+
+    /// The user plays a game that fills `screen`, or none.
+    pub fn sees_game(&self, screen: Option<ScreenRect>) {
+        let mut senses = self.lock_senses();
+        if senses.game != screen {
+            senses.game = screen;
+            senses.made_way = false;
+        }
+    }
+
+    /// Watches the game of the user from another monitor, without a word;
+    /// `true` while it does. On the one with the game it would be in the way.
+    fn watch_game(&self, may: bool, stage: StageView) -> bool {
+        /// So long it rests from something else before it sits down.
+        const SETTLES: Duration = Duration::from_secs(5);
+        let is_watching = self.pastimes.doing() == Some(Activity::Watch);
+        let mut senses = self.lock_senses();
+        let Some(game) = senses.game.filter(|_| may) else {
+            drop(senses);
+            if is_watching {
+                self.pastimes.stop();
+            }
+            return false;
+        };
+        if is_watching {
+            return true;
+        }
+        let time = Instant::now();
+        let has_time = self.pastimes.doing().is_none() && !stage.busy && !stage.one_leg;
+        if !has_time || self.is_talking() || lock(&self.companion).is_asleep() {
+            senses.next_watch = Some(time + SETTLES);
+            return false;
+        }
+        if senses.next_watch.is_some_and(|next| time < next) {
+            return false;
+        }
+        let Some(stand) = stage.stand else {
+            return false;
+        };
+        let place = place_to_watch(&self.percher.screens(), game, stand.at);
+        let way = match place {
+            Place::Nowhere => return false,
+            Place::Here => {
+                drop(senses);
+                let middle = ScreenPoint::new(game.x + game.width / 2, game.y + game.height / 2);
+                let seconds = lock(&self.companion).pastime_length(Activity::Watch);
+                self.pastimes
+                    .watch(middle, Duration::from_secs(u64::from(seconds)));
+                return true;
+            }
+            // Whoever put it there wants it there, or there is no way.
+            Place::Over(_) if senses.made_way => return false,
+            Place::Over(way) => way,
+        };
+        senses.made_way = true;
+        senses.next_watch = Some(time + SETTLES);
+        drop(senses);
+        self.percher.leave();
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: way,
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: STROLL_SPEED_PX,
+        });
+        true
     }
 
     /// Gets its laptop for work and puts it away for the break.
@@ -2459,6 +2569,46 @@ mod tests {
         assert_eq!(life.look_at_computer(now, true), Some(Topic::BatteryLow));
         now.ms += 60_000;
         assert_eq!(life.look_at_computer(now, true), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn watches_a_game_from_the_other_monitor() {
+        let (left, right) = (
+            ScreenRect::new(-1920, 0, 1920, 1080),
+            ScreenRect::new(0, 0, 2560, 1440),
+        );
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        life.percher.stage_connected(left, vec![right, left]);
+        let at = |x, busy| StageView::at(ScreenRect::new(-1920, 0, 4480, 1080), x, busy);
+        let second = Duration::from_secs(1);
+        assert!(!life.watch_game(true, at(-500, false)), "there is no game");
+        life.sees_game(Some(right));
+        assert!(!life.watch_game(false, at(-500, false)), "not wanted");
+        assert!(!life.watch_game(true, at(-500, true)), "has no time");
+        assert!(!life.watch_game(true, at(-500, false)), "settles first");
+        tokio::time::advance(second * 6).await;
+        // It stands in front of the game: goes over first.
+        assert!(life.watch_game(true, at(900, false)));
+        assert_eq!(life.pastimes.doing(), None);
+        tokio::time::advance(second * 6).await;
+        assert!(!life.watch_game(true, at(900, false)), "only once");
+        assert!(life.watch_game(true, at(-420, false)));
+        assert_eq!(life.pastimes.doing(), Some(Activity::Watch));
+        life.sees_game(None);
+        assert!(!life.watch_game(true, at(-420, false)));
+        assert_eq!(life.pastimes.doing(), None);
+    }
+
+    #[test]
+    fn finds_a_place_beside_the_game() {
+        let screen = |x| ScreenRect::new(x, 0, 1920, 1080);
+        let at = |x| ScreenPoint::new(x, 1040);
+        let two = [screen(0), screen(1920)];
+        let place = |x| place_to_watch(&two, screen(0), at(x));
+        assert_eq!(place(2500), Place::Here);
+        assert_eq!(place(500), Place::Over(ScreenPoint::new(2340, 1080)));
+        let alone = place_to_watch(&two[..1], screen(0), at(500));
+        assert_eq!(alone, Place::Nowhere);
     }
 
     #[tokio::test]

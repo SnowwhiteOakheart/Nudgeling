@@ -338,6 +338,11 @@ impl Percher {
         }
     }
 
+    /// The monitors.
+    pub(crate) fn screens(&self) -> Vec<ScreenRect> {
+        self.lock().screens.clone()
+    }
+
     /// What the stage says it sits on.
     pub fn stage_seated(&self, seated_on: Option<WindowId>) {
         let mut state = self.lock();

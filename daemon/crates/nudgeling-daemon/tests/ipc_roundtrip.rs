@@ -413,7 +413,7 @@ async fn does_things_together_without_a_model() {
     let (mut reads, mut spoke, mut cleared) = (false, false, false);
     while !(reads && spoke && cleared) {
         match recv(&mut ws).await {
-            DaemonToStage::StartActivity { activity } => reads = activity == Activity::Read,
+            DaemonToStage::StartActivity { activity, .. } => reads = activity == Activity::Read,
             DaemonToStage::ShowBubble { text, .. } => spoke = !text.is_empty(),
             DaemonToStage::Clocks { alarms, .. } => cleared = alarms.is_empty(),
             _ => {}

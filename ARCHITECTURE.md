@@ -150,14 +150,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `notices_computer`, `has_visitors`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
@@ -712,6 +712,10 @@ whatever the gates say (for debugging; not in the menu).
 | VAD Silero | ~0 | 1.2 MB | CPU, plain Rust |
 | Headroom (compositor, browser, games) | ≥ 1.5 GB | — | daemon checks free VRAM before model load ⏳ |
 | **Sum** | **≈ 20–23 GB** | **< 4 GB** (+ offloaded MoE experts up to ~70 GB) | |
+
+**Watches games** (`Life::watch_game`, setting `watches_games`, on at first): while a game (see below) fills a monitor, the figure sits
+on another one with popcorn and looks over, without a word and without a model. If it stands on the monitor with the game, it walks
+over once; with a single monitor it leaves the game alone. It stops when the game ends, is minimized or the quiet hours begin.
 
 **Room for games** (`playtime.rs`, setting `makes_room`: `always`, `auto` or `never`): a window in front that has a monitor to itself for 5 s and is no
 browser, player or slide show counts as a game, until its window is gone (10 s), smaller (2 min) or minimized for 30 min. With `always` the models

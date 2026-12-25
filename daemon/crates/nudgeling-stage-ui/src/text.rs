@@ -85,6 +85,9 @@ texts! {
     Crown: "Krone", "Crown";
     DanceAlong: "Zu Musik tanzen", "Dance to music";
     DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
+    WatchGames: "Beim Spielen zuschauen", "Watch you play";
+    WatchGamesHelp: "Sitzt mit Popcorn auf einem anderen Bildschirm, solange ein Spiel einen ganzen ausfüllt.", "Sits on another screen with popcorn while a game fills a whole one.";
+    WatchGame: "Zuschauen", "Watch";
     Weather: "Wetter", "Weather";
     Off: "Aus", "Off";
     Town: "Dein Ort", "Your town";
@@ -373,6 +376,7 @@ pub const fn activity(activity: Activity) -> T {
         Activity::Fish => T::Fish,
         Activity::Sleep => T::Sleep,
         Activity::Work => T::WorkAlong,
+        Activity::Watch => T::WatchGame,
     }
 }
 

@@ -9,6 +9,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur kennt ihren Namen aus ihrer Datei. Gib ihr in den Einstellungen oder mit „Ich nenne dich Lumi“ einen eigenen, und sie hört darauf.
 - Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
+- Spielst du auf einem Bildschirm, setzt sich deine Figur auf einem anderen mit Popcorn hin und schaut still zu. Unter Verhalten lässt sich das abschalten.
 
 ## [0.6.1] - 2026-12-25
 

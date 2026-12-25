@@ -21,8 +21,7 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, KeyUse, LookTarget,
-    MakesRoom, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState,
-    WindowId,
+    MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -743,7 +742,7 @@ fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
     });
 }
 
-/// Looks for games as long as the user wants to make room for them.
+/// Looks for games: the models make room for them, and the figure watches.
 async fn watch_for_games(ctx: Ctx, mut playtime: Playtime, mut room: Room) {
     let mut interval = tokio::time::interval(playtime::LOOK_EVERY);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -753,12 +752,8 @@ async fn watch_for_games(ctx: Ctx, mut playtime: Playtime, mut room: Room) {
             _ = interval.tick() => {}
         }
         let wish = ctx.settings().makes_room;
-        let is_playing = if wish == MakesRoom::Never {
-            playtime = Playtime::default();
-            false
-        } else {
-            playtime.look(ctx.desktop.as_ref())
-        };
+        let is_playing = playtime.look(ctx.desktop.as_ref());
+        ctx.life.sees_game(playtime.screen());
         let memory = if room.asks_for_memory(wish, is_playing) {
             let reading = tokio::task::spawn_blocking(nudgeling_desktop::graphics_memory);
             reading.await.ok().flatten()
@@ -1511,7 +1506,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let weather = Weather::new(memory.clone());
     let mut playtime = Playtime::default();
     let mut room = Room::default();
-    let is_playing = stored.makes_room != MakesRoom::Never && playtime.first_look(desktop.as_ref());
+    let is_playing = playtime.first_look(desktop.as_ref());
     let need = match &voice_config {
         Some(Ok(voice)) if is_playing => voice.graphics_need(),
         _ => 0,
@@ -2087,6 +2082,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 notices_typing,
                 remembers_titles,
                 dances_along,
+                watches_games,
                 notices_computer,
                 starts_with_system,
                 accessory,
@@ -2124,6 +2120,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
+                    s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);

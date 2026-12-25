@@ -829,6 +829,8 @@ impl Reflexes {
                     Activity::Fish => "go_fishing",
                     Activity::Sleep => "sleep",
                     Activity::Work => "work_along",
+                    // By itself, once a game runs.
+                    Activity::Watch => return None,
                 });
             }
             Together::Ball => return self.moves("play_ball"),

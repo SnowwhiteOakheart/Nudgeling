@@ -1,12 +1,12 @@
-//! What the figure does for minutes: reads, drinks tea, fishes, types (sleeping is in
-//! `bedtime.rs`). The
+//! What the figure does for minutes: reads, drinks tea, fishes, types, watches
+//! a game with popcorn (sleeping is in `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
 //! sits already, on the floor there is a cushion), holds its things and lets
 //! go of them while it has something else to do.
 
 use std::f32::consts::PI;
 
-use glam::{Affine3A, Quat, Vec3, vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
 use nudgeling_figure::rig::{BodyState, Prop, PropShape};
 use nudgeling_protocol::{Activity, LookTarget};
 
@@ -19,6 +19,8 @@ const TAKE_S: f32 = 0.45;
 const CUSHION_S: f32 = 0.3;
 /// Turned a little to the side, so that the legs are visible.
 const FACING: f32 = 0.22;
+/// So far it turns to what it watches at the most.
+const TURNS_TO: f32 = 0.42;
 /// How far the feet of the sitting figure are below its place (body heights).
 const FEET_HANG: f32 = 0.1;
 
@@ -34,6 +36,8 @@ const CUSHION: [f32; 4] = [0.4, 0.35, 0.52, 1.0];
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
+    /// What it watches, on the desktop.
+    watched: Option<Vec2>,
     /// Since it has its things in its hands (s).
     time: f32,
     /// How far they are out, `0.0..=1.0`.
@@ -61,12 +65,14 @@ struct Pose {
 
 impl Pastime {
     /// Begins with `activity` as soon as the figure has time. Not for sleeping.
-    pub fn start(&mut self, activity: Activity, c: &mut Controller) {
+    /// `watched`: what it looks at, on the desktop.
+    pub fn start(&mut self, activity: Activity, watched: Option<Vec2>, c: &mut Controller) {
         if self.doing != Some(activity) {
             self.stop(c);
             self.time = 0.0;
         }
         self.doing = Some(activity);
+        self.watched = watched;
     }
 
     pub fn stop(&mut self, c: &mut Controller) {
@@ -81,7 +87,7 @@ impl Pastime {
         self.doing
     }
 
-    /// Book, cup, rod, laptop and cushion.
+    /// Book, cup, rod, laptop, popcorn and cushion.
     #[must_use]
     pub fn props(&self) -> &[Prop] {
         &self.props
@@ -98,7 +104,11 @@ impl Pastime {
                 self.is_sitting = true;
                 self.place = c.ground();
             }
-            c.rig_mut().set_facing(FACING);
+            let facing = self.watched.map_or(FACING, |at| {
+                let side = (at.x - c.anchor.x) / c.height_px();
+                side.clamp(-1.0, 1.0) * TURNS_TO
+            });
+            c.rig_mut().set_facing(facing);
             c.rig_mut().set_body_state(BodyState::Sit);
         } else {
             self.stand_up(c);
@@ -127,10 +137,13 @@ impl Pastime {
             .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
         c.rig_mut().set_effort(pose.lean * out, 0.0);
         let looks_at = pose.looks_at.filter(|_| holds && !c.is_talking());
+        let looks_at = looks_at.map(|at| c.space.world_to_screen(body.at(at)));
         c.set_look_target(
-            looks_at.map_or(LookTarget::Cursor, |at| LookTarget::Screen {
-                point: to_point(c.space.world_to_screen(body.at(at))),
-            }),
+            looks_at
+                .or(self.watched.filter(|_| !c.is_talking()))
+                .map_or(LookTarget::Cursor, |at| LookTarget::Screen {
+                    point: to_point(at),
+                }),
         );
         match activity {
             Activity::Read => self.props.extend(book(&body, self.time, out)),
@@ -140,6 +153,7 @@ impl Pastime {
                 self.props.extend(rod(&body, self.time, out, floor));
             }
             Activity::Work => self.props.extend(laptop(&body, self.time, out)),
+            Activity::Watch => self.props.extend(popcorn(&body, self.time, out)),
             Activity::Sleep => {}
         }
     }
@@ -251,6 +265,13 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 lean: 0.12,
             }
         }
+        Activity::Watch => Pose {
+            left: BUCKET + vec3(0.045, -0.01, -0.005),
+            right: snack_at(time),
+            // The mouth meets the hand; else it looks at the game.
+            looks_at: (bites(time) > 0.0).then_some(Vec3::Z),
+            lean: 0.03 + 0.2 * thrill(time),
+        },
         Activity::Fish | Activity::Sleep => Pose {
             left: GRIP,
             right: GRIP - ROD_WAY.normalize() * 0.08,
@@ -403,6 +424,86 @@ fn laptop(body: &Body, time: f32, out: f32) -> Vec<Prop> {
     props
 }
 
+// --- Popcorn ------------------------------------------------------------------
+
+const BUCKET: Vec3 = vec3(0.045, -0.3, 0.185);
+const BUCKET_WIDE: f32 = 0.088;
+const BUCKET_HIGH: f32 = 0.1;
+/// Reaches into the bucket this often (s).
+const SNACK_S: f32 = 5.5;
+/// Something exciting happens this often, and holds it this long (s).
+const THRILL_S: f32 = 43.0;
+const THRILLED_S: f32 = 7.0;
+const PAPER_RED: [f32; 4] = [0.85, 0.16, 0.18, 1.0];
+const POPCORN: [f32; 4] = [1.0, 0.93, 0.72, 1.0];
+
+/// How spellbound it is: it leans forward and forgets to eat.
+fn thrill(time: f32) -> f32 {
+    let t = time % THRILL_S - (THRILL_S - THRILLED_S);
+    smoothstep(0.0, 0.7, t) * (1.0 - smoothstep(THRILLED_S - 0.9, THRILLED_S, t))
+}
+
+/// How far the hand is on its way from the bucket to the mouth.
+fn bites(time: f32) -> f32 {
+    if thrill(time) > 0.0 {
+        return 0.0;
+    }
+    let t = time % THRILL_S % SNACK_S;
+    smoothstep(1.6, 2.4, t) * (1.0 - smoothstep(2.8, 3.5, t))
+}
+
+fn snack_at(time: f32) -> Vec3 {
+    // Rummages a little before it takes some.
+    let t = time % THRILL_S % SNACK_S;
+    let digs = smoothstep(0.4, 0.7, t) * (1.0 - smoothstep(1.4, 1.6, t)) * (1.0 - thrill(time));
+    let rim = BUCKET + vec3(-0.03, BUCKET_HIGH * 0.5 + 0.03, 0.0);
+    let dug = rim + vec3(0.012 * (t * 9.0).sin(), -0.014, 0.0) * digs;
+    dug.lerp(MOUTH, bites(time))
+}
+
+fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+    const STRIPES: u8 = 8;
+    let whole = part(Vec3::ONE, Quat::IDENTITY, BUCKET) * Affine3A::from_scale(Vec3::splat(out));
+    let round = |size: Vec3, at: Vec3, color| {
+        let shape = PropShape::Cylinder;
+        body.prop(shape, whole * part(size, Quat::IDENTITY, at), color)
+    };
+    let corn = |at: Vec3, size: f32| {
+        let at = part(Vec3::splat(size), Quat::IDENTITY, at);
+        body.prop(PropShape::Sphere, at, POPCORN)
+    };
+    let mut props = vec![round(
+        vec3(BUCKET_WIDE, BUCKET_HIGH, BUCKET_WIDE),
+        Vec3::ZERO,
+        PAPER,
+    )];
+    for stripe in 0..STRIPES {
+        let (sin, cos) = (PI * 2.0 * f32::from(stripe) / f32::from(STRIPES)).sin_cos();
+        let at = vec3(sin, 0.0, cos) * BUCKET_WIDE * 0.42;
+        props.push(round(vec3(0.018, BUCKET_HIGH * 1.01, 0.018), at, PAPER_RED));
+    }
+    // A heap: one in the middle, two rings around it.
+    for piece in 0..14_u8 {
+        let (ring, turn) = match piece {
+            0 => (0.0, 0.0),
+            1..=5 => (0.5, f32::from(piece) / 5.0),
+            _ => (0.95, f32::from(piece) / 8.0),
+        };
+        let (sin, cos) = (PI * 2.0 * turn).sin_cos();
+        let wide = BUCKET_WIDE * 0.42 * ring;
+        let uneven = 0.004 * f32::from(piece * 5 % 3);
+        let high = BUCKET_HIGH * 0.5 + 0.022 * (1.0 - ring) + uneven;
+        let at = whole.transform_point3(vec3(sin * wide, high, cos * wide));
+        props.push(corn(at, 0.027 * out));
+    }
+    // In its fingers until it is in the mouth.
+    let t = time % THRILL_S % SNACK_S;
+    if thrill(time) <= 0.0 && (1.5..2.7).contains(&t) {
+        props.push(corn(snack_at(time) + vec3(0.012, 0.012, 0.01), 0.022 * out));
+    }
+    props
+}
+
 // --- Rod ----------------------------------------------------------------------
 
 const GRIP: Vec3 = vec3(0.09, -0.33, 0.18);
@@ -496,10 +597,11 @@ mod tests {
             Activity::Tea,
             Activity::Fish,
             Activity::Work,
+            Activity::Watch,
         ] {
             let (mut c, seen) = controller_and_rig();
             let mut p = Pastime::default();
-            p.start(activity, &mut c);
+            p.start(activity, None, &mut c);
             play(&mut p, &mut c, 30.0);
             assert_eq!(seen.borrow().state, BodyState::Sit, "{activity:?}");
             assert!((seen.borrow().hands.2 - 1.0).abs() < 1e-3);
@@ -517,10 +619,24 @@ mod tests {
     }
 
     #[test]
+    fn turns_to_the_game() {
+        for side in [-1.0, 1.0] {
+            let (mut c, seen) = controller_and_rig();
+            let mut p = Pastime::default();
+            let game = c.anchor + Vec2::new(side * 2000.0, -500.0);
+            p.start(Activity::Watch, Some(game), &mut c);
+            play(&mut p, &mut c, 1.0);
+            assert!(seen.borrow().facing * side > 0.4);
+        }
+        assert!(thrill(THRILL_S - 3.0) > 0.9 && bites(THRILL_S - 3.0) <= 0.0);
+        assert!(bites(2.6) > 0.9);
+    }
+
+    #[test]
     fn goes_on_after_it_was_carried() {
         let (mut c, seen) = controller_and_rig();
         let mut p = Pastime::default();
-        p.start(Activity::Read, &mut c);
+        p.start(Activity::Read, None, &mut c);
         play(&mut p, &mut c, 2.0);
         c.pick_up(c.anchor);
         play(&mut p, &mut c, 1.0);
@@ -536,7 +652,7 @@ mod tests {
     fn free_hands_for_a_gesture() {
         let (mut c, seen) = controller_and_rig();
         let mut p = Pastime::default();
-        p.start(Activity::Tea, &mut c);
+        p.start(Activity::Tea, None, &mut c);
         play(&mut p, &mut c, 2.0);
         c.play(nudgeling_figure::Gesture::Wave);
         play(&mut p, &mut c, 0.6);

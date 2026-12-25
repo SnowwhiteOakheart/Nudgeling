@@ -102,6 +102,8 @@ settings!(
     remembers_titles: bool,
     /// Dances when the computer plays music.
     dances_along: bool,
+    /// Watches the user play.
+    watches_games: bool,
     /// Notices battery and load.
     notices_computer: bool,
     /// What it wears.
@@ -148,6 +150,7 @@ impl Default for Settings {
             notices_typing: false,
             remembers_titles: false,
             dances_along: false,
+            watches_games: false,
             notices_computer: false,
             accessory: Accessory::None,
             has_visitors: false,
@@ -585,6 +588,7 @@ mod tests {
             notices_typing: false,
             remembers_titles: true,
             dances_along: true,
+            watches_games: true,
             notices_computer: false,
             starts_with_system: Some(false),
             accessory: Accessory::Crown,

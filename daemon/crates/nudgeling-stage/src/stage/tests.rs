@@ -77,6 +77,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         notices_typing: true,
         remembers_titles: false,
         dances_along: true,
+        watches_games: true,
         notices_computer: true,
         starts_with_system: None,
         accessory: nudgeling_protocol::Accessory::None,

@@ -1,4 +1,4 @@
-//! Runs what it does for minutes: reading, tea, fishing, sleeping. The brain
+//! Runs what it does for minutes: reading, tea, fishing, sleeping, watching. The brain
 //! says what it feels like ([`nudgeling_brain::companion::pastimes`]), the
 //! stage shows it, and this keeps the time in between.
 
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::{Now, Reaction};
-use nudgeling_protocol::{Activity, DaemonToStage};
+use nudgeling_protocol::{Activity, DaemonToStage, ScreenPoint};
 use tokio::time::Instant;
 
 use crate::ipc::StageHub;
@@ -22,10 +22,26 @@ const PACK_UP: Duration = Duration::from_secs(20);
 #[derive(Debug, Clone, Copy)]
 struct Current {
     activity: Activity,
+    /// What it watches.
+    at: Option<ScreenPoint>,
     asked: Instant,
     /// Not yet while it is on its way to a window.
     begun: Option<Instant>,
     length: Duration,
+}
+
+impl Current {
+    const fn message(&self) -> DaemonToStage {
+        DaemonToStage::StartActivity {
+            activity: self.activity,
+            at: self.at,
+        }
+    }
+
+    /// Somebody else says when it is over.
+    const fn is_open_ended(&self) -> bool {
+        matches!(self.activity, Activity::Sleep | Activity::Watch)
+    }
 }
 
 /// What it is doing right now. Cheap to clone.
@@ -65,6 +81,23 @@ impl Pastimes {
     /// # Errors
     /// It needs a window to sit on and there is none.
     pub fn start(&self, activity: Activity, length: Duration) -> Result<(), PerchError> {
+        self.begin(activity, None, length)
+    }
+
+    /// Watches what goes on around `at`, until it is stopped; after `length`
+    /// it has all of its company.
+    pub(crate) fn watch(&self, at: ScreenPoint, length: Duration) {
+        if let Err(err) = self.begin(Activity::Watch, Some(at), length) {
+            tracing::debug!(%err, "cannot watch");
+        }
+    }
+
+    fn begin(
+        &self,
+        activity: Activity,
+        at: Option<ScreenPoint>,
+        length: Duration,
+    ) -> Result<(), PerchError> {
         self.stop();
         let mut begun = Some(Instant::now());
         if Pastime::of(activity).needs_window && !self.percher.has_arrived() {
@@ -74,14 +107,16 @@ impl Pastimes {
             }
             begun = None;
         }
-        *self.lock() = Some(Current {
+        let current = Current {
             activity,
+            at,
             asked: Instant::now(),
             begun,
             length,
-        });
+        };
+        *self.lock() = Some(current);
         if begun.is_some() {
-            self.hub.send(DaemonToStage::StartActivity { activity });
+            self.hub.send(current.message());
         }
         tracing::info!(?activity, "starts a pastime");
         Ok(())
@@ -111,12 +146,8 @@ impl Pastimes {
     /// A new stage does not know yet what it does.
     pub fn stage_connected(&self) {
         let current = *self.lock();
-        if let Some(Current {
-            activity, begun, ..
-        }) = current
-            && begun.is_some()
-        {
-            self.hub.send(DaemonToStage::StartActivity { activity });
+        if let Some(current) = current.filter(|c| c.begun.is_some()) {
+            self.hub.send(current.message());
         }
     }
 
@@ -129,9 +160,7 @@ impl Pastimes {
                 if let Some(current) = self.lock().as_mut() {
                     current.begun = Some(Instant::now());
                 }
-                self.hub.send(DaemonToStage::StartActivity {
-                    activity: current.activity,
-                });
+                self.hub.send(current.message());
             } else if !self.percher.is_sitting() || current.asked.elapsed() > WAY_TO_THE_SEAT {
                 self.stop();
             }
@@ -142,7 +171,7 @@ impl Pastimes {
             return None;
         }
         // When it wakes up is up to the companion.
-        if current.activity == Activity::Sleep || begun.elapsed() < current.length {
+        if current.is_open_ended() || begun.elapsed() < current.length {
             return None;
         }
         self.end()?.1
@@ -181,6 +210,11 @@ mod tests {
         tokio::time::advance(minute * 9).await;
         assert_eq!(pastimes.tick(), None);
         assert_eq!(pastimes.stop(), Some(Activity::Sleep));
+        // Neither has a game.
+        pastimes.watch(ScreenPoint::new(0, 0), minute);
+        tokio::time::advance(minute * 9).await;
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.stop(), Some(Activity::Watch));
     }
 
     #[tokio::test]

@@ -151,6 +151,9 @@ pointer is on ("Have a look at my desktop") and through the webcam ("What am I h
 takes one picture and does not store it. "Yes, for this session" lets it look at windows and the screen without asking until
 Nudgeling ends; for the webcam it always asks.
 
+**It watches you play.** While a game fills one screen, your companion sits down on another one with popcorn, looks over and keeps
+quiet. With only one screen it stays out of the game. "Watch you play" under Behaviour switches it off.
+
 **While you play** ("Free graphics memory for games" under System) you choose when the language model, the voice and the speech
 recognition leave the graphics card:
 

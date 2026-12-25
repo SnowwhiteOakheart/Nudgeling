@@ -2,12 +2,12 @@
 //!
 //! A program in front that has a monitor to itself counts as a game, unless it
 //! is known to show films, pages or slides. The game goes on while its window
-//! is minimized. Titles are only compared, never stored or logged.
+//! is minimized. The figure watches it as long as it fills a monitor. Titles are only compared, never stored or logged.
 
 use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, GraphicsMemory, WindowInfo};
-use nudgeling_protocol::{MakesRoom, WindowId};
+use nudgeling_protocol::{MakesRoom, ScreenRect, WindowId};
 use tokio::time::Instant;
 
 use crate::senses::Scene;
@@ -120,9 +120,18 @@ pub struct Playtime {
     game: Option<WindowId>,
     /// The game does not fill the screen, for which reason and since when.
     away: Option<(Duration, Instant)>,
+    /// The monitor it filled last.
+    screen: Option<ScreenRect>,
 }
 
 impl Playtime {
+    /// The monitor the game fills. One that vanished may be back in a moment.
+    #[must_use]
+    pub fn screen(&self) -> Option<ScreenRect> {
+        let is_there = self.away.is_none_or(|(patience, _)| patience == GONE);
+        self.screen.filter(|_| self.game.is_some() && is_there)
+    }
+
     /// Looks at the desktop when the program starts: a game that is there
     /// already counts at once.
     pub fn first_look(&mut self, desktop: &dyn DesktopAdapter) -> bool {
@@ -148,8 +157,11 @@ impl Playtime {
         }
         let Some(game) = self.game else { return false };
         match Self::whereabouts(desktop, game) {
-            None => self.away = None,
-            Some(patience) => {
+            Ok(screen) => {
+                self.away = None;
+                self.screen = Some(screen);
+            }
+            Err(patience) => {
                 let since = match self.away {
                     Some((same, since)) if same == patience => since,
                     _ => now,
@@ -178,16 +190,17 @@ impl Playtime {
             .map(|w| w.id)
     }
 
-    /// `None` if `game` still fills a screen, otherwise how long to wait for
-    /// it.
-    fn whereabouts(desktop: &dyn DesktopAdapter, game: WindowId) -> Option<Duration> {
+    /// The screen that `game` still fills, otherwise how long to wait for it.
+    fn whereabouts(desktop: &dyn DesktopAdapter, game: WindowId) -> Result<ScreenRect, Duration> {
         let shown = desktop.get_visible_windows().unwrap_or_default();
         let Some(window) = shown.into_iter().find(|w| w.id == game) else {
             let exists = desktop.window_info(game).is_ok();
-            return Some(if exists { PUT_AWAY } else { GONE });
+            return Err(if exists { PUT_AWAY } else { GONE });
         };
         let full = desktop.fullscreen_windows().unwrap_or_default();
-        (!full.contains(&window.rect)).then_some(SMALL)
+        full.contains(&window.rect)
+            .then_some(window.rect)
+            .ok_or(SMALL)
     }
 }
 
@@ -195,7 +208,6 @@ impl Playtime {
 mod tests {
     use super::*;
     use nudgeling_desktop::MockDesktop;
-    use nudgeling_protocol::ScreenRect;
 
     const SCREEN: ScreenRect = ScreenRect::new(0, 0, 2560, 1440);
 
@@ -279,6 +291,21 @@ mod tests {
         assert!(start(auto, 13 * GB) && !start(auto, 15 * GB));
         assert!(start(always, 24 * GB) && !start(never, 0));
         assert!(!Room::default().at_start(always, false, || None, 0));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn knows_which_monitor_the_game_fills() {
+        let desktop = MockDesktop::new();
+        let mut p = Playtime::default();
+        desktop.insert_window(window(1, "Cyberpunk 2077", "W2ViewportClass", SCREEN));
+        desktop.set_fullscreen_windows(vec![SCREEN]);
+        assert!(!p.look(&desktop) && p.screen().is_none());
+        assert!(after(&mut p, &desktop, SETTLED).await);
+        assert_eq!(p.screen(), Some(SCREEN));
+        // Put away: the game goes on, but there is nothing to see.
+        desktop.set_fullscreen_windows(Vec::new());
+        assert!(after(&mut p, &desktop, LOOK_EVERY).await);
+        assert_eq!(p.screen(), None);
     }
 
     #[tokio::test(start_paused = true)]

@@ -170,13 +170,14 @@ impl Stage {
             }
             M::StartActivity {
                 activity: Activity::Sleep,
+                ..
             } => {
                 self.pastime.stop(c);
                 self.bedtime.start();
             }
-            M::StartActivity { activity } => {
+            M::StartActivity { activity, at } => {
                 self.bedtime.stop(c);
-                self.pastime.start(activity, c);
+                self.pastime.start(activity, at.map(from_point), c);
             }
             M::StopActivity => {
                 self.bedtime.stop(c);

@@ -251,6 +251,9 @@ pub enum DaemonToStage {
         /// It dances when the computer plays music. Only how loud it is counts.
         #[serde(default)]
         dances_along: bool,
+        /// It watches the user play a game.
+        #[serde(default)]
+        watches_games: bool,
         /// It notices the battery and how busy the computer is.
         #[serde(default)]
         notices_computer: bool,
@@ -396,6 +399,9 @@ pub enum DaemonToStage {
     StartActivity {
         /// What.
         activity: Activity,
+        /// The middle of what it watches, with [`Activity::Watch`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<ScreenPoint>,
     },
 
     /// End the activity, if there is one.
@@ -1213,6 +1219,9 @@ pub enum StageToDaemon {
         dances_along: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        watches_games: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         notices_computer: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1487,6 +1496,8 @@ pub enum Activity {
     Sleep,
     /// Works on a small laptop.
     Work,
+    /// Watches the user play, with popcorn.
+    Watch,
 }
 
 /// When the models leave the graphics card to a game.

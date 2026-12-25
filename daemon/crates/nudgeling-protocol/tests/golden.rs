@@ -409,6 +409,7 @@ fn stage_settings() {
             notices_typing: true,
             remembers_titles: false,
             dances_along: true,
+            watches_games: true,
             notices_computer: true,
             starts_with_system: Some(false),
             accessory: Accessory::TopHat,
@@ -425,7 +426,7 @@ fn stage_settings() {
             "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "dances_along": true, "notices_computer": true,
+            "remembers_titles": false, "dances_along": true, "watches_games": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
             "looks_up": true,
@@ -456,6 +457,7 @@ fn stage_settings() {
             notices_typing: Some(false),
             remembers_titles: Some(true),
             dances_along: Some(false),
+            watches_games: Some(false),
             notices_computer: None,
             starts_with_system: Some(true),
             accessory: Some(Accessory::PartyHat),
@@ -469,7 +471,7 @@ fn stage_settings() {
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "dances_along": false,
+            "notices_typing": false, "remembers_titles": true, "dances_along": false, "watches_games": false,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
             "looks_for_updates": false,
@@ -506,6 +508,17 @@ fn shortcuts() {
 }
 
 #[test]
+fn watches_a_game() {
+    assert_daemon(
+        &DaemonToStage::StartActivity {
+            activity: Activity::Watch,
+            at: Some(ScreenPoint::new(-960, 540)),
+        },
+        json!({"type": "start_activity", "activity": "watch", "at": {"x": -960, "y": 540}}),
+    );
+}
+
+#[test]
 fn activities() {
     for (activity, name) in [
         (Activity::Read, "read"),
@@ -515,7 +528,7 @@ fn activities() {
         (Activity::Work, "work"),
     ] {
         assert_daemon(
-            &DaemonToStage::StartActivity { activity },
+            &DaemonToStage::StartActivity { activity, at: None },
             json!({"type": "start_activity", "activity": name}),
         );
     }
