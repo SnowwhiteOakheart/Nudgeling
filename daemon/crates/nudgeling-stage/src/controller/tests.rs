@@ -412,6 +412,25 @@ fn a_trip_is_interrupted_at_any_moment() {
 }
 
 #[test]
+fn keeps_its_back_to_the_user_until_asked_again() {
+    let (mut c, _) = controller_and_rig();
+    let shows = |c: &Controller| c.gesture.motion == Some(Gesture::ShowBack);
+    c.play(Gesture::ShowBack);
+    run(&mut c, 1.5);
+    c.play(Gesture::ShowBack);
+    run(&mut c, 15.0);
+    assert!(shows(&c), "told twice at once it stays");
+    c.play(Gesture::ShowBack);
+    run(&mut c, 1.5);
+    assert!(!c.is_gesturing(), "asked again it turns back");
+    c.play(Gesture::ShowBack);
+    run(&mut c, 2.0);
+    c.play(Gesture::FaceUser);
+    run(&mut c, 1.5);
+    assert!(!c.is_gesturing(), "it looks at the user");
+}
+
+#[test]
 fn nothing_remains_of_a_gesture() {
     let (mut c, seen) = controller_and_rig();
     let (feet, bounds, ground) = (c.anchor, c.screen_bounds(), seen.borrow().position.y);
@@ -432,7 +451,12 @@ fn nothing_remains_of_a_gesture() {
     );
     assert!(!c.is_gesturing() && seen.borrow().position.y == ground && seen.borrow().crouch == 0.0);
 
-    for kind in [Gesture::Jump, Gesture::Crouch, Gesture::TurnAround] {
+    for kind in [
+        Gesture::Jump,
+        Gesture::Crouch,
+        Gesture::TurnAround,
+        Gesture::Backflip,
+    ] {
         for how in ["stop", "pick_up", "walk", "push"] {
             c.teleport(feet);
             c.play(kind);

@@ -11,6 +11,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
 - Spielst du auf einem Bildschirm, setzt sich deine Figur auf einem anderen hin und schaut zu, mit Popcorn oder eigenem Controller. Unter Verhalten lässt sich das abschalten.
 - Auf Wunsch kommentiert deine Figur ab und zu dein Spiel. Schalte es unter Verhalten ein; es braucht ein Sprachmodell, das sehen kann, und freien Grafikspeicher.
+- Deine Figur turnt auf Zuruf: Rückwärtssalto, Handstand, Rad und Pirouetten.
+- Sie kennt mehr von ihrem Körper: Kopf neigen, drehen oder kreisen, Hüften schwingen oder kreisen, Schultern rollen, sich beugen, Zehen berühren, mit den Fingern wackeln, treten.
+
+### Fixed
+
+- Bei „Dreh dich um“ und „Zeig deinen Rücken“ dreht dir deine Figur jetzt wirklich den Rücken zu und bleibt so stehen, statt sich einmal im Kreis zu drehen. Mit „Schau mich an“ dreht sie sich zurück.
+- Deine Figur weiß, wenn sie Besuch hat, wie er heißt und worüber sie gerade geredet haben.
 
 ## [0.6.1] - 2026-12-25
 
@@ -58,7 +65,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [0.5.0] - 2026-12-25
 
-Die erste Version mit einer Liste der Änderungen. Alles davor steht in der [Roadmap](../ROADMAP.md).
+Die erste Version mit einer Liste der Änderungen. Alles davor steht in der [Liste der Commits](https://github.com/SnowwhiteOakheart/Nudgeling/commits/main).
 
 ### Added
 

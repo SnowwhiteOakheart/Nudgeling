@@ -12,6 +12,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
 - While you play a game on one screen, your companion sits down on another one and watches, with popcorn or a controller of its own. You can switch this off under Behaviour.
 - If you like, your companion comments on your game now and then. Switch it on under Behaviour; it needs a language model that can see, and free graphics memory.
+- Your companion does acrobatics when you ask for it: a backflip, a handstand, a cartwheel and pirouettes.
+- It knows more of its body: tilt, turn or roll the head, swing or circle the hips, roll the shoulders, bend, touch its toes, wiggle its fingers, kick.
+
+### Fixed
+
+- "Turn around" and "show me your back" now make your companion turn its back to you and stay like that, instead of spinning in a full circle. "Look at me" turns it back.
+- Your companion knows when a friend is visiting, what the friend is called and what they just talked about.
 
 ## [0.6.1] - 2026-12-25
 
@@ -59,7 +66,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [0.5.0] - 2026-12-25
 
-The first version with a changelog. Everything before it is in the [roadmap](ROADMAP.md).
+The first version with a changelog. Everything before it is in the [commit history](https://github.com/SnowwhiteOakheart/Nudgeling/commits/main).
 
 ### Added
 

@@ -6,6 +6,7 @@ use glam::{Quat, Vec3};
 use crate::bones::HumanBone as B;
 use crate::gesture::{COIN_CAUGHT_S, COIN_UP_S, Gesture, shows_hand};
 use crate::model::NodeId;
+use crate::moves::wiggling;
 use crate::skeleton::Skeleton;
 
 /// Bend of each joint at a full curl (radians).
@@ -87,8 +88,12 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
     }
     match gesture {
         G::Wave | G::Stretch | G::Flinch | G::Bow | G::Paper | G::Clap | G::Shrug => Some(OPEN),
-        G::RaiseRightLeg | G::RaiseLeftLeg => Some(OPEN),
-        G::Fan | G::Shelter | G::PushUps => Some(FLAT),
+        G::RaiseRightLeg | G::RaiseLeftLeg | G::Pirouette => Some(OPEN),
+        G::Fan | G::Shelter | G::PushUps | G::TouchToes => Some(FLAT),
+        G::Handstand | G::CartwheelLeft | G::CartwheelRight => Some(FLAT),
+        G::SwayHips | G::CircleHips | G::BendSideways | G::Backflip => Some(CURVED),
+        G::Kick => Some(FIST),
+        G::WiggleFingers => Some(wiggling(t)),
         G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms => Some(OPEN),
         G::PushAwayLeft | G::PushAwayRight | G::FlingAwayLeft | G::FlingAwayRight => Some(OPEN),
         G::Cheer | G::RubEyes | G::Rock => Some(FIST),
@@ -104,7 +109,8 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::TossCoin if (COIN_CAUGHT_S - 0.05..COIN_CAUGHT_S + 0.4).contains(&t) => Some(FIST),
         G::TossCoin => Some(OPEN),
         G::Scissors => Some(SCISSORS),
-        G::Nuzzle | G::Sigh | G::Dance | G::Nod | G::ShakeHead | G::TurnAround => None,
+        // Without hands.
+        _ => None,
     }
 }
 

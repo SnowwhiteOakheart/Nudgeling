@@ -475,9 +475,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_gesture", "gesture": "raise_left_leg"}))?;
                 s.play(if name == "leg_falls" { 21.2 } else { 17.0 });
             }
-            gesture => s.tell(json!({"type": "play_gesture", "gesture": gesture}))?,
+            // "backflip@0.9": at that time of the gesture.
+            gesture => {
+                let (gesture, at) = gesture.split_once('@').unwrap_or((gesture, "1.1"));
+                s.tell(json!({"type": "play_gesture", "gesture": gesture}))?;
+                if name.contains('@') {
+ s.play(at.parse::<f32>()?);
+ }
+            }
         }
-        s.play(1.1);
+        if !name.contains('@') {
+            s.play(1.1);
+        }
         s.save(&folder.join(format!("{name}.png")))?;
     }
     Ok(())

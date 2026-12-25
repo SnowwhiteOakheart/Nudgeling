@@ -142,7 +142,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 39] = [
+pub const ABILITIES: [Ability; 59] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -163,11 +163,31 @@ pub const ABILITIES: [Ability; 39] = [
     gesture("dance", Gesture::Dance, true, "tanzt", "dance"),
     gesture("jump", Gesture::Jump, true, "hüpfst auf der Stelle", "jump on the spot"),
     gesture("crouch", Gesture::Crouch, true, "gehst in die Hocke", "squat down"),
-    gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal im Kreis", "turn around once"),
+    gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal ganz im Kreis", "spin around once in a full circle"),
     gesture("raise_right_leg", Gesture::RaiseRightLeg, false, "hebst dein rechtes Bein zur Seite", "raise your right leg to the side"),
     gesture("raise_left_leg", Gesture::RaiseLeftLeg, false, "hebst dein linkes Bein zur Seite", "raise your left leg to the side"),
     going("lower_leg", Move::LowerLeg, "nimmst das erhobene Bein wieder runter", "put the raised leg down again"),
     gesture("push_ups", Gesture::PushUps, true, "machst ein paar Liegestütze", "do a few push-ups"),
+    gesture("show_back", Gesture::ShowBack, false, "drehst dich um, zeigst dem Nutzer deinen Rücken und bleibst so stehen", "turn around, show the user your back and stay like that"),
+    gesture("face_user", Gesture::FaceUser, false, "drehst dich wieder zum Nutzer", "turn to the user again"),
+    gesture("tilt_head_left", Gesture::TiltHeadLeft, false, "neigst den Kopf nach links", "tilt your head to the left"),
+    gesture("tilt_head_right", Gesture::TiltHeadRight, false, "neigst den Kopf nach rechts", "tilt your head to the right"),
+    gesture("look_up", Gesture::LookUp, false, "hebst den Kopf und schaust nach oben", "raise your head and look up"),
+    gesture("look_down", Gesture::LookDown, false, "senkst den Kopf und schaust nach unten", "lower your head and look down"),
+    gesture("look_left", Gesture::LookLeft, false, "drehst den Kopf nach links", "turn your head to the left"),
+    gesture("look_right", Gesture::LookRight, false, "drehst den Kopf nach rechts", "turn your head to the right"),
+    gesture("circle_head", Gesture::CircleHead, false, "lässt den Kopf kreisen", "roll your head around"),
+    gesture("sway_hips", Gesture::SwayHips, false, "schwingst die Hüften hin und her", "swing your hips from side to side"),
+    gesture("circle_hips", Gesture::CircleHips, false, "lässt die Hüften kreisen", "circle your hips"),
+    gesture("circle_shoulders", Gesture::CircleShoulders, false, "lässt die Schultern kreisen", "circle your shoulders"),
+    gesture("bend_sideways", Gesture::BendSideways, false, "beugst den Oberkörper zur Seite", "bend your upper body to the side"),
+    gesture("touch_toes", Gesture::TouchToes, true, "beugst dich vor und berührst deine Zehen", "bend down and touch your toes"),
+    gesture("wiggle_fingers", Gesture::WiggleFingers, false, "wackelst mit den Fingern", "wiggle your fingers"),
+    gesture("kick", Gesture::Kick, true, "trittst mit dem rechten Bein in die Luft", "kick into the air with your right leg"),
+    gesture("pirouette", Gesture::Pirouette, true, "drehst eine Pirouette auf einem Bein", "spin a pirouette on one leg"),
+    gesture("backflip", Gesture::Backflip, true, "machst einen Rückwärtssalto", "do a backflip"),
+    gesture("handstand", Gesture::Handstand, true, "machst einen Handstand", "do a handstand"),
+    gesture("cartwheel", Gesture::Cartwheel, true, "schlägst zwei Räder, hin und zurück", "do two cartwheels, there and back"),
     going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
     going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
     going("walk_to_middle", Move::Walk(Way::Middle), "gehst in die Mitte", "walk to the middle"),
@@ -218,15 +238,15 @@ pub fn guide(language: UiLanguage) -> String {
             " Dein Körper: Du hast wirklich einen und bewegst ihn mit use_body. Du kannst: {}. \
              Will der Nutzer, dass du etwas davon tust, oder willst du selbst nicken, zeigen oder dich \
              sonst bewegen, rufe IMMER ZUERST use_body auf; ohne diesen \
-             Aufruf in DIESER Antwort bewegst du dich nicht. Anderes (Handstand, Salto …) kann dein Körper nicht, sag \
-             das dann ehrlich. Du hast einen eigenen Willen: Ob du gerade Lust hast, steht im \
+             Aufruf in DIESER Antwort bewegst du dich nicht. Links und rechts sind aus Sicht des Nutzers. \
+             Anderes (Spagat, Fliegen …) kann dein Körper nicht, sag das dann ehrlich. Du hast einen eigenen Willen: Ob du gerade Lust hast, steht im \
              Ergebnis.",
             list.join(", ")
         ),
         UiLanguage::En => format!(
             " Your body: you really have one and move it with use_body. You can: {}. If the user \
              wants you to do one of these, or you want to nod, point or move yourself, ALWAYS call use_body FIRST; without that call in THIS answer \
-             you do not move. Your body can do nothing else (handstand, somersault …), say so honestly then. You have a will \
+             you do not move. Left and right are as the user sees them. Your body can do nothing else (splits, flying …), say so honestly then. You have a will \
              of your own: the result tells whether you feel like it.",
             ABILITIES
                 .iter()
@@ -407,7 +427,16 @@ impl Body {
                 | Gesture::TurnAround
                 | Gesture::PushUps
                 | Gesture::RaiseRightLeg
-                | Gesture::RaiseLeftLeg,
+                | Gesture::RaiseLeftLeg
+                | Gesture::ShowBack
+                | Gesture::SwayHips
+                | Gesture::CircleHips
+                | Gesture::TouchToes
+                | Gesture::Kick
+                | Gesture::Pirouette
+                | Gesture::Backflip
+                | Gesture::Handstand
+                | Gesture::Cartwheel,
             ) if sits => Err("you are sitting on a window and have to get down first"),
             _ => Ok(()),
         }
@@ -424,6 +453,14 @@ impl Body {
                     | Gesture::Shrug
                     | Gesture::Sigh
                     | Gesture::Yawn
+                    | Gesture::TiltHeadLeft
+                    | Gesture::TiltHeadRight
+                    | Gesture::LookUp
+                    | Gesture::LookDown
+                    | Gesture::LookLeft
+                    | Gesture::LookRight
+                    | Gesture::CircleHead
+                    | Gesture::CircleShoulders
             )
         );
         if !goes_with_a_book {
@@ -714,6 +751,22 @@ const DOWN_DE: &[&str] = &["runter", "herunter", "hinunter"];
 const ARM_DE: &[&str] = &["arm", "hand"];
 const ARMS_DE: &[&str] = &["arme", "hände"];
 const LEG_DE: &[&str] = &["bein", "beine", "fuß", "füße"];
+const MAKE_DE: &[&str] = &[
+    "mach", "mache", "zeig", "zeige", "schlag", "schlage", "dreh", "drehe", "turn", "turne",
+];
+const MAKING_DE: &[&str] = &["machen", "zeigen", "schlagen", "drehen", "turnen"];
+const FLIP_DE: &[&str] = &["salto", "saltos", "rückwärtssalto", "backflip"];
+const HIPS_DE: &[&str] = &["hüfte", "hüften", "becken", "po", "hintern"];
+const CIRCLE_DE: &[&str] = &[
+    "kreis", "kreise", "lass", "roll", "rolle", "dreh", "drehe", "beweg", "bewege",
+];
+const CIRCLING_DE: &[&str] = &["kreisen", "rollen", "drehen", "bewegen"];
+const TILT_DE: &[&str] = &[
+    "neig", "neige", "kipp", "kippe", "leg", "lege", "halt", "halte",
+];
+const TILTING_DE: &[&str] = &["neigen", "kippen", "legen", "halten"];
+const LOOK_DE: &[&str] = &["schau", "schaue", "guck", "gucke", "kuck", "sieh"];
+const LOOKING_DE: &[&str] = &["schauen", "gucken", "sehen"];
 const PUSH_UPS_DE: &[&str] = &[
     "liegestütz",
     "liegestütze",
@@ -727,6 +780,38 @@ const LEFT_DE: &[&str] = &["linken", "linke", "linkes"];
 /// The first one that fits counts: special ones before general ones.
 #[rustfmt::skip]
 const GERMAN: &[Phrase] = &[
+    phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE]),
+    Phrase { most: 3, ..phrase("backflip", FLIP_DE, FLIP_DE, &[]) },
+    phrase("handstand", MAKE_DE, MAKING_DE, &[&["handstand"]]),
+    Phrase { most: 3, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
+    phrase("pirouette", MAKE_DE, MAKING_DE, &[&["pirouette", "pirouetten"]]),
+    Phrase { most: 3, ..phrase("pirouette", &["pirouette"], &["pirouette"], &[]) },
+    phrase("cartwheel", MAKE_DE, MAKING_DE, &[&["rad", "räder", "radschlag", "akrobatik"]]),
+    Phrase { most: 3, ..phrase("cartwheel", &["radschlag"], &["radschlag"], &[]) },
+    phrase("show_back", &["zeig", "zeige", "dreh", "drehe"], &["zeigen", "drehen", "umdrehen"], &[&["rücken"]]),
+    phrase("turn_around", &["dreh", "drehe"], &["drehen"], &[&["kreis", "runde", "runden", "achse", "selbst", "selber"]]),
+    phrase("face_user", &["dreh", "drehe"], &["drehen", "umdrehen", "zurückdrehen"], &[&["dich"], &["mir", "zurück", "wieder", "zurückdrehen"]]),
+    phrase("face_user", &["schau", "schaue", "guck", "gucke", "sieh"], &["schauen", "anschauen", "angucken"], &[&["mich"], &["an", "anschauen", "angucken"]]),
+    phrase("show_back", &["dreh", "drehe"], &["umdrehen"], &[&["dich"], &["um", "umdrehen"]]),
+    phrase("look_left", &["dreh", "drehe"], &["drehen"], &[&["kopf"], &["links", "linke", "linken"]]),
+    phrase("look_right", &["dreh", "drehe"], &["drehen"], &[&["kopf"], &["rechts", "rechte", "rechten"]]),
+    phrase("tilt_head_left", TILT_DE, TILTING_DE, &[&["kopf"], &["links", "linke", "linken"]]),
+    phrase("tilt_head_right", TILT_DE, TILTING_DE, &[&["kopf"], &["rechts", "rechte", "rechten", "schief", "schräg", "seite"]]),
+    phrase("look_up", &["heb", "hebe"], &["heben"], &[&["kopf"]]),
+    phrase("look_down", &["senk", "senke"], &["senken"], &[&["kopf"]]),
+    Phrase { most: 5, ..phrase("look_up", LOOK_DE, LOOKING_DE, &[&["oben", "hoch"]]) },
+    Phrase { most: 5, ..phrase("look_down", LOOK_DE, LOOKING_DE, &[&["unten", "runter"]]) },
+    Phrase { most: 5, ..phrase("look_left", LOOK_DE, LOOKING_DE, &[&["links"]]) },
+    Phrase { most: 5, ..phrase("look_right", LOOK_DE, LOOKING_DE, &[&["rechts"]]) },
+    phrase("circle_head", CIRCLE_DE, CIRCLING_DE, &[&["kopf"]]),
+    phrase("sway_hips", &["schwing", "schwinge", "wackel", "wackle", "beweg", "bewege"], &["schwingen", "wackeln", "bewegen"], &[HIPS_DE]),
+    phrase("circle_hips", CIRCLE_DE, CIRCLING_DE, &[HIPS_DE]),
+    phrase("circle_shoulders", CIRCLE_DE, CIRCLING_DE, &[&["schulter", "schultern"]]),
+    phrase("wiggle_fingers", &["wackel", "wackle", "beweg", "bewege", "zappel"], &["wackeln", "bewegen", "zappeln"], &[&["finger", "fingern"]]),
+    phrase("bend_sideways", &["beug", "beuge", "neig", "neige", "lehn", "lehne"], &["beugen", "neigen", "lehnen"], &[&["dich", "oberkörper"], &["seite", "links", "rechts"]]),
+    phrase("touch_toes", &["beug", "beuge", "bück", "bücke"], &["beugen", "bücken", "vorbeugen"], &[&["dich"]]),
+    phrase("touch_toes", &["berühr", "berühre", "fass", "fasse"], &["berühren", "anfassen"], &[&["zehen", "zehenspitzen", "füße"]]),
+    Phrase { most: 3, ..phrase("kick", &["tritt", "kick", "kicke"], &["treten", "kicken"], &[]) },
     phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[PUSH_UPS_DE]),
     phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[&["push"], &["ups", "up"]]),
     Phrase { most: 3, ..phrase("push_ups", PUSH_UPS_DE, &[], &[]) },
@@ -785,6 +870,7 @@ const GERMAN: &[Phrase] = &[
     Phrase { most: 4, ..phrase("sleep", &["gute"], &[], &[&["nacht"]]) },
 ];
 
+const MAKE_EN: &[&str] = &["do", "show", "make"];
 const LIFT_EN: &[&str] = &["raise", "lift"];
 const PUT_EN: &[&str] = &["put", "hold"];
 const ARM_EN: &[&str] = &["arm", "hand"];
@@ -797,6 +883,41 @@ const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
 /// In English command and infinitive are the same word.
 #[rustfmt::skip]
 const ENGLISH: &[Phrase] = &[
+    phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips", "flip", "somersault"]]),
+    Phrase { most: 3, ..phrase("backflip", &["backflip"], &["backflip"], &[]) },
+    phrase("handstand", MAKE_EN, MAKE_EN, &[&["handstand"]]),
+    Phrase { most: 3, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
+    phrase("handstand", &["stand"], &["stand"], &[&["your"], &["hands"]]),
+    phrase("pirouette", MAKE_EN, MAKE_EN, &[&["pirouette", "pirouettes"]]),
+    Phrase { most: 3, ..phrase("pirouette", &["pirouette"], &["pirouette"], &[]) },
+    phrase("cartwheel", MAKE_EN, MAKE_EN, &[&["cartwheel", "cartwheels", "acrobatics"]]),
+    Phrase { most: 3, ..phrase("cartwheel", &["cartwheel"], &["cartwheel"], &[]) },
+    phrase("face_user", &["turn"], &["turn"], &[&["back"], &["me"]]),
+    phrase("show_back", &["show", "turn"], &["show", "turn"], &[&["your"], &["back"]]),
+    phrase("face_user", &["turn"], &["turn"], &[&["to", "towards"], &["me"]]),
+    Phrase { most: 4, ..phrase("face_user", &["face", "look"], &["face", "look"], &[&["me"]]) },
+    phrase("show_back", &["turn"], &["turn"], &[&["around"]]),
+    phrase("turn_around", &["spin"], &["spin"], &[]),
+    phrase("turn_around", &["turn"], &["turn"], &[&["circle"]]),
+    phrase("look_left", &["turn"], &["turn"], &[&["head"], &["left"]]),
+    phrase("look_right", &["turn"], &["turn"], &[&["head"], &["right"]]),
+    phrase("tilt_head_left", &["tilt"], &["tilt"], &[&["head"], &["left"]]),
+    phrase("tilt_head_right", &["tilt"], &["tilt"], &[&["head"]]),
+    phrase("look_up", &["raise", "lift"], &["raise", "lift"], &[&["head"]]),
+    phrase("look_down", &["lower"], &["lower"], &[&["head"]]),
+    Phrase { most: 2, ..phrase("look_up", &["look"], &[], &[&["up"]]) },
+    Phrase { most: 3, ..phrase("look_down", &["look"], &[], &[&["down"]]) },
+    Phrase { most: 5, ..phrase("look_left", &["look"], &["look"], &[&["left"]]) },
+    Phrase { most: 5, ..phrase("look_right", &["look"], &["look"], &[&["right"]]) },
+    phrase("circle_head", &["roll", "circle", "move"], &["roll", "circle", "move"], &[&["head"]]),
+    phrase("circle_hips", &["circle", "roll"], &["circle", "roll"], &[&["hips", "hip"]]),
+    phrase("sway_hips", &["swing", "sway", "shake", "wiggle", "move"], &["swing", "sway", "shake", "wiggle", "move"], &[&["hips", "hip"]]),
+    phrase("circle_shoulders", &["circle", "roll"], &["circle", "roll"], &[&["shoulders"]]),
+    phrase("wiggle_fingers", &["wiggle", "move"], &["wiggle", "move"], &[&["fingers"]]),
+    phrase("touch_toes", &["touch"], &["touch"], &[&["toes"]]),
+    phrase("touch_toes", &["bend"], &["bend"], &[&["over", "down", "forward"]]),
+    phrase("bend_sideways", &["bend", "lean"], &["bend", "lean"], &[&["side", "sideways", "left", "right"]]),
+    Phrase { most: 3, ..phrase("kick", &["kick"], &["kick"], &[]) },
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["pushups", "pushup"]]),
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["push"], &["ups", "up"]]),
     phrase("lower_leg", &["put", "lower", "take"], &["put", "lower", "take"], &[LEG_EN, &["down", "lower"]]),
@@ -825,7 +946,6 @@ const ENGLISH: &[Phrase] = &[
     phrase("shrug", &["shrug"], &["shrug"], &[]),
     phrase("clap", &["clap"], &["clap"], &[]),
     phrase("crouch", &["crouch", "squat", "duck"], &["crouch", "squat", "duck"], &[]),
-    phrase("turn_around", &["turn", "spin"], &["turn", "spin"], &[&["around"]]),
     phrase("nod", &["nod"], &["nod"], &[]),
     phrase("dance", &["dance"], &["dance"], &[]),
     phrase("wave", &["wave"], &["wave"], &[]),
@@ -1081,6 +1201,33 @@ mod tests {
             ("Geh bitte nach rechts", "walk_right"),
             ("Geh in die Hocke", "crouch"),
             ("Dreh dich im Kreis", "turn_around"),
+            ("Dreh dich mal um dich selbst", "turn_around"),
+            ("Dreh dich um", "show_back"),
+            ("Dreh dich bitte mal um!", "show_back"),
+            ("Kannst du dich mal umdrehen?", "show_back"),
+            ("Zeig mir deinen Rücken", "show_back"),
+            ("Dreh dich mit dem Rücken zu mir", "show_back"),
+            ("Dreh dich wieder zu mir", "face_user"),
+            ("Dreh dich wieder um", "face_user"),
+            ("Schau mich an", "face_user"),
+            ("Dreh deinen Kopf nach links", "look_left"),
+            ("Neig den Kopf nach links", "tilt_head_left"),
+            ("Leg den Kopf schief", "tilt_head_right"),
+            ("Heb den Kopf", "look_up"),
+            ("Schau nach unten", "look_down"),
+            ("Kreise mal mit dem Kopf", "circle_head"),
+            ("Beweg deine Hüfte", "sway_hips"),
+            ("Kannst du mit den Hüften wackeln?", "sway_hips"),
+            ("Lass die Hüften kreisen", "circle_hips"),
+            ("Roll mal die Schultern", "circle_shoulders"),
+            ("Wackel mit den Fingern", "wiggle_fingers"),
+            ("Beug dich zur Seite", "bend_sideways"),
+            ("Berühr deine Zehen", "touch_toes"),
+            ("Mach einen Rückwärtssalto!", "backflip"),
+            ("Kannst du einen Salto?", "backflip"),
+            ("Kannst du einen Handstand machen?", "handstand"),
+            ("Dreh eine Pirouette", "pirouette"),
+            ("Schlag ein Rad", "cartwheel"),
             ("Setz dich", "sit_down"),
             ("Setz dich mal hin", "sit_down"),
             ("Steh auf", "get_down"),
@@ -1109,6 +1256,10 @@ mod tests {
             "Mein rechter Arm tut weh",
             "Komm, erzähl mir was",
             "Dreh die Musik lauter",
+            "Mein Rücken tut weh",
+            "Schau mal nach, wie das Wetter wird",
+            "Zeig mir den Kreis",
+            "Mach das Fenster zu",
             "Can you stretch?",
             "Lies mir vor, was da steht",
             "Ich gehe jetzt schlafen",
@@ -1143,7 +1294,18 @@ mod tests {
             ("Get down from there", "get_down"),
             ("Come here", "come_here"),
             ("Peek from the corner", "peek_from_corner"),
-            ("Please turn around", "turn_around"),
+            ("Please turn around", "show_back"),
+            ("Show me your back", "show_back"),
+            ("Turn back to me", "face_user"),
+            ("Look at me", "face_user"),
+            ("Spin around", "turn_around"),
+            ("Tilt your head", "tilt_head_right"),
+            ("Turn your head to the right", "look_right"),
+            ("Swing your hips", "sway_hips"),
+            ("Can you do a backflip?", "backflip"),
+            ("Do a handstand", "handstand"),
+            ("Show me a pirouette", "pirouette"),
+            ("Could you do a cartwheel?", "cartwheel"),
             ("Shake your head", "shake_head"),
             ("Go to the left", "walk_left"),
             ("Sit down, please", "sit_down"),
@@ -1161,6 +1323,8 @@ mod tests {
             "A heat wave is coming",
             "Move the window left",
             "Raise your voice",
+            "Look up the weather",
+            "Turn the music down",
             "Go right ahead",
             "Read what is on the screen",
             "Good idea",

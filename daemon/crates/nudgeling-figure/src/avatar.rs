@@ -19,6 +19,7 @@ use crate::flow::Flows;
 use crate::gesture::{Gesture, toes};
 use crate::ik::{Ik, Reach};
 use crate::model::{Material, Model, NodeId};
+use crate::moves::Tumble;
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
@@ -89,6 +90,8 @@ pub struct Avatar {
     turn: f32,
     /// Leans forward around its toes, as for push-ups.
     prone: f32,
+    /// Turned over by a flip, a handstand or a cartwheel.
+    tumble: Tumble,
     /// Leans to its side, losing the balance.
     sway: f32,
     swing: f32,
@@ -171,6 +174,7 @@ impl Avatar {
             yaw: 0.0,
             turn: 0.0,
             prone: 0.0,
+            tumble: Tumble::default(),
             sway: 0.0,
             swing: 0.0,
             tilt: 0.0,
@@ -200,6 +204,11 @@ impl Avatar {
 
     /// Model space -> world. Swings around the grip point while carried.
     fn root(&self) -> Affine3A {
+        self.upright_root() * self.tumble.place(self.height)
+    }
+
+    /// The same as if it was not turned over.
+    fn upright_root(&self) -> Affine3A {
         let grip = Vec3::Y * self.height * GRIP_HEIGHT;
         let tilted = Affine3A::from_rotation_translation(
             Quat::from_rotation_z(self.sway - self.tilt),
@@ -218,7 +227,7 @@ impl Avatar {
         let role = match self.state {
             BodyState::Idle => match self.ik.gesture {
                 Some(Gesture::Dance) => self.body.dance(),
-                Some(Gesture::TurnAround) => Role::Step,
+                Some(gesture) if gesture.steps(self.ik.gesture_time) => Role::Step,
                 _ if self.talking => Role::Talk,
                 _ => Role::Idle,
             },
@@ -253,7 +262,9 @@ impl Avatar {
             | BodyState::Lie => Some(Wish::Folded),
             // In the way of a friend's arms.
             BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
-            BodyState::Idle if self.prone > 0.1 => Some(Wish::Folded),
+            BodyState::Idle if self.prone > 0.1 || self.tumble != Tumble::default() => {
+                Some(Wish::Folded)
+            }
             // Hangs on to something or holds it, such as the edge it peeks over.
             BodyState::Idle if self.ik.hands.weight > 0.5 && self.ik.gesture.is_none() => {
                 Some(Wish::Folded)
@@ -275,6 +286,10 @@ impl Avatar {
         }
         self.turn = turn;
         // Broken off it gets up quickly, but not at once.
+        self.tumble = match self.ik.gesture.map(|g| g.tumble(self.ik.gesture_time)) {
+            Some(tumble) if tumble != Tumble::default() => tumble,
+            _ => self.tumble.settled(delta),
+        };
         let prone = self
             .ik
             .gesture
@@ -529,8 +544,11 @@ impl Rig for Avatar {
         self.ik.gesture_time = time;
         if gesture != self.ik.gesture {
             self.ik.gesture = gesture;
-            self.play();
+            // The next one begins as it stands now.
+            self.yaw = wrap_angle(self.yaw + std::mem::take(&mut self.turn));
         }
+        // It may begin or stop to step on the spot.
+        self.play();
     }
 
     fn set_meeting(&mut self, at: Option<Vec3>) {
@@ -614,7 +632,9 @@ impl Rig for Avatar {
             costume.spread(&mut self.skeleton, delta, wish, idle);
         }
         self.constraints.apply(&mut self.skeleton);
-        self.springs.update(&mut self.skeleton, &root, delta);
+        let upright = self.upright_root();
+        self.springs
+            .update(&mut self.skeleton, &root, &upright, delta);
         if let Some(costume) = &self.costume {
             costume.drape(&mut self.skeleton, self.ik.dangle);
         }

@@ -959,6 +959,47 @@ pub enum Gesture {
     RaiseLeftLeg,
     /// A few push-ups on the floor.
     PushUps,
+    /// Turns its back to the user and stays like that for half a minute; asked
+    /// again it turns back.
+    ShowBack,
+    /// Turns to the user again.
+    FaceUser,
+    /// Tilts its head to the left side of the screen.
+    TiltHeadLeft,
+    /// Tilts its head to the right side of the screen.
+    TiltHeadRight,
+    /// Raises its head.
+    LookUp,
+    /// Lowers its head.
+    LookDown,
+    /// Turns its head to the left side of the screen.
+    LookLeft,
+    /// Turns its head to the right side of the screen.
+    LookRight,
+    /// Rolls its head around.
+    CircleHead,
+    /// Swings its hips from side to side.
+    SwayHips,
+    /// Circles its hips.
+    CircleHips,
+    /// Circles its shoulders.
+    CircleShoulders,
+    /// Bends its upper body to both sides.
+    BendSideways,
+    /// Bends down to its toes.
+    TouchToes,
+    /// Shows its hands and wiggles the fingers.
+    WiggleFingers,
+    /// Kicks with its right leg.
+    Kick,
+    /// Spins on one leg.
+    Pirouette,
+    /// A somersault backwards.
+    Backflip,
+    /// Stands on its hands for a few seconds.
+    Handstand,
+    /// Two cartwheels, there and back.
+    Cartwheel,
 }
 
 /// Standing on one leg.

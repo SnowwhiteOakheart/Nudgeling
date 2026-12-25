@@ -81,6 +81,27 @@ gestures! {
     RaiseRightLeg "raise_right_leg" 24.0,
     RaiseLeftLeg "raise_left_leg" 24.0,
     PushUps "push_ups" 7.6,
+    ShowBack "show_back" 30.0,
+    FaceUser "face_user" 1.2,
+    TiltHeadLeft "tilt_head_left" 2.8,
+    TiltHeadRight "tilt_head_right" 2.8,
+    LookUp "look_up" 2.8,
+    LookDown "look_down" 2.8,
+    LookLeft "look_left" 2.8,
+    LookRight "look_right" 2.8,
+    CircleHead "circle_head" 3.6,
+    SwayHips "sway_hips" 4.0,
+    CircleHips "circle_hips" 4.8,
+    CircleShoulders "circle_shoulders" 3.4,
+    BendSideways "bend_sideways" 4.0,
+    TouchToes "touch_toes" 4.0,
+    WiggleFingers "wiggle_fingers" 3.2,
+    Kick "kick" 2.0,
+    Pirouette "pirouette" 4.4,
+    Backflip "backflip" 2.5,
+    Handstand "handstand" 7.6,
+    CartwheelLeft "cartwheel_left" 4.4,
+    CartwheelRight "cartwheel_right" 4.4,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -157,6 +178,16 @@ impl Gesture {
                 | Self::RaiseRightLeg
                 | Self::RaiseLeftLeg
                 | Self::PushUps
+                | Self::ShowBack
+                | Self::SwayHips
+                | Self::CircleHips
+                | Self::TouchToes
+                | Self::Kick
+                | Self::Pirouette
+                | Self::Backflip
+                | Self::Handstand
+                | Self::CartwheelLeft
+                | Self::CartwheelRight
         )
     }
 
@@ -216,6 +247,25 @@ impl Gesture {
                 | Self::Shelter
                 | Self::RaiseRightLeg
                 | Self::RaiseLeftLeg
+                | Self::ShowBack
+                | Self::FaceUser
+                | Self::TiltHeadLeft
+                | Self::TiltHeadRight
+                | Self::LookUp
+                | Self::LookDown
+                | Self::LookLeft
+                | Self::LookRight
+                | Self::CircleHead
+                | Self::SwayHips
+                | Self::CircleHips
+                | Self::CircleShoulders
+                | Self::BendSideways
+                | Self::TouchToes
+                | Self::WiggleFingers
+                | Self::Kick
+                | Self::Pirouette
+                | Self::CartwheelLeft
+                | Self::CartwheelRight
         )
     }
 
@@ -228,7 +278,16 @@ impl Gesture {
 
     /// Poses with the elbows out to the sides instead of down and back.
     pub(crate) const fn elbows_out(self) -> bool {
-        matches!(self, Self::Stretch | Self::Heart | Self::Shelter)
+        matches!(
+            self,
+            Self::Stretch
+                | Self::Heart
+                | Self::Shelter
+                | Self::SwayHips
+                | Self::CircleHips
+                | Self::BendSideways
+                | Self::Pirouette
+        )
     }
 
     /// The figure faces the user: its left hand is on the right of the screen.
@@ -240,7 +299,17 @@ impl Gesture {
             | Self::Dance
             | Self::Nod
             | Self::ShakeHead
-            | Self::TurnAround => false,
+            | Self::TurnAround
+            | Self::ShowBack
+            | Self::FaceUser
+            | Self::TiltHeadLeft
+            | Self::TiltHeadRight
+            | Self::LookUp
+            | Self::LookDown
+            | Self::LookLeft
+            | Self::LookRight
+            | Self::CircleHead
+            | Self::CircleShoulders => false,
             Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight | Self::FlingAwayRight => {
                 is_left
             }
@@ -293,6 +362,9 @@ impl Gesture {
     /// Height of the feet above the floor in body heights.
     #[must_use]
     pub fn hop(self, t: f32) -> f32 {
+        if self == Self::Backflip {
+            return Self::flip_hop(t);
+        }
         if self != Self::Jump || t <= 0.0 || t >= HOPS * HOP_S {
             return 0.0;
         }
@@ -312,6 +384,7 @@ impl Gesture {
                 let near = |t: f32| smoothstep(0.0, 0.75, t) * (1.0 - smoothstep(0.75, 1.6, t));
                 1.3 * near(t).max(near(self.duration() - t))
             }
+            Self::Backflip => Self::flip_squat(t),
             Self::Crouch => 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t)),
             Self::Jump => {
                 let (now, end) = (t % HOP_S, HOP_AIR.1);
@@ -325,16 +398,6 @@ impl Gesture {
                 winds_up.max(lands).max(0.35 * self.hop(t) / HOP_HEIGHT)
             }
             _ => 0.0,
-        }
-    }
-
-    /// Turn around its own axis on top of the facing, radians; ends at a full turn.
-    #[must_use]
-    pub fn turn(self, t: f32) -> f32 {
-        if self == Self::TurnAround {
-            TAU * smoothstep(0.1, 1.7, t)
-        } else {
-            0.0
         }
     }
 
@@ -473,6 +536,8 @@ impl Gesture {
                 Vec3::new(-out * 0.15, 0.0, 1.0),
             )),
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
+            Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
+            Self::Handstand | Self::CartwheelLeft | Self::CartwheelRight => self.tumbling_aim(t),
             _ => None,
         }
     }
@@ -483,6 +548,9 @@ impl Gesture {
         let out = side(is_left);
         let from_head = |x: f32, y: f32, z: f32| head + Vec3::new(x, y, z) * height;
         let from_hips = |x: f32, y: f32, z: f32| hips + Vec3::new(x, y, z) * height;
+        if let Some(at) = self.moving_hand(is_left, t, head, hips, height) {
+            return at;
+        }
         match self {
             Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
             Self::Stretch => from_head(out * 0.06, 0.24, 0.0),
@@ -572,12 +640,8 @@ impl Gesture {
                 let up = self.hop(t) / HOP_HEIGHT;
                 from_hips(out * (0.15 + 0.09 * up), 0.02 + 0.22 * up, 0.04 + 0.03 * up)
             }
-            Self::Nuzzle
-            | Self::Sigh
-            | Self::Dance
-            | Self::Nod
-            | Self::ShakeHead
-            | Self::TurnAround => hips,
+            // Without hands.
+            _ => hips,
         }
     }
 
@@ -607,7 +671,10 @@ impl Gesture {
             Self::PushUps => Vec3::new(-0.4 * self.prone(t), 0.0, 0.0),
             // Beside the head of the friend, who does the same.
             Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
-            _ => Vec3::ZERO,
+            // Up to its hands on the floor.
+            Self::Handstand => Vec3::X * -0.45,
+            Self::Backflip => Vec3::X * -0.2,
+            _ => self.head_move(t),
         }
     }
 
@@ -627,6 +694,11 @@ impl Gesture {
             Self::Shelter => 0.08 * w,
             Self::Bow => 0.55 * bow_bend(t) * w,
             Self::Sigh => -0.06 * sigh_lift(t) * w,
+            Self::TouchToes => {
+                0.75 * smoothstep(0.2, 1.2, t) * smoothstep(0.2, 1.2, self.duration() - t)
+            }
+            Self::Backflip => 0.2 * self.squat(t),
+            Self::Kick => -0.1 * w,
             Self::Crouch | Self::Jump => 0.22 * self.squat(t),
             _ => 0.0,
         }

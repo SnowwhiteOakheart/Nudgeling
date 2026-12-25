@@ -133,7 +133,9 @@ impl Ik {
         let bend =
             self.lean.clamp(-1.0, 1.0) * MAX_LEAN + self.gesture.map_or(0.0, |g| g.spine_bend(t));
         skeleton.rotate_bone(B::Spine, PITCH, bend + self.posture.bend);
-        skeleton.rotate_bone(B::Spine, ROLL, self.posture.roll);
+        let aside = self.gesture.map_or(0.0, |g| g.spine_roll(t));
+        skeleton.rotate_bone(B::Spine, ROLL, self.posture.roll + aside);
+        self.move_hips(skeleton);
         if self.dangle > 0.001 {
             self.swing_legs(skeleton);
         }
@@ -141,6 +143,7 @@ impl Ik {
             self.crouch_down(skeleton);
         }
         self.raise_leg(skeleton);
+        self.move_legs(skeleton);
         if self.soles.weight > 0.001 {
             solve_leg(
                 skeleton,
@@ -157,8 +160,9 @@ impl Ik {
         }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
-        let gaze = if self.look_weight > 0.001 {
-            self.look(skeleton, to_model.transform_point3(self.look_target))
+        let looks = self.look_weight * self.gesture.map_or(1.0, |g| g.gaze(t));
+        let gaze = if looks > 0.001 {
+            self.look(skeleton, to_model.transform_point3(self.look_target), looks)
         } else {
             (0.0, 0.0)
         };
@@ -195,7 +199,8 @@ impl Ik {
     fn stand_on_ground(&self, skeleton: &mut Skeleton) {
         if let (Some(gap), Some(hips)) = (foot_height(skeleton), skeleton.bone(B::Hips)) {
             let at = skeleton.at(hips);
-            skeleton.move_to(hips, at - Vec3::Y * gap * self.grounded);
+            let share = self.gesture.map_or(1.0, |g| g.grounded(self.gesture_time));
+            skeleton.move_to(hips, at - Vec3::Y * gap * self.grounded * share);
         }
     }
 
@@ -218,10 +223,16 @@ impl Ik {
     fn lift_shoulders(&self, skeleton: &mut Skeleton) {
         let Some(gesture) = self.gesture else { return };
         let lift = gesture.shoulder_lift(self.gesture_time);
+        let (up, ahead) = gesture.shoulder_round(self.gesture_time);
         for (is_left, bone) in [(true, B::LeftShoulder), (false, B::RightShoulder)] {
             if lift >= 0.001 && gesture.uses_hand(is_left) {
                 skeleton.rotate_bone(bone, ROLL, lift * side(is_left));
             }
+            skeleton.rotate_bone(bone, ROLL, up * side(is_left));
+            skeleton.rotate_bone(bone, Vec3::Y, -ahead * side(is_left));
+            // The arm goes on hanging.
+            let arm = ARMS[usize::from(is_left)][0];
+            skeleton.rotate_bone(arm, ROLL, -up * side(is_left));
         }
     }
 
@@ -320,6 +331,55 @@ impl Ik {
         solve_leg(skeleton, false, feet.1, 1.0);
     }
 
+    /// The hips swing or fold, the feet stay.
+    fn move_hips(&self, skeleton: &mut Skeleton) {
+        let Some(gesture) = self.gesture else { return };
+        let moved = gesture.hips(self.gesture_time);
+        if moved.shift == Vec3::ZERO && moved.pitch == 0.0 {
+            return;
+        }
+        let (Some(hips), Some(left), Some(right)) = (
+            skeleton.bone(B::Hips),
+            skeleton.bone(B::LeftFoot),
+            skeleton.bone(B::RightFoot),
+        ) else {
+            return;
+        };
+        let feet = [left, right].map(|f| (f, skeleton.at(f), skeleton.turn(f)));
+        let at = skeleton.at(hips);
+        skeleton.move_to(hips, at + moved.shift * self.height);
+        skeleton.rotate(
+            hips,
+            Quat::from_rotation_z(moved.roll) * Quat::from_rotation_x(moved.pitch),
+        );
+        for (is_left, (foot, at, turn)) in [true, false].into_iter().zip(feet) {
+            solve_leg(skeleton, is_left, at, 1.0);
+            skeleton.set_turn(foot, turn);
+        }
+    }
+
+    /// Legs that kick, are drawn up or hold the body on its way over.
+    fn move_legs(&self, skeleton: &mut Skeleton) {
+        let Some(gesture) = self.gesture else { return };
+        let t = self.gesture_time;
+        for is_left in [true, false] {
+            let [upper, lower, foot] = LEGS[usize::from(is_left)];
+            let leg = gesture.leg(is_left, t);
+            skeleton.rotate_bone(upper, PITCH, leg.pitch);
+            skeleton.rotate_bone(upper, ROLL, leg.out * side(is_left));
+            skeleton.rotate_bone(lower, PITCH, leg.knee);
+            let Some(foot) = skeleton.bone(foot) else {
+                continue;
+            };
+            let rest = skeleton.rest_at(foot);
+            if let Some((at, turn, weight)) = gesture.stands_on(is_left, t, rest, self.height) {
+                solve_leg(skeleton, is_left, at, weight);
+                let flat = turn * skeleton.rest_turns[foot];
+                skeleton.set_turn(foot, skeleton.turn(foot).slerp(flat, weight));
+            }
+        }
+    }
+
     /// One leg goes out to the side; the hips move over the other foot.
     fn raise_leg(&self, skeleton: &mut Skeleton) {
         const HIPS_ASIDE: f32 = 0.05;
@@ -351,7 +411,7 @@ impl Ik {
     /// So they get the angle from before the head turned: after it, there is
     /// so little left that the eyes would hardly move. They never go past the
     /// target.
-    fn look(&self, skeleton: &mut Skeleton, target: Vec3) -> (f32, f32) {
+    fn look(&self, skeleton: &mut Skeleton, target: Vec3, weight: f32) -> (f32, f32) {
         const STRAIGHT: (f32, f32) = (0.0, 0.0);
         let Some(head) = skeleton.bone(B::Head) else {
             return STRAIGHT;
@@ -368,19 +428,18 @@ impl Ik {
         if angle < 0.0001 {
             return STRAIGHT;
         }
-        let head_angle = (angle * HEAD_SHARE).min(MAX_HEAD_ANGLE) * self.look_weight;
+        let head_angle = (angle * HEAD_SHARE).min(MAX_HEAD_ANGLE) * weight;
         skeleton.rotate_bone(B::Head, axis, head_angle);
         let Some(look) = self.look_at else {
-            let eye_angle = (angle * self.look_weight - head_angle).min(MAX_EYE_ANGLE);
+            let eye_angle = (angle * weight - head_angle).min(MAX_EYE_ANGLE);
             skeleton.rotate_bone(B::LeftEye, axis, eye_angle);
             skeleton.rotate_bone(B::RightEye, axis, eye_angle);
             return STRAIGHT;
         };
-        let seen = yaw_pitch(Quat::from_axis_angle(axis, angle * self.look_weight) * Vec3::Z);
+        let seen = yaw_pitch(Quat::from_axis_angle(axis, angle * weight) * Vec3::Z);
         if look.kind == LookKind::Bone {
-            let left = yaw_pitch(
-                Quat::from_axis_angle(axis, angle * self.look_weight - head_angle) * Vec3::Z,
-            );
+            let left =
+                yaw_pitch(Quat::from_axis_angle(axis, angle * weight - head_angle) * Vec3::Z);
             let turned = Quat::from_axis_angle(axis, head_angle);
             for bone in [B::LeftEye, B::RightEye] {
                 let Some(node) = skeleton.bone(bone) else {

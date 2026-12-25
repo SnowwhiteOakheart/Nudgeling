@@ -22,7 +22,10 @@ commands:
   gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance|
            raise_right_arm|raise_left_arm|raise_arms|point_left|point_right|nod|shake_head|
            clap|shrug|crouch|jump|turn_around|push_away|fling_away|shiver|fan|shelter|
-           raise_right_leg|raise_left_leg|push_ups>
+           raise_right_leg|raise_left_leg|push_ups|show_back|face_user|tilt_head_left|
+           tilt_head_right|look_up|look_down|look_left|look_right|circle_head|sway_hips|
+           circle_hips|circle_shoulders|bend_sideways|touch_toes|wiggle_fingers|kick|
+           pirouette|backflip|handstand|cartwheel>
   sit [title...]                            sit down on a window
   stand                                     get up from it
   peek                                      hide behind a window and look over it
@@ -499,7 +502,7 @@ mod tests {
             parse("gesture rub_eyes").expect("ok"),
             Some(ConsoleCommand::Gesture(Gesture::RubEyes))
         );
-        assert!(parse("gesture backflip").is_err());
+        assert!(parse("gesture moonwalk").is_err());
         assert_eq!(parse("sit").expect("ok"), Some(ConsoleCommand::Sit(None)));
         assert_eq!(
             parse("sit My Editor").expect("ok"),

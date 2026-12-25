@@ -35,7 +35,8 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
 
-It also obeys small requests: raise an arm, turn around, clap, bow, do push-ups or jump onto the next window. Usually, anyway. It has
+It also obeys small requests: raise an arm, show its back, tilt its head, swing its hips, clap, bow, do push-ups or jump onto the
+next window. It even does a backflip, a handstand, a cartwheel or a pirouette. Usually, anyway. It has
 a will of its own, but gives in when you ask again.
 
 ## Talking

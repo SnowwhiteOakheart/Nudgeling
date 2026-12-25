@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use nudgeling_brain::llm::ToolSpec;
@@ -47,8 +47,22 @@ struct Look {
     words: String,
 }
 
+/// It remembers this long after a visit who was there.
+const REMEMBERS_VISIT: Duration = Duration::from_secs(3 * 60 * 60);
+
+/// Another figure that visits or did so.
+#[derive(Debug, Default)]
+struct Visitor {
+    /// `None` while its stage did not tell.
+    name: Option<String>,
+    /// What the visitor said last, and the answer.
+    talk: Option<(String, String)>,
+    left: Option<Instant>,
+}
+
 #[derive(Debug, Default)]
 struct State {
+    visitor: Option<Visitor>,
     /// File of the figure on screen and what it is called there.
     file: String,
     own_name: Option<String>,
@@ -287,6 +301,90 @@ impl Identity {
             }
         }
         out
+    }
+
+    /// A friend comes in.
+    pub fn is_visited(&self) {
+        self.state().visitor = Some(Visitor::default());
+    }
+
+    /// The visitor is the figure of this file. It is called as the user calls
+    /// that one.
+    pub fn visitor_shown(&self, file: &str, name: Option<&str>) {
+        let mut state = self.state();
+        let given = state.given.get(file).cloned();
+        let name = given.or_else(|| name.map(tidy).filter(|name| !name.is_empty()));
+        if let Some(visitor) = &mut state.visitor {
+            visitor.name = name;
+        }
+    }
+
+    /// The two said this to each other.
+    pub fn visitor_talked(&self, says: &str, answer: &str) {
+        if let Some(visitor) = &mut self.state().visitor {
+            visitor.talk = Some((says.to_owned(), answer.to_owned()));
+        }
+    }
+
+    /// The friend goes home.
+    pub fn visitor_left(&self) {
+        if let Some(visitor) = &mut self.state().visitor {
+            visitor.left = Some(Instant::now());
+        }
+    }
+
+    /// For the prompt: who is there, or was a while ago.
+    #[must_use]
+    pub fn visit_note(&self, prompts: UiLanguage) -> Option<String> {
+        let state = self.state();
+        let visitor = state.visitor.as_ref()?;
+        let who = visitor.name.as_deref();
+        if let Some(left) = visitor.left {
+            let ago = left.elapsed();
+            if ago > REMEMBERS_VISIT {
+                return None;
+            }
+            let minutes = ago.as_secs() / 60;
+            return Some(match prompts {
+                UiLanguage::De => format!(
+                    "Vor {minutes} Minuten ist dein Besuch gegangen: {}. Jetzt ist niemand mehr da.",
+                    who.unwrap_or("eine andere Figur")
+                ),
+                UiLanguage::En => format!(
+                    "Your visitor left {minutes} minutes ago: {}. Nobody is there any more.",
+                    who.unwrap_or("another figure")
+                ),
+            });
+        }
+        let mut note = match prompts {
+            UiLanguage::De => format!(
+                "Du hast gerade Besuch auf dem Bildschirm: {}. Ihr seid befreundet, und der Nutzer \
+                 sieht euch beide.",
+                who.map_or_else(
+                    || "eine andere Figur, deren Namen du nicht weißt".to_owned(),
+                    |name| format!("die Figur {name}")
+                )
+            ),
+            UiLanguage::En => format!(
+                "You have a visitor on the screen right now: {}. You are friends, and the user \
+                 sees both of you.",
+                who.map_or_else(
+                    || "another figure whose name you do not know".to_owned(),
+                    |name| format!("the figure {name}")
+                )
+            ),
+        };
+        if let Some((says, answer)) = &visitor.talk {
+            note.push_str(&match prompts {
+                UiLanguage::De => {
+                    format!(" Dein Besuch sagte eben: „{says}“ Du hast geantwortet: „{answer}“")
+                }
+                UiLanguage::En => {
+                    format!(" Your visitor just said: “{says}” You answered: “{answer}”")
+                }
+            });
+        }
+        Some(note)
     }
 
     /// The beginning of the prompt: character, name and looks.
@@ -554,6 +652,33 @@ mod tests {
         assert_eq!(who.name(), "Lumi");
         who.give("");
         assert_eq!(who.name(), "Mira Falk");
+    }
+
+    #[test]
+    fn knows_who_visits_it() {
+        let (who, _) = identity();
+        who.shown("kai.glb", Some("Kai"), 1);
+        who.give("Lumi");
+        who.shown("mira.vrm", Some("Mira"), 1);
+        assert_eq!(who.visit_note(UiLanguage::De), None);
+        who.visitor_talked("Hallo", "Hallo");
+        assert_eq!(who.visit_note(UiLanguage::De), None, "nobody is there");
+
+        who.is_visited();
+        let note = |language| who.visit_note(language).expect("a note");
+        assert!(note(UiLanguage::De).contains("Namen du nicht weißt"));
+        who.visitor_shown("rin.vrm", Some("Rin \"Falk\""));
+        assert!(note(UiLanguage::De).contains("die Figur Rin Falk."));
+        who.visitor_shown("kai.glb", Some("Kai"));
+        assert!(
+            note(UiLanguage::En).contains("the figure Lumi."),
+            "as given"
+        );
+        assert_eq!(who.name(), "Mira", "it stays itself");
+        who.visitor_talked("Hunger?", "Immer!");
+        assert!(note(UiLanguage::De).contains("„Hunger?“ Du hast geantwortet: „Immer!“"));
+        who.visitor_left();
+        assert!(note(UiLanguage::De).contains("gegangen: Lumi. Jetzt ist niemand"));
     }
 
     #[test]

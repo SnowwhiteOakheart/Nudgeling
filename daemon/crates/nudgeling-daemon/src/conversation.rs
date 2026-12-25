@@ -915,6 +915,10 @@ impl Conversation {
             );
             note.push_str(&format!(" {label}: „{line}“"));
         }
+        if let Some(visit) = self.reflexes.identity().visit_note(prompts) {
+            note.push(' ');
+            note.push_str(&visit);
+        }
         if let Some(closet) = self.reflexes.closet() {
             note.push(' ');
             note.push_str(&closet.note(prompts));

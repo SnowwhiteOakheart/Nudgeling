@@ -9,6 +9,8 @@ use super::perch::{Perch, SEAT_FACING};
 use super::{Controller, Event};
 use crate::shove::Flight;
 
+/// Asked again after this long to turn around, it turns back.
+const SHOWS_BACK_S: f32 = 4.0;
 /// How far it turns to a friend, 1 = completely.
 const FRIEND_FACING: f32 = 0.86;
 /// Shortest and longest dance (s).
@@ -73,6 +75,27 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::RaiseRightLeg => Gesture::RaiseRightLeg,
         P::RaiseLeftLeg => Gesture::RaiseLeftLeg,
         P::PushUps => Gesture::PushUps,
+        P::ShowBack => Gesture::ShowBack,
+        P::FaceUser => Gesture::FaceUser,
+        P::TiltHeadLeft => Gesture::TiltHeadLeft,
+        P::TiltHeadRight => Gesture::TiltHeadRight,
+        P::LookUp => Gesture::LookUp,
+        P::LookDown => Gesture::LookDown,
+        P::LookLeft => Gesture::LookLeft,
+        P::LookRight => Gesture::LookRight,
+        P::CircleHead => Gesture::CircleHead,
+        P::SwayHips => Gesture::SwayHips,
+        P::CircleHips => Gesture::CircleHips,
+        P::CircleShoulders => Gesture::CircleShoulders,
+        P::BendSideways => Gesture::BendSideways,
+        P::TouchToes => Gesture::TouchToes,
+        P::WiggleFingers => Gesture::WiggleFingers,
+        P::Kick => Gesture::Kick,
+        P::Pirouette => Gesture::Pirouette,
+        P::Backflip => Gesture::Backflip,
+        P::Handstand => Gesture::Handstand,
+        // `Controller::play` takes the side with more room.
+        P::Cartwheel => Gesture::CartwheelRight,
     }
 }
 
@@ -92,8 +115,20 @@ impl Controller {
         if self.busy || self.is_carried() || self.perch.state == Perch::Explore {
             return;
         }
+        if matches!(motion, Gesture::ShowBack | Gesture::FaceUser)
+            && self.gesture.motion == Some(Gesture::ShowBack)
+        {
+            // Told twice at once, by the ear and by the model, it stays.
+            if motion == Gesture::ShowBack && self.gesture.time < SHOWS_BACK_S {
+                return;
+            }
+            let turns_back = Gesture::ShowBack.turns_back_at();
+            self.gesture.time = self.gesture.time.max(turns_back);
+            return;
+        }
         self.stop_gesture();
         motion = match motion {
+            Gesture::CartwheelRight if self.roomier_side() < 0.0 => Gesture::CartwheelLeft,
             Gesture::PushAwayRight if self.pushes_to() < 0.0 => Gesture::PushAwayLeft,
             Gesture::FlingAwayRight if self.flings_to().to.x < self.pointer.x => {
                 Gesture::FlingAwayLeft
@@ -122,7 +157,7 @@ impl Controller {
             // Turned away from the user.
             self.rig.set_facing(-0.6);
         }
-        if motion == Gesture::PushUps {
+        if motion.is_from_the_side() {
             // Seen from the side, with the head where there is more room.
             self.rig.set_facing(self.roomier_side());
         }
@@ -256,7 +291,7 @@ impl Controller {
         };
         let finished = self.gesture.time >= self.gesture.length;
         self.gesture.time = 0.0;
-        if motion == Gesture::PushUps && !self.walk.is_moving {
+        if motion.is_from_the_side() && !self.walk.is_moving {
             self.rig.set_facing(0.0);
         }
         if motion == Gesture::Sulk && !self.walk.is_moving {

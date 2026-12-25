@@ -187,8 +187,10 @@ fn every_gesture_gives_a_sound_pose_in_every_state() {
                 let h = avatar.height();
                 gesture(&mut avatar, *kind, |a, t| {
                     assert!(finite(a), "{name}: {kind:?} at {t}");
+                    // A cartwheel goes a way.
+                    let most = if kind.wheels_to() == 0.0 { 1.6 } else { 2.3 };
                     for b in [B::LeftHand, B::RightHand, B::Head, B::LeftFoot] {
-                        assert!(at(a, b).length() < 1.6 * h, "{name}: {kind:?} at {t}");
+                        assert!(at(a, b).length() < most * h, "{name}: {kind:?} at {t}");
                     }
                 });
             }

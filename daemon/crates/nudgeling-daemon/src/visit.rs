@@ -21,6 +21,7 @@ use tokio::sync::{Notify, watch};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
+use crate::identity::Identity;
 use crate::ipc::{StageEvent, StageHub};
 use crate::life::{Life, Stand, bubble_ms};
 use crate::settings::SharedSettings;
@@ -60,6 +61,8 @@ pub struct Visits {
     pub desktop: Arc<dyn DesktopAdapter>,
     /// The user's switches.
     pub settings: SharedSettings,
+    /// Remembers who visits it.
+    pub identity: Identity,
     /// Notified when the user invites somebody.
     pub invitation: Arc<Notify>,
 }
@@ -117,7 +120,9 @@ impl Visits {
         self.let_in(process);
         tracing::info!(process, invited, "a friend visits");
         self.life.receives(true);
+        self.identity.is_visited();
         self.spend(events, process, invited).await;
+        self.identity.visitor_left();
         self.guests.send(DaemonToStage::Leave);
         // It ends by itself once it is off the desktop.
         if timeout(WALKS_WITHIN, child.wait()).await.is_err()
@@ -170,6 +175,9 @@ impl Visits {
                     let height = bounds.height;
                     place.send_replace(Some(Stand { at: anchor, height }));
                 }
+                StageToDaemon::FigureShown { file, name, .. } => {
+                    self.identity.visitor_shown(&file, name.as_deref());
+                }
                 StageToDaemon::TakesClicks { on } => {
                     if let Err(err) = self.desktop.set_overlay_takes_clicks(process, on) {
                         tracing::warn!(%err, on, "clicks of the visitor not switched");
@@ -220,6 +228,7 @@ impl Visits {
             if self.life.may_chat() {
                 self.guest_says(&says[index]).await;
                 self.life.answers(&answers[index]);
+                self.identity.visitor_talked(&says[index], &answers[index]);
             }
             sleep(PAUSE / 2).await;
             if turn == 1 && self.life.may_chat() {

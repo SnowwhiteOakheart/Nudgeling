@@ -10,6 +10,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use nudgeling_daemon::body::{self, Answer};
+use nudgeling_daemon::identity::Identity;
 use nudgeling_daemon::ipc::{IpcServer, RemoteCommand, StageHub, ask_console};
 use nudgeling_daemon::life::{self, Life};
 use nudgeling_daemon::reflexes::Reflexes;
@@ -19,7 +20,8 @@ use nudgeling_daemon::visit::Visits;
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, DaemonToStage, HorizontalDirection, InterruptReason, Language,
-    MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, WindowId,
+    MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageToDaemon, Together, UiLanguage,
+    WindowId,
 };
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -453,8 +455,10 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
     life.avatar_state(ScreenPoint::new(1000, 1040), 300, false);
 
     let invitation = Arc::new(tokio::sync::Notify::new());
+    let identity = Identity::default();
     let visits = Visits {
         life,
+        identity: identity.clone(),
         guests: guests.clone(),
         desktop: desk,
         settings: SharedSettings::default(),
@@ -511,12 +515,22 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
             _ => {}
         }
     }
+    let shown = StageToDaemon::FigureShown {
+        file: "rin.vrm".into(),
+        name: Some("Rin".into()),
+        stamp: 0,
+    };
+    send(&mut guest, &shown).await;
     let click = StageToDaemon::AvatarClicked {
         button: MouseButton::Right,
         position: goal,
     };
     send(&mut guest, &click).await;
     while recv(&mut guest).await != DaemonToStage::Leave {}
+    let note = identity
+        .visit_note(UiLanguage::En)
+        .expect("it had a visitor");
+    assert!(note.contains("left 0 minutes ago: Rin."), "{note}");
     shutdown.cancel();
     visiting.await.expect("visits end");
     let _ = std::fs::remove_dir_all(&log);

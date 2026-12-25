@@ -26,6 +26,7 @@ mod ik;
 pub mod load;
 pub mod model;
 pub mod mood;
+mod moves;
 pub mod placeholder;
 pub mod ragdoll;
 pub mod rig;

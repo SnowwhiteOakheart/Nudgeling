@@ -7,6 +7,7 @@
 
 use glam::{Affine3A, Vec3};
 
+use crate::bones::HumanBone;
 use crate::model::{Model, NodeId};
 use crate::skeleton::{Skeleton, arc};
 
@@ -39,6 +40,8 @@ struct Chain {
     joints: Vec<Joint>,
     /// Indices into [`Springs::colliders`].
     colliders: Vec<usize>,
+    /// Hair, as opposed to clothes, see [`Springs::update`].
+    is_hair: bool,
     center: Option<NodeId>,
     /// Where the center was a frame ago, model space.
     center_before: Affine3A,
@@ -50,9 +53,8 @@ struct Collider {
     offset: Vec3,
     tail: Option<Vec3>,
     radius: f32,
-    /// This frame, in the world.
-    at: Vec3,
-    to: Vec3,
+    /// This frame, in the world: of the body as it is, and upright.
+    at: [(Vec3, Vec3); 2],
 }
 
 #[derive(Debug, Clone)]
@@ -76,8 +78,7 @@ impl Springs {
                     offset: c.offset,
                     tail: c.tail,
                     radius: c.radius,
-                    at: Vec3::ZERO,
-                    to: Vec3::ZERO,
+                    at: [(Vec3::ZERO, Vec3::ZERO); 2],
                 }));
                 from..colliders.len()
             })
@@ -124,7 +125,13 @@ impl Springs {
                     .collect();
                 own.sort_unstable();
                 own.dedup();
+                let head = skeleton.bone(HumanBone::Head);
+                let first = spring.joints.first().map(|j| j.node);
+                let is_hair = head
+                    .zip(first)
+                    .is_none_or(|(head, first)| skeleton.is_within(first, head));
                 Chain {
+                    is_hair,
                     joints: joints.collect(),
                     colliders: own,
                     center: spring.center,
@@ -147,20 +154,34 @@ impl Springs {
 
     /// `root`: from model space to the world. The springs' bones must be in
     /// their rest pose, everything else as it is this frame.
-    pub(crate) fn update(&mut self, skeleton: &mut Skeleton, root: &Affine3A, delta: f32) {
-        let at = Vec3::from(root.translation);
+    ///
+    /// `upright`: the same as `root` without a flip or handstand. Clothes only
+    /// feel that one: a skirt stays where it belongs, upside down as well.
+    pub(crate) fn update(
+        &mut self,
+        skeleton: &mut Skeleton,
+        root: &Affine3A,
+        upright: &Affine3A,
+        delta: f32,
+    ) {
+        let at = Vec3::from(upright.translation);
         let fresh = self.fresh || delta > PAUSE || self.root.distance(at) > TELEPORT;
         self.root = at;
         self.fresh = false;
         let delta = delta.clamp(0.0, MAX_DELTA);
-        let from_world = root.inverse();
-        let root_turn = root.to_scale_rotation_translation().1;
+        let roots = [root, upright];
         for c in &mut self.colliders {
-            let to_world = *root * skeleton.globals[c.node];
-            c.at = to_world.transform_point3(c.offset);
-            c.to = c.tail.map_or(c.at, |t| to_world.transform_point3(t));
+            c.at = roots.map(|root| {
+                let to_world = *root * skeleton.globals[c.node];
+                let at = to_world.transform_point3(c.offset);
+                (at, c.tail.map_or(at, |t| to_world.transform_point3(t)))
+            });
         }
         for chain in &mut self.chains {
+            let which = usize::from(!chain.is_hair);
+            let root = roots[which];
+            let from_world = root.inverse();
+            let root_turn = root.to_scale_rotation_translation().1;
             let center = chain
                 .center
                 .map_or(Affine3A::IDENTITY, |c| skeleton.globals[c]);
@@ -185,6 +206,7 @@ impl Springs {
                 let mut next = from + (next - from).normalize_or(straight) * joint.length;
                 for c in &chain.colliders {
                     next = self.colliders[*c].push(
+                        which,
                         next,
                         joint.hit_radius,
                         from,
@@ -209,15 +231,24 @@ impl Springs {
 
 impl Collider {
     /// Moves the end of a bone out of the sphere or capsule.
-    fn push(&self, tail: Vec3, hit_radius: f32, from: Vec3, length: f32, straight: Vec3) -> Vec3 {
+    fn push(
+        &self,
+        which: usize,
+        tail: Vec3,
+        hit_radius: f32,
+        from: Vec3,
+        length: f32,
+        straight: Vec3,
+    ) -> Vec3 {
+        let (at, to) = self.at[which];
         let radius = self.radius + hit_radius;
-        let span = self.to - self.at;
+        let span = to - at;
         let share = if span.length_squared() > 1e-10 {
-            ((tail - self.at).dot(span) / span.length_squared()).clamp(0.0, 1.0)
+            ((tail - at).dot(span) / span.length_squared()).clamp(0.0, 1.0)
         } else {
             0.0
         };
-        let middle = self.at + span * share;
+        let middle = at + span * share;
         let away = tail - middle;
         if radius <= 0.0 || away.length_squared() > radius * radius {
             return tail;
@@ -279,7 +310,7 @@ mod tests {
         for _ in 0..frames {
             skeleton.reset();
             skeleton.update();
-            springs.update(skeleton, &root, 1.0 / 60.0);
+            springs.update(skeleton, &root, &root, 1.0 / 60.0);
         }
     }
 
@@ -346,7 +377,12 @@ mod tests {
             skeleton.reset();
             skeleton.locals[0].translation += by;
             skeleton.update();
-            springs.update(&mut skeleton, &Affine3A::IDENTITY, 1.0 / 60.0);
+            springs.update(
+                &mut skeleton,
+                &Affine3A::IDENTITY,
+                &Affine3A::IDENTITY,
+                1.0 / 60.0,
+            );
             assert!(
                 (skeleton.at(3).z - by.z).abs() < 1e-4,
                 "moves along with its center"
