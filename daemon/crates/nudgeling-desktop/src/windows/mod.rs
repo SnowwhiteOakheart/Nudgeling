@@ -15,6 +15,7 @@ pub(crate) mod computer;
 mod icons;
 pub mod installed;
 mod key_presses;
+mod media;
 mod message;
 mod readings;
 mod test_window;
@@ -58,7 +59,7 @@ pub use test_window::TestWindow;
 
 use crate::{
     BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, IconPicture, Picture,
-    Power, ProcessorTime, Result, WindowInfo,
+    Playing, Power, ProcessorTime, Result, WindowInfo,
 };
 
 /// Window classes that belong to the shell and must never be touched.
@@ -461,6 +462,10 @@ impl DesktopAdapter for Win32Desktop {
 
     fn output_level(&self) -> Result<f32> {
         readings::output_level().map_err(|e| os_error(&e))
+    }
+
+    fn now_playing(&self) -> Result<Option<Playing>> {
+        media::playing().map_err(|e| os_error(&e))
     }
 
     fn desktop_icons(&self) -> Result<Vec<DesktopIcon>> {

@@ -5,6 +5,7 @@ can_do|was kannst du alles|was für sachen kannst du|womit kannst du mir helfen|
 joke|erzähl mir einen witz|kennst du einen witz|bring mich zum lachen|sag was lustiges
 story|erzähl mir eine geschichte|erzähl mir was|kennst du eine geschichte|weißt du was interessantes|erzähl mir was spannendes
 sing|sing mir was vor|kannst du singen|sing ein lied
+song|welches lied läuft gerade|wie heißt das lied|was ist das für ein lied|welcher song ist das|wie heißt der song|was für musik läuft gerade|von wem ist das lied
 who_are_you|wer bist du|wie heißt du|was bist du eigentlich|stell dich mal vor|wie ist dein name
 how_old|wie alt bist du|wann hast du geburtstag|wann wurdest du geboren
 are_you_real|bist du echt|bist du ein mensch|bist du ein roboter|bist du eine ki|lebst du wirklich|bist du lebendig

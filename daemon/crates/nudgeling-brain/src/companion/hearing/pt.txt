@@ -5,6 +5,7 @@ can_do|o que você sabe fazer|o que você pode fazer|ajuda
 joke|conta uma piada|sabe uma piada|me faz rir
 story|conta uma história|me conta alguma coisa
 sing|canta alguma coisa|canta uma música|sabe cantar
+song|que música é essa|qual é o nome dessa música|que música está tocando|como se chama essa música
 who_are_you|quem é você|como você se chama|qual é o seu nome
 how_old|quantos anos você tem|quando você nasceu
 are_you_real|você é real|você é humano|você é um robô

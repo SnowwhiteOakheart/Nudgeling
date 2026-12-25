@@ -95,6 +95,10 @@ kurze Pause"), in all its languages, asks a small question now and then and reme
 ("Ich heiße Kim", "Was weißt du über mich?", "Vergiss alles über mich"). It keeps a list of tasks: "Setz Müll rausbringen auf die
 Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubble.
 
+"Welches Lied läuft gerade?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
+name from the media display of the system, so nothing is recorded or looked up online. If it says nothing about a song, the title did
+not tell that it is one; asking works anyway. Switching off window titles switches this off too.
+
 With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
 halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.
 

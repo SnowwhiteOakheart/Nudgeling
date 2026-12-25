@@ -460,7 +460,7 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   four right at 280–360 ms per sentence once warm.
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
-  talks while walking over), `list_windows`, `remember` (long-term memory), `set_alarm`, `list_alarms`,
+  talks while walking over), `list_windows`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
   `cancel_alarm`, `pomodoro`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
@@ -574,6 +574,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   After 3 s it opens the output for listening, looks for a beat in the loudness (100 values a second, the last 8 s, nothing is
   stored or passed on) and dances once it was steady for 6 s. Speech has none, so it closes again. After 6 s of silence it closes
   too, because an open stream keeps the computer awake.
+* **Songs** (`songs.rs`, `DesktopAdapter::now_playing`): the system knows what the media keys act on, also for a page in a browser
+  (Windows: media controls, Linux: MPRIS over D-Bus). A page like YouTube shows films and songs alike and browsers do not tell
+  which, so `is_song` decides: a music player, an album, a channel "… - Topic" or "…VEVO", or words like "Official Video" and
+  "Lyrics" in the title make a song. A steady beat does as well, unless the title says trailer, podcast or the like. Then
+  the video page counts as music and the remark or the dance names the song. It is asked only while such a window is in use,
+  when a dance begins or when the user asks ("Welches Lied läuft gerade?", tool `now_playing`), and waited for at most 1 s.
+  The switch for window titles covers it; what private windows play is left out.
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`), the two say pairs of
@@ -705,8 +712,9 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
-   the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks
-   are neither stored nor logged nor given to a model, and there is a switch as well. A second switch, **off by default**, is the
+   the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks,
+   and names of songs, are neither stored nor logged nor given to a model, and there is a switch as well. Only if the user talks about
+   the music the model may ask for the name of what plays (`now_playing`), as it may for the titles of the windows. A second switch, **off by default**, is the
    user's consent to more: title, program and time per day go to SQLite for 30 days (`windows_used`) and the longest used ones into
    the context of every turn, also to an online provider if one is configured. They are cut to one line of 120 characters without
    brackets and quotes and marked as data. Withdrawing the consent deletes all of them and the running talk.

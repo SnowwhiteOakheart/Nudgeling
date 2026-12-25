@@ -25,7 +25,7 @@ use nudgeling_brain::companion::{
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, DesktopIcon, WindowInfo};
+use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, HideState, HorizontalDirection,
@@ -47,6 +47,7 @@ use crate::perch::{PerchError, Percher};
 use crate::reflexes::Reflexes;
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
+use crate::songs;
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -333,6 +334,8 @@ struct Senses {
     types_along: TypesAlong,
     /// It said so already; not again before this.
     next_song: Option<Instant>,
+    /// What plays, and when to ask again.
+    playing: Option<(Instant, Option<Playing>)>,
 }
 
 /// What it noticed on the desktop.
@@ -548,12 +551,53 @@ impl Life {
     }
 
     /// Glances at a window that was not there before. Returns roughly what the
-    /// user is busy with, if `reads_titles`.
-    fn notice_windows(&self, may_look: bool, reads_titles: bool) -> Option<Scene> {
+    /// user is busy with and the title that tells it, if `reads_titles`.
+    fn notice_windows(&self, may_look: bool, reads_titles: bool) -> Option<(Scene, String)> {
         let windows = self.desktop.get_visible_windows().ok()?;
         self.glance_at_new_ones(&windows, may_look);
-        let used = windows.iter().find(|w| reads_titles && w.is_foreground)?;
-        Scene::of(&used.title, &used.app_id)
+        let used = windows
+            .into_iter()
+            .find(|w| reads_titles && w.is_foreground)?;
+        Some((Scene::of(&used.title, &used.app_id)?, used.title))
+    }
+
+    /// What plays, asked every few seconds at most.
+    async fn what_plays(&self) -> Option<Playing> {
+        const EVERY: Duration = Duration::from_secs(5);
+        /// A player hangs: every question would wait in vain.
+        const RESTS: Duration = Duration::from_secs(60);
+        if let Some((until, playing)) = &self.lock_senses().playing
+            && Instant::now() < *until
+        {
+            return playing.clone();
+        }
+        let (playing, wait) = match songs::playing(&self.desktop).await {
+            Ok(playing) => (playing, EVERY),
+            Err(_) => (None, RESTS),
+        };
+        self.lock_senses().playing = Some((Instant::now() + wait, playing.clone()));
+        playing
+    }
+
+    /// A page with videos plays songs as well: then it is music, and the song
+    /// may have a name.
+    async fn hear_song(&self, seen: Option<(Scene, String)>) -> (Option<Scene>, Option<String>) {
+        let Some((scene, title)) = seen else {
+            return (None, None);
+        };
+        if !matches!(scene, Scene::Video | Scene::Music) {
+            return (Some(scene), None);
+        }
+        let playing = self.what_plays().await;
+        let has_beat = self.lock_senses().music.has_beat();
+        let song = playing
+            // Else it is another window that plays.
+            .filter(|p| scene == Scene::Music || title.contains(&p.title))
+            .filter(|p| songs::is_song(p, has_beat));
+        match song {
+            Some(song) => (Some(Scene::Music), songs::name(&song)),
+            None => (Some(scene), None),
+        }
     }
 
     /// Writes down what window is in use, if the user agreed; deletes all of it
@@ -1016,13 +1060,13 @@ impl Life {
             Step::Tell { beat, begins } => {
                 self.hub.send(DaemonToStage::Music { beat: Some(beat) });
                 if begins {
-                    self.begins_to_dance(now);
+                    self.begins_to_dance(now).await;
                 }
             }
         }
     }
 
-    fn begins_to_dance(&self, now: Now) {
+    async fn begins_to_dance(&self, now: Now) {
         /// Not a word about every song.
         const SONGS_EVERY: Duration = Duration::from_secs(60 * 60);
         tracing::debug!("music, it dances along");
@@ -1036,9 +1080,30 @@ impl Life {
             is_new && !senses.typing.is_typing(now.ms)
         };
         if is_new {
-            let reaction = lock(&self.companion).remarks(Topic::MusicDance);
-            self.react(reaction);
+            let song = if self.settings().reads_titles {
+                self.what_plays().await
+            } else {
+                None
+            };
+            let song = song.filter(|p| songs::is_song(p, true));
+            self.remark_on(
+                song.as_ref().and_then(songs::name),
+                Topic::SongDance,
+                Topic::MusicDance,
+            );
         }
+    }
+
+    /// Says something about the `song`, or `without` its name. What it is
+    /// called stays between the two of them.
+    fn remark_on(&self, song: Option<String>, topic: Topic, without: Topic) {
+        let Some(song) = song else {
+            let reaction = lock(&self.companion).remarks(without);
+            self.react(reaction);
+            return;
+        };
+        let reaction = lock(&self.companion).remarks_on(topic, &song);
+        self.react_with(reaction, false);
     }
 
     fn lock_ears(&self) -> MutexGuard<'_, Option<BeatListener>> {
@@ -1290,6 +1355,11 @@ impl Life {
 
     /// Shows a reaction; its line is dropped if a conversation is going on.
     pub fn react(&self, reaction: Reaction) {
+        self.react_with(reaction, true);
+    }
+
+    /// `model_may_know`: the language model hears of what it said.
+    fn react_with(&self, reaction: Reaction, model_may_know: bool) {
         if self.is_hidden() {
             if let Some(stimulus) = reaction.stimulus {
                 self.apply_mood(stimulus);
@@ -1306,7 +1376,12 @@ impl Life {
         let conversation = self.conversation.get().filter(|c| c.has_voice());
         if let Some(conversation) = conversation.cloned() {
             tokio::spawn(async move {
-                if let Err(err) = conversation.say(&line).await {
+                let said = if model_may_know {
+                    conversation.say(&line).await
+                } else {
+                    conversation.say_in_private(&line).await
+                };
+                if let Err(err) = said {
                     tracing::warn!("cannot speak a fixed line: {err:#}");
                 }
             });
@@ -1560,10 +1635,11 @@ impl Life {
             return;
         }
         let lively = has_stage && self.may_be_lively(now);
-        let scene = self.notice_windows(
+        let seen = self.notice_windows(
             lively && idle.is_none_or(|idle| idle < AWAY),
             settings.reads_titles,
         );
+        let (scene, song) = self.hear_song(seen).await;
         // In the quiet hours it answers but starts nothing.
         if quiet {
             let joy = lock(&self.companion).take_granted();
@@ -1610,8 +1686,8 @@ impl Life {
             .look_at_computer(now, settings.notices_computer)
             .or_else(|| self.remark(now, scene, lively && !typing))
         {
-            let reaction = lock(&self.companion).remarks(topic);
-            self.react(reaction);
+            let song = song.filter(|_| topic == Topic::SeeMusic);
+            self.remark_on(song, Topic::SeeSong, topic);
             return;
         }
         if doing.is_some() {
@@ -1886,6 +1962,32 @@ mod tests {
             is_maximized: false,
             is_foreground: foreground,
         }
+    }
+
+    #[tokio::test]
+    async fn a_song_on_a_video_page_is_music() {
+        let desktop = Arc::new(MockDesktop::new());
+        let life = life(Arc::clone(&desktop), memory());
+        let ask = async |title: &str| {
+            desktop.insert_window(WindowInfo {
+                title: title.into(),
+                ..window(1, 0, true)
+            });
+            life.lock_senses().playing = None;
+            life.hear_song(life.notice_windows(false, true)).await
+        };
+        let page = "(2) Ada - Regen (Official Video) - YouTube";
+        assert_eq!(ask(page).await, (Some(Scene::Video), None), "paused");
+        desktop.set_playing(Some(Playing {
+            title: "Ada - Regen (Official Video)".into(),
+            ..Playing::default()
+        }));
+        let song = Some("Ada - Regen".to_owned());
+        assert_eq!(ask(page).await, (Some(Scene::Music), song));
+        let other = ask("Garten - YouTube").await;
+        assert_eq!(other, (Some(Scene::Video), None), "plays elsewhere");
+        assert_eq!(ask("main.rs - Code.exe").await, (Some(Scene::Code), None));
+        assert_eq!(life.notice_windows(false, false), None, "not allowed");
     }
 
     #[test]

@@ -578,6 +578,18 @@ impl Conversation {
     /// # Errors
     /// TTS failure.
     pub async fn say(&self, text: &str) -> anyhow::Result<bool> {
+        self.speak(text, true).await
+    }
+
+    /// Like [`Self::say`], but the language model never hears of it.
+    ///
+    /// # Errors
+    /// TTS failure.
+    pub async fn say_in_private(&self, text: &str) -> anyhow::Result<bool> {
+        self.speak(text, false).await
+    }
+
+    async fn speak(&self, text: &str, model_may_know: bool) -> anyhow::Result<bool> {
         let Some(voice) = self.voice() else {
             return Ok(false);
         };
@@ -603,7 +615,8 @@ impl Conversation {
                 *self
                     .last_line
                     .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(text.to_owned());
+                    .unwrap_or_else(PoisonError::into_inner) =
+                    model_may_know.then(|| text.to_owned());
                 Ok(true)
             }
             Err(e) => Err(e.into()),
@@ -872,6 +885,7 @@ impl Conversation {
         user_text: &str,
         handled: Option<Handled>,
     ) -> TurnReport {
+        self.reflexes.listen(user_text).await;
         let line = self.reflexes.answer_after(user_text, handled).line;
         self.write(&line, &line);
         self.hub.send(DaemonToStage::SetExpression {

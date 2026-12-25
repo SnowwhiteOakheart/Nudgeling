@@ -59,6 +59,11 @@ Tests must not disturb the user, neither with windows nor with an icon beside th
 message box, no icon), always with a port and data directory of their own. Look at pictures from the examples above instead of
 showing something on the desktop.
 
+**Before you build the program** (`package.ps1` or anything else that writes to `dist/Nudgeling`), check whether Nudgeling is running
+from there (`Get-Process Nudgeling, nudgeling-stage`). If it is, you may end it **without asking**, and start `dist\Nudgeling\Nudgeling.exe`
+again after the build, also if the build failed. If it was not running, do not start it. This is the user's standing permission; it
+covers only Nudgeling itself, no other program.
+
 Report honestly which of these you could not run.
 
 ## Rust conventions

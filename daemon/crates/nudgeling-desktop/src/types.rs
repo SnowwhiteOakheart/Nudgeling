@@ -110,6 +110,21 @@ pub struct WindowInfo {
     pub is_foreground: bool,
 }
 
+/// What a browser or player plays right now, in its own words.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Playing {
+    /// Name of the song or video; never empty.
+    pub title: String,
+    /// Who made it, for videos usually the channel; may be empty.
+    pub artist: String,
+    /// Usually empty for videos.
+    pub album: String,
+    /// The program that plays it, in the words of the system.
+    pub app_id: String,
+    /// The program calls it a video. Browsers do not tell.
+    pub is_video: bool,
+}
+
 /// The computer's battery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Power {

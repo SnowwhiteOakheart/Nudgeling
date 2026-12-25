@@ -125,6 +125,8 @@ topics! {
     SeeVideo,
     /// The user listens to music.
     SeeMusic,
+    /// The user listens to the song `{what}`.
+    SeeSong,
     /// The user writes a program.
     SeeCode,
     /// The user plays a game.
@@ -269,6 +271,12 @@ topics! {
     ForgotUser,
     /// Begins to dance to music.
     MusicDance,
+    /// Begins to dance to the song `{what}`.
+    SongDance,
+    /// Asked which song it is: `{what}`.
+    SongIs,
+    /// ... but it does not know.
+    SongUnknown,
     /// The battery is almost empty.
     BatteryLow,
     /// The computer is plugged in.

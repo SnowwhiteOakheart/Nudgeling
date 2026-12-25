@@ -54,6 +54,7 @@ pub mod senses;
 pub mod servers;
 pub mod session_token;
 pub mod settings;
+pub mod songs;
 pub mod stage_process;
 pub mod tools;
 pub mod tray;

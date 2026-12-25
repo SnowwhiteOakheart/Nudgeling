@@ -77,7 +77,7 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
   Remote providers are off by default. If you enable one, it can receive conversations and remembered details.
 * **Window and webcam snapshots** require permission each time. Nudgeling takes one picture, processes it locally
   and discards it. Pictures never go to a remote model.
-* **Activity awareness** counts typing activity without identifying keys. You can switch off window title detection
+* **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
 * **App launches** require an entry on your allowlist and confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)

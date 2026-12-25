@@ -5,6 +5,7 @@ can_do|what can you do|what are you able to do|how can you help me|what should i
 joke|tell me a joke|do you know a joke|make me laugh|say something funny
 story|tell me a story|tell me something|do you know a story|tell me something interesting|do you know a fun fact
 sing|sing for me|can you sing|sing a song
+song|what song is this|which song is playing|what's the name of this song|what music is playing|who sings this song
 who_are_you|who are you|what's your name|what are you|introduce yourself
 how_old|how old are you|when is your birthday|when were you born
 are_you_real|are you real|are you human|are you a robot|are you an ai|are you alive

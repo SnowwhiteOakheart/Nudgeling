@@ -13,6 +13,7 @@
 
 mod hyprland;
 mod kwin;
+mod media;
 mod x11;
 
 use std::collections::HashSet;
@@ -22,10 +23,11 @@ use nudgeling_protocol::{ScreenPoint, WindowId};
 
 pub use hyprland::HyprlandDesktop;
 pub use kwin::KWinDesktop;
+pub use media::playing_at;
 pub use x11::X11Desktop;
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, Power, ProcessorTime, Result,
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, Playing, Power, ProcessorTime, Result,
     WindowInfo,
 };
 
@@ -185,6 +187,11 @@ pub(crate) fn power() -> Option<Option<Power>> {
         }));
     }
     Some(None)
+}
+
+/// Asks the players on the session bus.
+pub(crate) fn now_playing() -> Result<Option<Playing>> {
+    media::playing().map_err(|err| DesktopError::Ipc(format!("media players: {err}")))
 }
 
 /// From the first line of `/proc/stat`.

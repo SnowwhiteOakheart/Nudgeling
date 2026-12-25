@@ -52,7 +52,9 @@ pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
 pub use tray::{OnTrayEvent, SHORTCUT_DE, SHORTCUT_EN, Tray, TrayEntry, TrayEvent};
-pub use types::{BackendKind, Capabilities, DesktopIcon, Power, ProcessorTime, WindowInfo};
+pub use types::{
+    BackendKind, Capabilities, DesktopIcon, Playing, Power, ProcessorTime, WindowInfo,
+};
 
 /// Tells the user about an error of a program without a terminal and waits until
 /// it is read. Elsewhere than on Windows it goes to stderr.
@@ -261,6 +263,23 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "output_level",
             hint: "the buddy does not dance to music here",
+        })
+    }
+
+    /// What plays right now, as programs tell the system for the media keys;
+    /// `None` if nothing does. Browsers keep private windows out of it. May
+    /// block.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the system does not tell.
+    fn now_playing(&self) -> Result<Option<Playing>> {
+        #[cfg(target_os = "linux")]
+        return linux::now_playing();
+        #[cfg(not(target_os = "linux"))]
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "now_playing",
+            hint: "the buddy does not know which song is playing",
         })
     }
 

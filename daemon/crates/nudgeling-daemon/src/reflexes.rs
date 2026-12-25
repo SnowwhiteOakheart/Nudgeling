@@ -16,6 +16,7 @@ use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::profile::Heard;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
+use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{Activity, DaemonToStage, Expression, Gesture, Language, Together};
 
 use crate::backup::Backups;
@@ -26,6 +27,7 @@ use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
+use crate::songs;
 
 /// It works along for as long as the user does.
 const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
@@ -85,6 +87,9 @@ pub struct Reflexes {
     mood: Arc<Mutex<DefaultMoodEngine>>,
     games: Arc<Mutex<Games>>,
     backups: Option<Backups>,
+    desktop: Option<Arc<dyn DesktopAdapter>>,
+    /// Name of what plays, since [`Self::listen`].
+    song: Arc<Mutex<Option<String>>>,
 }
 
 impl Reflexes {
@@ -105,6 +110,8 @@ impl Reflexes {
             mood,
             games: Arc::default(),
             backups: None,
+            desktop: None,
+            song: Arc::default(),
         }
     }
 
@@ -113,6 +120,32 @@ impl Reflexes {
     pub fn with_backups(mut self, backups: Backups) -> Self {
         self.backups = Some(backups);
         self
+    }
+
+    /// It hears on `desktop` which song is playing.
+    #[must_use]
+    pub fn with_desktop(mut self, desktop: Arc<dyn DesktopAdapter>) -> Self {
+        self.desktop = Some(desktop);
+        self
+    }
+
+    /// Finds out what plays if `text` asks for it; for before
+    /// [`Self::answer`], which cannot wait.
+    pub async fn listen(&self, text: &str) {
+        let asks = hear(text) == Some(Order::Song) || self.meaning(text) == Some("song");
+        let Some(desktop) = self.desktop.as_ref().filter(|_| asks) else {
+            return;
+        };
+        let song = if self.settings.get().reads_titles {
+            songs::playing(desktop).await.ok().flatten()
+        } else {
+            None
+        };
+        *self.song() = song.as_ref().and_then(songs::name);
+    }
+
+    fn song(&self) -> MutexGuard<'_, Option<String>> {
+        self.song.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn language(&self) -> Language {
@@ -324,12 +357,16 @@ impl Reflexes {
 
     /// Does or answers what `text` means.
     fn understand(&self, text: &str, now: &DateTime<Local>) -> Option<String> {
-        // Like the keywords also in German and English.
-        let meaning = [self.language(), Language::De, Language::En]
-            .into_iter()
-            .find_map(|language| hearing::meaning(text, language))?;
+        let meaning = self.meaning(text)?;
         tracing::debug!(meaning, "understood without a model");
         self.answer_to(meaning, now)
+    }
+
+    /// Like the keywords also in German and English.
+    fn meaning(&self, text: &str) -> Option<&'static str> {
+        [self.language(), Language::De, Language::En]
+            .into_iter()
+            .find_map(|language| hearing::meaning(text, language))
     }
 
     fn answer_to(&self, meaning: &str, now: &DateTime<Local>) -> Option<String> {
@@ -340,6 +377,7 @@ impl Reflexes {
         let order = match meaning {
             "time" => Order::Time,
             "date" => Order::Date,
+            "song" => Order::Song,
             "how_are_you" => Order::HowAreYou,
             "pomodoro_on" => Order::Pomodoro(true),
             "pomodoro_off" => Order::Pomodoro(false),
@@ -407,6 +445,13 @@ impl Reflexes {
                 let mut companion = life::lock(&self.companion);
                 let feeling = companion.feeling(Now::at(now), label, None);
                 companion.words(feeling.topic())
+            }
+            Order::Song => {
+                let song = self.song().take();
+                song.map_or_else(
+                    || self.words(Topic::SongUnknown),
+                    |song| fill(&self.words(Topic::SongIs), &[("{what}", &song)]),
+                )
             }
             Order::Say(topic) => self.words(topic),
         };
@@ -548,6 +593,8 @@ enum Order {
     Pomodoro(bool),
     Time,
     Date,
+    /// Which song is playing.
+    Song,
     HowAreYou,
     Say(Topic),
 }
@@ -671,6 +718,21 @@ fn hear(text: &str) -> Option<Order> {
                 "what day",
                 "the date",
                 "what date",
+            ],
+        ),
+        (
+            Order::Song,
+            &[
+                "welches lied läuft",
+                "welches lied ist",
+                "welcher song",
+                "wie heißt das lied",
+                "wie heißt der song",
+                "was läuft gerade",
+                "what song is",
+                "which song is",
+                "name of this song",
+                "what s playing",
             ],
         ),
         (
@@ -1108,7 +1170,10 @@ mod tests {
     use super::*;
     use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::mood::Personality;
+    use nudgeling_desktop::{MockDesktop, Playing};
     use nudgeling_protocol::Hand;
+
+    use crate::settings::Settings;
 
     fn alarm(text: &str) -> Option<(AlarmWish, String)> {
         match hear(text) {
@@ -1176,6 +1241,8 @@ mod tests {
             ("Pomodoro stopp", Order::Pomodoro(false)),
             ("Wie spät ist es?", Order::Time),
             ("Welcher Tag ist heute?", Order::Date),
+            ("Welches Lied läuft da gerade?", Order::Song),
+            ("What's playing?", Order::Song),
             ("Wie geht's dir?", Order::HowAreYou),
             ("How are you?", Order::HowAreYou),
             ("Was kannst du?", Order::Say(Topic::CanDo)),
@@ -1283,6 +1350,38 @@ mod tests {
         assert!(reply.line.contains("Schnick"), "{reply:?}");
         assert!(!it.answer("Was hältst du von Rom?").understood);
         assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
+    }
+
+    #[tokio::test]
+    async fn names_the_song_that_plays() {
+        let desktop = Arc::new(MockDesktop::new());
+        let it = reflexes().with_desktop(Arc::clone(&desktop) as Arc<dyn DesktopAdapter>);
+        let ask = async |text: &str| {
+            it.listen(text).await;
+            it.answer(text).line
+        };
+        assert!(!ask("Welches Lied läuft gerade?").await.contains("Regen"));
+        desktop.set_playing(Some(Playing {
+            title: "Ada - Regen (Official Video)".into(),
+            ..Playing::default()
+        }));
+        for text in ["Welches Lied läuft gerade?", "Was ist das für ein Lied?"] {
+            let line = ask(text).await;
+            assert!(
+                line.contains("Ada - Regen") && !line.contains('('),
+                "{line}"
+            );
+        }
+        // The user does not want titles to be read.
+        let settings = Settings {
+            reads_titles: false,
+            ..Settings::default()
+        };
+        let mut it = it;
+        it.settings = SharedSettings::new(settings);
+        it.listen("Welches Lied läuft gerade?").await;
+        let line = it.answer("Welches Lied läuft gerade?").line;
+        assert!(!line.contains("Regen"), "{line}");
     }
 
     #[test]

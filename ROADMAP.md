@@ -187,6 +187,9 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ With the user: dances to the beat of the music that is playing (Windows), types along on a small laptop, a list of tasks,
   notices battery and load, starts with Windows if the user wants it. The beat was only tried with sounds the tests made,
   **not yet with real music**
+- ✅ Knows which song is playing, on a normal YouTube page as well (Windows and Linux): names it when it dances or remarks on it,
+  and when asked "Welches Lied läuft gerade?". Reading was tried with a real browser, telling songs from videos only with
+  made-up titles, **not yet with many real ones**
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)

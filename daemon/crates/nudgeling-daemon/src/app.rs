@@ -177,13 +177,20 @@ impl Ctx {
                 if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
                     self.apply_mood(stimulus);
                 }
-                let mut reply = self.reflexes.answer(&text);
-                if !reply.understood && self.voice().state == VoiceState::Loading {
-                    waking_up(self.settings().ui_language).clone_into(&mut reply.line);
-                }
-                self.life.react(Reaction {
-                    line: Some(reply.line),
-                    ..Reaction::default()
+                let is_loading = self.voice().state == VoiceState::Loading;
+                let excuse = is_loading.then(|| waking_up(self.settings().ui_language));
+                let (life, reflexes) = (self.life.clone(), self.reflexes.clone());
+                tokio::spawn(async move {
+                    reflexes.listen(&text).await;
+                    let reply = reflexes.answer(&text);
+                    let line = match excuse {
+                        Some(excuse) if !reply.understood => excuse.to_owned(),
+                        _ => reply.line,
+                    };
+                    life.react(Reaction {
+                        line: Some(line),
+                        ..Reaction::default()
+                    });
                 });
             }
         }
@@ -753,7 +760,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             settings.clone(),
             Arc::clone(&mood),
         )
-        .with_backups(backups.clone()),
+        .with_backups(backups.clone())
+        .with_desktop(Arc::clone(&desktop)),
         backups: backups.clone(),
         restart: Arc::default(),
         muted: Arc::default(),

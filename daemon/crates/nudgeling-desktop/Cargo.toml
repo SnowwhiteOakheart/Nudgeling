@@ -27,6 +27,7 @@ features = [
     "Devices_Enumeration",
     "Graphics_Imaging",
     "Media_Capture",
+    "Media_Control",
     "Media_MediaProperties",
     "Storage_Streams",
     "Win32_Foundation",

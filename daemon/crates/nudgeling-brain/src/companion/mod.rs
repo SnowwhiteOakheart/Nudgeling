@@ -336,6 +336,16 @@ impl Companion {
         }
     }
 
+    /// Like [`Self::remarks`] about something with a name, for `{what}`.
+    pub fn remarks_on(&mut self, topic: Topic, what: &str) -> Reaction {
+        let line = lines::fill(&self.words(topic), &[("{what}", what)]);
+        Reaction {
+            face: Some((Expression::Happy, 3000)),
+            line: Some(self.flavored(line)),
+            ..Reaction::default()
+        }
+    }
+
     /// Speaks `language` from now on.
     pub fn set_language(&mut self, language: Language) {
         self.language = language;

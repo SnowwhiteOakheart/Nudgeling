@@ -5,6 +5,7 @@ can_do|qu'est-ce que tu sais faire|que peux-tu faire|aide
 joke|raconte-moi une blague|tu connais une blague|fais-moi rire
 story|raconte-moi une histoire|raconte-moi quelque chose|tu connais une histoire
 sing|chante-moi quelque chose|chante une chanson|tu sais chanter
+song|quelle est cette chanson|c'est quoi cette chanson|comment s'appelle cette chanson|quelle musique passe en ce moment
 who_are_you|qui es-tu|comment tu t'appelles|tu es qui
 how_old|quel âge as-tu|tu as quel âge|quand es-tu né
 are_you_real|tu es réel|tu es un humain|tu es un robot

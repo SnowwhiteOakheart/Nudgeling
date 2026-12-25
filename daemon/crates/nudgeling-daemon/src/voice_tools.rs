@@ -33,6 +33,7 @@ use crate::life::{self, SharedCompanion};
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
+use crate::songs;
 use crate::tools::{Prepared, Tool, ToolBox};
 
 /// How long it sits on a window when asked to.
@@ -699,6 +700,21 @@ impl DesktopTools {
         }
     }
 
+    async fn now_playing(&self) -> String {
+        if !self.settings.get().reads_titles {
+            return "error: the user does not want you to read titles".into();
+        }
+        let Ok(playing) = songs::playing(&self.desktop).await else {
+            return "error: the player does not answer".into();
+        };
+        let named = playing.and_then(|p| Some((songs::name(&p)?, songs::is_song(&p, false))));
+        match named {
+            Some((name, true)) => format!("song: {name}"),
+            Some((name, false)) => format!("song or video: {name}"),
+            None => "nothing is playing, or the player does not tell".into(),
+        }
+    }
+
     fn remember(&self, args: &Value) -> String {
         let Some(memory) = &self.memory else {
             return "error: memory is not available".into();
@@ -769,6 +785,14 @@ impl ToolBox for DesktopTools {
             })
             .private(),
             Tool::safe(ToolSpec {
+                name: "now_playing".into(),
+                description: "Name of the song or video that is playing on the computer. \
+                    Use it when the user asks which song this is or talks about the music."
+                    .into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            })
+            .private(),
+            Tool::safe(ToolSpec {
                 name: "remember".into(),
                 description: "Store something worth remembering about the user long-term \
                     (facts, preferences, shared moments). Use it when the user tells you \
@@ -820,6 +844,7 @@ impl ToolBox for DesktopTools {
             },
             ("move_window", _) => self.move_window(args),
             ("list_windows", _) => self.list_windows(),
+            ("now_playing", _) => self.now_playing().await,
             ("remember", _) => self.remember(args),
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
             ("list_alarms", Some(companion)) => Self::list_alarms(companion),
@@ -940,7 +965,7 @@ mod tests {
     use crate::actions::ActionConfig;
     use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::memory::SqliteMemoryStore;
-    use nudgeling_desktop::MockDesktop;
+    use nudgeling_desktop::{MockDesktop, Playing};
     use nudgeling_protocol::{ScreenRect, WindowId};
 
     fn tools() -> (DesktopTools, Arc<MockDesktop>, Arc<SqliteMemoryStore>) {
@@ -1073,6 +1098,39 @@ mod tests {
         let r = tools.call("pomodoro", &json!({"action": "stop"})).await;
         assert!(r.starts_with("error"), "{r}");
         assert!(!tools.tools().iter().any(|t| t.spec.name == body::TOOL));
+    }
+
+    #[tokio::test]
+    async fn names_what_plays_only_if_allowed() {
+        let (tools, desk, _) = tools();
+        let r = tools.call("now_playing", &json!({})).await;
+        assert!(r.starts_with("nothing"), "{r}");
+        let playing = |title: &str| {
+            Some(Playing {
+                title: title.into(),
+                artist: "Ada".into(),
+                ..Playing::default()
+            })
+        };
+        desk.set_playing(playing("Regen (Official Video)"));
+        let r = tools.call("now_playing", &json!({})).await;
+        assert_eq!(r, "song: Ada – Regen");
+        desk.set_playing(playing("Mein Garten"));
+        let r = tools.call("now_playing", &json!({})).await;
+        assert_eq!(r, "song or video: Ada – Mein Garten");
+        // The same title in a private window.
+        desk.insert_window(WindowInfo {
+            title: "Mein Garten - YouTube - InPrivate".into(),
+            ..desk.window_info(WindowId(1)).expect("window")
+        });
+        let r = tools.call("now_playing", &json!({})).await;
+        assert!(r.starts_with("nothing"), "{r}");
+        let tools = tools.with_settings(SharedSettings::new(crate::settings::Settings {
+            reads_titles: false,
+            ..crate::settings::Settings::default()
+        }));
+        let r = tools.call("now_playing", &json!({})).await;
+        assert!(r.starts_with("error"), "{r}");
     }
 
     #[tokio::test]

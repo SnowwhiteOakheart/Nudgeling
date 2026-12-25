@@ -88,6 +88,12 @@ impl Music {
         self.follow(now, beat)
     }
 
+    /// It hears a steady beat.
+    #[must_use]
+    pub const fn has_beat(&self) -> bool {
+        self.told.is_some()
+    }
+
     fn follow(&mut self, now: Instant, beat: Option<Beat>) -> Step {
         if let Some(beat) = beat {
             self.beat_seen = Some(now);

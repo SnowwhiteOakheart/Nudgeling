@@ -72,7 +72,13 @@ pub fn title_to_keep(title: &str, app_id: &str) -> Option<String> {
     if is_private(&title.to_lowercase(), &app_id.to_lowercase()) {
         return None;
     }
-    let plain: String = title
+    one_line(title, TITLE_CHARS)
+}
+
+/// `text` as one line without the marks that frame it for the language model,
+/// at most `chars` long; `None` if nothing is left.
+pub(crate) fn one_line(text: &str, chars: usize) -> Option<String> {
+    let plain: String = text
         .chars()
         .map(|c| {
             if c.is_control() || "[]„“”\"".contains(c) {
@@ -83,7 +89,7 @@ pub fn title_to_keep(title: &str, app_id: &str) -> Option<String> {
         })
         .collect();
     let words: Vec<&str> = plain.split_whitespace().collect();
-    let kept: String = words.join(" ").chars().take(TITLE_CHARS).collect();
+    let kept: String = words.join(" ").chars().take(chars).collect();
     (!kept.is_empty()).then_some(kept)
 }
 

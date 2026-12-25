@@ -7,8 +7,8 @@ use std::time::Duration;
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Power, ProcessorTime, Result,
-    WindowInfo,
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Playing, Power,
+    ProcessorTime, Result, WindowInfo,
 };
 
 #[derive(Debug, Default)]
@@ -22,6 +22,7 @@ struct MockState {
     power: Option<Power>,
     processors: ProcessorTime,
     output: f32,
+    playing: Option<Playing>,
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
@@ -93,6 +94,11 @@ impl MockDesktop {
     /// Sets how loud the speakers play.
     pub fn set_output_level(&self, level: f32) {
         self.lock().output = level;
+    }
+
+    /// Sets what plays.
+    pub fn set_playing(&self, playing: Option<Playing>) {
+        self.lock().playing = playing;
     }
 
     /// Somebody presses this many keys.
@@ -209,6 +215,10 @@ impl DesktopAdapter for MockDesktop {
 
     fn output_level(&self) -> Result<f32> {
         Ok(self.lock().output)
+    }
+
+    fn now_playing(&self) -> Result<Option<Playing>> {
+        Ok(self.lock().playing.clone())
     }
 
     fn exclude_process(&self, process_id: u32) {
