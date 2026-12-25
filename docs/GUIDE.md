@@ -18,6 +18,9 @@ Before downloading anything, the assistant shows the sources, sizes and licences
 fixed checksum and can resume interrupted downloads. Open "Set up Nudgeling" ("Nudgeling einrichten" on a German Windows) in the Start menu to change models
 later. The assistant keeps the old `voice.toml` beside the new one.
 
+Nudgeling itself needs nothing else. Local models and local speech need the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+Most computers have it already; if speech or the language model does not start on a fresh Windows, install it.
+
 Uninstalling from Windows leaves your memories, settings and figures in place. You can choose whether to keep the models.
 
 ## Living with it

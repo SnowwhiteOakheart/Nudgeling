@@ -9,11 +9,35 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-cargo build --release --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup
-if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+# Compilers write the paths of the sources into the program, and with them the name of the user account. They become
+# neutral here, in a folder of its own, so that this build and the others do not throw away each other's results.
+$target = Join-Path $PSScriptRoot 'daemon\target\package'
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$private = [ordered]@{ $env:USERPROFILE = 'home'; $cargoHome = 'cargo'; (rustc --print sysroot) = 'rust'; $PSScriptRoot = 'nudgeling' }
+$files = New-Object -ComObject Scripting.FileSystemObject
+$before = @{ CARGO_ENCODED_RUSTFLAGS = $env:CARGO_ENCODED_RUSTFLAGS; CFLAGS = $env:CFLAGS; CXXFLAGS = $env:CXXFLAGS }
+# crt-static: a fresh Windows has no VCRUNTIME140.dll.
+$env:CARGO_ENCODED_RUSTFLAGS = (@("-Ctarget-feature=+crt-static") + @($private.Keys | ForEach-Object { "--remap-path-prefix=$_=$($private[$_])" })) -join [char]0x1f
+# The C compiler gets the short names (C:\Users\NAME~1), so both.
+$trims = @($cargoHome, $PSScriptRoot | ForEach-Object { $files.GetFolder($_).ShortPath; $_ } | Where-Object { $_ -notmatch ' ' } |
+    Select-Object -Unique | ForEach-Object { "/d1trimfile:$_\" }) -join ' '
+$env:CFLAGS = "$env:CFLAGS $trims".Trim()
+$env:CXXFLAGS = "$env:CXXFLAGS $trims".Trim()
+try {
+    cargo build --release --target-dir $target --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup
+    if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+} finally {
+    foreach ($name in $before.Keys) { Set-Item "env:$name" $before[$name] }
+}
 
 New-Item -ItemType Directory -Force (Join-Path $Out 'avatars') | Out-Null
-$built = Join-Path $PSScriptRoot 'daemon\target\release'
+$built = Join-Path $target 'release'
+# Whoever gets the program does not learn who built it.
+foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup', 'nudgeling-daemon') {
+    $bytes = [IO.File]::ReadAllText((Join-Path $built "$name.exe"), [Text.Encoding]::GetEncoding(28591))
+    if ($bytes.IndexOf("\Users\$env:USERNAME\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.exe names the user account" }
+    if ($bytes.IndexOf("VCRUNTIME140", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.exe needs a runtime that a fresh Windows lacks" }
+}
 Copy-Item (Join-Path $built 'nudgeling.exe') (Join-Path $Out 'Nudgeling.exe') -Force
 Copy-Item (Join-Path $built 'nudgeling-stage.exe') $Out -Force
 # The assistant for models and settings.
