@@ -1,0 +1,102 @@
+# What Nudgeling can do
+
+[Back to Nudgeling](../README.md) · [On your windows](#on-your-windows) · [Together](#together) · [Talking](#talking) · [Everyday help](#everyday-help) · [A character of its own](#a-character-of-its-own) · [Looks](#looks) · [What it needs](#what-it-needs) · [User guide](GUIDE.md)
+
+**[Watch the two-minute demo](videos/nudgeling-demo.mp4)** (1080p, no sound).
+
+<sub>All clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
+command instead of waiting for them, and the taskbar is blurred. The figure is Snowwhite, the visitor is Leo.</sub>
+
+## On your windows
+
+Your companion treats windows as furniture. It knows where they are, which one is in front, and when you move them.
+
+| | |
+| --- | --- |
+| ![Snowwhite leans against a Notepad window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
+| ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
+| ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
+| ![Snowwhite hammers a hook into the title bar and climbs down a rope.](videos/rope.webp) | **Gets down again** by jumping, climbing or abseiling on a rope with its own hook. |
+| ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored. |
+| ![Snowwhite's huge head looks in from the corner of the screen.](videos/corner.webp) | **Looks in from a corner**, giant and curious. A click shoos it away. |
+
+You can also ask it to make a window bigger or smaller, or to let it fill the screen (this needs a language model). With **Ctrl+Alt+U** it stands behind
+your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely.
+
+## Together
+
+| | |
+| --- | --- |
+| ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
+| ![An apple from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
+| ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch and guessing a number. It also flips coins and rolls dice. |
+| ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
+| ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
+| ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
+| ![Leo drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
+
+It also obeys small requests: raise an arm, turn around, clap, bow, do push-ups or jump onto the next window. Usually, anyway. It has
+a will of its own, but gives in when you ask again.
+
+## Talking
+
+![A question typed into the chat, answered in a speech bubble.](videos/chat.webp)
+
+* **Type or speak.** Right-click your companion to write to it, or use the microphone. You can let it answer only to its name, or
+  hold down a key of your own to talk.
+* **Ten languages:** English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean. The menu is in English
+  and German.
+* **Voices.** The large local voice brings nine speakers to choose from. The lips move along, and you can interrupt it mid-sentence.
+* **Open conversations** with a language model on your own computer. A remote provider with your own key is possible, but off by default.
+* **It remembers** your name, birthday and favourites. Ask "What do you know about me?", read and delete single memories in the menu, or say
+  "Forget everything about me".
+* **It can look at something** if you ask: a window, the screen or the webcam. It asks you first and discards the picture afterwards.
+* **It looks things up** on the internet when it does not know them, or tells you about the song that is playing.
+
+## Everyday help
+
+* **Timers, reminders and a pomodoro:** "Timer 10 minutes", "Remind me at 5 pm to call Kim".
+* **A to-do list:** "Add buy milk to my list", "Buy milk is done".
+* **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
+* **Starting programs and games** from your start menu: "Open the calculator".
+* **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
+* **Keeping out of the way:** quiet hours, silence while an app fills the screen, and graphics memory handed back when a game needs it.
+* **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories.
+
+## A character of its own
+
+![The menu beside Snowwhite shows friendship, mood, needs, snacks and games.](images/menu.png)
+
+* **Needs and moods.** Energy, hunger, closeness, fun and curiosity change over the day and decide what it feels like doing. It cannot starve
+  unless you switch on strict needs.
+* **Five temperaments:** curious, easygoing, playful, cuddly or shy.
+* **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
+* **An album** collects your first times together, and in the evening it writes a few sentences into its diary.
+* **Wishes.** Now and then it would like something: a snack, a game, or just some company.
+
+## Looks
+
+![Snowwhite takes her wings off and puts them on again.](videos/wings.webp)
+
+* **Five companions are included:** Snowwhite, Nia, Lyra, Finn and Leo. More than 90 others can be loaded from the menu.
+* **Bring your own** VRM or GLB file. [How to make one](FIGURES.md)
+* **Wardrobe and accessories.** Wings, jewelry or a bag come off if the figure's file allows it: "Take off your wings". Glasses,
+  headphones and hats come with the friendship.
+* **Size, language, voice and temperament** are set in the menu.
+
+![The Figure page of the settings.](images/settings.png)
+
+## What it needs
+
+Nudgeling runs on Windows without any model. Models are optional and add the following:
+
+| | Without a language model | With a language model |
+| --- | --- | --- |
+| Living on your windows, games, visits, dances | yes | yes |
+| Timers, to-do list, weather, everyday requests | yes, in fixed phrases and similar wordings | yes, in your own words |
+| Conversations | short fixed answers | open-ended |
+| Starting programs, resizing windows, writing texts, searching the internet | no | yes |
+| Looking at a window, the screen or the webcam | no | with a model that can see pictures |
+
+Speech is independent of this: voice and microphone also work without a language model. What stays on your computer and what does not is
+described under [Privacy](../README.md#privacy); setting everything up is described in the [user guide](GUIDE.md#voice-and-mind).

@@ -13,6 +13,29 @@ know each other without an account, a subscription or a model download.
 
 [Build on Windows](#build-on-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
+## See it in action
+
+**[Watch the two-minute demo](docs/videos/nudgeling-demo.mp4)** or [see everything it can do](docs/FEATURES.md).
+
+| Pushes windows | Sits on them and rides along |
+| --- | --- |
+| ![Snowwhite pushes a Notepad window across the desktop.](docs/videos/push.webp) | ![A window is dragged while Snowwhite sits on it.](docs/videos/ride.webp) |
+| **Abseils from the title bar** | **Peeks over the edge** |
+| ![Snowwhite hammers in a hook and climbs down a rope.](docs/videos/rope.webp) | ![Snowwhite looks over the top edge of a window.](docs/videos/peek.webp) |
+| **Chats with you** | **Plays with you** |
+| ![A question typed into the chat, answered in a speech bubble.](docs/videos/chat.webp) | ![A round of rock, paper, scissors against Snowwhite.](docs/videos/rps.webp) |
+
+<sub>Recorded in the running program. Waiting times are cut out, some actions were started by command and the chat uses a local language model.</sub>
+
+**At a glance**
+
+* **Lives on your windows:** sits, climbs, abseils, fishes from them and, if you allow it, pushes them around
+* **Keeps you company:** games, snacks, dances, visits from friends, moods, wishes and a growing friendship
+* **Talks:** by text or voice in ten languages, with a local language model if you like
+* **Helps:** timers, reminders, pomodoro, to-do list, weather, starting programs, writing texts
+* **Changes:** five figures included, more than 90 to load, your own VRM or GLB files, wardrobe and accessories
+* **Respects you:** local by default, asks before it looks at anything, silent during quiet hours
+
 ## Meet your companions
 
 ![Finn types on a tiny laptop, Nia drinks tea, Lyra reads and Leo waves. Snowwhite spreads her wings beside the chat menu.](docs/images/daily-life.png)
@@ -122,7 +145,7 @@ cargo test --workspace
 
 ## Credits
 
-* The optional dances (menu, "Einstellungen" → "Figur" → "Mehr Tänze") are not part of this repository. Their motion data comes from the
+* The optional dances (menu, "Settings" → "Figure" → "More dances") are not part of this repository. Their motion data comes from the
   Carnegie Mellon University Graphics Lab motion capture database (mocap.cs.cmu.edu), created with funding from
   NSF EIA-0196217: free to use, the data itself must not be resold.
 * The companion behaviour (`nudgeling-brain::companion`, the weather, gaze, touch, gestures and carrying in the

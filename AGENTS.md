@@ -140,9 +140,11 @@ test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 avatars/                    figures that are part of the program; own ones are not committed
 docs/CHANGELOG.de.md        the changelog in German, for the about page
+docs/FEATURES.md            what the program can do, with clips
 docs/FIGURES.md             how to make a figure in Blender
 docs/PACKS.md               how to make a content folder
-docs/images/                pictures of the README, made with the example `shots`
+docs/images/                pictures of the README, made with the example `shots`; menu.png and settings.png are screenshots
+docs/videos/                clips of the running program for README and FEATURES.md
 ```
 
 ## Commits

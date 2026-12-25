@@ -3,7 +3,7 @@
 More to say, more dances, more to wear: all of it as plain files, without programming. Nothing in a content folder is
 ever run, it is only read, once at the start of the program.
 
-Put a folder into `%LOCALAPPDATA%\Nudgeling\packs` (menu, "Einstellungen" → "System" opens the data folder):
+Put a folder into `%LOCALAPPDATA%\Nudgeling\packs` (menu, "Settings" → "System" opens the data folder):
 
 ```text
 packs\carnival\
@@ -62,4 +62,4 @@ A binary glTF file (`.glb`), for example from Blender:
   several colors. Bones and animations do nothing.
 - At most 20,000 triangles and 16 MB.
 
-It then stands in the menu under "Einstellungen" → "Figur" → "Zubehör". A few things of the program itself are there as well; they come with the friendship.
+It then stands in the menu under "Settings" → "Figure" → "To wear". A few things of the program itself are there as well; they come with the friendship.

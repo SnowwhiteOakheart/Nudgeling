@@ -4,3 +4,5 @@
 *.vrm binary
 *.glb binary
 *.vrma binary
+*.webp binary
+*.mp4 binary

@@ -1,6 +1,6 @@
 # Nudgeling user guide
 
-[Back to Nudgeling](../README.md) · [Controls](#living-with-it) · [Backups](#backups) · [Voice and models](#voice-and-mind) · [Plugins](#plugins) · [Developer commands](#developer-commands)
+[Back to Nudgeling](../README.md) · [Controls](#living-with-it) · [Backups](#backups) · [Voice and models](#voice-and-mind) · [Plugins](#plugins) · [All features](FEATURES.md) · [Developer commands](#developer-commands)
 
 ## Windows setup
 
@@ -15,7 +15,7 @@ The setup assistant helps you choose
 * a figure, a language and what your companion can do and notice.
 
 Before downloading anything, the assistant shows the sources, sizes and licences. It checks each download against a
-fixed checksum and can resume interrupted downloads. Open "Nudgeling einrichten" in the Start menu to change models
+fixed checksum and can resume interrupted downloads. Open "Set up Nudgeling" ("Nudgeling einrichten" on a German Windows) in the Start menu to change models
 later. The assistant keeps the old `voice.toml` beside the new one.
 
 Uninstalling from Windows leaves your memories, settings and figures in place. You can choose whether to keep the models.
@@ -26,54 +26,54 @@ Uninstalling from Windows leaves your memories, settings and figures in place. Y
 says no and may gently push your pointer aside. Annoyed, it flings it to the edge of the screen.
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
-sends, Shift+Enter starts a new line, and "Mehr" unfolds the menu with everything else.
-Choose "Beenden" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
+sends, Shift+Enter starts a new line, and "More" unfolds the menu with everything else.
+Choose "Quit" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
 really mean it.
 
 **Now and then it vanishes**, and only its head looks in from a corner of the screen, giant and curious. A click shoos it
-away, "Schau mal aus der Ecke" brings it on.
+away, "Look in from the corner" brings it on.
 
-**Ask it to do things**: "Heb deinen rechten Arm", "Dreh dich im Kreis", "Spring auf das nächste Fenster" or "Come here". It
+**Ask it to do things**: "Raise your right arm", "Turn around", "Jump onto the next window" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
 
 **Its diary**: in the evening it writes two or three sentences about the day. The pages are in the album, and the cross removes one. What
 you talked about only gets in if it may remember conversations.
 
-**Do things together**, on the pages "Zusammen" and "Album" of the menu or by voice:
+**Do things together**, on the pages "Together" and "Album" of the menu or by voice:
 
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
   * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
-* timer, pomodoro and a list of tasks ("Setz Müll rausbringen auf die Liste", "Der Müll ist erledigt")
+* timer, pomodoro and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reading, tea, fishing, working along, dancing
 * inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five
 
-**Ask for the weather**: "Wie wird das Wetter morgen?" First name your town under "Einstellungen" → "Verhalten" → "Wetter", or press
-"Standort automatisch bestimmen" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
+**Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Behavior" → "Weather", or press
+"Find my location automatically" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
 rain, snow, storms, heat or frost by itself, once a day at most. It also shows how such a day feels: it shivers, fans itself, holds its hands over its head or cheers
 about snow, now and then until 6 p.m. The cross beside the place switches it off again.
 
-"Einstellungen" has four pages:
+"Settings" has four pages:
 
-* **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
+* **Figure:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
   Russian, Chinese, Japanese, Korean), its character, its size, things to wear, a wardrobe with what its file brings to take off or change (clothes with nothing below them stay on), more dances, ragdoll falls. Your own `.glb` and
-  `.vrm` files go into the folder that "Eigene Figuren hinzufügen …" opens. "Weitere Figuren" there lists those of the
-  collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Laden …", read size,
+  `.vrm` files go into the folder that "Add your own figures …" opens. "More figures" there lists those of the
+  collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Load …", read size,
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
-* **Verhalten:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
+* **Behavior:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
-* **Stimme:** volume, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`), microphone, a key to talk, answering only to its name, interrupting it.
+* **Voice:** volume, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`), microphone, a key to talk, answering only to its name, interrupting it.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
-  data folder. "Über Nudgeling" shows the version and what is new in it.
+  data folder. "About Nudgeling" shows the version and what is new in it.
 
 ### Keys of your own
 
-Press "Taste wählen" and then the key, a combination or a mouse button (the middle one, 4 or 5). Letters and other keys you type with need
+Press "Choose a key" and then the key, a combination or a mouse button (the middle one, 4 or 5). Letters and other keys you type with need
 Ctrl, Alt or Windows; the cross removes the key again.
 
-* **Sprechtaste** (page Stimme, none at first): hold it and speak. The microphone is open only for as long, even if it is switched off
+* **Key to talk** (page Voice, none at first): hold it and speak. The microphone is open only for as long, even if it is switched off
   otherwise, and your companion needs no name and falls silent at once. A pause does not end your sentence, letting go does. At most 30 seconds.
-* **Hinter die Fenster und zurück** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
+* **Behind the windows and back** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
   only, or comes back. Its menu, its questions and carrying it bring it in front meanwhile, an alarm for good.
 
 A key keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
@@ -85,11 +85,11 @@ A left click hides the figure or brings it back, just like **Ctrl+Alt+N** from a
 nothing by itself; an alarm brings it back. Windows 11 puts new icons behind the little arrow; drag it out to keep it in
 sight. A right click opens a menu:
 
-* **Hinter den Fenstern:** puts the figure behind your windows and back
-* **Stumm:** it only writes, until you switch it off again or move the volume
-* **Mikrofon:** opens and closes it
-* **Erinnerungen jetzt sichern** and **Sicherung zurückholen:** see below
-* **Protokolle öffnen**, **Tastenkürzel** (switches Ctrl+Alt+N on and off) and **Beenden**
+* **Behind the windows:** puts the figure behind your windows and back
+* **Mute:** it only writes, until you switch it off again or move the volume
+* **Microphone:** opens and closes it
+* **Back up memories now** and **Restore a backup:** see below
+* **Open logs**, **Shortcut** (switches Ctrl+Alt+N on and off) and **Quit**
 
 ### Backups
 
@@ -115,45 +115,44 @@ automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` p
 (`llama-server --list-devices` counts them); without it the build decides.
 
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
-after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Nachsehen" on the page System
+after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" on the page System
 looks right away; the switch above it turns the weekly look off. Programs you put somewhere else yourself are left alone.
 
 If you plug in a headset or choose another output, the sound follows by itself.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
-lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 Minuten", "Setz dich", "Lies ein Buch",
-"Spiel Schere, Stein, Papier mit mir", "Wirf eine Münze". It also gets the gist of other wordings ("Ich bräuchte mal eine
-kurze Pause"), in all its languages, asks a small question now and then and remembers your name, birthday and favourites
-("Ich heiße Kim", "Was weißt du über mich?", "Vergiss alles über mich"). It keeps a list of tasks: "Setz Müll rausbringen auf die
-Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubble.
+lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 minutes", "Sit down", "Read a book",
+"Play rock, paper, scissors with me", "Flip a coin". It also gets the gist of other wordings ("I could use
+a break"), in all its languages, asks a small question now and then and remembers your name, birthday and favourites
+("My name is Kim", "What do you know about me?", "Forget everything about me"). It keeps a list of tasks: "Add buy milk to my
+list", "Buy milk is done". Without a voice it writes into its speech bubble.
 
-"Welches Lied läuft gerade?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
+"What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
 
-It knows what it wears and what else it has: "Was hast du an?", "Leg die Flügel ab", "Setz die Krone auf", spoken or written.
-That covers everything under "Zubehör" and "Garderobe" in the menu, and nothing else: clothes with nothing below them stay on.
+It knows what it wears and what else it has: "What are you wearing?", "Take off your wings", "Put on the crown", spoken or written.
+That covers everything under "To wear" and "Wardrobe" in the menu, and nothing else: clothes with nothing below them stay on.
 
-"Erzähl mir was über das Lied" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
+"Tell me something about this song" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
 and only when you ask.
 
-If you ask about something it does not know or that may have changed ("Wer hat gestern gewonnen?", "Was kostet gerade ein Liter
-Benzin?", "Schau mal nach, wann ..."), it says that it will check, searches the internet and answers in a sentence or two. The
+If you ask about something it does not know or that may have changed ("Who won yesterday?", "What does a litre of petrol
+cost right now?", "Look up when ..."), it says that it will check, searches the internet and answers in a sentence or two. The
 search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Only the words to
-search for go out. It opens no pages, and it can be wrong, like any search. The switch for this and for the songs is "Im Internet
-nachsehen" in the settings.
+search for go out. It opens no pages, and it can be wrong, like any search. The switch for this and for the songs is "Look things up" in the settings.
 
-With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?"), on Windows also at the whole screen the mouse
-pointer is on ("Schau dir mal meinen Desktop an") and through the webcam ("Was halte ich hier hoch?"). Each time it asks first,
-takes one picture and does not store it. "Ja, für diese Sitzung" lets it look at windows and the screen without asking until
+With an `mmproj` the buddy can look at a window ("What does this window say?"), on Windows also at the whole screen the mouse
+pointer is on ("Have a look at my desktop") and through the webcam ("What am I holding up?"). Each time it asks first,
+takes one picture and does not store it. "Yes, for this session" lets it look at windows and the screen without asking until
 Nudgeling ends; for the webcam it always asks.
 
-**While you play** ("Grafikspeicher für Spiele freigeben" under System) you choose when the language model, the voice and the speech
+**While you play** ("Free graphics memory for games" under System) you choose when the language model, the voice and the speech
 recognition leave the graphics card:
 
-- **Automatisch** (at first): only when less than a tenth of the memory, or 1.5 GB, is left beside the game
-- **Immer:** as soon as a game fills the screen for five seconds
-- **Nie:** they stay
+- **Automatic** (at first): only when less than a tenth of the memory, or 1.5 GB, is left beside the game
+- **Always:** as soon as a game fills the screen for five seconds
+- **Never:** they stay
 
 Until the game ends, the microphone is closed and the buddy only understands typed fixed phrases; then everything comes back by
 itself. A minimized game counts as running for half an hour. Films, browsers and slides are no games. Model servers you started
@@ -197,15 +196,15 @@ model = "C:/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
 min_similarity = 0.5                 # from which on a memory is related; depends on the model
 ```
 
-On Windows it starts what is in your start menu, programs and games ("Öffne den Rechner", "Start Blender"). Others go into
+On Windows it starts what is in your start menu, programs and games ("Open the calculator", "Start Blender"). Others go into
 `apps.toml` in the same folder (name, full path, fixed arguments); on Linux only those are started.
 It starts them right away when you ask, at most four a minute; `audit` in the console lists what it did.
 
-Ask it to write something ("Schreib mir eine Mail an ...", "Schreib eine Einkaufsliste in Notepad"), and it puts the finished text into
+Ask it to write something ("Write me a mail to ...", "Write a shopping list in Notepad"), and it puts the finished text into
 the clipboard and tells you; you paste it with Ctrl+V where you want it. It never reads the clipboard and does not type into programs.
 
-With `microphone = true` you can just speak. Without a headset switch off "Unterbrechen erlauben" in the menu so the buddy does not hear itself.
-With "Nur auf Namen hören" it only answers after it is called by its name, and for 30 seconds after it spoke
+With `microphone = true` you can just speak. Without a headset switch off "Allow interrupting" in the menu so the buddy does not hear itself.
+With "Only when called by name" it only answers after it is called by its name, and for 30 seconds after it spoke
 without it. The names are `wake_words = ["Mia", "Kiko"]` in `voice.toml` (any name works), otherwise the one of
 the persona. `barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a
 setting in the menu, the menu counts.
@@ -216,9 +215,9 @@ A plugin gives the buddy one more thing it can do. It is a folder in `%LOCALAPPD
 of any language and a `plugin.toml`:
 
 ```toml
-title = "Wetter"                                             # shown to you
+title = "Weather"                                            # shown to you
 description = "Tells today's weather for a city."            # tells the model when to use it
-program = "wetter.exe"                                       # in this folder or an absolute path; no scripts
+program = "weather.exe"                                      # in this folder or an absolute path; no scripts
 # args = ["--short"]
 # timeout_secs = 10
 
@@ -228,7 +227,7 @@ description = "Name of the city"
 # optional = true
 ```
 
-It gets `{"city":"Köln"}` on its standard input and prints its answer as text. The buddy shows you what it is going to
+It gets `{"city":"Cologne"}` on its standard input and prints its answer as text. The buddy shows you what it is going to
 send and asks every time. Still, only install plugins you trust: like any program they can do what you can do.
 
 ### Content folders

@@ -24,7 +24,7 @@ purposes with attribution (`Snowwhite Oakheart`). No modification, no commercial
 `snowwhite_oakheart.vrm` also contains the animations `Wings_Fold`, `Wings_Unfold`, `Wings_Folded_Idle`, `Wings_Flap` and
 `Wings_Glide`, which Nudgeling plays (`nudgeling-figure::wings`).
 
-More of that collection can be loaded in the menu ("Figur" → "Weitere Figuren"). They are not part of this repository; name,
+More of that collection can be loaded in the menu ("Figure" → "More figures"). They are not part of this repository; name,
 maker, licence and source are written beside each loaded file (`<file>.license.txt`). Fan figures are marked as such.
 
 The application's MIT licence covers only the Rust code, not these figures.
