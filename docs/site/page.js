@@ -106,48 +106,22 @@ galleryLink();
 
 const cast = [...document.querySelectorAll(".cast button")];
 const speech = $(".speech");
-const listen = speech.querySelector("button");
-const synth = window.speechSynthesis;
-let selected, utterance;
-function stopVoice() {
-  if (utterance) synth.cancel();
-  utterance = null;
-  listen.setAttribute("aria-pressed", "false");
-}
+const sample = speech.querySelector("audio");
+sample.addEventListener("play", () => video.pause());
+video.addEventListener("play", () => sample.pause());
 function greet(button) {
-  stopVoice();
-  selected = button;
+  if (button.getAttribute("aria-pressed") === "true") return;
   cast.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-  speech.querySelector("p").textContent = button.innerText + " — “" + button.dataset.quote + "”";
+  const quote = german ? `„${button.dataset.quote}“` : `“${button.dataset.quote}”`;
+  const name = button.querySelector("strong").textContent;
+  speech.querySelector("p").textContent = `${name} — ${quote}`;
+  sample.pause();
+  sample.src = button.dataset.audio;
+  sample.setAttribute("aria-label", (german ? "Stimmprobe von " : "Voice sample for ") + name);
 }
 speech.hidden = false;
 greet(cast[2]);
 cast.forEach(button => button.onclick = () => greet(button));
-if (synth) {
-  const voices = () => synth.getVoices().filter(v => v.localService && v.lang.toLowerCase().startsWith(language));
-  const refresh = () => { listen.hidden = !voices().length; };
-  refresh();
-  synth.addEventListener("voiceschanged", refresh);
-  listen.onclick = () => {
-    if (utterance) return stopVoice();
-    const local = voices();
-    if (!local.length) return;
-    const line = new SpeechSynthesisUtterance(selected.dataset.quote);
-    line.voice = local[cast.indexOf(selected) % local.length];
-    line.lang = line.voice.lang;
-    line.pitch = [1.1, 1, 1.2, 0.95, 0.85][cast.indexOf(selected)];
-    line.onend = line.onerror = () => {
-      if (utterance === line) {
-        utterance = null;
-        listen.setAttribute("aria-pressed", "false");
-      }
-    };
-    utterance = line;
-    listen.setAttribute("aria-pressed", "true");
-    synth.speak(line);
-  };
-  window.addEventListener("pagehide", stopVoice);
-}
 
 // Keep the permanent download link usable even if the public API is unavailable.
 async function releaseInfo() {
