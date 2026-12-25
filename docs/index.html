@@ -13,141 +13,161 @@
 <meta property="og:title" content="Nudgeling: little company for your desktop">
 <meta property="og:description" content="An offline-first 3D desktop companion for Windows that sits on your windows, nudges them, plays and chats. Free and open source.">
 <meta property="og:url" content="https://snowwhiteoakheart.github.io/Nudgeling/">
-<meta property="og:image" content="https://snowwhiteoakheart.github.io/Nudgeling/site/demo-poster.webp">
+<meta property="og:image" content="https://snowwhiteoakheart.github.io/Nudgeling/images/Nudgeling-Social-Preview.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#d9d2ff">
+<meta name="theme-color" content="#f6f3ff">
 <link rel="icon" href="site/icon.png">
 <link rel="stylesheet" href="site/style.css">
-<script type="module" src="site/page.js"></script>
+<script defer src="site/page.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <header class="wrap top">
-  <a class="brand" href="./"><img src="site/icon.png" width="40" height="40" alt="">Nudgeling</a>
-  <nav aria-label="Main">
+  <a class="brand" href="#main"><img src="site/icon.png" width="44" height="44" alt="">Nudgeling</a>
+  <nav aria-label="Main navigation">
     <a href="#windows">Features</a>
     <a href="#companions">Companions</a>
+    <a href="#talk">AI & voice</a>
     <a href="#privacy">Privacy</a>
-    <a href="#get">Get it</a>
-    <a href="https://github.com/SnowwhiteOakheart/Nudgeling">GitHub</a>
-    <a href="de/" hreflang="de" lang="de">Deutsch</a>
+    <a href="#faq">FAQ</a>
   </nav>
+  <div class="tools">
+    <a href="https://github.com/SnowwhiteOakheart/Nudgeling">GitHub ↗</a>
+    <a href="de/index.html" hreflang="de" lang="de">DE</a>
+    <button hidden id="theme" aria-label="Dark mode"><svg class="i moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 3a9.3 9.3 0 1 0 11 12Z"/></svg><svg class="i sun" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></button>
+    <a class="btn" href="#get">Download</a>
+  </div>
 </header>
 <main id="main">
   <div class="wrap hero">
     <div class="text">
-      <h1>Little company for your desktop</h1>
-      <p>Nudgeling is a 3D companion for Windows. It sits on your windows, pushes them around if you let it, plays with you and listens. It works offline, even without a language model.</p>
-      <div class="go"><a class="btn main" href="#get">Get Nudgeling</a><a class="btn" href="https://github.com/SnowwhiteOakheart/Nudgeling">View the source</a></div>
-    </div>
-    <div>
-      <div class="stage shove">
-        <div class="win">
-          <img class="figure snow" src="site/snowwhite-sit.webp" width="282" height="703" alt="Snowwhite sits on the window">
-          <div class="bar"><span>Demo, 2 minutes, with sound</span><svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 6h10M33 1h10v10H33zM65 1l10 10M75 1 65 11"/></svg></div>
-          <video controls preload="none" playsinline width="1920" height="1080" poster="site/demo-poster.webp" src="videos/nudgeling-demo.mp4" aria-label="Demo of Nudgeling on a real desktop, explained by Snowwhite herself"></video>
-        </div>
-        <img class="figure nia" src="site/nia-push.webp" width="377" height="803" alt="Nia pushes the window">
+      <div class="eyebrow"><svg class="i star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q13 11 22 12 13 13 12 22 11 13 2 12 11 11 12 2Z"/></svg> 3D companion for Windows</div>
+      <h1>Your desktop<br>comes <em>alive.</em></h1>
+      <p>Snowwhite sits on your windows, plays games with you and has a mind of her own. Add an optional AI model to chat about anything.</p>
+      <div class="go">
+        <a class="btn primary" href="#get"><svg class="i download" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Free for Windows</a>
+        <a class="btn watch" href="#demo"><svg class="i play" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>Watch demo</a>
       </div>
-      <p class="hint">Drag this window by its title bar. She rides along, just like in the program.</p>
+      <div class="checks"><span>Open Source</span><span>Works offline</span><span>No account</span><span>No subscription</span></div>
     </div>
+    <div class="stage" id="demo">
+      <div class="win">
+        <img class="figure snow" src="site/snowwhite-sit.webp" width="282" height="703" alt="Snowwhite sits on the window">
+        <div class="bar"><svg class="i move" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg> <span>2 min · EN · CC</span><svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 6h10M33 1h10v10H33zM65 1l10 10M75 1 65 11"/></svg></div>
+        <div class="player">
+          <video controls preload="none" playsinline width="1920" height="1080" poster="site/demo-poster.webp" src="videos/nudgeling-demo.mp4" aria-label="Demo of Nudgeling on a real desktop, explained by Snowwhite herself">
+            <track kind="subtitles" label="Deutsch" srclang="de" src="videos/demo.de.vtt">
+            <track kind="captions" label="English" srclang="en" src="videos/demo.en.vtt">
+          </video>
+          <button hidden class="start" aria-label="Play demo"><svg class="i play" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg></button>
+        </div>
+      </div>
+      <img class="figure nia" src="site/nia-push.webp" width="377" height="803" alt="Nia pushes the window">
+      <p class="hint">Drag the title bar. Snowwhite rides along!</p>
+      <svg class="i star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q13 11 22 12 13 13 12 22 11 13 2 12 11 11 12 2Z"/></svg><svg class="i star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q13 11 22 12 13 13 12 22 11 13 2 12 11 11 12 2Z"/></svg><svg class="i star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q13 11 22 12 13 13 12 22 11 13 2 12 11 11 12 2Z"/></svg>
+    </div>
+  </div>
+  <div class="wrap highlights">
+    <a href="#windows"><svg class="i desktop" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v13H3zM8 21h8m-4-4v4"/></svg><h3>On your windows</h3><p>With your permission she can even push windows aside.</p></a>
+    <a href="#talk"><svg class="i chat" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-12 7.55L3 21l1.7-5.3A9 8 0 1 1 21 11ZM8 11h.1m4 0h.1m4 0h.1"/></svg><h3>AI & memory</h3><p>She remembers your favourite things, even with local AI.</p></a>
+    <a href="#together"><svg class="i game" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h8q4 0 5 7l1 5q-1 4-6-2H8q-5 6-6 2l1-5q1-7 5-7ZM6 11h4m-2-2v4m7-1h.3m2-2h.3"/></svg><h3>Time to play</h3><p>Four in a row or a spot of fishing on your browser?</p></a>
+    <a href="#privacy"><svg class="i shield" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8.5 11.5l2.5 2.6 4.8-5"/></svg><h3>Private by default</h3><p>Your chats stay on your PC unless you use an online model.</p></a>
   </div>
 
   <section class="wrap" id="windows">
-    <h2>Your windows are its furniture</h2>
-    <p class="intro">It knows where they are, which one is in front and when you move them.</p>
-    <div class="clips">
-      <figure class="big">
+    <h2>Your windows are her furniture</h2>
+    <div id="together">
+      <div class="filters" role="group" aria-label="Clip category" hidden>
+        <button data-filter="0">Windows</button>
+        <button data-filter="1">Games</button>
+        <button data-filter="2">Daily life</button>
+        <button data-filter="3">Chat</button>
+        <button data-filter="4">Personality</button>
+      </div>
+      <div class="clips" aria-live="polite">
+        <figure data-group="0">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/push.webp"><img src="videos/push.webp" width="800" height="450" loading="lazy" alt="Snowwhite pushes a Notepad window across the desktop."></picture>
-        <figcaption><strong>Pushes them</strong>It walks up, leans in and really moves the window. You decide whether it may.</figcaption>
-      </figure>
-      <figure>
+        <figcaption><strong>Push a window</strong>It walks up, leans in and really moves the window. You decide whether it may.</figcaption>
+        </figure>
+        <figure data-group="0">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/ride.webp"><img src="videos/ride.webp" width="800" height="450" loading="lazy" alt="A window is dragged while Snowwhite sits on it."></picture>
         <figcaption><strong>Rides along</strong>Drag the window and it stays seated.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="0">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/rope.webp"><img src="videos/rope.webp" width="800" height="450" loading="lazy" alt="Snowwhite climbs down a rope from a title bar."></picture>
         <figcaption><strong>Abseils</strong>Hammers in a hook and climbs down the rope.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="0">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/sit.webp"><img src="videos/sit.webp" width="800" height="450" loading="lazy" alt="Snowwhite sits on a title bar."></picture>
         <figcaption><strong>Takes a seat</strong>Drop it above a title bar and it sits down.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="4">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/peek.webp"><img src="videos/peek.webp" width="800" height="450" loading="lazy" alt="Snowwhite looks over the edge of a window."></picture>
         <figcaption><strong>Peeks over</strong>From behind a window, when it is bored.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="4">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/corner.webp"><img src="videos/corner.webp" width="800" height="450" loading="lazy" alt="Snowwhite's huge head looks in from a corner of the screen."></picture>
-        <figcaption><strong>Looks in, huge</strong>Only the head, from a corner. A click shoos it away.</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <section class="wrap" id="together">
-    <h2>Something to do together</h2>
-    <p class="intro">For the five minutes between two tasks, or a whole evening.</p>
-    <div class="clips">
-      <figure class="big">
+        <figcaption><strong>Peekaboo!</strong>Only the head, from a corner. A click shoos it away.</figcaption>
+        </figure>
+        <figure data-group="1">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/rps.webp"><img src="videos/rps.webp" width="800" height="450" loading="lazy" alt="A round of rock, paper, scissors against Snowwhite."></picture>
         <figcaption><strong>Rock, paper, scissors</strong>Against the figure itself, best of three. There is also tic-tac-toe, four in a row, hide and seek, catch and guessing numbers.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="2">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/feed.webp"><img src="videos/feed.webp" width="800" height="450" loading="lazy" alt="Snowwhite gets an apple from the menu."></picture>
         <figcaption><strong>Snacks</strong>Apple, cake, onigiri or tea.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="2">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/friend.webp"><img src="videos/friend.webp" width="800" height="450" loading="lazy" alt="Finn drops in and greets Snowwhite."></picture>
         <figcaption><strong>Visits</strong>A second figure drops in, and they greet each other.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="1">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/fish.webp"><img src="videos/fish.webp" width="800" height="450" loading="lazy" alt="Snowwhite sits on the browser and fishes."></picture>
         <figcaption><strong>Fishing</strong>With practice rarer things bite.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="2">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/laptop.webp"><img src="videos/laptop.webp" width="800" height="450" loading="lazy" alt="Snowwhite types on a small laptop."></picture>
         <figcaption><strong>Working along</strong>Gets a small laptop and types beside you.</figcaption>
-      </figure>
-      <figure>
+        </figure>
+        <figure data-group="4">
         <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/dance.webp"><img src="videos/dance.webp" width="800" height="450" loading="lazy" alt="Snowwhite dances."></picture>
         <figcaption><strong>Dancing</strong>When you ask, or when music is playing.</figcaption>
-      </figure>
+        </figure>
+        <figure data-group="3">
+          <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/chat.webp"><img src="videos/chat.webp" width="800" height="450" loading="lazy" alt="A question typed into the chat, answered in a speech bubble."></picture>
+          <figcaption><strong>A quick chat</strong>Here Snowwhite replies using a local language model.</figcaption>
+        </figure>
+        <figure data-group="4" id="wardrobe">
+          <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/wings.webp"><img src="videos/wings.webp" width="800" height="450" loading="lazy" alt="Snowwhite takes off her wings and puts them on again."></picture>
+          <figcaption><strong>“Take off your wings”</strong>Depending on the figure, wings, jewellery and bags can come off. She remembers what she wears.</figcaption>
+        </figure>
+      </div>
+      <div class="pager" hidden>
+        <button aria-label="Previous clip">←</button>
+        <output></output>
+        <button aria-label="Next clip">→</button>
+      </div>
     </div>
   </section>
 
-  <section class="wrap" id="companions">
-    <h2>Five are waiting for you</h2>
-    <p class="intro">More than 90 others can be loaded from the menu, and <a href="https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/docs/FIGURES.md">your own VRM or GLB files</a> work too.</p>
-    <div class="win cast">
+  <section class="pastel" id="companions">
+    <div class="wrap">
+      <h2>Who’s moving in?</h2>
+      <p class="intro">Five companions included. Find over 90 more in the menu or import <a href="https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/docs/FIGURES.md">your own VRM or GLB file</a>.</p>
+      <div class="win cast" role="group" aria-label="Choose a companion">
       <ul>
-        <li><img src="site/nia-sit.webp" width="279" height="674" style="--w:279;--seat:389" alt=""><h3>Nia Quill</h3><p>Always up for a tea break. And for pushing things.</p></li>
-        <li><img src="site/lyra-book.webp" width="272" height="626" style="--w:272;--seat:348" alt=""><h3>Lyra Sternenhain</h3><p>Settles in on a window with a good book.</p></li>
-        <li><img src="site/snowwhite-sit.webp" width="282" height="703" style="--w:282;--seat:408" alt=""><h3>Snowwhite Oakheart</h3><p>The first one you meet. Her wings come off if you ask.</p></li>
-        <li><img src="site/finn-sit.webp" width="237" height="520" style="--w:237;--seat:327" alt=""><h3>Finn Flinkfuß</h3><p>Gets out his own little laptop when you work.</p></li>
-        <li><img src="site/leo-sit.webp" width="322" height="768" style="--w:322;--seat:431" alt=""><h3>Leo Winter</h3><p>Quiet company for long evenings.</p></li>
+        <li><button data-quote="Time for tea! Shall I push that window out of your way first?"><img src="site/nia-sit.webp" width="279" height="674" style="--w:279;--seat:389" alt=""><strong>Nia Quill</strong></button><p>Always up for a tea break. And for pushing things.</p></li>
+        <li><button data-quote="Just one more chapter. Then you can have the window back."><img src="site/lyra-book.webp" width="272" height="626" style="--w:272;--seat:348" alt=""><strong>Lyra Sternenhain</strong></button><p>Settles in on a window with a good book.</p></li>
+        <li><button data-quote="You picked me? Better hold on to your windows!"><img src="site/snowwhite-sit.webp" width="282" height="703" style="--w:282;--seat:408" alt=""><strong>Snowwhite Oakheart</strong></button><p>The first one you meet. Her wings come off if you ask.</p></li>
+        <li><button data-quote="Still working? Hang on, I’ll grab my laptop."><img src="site/finn-sit.webp" width="237" height="520" style="--w:237;--seat:327" alt=""><strong>Finn Flinkfuß</strong></button><p>Gets out his own little laptop when you work.</p></li>
+        <li><button data-quote="Long night? I’ll keep you company."><img src="site/leo-sit.webp" width="322" height="768" style="--w:322;--seat:431" alt=""><strong>Leo Winter</strong></button><p>Quiet company for long evenings.</p></li>
       </ul>
     </div>
-  </section>
-
-  <section class="wrap pair" id="character">
-    <div>
-      <h2>A mind of its own</h2>
-      <p class="intro">Usually it does what you ask. Sometimes you have to ask twice.</p>
-      <ul class="list">
-        <li>Curious, easygoing, playful, cuddly or shy: you pick the temperament.</li>
-        <li>Energy, hunger, closeness and boredom decide what it feels like doing.</li>
-        <li>Friendship grows over time and unlocks glasses, headphones, hats and a crown.</li>
-        <li>An album keeps your first times. In the evening it writes into its diary.</li>
-      </ul>
-    </div>
-    <img src="images/menu.png" width="700" height="400" loading="lazy" alt="The menu shows friendship, mood, needs, snacks and games beside Snowwhite.">
-  </section>
-
-  <section class="wrap pair" id="wardrobe">
-    <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/wings.webp"><img src="videos/wings.webp" width="800" height="450" loading="lazy" alt="Snowwhite takes off her wings and puts them on again."></picture>
-    <div>
-      <h2>“Take off your wings”</h2>
-      <p class="intro">Say it or type it. Wings, jewelry and bags come off if the figure's file allows it, and each figure remembers what it wears. Size, voice and language are in the menu.</p>
+      <div class="speech" hidden>
+        <p aria-live="polite"></p>
+        <button hidden><svg class="i voice" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8m3-11q7 7 0 14"/></svg>Read aloud</button>
+      </div>
     </div>
   </section>
 
@@ -155,10 +175,10 @@
     <div class="wrap">
       <div class="pair">
         <div>
-          <h2>Talk to it</h2>
+          <h2>More than a desktop pet</h2>
           <p class="intro">Type, or speak in ten languages. Interrupt it, call it by name, or hold down a key to talk. It remembers your name, your birthday and what you like, until you tell it to forget.</p>
         </div>
-        <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/still/chat.webp"><img src="videos/chat.webp" width="800" height="450" loading="lazy" alt="A question typed into the chat, answered in a speech bubble."></picture>
+        <div class="dialogue"><p>Remind me about my tea in ten minutes.</p><p>Timer started! What are you reading?</p><small>Example with a language model</small></div>
       </div>
       <dl class="say">
       <div><dt>“Timer 10 minutes”</dt><dd>Timers, reminders and a pomodoro that sends you on breaks.</dd></div>
@@ -173,7 +193,7 @@
   </div>
 
   <section class="wrap" id="models">
-    <h2>Models are optional</h2>
+    <h2>What works without a language model?</h2>
     <p class="intro">Voice and microphone are separate and also work without a language model.</p>
     <div class="table" tabindex="0" role="region" aria-label="What works with and without a language model">
       <table>
@@ -189,8 +209,23 @@
     </div>
   </section>
 
+  <section class="wrap pair" id="character">
+    <div>
+      <h2>A friendship that grows</h2>
+      <p class="intro">Usually it does what you ask. Sometimes you have to ask twice.</p>
+      <ul class="list">
+        <li>Curious, easygoing, playful, cuddly or shy: you pick the temperament.</li>
+        <li>Energy, hunger, closeness and boredom decide what it feels like doing.</li>
+        <li>Friendship grows over time and unlocks glasses, headphones, hats and a crown.</li>
+        <li>An album keeps your first times. In the evening it writes into its diary.</li>
+      </ul>
+    </div>
+    <img src="images/menu.png" width="700" height="400" loading="lazy" alt="The menu shows friendship, mood, needs, snacks and games beside Snowwhite.">
+  </section>
+
+  <div class="mint">
   <section class="wrap" id="privacy">
-    <h2>Private unless you decide otherwise</h2>
+    <h2>Your data belongs to you</h2>
     <p class="intro">No account and no subscription. The <a href="https://github.com/SnowwhiteOakheart/Nudgeling#privacy">README</a> lists everything that can go online.</p>
     <div class="facts">
       <div><h3>Your talks stay with you</h3><p>Conversations and memories are in a database on your computer. You can read and delete them. An online model gets them only if you set one up yourself.</p></div>
@@ -201,21 +236,33 @@
       <div><h3>Online only for a reason</h3><p>Weather, web search and songs go out only for what you asked or switched on. Once a week it looks for new versions, which you can turn off.</p></div>
     </div>
   </section>
+  </div>
 
-  <section class="wrap" id="get">
-    <h2>Bring one home</h2>
-    <p class="intro">Free, for Windows, about 100 MB. No account and no administrator rights.</p>
-    <div class="win get">
-      <div class="bar"><span>Nudgeling-Setup.exe</span><svg width="76" height="12" viewBox="0 0 76 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 6h10M33 1h10v10H33zM65 1l10 10M75 1 65 11"/></svg></div>
-      <div class="in">
-        <p><a class="btn main" href="https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe">Download for Windows</a></p>
-        <ol>
-          <li>Open the downloaded file. It installs for your Windows account only.</li>
-          <li>Choose a figure, a voice and a model, or none.</li>
-          <li>If your Windows lacks the <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Microsoft Visual C++ Redistributable</a>, which local speech and local models need, it is installed as well. Windows then asks for permission once.</li>
-        </ol>
-        <p class="note">Windows may warn about an unknown publisher, because the installer is not signed. Linux has had limited testing, macOS does not work yet. Details are in the <a href="https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/docs/GUIDE.md">user guide</a>. See <a href="https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest">what is new</a>, or <a href="https://github.com/SnowwhiteOakheart/Nudgeling#build-on-windows">build it yourself</a>.</p>
+  <section class="wrap" id="faq">
+    <h2>Frequently asked questions</h2>
+    <details><summary>Do I need a subscription?</summary><p>Nudgeling is free and needs no account. If you connect a third-party AI service, that provider may charge you.</p></details>
+    <details><summary>Can I use it offline?</summary><p>Yes. Games, timers and window interactions work offline. Local AI and speech need a one-time model download. Weather and web search need internet access.</p></details>
+    <details><summary>Can I use my own characters?</summary><p>Yes, you can load VRM and GLB files. Choose size, voice and language in the menu.</p></details>
+    <details><summary>What about Linux and macOS?</summary><p>The installer is for Windows. Linux has had limited testing. macOS is not supported yet.</p></details>
+    <details><summary>How do I get a moment of quiet?</summary><p>Ctrl + Alt + N hides the companion and closes the microphone. You can also schedule quiet hours.</p></details>
+  </section>
+
+  <section id="get">
+    <div class="wrap">
+      <h2>Ready for company?</h2>
+      <p class="intro" id="release">Free for Windows · about 100 MB</p>
+      <div class="go">
+        <a class="btn primary" href="https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe"><svg class="i download" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download for Windows</a>
+        <a href="https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest">Release notes ↗</a>
       </div>
+      <div class="requirements">
+        <p><strong>Without local AI</strong>Windows (64-bit). Install Nudgeling for your account and skip the models. You can add them later.</p>
+        <p><strong>With local AI</strong>Storage and video memory needs vary by model. NVIDIA driver 580 or newer, or Vulkan (limited testing). Setup shows download sizes.</p>
+      </div>
+      <details><summary>Why might Windows show a warning?</summary>
+        <p>The installer is unsigned, so Windows may report an unknown publisher. Local speech and models require the Microsoft Visual C++ Redistributable. Windows asks for permission if setup needs to install it.</p>
+      </details>
+      <p><a href="https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/docs/GUIDE.md">User guide</a> · <a href="https://github.com/SnowwhiteOakheart/Nudgeling#build-on-windows">Build from source</a></p>
     </div>
   </section>
 </main>
