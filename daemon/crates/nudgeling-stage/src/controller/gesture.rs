@@ -35,7 +35,7 @@ pub(super) struct Playing {
 
 /// The gesture as the figure knows it.
 #[must_use]
-pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
+pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
     use protocol::Gesture as P;
     match gesture {
         P::Wave => Gesture::Wave,
@@ -93,7 +93,10 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::Kick => Gesture::Kick,
         P::Pirouette => Gesture::Pirouette,
         P::Backflip => Gesture::Backflip,
-        P::Handstand => Gesture::Handstand,
+        // Choose once, before the controller starts the motion.
+        P::Handstand if crate::geom::Rng::default().share() < 0.5 => Gesture::HandstandFront,
+        P::Handstand | P::HandstandSide => Gesture::Handstand,
+        P::HandstandFront => Gesture::HandstandFront,
         // `Controller::play` takes the side with more room.
         P::Cartwheel => Gesture::CartwheelRight,
     }

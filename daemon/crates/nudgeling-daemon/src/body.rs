@@ -142,7 +142,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 59] = [
+pub const ABILITIES: [Ability; 61] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -187,6 +187,8 @@ pub const ABILITIES: [Ability; 59] = [
     gesture("pirouette", Gesture::Pirouette, true, "drehst eine Pirouette auf einem Bein", "spin a pirouette on one leg"),
     gesture("backflip", Gesture::Backflip, true, "machst einen Rückwärtssalto", "do a backflip"),
     gesture("handstand", Gesture::Handstand, true, "machst einen Handstand", "do a handstand"),
+    gesture("handstand_front", Gesture::HandstandFront, true, "machst einen Handstand mit dem Gesicht zu mir", "do a handstand facing me"),
+    gesture("handstand_side", Gesture::HandstandSide, true, "machst einen seitlichen Handstand", "do a handstand in profile"),
     gesture("cartwheel", Gesture::Cartwheel, true, "schlägst zwei Räder, hin und zurück", "do two cartwheels, there and back"),
     going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
     going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
@@ -444,6 +446,8 @@ impl Body {
                 | Gesture::Pirouette
                 | Gesture::Backflip
                 | Gesture::Handstand
+                | Gesture::HandstandFront
+                | Gesture::HandstandSide
                 | Gesture::Cartwheel,
             ) if sits => Err("you are sitting on a window and have to get down first"),
             _ => Ok(()),
@@ -791,7 +795,8 @@ const GERMAN: &[Phrase] = &[
     phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE]),
     Phrase { most: 3, ..phrase("backflip", FLIP_DE, FLIP_DE, &[]) },
     phrase("handstand", MAKE_DE, MAKING_DE, &[&["handstand"]]),
-    Phrase { most: 3, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
+    Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
+    Phrase { most: 3, ..phrase("handstand", &["frontaler", "seitlicher", "frontal", "seitlich"], &[], &[&["handstand"]]) },
     phrase("pirouette", MAKE_DE, MAKING_DE, &[&["pirouette", "pirouetten"]]),
     Phrase { most: 3, ..phrase("pirouette", &["pirouette"], &["pirouette"], &[]) },
     phrase("cartwheel", MAKE_DE, MAKING_DE, &[&["rad", "räder", "radschlag", "akrobatik"]]),
@@ -894,7 +899,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips", "flip", "somersault"]]),
     Phrase { most: 3, ..phrase("backflip", &["backflip"], &["backflip"], &[]) },
     phrase("handstand", MAKE_EN, MAKE_EN, &[&["handstand"]]),
-    Phrase { most: 3, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
+    Phrase { most: 4, ..phrase("handstand", &["handstand"], &["handstand"], &[]) },
     phrase("handstand", &["stand"], &["stand"], &[&["your"], &["hands"]]),
     phrase("pirouette", MAKE_EN, MAKE_EN, &[&["pirouette", "pirouettes"]]),
     Phrase { most: 3, ..phrase("pirouette", &["pirouette"], &["pirouette"], &[]) },
@@ -995,7 +1000,43 @@ pub fn hear(text: &str, language: Language) -> Option<&'static Ability> {
     } else {
         hear_english(&words).or_else(|| hear_german(&words))
     };
-    ability(phrase?.ability)
+    let name = phrase?.ability;
+    if name == "handstand" {
+        let pair = |a: &str, b: &str| words.windows(2).any(|w| w == [a, b]);
+        if has(
+            &words,
+            &[
+                "seitlich",
+                "seitlichen",
+                "seitlicher",
+                "seite",
+                "profil",
+                "sideways",
+                "side",
+                "profile",
+            ],
+        ) {
+            return ability("handstand_side");
+        }
+        if has(
+            &words,
+            &[
+                "frontal",
+                "frontalen",
+                "frontaler",
+                "vorne",
+                "vorn",
+                "front",
+                "forward",
+            ],
+        ) || pair("zu", "mir")
+            || pair("mich", "an")
+            || pair("facing", "me")
+        {
+            return ability("handstand_front");
+        }
+    }
+    ability(name)
 }
 
 fn has(words: &[&str], list: &[&str]) -> bool {
@@ -1234,6 +1275,18 @@ mod tests {
             ("Mach einen Rückwärtssalto!", "backflip"),
             ("Kannst du einen Salto?", "backflip"),
             ("Kannst du einen Handstand machen?", "handstand"),
+            ("Mach einen Handstand frontal zu mir", "handstand_front"),
+            ("Handstand von vorne", "handstand_front"),
+            ("Frontaler Handstand!", "handstand_front"),
+            (
+                "Mach einen Handstand mit dem Gesicht zu mir",
+                "handstand_front",
+            ),
+            (
+                "Kannst du einen seitlichen Handstand machen?",
+                "handstand_side",
+            ),
+            ("Handstand von der Seite", "handstand_side"),
             ("Dreh eine Pirouette", "pirouette"),
             ("Schlag ein Rad", "cartwheel"),
             ("Setz dich", "sit_down"),
@@ -1312,6 +1365,8 @@ mod tests {
             ("Swing your hips", "sway_hips"),
             ("Can you do a backflip?", "backflip"),
             ("Do a handstand", "handstand"),
+            ("Do a handstand facing me", "handstand_front"),
+            ("Handstand in profile", "handstand_side"),
             ("Show me a pirouette", "pirouette"),
             ("Could you do a cartwheel?", "cartwheel"),
             ("Shake your head", "shake_head"),

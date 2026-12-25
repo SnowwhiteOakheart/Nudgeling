@@ -431,6 +431,24 @@ fn keeps_its_back_to_the_user_until_asked_again() {
 }
 
 #[test]
+fn handstand_respects_the_requested_view_and_turns_back() {
+    use nudgeling_protocol::Gesture as P;
+    let (mut c, seen) = controller_and_rig();
+    for (request, expected, facing) in [
+        (P::HandstandSide, Gesture::Handstand, 1.0),
+        (P::HandstandFront, Gesture::HandstandFront, 0.0),
+    ] {
+        c.play(super::gesture_of(request));
+        run(&mut c, 3.5);
+        assert_eq!(c.gesture.motion, Some(expected));
+        assert_eq!(seen.borrow().facing.abs(), facing);
+        run(&mut c, 4.5);
+        assert!(!c.is_gesturing());
+        assert_eq!(seen.borrow().facing, 0.0);
+    }
+}
+
+#[test]
 fn nothing_remains_of_a_gesture() {
     let (mut c, seen) = controller_and_rig();
     let (feet, bounds, ground) = (c.anchor, c.screen_bounds(), seen.borrow().position.y);

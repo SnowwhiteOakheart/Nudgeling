@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- Your companion chooses a front or side view for each handstand. Ask for a handstand facing you or in profile to choose the view yourself.
 - Your companion knows its own name, the one in its file. Give it another one in the settings or by saying "I'll call you Lumi", and it answers to that.
 - With a language model that can see, your companion knows what it looks like: ask about its hair, eyes or clothes, or tell it to look in the mirror.
 - While you play a game on one screen, your companion sits down on another one and watches, with popcorn or a controller of its own. You can switch this off under Behaviour.
@@ -17,6 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- Skirts with movable folds now dip towards the ground during handstands and settle as your companion lands.
 - "Turn around" and "show me your back" now make your companion turn its back to you and stay like that, instead of spinning in a full circle. "Look at me" turns it back.
 - Your companion knows when a friend is visiting, what the friend is called and what they just talked about.
 

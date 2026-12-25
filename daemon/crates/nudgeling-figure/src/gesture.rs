@@ -100,6 +100,7 @@ gestures! {
     Pirouette "pirouette" 4.4,
     Backflip "backflip" 2.5,
     Handstand "handstand" 7.6,
+    HandstandFront "handstand_front" 7.6,
     CartwheelLeft "cartwheel_left" 4.4,
     CartwheelRight "cartwheel_right" 4.4,
 }
@@ -186,6 +187,7 @@ impl Gesture {
                 | Self::Pirouette
                 | Self::Backflip
                 | Self::Handstand
+                | Self::HandstandFront
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
         )
@@ -264,6 +266,7 @@ impl Gesture {
                 | Self::WiggleFingers
                 | Self::Kick
                 | Self::Pirouette
+                | Self::HandstandFront
                 | Self::CartwheelLeft
                 | Self::CartwheelRight
         )
@@ -537,7 +540,9 @@ impl Gesture {
             )),
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
             Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
-            Self::Handstand | Self::CartwheelLeft | Self::CartwheelRight => self.tumbling_aim(t),
+            Self::Handstand | Self::HandstandFront | Self::CartwheelLeft | Self::CartwheelRight => {
+                self.tumbling_aim(t)
+            }
             _ => None,
         }
     }
@@ -673,6 +678,7 @@ impl Gesture {
             Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
             // Up to its hands on the floor.
             Self::Handstand => Vec3::X * -0.45,
+            Self::HandstandFront => Vec3::X * -0.15,
             Self::Backflip => Vec3::X * -0.2,
             _ => self.head_move(t),
         }

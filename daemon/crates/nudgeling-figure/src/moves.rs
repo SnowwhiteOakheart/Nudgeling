@@ -100,6 +100,8 @@ const SPINS: f32 = 3.0;
 /// The hands of a handstand are so far before the feet, those of a cartwheel
 /// this share of its way.
 const HANDSTAND_WAY: f32 = 0.45;
+/// Finish the half turn before planting the hands.
+const FRONT_TURN_S: f32 = 0.7;
 const CARTWHEEL_WAY: f32 = 1.1;
 
 /// There from `from` to `to`, back the same way at the end of `total`.
@@ -130,7 +132,11 @@ impl Gesture {
     const fn tumbles(self) -> bool {
         matches!(
             self,
-            Self::Backflip | Self::Handstand | Self::CartwheelLeft | Self::CartwheelRight
+            Self::Backflip
+                | Self::Handstand
+                | Self::HandstandFront
+                | Self::CartwheelLeft
+                | Self::CartwheelRight
         )
     }
 
@@ -146,6 +152,7 @@ impl Gesture {
         match self {
             Self::TurnAround => true,
             Self::ShowBack => t < TURNS_S || t > self.turns_back_at(),
+            Self::HandstandFront => t.min(self.duration() - t) < FRONT_TURN_S,
             _ => false,
         }
     }
@@ -156,6 +163,8 @@ impl Gesture {
         match self {
             Self::TurnAround => TAU * smoothstep(0.1, 1.7, t),
             Self::ShowBack => PI * there_and_back(0.1, TURNS_S, self.duration(), t),
+            // Pitching forward by pi reverses the face's direction.
+            Self::HandstandFront => PI * there_and_back(0.0, FRONT_TURN_S, self.duration(), t),
             Self::Pirouette => SPINS * TAU * smoothstep(0.8, 3.4, t),
             _ => 0.0,
         }
@@ -166,6 +175,7 @@ impl Gesture {
         match self {
             // There, stays, and back.
             Self::Handstand => PI * there_and_back(0.4, 2.0, self.duration(), t),
+            Self::HandstandFront => PI * there_and_back(FRONT_TURN_S, 2.25, self.duration(), t),
             // The second wheel takes the way of the first one back.
             Self::CartwheelLeft | Self::CartwheelRight => {
                 TAU * there_and_back(0.3, 1.95, self.duration(), t)
@@ -186,7 +196,7 @@ impl Gesture {
                 pitch: -over,
                 ..Tumble::default()
             },
-            Self::Handstand => {
+            Self::Handstand | Self::HandstandFront => {
                 let balances = 0.03 * (t * 4.3).sin() * smoothstep(PI - 0.4, PI, over);
                 let ahead = HANDSTAND_WAY * smoothstep(0.0, 2.4, over);
                 Tumble {
@@ -219,7 +229,7 @@ impl Gesture {
                 from_head(out * 0.12, 0.2, 0.08).lerp(from_head(out * 0.14, -0.42, -0.2), back);
             return up.lerp(from_head(out * 0.08, -0.4, 0.2), hold);
         }
-        let floor = if self == Self::Handstand {
+        let floor = if matches!(self, Self::Handstand | Self::HandstandFront) {
             Vec3::new(out * 0.1, 0.03, HANDSTAND_WAY)
         } else {
             Vec3::new(
@@ -267,7 +277,7 @@ impl Gesture {
         let over = self.over(t);
         let goes = |over: f32| smoothstep(0.0, 0.2, over) * (1.0 - smoothstep(1.6, 2.3, over));
         let (weight, shift) = match self {
-            Self::Handstand if is_left => (goes(over), Vec3::ZERO),
+            Self::Handstand | Self::HandstandFront if is_left => (goes(over), Vec3::ZERO),
             Self::CartwheelLeft | Self::CartwheelRight => {
                 let way = self.wheels_to();
                 if is_left == (way > 0.0) {
@@ -292,7 +302,7 @@ impl Gesture {
                 knee: 2.0 * flip_tuck(t),
             },
             // One goes up first; above, they balance.
-            Self::Handstand => {
+            Self::Handstand | Self::HandstandFront => {
                 let first = if is_left {
                     0.0
                 } else {
@@ -506,9 +516,10 @@ mod tests {
     use super::*;
     use Gesture as G;
 
-    const TUMBLES: [G; 4] = [
+    const TUMBLES: [G; 5] = [
         G::Backflip,
         G::Handstand,
+        G::HandstandFront,
         G::CartwheelLeft,
         G::CartwheelRight,
     ];
@@ -532,6 +543,19 @@ mod tests {
         }
         assert!(G::Handstand.tumble(3.5).angle() > 3.0, "and stays there");
         assert!(G::Wave.tumble(1.0) == Tumble::default());
+    }
+
+    #[test]
+    fn front_handstand_faces_the_viewer_when_inverted_and_after_landing() {
+        let g = G::HandstandFront;
+        for t in [0.0, 2.5, 3.5, 5.0, g.duration()] {
+            let forward = Quat::from_rotation_y(g.turn(t))
+                * g.tumble(t).place(1.0).transform_vector3(Vec3::Z);
+            assert!(forward.z > 0.99, "{t}: {forward}");
+        }
+        for t in times(g).filter(|&t| g.hands_down(t) > 0.0) {
+            assert!((g.turn(t) - PI).abs() < 0.001, "turning on planted hands");
+        }
     }
 
     #[test]

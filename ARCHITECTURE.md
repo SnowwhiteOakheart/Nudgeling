@@ -180,7 +180,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, backflip, handstand, cartwheel (there and back, towards the side with more room) |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, backflip, handstand (stage chooses the view), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room) |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
@@ -668,9 +668,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are
-  held where they touch the floor. Hair feels that. The springs of clothes see the body upright and
-  get only a bounded push on top (`Whirl` in `springs.rs`), so a skirt swings and flares but always stays where it belongs;
-  keep it that way, the figure is for all ages. While it stands on its hands and after landing it says something
+  held where they touch the floor. Hair feels that. Clothing springs use an upright frame with a
+  bounded push (`Whirl` in `springs.rs`). During a tumble, linked skirt folds instead bend around
+  the hips towards world gravity (`springs/skirt.rs`) before the springs resolve collisions.
+  While it stands on its hands and after landing it says something
   (`Stunt` in `life.rs`), unless somebody talks. The anchor stays, so two cartwheels lead there and back.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
   embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and

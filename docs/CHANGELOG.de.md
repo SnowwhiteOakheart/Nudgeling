@@ -7,6 +7,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Deine Figur macht den Handstand mal frontal, mal seitlich. Mit „Handstand von vorne“ oder „Handstand von der Seite“ bestimmst du die Richtung selbst.
 - Deine Figur kennt ihren Namen aus ihrer Datei. Gib ihr in den Einstellungen oder mit „Ich nenne dich Lumi“ einen eigenen, und sie hört darauf.
 - Mit einem Sprachmodell, das sehen kann, weiß deine Figur, wie sie aussieht: Frag sie nach Haaren, Augen oder Kleidung, oder schick sie vor den Spiegel.
 - Spielst du auf einem Bildschirm, setzt sich deine Figur auf einem anderen hin und schaut zu, mit Popcorn oder eigenem Controller. Unter Verhalten lässt sich das abschalten.
@@ -16,6 +17,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Bei Röcken mit beweglichen Falten fällt der Saum im Handstand jetzt mehr Richtung Boden und schwingt bei der Landung wieder zurück.
 - Bei „Dreh dich um“ und „Zeig deinen Rücken“ dreht dir deine Figur jetzt wirklich den Rücken zu und bleibt so stehen, statt sich einmal im Kreis zu drehen. Mit „Schau mich an“ dreht sie sich zurück.
 - Deine Figur weiß, wenn sie Besuch hat, wie er heißt und worüber sie gerade geredet haben.
 

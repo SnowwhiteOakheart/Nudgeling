@@ -218,7 +218,9 @@ impl Stunt {
     pub(crate) fn of(gesture: Gesture) -> Option<Self> {
         // Upside down it is from the third to the sixth second.
         let (topic, from, until) = match gesture {
-            Gesture::Handstand => (Topic::UpsideDown, 2.5, 5.8),
+            Gesture::Handstand | Gesture::HandstandFront | Gesture::HandstandSide => {
+                (Topic::UpsideDown, 2.5, 5.8)
+            }
             Gesture::Backflip => (Topic::StuntDone, 2.0, 8.0),
             Gesture::Cartwheel => (Topic::StuntDone, 4.0, 10.0),
             Gesture::Pirouette => (Topic::SpunAround, 3.8, 10.0),

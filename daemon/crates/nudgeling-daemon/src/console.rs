@@ -25,7 +25,7 @@ commands:
            raise_right_leg|raise_left_leg|push_ups|show_back|face_user|tilt_head_left|
            tilt_head_right|look_up|look_down|look_left|look_right|circle_head|sway_hips|
            circle_hips|circle_shoulders|bend_sideways|touch_toes|wiggle_fingers|kick|
-           pirouette|backflip|handstand|cartwheel>
+           pirouette|backflip|handstand|handstand_front|handstand_side|cartwheel>
   sit [title...]                            sit down on a window
   stand                                     get up from it
   peek                                      hide behind a window and look over it

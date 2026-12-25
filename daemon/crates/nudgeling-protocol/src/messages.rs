@@ -996,8 +996,12 @@ pub enum Gesture {
     Pirouette,
     /// A somersault backwards.
     Backflip,
-    /// Stands on its hands for a few seconds.
+    /// Stands on its hands, choosing the view each time.
     Handstand,
+    /// Faces the user while upside down.
+    HandstandFront,
+    /// Shows the handstand in profile.
+    HandstandSide,
     /// Two cartwheels, there and back.
     Cartwheel,
 }

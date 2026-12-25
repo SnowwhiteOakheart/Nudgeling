@@ -1006,6 +1006,8 @@ fn play_gesture_and_bubble() {
         (Gesture::Pirouette, "pirouette"),
         (Gesture::Backflip, "backflip"),
         (Gesture::Handstand, "handstand"),
+        (Gesture::HandstandFront, "handstand_front"),
+        (Gesture::HandstandSide, "handstand_side"),
         (Gesture::Cartwheel, "cartwheel"),
     ] {
         assert_daemon(

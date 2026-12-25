@@ -11,6 +11,9 @@ use crate::bones::HumanBone;
 use crate::model::{Model, NodeId};
 use crate::skeleton::{Skeleton, arc};
 
+mod skirt;
+use skirt::Skirt;
+
 /// Length of the end beyond the last joint of an open chain (m).
 const OPEN_END: f32 = 0.07;
 /// Longer frames count as this long (s) ...
@@ -85,6 +88,7 @@ struct Collider {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Springs {
+    skirt: Skirt,
     chains: Vec<Chain>,
     colliders: Vec<Collider>,
     root: Vec3,
@@ -166,6 +170,7 @@ impl Springs {
             })
             .collect();
         Self {
+            skirt: Skirt::new(model, skeleton),
             chains,
             colliders,
             root: Vec3::ZERO,
@@ -181,9 +186,9 @@ impl Springs {
     /// `root`: from model space to the world. The springs' bones must be in
     /// their rest pose, everything else as it is this frame.
     ///
-    /// `upright`: the same as `root` without a flip or handstand. Clothes only
-    /// feel that one and the `whirl`: a skirt swings along but stays where it
-    /// belongs, upside down as well.
+    /// `upright`: the same as `root` without a flip or handstand. Clothes use
+    /// that frame and the `whirl`, with an extra bend towards world gravity
+    /// for skirt folds.
     pub(crate) fn update(
         &mut self,
         skeleton: &mut Skeleton,
@@ -205,7 +210,9 @@ impl Springs {
                 (at, c.tail.map_or(at, |t| to_world.transform_point3(t)))
             });
         }
-        for chain in &mut self.chains {
+        self.skirt.update(skeleton, root, whirl.over, delta, fresh);
+        let torso = self.skirt.torso(skeleton, upright);
+        for (index, chain) in self.chains.iter_mut().enumerate() {
             let which = usize::from(!chain.is_hair);
             let root = roots[which];
             let from_world = root.inverse();
@@ -215,7 +222,8 @@ impl Springs {
                 .map_or(Affine3A::IDENTITY, |c| skeleton.globals[c]);
             let carried = *root * center * chain.center_before.inverse() * from_world;
             chain.center_before = center;
-            for joint in &mut chain.joints {
+            let bend = self.skirt.bend(index);
+            for (row, joint) in chain.joints.iter_mut().enumerate() {
                 let from = root.transform_point3(skeleton.at(joint.node));
                 let rest_turn = root_turn * skeleton.turn(joint.node);
                 let straight = rest_turn * joint.axis;
@@ -228,11 +236,27 @@ impl Springs {
                     tail = carried.transform_point3(tail);
                     before = carried.transform_point3(before);
                 }
-                let mut force = straight * joint.stiffness + joint.gravity;
+                // Bend the spring target before resolving leg contacts. Each
+                // row already inherits the rotation of the one above it.
+                let target = if let Some((axis, angle)) = bend {
+                    let share = match row {
+                        0 => 0.76,
+                        1 => 0.24,
+                        _ => 0.0,
+                    };
+                    glam::Quat::from_axis_angle(root_turn * axis, angle * share) * straight
+                } else {
+                    straight
+                };
+                let mut force = target * joint.stiffness + joint.gravity;
                 if !chain.is_hair {
-                    force += whirl.force(from) * joint.stiffness;
+                    let wind = bend.map_or(1.0, |(_, angle)| (1.0 - angle * 2.0).max(0.0));
+                    force += whirl.force(from) * joint.stiffness * wind;
                 }
-                let inertia = if delta > 0.0 { 1.0 - joint.drag } else { 0.0 };
+                let drag = bend.map_or(joint.drag, |(_, angle)| {
+                    joint.drag.max((angle * 2.0).min(0.35))
+                });
+                let inertia = if delta > 0.0 { 1.0 - drag } else { 0.0 };
                 let next = tail + (tail - before) * inertia + force * delta;
                 let mut next = from + (next - from).normalize_or(straight) * joint.length;
                 for c in &chain.colliders {
@@ -244,6 +268,11 @@ impl Springs {
                         joint.length,
                         straight,
                     );
+                }
+                if bend.is_some()
+                    && let Some(body) = &torso
+                {
+                    next = body.push(which, next, joint.hit_radius, from, joint.length, straight);
                 }
                 if !next.is_finite() {
                     next = from + straight * joint.length;
@@ -335,6 +364,55 @@ mod tests {
             ..SpringChain::default()
         });
         model
+    }
+
+    #[test]
+    fn snowwhite_hem_drops_in_a_handstand_and_recovers() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../avatars/snowwhite_oakheart.vrm");
+        let model = crate::load_file(&file).expect("bundled Snowwhite");
+        let mut skeleton = Skeleton::new(&model);
+        let mut springs = Springs::new(&model, &skeleton);
+        let hems: Vec<_> = model
+            .springs
+            .iter()
+            .filter(|s| s.name == "Skirt")
+            .map(|s| s.joints[2].node)
+            .collect();
+        assert!(!hems.is_empty());
+        let upright = Affine3A::IDENTITY;
+        let inverted = Affine3A::from_rotation_x(std::f32::consts::PI);
+        for fps in [30_u16, 60, 120] {
+            springs.reset();
+            let mut pose = |root, over, frames| {
+                for _ in 0..frames {
+                    skeleton.reset();
+                    skeleton.update();
+                    springs.update(
+                        &mut skeleton,
+                        &root,
+                        &upright,
+                        Whirl {
+                            over,
+                            ..Whirl::default()
+                        },
+                        1.0 / f32::from(fps),
+                    );
+                }
+                // Inverted, positive model Y points towards the floor.
+                hems.iter().map(|&id| skeleton.at(id).y).sum::<f32>()
+                    / f32::from(u16::try_from(hems.len()).expect("hem count"))
+            };
+            let start = pose(upright, 0.0, fps);
+            let first = pose(inverted, 1.0, 1);
+            let held = pose(inverted, 1.0, fps * 2);
+            let end = pose(upright, 0.0, fps * 2);
+            assert!(
+                first < held && held > start + 0.20,
+                "{fps}: {start} {first} {held}"
+            );
+            assert!((end - start).abs() < 0.005, "{fps}: {start} {end}");
+        }
     }
 
     #[test]
