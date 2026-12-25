@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Added
 
 - Kein Handstand gleicht dem anderen: Mal bleibt deine Figur lange oben, mal nur kurz, und ab und zu kommt sie gar nicht hoch oder fällt um. Ihre Hände liegen jetzt auf der Taskleiste auf.

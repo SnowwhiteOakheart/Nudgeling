@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-25
+
 ### Added
 
 - No two handstands are alike: sometimes your companion stays up for long, sometimes only briefly, and now and then it does not get up at all or falls over. Its hands now rest on the taskbar.
