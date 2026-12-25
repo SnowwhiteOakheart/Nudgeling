@@ -2,7 +2,7 @@
 
 [Back to Nudgeling](../README.md) · [On your windows](#on-your-windows) · [Together](#together) · [Talking](#talking) · [Everyday help](#everyday-help) · [A character of its own](#a-character-of-its-own) · [Looks](#looks) · [What it needs](#what-it-needs) · [User guide](GUIDE.md)
 
-**[Watch the two-minute demo](videos/nudgeling-demo.mp4)** (1080p, no sound).
+**[Watch the two-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
 
 <sub>All clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
 command instead of waiting for them, and the taskbar is blurred. The figure is Snowwhite, the visitor is Finn.</sub>

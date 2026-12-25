@@ -15,7 +15,7 @@ know each other without an account, a subscription or a model download.
 
 ## See it in action
 
-**[Watch the two-minute demo](docs/videos/nudgeling-demo.mp4)** or [see everything it can do](docs/FEATURES.md).
+**[Watch the two-minute demo](docs/videos/nudgeling-demo.mp4)**, explained by Snowwhite herself, or [see everything it can do](docs/FEATURES.md).
 
 | Pushes windows | Sits on them and rides along |
 | --- | --- |
