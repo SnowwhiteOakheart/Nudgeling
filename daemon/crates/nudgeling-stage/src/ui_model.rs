@@ -7,7 +7,7 @@
 use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, CatchItem, DaemonToStage, FirstItem, Food, MemoryItem, MoodLabel,
-    NeedBars, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState,
+    NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Thing, VoiceState,
 };
 
 use crate::geom::Rect;
@@ -48,6 +48,8 @@ pub struct UiModel {
     pub figures: Vec<Figure>,
     /// File name of the present model.
     pub current_figure: String,
+    /// Those on the internet, once the daemon looked; empty if it failed.
+    pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.
     pub offers_dances: bool,
 }
@@ -143,7 +145,7 @@ pub enum UiEvent {
     MenuClosed,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
-    /// `forget_memory`, `request_dances`, `do_together`.
+    /// `forget_memory`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
     Tell(StageToDaemon),
     FoodChosen(Food),
     HideAndSeekWanted,

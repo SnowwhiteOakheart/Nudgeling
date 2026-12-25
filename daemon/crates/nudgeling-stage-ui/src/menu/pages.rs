@@ -3,12 +3,18 @@
 use egui::{Stroke, vec2};
 use nudgeling_protocol::Language;
 
-use super::{Menu, Sure, View};
+use super::{Menu, Page, Sure, View};
 use crate::draw;
-use crate::model::{SettingsChange, UiEvent};
-use crate::style::{BAD, DIM, SMALL_PX, TEXT, TEXT_PX};
+use crate::model::{FigureEntry, SettingsChange, UiEvent};
+use crate::style::{BAD, CARD, DIM, RADIUS, SMALL_PX, TEXT, TEXT_PX};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
+
+/// Only letters and digits, small: a file may write the name differently.
+fn plain(name: &str) -> String {
+    let letters = name.chars().filter(|c| c.is_alphanumeric());
+    letters.flat_map(char::to_lowercase).collect()
+}
 
 impl Menu {
     pub(super) fn figures(
@@ -27,6 +33,10 @@ impl Menu {
                 events.push(UiEvent::FigureChosen(figure.file.clone()));
             }
         }
+        let more = widgets::link(ui, view.t(T::MoreFigures), view.t(T::MoreFiguresNow));
+        if more.clicked() {
+            self.go(Page::MoreFigures, events);
+        }
         let own =
             widgets::Button::new(view.t(T::AddFigures), Kind::Normal).sized(ui, vec2(width, 34.0));
         if own.clicked() {
@@ -34,6 +44,74 @@ impl Menu {
             events.push(UiEvent::OpenFiguresFolder);
         }
         widgets::text(ui, view.t(T::AddFiguresHelp), DIM, SMALL_PX);
+    }
+
+    /// Figures to load. Those that are there already can be chosen at once.
+    pub(super) fn more_figures(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+    ) {
+        widgets::text(ui, view.t(T::MoreFiguresHelp), DIM, SMALL_PX);
+        let Some(offers) = &view.input.online_figures else {
+            widgets::text(ui, view.t(T::LooksForFigures), TEXT, TEXT_PX);
+            return;
+        };
+        if offers.is_empty() {
+            widgets::text(ui, view.t(T::NoFigureList), TEXT, TEXT_PX);
+            return;
+        }
+        let field = egui::Frame::new()
+            .fill(CARD)
+            .corner_radius(RADIUS)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.searched)
+                        .id(egui::Id::unique("nudgeling-search"))
+                        .frame(egui::Frame::NONE)
+                        .char_limit(40)
+                        .desired_width(ui.available_width())
+                        .hint_text(egui::RichText::new(view.t(T::SearchFigure)).color(DIM)),
+                )
+            })
+            .inner;
+        if field.changed() {
+            self.used = Some(view.now);
+        }
+        let wanted = plain(&self.searched);
+        let mut found = false;
+        for offer in offers.iter().filter(|o| plain(&o.title).contains(&wanted)) {
+            found = true;
+            let is_offer = |f: &&FigureEntry| plain(&f.title) == plain(&offer.title);
+            let own = view.input.figures.iter().find(is_offer);
+            let mut about = format!("{} MB", offer.megabytes);
+            if offer.is_fan_made {
+                about = format!("{}, {about}", view.t(T::FanFigure));
+            }
+            let (word, kind) = match own {
+                Some(_) => (T::Take, Kind::Accent),
+                None => (T::Load, Kind::Inner),
+            };
+            let (_, button) = widgets::row(ui, &offer.title, &about, 80.0, |ui| {
+                let button = widgets::Button::new(view.t(word), kind).sized(ui, vec2(80.0, 30.0));
+                // Otherwise all of them sound the same.
+                let name = format!("{}: {}", view.t(word), offer.title);
+                button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                button
+            });
+            if button.clicked() {
+                self.close(events);
+                events.push(match own {
+                    Some(figure) => UiEvent::FigureChosen(figure.file.clone()),
+                    None => UiEvent::OnlineFigureWanted(offer.id.clone()),
+                });
+            }
+        }
+        if !found {
+            widgets::text(ui, view.t(T::NoFigureFound), DIM, TEXT_PX);
+        }
     }
 
     pub(super) fn languages(

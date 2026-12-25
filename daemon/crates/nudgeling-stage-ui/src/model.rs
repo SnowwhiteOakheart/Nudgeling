@@ -3,8 +3,8 @@
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, FirstItem, Food,
-    Language, MemoryItem, MoodLabel, NeedBars, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, UiLanguage, VoiceState,
+    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon,
+    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceState,
 };
 
 macro_rules! settings {
@@ -256,6 +256,8 @@ pub struct UiInput {
     pub figures: Vec<FigureEntry>,
     /// File of the model on screen.
     pub current_figure: String,
+    /// Last `online_figures`; `None` until it comes.
+    pub online_figures: Option<Vec<OnlineFigure>>,
     /// The optional dances are not loaded yet: offer them.
     pub offers_dances: bool,
     /// Version of the program, shown under System.
@@ -286,6 +288,7 @@ impl Default for UiInput {
             memories: Vec::new(),
             figures: Vec::new(),
             current_figure: String::new(),
+            online_figures: None,
             offers_dances: false,
             version: String::new(),
         }
@@ -305,6 +308,10 @@ pub enum UiEvent {
     MemoryForgotten(i64),
     /// Chose a model.
     FigureChosen(String),
+    /// Looks at the figures on the internet.
+    OnlineFiguresRequested,
+    /// Wants one of them, by its `id`.
+    OnlineFigureWanted(String),
     /// Wants to do this together, or to see it done.
     Together(Together),
     /// Wants the optional dances.

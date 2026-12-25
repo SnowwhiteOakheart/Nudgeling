@@ -19,6 +19,10 @@ The [model notices](https://github.com/SnowwhiteOakheart/otakusoul-data/blob/mai
 credit Snowwhite Oakheart under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The embedded [VRM Public License 1.0](https://vrm.dev/licenses/1.0/) metadata specifies personal non-profit use,
 required attribution and permission to modify and redistribute. The files are unchanged apart from their filenames.
+
+More of that collection can be loaded in the menu ("Figur" → "Weitere Figuren"). They are not part of this repository; name,
+maker, licence and source are written beside each loaded file (`<file>.license.txt`). Fan figures are marked as such.
+
 The application's MIT licence covers the Rust code separately.
 
 Other files in this folder are ignored by git. Respect the licence of each model.

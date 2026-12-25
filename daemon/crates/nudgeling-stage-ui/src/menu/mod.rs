@@ -53,6 +53,7 @@ pub enum Page {
     Voice,
     System,
     Figures,
+    MoreFigures,
     Languages,
     Memories,
     Board,
@@ -64,7 +65,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -72,6 +73,7 @@ impl Page {
         Self::Voice,
         Self::System,
         Self::Figures,
+        Self::MoreFigures,
         Self::Languages,
         Self::Memories,
         Self::Board,
@@ -91,6 +93,7 @@ impl Page {
     fn parent(self) -> Self {
         match self {
             Self::Figures | Self::Languages => Self::Figure,
+            Self::MoreFigures => Self::Figures,
             Self::Memories => Self::Behaviour,
             Self::Four | Self::Tasks => Self::Together,
             Self::Talk | Self::Home => Self::Talk,
@@ -105,6 +108,7 @@ impl Page {
                 T::Settings.get(language)
             }
             Self::Figures => T::ChooseFigure.get(language),
+            Self::MoreFigures => T::MoreFigures.get(language),
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
             Self::Board => T::TicTacToe.get(language),
@@ -177,6 +181,8 @@ pub(crate) struct Menu {
     board: games::Table<Board>,
     four: games::Table<Four>,
     new_task: String,
+    /// Part of the name of a figure on the internet.
+    searched: String,
     random: Random,
 }
 
@@ -201,6 +207,7 @@ impl Menu {
             board: games::Table::default(),
             four: games::Table::default(),
             new_task: String::new(),
+            searched: String::new(),
             random: Random::seeded(),
         }
     }
@@ -247,12 +254,16 @@ impl Menu {
         self.open = false;
         self.rect = None;
         self.typed.clear();
+        self.searched.clear();
         events.push(UiEvent::MenuClosed);
     }
 
     pub(crate) fn go(&mut self, page: Page, events: &mut Vec<UiEvent>) {
         if page == Page::Memories && self.page != page {
             events.push(UiEvent::MemoriesRequested);
+        }
+        if page == Page::MoreFigures && self.page != page {
+            events.push(UiEvent::OnlineFiguresRequested);
         }
         self.sure = None;
         self.page = page;
@@ -432,6 +443,7 @@ impl Menu {
                 Page::Voice => self.voice(ui, view, events),
                 Page::System => self.system(ui, view, events),
                 Page::Figures => self.figures(ui, view, events),
+                Page::MoreFigures => self.more_figures(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
                 Page::Board => self.board(ui, view, events),

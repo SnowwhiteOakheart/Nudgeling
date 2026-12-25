@@ -9,9 +9,10 @@ use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
     HideState, HorizontalDirection, InterruptReason, Language, Locomotion, LookTarget, MemoryItem,
-    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, QuietHours, ScreenPoint, ScreenRect,
-    SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind, TouchZone,
-    UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction, WornAt,
+    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure, QuietHours,
+    ScreenPoint, ScreenRect, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WindowId, WindowInteraction,
+    WornAt,
 };
 use serde_json::{Value, json};
 
@@ -904,6 +905,43 @@ fn optional_dances() {
             offers_more: true,
         },
         json!({"type": "dances", "files": [], "offers_more": true}),
+    );
+}
+
+#[test]
+fn figures_from_the_internet() {
+    assert_stage(
+        &StageToDaemon::RequestOnlineFigures,
+        json!({"type": "request_online_figures"}),
+    );
+    assert_stage(
+        &StageToDaemon::LoadFigure {
+            id: "vrm-mia".into(),
+        },
+        json!({"type": "load_figure", "id": "vrm-mia"}),
+    );
+    let figure = |is_fan_made| OnlineFigure {
+        id: "vrm-mia".into(),
+        title: "Mia".into(),
+        megabytes: 15,
+        is_fan_made,
+    };
+    assert_daemon(
+        &DaemonToStage::OnlineFigures {
+            items: vec![figure(false), figure(true)],
+            failed: false,
+        },
+        json!({"type": "online_figures", "items": [
+            {"id": "vrm-mia", "title": "Mia", "megabytes": 15},
+            {"id": "vrm-mia", "title": "Mia", "megabytes": 15, "is_fan_made": true},
+        ]}),
+    );
+    assert_daemon(
+        &DaemonToStage::OnlineFigures {
+            items: vec![],
+            failed: true,
+        },
+        json!({"type": "online_figures", "items": [], "failed": true}),
     );
 }
 

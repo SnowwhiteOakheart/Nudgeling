@@ -36,6 +36,7 @@ use crate::dance_pack;
 use crate::eyes::Eyes;
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
+use crate::more_figures::{self, Offer};
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::plugins::Plugins;
@@ -105,6 +106,12 @@ struct Ctx {
     confirmer: Confirmer,
     /// Folder of the optional dances.
     dances: PathBuf,
+    /// Folder of the figures the user added or loaded.
+    figures: PathBuf,
+    /// What can be loaded, once the user looked.
+    offered_figures: Arc<Mutex<Vec<Offer>>>,
+    /// One is being asked about or on its way.
+    loading_figures: Arc<AtomicBool>,
     /// Dances and things to wear from content folders.
     pack_dances: Arc<[String]>,
     things: Arc<[Thing]>,
@@ -672,11 +679,90 @@ impl Ctx {
                 )
             }
         };
+        self.say_briefly(text);
+        self.send_dances();
+    }
+
+    /// Fetches the list of figures on the internet, once.
+    async fn list_figures(&self) {
+        let known = {
+            let offers = self.offered_figures.lock();
+            offers.unwrap_or_else(PoisonError::into_inner).clone()
+        };
+        let offers = if known.is_empty() {
+            tokio::select! {
+                () = self.shutdown.cancelled() => return,
+                offers = more_figures::list(more_figures::SOURCE) => offers,
+            }
+        } else {
+            Ok(known)
+        };
+        let offers = offers.unwrap_or_else(|err| {
+            tracing::warn!("no list of figures: {err}");
+            Vec::new()
+        });
+        self.hub.send(DaemonToStage::OnlineFigures {
+            items: offers.iter().map(Offer::shown).collect(),
+            failed: offers.is_empty(),
+        });
+        let mut offered = self
+            .offered_figures
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *offered = offers;
+    }
+
+    /// Loads one of them if the user agrees, and changes into it.
+    async fn load_figure(&self, id: &str) {
+        let offer = {
+            let offers = self.offered_figures.lock();
+            let offers = offers.unwrap_or_else(PoisonError::into_inner);
+            offers.iter().find(|o| o.id == id).cloned()
+        };
+        let Some(offer) = offer else {
+            tracing::warn!("there is no figure {id:?} to load");
+            return;
+        };
+        let language = self.settings().ui_language;
+        if !self.figures.join(&offer.file).is_file() {
+            let time_to_read = Duration::from_secs(120);
+            let confirmer = self.confirmer.clone().with_patience(time_to_read);
+            let question = offer.question(language);
+            let decision = tokio::select! {
+                () = self.shutdown.cancelled() => return,
+                decision = confirmer.ask(&question) => decision,
+            };
+            tracing::info!(decision = decision.as_str(), id, "figure from the internet");
+            if decision != Decision::Accepted {
+                return;
+            }
+            self.say_briefly(language.pick(
+                "Ich hole sie, einen Moment …",
+                "I am fetching it, one moment …",
+            ));
+        }
+        let loaded = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            loaded = more_figures::download(&offer, &self.figures) => loaded,
+        };
+        if let Err(err) = loaded {
+            tracing::warn!("figure not loaded: {err}");
+            self.say_briefly(language.pick(
+                "Das hat nicht geklappt, ich konnte die Figur nicht laden.",
+                "That did not work, I could not load the figure.",
+            ));
+            return;
+        }
+        if let Err(err) = self.choose_avatar(offer.file).await {
+            tracing::warn!("choice of the avatar not stored: {err:#}");
+        }
+    }
+
+    fn say_briefly(&self, text: &str) {
         self.hub.send(DaemonToStage::ShowBubble {
             text: text.to_owned(),
             duration_ms: 6000,
         });
-        self.send_dances();
     }
 
     fn mood_snapshot(&self) -> nudgeling_protocol::MoodSnapshot {
@@ -769,6 +855,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         logs: config.data_dir.join("logs"),
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
+        figures: config.data_dir.join("avatars"),
+        offered_figures: Arc::default(),
+        loading_figures: Arc::default(),
         pack_dances: packs.dances.into(),
         things: packs.things.into(),
         worn: Arc::new(Mutex::new(worn)),
@@ -798,7 +887,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             tracing::warn!("choice of the avatar not read: {err:#}");
             None
         });
-        let avatars = config.data_dir.join("avatars");
+        let avatars = ctx.figures.clone();
         let visits = Visits {
             life: ctx.life.clone(),
             guests,
@@ -1233,6 +1322,19 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarChosen { file } => {
                 if let Err(err) = ctx.choose_avatar(file).await {
                     tracing::warn!("choice of the avatar not stored: {err:#}");
+                }
+            }
+            StageToDaemon::RequestOnlineFigures => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.list_figures().await });
+            }
+            StageToDaemon::LoadFigure { id } => {
+                if !ctx.loading_figures.swap(true, Ordering::Relaxed) {
+                    let ctx = ctx.clone();
+                    tokio::spawn(async move {
+                        ctx.load_figure(&id).await;
+                        ctx.loading_figures.store(false, Ordering::Relaxed);
+                    });
                 }
             }
             StageToDaemon::RequestDances => {

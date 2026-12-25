@@ -219,6 +219,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             })
             .collect(),
         current_figure: model.current_figure.clone(),
+        online_figures: model.online_figures.clone(),
         offers_dances: model.offers_dances,
         version: env!("CARGO_PKG_VERSION").to_owned(),
     }
@@ -232,6 +233,8 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
         E::FigureChosen(file) => UiEvent::FigureChosen(file),
+        E::OnlineFiguresRequested => UiEvent::Tell(StageToDaemon::RequestOnlineFigures),
+        E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::TaskDone(id) => UiEvent::Tell(StageToDaemon::FinishTask { id }),

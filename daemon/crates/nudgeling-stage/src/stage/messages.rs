@@ -187,6 +187,7 @@ impl Stage {
                 self.ui.alarms = alarms;
                 self.ui.pomodoro = pomodoro;
             }
+            M::OnlineFigures { items, failed: _ } => self.ui.online_figures = Some(items),
             M::Memories { items } => self.ui.memories = items,
             M::SetMood(mood) => {
                 c.set_mood(mood.label, mood.energy);

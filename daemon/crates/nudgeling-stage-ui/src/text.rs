@@ -146,6 +146,15 @@ texts! {
     Field: "Feld", "Field";
     AddFigures: "Eigene Figuren hinzufügen …", "Add your own figures …";
     AddFiguresHelp: "Lege .glb- oder .vrm-Dateien in den Ordner, dann stehen sie hier.", "Put .glb or .vrm files into the folder, then they show up here.";
+    MoreFigures: "Weitere Figuren", "More figures";
+    MoreFiguresNow: "aus dem Internet", "from the internet";
+    MoreFiguresHelp: "Aus der Sammlung otakusoul-data auf GitHub. Vor dem Laden siehst du Größe, Urheber und Lizenz.", "From the collection otakusoul-data on GitHub. Before loading you see size, author and license.";
+    LooksForFigures: "Ich sehe nach, welche es gibt …", "Looking which there are …";
+    NoFigureList: "Die Liste lässt sich gerade nicht laden. Bist du mit dem Internet verbunden?", "The list cannot be loaded right now. Are you connected to the internet?";
+    NoFigureFound: "So heißt keine.", "None has that name.";
+    SearchFigure: "Name suchen", "Search a name";
+    FanFigure: "Fan-Figur", "Fan figure";
+    Take: "Nehmen", "Take";
     Language: "Sprache", "Language";
     FigureLanguageHelp: "So spricht und schreibt die Figur, und so versteht sie dich.", "The figure speaks and writes it, and understands you in it.";
     Size: "Größe", "Size";

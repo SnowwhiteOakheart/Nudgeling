@@ -347,6 +347,16 @@ pub enum DaemonToStage {
         offers_more: bool,
     },
 
+    /// Figures on the internet that can be loaded, the answer to
+    /// [`StageToDaemon::RequestOnlineFigures`].
+    OnlineFigures {
+        /// All of them, in the order to show.
+        items: Vec<OnlineFigure>,
+        /// The list could not be fetched.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        failed: bool,
+    },
+
     /// What content folders brought to wear, for the menu. Sent after
     /// connecting and on change, if there is anything.
     Things {
@@ -572,6 +582,20 @@ pub struct MemoryItem {
     pub id: i64,
     /// Plain text.
     pub text: String,
+}
+
+/// A figure on the internet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnlineFigure {
+    /// For [`StageToDaemon::LoadFigure`].
+    pub id: String,
+    /// Readable name.
+    pub title: String,
+    /// Size of the download, rounded up.
+    pub megabytes: u32,
+    /// Made after somebody else's character, without their doing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_fan_made: bool,
 }
 
 /// Outcome of a long-running avatar action.
@@ -1031,6 +1055,17 @@ pub enum StageToDaemon {
     /// The user wants the optional dances. The daemon asks for consent before
     /// it loads anything and answers with [`DaemonToStage::Dances`].
     RequestDances,
+
+    /// The user looks at the page with more figures. The daemon fetches the
+    /// list and answers with [`DaemonToStage::OnlineFigures`].
+    RequestOnlineFigures,
+
+    /// The user wants one of [`DaemonToStage::OnlineFigures`]. The daemon asks
+    /// for consent, loads it and changes into it.
+    LoadFigure {
+        /// Which one.
+        id: String,
+    },
 
     /// The user looks at what the buddy remembers.
     RequestMemories,

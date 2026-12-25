@@ -45,7 +45,9 @@ mostly does, but it has a will of its own; ask again and it gives in.
 
 * **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
   Russian, Chinese, Japanese, Korean), its character, its size, things to wear, more dances, ragdoll falls. Your own `.glb` and
-  `.vrm` files go into the folder that "Eigene Figuren hinzufügen …" opens.
+  `.vrm` files go into the folder that "Eigene Figuren hinzufügen …" opens. "Weitere Figuren" there lists those of the
+  collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Laden …", read size,
+  maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
 * **Verhalten:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.

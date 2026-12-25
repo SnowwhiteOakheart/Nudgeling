@@ -42,6 +42,7 @@ pub mod guessing;
 pub mod interpolator;
 pub mod ipc;
 pub mod life;
+pub mod more_figures;
 pub mod packs;
 pub mod pastimes;
 pub mod paths;

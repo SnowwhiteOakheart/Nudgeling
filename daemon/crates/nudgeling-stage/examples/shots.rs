@@ -175,7 +175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "album" | "tasks" | "four" | "more_figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -208,6 +208,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "album" => s.front.show_page(Page::Album),
                     "tasks" => s.front.show_page(Page::Tasks),
                     "four" => s.front.show_page(Page::Four),
+                    "more_figures" => {
+                        let figure = |title: &str, fan: bool| json!({"id": title, "title": title, "megabytes": 15, "is_fan_made": fan});
+                        s.tell(json!({"type": "online_figures", "items": [
+                            figure("Ada Kern", false), figure("Leo Winter", false), figure("Dr. Idris Vale", false),
+                            figure("Mira Dämmerfrost", true), figure("Rem", true)]}))?;
+                        s.front.show_page(Page::MoreFigures);
+                    }
                     _ => s.front.show_page(Page::Home),
                 }
             }

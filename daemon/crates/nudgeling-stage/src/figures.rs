@@ -135,7 +135,7 @@ pub fn title(file: &str) -> String {
         }
         before = c;
     }
-    title.trim().to_owned()
+    title.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -146,6 +146,7 @@ mod tests {
     fn readable_names() {
         assert_eq!(title("mira_falk.vrm"), "Mira Falk");
         assert_eq!(title("AliciaSolid.glb"), "Alicia Solid");
+        assert_eq!(title("Dr. Idris Vale.vrm"), "Dr Idris Vale");
     }
 
     #[test]

@@ -9,8 +9,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, FirstItem, Food, Hand,
-    Language, MemoryItem, MoodLabel, NeedBars, SkillItem, TaskItem, Temperament, Together,
-    UiLanguage, VoiceState,
+    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament,
+    Together, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
     Album, Bond, FigureEntry, FoodView, Hours, InnerLife, Page, Question, Settings, SettingsChange,
@@ -126,9 +126,23 @@ fn input() -> UiInput {
             },
         ],
         current_figure: "a.glb".into(),
+        online_figures: Some(vec![
+            online("vrm-ada", "Ada Kern", false),
+            online("vrm-kai", "KAI", false),
+            online("vrm-rem", "Rem", true),
+        ]),
         offers_dances: true,
         version: "0.1.0".into(),
         ..UiInput::default()
+    }
+}
+
+fn online(id: &str, title: &str, is_fan_made: bool) -> OnlineFigure {
+    OnlineFigure {
+        id: id.into(),
+        title: title.into(),
+        megabytes: 15,
+        is_fan_made,
     }
 }
 
@@ -653,6 +667,41 @@ fn choosing_a_figure_and_a_language() {
             ..SettingsChange::default()
         })]
     );
+}
+
+#[test]
+fn figures_from_the_internet() {
+    let mut h = open(input(), Page::Figures);
+    h.get_by_label_contains("Weitere Figuren").click();
+    h.run_steps(4);
+    assert_eq!(h.state().ui.page(), Page::MoreFigures);
+    assert_eq!(events(&mut h), [UiEvent::OnlineFiguresRequested]);
+    assert!(h.query_by_label_contains("Fan-Figur").is_some());
+    click(&mut h, "Laden …: Ada Kern");
+    assert_eq!(
+        events(&mut h),
+        [
+            UiEvent::MenuClosed,
+            UiEvent::OnlineFigureWanted("vrm-ada".into())
+        ]
+    );
+    // One that is there already is not loaded again.
+    let mut h = open(input(), Page::MoreFigures);
+    events(&mut h);
+    click(&mut h, "Nehmen: KAI");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::FigureChosen("b.glb".into())]
+    );
+    for (figures, words) in [
+        (None, "Ich sehe nach"),
+        (Some(vec![]), "Die Liste lässt sich"),
+    ] {
+        let mut input = input();
+        input.online_figures = figures;
+        let h = open(input, Page::MoreFigures);
+        assert!(h.query_by_label_contains(words).is_some(), "{words}");
+    }
 }
 
 #[test]

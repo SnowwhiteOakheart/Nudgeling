@@ -134,6 +134,8 @@ The first four points were made with Godot; the same clips and rules now run in 
 
 ## Phase 7 — Expansion
 - ✅ Choosing the figure in the menu, own `.glb` and `.vrm` files
+- ✅ More figures from `otakusoul-data` in the menu: list with search, size, maker and licence before loading, then she changes
+  into it. The real list (96 figures) and a real figure were loaded by a test; **not yet clicked through on the real desktop**
 - ✅ Third-party dance pack from OtakuSoul as an optional download (menu), never bundled: shows source, size and
   licence first and only starts after the user has agreed. Tested against a server in the test and with local copies of
   the files; **the real download has not been run yet**

@@ -29,7 +29,7 @@ and skills, and an album records firsts like the day you danced together.
 
 **Make it personal.** Stay with Snowwhite, share a tea break with Nia Quill, settle in with Lyra Sternenhain
 and a good book, or invite Leo Winter to keep you company. All five companions come with Nudgeling.
-You can also bring your own [VRM or GLB figure](docs/FIGURES.md).
+You can also load one of more than 90 others from the menu or bring your own [VRM or GLB figure](docs/FIGURES.md).
 Pick a temperament, from shy to playful. Tell your companion your name, birthday or favourite things
 and ask later what they remember.
 
@@ -90,6 +90,8 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
+* **More figures** are listed only when you open their page, and loaded only after you agreed. GitHub sees such a request,
+  like that of any visitor.
 * **App launches** require an entry on your allowlist and confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,
