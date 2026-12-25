@@ -246,7 +246,9 @@ impl Stage {
             M::PlayGesture { gesture } => {
                 c.play(gesture_of(gesture));
                 if c.is_pushing_away() {
-                    self.shove.start(c.pushes_to(), c.height_px());
+                    self.shove.push(c.pushes_to(), c.height_px());
+                } else if c.is_flinging_away() {
+                    self.shove.fling(c.flings_to());
                 } else {
                     self.shove.stop();
                 }

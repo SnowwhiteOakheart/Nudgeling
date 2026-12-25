@@ -248,6 +248,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.save(&folder.join(format!("{name}.png")))?;
                 continue;
             }
+            "fling_wind_up" | "fling_away" => {
+                s.tell(json!({"type": "play_gesture", "gesture": "fling_away"}))?;
+                s.play(if name == "fling_away" { 0.55 } else { 0.27 });
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
             "peek" => {
                 // The window it hides behind is not part of the picture.
                 s.tell(json!({"type": "peek_over_window", "window": 7, "rect": window, "spot": {"x": 1000, "y": 600}}))?;

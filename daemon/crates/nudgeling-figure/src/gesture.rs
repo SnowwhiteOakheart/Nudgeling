@@ -69,6 +69,8 @@ gestures! {
     TurnAround "turn_around" 1.8,
     PushAwayLeft "push_away_left" 1.3,
     PushAwayRight "push_away_right" 1.3,
+    FlingAwayLeft "fling_away_left" 1.4,
+    FlingAwayRight "fling_away_right" 1.4,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -131,6 +133,8 @@ impl Gesture {
                 | Self::TurnAround
                 | Self::PushAwayLeft
                 | Self::PushAwayRight
+                | Self::FlingAwayLeft
+                | Self::FlingAwayRight
         )
     }
 
@@ -156,7 +160,9 @@ impl Gesture {
             | Self::Nod
             | Self::ShakeHead
             | Self::TurnAround => false,
-            Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight => is_left,
+            Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight | Self::FlingAwayRight => {
+                is_left
+            }
             Self::Wave
             | Self::Yawn
             | Self::RubEyes
@@ -168,7 +174,8 @@ impl Gesture {
             | Self::Eat
             | Self::RaiseRightArm
             | Self::PointLeft
-            | Self::PushAwayLeft => !is_left,
+            | Self::PushAwayLeft
+            | Self::FlingAwayLeft => !is_left,
             _ => true,
         }
     }
@@ -184,6 +191,7 @@ impl Gesture {
             Self::Flinch => (0.1, 0.5),
             Self::Cheer => (0.1, 0.4),
             Self::PushAwayLeft | Self::PushAwayRight => (0.18, 0.45),
+            Self::FlingAwayLeft | Self::FlingAwayRight => (0.2, 0.45),
             Self::Stretch | Self::Nuzzle => (0.7, 0.6),
             Self::RubEyes => (0.7, 0.4),
             Self::Yawn | Self::Clap => (0.3, 0.4),
@@ -289,9 +297,10 @@ impl Gesture {
             }
             Self::Clap => Some((Vec3::new(-out * 0.1, 0.75, 0.65), Vec3::new(-out, 0.0, 0.0))),
             // The palm against the pointer, the back of the hand to itself.
-            Self::PushAwayLeft | Self::PushAwayRight => {
-                Some((Vec3::new(0.0, 0.8, 0.5), Vec3::new(out, 0.0, 0.6)))
-            }
+            Self::PushAwayLeft
+            | Self::PushAwayRight
+            | Self::FlingAwayLeft
+            | Self::FlingAwayRight => Some((Vec3::new(0.0, 0.8, 0.5), Vec3::new(out, 0.0, 0.6))),
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
             _ => None,
         }
@@ -343,8 +352,18 @@ impl Gesture {
             Self::Clap => from_hips(out * (0.016 + 0.085 * clap_gap(t)), 0.16, 0.17),
             Self::PushAwayLeft | Self::PushAwayRight => {
                 // Reaches the pointer in front of the body, then sweeps aside.
-                let sweep = smoothstep(0.2, 0.42, t);
+                let sweep = smoothstep(0.2, 0.55, t);
                 from_hips(out * lerp(0.0, 0.2, sweep), 0.08 + 0.04 * sweep, 0.17)
+            }
+            Self::FlingAwayLeft | Self::FlingAwayRight => {
+                // Winds up across the body, then hits out wide and high.
+                let sweep = smoothstep(0.28, 0.42, t);
+                let forward = lerp(0.17, 0.1, sweep);
+                from_hips(
+                    out * lerp(-0.05, 0.3, sweep),
+                    lerp(0.1, 0.24, sweep),
+                    forward,
+                )
             }
             Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
             // On its knees.
@@ -394,6 +413,8 @@ impl Gesture {
             Self::Stretch => -0.18 * w * smoothstep(0.5, 1.3, t),
             Self::Flinch => -0.12 * w,
             Self::PushAwayLeft | Self::PushAwayRight => -0.08 * w,
+            // Leans into it.
+            Self::FlingAwayLeft | Self::FlingAwayRight => 0.1 * w,
             Self::Sulk => -0.05 * w,
             Self::Bow => 0.55 * bow_bend(t) * w,
             Self::Sigh => -0.06 * sigh_lift(t) * w,
@@ -567,6 +588,12 @@ mod tests {
                 kind.hand_aim(side > 0.0, 1.6)
                     .is_some_and(|(fingers, _)| fingers.x * side > 0.99)
             );
+        }
+        for (kind, side) in [(G::FlingAwayLeft, -1.0), (G::FlingAwayRight, 1.0)] {
+            let at = |t| kind.hand_target(side > 0.0, t, HEAD, HIPS, 1.6);
+            assert!(at(0.25).x * side < 0.0, "winds up");
+            assert!(at(0.45).x * side > 0.4, "hits out");
+            assert!(kind.uses_hand(side > 0.0) && !kind.uses_hand(side < 0.0));
         }
         for i in 0..50u8 {
             let at = G::Clap.hand_target(true, f32::from(i) * 0.05, HEAD, HIPS, 1.6);

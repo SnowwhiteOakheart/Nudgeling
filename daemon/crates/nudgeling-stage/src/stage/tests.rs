@@ -652,3 +652,45 @@ fn pushes_the_pointer_off_a_private_place() {
     stage.on_message(push());
     assert_eq!(follow(&mut stage), Vec2::ZERO);
 }
+
+#[test]
+fn flings_the_pointer_to_the_edge_of_the_screen() {
+    let mut stage = stage_with(Options::default());
+    run(&mut stage, 0.2);
+    let height = stage.controller.height_px();
+    let go = |stage: &mut Stage, x: f32| {
+        stage
+            .controller
+            .move_to(vec2(x, PRIMARY.floor), Locomotion::Teleport, 0.0);
+        run(stage, 2.0);
+        assert!((stage.controller.anchor.x - x).abs() < 1.0);
+    };
+    let fling = |stage: &mut Stage, side: f32| {
+        let mut at = stage.controller.anchor + vec2(side * 5.0, -height * 0.5);
+        stage.update(DT, Some(at));
+        stage.on_message(DaemonToStage::PlayGesture {
+            gesture: nudgeling_protocol::Gesture::FlingAway,
+        });
+        for _ in 0..90 {
+            stage.update(1.0 / 60.0, Some(at));
+            for request in stage.take_requests() {
+                if let Request::MovePointer(to) = request {
+                    at = vec2(to.x as f32, to.y as f32);
+                }
+            }
+        }
+        at.x
+    };
+    let margin = height * 0.05;
+    let screen = PRIMARY.rect;
+    let (left, right) = (screen.x as f32, (screen.x + screen.width) as f32);
+    go(&mut stage, 1200.0);
+    let x = fling(&mut stage, -1.0);
+    assert!(x > left && x < left + margin, "to its side: {x}");
+    let x = fling(&mut stage, 1.0);
+    assert!(x < right && x > right - margin, "{x}");
+    // Hardly any room on the right: all the way across, but not to the other monitor.
+    go(&mut stage, right - height * 0.5);
+    let x = fling(&mut stage, 1.0);
+    assert!(x > left && x < left + margin, "{x}");
+}

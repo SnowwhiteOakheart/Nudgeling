@@ -757,8 +757,10 @@ pub enum Gesture {
     Jump,
     /// Turns around once.
     TurnAround,
-    /// Fends off the mouse pointer with a hand and pushes it aside.
+    /// Gently pushes the mouse pointer a little aside with a hand.
     PushAway,
+    /// Hits out at the mouse pointer: it flies to the edge of the screen.
+    FlingAway,
 }
 
 /// Where head and eyes should look.

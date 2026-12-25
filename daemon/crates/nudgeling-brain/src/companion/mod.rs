@@ -61,6 +61,8 @@ const GREETING_VALID_MS: i64 = 10 * 60_000;
 const HARD_LANDING_PX: u32 = 450;
 /// Share of small touches that get a spoken answer.
 const CHATTY_SHARE: f32 = 0.35;
+/// So often it gently pushes the pointer away when it is embarrassed.
+const PUSHES_SHARE: f32 = 0.5;
 /// Woken by the user it stays up at least this long.
 const AWAKE_MS: i64 = 10 * 60_000;
 /// After the start it does not fall asleep at once.
@@ -666,12 +668,16 @@ impl Companion {
             TouchReaction::Embarrassed => (
                 Stimulus::Startled,
                 (Expression::Surprised, 1600),
-                Some(Gesture::Flinch),
+                Some(if self.rng.next_f32() < PUSHES_SHARE {
+                    Gesture::PushAway
+                } else {
+                    Gesture::Flinch
+                }),
             ),
             TouchReaction::HandsOff => (
                 Stimulus::Annoyed,
                 (Expression::Angry, 2000),
-                Some(Gesture::PushAway),
+                Some(Gesture::FlingAway),
             ),
             TouchReaction::Woken => (
                 Stimulus::Startled,
@@ -1611,7 +1617,15 @@ mod tests {
         let first = c.touched_private(at(0), false, false);
         assert_eq!(first.stimulus, Some(Stimulus::Startled));
         let second = c.touched_private(at(3), false, false);
-        assert_eq!(second.gesture, Some(Gesture::PushAway));
+        assert_eq!(second.gesture, Some(Gesture::FlingAway));
+        // Only embarrassed it is gentle: flinches, or pushes a little.
+        let gentle: Vec<_> = (1..40)
+            .filter_map(|i| c.touched_private(at(i * 600), false, false).gesture)
+            .collect();
+        for gesture in [Gesture::Flinch, Gesture::PushAway] {
+            assert!(gentle.contains(&gesture), "{gesture:?}");
+        }
+        assert!(!gentle.contains(&Gesture::FlingAway));
         assert_eq!(second.stimulus, Some(Stimulus::Annoyed));
         assert!(first.line.is_some() && second.line.is_some(), "says so");
         assert_eq!(c.state().bond.points, points);

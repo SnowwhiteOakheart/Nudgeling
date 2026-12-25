@@ -408,6 +408,11 @@ impl Stage {
         }
     }
 
+    /// Leaves the mouse pointer alone from now on.
+    pub fn let_go_of_pointer(&mut self) {
+        self.shove.stop();
+    }
+
     pub fn on_ui(&mut self, event: UiEvent) {
         self.act_on(event);
         self.handle_events();
@@ -613,8 +618,9 @@ impl Stage {
         self.touch
             .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
         c.update(delta);
-        let is_free = self.buttons.is_empty() && Touch::is_on_figure(c, c.pointer);
-        if let Some(step) = self.shove.update(delta, is_free) {
+        let on_figure = Touch::is_on_figure(c, c.pointer);
+        let is_held = !self.buttons.is_empty();
+        if let Some(step) = self.shove.update(delta, on_figure, is_held) {
             let at = to_point(c.pointer + step);
             self.requests.push(Request::MovePointer(at));
         }

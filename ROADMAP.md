@@ -196,7 +196,7 @@ She should feel like a living being: a Sim, but with a language model of her own
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)
 - ✅ Private places: stroked at the hips, or a female figure at the chest, it is embarrassed or annoyed, says no and pushes the
-  pointer away. Suitable for all ages. **Not yet watched on the real desktop**
+  pointer aside or flings it to the edge of the screen. Suitable for all ages. **Not yet watched on the real desktop**
 - Idea, not planned yet: a separate edition for adults (18+) with other reactions, only with an age check and only for
   figures that are clearly adults. This edition stays suitable for young people
 - ✅ Visitors: another figure drops in, chats, dances along and goes home (menu "Besuch einladen", or now and then with the

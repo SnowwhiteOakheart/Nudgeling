@@ -1,5 +1,6 @@
 //! Playing gestures.
 
+use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::gesture::eating_mouth;
 use nudgeling_protocol as protocol;
@@ -60,8 +61,15 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::TurnAround => Gesture::TurnAround,
         // `Controller::play` takes the hand on the side of the pointer.
         P::PushAway => Gesture::PushAwayRight,
+        P::FlingAway => Gesture::FlingAwayRight,
     }
 }
+
+/// The pointer is flung up to this close to the edge of the screen, and so far
+/// up on its way (shares of the height of the figure).
+const EDGE_SHARE: f32 = 0.04;
+const RISE_SHARE: f32 = 0.3;
+
 /// Whole rounds of a clip, so that a dance does not break off in the middle.
 fn dance_length(clip: f32) -> f32 {
     ((DANCE_S.0 / clip).ceil() * clip).min(DANCE_S.1)
@@ -74,9 +82,11 @@ impl Controller {
             return;
         }
         self.stop_gesture();
-        if motion == Gesture::PushAwayRight && self.pushes_to() < 0.0 {
-            motion = Gesture::PushAwayLeft;
-        }
+        motion = match motion {
+            Gesture::PushAwayRight if self.pushes_to() < 0.0 => Gesture::PushAwayLeft,
+            Gesture::FlingAwayRight if self.flings_to().x < 0.0 => Gesture::FlingAwayLeft,
+            _ => motion,
+        };
         if self.perch.state == Perch::None {
             if self.walk.is_moving {
                 // Not while walking: it stops for it.
@@ -113,11 +123,42 @@ impl Controller {
         }
     }
 
+    /// Way of the pointer (pixels) to the edge of its screen, a little upwards.
+    /// It goes to its side of the figure, or across if that edge is too close.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn flings_to(&self) -> Vec2 {
+        let (at, height) = (self.pointer, self.height_px());
+        let layout = &self.space.layout;
+        let screen = layout.screens()[layout.index_at(at)].rect;
+        let margin = height * EDGE_SHARE;
+        let (left, top) = (screen.x as f32 + margin, screen.y as f32 + margin);
+        let right = (left + screen.width as f32 - 2.0 * margin).max(left);
+        let bottom = (top + screen.height as f32 - 2.0 * margin).max(top);
+        let (to_left, to_right) = (left - at.x, right - at.x);
+        let (near, far) = if self.pushes_to() < 0.0 {
+            (to_left, to_right)
+        } else {
+            (to_right, to_left)
+        };
+        let is_too_close = near.abs() < height && far.abs() > near.abs();
+        let y = (at.y - height * RISE_SHARE).clamp(top, bottom);
+        vec2(if is_too_close { far } else { near }, y - at.y)
+    }
+
     #[must_use]
     pub fn is_pushing_away(&self) -> bool {
         matches!(
             self.gesture.motion,
             Some(Gesture::PushAwayLeft | Gesture::PushAwayRight)
+        )
+    }
+
+    #[must_use]
+    pub fn is_flinging_away(&self) -> bool {
+        matches!(
+            self.gesture.motion,
+            Some(Gesture::FlingAwayLeft | Gesture::FlingAwayRight)
         )
     }
 

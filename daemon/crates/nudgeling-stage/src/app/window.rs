@@ -323,6 +323,10 @@ impl Running {
                         tracing::warn!(%err, path = %path.display(), "folder not opened");
                     }
                 }
+                // Pressed beside the figure, where the stage does not see it.
+                Request::MovePointer(_) if platform::is_button_down() => {
+                    self.stage.let_go_of_pointer();
+                }
                 Request::MovePointer(at) => {
                     let window = self.stage.window();
                     let at = PhysicalPosition::new(at.x - window.x, at.y - window.y);

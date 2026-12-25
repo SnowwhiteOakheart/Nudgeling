@@ -45,13 +45,16 @@ pub fn monitors(event_loop: &ActiveEventLoop, only: Option<ScreenRect>) -> Vec<M
         .collect()
 }
 
-pub use imp::{decorate, on_wayland, open_folder, pass_clicks, pointer};
+pub use imp::{decorate, is_button_down, on_wayland, open_folder, pass_clicks, pointer};
 
 #[cfg(windows)]
 mod imp {
     use super::{CLASS, MonitorHandle, Vec2, Window, WindowAttributes};
     use windows::Win32::Foundation::{COLORREF, HWND, POINT};
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, LWA_ALPHA, SetLayeredWindowAttributes,
         SetWindowLongPtrW, WS_EX_LAYERED, WS_EX_TRANSPARENT,
@@ -94,6 +97,14 @@ mod imp {
         // SAFETY: `at` is valid.
         unsafe { GetCursorPos(&raw mut at) }.ok()?;
         Some(Vec2::new(at.x as f32, at.y as f32))
+    }
+
+    /// Whether a mouse button is down, wherever the pointer is.
+    pub fn is_button_down() -> bool {
+        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|key| {
+            // SAFETY: takes a number, touches no memory. The sign says "down".
+            unsafe { GetAsyncKeyState(i32::from(key.0)) < 0 }
+        })
     }
 
     /// Lets clicks pass on to what is below the window. That only works if it is
@@ -160,6 +171,10 @@ mod imp {
         x11::pointer()
     }
 
+    pub fn is_button_down() -> bool {
+        x11::is_button_down()
+    }
+
     pub fn pass_clicks(window: &Window, pass: bool) {
         if let Err(err) = window.set_cursor_hittest(!pass) {
             tracing::warn!(%err, "clicks do not pass through");
@@ -183,7 +198,7 @@ mod imp {
         use std::sync::OnceLock;
 
         use x11rb::connection::Connection as _;
-        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+        use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, KeyButMask};
         use x11rb::rust_connection::RustConnection;
 
         use super::{MonitorHandle, Vec2};
@@ -203,6 +218,13 @@ mod imp {
             let (connection, root) = display()?;
             let at = connection.query_pointer(*root).ok()?.reply().ok()?;
             Some(Vec2::new(at.root_x.into(), at.root_y.into()))
+        }
+
+        pub fn is_button_down() -> bool {
+            let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
+            display()
+                .and_then(|(connection, root)| connection.query_pointer(*root).ok()?.reply().ok())
+                .is_some_and(|at| at.mask.intersects(buttons))
         }
 
         /// X11 has one work area for all monitors together: its lower edge
@@ -234,6 +256,10 @@ mod imp {
 
         pub fn pointer() -> Option<Vec2> {
             None
+        }
+
+        pub fn is_button_down() -> bool {
+            false
         }
 
         pub fn floor(_: &MonitorHandle) -> Option<f32> {

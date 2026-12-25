@@ -762,6 +762,7 @@ fn play_gesture_and_bubble() {
         (Gesture::Jump, "jump"),
         (Gesture::TurnAround, "turn_around"),
         (Gesture::PushAway, "push_away"),
+        (Gesture::FlingAway, "fling_away"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

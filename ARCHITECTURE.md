@@ -164,7 +164,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
@@ -592,10 +592,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
-  embarrassed and says no, then (in a bad mood at once) it says "hands off" and pushes the pointer away, then it sulks. That
-  never counts as care, brings no hearts and is not told to the language model. For the push the stage moves the real pointer
-  about a third of the figure's height aside (`shove.rs`), the only thing outside its window it touches: only while the pointer
-  is on the figure and no button is down. Wayland does not allow it, there only the hand moves.
+  embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and
+  flings the pointer away, then it sulks. That never counts as care, brings no hearts and is not told to the language model.
+  For both the stage moves the real pointer (`shove.rs`), the only thing outside its window it touches: about a third of the
+  figure's height aside, or to the left or right edge of the same screen. Only if the pointer is on the figure when the hand
+  gets there, and it lets go as soon as a button is down. Wayland does not allow it, there only the hand moves.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
