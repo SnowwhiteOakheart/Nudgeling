@@ -1,0 +1,206 @@
+# Nudgeling user guide
+
+[Back to Nudgeling](../README.md) · [Controls](#living-with-it) · [Backups](#backups) · [Voice and models](#voice-and-mind) · [Plugins](#plugins) · [Developer commands](#developer-commands)
+
+## Windows setup
+
+Run `Nudgeling-Setup.exe` to install Nudgeling for your user account. If you're building from source, follow the
+[Windows build instructions](../README.md#build-on-windows) first.
+
+The setup assistant helps you choose
+
+* a local language model (Gemma 4 12B in two sizes or Qwen3.5 4B), a remote provider with your own key, or no model.
+  It recommends a model based on the memory available on your graphics card.
+* a large or small voice, or text only, and whether to enable the microphone.
+* a figure, a language and what your companion can do and notice.
+
+Before downloading anything, the assistant shows the sources, sizes and licences. It checks each download against a
+fixed checksum and can resume interrupted downloads. Open "Nudgeling einrichten" in the Start menu to change models
+later. The assistant keeps the old `voice.toml` beside the new one.
+
+Uninstalling from Windows leaves your memories, settings and figures in place. You can choose whether to keep the models.
+
+## Living with it
+
+**Pet it** by wiggling the pointer over it or clicking its head. **Carry it** by dragging: it dangles from the hand or foot you
+hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
+sends, Shift+Enter starts a new line, and "Mehr" unfolds the menu with everything else.
+Choose "Beenden" there and it looks at you sadly and asks whether you really mean it.
+
+**Ask it to do things**: "Heb deinen rechten Arm", "Dreh dich im Kreis", "Spring auf das nächste Fenster" or "Come here". It
+mostly does, but it has a will of its own; ask again and it gives in.
+
+**Do things together**, on the pages "Zusammen" and "Album" of the menu or by voice:
+
+* rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
+* timer, pomodoro and a list of tasks ("Setz Müll rausbringen auf die Liste", "Der Müll ist erledigt")
+* reading, tea, fishing, working along, dancing
+* inviting a friend: a second figure drops in for a few minutes
+
+"Einstellungen" has four pages:
+
+* **Figur:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
+  Russian, Chinese, Japanese, Korean), its character, its size, things to wear, more dances, ragdoll falls. Your own `.glb` and
+  `.vrm` files go into the folder that "Eigene Figuren hinzufügen …" opens.
+* **Verhalten:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
+  remembers, to read and to delete.
+* **Stimme:** volume, microphone, answering only to its name, interrupting it.
+* **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer and the
+  data folder.
+
+### The icon beside the clock
+
+A left click hides the figure or brings it back, just like **Ctrl+Alt+N** from anywhere. Hidden, it closes the microphone and starts
+nothing by itself; an alarm brings it back. Windows 11 puts new icons behind the little arrow; drag it out to keep it in
+sight. A right click opens a menu:
+
+* **Stumm:** it only writes, until you switch it off again or move the volume
+* **Mikrofon:** opens and closes it
+* **Erinnerungen jetzt sichern** and **Sicherung zurückholen:** see below
+* **Protokolle öffnen**, **Tastenkürzel** (switches Ctrl+Alt+N on and off) and **Beenden**
+
+### Backups
+
+The memory (talks, friendship, settings) is copied once a day into `%LOCALAPPDATA%\Nudgeling\backups`: the newest of each of the last
+seven days and the three newest ones are kept. Before an old one is restored, the present state is backed up too, so you can go back.
+Nudgeling starts again for it. If the memory is ever damaged, the newest sound backup is used by itself and it tells you so.
+
+The copies are on the same disk. Against a broken one, copy the folder elsewhere now and then.
+
+### If something goes wrong
+
+The logs are in `%LOCALAPPDATA%\Nudgeling\logs`: `nudgeling.log` for the program, `stage.log` for the figure and `crash.log` after a
+crash. Nothing is sent anywhere. `crash.log` can contain bits of text, so read it before you pass it on.
+
+## Voice and mind
+
+Run the Cargo commands below from the `daemon` directory.
+
+The program runs llama.cpp (`llama-server`) and CrispASR (speech in and out) as local child processes. The setup assistant fills in
+everything. By hand: on first start the daemon writes `%LOCALAPPDATA%\Nudgeling\voice.toml`; fill in the model paths (LLM GGUF +
+optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model). If OtakuSoul is installed, the runtime paths are detected
+automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` picks the graphics card
+(`llama-server --list-devices` counts them); without it the build decides.
+
+If you plug in a headset or choose another output, the sound follows by itself.
+
+None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
+lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 Minuten", "Setz dich", "Lies ein Buch",
+"Spiel Schere, Stein, Papier mit mir", "Wirf eine Münze". It also gets the gist of other wordings ("Ich bräuchte mal eine
+kurze Pause"), in all its languages, asks a small question now and then and remembers your name, birthday and favourites
+("Ich heiße Kim", "Was weißt du über mich?", "Vergiss alles über mich"). It keeps a list of tasks: "Setz Müll rausbringen auf die
+Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubble.
+
+With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
+halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.
+
+Without enough free VRAM a remote model can step in. This is off by default; if you turn it on, the conversation
+and what the buddy remembers go to that provider (pictures never do):
+
+```toml
+[remote]
+policy = "prefer_local"              # local_only (default), prefer_local, prefer_remote, fastest, cheapest
+patience_secs = 15                   # a model that takes longer to begin is skipped
+url = "https://api.openai.com/v1"    # any OpenAI-compatible API, with version
+model = "<model name>"
+
+[[remote.more]]                      # as many as you like
+api = "anthropic"                    # openai (default), anthropic, gemini; the last two need no url
+model = "claude-opus-5-6"
+effort = "low"                       # how long it thinks; "none" for older models without this setting
+price_in = 4.0                       # dollars per million tokens, only for "cheapest"
+price_out = 20.0
+```
+
+The key goes into the system's password store (it asks for it without showing it), or into the environment
+variable `NUDGELING_API_KEY`:
+
+```powershell
+cargo run -p nudgeling-daemon -- set-key                            # for the model under [remote]
+```
+```powershell
+cargo run -p nudgeling-daemon -- set-key --host api.anthropic.com   # for one under [[remote.more]]
+```
+
+By default the buddy finds what it knows about you by words. With a small embedding model (any GGUF that
+`llama-server --embedding` loads, e.g. Qwen3-Embedding-0.6B) it also finds what means the same; it runs on the
+processor:
+
+```toml
+[embedding]
+model = "C:/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
+min_similarity = 0.5                 # from which on a memory is related; depends on the model
+```
+
+Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
+It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.
+
+With `microphone = true` you can just speak. Without a headset switch off "Unterbrechen erlauben" in the menu so the buddy does not hear itself.
+With "Nur auf Namen hören" it only answers after it is called by its name, and for 30 seconds after it spoke
+without it. The names are `wake_words = ["Mia", "Kiko"]` in `voice.toml` (any name works), otherwise the one of
+the persona. `barge_in` and `wake_words` there only decide how these two switches start out: once you have changed a
+setting in the menu, the menu counts.
+
+### Plugins
+
+A plugin gives the buddy one more thing it can do. It is a folder in `%LOCALAPPDATA%\Nudgeling\plugins` with a program
+of any language and a `plugin.toml`:
+
+```toml
+title = "Wetter"                                             # shown to you
+description = "Tells today's weather for a city."            # tells the model when to use it
+program = "wetter.exe"                                       # in this folder or an absolute path; no scripts
+# args = ["--short"]
+# timeout_secs = 10
+
+[parameters.city]
+type = "string"                                              # string, number or boolean
+description = "Name of the city"
+# optional = true
+```
+
+It gets `{"city":"Köln"}` on its standard input and prints its answer as text. The buddy shows you what it is going to
+send and asks every time. Still, only install plugins you trust: like any program they can do what you can do.
+
+### Content folders
+
+More to say, dances and things to wear can be added as plain files, without programming: [Content packs](PACKS.md).
+
+## Developer commands
+
+Run these commands from the `daemon` directory.
+
+The daemon with its console starts the stage too; a stage that crashes comes back, closing it ends the daemon as well:
+
+```powershell
+cargo build -p nudgeling-stage                                  # the daemon looks for it beside itself
+```
+```powershell
+cargo run -p nudgeling-daemon                                   # add `-- run --no-stage` to start the stage yourself
+```
+
+`help` in the console lists its commands, among them `windows`, `push right 400 <title>`, `mood`, `bond`, `memories`, `forget 12`,
+`gesture wave`, `peek`, `icon`, `alarm 25 Tee`, `pomodoro start`, `hide`, `show`, `mute on`, `backup`, `backups` and
+`restore <file>`. The same works in the text field of the menu with a slash: `/push right 300 Editor`. `say <text>` talks to it.
+`run --temperament <curious|lazy|playful|cuddly|shy>` picks its character.
+
+Demos that only move a window of their own:
+
+```powershell
+cargo run -p nudgeling-daemon -- demo-push                      # add --wait-stage 20 to see the figure push
+```
+```powershell
+cargo run -p nudgeling-daemon -- demo-sit --down rope           # sits on it and abseils (or jump, climb)
+```
+
+For those start the stage in a second terminal; `-- --screen=0` keeps it on one monitor:
+
+```powershell
+cargo run --release -p nudgeling-stage
+```
+
+Check the voice without a microphone (plays audio on your speakers):
+
+```powershell
+cargo run -p nudgeling-daemon -- voice-test --roundtrip --say "Hallo, wie geht es dir?"  # --mute: no sound
+```
