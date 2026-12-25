@@ -120,7 +120,7 @@ cargo test --workspace
 * The optional dances (menu, "Einstellungen" → "Figur" → "Mehr Tänze") are not part of this repository. Their motion data comes from the
   Carnegie Mellon University Graphics Lab motion capture database (mocap.cs.cmu.edu), created with funding from
   NSF EIA-0196217: free to use, the data itself must not be resold.
-* The companion behaviour (`nudgeling-brain::companion`, gaze, touch, gestures and carrying in the
+* The companion behaviour (`nudgeling-brain::companion`, the weather, gaze, touch, gestures and carrying in the
   stage) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)'s desktop pet by the same
   author and relicensed under MIT for this project.
 * Stream decoding (`nudgeling-brain::sse`) is ported from [OtakuSoul](https://github.com/SnowwhiteOakheart/OtakuSoul)

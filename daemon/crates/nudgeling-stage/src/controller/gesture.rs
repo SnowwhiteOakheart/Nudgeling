@@ -67,6 +67,9 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         // `Controller::play` takes the hand on the side of the pointer.
         P::PushAway => Gesture::PushAwayRight,
         P::FlingAway => Gesture::FlingAwayRight,
+        P::Shiver => Gesture::Shiver,
+        P::Fan => Gesture::Fan,
+        P::Shelter => Gesture::Shelter,
     }
 }
 

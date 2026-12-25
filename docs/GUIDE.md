@@ -47,7 +47,8 @@ mostly does, but it has a will of its own; ask again and it gives in.
 
 **Ask for the weather**: "Wie wird das Wetter morgen?" First name your town under "Einstellungen" → "Verhalten" → "Wetter", or press
 "Standort automatisch bestimmen" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
-rain, snow, storms, heat or frost by itself, once a day at most. The cross beside the place switches it off again.
+rain, snow, storms, heat or frost by itself, once a day at most. It also shows how such a day feels: it shivers, fans itself, holds its hands over its head or cheers
+about snow, now and then until 6 p.m. The cross beside the place switches it off again.
 
 "Einstellungen" has four pages:
 

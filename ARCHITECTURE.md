@@ -167,7 +167,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head) |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
@@ -599,7 +599,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   The switch for window titles covers it; what private windows play is left out.
 * **Weather** (`weather.rs`): Open-Meteo, for a town the user typed or for the location Windows tells (`location.rs` in
   `nudgeling-desktop`). Kept for half an hour. Asked for when the user wants to know, and once a day before 6 p.m. by itself while the user
-  is there, for a remark if the day brings rain, snow, a thunderstorm, 30 °C or no degree above zero.
+  is there, for a remark if the day brings rain, snow, a thunderstorm, 30 °C or no degree above zero. `Day::stirs` is the one place that says
+  how it takes such a day: hands over its head, cheering, startled, fanning itself or shivering. It shows that with the remark, with an
+  answer about today, and about every 45 min by day while it has its hands free, from what it knows already (nothing is asked for that).
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`) and they wave; if both

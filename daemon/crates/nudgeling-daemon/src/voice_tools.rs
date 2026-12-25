@@ -729,17 +729,22 @@ impl DesktopTools {
     async fn tell_weather(&self) -> String {
         let day = |day: Day| format!("{}, {} to {} °C", day.sky.name(), day.low, day.high);
         match self.weather.report().await {
-            Ok(report) => format!(
-                "weather in {}: now {}, {} °C; today {}; tomorrow {}",
-                report
-                    .place
-                    .as_deref()
-                    .unwrap_or("the place of this computer"),
-                report.sky.name(),
-                report.temperature,
-                day(report.today),
-                day(report.tomorrow)
-            ),
+            Ok(report) => {
+                if let (Some(body), Some(stir)) = (&self.body, report.today.stirs()) {
+                    body.feels(stir.gesture);
+                }
+                format!(
+                    "weather in {}: now {}, {} °C; today {}; tomorrow {}",
+                    report
+                        .place
+                        .as_deref()
+                        .unwrap_or("the place of this computer"),
+                    report.sky.name(),
+                    report.temperature,
+                    day(report.today),
+                    day(report.tomorrow)
+                )
+            }
             Err(WeatherError::NoPlace) => "error: you do not know where the user lives. They can \
                 choose a place in your menu: settings, behaviour, weather"
                 .into(),

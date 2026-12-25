@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use chrono::Local;
+use chrono::{Local, NaiveDate};
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::lines::Topic;
@@ -48,7 +48,7 @@ use crate::reflexes::Reflexes;
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
 use crate::songs;
-use crate::weather::{Report, Sky, Weather};
+use crate::weather::{Stir, Weather};
 
 /// Shared handle to the companion's state.
 pub type SharedCompanion = Arc<Mutex<Companion>>;
@@ -302,18 +302,11 @@ fn pick_icon<'a>(
     free.get(index.min(free.len().checked_sub(1)?)).copied()
 }
 
-/// What there is to say about the weather of the day.
-fn worth_a_word(report: &Report) -> Option<Topic> {
-    let day = report.today;
-    match day.sky {
-        Sky::Storm => Some(Topic::WeatherStorm),
-        Sky::Snow => Some(Topic::WeatherSnow),
-        Sky::Rain => Some(Topic::WeatherRain),
-        _ if day.high >= 30 => Some(Topic::WeatherHot),
-        _ if day.high <= 0 => Some(Topic::WeatherFrost),
-        _ => None,
-    }
-}
+/// From then on (minute of the day) nobody needs an umbrella for the day.
+const EVENING: u16 = 18 * 60;
+/// How often it shows how the weather feels, and how long its face does.
+const FEELS_EVERY_MS: i64 = 45 * 60_000;
+const FEELS_MS: u32 = 3500;
 
 /// Handles needed to live. Cheap to clone.
 #[derive(Debug, Clone)]
@@ -357,8 +350,10 @@ struct Senses {
     music: Music,
     computer: Computer,
     types_along: TypesAlong,
-    /// The weather it wants to mention.
-    sky: Option<Topic>,
+    /// The weather it wants to mention, on that day.
+    sky: Option<(NaiveDate, Stir)>,
+    /// When it shows again how the weather feels (ms).
+    feels_at: Option<i64>,
     /// It said so already; not again before this.
     next_song: Option<Instant>,
     /// What plays, and when to ask again.
@@ -1756,13 +1751,28 @@ impl Life {
         } else if let Some(topic) = self
             .look_at_computer(now, settings.notices_computer)
             .or_else(|| self.remark(now, scene, lively && !typing))
-            .or_else(|| self.mention_weather(now, lively && !typing))
         {
             let song = song.filter(|_| topic == Topic::SeeMusic);
             self.remark_on(song, Topic::SeeSong, topic);
             return;
+        } else if let Some(stir) = self.mention_weather(now, lively && !typing) {
+            let reaction = lock(&self.companion).remarks(stir.topic);
+            self.react(Reaction {
+                face: Some((stir.face, FEELS_MS)),
+                gesture: doing.is_none().then_some(stir.gesture),
+                ..reaction
+            });
+            return;
         }
         if doing.is_some() {
+            return;
+        }
+        if let Some(stir) = self.feel_weather(now, lively && !typing) {
+            self.show(&Reaction {
+                face: Some((stir.face, FEELS_MS)),
+                gesture: Some(stir.gesture),
+                ..Reaction::default()
+            });
             return;
         }
         if lively && self.lock_senses().types_along.joins(now.ms, stretch) {
@@ -1799,32 +1809,48 @@ impl Life {
         }
     }
 
-    /// What it says about the weather of the day, if that is worth a word. It
-    /// looks out once a day, while the user is there; what it sees comes a
-    /// little later.
-    fn mention_weather(&self, now: Now, may_talk: bool) -> Option<Topic> {
-        /// In the evening nobody needs an umbrella for the day.
-        const UNTIL: u16 = 18 * 60;
-        if !may_talk || now.minute >= UNTIL {
+    /// The weather of the day, if that is worth a word. It looks out once a
+    /// day, while the user is there; what it sees comes a little later.
+    fn mention_weather(&self, now: Now, may_talk: bool) -> Option<Stir> {
+        if !may_talk || now.minute >= EVENING {
             return None;
         }
-        if let Some(topic) = self.lock_senses().sky.take() {
-            return Some(topic);
+        let today = Local::now().date_naive();
+        let seen = self.lock_senses().sky.take();
+        // What it did not get to say yesterday is no news any more.
+        if let Some((_, stir)) = seen.filter(|(day, _)| *day == today) {
+            self.lock_senses().feels_at = Some(now.ms + FEELS_EVERY_MS);
+            return Some(stir);
         }
-        let day = Local::now().date_naive();
-        if self.weather.is_curious(day) {
+        if self.weather.is_curious(today) {
             let life = self.clone();
             tokio::spawn(async move {
                 match life.weather.report().await {
                     Ok(report) => {
-                        life.lock_senses().sky = worth_a_word(&report);
-                        life.weather.thought_about(day).await;
+                        let stir = report.today.stirs();
+                        life.lock_senses().sky = stir.map(|stir| (today, stir));
+                        life.weather.thought_about(today).await;
                     }
                     Err(err) => tracing::debug!("no weather: {err}"),
                 }
             });
         }
         None
+    }
+
+    /// Now and then one sees by day how the weather feels, without a word and
+    /// without asking for it again.
+    fn feel_weather(&self, now: Now, may: bool) -> Option<Stir> {
+        if !may || now.minute >= EVENING {
+            return None;
+        }
+        let stir = self.weather.feels(Local::now().date_naive())?;
+        let mut senses = self.lock_senses();
+        let is_time = senses.feels_at.is_some_and(|at| now.ms >= at);
+        if is_time || senses.feels_at.is_none() {
+            senses.feels_at = Some(now.ms + FEELS_EVERY_MS);
+        }
+        is_time.then_some(stir)
     }
 
     /// What it says about what the user does, if anything.
@@ -2064,23 +2090,38 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_some_weather_is_worth_a_word() {
-        use crate::weather::Day;
-        let said = |sky, low, high| {
-            let day = Day { sky, low, high };
-            worth_a_word(&Report {
-                place: None,
-                sky: Sky::Clear,
-                temperature: 0,
-                today: day,
-                tomorrow: day,
-            })
+    #[tokio::test]
+    async fn weather_is_felt_now_and_then_and_old_news_is_dropped() {
+        use crate::weather::{Day, Sky};
+        let frost = Day {
+            sky: Sky::Clear,
+            low: -9,
+            high: -2,
         };
-        assert_eq!(said(Sky::Rain, 5, 31), Some(Topic::WeatherRain));
-        assert_eq!(said(Sky::Clear, 18, 30), Some(Topic::WeatherHot));
-        assert_eq!(said(Sky::Fog, -9, 0), Some(Topic::WeatherFrost));
-        assert_eq!(said(Sky::Cloudy, 5, 12), None);
+        let stir = frost.stirs().expect("cold");
+        assert_eq!(stir.gesture, Gesture::Shiver);
+        let memory = Arc::new(SqliteMemoryStore::open_in_memory().expect("memory"));
+        let life = life(Arc::new(MockDesktop::new()), memory);
+        let life = life.with_weather(Weather::knowing(frost));
+        let at = |minutes: i64, minute| Now {
+            ms: minutes * 60_000,
+            minute,
+            ..Now::at(&Local::now())
+        };
+        assert_eq!(life.feel_weather(at(0, 600), true), None, "not at once");
+        assert_eq!(life.feel_weather(at(46, 600), false), None, "typing");
+        assert_eq!(life.feel_weather(at(46, EVENING), true), None);
+        assert_eq!(life.feel_weather(at(46, 600), true), Some(stir));
+        assert_eq!(life.feel_weather(at(47, 600), true), None);
+
+        let today = Local::now().date_naive();
+        life.weather.thought_about(today).await;
+        life.lock_senses().sky = Some((today, stir));
+        assert_eq!(life.mention_weather(at(48, 600), true), Some(stir));
+        assert_eq!(life.mention_weather(at(49, 600), true), None, "once");
+        let yesterday = today.pred_opt().expect("day");
+        life.lock_senses().sky = Some((yesterday, stir));
+        assert_eq!(life.mention_weather(at(50, 600), true), None);
     }
 
     #[tokio::test]

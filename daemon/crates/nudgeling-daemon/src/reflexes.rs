@@ -29,7 +29,7 @@ use crate::life::{self, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
-use crate::weather::{Report, Weather, WeatherError};
+use crate::weather::{Day, Report, Weather, WeatherError};
 
 /// It works along for as long as the user does.
 const WORK_PHASE: Duration = Duration::from_secs(25 * 60);
@@ -90,6 +90,9 @@ struct Shows {
     then: Reaction,
 }
 
+/// An answer about the weather and how the figure takes it.
+type Forecast = (String, Option<Gesture>);
+
 /// Answers without a language model. Cheap to clone.
 #[derive(Debug, Clone)]
 pub struct Reflexes {
@@ -106,8 +109,9 @@ pub struct Reflexes {
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
     weather: Weather,
-    /// What the user hears about it, since [`Self::listen`].
-    forecast: Arc<Mutex<Option<String>>>,
+    /// What the user hears about it and how the figure takes it, since
+    /// [`Self::listen`].
+    forecast: Arc<Mutex<Option<Forecast>>>,
 }
 
 impl Reflexes {
@@ -163,8 +167,11 @@ impl Reflexes {
         let (order, meaning) = (hear(text), self.meaning(text));
         if order == Some(Order::Weather) || meaning == Some("weather") {
             let report = self.weather.report().await;
-            let line = self.about_weather(report, is_about_tomorrow(text));
-            *self.forecast() = Some(line);
+            let tomorrow = is_about_tomorrow(text);
+            let today = report.as_ref().ok().filter(|_| !tomorrow).map(|r| r.today);
+            let gesture = today.and_then(Day::stirs).map(|stir| stir.gesture);
+            let line = self.about_weather(report, tomorrow);
+            *self.forecast() = Some((line, gesture));
             return;
         }
         let asks = order == Some(Order::Song) || meaning == Some("song");
@@ -208,7 +215,7 @@ impl Reflexes {
         )
     }
 
-    fn forecast(&self) -> MutexGuard<'_, Option<String>> {
+    fn forecast(&self) -> MutexGuard<'_, Option<Forecast>> {
         self.forecast.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -609,8 +616,14 @@ impl Reflexes {
                 )
             }
             Order::Weather => {
-                let line = self.forecast().take();
-                line.unwrap_or_else(|| self.words(Topic::WeatherUnknown))
+                let forecast = self.forecast().take();
+                let Some((line, gesture)) = forecast else {
+                    return Some(self.words(Topic::WeatherUnknown));
+                };
+                if let (Some(body), Some(gesture)) = (&self.body, gesture) {
+                    body.feels(gesture);
+                }
+                line
             }
             Order::Say(topic) => self.words(topic),
         };
@@ -1606,7 +1619,7 @@ mod tests {
 
     #[tokio::test]
     async fn tells_the_weather() {
-        use crate::weather::{Day, Sky};
+        use crate::weather::Sky;
         let it = reflexes();
         let text = "Wie wird das Wetter morgen?";
         it.listen(text).await;

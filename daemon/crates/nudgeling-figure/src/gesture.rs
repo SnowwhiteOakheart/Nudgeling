@@ -75,6 +75,9 @@ gestures! {
     Hug "hug" 4.4,
     FistBump "fist_bump" 2.6,
     HighFive "high_five" 2.4,
+    Shiver "shiver" 3.2,
+    Fan "fan" 3.4,
+    Shelter "shelter" 3.0,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -107,6 +110,9 @@ const HOPS: f32 = 2.0;
 pub const HOP_S: f32 = 1.05;
 pub const HOP_AIR: (f32, f32) = (0.28, 0.78);
 pub const HOP_HEIGHT: f32 = 0.28;
+/// How fast the hand fans and the body trembles (radians/s).
+const FANS: f32 = TAU * 3.0;
+const TREMBLES: f32 = TAU * 8.0;
 
 impl Gesture {
     /// Counts with the fist first.
@@ -175,6 +181,9 @@ impl Gesture {
                 | Self::FlingAwayLeft
                 | Self::FlingAwayRight
                 | Self::TossCoin
+                | Self::Shiver
+                | Self::Fan
+                | Self::Shelter
         )
     }
 
@@ -187,7 +196,7 @@ impl Gesture {
 
     /// Poses with the elbows out to the sides instead of down and back.
     pub(crate) const fn elbows_out(self) -> bool {
-        matches!(self, Self::Stretch | Self::Heart)
+        matches!(self, Self::Stretch | Self::Heart | Self::Shelter)
     }
 
     /// The figure faces the user: its left hand is on the right of the screen.
@@ -217,7 +226,8 @@ impl Gesture {
             | Self::PushAwayLeft
             | Self::FlingAwayLeft
             | Self::FistBump
-            | Self::HighFive => !is_left,
+            | Self::HighFive
+            | Self::Fan => !is_left,
             _ => true,
         }
     }
@@ -306,6 +316,8 @@ impl Gesture {
     pub fn shoulder_lift(self, t: f32) -> f32 {
         if self == Self::Shrug {
             0.24 * self.weight(t)
+        } else if self == Self::Shiver {
+            0.16 * self.weight(t)
         } else if self.raises_arms() {
             0.3 * self.arm_swing(t)
         } else {
@@ -351,6 +363,15 @@ impl Gesture {
             }
             Self::FistBump => Some((Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0))),
             Self::HighFive => Some((Vec3::new(0.0, 1.0, 0.1), Vec3::Z)),
+            // The palm to its own cheek.
+            Self::Fan => Some((
+                Vec3::new(-out * 0.35 * (t * FANS).sin(), 1.0, 0.2),
+                Vec3::new(-out, 0.0, -0.4),
+            )),
+            // Lying on the other arm.
+            Self::Shiver => Some((Vec3::new(-out, 0.45, -0.25), Vec3::new(0.0, -0.1, -1.0))),
+            // A roof.
+            Self::Shelter => Some((Vec3::new(-out, 0.15, 0.2), Vec3::NEG_Y)),
             // The user sees all fingers.
             Self::Rock | Self::Paper | Self::Scissors => Some((
                 Vec3::new(out * 0.1, 1.0, 0.15),
@@ -429,6 +450,14 @@ impl Gesture {
             Self::Hug => from_hips(out * 0.2, 0.22, 0.14),
             Self::FistBump => from_hips(out * 0.1, 0.16, 0.08),
             Self::HighFive => from_head(out * 0.13, 0.03, 0.02),
+            Self::Shiver => {
+                // Each hand on the other arm, one above the other.
+                let up = if is_left { 0.175 } else { 0.15 };
+                let front = if is_left { 0.095 } else { 0.12 };
+                from_hips(-out * 0.055 + 0.003 * tremble(t), up, front)
+            }
+            Self::Fan => from_head(out * (0.125 + 0.02 * (t * FANS).sin()), -0.06, 0.09),
+            Self::Shelter => from_head(out * 0.07, 0.15, 0.03),
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
             Self::Jump => {
@@ -464,6 +493,9 @@ impl Gesture {
             Self::Nod => Vec3::new(0.34 * (0.5 - 0.5 * (t / NOD_S * TAU).cos()), 0.0, 0.0),
             Self::ShakeHead => Vec3::new(0.0, 0.45 * (t / SHAKE_S * TAU).sin(), 0.0),
             Self::Shrug => Vec3::new(-0.04, 0.0, 0.2),
+            Self::Shiver => Vec3::new(0.02, 0.03 * tremble(t), 0.0),
+            Self::Fan => Vec3::new(-0.1, 0.0, 0.08),
+            Self::Shelter => Vec3::new(0.12, 0.0, 0.0),
             // Beside the head of the friend, who does the same.
             Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
             _ => Vec3::ZERO,
@@ -482,6 +514,8 @@ impl Gesture {
             Self::FlingAwayLeft | Self::FlingAwayRight => 0.1 * w,
             Self::Sulk => -0.05 * w,
             Self::Hug => 0.1 * self.meets(t),
+            Self::Shiver => (0.06 + 0.008 * tremble(t)) * w,
+            Self::Shelter => 0.08 * w,
             Self::Bow => 0.55 * bow_bend(t) * w,
             Self::Sigh => -0.06 * sigh_lift(t) * w,
             Self::Crouch | Self::Jump => 0.22 * self.squat(t),
@@ -513,6 +547,11 @@ fn swung(out: f32, angle: f32, head: Vec3, height: f32) -> Vec3 {
 /// Bow: down, held a moment, up again (0..1).
 fn bow_bend(t: f32) -> f32 {
     smoothstep(0.25, 0.95, t) * (1.0 - smoothstep(1.75, 2.5, t))
+}
+
+/// Trembling with cold, -1 to 1, in fits.
+fn tremble(t: f32) -> f32 {
+    (t * TREMBLES).sin() * (0.65 + 0.35 * (t * TAU * 0.9).sin())
 }
 
 /// Sigh: the chest rises breathing in (to 1), sinks breathing out (to -1).
@@ -699,6 +738,11 @@ mod tests {
         for i in 0..50u8 {
             let at = G::Clap.hand_target(true, f32::from(i) * 0.05, HEAD, HIPS, 1.6);
             assert!(at.x > 0.02, "the hands do not cross");
+        }
+        for (is_left, out) in [(true, 1.0), (false, -1.0)] {
+            let at = |kind: G| kind.hand_target(is_left, 1.5, HEAD, HIPS, 1.6);
+            assert!(at(G::Shiver).x * out < 0.0, "hugs itself");
+            assert!(at(G::Shelter).y > HEAD.y + 0.2, "over the head");
         }
     }
 

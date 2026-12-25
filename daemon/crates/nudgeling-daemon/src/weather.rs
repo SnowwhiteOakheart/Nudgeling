@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
 use futures_util::StreamExt as _;
+use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::memory::{MemoryError, MemoryStore};
 use nudgeling_desktop::{Location, LocationError, Locator, SystemLocator};
-use nudgeling_protocol::{DaemonToStage, UiLanguage, WeatherProblem};
+use nudgeling_protocol::{DaemonToStage, Expression, Gesture, UiLanguage, WeatherProblem};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -109,6 +110,38 @@ pub struct Report {
     pub today: Day,
     /// The next one.
     pub tomorrow: Day,
+}
+
+/// How the figure takes the weather of a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stir {
+    /// What it says about it.
+    pub topic: Topic,
+    /// The face it makes.
+    pub face: Expression,
+    /// What it does.
+    pub gesture: Gesture,
+}
+
+impl Day {
+    /// `None` if there is nothing special about it.
+    #[must_use]
+    pub const fn stirs(self) -> Option<Stir> {
+        use Expression::{Happy, Relaxed, Strain, Surprised};
+        let (topic, face, gesture) = match self.sky {
+            Sky::Storm => (Topic::WeatherStorm, Surprised, Gesture::Flinch),
+            Sky::Snow => (Topic::WeatherSnow, Happy, Gesture::Cheer),
+            Sky::Rain => (Topic::WeatherRain, Surprised, Gesture::Shelter),
+            _ if self.high >= 30 => (Topic::WeatherHot, Relaxed, Gesture::Fan),
+            _ if self.high <= 0 => (Topic::WeatherFrost, Strain, Gesture::Shiver),
+            _ => return None,
+        };
+        Some(Stir {
+            topic,
+            face,
+            gesture,
+        })
+    }
 }
 
 /// Why there is no weather.
@@ -515,6 +548,38 @@ impl Weather {
         }
         drop(state);
         Ok(report)
+    }
+
+    /// How it takes the weather of `day`, as far as it knows it already.
+    #[must_use]
+    pub fn feels(&self, day: NaiveDate) -> Option<Stir> {
+        let state = self.lock();
+        let known = state.known.as_ref()?;
+        let is_now = known.day == day && Some(&known.spot) == state.spot.as_ref();
+        is_now.then(|| known.report.today.stirs()).flatten()
+    }
+
+    /// Knows `today` without asking anybody.
+    #[cfg(test)]
+    pub(crate) fn knowing(today: Day) -> Self {
+        let weather = Self::default();
+        {
+            let mut state = weather.lock();
+            state.spot = Some(Spot::Here);
+            state.known = Some(Known {
+                at: Instant::now(),
+                day: Local::now().date_naive(),
+                spot: Spot::Here,
+                report: Report {
+                    place: None,
+                    sky: today.sky,
+                    temperature: today.high,
+                    today,
+                    tomorrow: today,
+                },
+            });
+        }
+        weather
     }
 
     /// Whether it may think about the weather of `day` by itself: once a day,

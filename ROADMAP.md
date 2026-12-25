@@ -195,6 +195,8 @@ She should feel like a living being: a Sim, but with a language model of her own
 - ✅ Weather from Open-Meteo at a place the user types, or wherever Windows says the computer is; off until then. Answers with and
   without a language model, for now, today and tomorrow, and mentions rain, snow, storms, heat and frost once a day at most. Asked
   the real service with a town; the location only with a played one, **not yet with the real one**. Linux: typed places only
+- ✅ Reacts to the weather with its body (shivers, fans itself, shelters from rain, cheers about snow, startled by storms).
+  **Not yet watched on the real desktop**
 - ✅ Reasons to come back: skills that grow with practice, a collection of what it fished, an album of first times,
   anniversaries, something to wear for every level of the friendship, playing ball (click the ball to hit it back), four in a row
 - ✅ Content folders with lines, dances and things to wear that anybody can make (docs/PACKS.md)

@@ -311,6 +311,13 @@ pub struct Body {
 }
 
 impl Body {
+    /// Shows how something feels, unless its hands are occupied.
+    pub(crate) fn feels(&self, gesture: Gesture) {
+        if self.pastimes.doing().is_none() {
+            self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+    }
+
     /// The user wants it to do something: it does, if it can and feels like it.
     #[must_use]
     pub fn asked(&self, ability: &Ability) -> Answer {

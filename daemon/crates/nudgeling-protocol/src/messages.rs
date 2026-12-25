@@ -832,6 +832,12 @@ pub enum Gesture {
     PushAway,
     /// Hits out at the mouse pointer: it flies to the edge of the screen.
     FlingAway,
+    /// Hugs itself and trembles with cold.
+    Shiver,
+    /// Fans itself with a hand.
+    Fan,
+    /// Holds both hands over its head against the rain.
+    Shelter,
 }
 
 /// Where head and eyes should look.

@@ -861,6 +861,9 @@ fn play_gesture_and_bubble() {
         (Gesture::TurnAround, "turn_around"),
         (Gesture::PushAway, "push_away"),
         (Gesture::FlingAway, "fling_away"),
+        (Gesture::Shiver, "shiver"),
+        (Gesture::Fan, "fan"),
+        (Gesture::Shelter, "shelter"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
