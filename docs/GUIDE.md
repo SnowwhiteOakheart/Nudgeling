@@ -19,7 +19,8 @@ fixed checksum and can resume interrupted downloads. Open "Set up Nudgeling" ("N
 later. The assistant keeps the old `voice.toml` beside the new one.
 
 Nudgeling itself needs nothing else. Local models and local speech need the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-Most computers have it already; if speech or the language model does not start on a fresh Windows, install it.
+If it is missing or too old, the assistant downloads it from Microsoft and installs it; Windows asks for permission once.
+Version 0.6.0 does not do that yet: if `VCRUNTIME140.dll` is reported missing there, install it from the link.
 
 Uninstalling from Windows leaves your memories, settings and figures in place. You can choose whether to keep the models.
 

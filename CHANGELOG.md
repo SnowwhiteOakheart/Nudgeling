@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- On a fresh Windows the setup now also installs the files from Microsoft that the language model and the voice need. Before, Windows reported that VCRUNTIME140.dll was missing.
 - "Can you guess a number?" or "I want a number" now gets you a number right away instead of starting the guessing game.
 
 ## [0.6.0] - 2026-12-25

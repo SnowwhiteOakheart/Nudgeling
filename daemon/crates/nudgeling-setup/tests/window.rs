@@ -29,6 +29,7 @@ fn window(
         language: UiLanguage::En,
         installation: None,
         is_running,
+        has_libraries: || false,
     });
     let mut harness = Harness::builder()
         .with_size(vec2(720.0, 1000.0))
@@ -150,4 +151,24 @@ fn waits_until_nudgeling_is_closed() {
     click(&mut window, Role::Button, "Check again");
     assert_eq!(window.state().page(), Page::Summary);
     assert!(!folder.exists());
+}
+
+#[test]
+fn says_what_a_fresh_windows_lacks() {
+    let folder = folder("libraries");
+    let mut window = window(&folder, Before::default(), || false);
+    let label = "Microsoft Visual C++ Redistributable (Microsoft)";
+    window.state_mut().open(Page::Summary);
+    window.run();
+    assert!(
+        window.query_by_label(label).is_none(),
+        "nothing runs here that needs it"
+    );
+    window.state_mut().open(Page::Speech);
+    window.run();
+    click(&mut window, Role::CheckBox, "Understands spoken words");
+    window.state_mut().open(Page::Summary);
+    window.run();
+    assert!(window.query_by_label(label).is_some());
+    assert!(!folder.exists(), "nothing before the user agrees");
 }

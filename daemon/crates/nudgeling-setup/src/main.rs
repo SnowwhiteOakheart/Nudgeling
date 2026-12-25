@@ -111,6 +111,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
         language,
         installation,
         is_running,
+        has_libraries: nudgeling_desktop::has_cpp_runtime,
     })
 }
 

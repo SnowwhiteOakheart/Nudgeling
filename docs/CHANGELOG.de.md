@@ -7,6 +7,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Auf einem frischen Windows installiert die Einrichtung jetzt auch die Dateien von Microsoft, die Sprachmodell und Stimme brauchen. Bisher meldete Windows, dass VCRUNTIME140.dll fehlt.
 - Auf „Rate mal eine Zahl“ oder „Ich will eine Zahl“ nennt dir deine Figur jetzt gleich eine Zahl, statt das Zahlenraten zu starten.
 
 ## [0.6.0] - 2026-12-25

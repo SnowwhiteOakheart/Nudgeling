@@ -8,7 +8,7 @@ use nudgeling_stage_ui::widgets::{Button, Kind, card, row, switch, text};
 
 use super::parts::{bar, choice, portrait, size, time_left};
 use super::{Assistant, warn_if};
-use crate::catalog::{Backend, Brain, Plan, Voice};
+use crate::catalog::{Backend, Brain, LIBRARIES, LIBRARIES_TITLE, Plan, Voice};
 use crate::config::suggested_model;
 use crate::job::Step;
 
@@ -478,6 +478,12 @@ impl Assistant {
     pub(super) fn summary(&self, ui: &mut Ui) {
         let german = self.is_german();
         let mut lines: Vec<(String, String)> = Vec::new();
+        if self.needs_libraries {
+            lines.push((
+                format!("{LIBRARIES_TITLE} (Microsoft)"),
+                size(LIBRARIES.size, german),
+            ));
+        }
         for runtime in self.plan.runtimes() {
             lines.push((
                 format!("{} (MIT, GitHub)", runtime.title),
@@ -537,6 +543,21 @@ impl Assistant {
             });
         }
         text(ui, &words, TEXT, TEXT_PX);
+        if self.needs_libraries {
+            text(
+                ui,
+                self.t(
+                    "Deinem Windows fehlen Dateien von Microsoft, ohne die Sprachmodell und Stimme nicht \
+                     starten. Sie werden mit installiert, zu den Lizenzbedingungen von Microsoft. Windows \
+                     fragt dabei einmal um Erlaubnis.",
+                    "Your Windows lacks files from Microsoft without which the language model and the voice do \
+                     not start. They are installed as well, under Microsoft's licence terms. Windows asks \
+                     for permission once.",
+                ),
+                WAITING,
+                SMALL_PX,
+            );
+        }
         let folder = self.data_dir.display();
         let words = if german {
             format!(
@@ -586,6 +607,13 @@ impl Assistant {
             Step::Unpacking(what) => {
                 format!("{what}: {}", self.t("wird ausgepackt …", "unpacking …"))
             }
+            Step::Libraries => format!(
+                "{LIBRARIES_TITLE}: {}",
+                self.t(
+                    "wird installiert. Bitte erlaube es, wenn Windows fragt …",
+                    "installing. Please allow it when Windows asks …",
+                )
+            ),
             Step::Writing => self
                 .t(
                     "Einstellungen werden geschrieben …",

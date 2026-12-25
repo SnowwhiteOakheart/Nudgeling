@@ -90,6 +90,16 @@ impl Runtime {
     }
 }
 
+/// Microsoft's libraries, which the programs below need and a fresh Windows
+/// lacks. The address never changes its content.
+pub const LIBRARIES: File = File {
+    url: "https://download.visualstudio.microsoft.com/download/pr/ced55bd0-7b56-4221-832d-ba87f2f40e8c/CC0FF0EB1DC3F5188AE6300FAEF32BF5BEEBA4BDD6E8E445A9184072096B713B/VC_redist.x64.exe",
+    size: 25_635_768,
+    sha256: "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+};
+/// What they are called for the user.
+pub const LIBRARIES_TITLE: &str = "Microsoft Visual C++ Redistributable";
+
 const LLAMA_CUDA: Runtime = Runtime {
     title: "llama.cpp b13665",
     folder: "llama.cpp-b13665-cuda-13.5",
@@ -453,7 +463,8 @@ mod tests {
     #[test]
     fn every_file_is_complete_and_safe() {
         let files = MODELS.iter().map(|m| &m.file);
-        for file in files.chain(RUNTIMES.iter().flat_map(|r| r.archives)) {
+        let programs = RUNTIMES.iter().flat_map(|r| r.archives);
+        for file in files.chain(programs).chain([&LIBRARIES]) {
             assert!(file.url.starts_with("https://"), "{}", file.url);
             assert!(file.size > MIB);
             assert_eq!(file.sha256.len(), 64, "{}", file.url);

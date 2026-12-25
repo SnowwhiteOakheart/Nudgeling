@@ -86,6 +86,41 @@ pub fn speaks_german() -> bool {
     std::env::var("LANG").is_ok_and(|lang| lang.starts_with("de"))
 }
 
+/// Whether the libraries are installed that programs built with Visual C++
+/// need (`VCRUNTIME140.dll`). A fresh Windows lacks them. Other systems need
+/// none.
+#[must_use]
+pub fn has_cpp_runtime() -> bool {
+    #[cfg(windows)]
+    {
+        let Ok(key) = windows_registry::LOCAL_MACHINE
+            .open(r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64")
+        else {
+            return false;
+        };
+        let number = |name| key.get_u32(name).unwrap_or(0);
+        let folder = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let folder = std::path::Path::new(&folder).join("System32");
+        let is_there = [
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "msvcp140.dll",
+            "vcomp140.dll",
+        ]
+        .iter()
+        .all(|name| folder.join(name).is_file());
+        is_there && number("Installed") == 1 && is_new_enough(number("Major"), number("Minor"))
+    }
+    #[cfg(not(windows))]
+    true
+}
+
+/// Programs built since 2024 crash with older libraries than 14.40.
+#[cfg(any(windows, test))]
+const fn is_new_enough(major: u32, minor: u32) -> bool {
+    major > 14 || major == 14 && minor >= 40
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,5 +142,11 @@ mod tests {
         }
         let folder = std::env::temp_dir().join("not/there/yet");
         assert_eq!(free_space(&folder).is_some(), cfg!(windows));
+    }
+
+    #[test]
+    fn old_libraries_do_not_count() {
+        assert!(is_new_enough(14, 44) && is_new_enough(15, 0));
+        assert!(!is_new_enough(14, 38) && !is_new_enough(0, 0));
     }
 }

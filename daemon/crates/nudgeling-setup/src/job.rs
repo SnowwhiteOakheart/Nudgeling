@@ -7,7 +7,7 @@ use std::time::Instant;
 use anyhow::Context;
 use tokio_util::sync::CancellationToken;
 
-use crate::catalog::{Backend, Model, Plan, Runtime};
+use crate::catalog::{Backend, LIBRARIES, LIBRARIES_TITLE, Model, Plan, Runtime};
 use crate::config::{Before, Outcome, Provider, Wishes};
 use crate::hardware;
 use crate::install::{self, Places};
@@ -48,6 +48,8 @@ pub enum Step {
     Checking(&'static str),
     Loading(&'static str),
     Unpacking(&'static str),
+    /// Microsoft's installer runs; Windows asks the user for permission.
+    Libraries,
     Writing,
     Done,
     Cancelled,
@@ -147,7 +149,12 @@ fn lock(progress: &Mutex<Progress>) -> MutexGuard<'_, Progress> {
 
 /// Bytes that still have to be loaded and bytes of the disk that takes.
 #[must_use]
-pub fn sizes(plan: &Plan, data_dir: &Path, before: &Before) -> (u64, u64) {
+pub fn sizes(plan: &Plan, data_dir: &Path, before: &Before, has_libraries: bool) -> (u64, u64) {
+    let libraries = if needs_libraries(plan, has_libraries) {
+        LIBRARIES.size
+    } else {
+        0
+    };
     let models: u64 = plan
         .models()
         .iter()
@@ -159,7 +166,15 @@ pub fn sizes(plan: &Plan, data_dir: &Path, before: &Before) -> (u64, u64) {
         .into_iter()
         .filter(|r| !r.program(data_dir).is_file());
     let (archives, unpacked) = missing.fold((0, 0), |(a, u), r| (a + r.size(), u + r.unpacked));
-    (models + archives, models + archives + unpacked)
+    let load = models + archives + libraries;
+    // Installed they take about as much again.
+    (load, load + unpacked + libraries)
+}
+
+/// Whether Microsoft's libraries have to be installed for `plan`.
+#[must_use]
+pub fn needs_libraries(plan: &Plan, has_libraries: bool) -> bool {
+    !has_libraries && plan.is_local()
 }
 
 /// It is there, or a file of the same size is in use so far.
@@ -206,8 +221,14 @@ impl Worker {
             }
         }
         let before = Before::read(&order.data_dir);
-        lock(&self.progress).total = sizes(&order.plan, &order.data_dir, &before).0;
+        let has_libraries = nudgeling_desktop::has_cpp_runtime();
+        lock(&self.progress).total = sizes(&order.plan, &order.data_dir, &before, has_libraries).0;
         let http = download::client()?;
+        // First, while the user is still there to answer Windows, and before
+        // any of the programs is started.
+        if needs_libraries(&order.plan, has_libraries) && !self.libraries(&http).await? {
+            return Ok(false);
+        }
         for runtime in order.plan.runtimes() {
             if !self.runtime(&http, runtime).await? {
                 return Ok(false);
@@ -240,6 +261,42 @@ impl Worker {
         };
         let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
         outcome.write(before, &order.data_dir, &stamp)?;
+        Ok(true)
+    }
+
+    /// Installs what a fresh Windows lacks; `false` if cancelled.
+    async fn libraries(&mut self, http: &reqwest::Client) -> anyhow::Result<bool> {
+        let downloads = self.order.data_dir.join("downloads");
+        let target = downloads.join("VC_redist.x64.exe");
+        let wanted = Wanted {
+            url: LIBRARIES.url,
+            size: LIBRARIES.size,
+            sha256: LIBRARIES.sha256,
+            target: &target,
+        };
+        if !self.load(http, LIBRARIES_TITLE, wanted).await? {
+            return Ok(false);
+        }
+        self.show(Step::Libraries);
+        // It asks for administrator rights by itself.
+        let status = std::process::Command::new(&target)
+            .args(["/install", "/passive", "/norestart"])
+            .status()
+            .with_context(|| LIBRARIES_TITLE.to_owned())?;
+        // Its code also differs from 0 if a restart is due or a newer version
+        // is there, so only the result counts.
+        if !nudgeling_desktop::has_cpp_runtime() {
+            tracing::warn!(%status, "libraries not installed");
+            anyhow::bail!(self.order.wishes.ui_language.pick(
+                "Die Microsoft Visual C++ Redistributable wurde nicht installiert. Ohne sie starten \
+                 Sprachmodell und Stimme nicht. Bitte erlaube die Installation, wenn Windows fragt.",
+                "The Microsoft Visual C++ Redistributable was not installed. Without it the language \
+                 model and the voice do not start. Please allow the installation when Windows asks.",
+            ));
+        }
+        let _ = std::fs::remove_file(target);
+        // Only if nothing else is in it.
+        let _ = std::fs::remove_dir(downloads);
         Ok(true)
     }
 
@@ -406,8 +463,12 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("nudgeling-size-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let plan = Plan::recommended(8 << 30, Backend::Vulkan);
-        let (load, disk) = sizes(&plan, &folder, &Before::default());
+        let (load, disk) = sizes(&plan, &folder, &Before::default(), true);
         assert!(load > 4_000_000_000 && disk > load);
+        let on_fresh_windows = sizes(&plan, &folder, &Before::default(), false).0;
+        assert_eq!(on_fresh_windows, load + LIBRARIES.size);
+        let nothing = order(folder.clone()).plan;
+        assert_eq!(sizes(&nothing, &folder, &Before::default(), false), (0, 0));
         // The model that is in use elsewhere counts, by its size.
         let ears = plan.models().into_iter().last().expect("ears");
         std::fs::create_dir_all(&folder).expect("folder");
@@ -420,7 +481,10 @@ mod tests {
             voice: Some(voice),
             ..Before::default()
         };
-        assert_eq!(sizes(&plan, &folder, &before).0, load - ears.file.size);
+        assert_eq!(
+            sizes(&plan, &folder, &before, true).0,
+            load - ears.file.size
+        );
         std::fs::remove_dir_all(folder).expect("cleaned");
     }
 }

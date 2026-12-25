@@ -78,6 +78,8 @@ pub struct Start {
     pub installation: Option<Installation>,
     /// Whether Nudgeling is open and holds its files.
     pub is_running: fn() -> bool,
+    /// Whether Microsoft's libraries are installed.
+    pub has_libraries: fn() -> bool,
 }
 
 struct Figure {
@@ -95,11 +97,14 @@ pub struct Assistant {
     before: Before,
     installation: Option<Installation>,
     is_running: fn() -> bool,
+    has_libraries: fn() -> bool,
     plan: Plan,
     provider: Provider,
     wishes: Wishes,
     figure: Option<String>,
     figures: Vec<Figure>,
+    /// Microsoft's libraries are missing and needed.
+    needs_libraries: bool,
     /// Bytes to load and on the disk, for the summary.
     sizes: (u64, u64),
     free: Option<u64>,
@@ -127,6 +132,7 @@ impl Assistant {
             language,
             installation,
             is_running,
+            has_libraries,
         } = start;
         let mut plan = Plan::recommended(hardware.memory(), hardware.backend);
         let mut provider = Provider {
@@ -169,11 +175,13 @@ impl Assistant {
             before,
             installation,
             is_running,
+            has_libraries,
             plan,
             provider,
             wishes,
             figure,
             figures,
+            needs_libraries: false,
             sizes: (0, 0),
             free: None,
             is_blocked: false,
@@ -196,7 +204,9 @@ impl Assistant {
     pub fn open(&mut self, page: Page) {
         self.page = page;
         if page == Page::Summary {
-            self.sizes = crate::job::sizes(&self.plan, &self.data_dir, &self.before);
+            let has_libraries = (self.has_libraries)();
+            self.needs_libraries = crate::job::needs_libraries(&self.plan, has_libraries);
+            self.sizes = crate::job::sizes(&self.plan, &self.data_dir, &self.before, has_libraries);
             self.free = nudgeling_desktop::free_space(&self.data_dir);
             self.is_blocked = (self.is_running)();
         }

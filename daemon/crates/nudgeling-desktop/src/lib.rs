@@ -50,8 +50,8 @@ use std::time::Duration;
 pub use autostart::Autostart;
 pub use camera::{Camera, CameraError, SystemCamera};
 pub use computer::{
-    GraphicsCard, GraphicsMemory, free_space, graphics_cards, graphics_memory, set_aside,
-    speaks_german,
+    GraphicsCard, GraphicsMemory, free_space, graphics_cards, graphics_memory, has_cpp_runtime,
+    set_aside, speaks_german,
 };
 pub use error::DesktopError;
 pub use icon_picture::IconPicture;
