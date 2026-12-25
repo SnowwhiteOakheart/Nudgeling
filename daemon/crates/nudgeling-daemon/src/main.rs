@@ -13,6 +13,8 @@ use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions, Ending};
 use nudgeling_daemon::body::Body;
+#[cfg_attr(not(windows), allow(unused_imports))]
+use nudgeling_daemon::closet::{Closet, Piece};
 use nudgeling_daemon::crash;
 use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
@@ -229,7 +231,47 @@ type TestTools = (
     Option<Box<dyn std::any::Any + Send>>,
     Option<WindowId>,
     Option<Body>,
+    Option<Closet>,
 );
+
+/// Some clothes for the test, without a stage.
+#[cfg(windows)]
+fn test_closet(settings: &SharedSettings, companion: &SharedCompanion) -> Closet {
+    let garment = |title: &str, is_needed| nudgeling_protocol::Garment {
+        id: title.to_owned(),
+        title: title.to_owned(),
+        is_on: true,
+        is_needed,
+        is_look: false,
+    };
+    let mut garments = vec![
+        garment("Wings", false),
+        garment("Earrings", false),
+        garment("Pauldron", false),
+        garment("Dress", true),
+    ];
+    let (closet, mut wishes) = Closet::new(
+        settings.clone(),
+        Arc::clone(companion),
+        Arc::default(),
+        Arc::default(),
+    );
+    closet.has_garments(garments.clone());
+    let stage = closet.clone();
+    tokio::spawn(async move {
+        while let Some(wish) = wishes.recv().await {
+            if let Piece::Garment(id) = wish.piece {
+                println!("  clothes: {id} {}", if wish.on { "on" } else { "off" });
+                for garment in garments.iter_mut().filter(|g| g.id == id) {
+                    garment.is_on = wish.on;
+                }
+                stage.has_garments(garments.clone());
+            }
+            let _ = wish.done.send(());
+        }
+    });
+    closet
+}
 
 /// Tools for `voice-test --test-window`: a daemon-owned window is the only
 /// one the buddy can see or move; memory lives in RAM. Without `has_window`
@@ -280,10 +322,12 @@ fn test_tools(
             Arc::clone(companion),
         )
         .body();
+        let closet = test_closet(settings, companion);
         let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&memory)))
             .with_settings(settings.clone())
             .with_companion(Arc::clone(companion))
             .with_body(body.clone())
+            .with_closet(closet.clone())
             .with_eyes(Some((eyes, hub.clone())));
         let tools: Arc<dyn VoiceTools> = Arc::new(ToolRegistry::new(
             Arc::new(toolbox),
@@ -296,12 +340,13 @@ fn test_tools(
             Some(Box::new(window)),
             id,
             Some(body),
+            Some(closet),
         ))
     }
     #[cfg(not(windows))]
     {
         let _ = (hub, companion, settings, mood, eyes, has_window);
-        Ok((None, Some(memory), None, None, None))
+        Ok((None, Some(memory), None, None, None, None))
     }
 }
 
@@ -402,7 +447,7 @@ async fn main() -> anyhow::Result<()> {
                 Personality::default(),
                 1,
             )));
-            let (tools, memory, _window, window_id, body) = if test_window || has_tools {
+            let (tools, memory, _window, window_id, body, closet) = if test_window || has_tools {
                 test_tools(
                     &hub,
                     &companion,
@@ -412,7 +457,7 @@ async fn main() -> anyhow::Result<()> {
                     test_window,
                 )?
             } else {
-                (None, None, None, None, None)
+                (None, None, None, None, None, None)
             };
             let diary = if diary {
                 Some(match &memory {
@@ -422,13 +467,16 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 None
             };
-            let reflexes = Reflexes::new(
+            let mut reflexes = Reflexes::new(
                 hub.clone(),
                 Arc::clone(&companion),
                 body,
                 settings.clone(),
                 Arc::clone(&mood),
             );
+            if let Some(closet) = closet {
+                reflexes = reflexes.with_closet(closet);
+            }
             let deps = VoiceDeps {
                 hub,
                 mood,

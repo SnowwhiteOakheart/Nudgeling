@@ -142,6 +142,7 @@ The first four points were made with Godot; the same clips and rules now run in 
 - ✅ Plugins: one more tool each, as a program of its own with a manifest; every call needs the user's yes
 - 🟡 Realistic avatars: faces with ARKit's shapes show every expression and viseme. Tested with a played face,
   **not yet with a real model**; bodies need the humanoid bone names of VRM
+- ✅ Clothes on request: it knows what it wears and changes it when told, by voice or in writing (`closet.rs`)
 - ✅ Wardrobe: switch meshes, shapes and material variants that a GLB or VRM figure brings along from the menu, remembered per
   figure; clothes with nothing below them stay on. Checked with the bundled figures and made-up files, **not yet with a figure
   that has several outfits**

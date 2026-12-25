@@ -24,6 +24,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - In the evening the figure writes a few sentences about the day into its diary. You find it in the album and can remove pages.
 - A wardrobe: take off or put on the parts that the file of a figure brings, such as wings, jewelry or a bag, and switch between its shapes and looks. Each figure remembers it.
 - Ask her something she does not know, and she searches the internet and answers in a sentence or two. You can switch this off.
+- She knows what she wears and changes it when you ask, by voice or in writing: Take off your wings, put on the crown.
 
 ### Changed
 

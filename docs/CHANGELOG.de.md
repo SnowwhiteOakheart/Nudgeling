@@ -23,6 +23,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Abends schreibt die Figur ein paar Sätze über den Tag in ihr Tagebuch. Du findest es im Album und kannst Seiten entfernen.
 - Eine Garderobe: Teile, die die Datei einer Figur mitbringt, lassen sich ablegen und anlegen, etwa Flügel, Schmuck oder eine Tasche, und ihre Formen und Varianten umschalten. Jede Figur merkt es sich.
 - Frag sie etwas, das sie nicht weiß: Sie sucht im Internet und antwortet in ein, zwei Sätzen. Du kannst das abschalten.
+- Sie weiß, was sie trägt, und wechselt es auf Zuruf, gesprochen oder geschrieben: Leg die Flügel ab, setz die Krone auf.
 
 ### Changed
 

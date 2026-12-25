@@ -102,7 +102,7 @@ impl Rig for TestRig {
         let garment = |id: &str, is_look| nudgeling_figure::Garment {
             id: id.into(),
             title: id.into(),
-            is_on: true,
+            is_on: self.seen.borrow().wishes.get(id).copied().unwrap_or(true),
             is_needed: false,
             is_look,
         };

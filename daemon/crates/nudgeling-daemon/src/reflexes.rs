@@ -22,6 +22,7 @@ use tokio::sync::Notify;
 
 use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
+use crate::closet::Closet;
 use crate::dice::Throw;
 use crate::guessing::{self, number_word};
 use crate::ipc::StageHub;
@@ -105,6 +106,7 @@ pub struct Reflexes {
     /// Something was shown.
     shown: Arc<Notify>,
     backups: Option<Backups>,
+    closet: Option<Closet>,
     desktop: Option<Arc<dyn DesktopAdapter>>,
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
@@ -133,6 +135,7 @@ impl Reflexes {
             games: Arc::default(),
             shown: Arc::default(),
             backups: None,
+            closet: None,
             desktop: None,
             song: Arc::default(),
             weather: Weather::default(),
@@ -145,6 +148,19 @@ impl Reflexes {
     pub fn with_backups(mut self, backups: Backups) -> Self {
         self.backups = Some(backups);
         self
+    }
+
+    /// It changes its clothes when it is asked.
+    #[must_use]
+    pub fn with_closet(mut self, closet: Closet) -> Self {
+        self.closet = Some(closet);
+        self
+    }
+
+    /// What it wears and could wear.
+    #[must_use]
+    pub const fn closet(&self) -> Option<&Closet> {
+        self.closet.as_ref()
     }
 
     /// It hears on `desktop` which song is playing.
@@ -347,8 +363,23 @@ impl Reflexes {
         relief
             .or_else(|| body::hear(text, language))
             .and_then(|ability| self.asked(ability))
+            .or_else(|| self.changes_clothes(text))
             .or_else(|| self.task(text))
             .or_else(|| self.listens(text))
+    }
+
+    /// "Setz die Krone auf": the model often only claims to do it.
+    fn changes_clothes(&self, text: &str) -> Option<Handled> {
+        let closet = self.closet.as_ref()?;
+        let language = self.language();
+        let (piece, on) = closet.hear(text, language)?;
+        let told = closet.told(&piece, on, language.of_prompts());
+        // Nobody has to wait for it.
+        drop(closet.wish(piece, on));
+        Some(Handled {
+            for_model: ForModel::Note(told),
+            line: lines::of(language).all_right.clone(),
+        })
     }
 
     fn asked(&self, ability: &'static Ability) -> Option<Handled> {

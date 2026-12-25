@@ -131,6 +131,9 @@ Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubb
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
 
+It knows what it wears and what else it has: "Was hast du an?", "Leg die Flügel ab", "Setz die Krone auf", spoken or written.
+That covers everything from the pages "Accessoires" and "Garderobe" of the menu, and nothing else: clothes with nothing below them stay on.
+
 "Erzähl mir was über das Lied" makes it look the song up in the Wikipedia and answer in a sentence. Only title and artist go out,
 and only when you ask.
 

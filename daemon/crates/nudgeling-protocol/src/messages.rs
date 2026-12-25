@@ -481,6 +481,16 @@ pub enum DaemonToStage {
         figures: BTreeMap<String, BTreeMap<String, bool>>,
     },
 
+    /// The figure puts on or takes off something of
+    /// [`StageToDaemon::Garments`], because the user asked for it. The stage
+    /// answers with [`StageToDaemon::WardrobeChanged`].
+    SwitchGarment {
+        /// [`Garment::id`].
+        id: String,
+        /// Put on, not taken off.
+        on: bool,
+    },
+
     /// Vanish for a while and look in from a corner of the screen, only the head
     /// and very large. It returns by itself.
     PeekFromCorner,
@@ -1310,6 +1320,13 @@ pub enum StageToDaemon {
         parts: BTreeMap<String, bool>,
     },
 
+    /// What the figure's file offers to put on or take off. Sent after
+    /// connecting and on change.
+    Garments {
+        /// All of them, also those that are off.
+        items: Vec<Garment>,
+    },
+
     /// The user removes a page of the diary.
     RemoveDiaryPage {
         /// [`DiaryPage::id`].
@@ -1565,6 +1582,23 @@ pub enum Shown {
     Hands,
     /// The game of [`DaemonToStage::PlayHands`] is over.
     HandsOver,
+}
+
+/// Something in the file of a figure that it can put on or take off.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Garment {
+    /// Stays the same as long as the file does.
+    pub id: String,
+    /// From the names in the file. Empty for the look the file starts with.
+    pub title: String,
+    /// The figure wears it.
+    pub is_on: bool,
+    /// It cannot be taken off now: there is nothing else under it.
+    #[serde(default)]
+    pub is_needed: bool,
+    /// One of several looks, of which one is on.
+    #[serde(default)]
+    pub is_look: bool,
 }
 
 /// Something the avatar wears.

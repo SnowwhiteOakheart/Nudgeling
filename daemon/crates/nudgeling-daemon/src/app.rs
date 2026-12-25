@@ -31,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, ProcessLauncher};
 use crate::backup::{self, Backups};
+use crate::closet::{Closet, Order, Piece};
 use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
@@ -126,6 +127,8 @@ struct Ctx {
     things: Arc<[Thing]>,
     /// `name` of the thing it wears.
     worn: Arc<Mutex<Option<String>>>,
+    /// What it knows about its clothes.
+    closet: Closet,
     /// The user invites a friend.
     invitation: Arc<Notify>,
     /// Asked for and not finished yet.
@@ -423,6 +426,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_weather(ctx.weather.clone())
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
+    .with_closet(ctx.closet.clone())
     .with_percher(ctx.life.percher().clone())
     .with_eyes(can_see.then(|| (eyes.clone(), ctx.hub.clone())))
     .with_camera(
@@ -1030,26 +1034,55 @@ impl Ctx {
         }
     }
 
-    /// Puts on something from a content folder, or takes it off.
+    /// Does what the figure was asked to put on or take off.
+    async fn change_clothes(&self, piece: Piece, on: bool) -> anyhow::Result<()> {
+        match piece {
+            Piece::Blossom => self.change_settings(|s| s.blossom = on).await,
+            Piece::Accessory(accessory) => {
+                let accessory = if on { accessory } else { Accessory::None };
+                self.change_settings(|s| s.accessory = accessory).await?;
+                self.put_on(None).await.map(drop)
+            }
+            Piece::Thing(name) => {
+                if !on {
+                    // Or it would have something else on in its place.
+                    self.change_settings(|s| s.accessory = Accessory::None)
+                        .await?;
+                }
+                self.put_on(on.then_some(name)).await.map(drop)
+            }
+            Piece::Garment(id) => {
+                self.hub.send(DaemonToStage::SwitchGarment { id, on });
+                Ok(())
+            }
+        }
+    }
+
+    /// The user puts on something from a content folder, or takes it off.
     async fn wear(&self, name: Option<String>) -> anyhow::Result<()> {
+        if self.put_on(name).await? {
+            self.life.dressed();
+        }
+        Ok(())
+    }
+
+    /// `true`: it wears something new.
+    async fn put_on(&self, name: Option<String>) -> anyhow::Result<bool> {
         if let Some(name) = &name {
             let is_known = self.things.iter().any(|t| t.name == *name);
             anyhow::ensure!(is_known, "there is no {name:?}");
         }
         if name == self.worn() {
-            return Ok(());
+            return Ok(false);
         }
         let is_new = name.is_some();
         let stored = name.clone().unwrap_or_default();
         *self.worn.lock().unwrap_or_else(PoisonError::into_inner) = name;
         self.send_things();
-        if is_new {
-            self.life.dressed();
-        }
         if let Some(memory) = self.memory.clone() {
             tokio::task::spawn_blocking(move || memory.set_fact(THING_KEY, &stored)).await??;
         }
-        Ok(())
+        Ok(is_new)
     }
 
     async fn fact(&self, key: &'static str) -> Option<String> {
@@ -1429,6 +1462,13 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_weather(weather.clone());
     life.set_language(stored.figure_language);
     life.set_character(stored.temperament, stored.strict_needs);
+    let (things, worn): (Arc<[Thing]>, _) = (packs.things.into(), Arc::new(Mutex::new(worn)));
+    let (closet, wishes) = Closet::new(
+        settings.clone(),
+        Arc::clone(life.companion()),
+        Arc::clone(&things),
+        Arc::clone(&worn),
+    );
     let ctx = Ctx {
         reflexes: Reflexes::new(
             hub.clone(),
@@ -1438,6 +1478,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             Arc::clone(&mood),
         )
         .with_backups(backups.clone())
+        .with_closet(closet.clone())
         .with_desktop(Arc::clone(&desktop))
         .with_weather(weather.clone()),
         backups: backups.clone(),
@@ -1451,8 +1492,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         offered_figures: Arc::default(),
         loading_figures: Arc::default(),
         pack_dances: packs.dances.into(),
-        things: packs.things.into(),
-        worn: Arc::new(Mutex::new(worn)),
+        things,
+        worn,
+        closet,
         invitation: Arc::default(),
         loading_dances: Arc::default(),
         wants_updates: Arc::default(),
@@ -1565,6 +1607,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     }
     tasks.spawn(recollect_loop(ctx.clone()));
     tasks.spawn(diary_loop(ctx.clone()));
+    tasks.spawn(closet_loop(ctx.clone(), wishes));
     tasks.spawn(remote_console(ctx.clone(), commands));
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
@@ -2040,8 +2083,12 @@ async fn stage_event_loop(ctx: Ctx) {
                 if let Err(err) = ctx.store_wardrobe(figure, parts).await {
                     tracing::warn!("wardrobe not stored: {err:#}");
                 }
-                ctx.life.dressed();
+                // It talks about that anyway.
+                if !ctx.closet.was_own_change() {
+                    ctx.life.dressed();
+                }
             }
+            StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
             StageToDaemon::RequestOnlineFigures => {
                 let ctx = ctx.clone();
                 tokio::spawn(async move { ctx.list_figures().await });
@@ -2196,6 +2243,24 @@ async fn recollect_loop(ctx: Ctx) {
             () = ctx.shutdown.cancelled() => return,
             () = recollection::look_after(conversation, &memory, allowed) => {}
         }
+    }
+}
+
+/// Puts on and takes off what the figure was asked to.
+async fn closet_loop(ctx: Ctx, mut wishes: tokio::sync::mpsc::UnboundedReceiver<Order>) {
+    loop {
+        let wish = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            wish = wishes.recv() => wish,
+        };
+        let Some(Order { piece, on, done }) = wish else {
+            return;
+        };
+        if let Err(err) = ctx.change_clothes(piece, on).await {
+            tracing::warn!("clothes not changed: {err:#}");
+        }
+        // Whoever asked may be gone.
+        let _ = done.send(());
     }
 }
 

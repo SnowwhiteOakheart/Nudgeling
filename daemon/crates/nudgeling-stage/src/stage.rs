@@ -356,6 +356,7 @@ impl Stage {
         tracing::info!("connected to the daemon");
         self.ui.online = true;
         self.last_state = None;
+        self.tell_garments();
     }
 
     pub fn on_disconnected(&mut self) {
@@ -856,7 +857,28 @@ impl Stage {
         let wishes = self.wardrobes.get(&*file.to_string_lossy());
         let rig = self.controller.rig_mut();
         rig.dress(wishes.unwrap_or(&BTreeMap::new()));
-        self.ui.wardrobe = rig.wardrobe();
+        let wardrobe = rig.wardrobe();
+        if wardrobe != self.ui.wardrobe {
+            self.ui.wardrobe = wardrobe;
+            self.tell_garments();
+        }
+    }
+
+    /// So that the figure knows what it wears.
+    fn tell_garments(&mut self) {
+        let items = self
+            .ui
+            .wardrobe
+            .iter()
+            .map(|g| nudgeling_protocol::Garment {
+                id: g.id.clone(),
+                title: g.title.clone(),
+                is_on: g.is_on,
+                is_needed: g.is_needed,
+                is_look: g.is_look,
+            });
+        let items = items.collect();
+        self.outgoing.push(StageToDaemon::Garments { items });
     }
 
     fn switch_garment(&mut self, id: String, on: bool) {

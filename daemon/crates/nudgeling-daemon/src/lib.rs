@@ -32,6 +32,7 @@ pub mod association;
 pub mod backup;
 pub mod body;
 pub mod child;
+pub mod closet;
 pub mod confirm;
 pub mod console;
 pub mod conversation;

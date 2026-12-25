@@ -1276,4 +1276,26 @@ fn wardrobe() {
         },
         json!({"type": "wardrobe_changed", "figure": "mira.glb", "parts": {"part:wings": false}}),
     );
+    assert_daemon(
+        &DaemonToStage::SwitchGarment {
+            id: "part:wings".into(),
+            on: true,
+        },
+        json!({"type": "switch_garment", "id": "part:wings", "on": true}),
+    );
+    assert_stage(
+        &StageToDaemon::Garments {
+            items: vec![nudgeling_protocol::Garment {
+                id: "part:wings".into(),
+                title: "Wings".into(),
+                is_on: true,
+                is_needed: false,
+                is_look: false,
+            }],
+        },
+        json!({"type": "garments", "items": [{
+            "id": "part:wings", "title": "Wings", "is_on": true,
+            "is_needed": false, "is_look": false
+        }]}),
+    );
 }

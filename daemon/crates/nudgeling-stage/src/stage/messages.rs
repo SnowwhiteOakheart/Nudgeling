@@ -243,6 +243,11 @@ impl Stage {
                 self.wardrobes = figures;
                 self.dress();
             }
+            M::SwitchGarment { id, on } => {
+                if self.ui.wardrobe.iter().any(|garment| garment.id == id) {
+                    self.switch_garment(id, on);
+                }
+            }
             M::Avatar { file } => {
                 let path = self
                     .options

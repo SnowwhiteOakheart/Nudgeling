@@ -45,7 +45,9 @@ fn told(stage: &mut Stage) -> Vec<StageToDaemon> {
     all.retain(|m| {
         !matches!(
             m,
-            StageToDaemon::AvatarState { .. } | StageToDaemon::TakesClicks { .. }
+            StageToDaemon::AvatarState { .. }
+                | StageToDaemon::Garments { .. }
+                | StageToDaemon::TakesClicks { .. }
         )
     });
     all
@@ -926,4 +928,22 @@ fn dresses_as_the_user_likes() {
             parts: now,
         })
     );
+    stage.on_message(DaemonToStage::SwitchGarment {
+        id: "hat".into(),
+        on: true,
+    });
+    stage.on_message(DaemonToStage::SwitchGarment {
+        id: "unknown".into(),
+        on: true,
+    });
+    let now = wishes(&[("hat", true), ("night", true)]);
+    assert_eq!(seen.borrow().wishes, now, "the figure changed itself");
+    let is_hat_on = |message: &StageToDaemon| match message {
+        StageToDaemon::Garments { items } => {
+            Some(items.iter().any(|item| item.id == "hat" && item.is_on))
+        }
+        _ => None,
+    };
+    let known = stage.take_outgoing().iter().rev().find_map(is_hat_on);
+    assert_eq!(known, Some(true), "and knows it");
 }

@@ -7,7 +7,7 @@
 //! titles, ask one fixed service for the weather at the place the user chose,
 //! search the web with a few words (never opening a page),
 //! store a memory about the user, keep the user's alarms (which only
-//! make the buddy say something) or move its own body. Nothing closes windows,
+//! make the buddy say something), change its clothes or move its own body. Nothing closes windows,
 //! types or reads files.
 
 use std::collections::VecDeque;
@@ -29,6 +29,7 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher, best_match};
 use crate::backup::Backups;
 use crate::body::{self, Body};
+use crate::closet::{self, Closet};
 use crate::confirm::Lasting;
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
@@ -55,6 +56,7 @@ pub struct DesktopTools {
     companion: Option<SharedCompanion>,
     percher: Option<Percher>,
     body: Option<Body>,
+    closet: Option<Closet>,
     apps: Option<(AppList, Arc<dyn Launcher>)>,
     eyes: Option<(Eyes, StageHub)>,
     camera: Option<(Arc<dyn Camera>, Eyes, StageHub)>,
@@ -117,6 +119,7 @@ impl DesktopTools {
             companion: None,
             percher: None,
             body: None,
+            closet: None,
             apps: None,
             eyes: None,
             camera: None,
@@ -147,6 +150,13 @@ impl DesktopTools {
     #[must_use]
     pub fn with_library(mut self, library: Library) -> Self {
         self.library = library;
+        self
+    }
+
+    /// It changes its clothes there.
+    #[must_use]
+    pub fn with_closet(mut self, closet: Closet) -> Self {
+        self.closet = Some(closet);
         self
     }
 
@@ -1099,6 +1109,9 @@ impl ToolBox for DesktopTools {
         if self.body.is_some() {
             tools.push(Tool::safe(body::spec()));
         }
+        if self.closet.is_some() {
+            tools.push(Tool::safe(closet::spec()));
+        }
         tools.extend(self.confirm_tools());
         tools
     }
@@ -1134,6 +1147,10 @@ impl ToolBox for DesktopTools {
             ("list_alarms", Some(companion)) => Self::list_alarms(companion),
             ("cancel_alarm", Some(companion)) => Self::cancel_alarm(companion, args),
             ("pomodoro", Some(companion)) => Self::pomodoro(companion, args),
+            (closet::TOOL, _) => match &self.closet {
+                Some(closet) => closet.call(args).await,
+                None => "error: you cannot change your clothes".into(),
+            },
             (body::TOOL, _) => match &self.body {
                 Some(body) => Self::use_body(body, args),
                 None => "error: you have no body".into(),

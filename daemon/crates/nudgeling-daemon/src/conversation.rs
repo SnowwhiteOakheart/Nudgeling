@@ -35,6 +35,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
 use crate::body;
+use crate::closet;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, bubble_ms};
 use crate::plugins;
@@ -317,6 +318,20 @@ const SEARCH_GUIDE_EN: &str = " You can search the internet: if the user asks ab
     ALWAYS call web_search instead of guessing or saying that you do not know. Also when they ask \
     you to look something up. For small talk and for questions about you or your conversation you \
     do not search.";
+
+/// Without it the model invents clothes.
+const CLOTHES_GUIDE: &str = " Im Kontext steht, was du trägst und was du an- und ablegen kannst \
+    (manche Namen sind englisch, sag sie in deiner Sprache). Sollst du etwas an- oder ablegen, \
+    rufe IMMER change_clothes auf, nicht use_body, auch bei einem Wunsch wie 'ich hätte gern \
+    wieder ...'. Das geht immer, dazu brauchst du keine Lust und sagst nicht nein. Fragt der \
+    Nutzer nach deiner Kleidung oder deinen Accessoires, nenne alles, was dort steht, und erfinde \
+    nichts dazu.";
+
+const CLOTHES_GUIDE_EN: &str = " The context says what you wear and what you can put on and take off \
+    (some names are English, say them in your language). If you are to put on or take off \
+    something, ALWAYS call change_clothes, not use_body, also for a wish like 'I would like to see \
+    ... again'. That always works, you need no desire for it and do not say no. If the user asks \
+    about your clothes or accessories, name all that is written there and make nothing up.";
 
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
@@ -829,6 +844,7 @@ impl Conversation {
                 ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
                 ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
+                (closet::TOOL, prompts.pick(CLOTHES_GUIDE, CLOTHES_GUIDE_EN)),
                 (
                     "look_through_camera",
                     prompts.pick(CAMERA_GUIDE, CAMERA_GUIDE_EN),
@@ -876,6 +892,10 @@ impl Conversation {
                 "The last thing you said on your own",
             );
             note.push_str(&format!(" {label}: „{line}“"));
+        }
+        if let Some(closet) = self.reflexes.closet() {
+            note.push(' ');
+            note.push_str(&closet.note(prompts));
         }
         if let Some(memory) = &self.memory {
             if self.settings.get().keeps_titles() {
