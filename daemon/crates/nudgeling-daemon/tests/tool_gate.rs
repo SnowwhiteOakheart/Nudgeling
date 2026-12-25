@@ -16,7 +16,9 @@ use nudgeling_daemon::eyes::Eyes;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
 use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
 use nudgeling_daemon::voice_tools::DesktopTools;
-use nudgeling_desktop::{Camera, CameraError, MockDesktop, Picture, WindowId, WindowInfo};
+use nudgeling_desktop::{
+    Camera, CameraError, MockDesktop, Picture, StartMenuEntry, WindowId, WindowInfo,
+};
 use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, ScreenRect, StageToDaemon};
 use serde_json::json;
 use tokio_tungstenite::tungstenite::Message;
@@ -31,6 +33,19 @@ struct FakeLauncher(Mutex<Vec<App>>);
 impl Launcher for FakeLauncher {
     fn launch(&self, app: &App) -> std::io::Result<()> {
         self.0.lock().expect("lock").push(app.clone());
+        Ok(())
+    }
+
+    fn start_menu(&self) -> Vec<StartMenuEntry> {
+        vec![StartMenuEntry {
+            name: "Rechner".into(),
+            id: "Some.Calculator!App".into(),
+        }]
+    }
+
+    fn launch_entry(&self, entry: &StartMenuEntry) -> anyhow::Result<()> {
+        let path = entry.id.clone().into();
+        self.launch(&App { path, args: vec![] })?;
         Ok(())
     }
 }
@@ -244,6 +259,22 @@ async fn yes_starts_exactly_the_listed_program() {
         setup.audit(1).await,
         [("launch_app".to_owned(), "accepted".to_owned())]
     );
+}
+
+#[tokio::test]
+async fn starts_what_is_in_the_start_menu() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    let mut ws = setup.stage().await;
+    let unknown = setup.call("launch_app", json!({"app": "calc.exe /c format"}));
+    let unknown = unknown.await.expect("call");
+    assert!(unknown.starts_with("error: no program"), "{unknown}");
+    let call = setup.call("launch_app", json!({"app": "Taschenrechner"}));
+    let (id, text) = question(&mut ws).await;
+    assert_eq!(text, "Soll ich „Rechner“ starten?");
+    assert_eq!(setup.launched(), 0);
+    answer(&mut ws, id, true).await;
+    assert_eq!(call.await.expect("call"), "started Rechner");
+    assert_eq!(setup.launched(), 1);
 }
 
 #[tokio::test]

@@ -63,7 +63,7 @@ impl Drop for Com {
 }
 
 /// An item of the desktop as the shell names it, freed on drop.
-struct Pidl(*mut ITEMIDLIST);
+pub(super) struct Pidl(pub(super) *mut ITEMIDLIST);
 
 impl Drop for Pidl {
     fn drop(&mut self) {

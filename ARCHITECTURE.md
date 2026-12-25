@@ -766,8 +766,10 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      shows every value (one line, 200 letters at most), there is no way to skip it, not even for the plugin. The answer
      counts as written by others, as with a window: no other tool in that turn, the local model finishes it, and neither
      audit log nor diary keep it. A plugin is a program with the user's rights, not a sandbox.
-3. **App launch** ✅: only allowlisted entries from `<data dir>/apps.toml` (`name → absolute path + fixed
-   args`); no scripts, no shell, no argument interpolation from model output.
+3. **App launch** ✅ (`apps.rs`): entries from `<data dir>/apps.toml` (`name → absolute path + fixed args`) and, on
+   Windows, programs in the start menu (`shell:AppsFolder`, started as if clicked). The model says a name, the lists decide
+   what it means, and the user is asked with the name from the list. No documents, web pages, scripts or uninstallers, no
+   command line, nothing of the model in an argument.
 4. **Window interaction limits** ✅/⏳: moves only (no close/resize/input), never maximized
    windows, clamped to the screen with ≥ 120 px visible ✅, one at a time ✅, abort when the
    user grabs the window ✅; never elevated windows ✅ (UIPI/drift); the model gets at most six moves a minute ✅.

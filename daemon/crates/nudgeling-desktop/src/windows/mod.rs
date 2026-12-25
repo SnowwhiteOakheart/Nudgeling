@@ -22,6 +22,7 @@ pub(crate) mod location;
 mod media;
 mod message;
 mod readings;
+pub(crate) mod start_menu;
 mod test_window;
 pub(crate) mod tray;
 

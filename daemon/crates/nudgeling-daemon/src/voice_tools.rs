@@ -19,13 +19,13 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
-use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo};
+use nudgeling_desktop::{Camera, DesktopAdapter, Picture, WindowInfo, has_start_menu};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, HorizontalDirection, Language, UiLanguage};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
-use crate::apps::{AppList, Launcher};
+use crate::apps::{AppList, Launcher, best_match};
 use crate::backup::Backups;
 use crate::body::{self, Body};
 use crate::confirm::Lasting;
@@ -290,10 +290,11 @@ impl DesktopTools {
         self
     }
 
-    /// Adds starting the programs in `apps` (none: no such tool).
+    /// Adds starting the programs in `apps` and those in the start menu
+    /// (neither: no such tool).
     #[must_use]
     pub fn with_apps(mut self, apps: AppList, launcher: Arc<dyn Launcher>) -> Self {
-        self.apps = (!apps.names().is_empty()).then_some((apps, launcher));
+        self.apps = (!apps.names().is_empty() || has_start_menu()).then_some((apps, launcher));
         self
     }
 
@@ -307,19 +308,30 @@ impl DesktopTools {
     fn prepare_launch(&self, args: &Value) -> Result<Prepared, String> {
         let (apps, launcher) = self.apps.as_ref().ok_or("no programs are allowed")?;
         let wanted = args.get("app").and_then(Value::as_str).unwrap_or_default();
-        let (name, app) = apps
-            .find(wanted)
-            .ok_or_else(|| format!("only these can be started: {}", apps.names().join(", ")))?;
-        let (name, app, launcher) = (name.to_owned(), app.clone(), Arc::clone(launcher));
+        let launcher = Arc::clone(launcher);
+        let (name, start): (String, Box<dyn FnOnce() -> anyhow::Result<()> + Send>) =
+            if let Some((name, app)) = apps.find(wanted) {
+                let app = app.clone();
+                let start = move || Ok(launcher.launch(&app)?);
+                (name.to_owned(), Box::new(start))
+            } else {
+                let menu = launcher.start_menu();
+                let entry = best_match(&menu, wanted).cloned().ok_or(
+                    "no program of that name is installed; tell the user and ask for its name in \
+                     the start menu",
+                )?;
+                let name = entry.name.chars().take(80).collect();
+                (name, Box::new(move || launcher.launch_entry(&entry)))
+            };
         Ok(Prepared {
             question: match self.languages().0 {
                 UiLanguage::De => format!("Soll ich „{name}“ starten?"),
                 UiLanguage::En => format!("Shall I start “{name}”?"),
             },
-            run: Box::new(move || match launcher.launch(&app) {
+            run: Box::new(move || match start() {
                 Ok(()) => format!("started {name}"),
                 Err(err) => {
-                    tracing::warn!(app = %name, %err, "cannot start program");
+                    tracing::warn!("cannot start program: {err:#}");
                     format!("error: {name} could not be started")
                 }
             }),
@@ -428,12 +440,18 @@ impl DesktopTools {
             );
         }
         if let Some((apps, _)) = &self.apps {
+            let mut to_start = "name of the program, as in the start menu".to_owned();
+            if !apps.names().is_empty() {
+                to_start.push_str(&format!(". Also: {}", apps.names().join(", ")));
+            }
             tools.push(Tool::confirm(ToolSpec {
                 name: "launch_app".into(),
-                description: "Start a program for the user, who has to agree first.".into(),
+                description: "Start (open) a program, app or game that is installed on the \
+                    user's computer. The user has to agree first."
+                    .into(),
                 parameters: json!({
                     "type": "object",
-                    "properties": {"app": {"type": "string", "enum": apps.names()}},
+                    "properties": {"app": {"type": "string", "description": to_start}},
                     "required": ["app"]
                 }),
             }));

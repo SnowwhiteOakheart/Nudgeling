@@ -288,6 +288,13 @@ const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is
     look at something, ALWAYS call look_at_window first and never make up any content. For the \
     whole desktop or screen the target is 'screen'.";
 
+/// Without it the model says that it cannot open programs.
+const LAUNCH_GUIDE: &str = " Du kannst Programme und Spiele starten: Soll etwas geöffnet oder \
+    gestartet werden, rufe launch_app mit dem Namen auf. Sag nie, dass du das nicht kannst.";
+
+const LAUNCH_GUIDE_EN: &str = " You can start programs and games: if something is to be opened or \
+    started, call launch_app with its name. Never say that you cannot do that.";
+
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
     look_through_camera. Zeigt er dir etwas oder fragt, wie etwas bei ihm aussieht, rufe es zuerst \
@@ -788,6 +795,7 @@ impl Conversation {
             }
             for (tool, guide) in [
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
+                ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
                 (
                     "look_through_camera",
                     prompts.pick(CAMERA_GUIDE, CAMERA_GUIDE_EN),

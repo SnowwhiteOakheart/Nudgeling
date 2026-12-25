@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - On one leg it has trouble keeping its balance, asks whether it may put the leg down, and falls over if you let it wait too long.
 - Ask her to look at your whole screen, not just at one window.
 - When she asks whether she may look at the screen, you can agree for the whole session, so she does not ask again until you end Nudgeling.
+- She starts the programs and games in your start menu when you ask her to, after a short question.
 
 ### Changed
 

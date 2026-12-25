@@ -16,6 +16,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Auf einem Bein hat sie Mühe mit dem Gleichgewicht, fragt, ob sie das Bein absetzen darf, und fällt um, wenn du sie zu lange warten lässt.
 - Bitte sie, sich deinen ganzen Bildschirm anzusehen, nicht nur ein einzelnes Fenster.
 - Wenn sie fragt, ob sie auf den Bildschirm schauen darf, kannst du für die ganze Sitzung zustimmen. Dann fragt sie nicht mehr, bis du Nudgeling beendest.
+- Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü, nach einer kurzen Rückfrage.
 
 ### Changed
 

@@ -178,7 +178,8 @@ model = "C:/models/Qwen3-Embedding-0.6B-Q8_0.gguf"
 min_similarity = 0.5                 # from which on a memory is related; depends on the model
 ```
 
-Programs it may start for you go into `apps.toml` in the same folder (name, full path, fixed arguments).
+On Windows it starts what is in your start menu, programs and games ("Öffne den Rechner", "Start Blender"). Others go into
+`apps.toml` in the same folder (name, full path, fixed arguments); on Linux only those are started.
 It asks with a yes and a no button in the speech bubble every time; `audit` in the console lists what it did.
 
 With `microphone = true` you can just speak. Without a headset switch off "Unterbrechen erlauben" in the menu so the buddy does not hear itself.

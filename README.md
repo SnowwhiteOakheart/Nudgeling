@@ -95,7 +95,7 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Weather** is off until you name a town or let Windows find your location. Open-Meteo then receives the town's name once,
   and after that only coordinates rounded to about a kilometre. Your location is never stored. An online model you enabled learns the
   town's name if it looks up the weather.
-* **App launches** require an entry on your allowlist and confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
+* **App launches** are limited to your start menu and your own list, and need confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,
   Nudgeling can start on another.

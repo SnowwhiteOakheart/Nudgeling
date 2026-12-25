@@ -1,18 +1,21 @@
-//! Programs the buddy may start, from `<data dir>/apps.toml`.
+//! Programs the buddy may start: those in the user's start menu and those in
+//! `<data dir>/apps.toml`, with full path and fixed arguments.
 //!
-//! The user lists them with full path and fixed arguments. The model only
-//! picks a name from that list; nothing it writes ever reaches a command
-//! line, and no shell is involved.
+//! The model only says a name. It is looked up in these two lists, and the
+//! user is asked with the name from the list; nothing the model writes ever
+//! reaches a command line.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::Context;
+use nudgeling_desktop::StartMenuEntry;
 use serde::Deserialize;
 
-const TEMPLATE: &str = r#"# Programs your Nudgeling may start when you ask for it.
-# It asks you every time before it does. Full path, no shell, fixed arguments.
+const TEMPLATE: &str = r#"# On Windows your Nudgeling finds the programs in your start menu by itself.
+# Here you can add others, or give one a name of your own.
+# It asks you every time before it starts one. Full path, no shell, fixed arguments.
 #
 # [apps.Rechner]
 # path = 'C:\Windows\System32\calc.exe'
@@ -116,6 +119,19 @@ pub trait Launcher: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// If it cannot be started.
     fn launch(&self, app: &App) -> std::io::Result<()>;
+
+    /// What is in the user's start menu; may block for a moment.
+    fn start_menu(&self) -> Vec<StartMenuEntry> {
+        Vec::new()
+    }
+
+    /// Starts an entry of [`Self::start_menu`].
+    ///
+    /// # Errors
+    /// If it cannot be started.
+    fn launch_entry(&self, entry: &StartMenuEntry) -> anyhow::Result<()> {
+        anyhow::bail!("no start menu for {}", entry.name)
+    }
 }
 
 /// Starts real processes.
@@ -136,11 +152,199 @@ impl Launcher for ProcessLauncher {
         });
         Ok(())
     }
+
+    fn start_menu(&self) -> Vec<StartMenuEntry> {
+        nudgeling_desktop::start_menu().unwrap_or_else(|err| {
+            tracing::warn!(%err, "start menu not read");
+            Vec::new()
+        })
+    }
+
+    fn launch_entry(&self, entry: &StartMenuEntry) -> anyhow::Result<()> {
+        Ok(nudgeling_desktop::start_entry(&entry.id)?)
+    }
+}
+
+/// Names of the same program, one group per line. The start menu speaks the
+/// language of the system, the user maybe another one.
+const SAME: &[&[&str]] = &[
+    &["rechner", "taschenrechner", "calculator"],
+    &["editor", "texteditor", "notepad"],
+    &[
+        "explorer",
+        "dateiexplorer",
+        "datei explorer",
+        "dateimanager",
+        "file explorer",
+    ],
+    &["einstellungen", "windows einstellungen", "settings"],
+    &["systemsteuerung", "control panel"],
+    &["fotos", "photos"],
+    &["kamera", "camera"],
+    &["uhr", "clock"],
+    &["kurznotizen", "sticky notes"],
+    &["audiorekorder", "sound recorder"],
+    &["medienwiedergabe", "media player"],
+    &["edge", "microsoft edge"],
+    &["visual studio code", "vs code", "vscode"],
+    &["terminal", "windows terminal"],
+];
+
+/// Words that belong to the sentence, not to the name.
+const FILLERS: &[&str] = &[
+    "das", "den", "die", "der", "the", "programm", "program", "app",
+];
+
+/// Small letters and digits, one space between words.
+fn plain(name: &str) -> String {
+    let lower = name.to_lowercase();
+    lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Neither a document, a web page, a folder nor something that removes a
+/// program.
+fn is_program(entry: &StartMenuEntry) -> bool {
+    const REMOVES: &[&str] = &[
+        "uninstall",
+        "deinstall",
+        "désinstall",
+        "desinstal",
+        "disinstalla",
+    ];
+    let (name, id) = (entry.name.to_lowercase(), entry.id.to_lowercase());
+    if REMOVES.iter().any(|word| name.contains(word)) {
+        return false;
+    }
+    if let Some((scheme, _)) = id.split_once("://") {
+        // Games of a store are started that way.
+        return !matches!(scheme, "http" | "https" | "file" | "mailto");
+    }
+    // Only what is not known to the system otherwise is named by its path.
+    !id.contains('\\') || id.ends_with(".exe") || id.ends_with(".msc")
+}
+
+/// How badly `name` fits `wanted`, both [`plain`]; `None` = not at all.
+fn misfit(name: &str, wanted: &str) -> Option<u8> {
+    let (solid, wanted_solid) = (name.replace(' ', ""), wanted.replace(' ', ""));
+    if solid == wanted_solid {
+        return Some(0);
+    }
+    if wanted_solid.chars().count() < 3 {
+        return None;
+    }
+    let words: Vec<&str> = name.split(' ').collect();
+    let starts = name.starts_with(wanted) && name[wanted.len()..].starts_with(' ');
+    if starts {
+        return Some(1);
+    }
+    if wanted.split(' ').all(|w| words.contains(&w)) {
+        return Some(2);
+    }
+    if solid.starts_with(&wanted_solid) {
+        return Some(3);
+    }
+    // Speech recognition writes names as it hears them.
+    // "Blendr" is close to the beginning of "Blender 5.3" as well.
+    let beginning = words[..words.len().min(wanted.split(' ').count())].concat();
+    let is_close = |name: &str| {
+        let length = name.chars().count().min(wanted_solid.chars().count());
+        slips_between(name, &wanted_solid) * 5 <= length
+    };
+    (is_close(&solid) || is_close(&beginning)).then_some(4)
+}
+
+/// How many letters have to be changed, added or left out.
+fn slips_between(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut corner = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.iter().enumerate() {
+            let change = corner + usize::from(x != *y);
+            corner = row[j + 1];
+            row[j + 1] = change.min(row[j] + 1).min(corner + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// The program in `menu` the user most likely means by `wanted`.
+#[must_use]
+pub fn best_match<'a>(menu: &'a [StartMenuEntry], wanted: &str) -> Option<&'a StartMenuEntry> {
+    let mut wanted = plain(wanted);
+    let kept: Vec<&str> = wanted.split(' ').filter(|w| !FILLERS.contains(w)).collect();
+    if !kept.is_empty() {
+        wanted = kept.join(" ");
+    }
+    if wanted.is_empty() {
+        return None;
+    }
+    let mut names = vec![wanted.as_str()];
+    if let Some(group) = SAME.iter().find(|group| group.contains(&wanted.as_str())) {
+        names.extend(group.iter().filter(|name| **name != wanted));
+    }
+    menu.iter()
+        .filter(|entry| is_program(entry))
+        .filter_map(|entry| {
+            let name = plain(&entry.name);
+            // Another name only counts if it is exactly that one.
+            let fits = names.iter().enumerate().filter_map(|(i, wanted)| {
+                misfit(&name, wanted).filter(|misfit| i == 0 || *misfit == 0)
+            });
+            fits.min()
+                .map(|misfit| ((misfit, name.chars().count()), entry))
+        })
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, entry)| entry)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_program_the_user_means() {
+        let menu: Vec<StartMenuEntry> = [
+            ("Rechner", "Some.Calculator!App"),
+            ("Editor", "Some.Notepad!App"),
+            ("Registrierungs-Editor", r"{F38B}\regedit.exe"),
+            ("Visual Studio", "VisualStudio.1"),
+            ("Visual Studio Code", "Some.Code"),
+            ("Deinstallieren Musik", r"C:\Musik\unins000.exe"),
+            ("Musik Handbuch", r"C:\Musik\manual.pdf"),
+            ("Musik im Netz", "https://example.com"),
+            ("Blender 5.3", "blender.5.3"),
+            ("Space Game® II", "steam://rungameid/1"),
+            ("Word", "Some.Word"),
+        ]
+        .map(|(name, id)| StartMenuEntry {
+            name: name.into(),
+            id: id.into(),
+        })
+        .into();
+        let find = |wanted| best_match(&menu, wanted).map(|entry| entry.name.as_str());
+        for (wanted, name) in [
+            ("den Taschenrechner", "Rechner"),
+            ("Calculator", "Rechner"),
+            ("notepad", "Editor"),
+            ("Editor", "Editor"),
+            ("visual studio", "Visual Studio"),
+            ("VS Code", "Visual Studio Code"),
+            ("VisualStudioCode", "Visual Studio Code"),
+            ("Blender", "Blender 5.3"),
+            ("Blendr", "Blender 5.3"),
+            ("space game", "Space Game® II"),
+        ] {
+            assert_eq!(find(wanted), Some(name), "{wanted}");
+        }
+        for nothing in ["Musik", "", "ab", "das Programm", "Excel", "Wort"] {
+            assert_eq!(find(nothing), None, "{nothing}");
+        }
+    }
 
     #[test]
     fn template_is_valid_and_empty() {
