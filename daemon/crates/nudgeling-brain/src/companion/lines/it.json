@@ -99,6 +99,8 @@
     "refuse_grumpy": ["No. Non mi va."],
     "refuse_no_desire": ["Mh, adesso non mi va."],
     "cannot": ["Adesso non si può."],
+    "may_lower_leg": ["Uff… posso rimettere giù la gamba?", "Ehi, traballo! Posso tornare su due piedi?"],
+    "fell_over": ["Ahi! Troppo tempo su una gamba sola.", "Patapum! L'avevo detto."],
     "can_do": ["So impostare timer, tirare i dadi, giocare a sasso, carta, forbici, ballare, leggere, pescare e altro.", "Chiedimi l'ora, un timer, qualcosa da mettere in lista, o gioca con me. So anche barzellette e storie!"],
     "joke": ["Cosa fa un pixel in vacanza? Si dissolve.", "Volevo riordinare, ma il cestino era così comodo.", "Qual è lo spuntino preferito dei computer? I chip.", "Come si chiama un boomerang che non torna? Bastone.", "Perché i fantasmi mentono male? Perché si vede attraverso.", "Cosa fa un pesce sul divano? Si riposa a pinne tese."],
     "not_understood": ["Scusa, questo non lo capisco.", "Non ho capito bene. Lo dici in un altro modo?", "Mmm. Intendi un gioco, un timer o la lista?"],

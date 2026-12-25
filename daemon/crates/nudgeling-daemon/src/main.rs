@@ -71,6 +71,13 @@ enum Command {
         #[arg(long)]
         host: Option<String>,
     },
+    /// For debugging: run a command of the developer console in the Nudgeling
+    /// that is running, e.g. `send nudge squeeze` or `send help`.
+    Send {
+        /// The command, as typed in the console.
+        #[arg(required = true, trailing_var_arg = true)]
+        command: Vec<String>,
+    },
     /// Print all visible windows seen by the desktop adapter.
     ListWindows,
     /// Start the voice loop from voice.toml, run scripted turns, print timings.
@@ -334,6 +341,11 @@ async fn main() -> anyhow::Result<()> {
             if ending == Ending::Restart {
                 println!("Start the daemon again: it then has the older memory.");
             }
+            Ok(())
+        }
+        Command::Send { command } => {
+            let answer = nudgeling_daemon::ipc::send_command(cli.port, &command.join(" ")).await?;
+            println!("{answer}");
             Ok(())
         }
         Command::VoiceTest {

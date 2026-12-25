@@ -77,6 +77,10 @@ topics! {
     RefuseNoDesire,
     /// Not possible right now.
     Cannot,
+    /// Stands on one leg and asks whether it may put the other one down.
+    MayLowerLeg,
+    /// Lost its balance and fell over.
+    FellOver,
     /// What it understands.
     CanDo,
     /// A joke.

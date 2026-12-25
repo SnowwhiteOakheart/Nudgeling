@@ -180,6 +180,13 @@ impl DesktopAdapter for MockDesktop {
         Ok(())
     }
 
+    fn maximize_window(&self, id: WindowId, on: bool) -> Result<()> {
+        let mut state = self.lock();
+        let window = state.windows.iter_mut().find(|w| w.id == id);
+        window.ok_or(DesktopError::WindowNotFound(id))?.is_maximized = on;
+        Ok(())
+    }
+
     fn is_fullscreen_active(&self) -> Result<bool> {
         Ok(self.lock().fullscreen)
     }

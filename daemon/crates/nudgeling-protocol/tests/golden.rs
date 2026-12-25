@@ -9,10 +9,10 @@ use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
     CarryState, CatchItem, DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Hand,
     HideState, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, LookTarget,
-    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OnlineFigure,
-    QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem, Temperament,
-    Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState,
-    WeatherProblem, WindowId, WindowInteraction, WornAt,
+    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg,
+    OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageToDaemon, TaskItem,
+    Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
+    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -28,6 +28,23 @@ fn assert_stage(msg: &StageToDaemon, expected: Value) {
     assert_eq!(actual, expected, "wire format changed for {msg:?}");
     let back: StageToDaemon = serde_json::from_value(expected).expect("deserialize");
     assert_eq!(&back, msg);
+}
+
+#[test]
+fn developer_console() {
+    assert_stage(
+        &StageToDaemon::Console {
+            token: "abc".into(),
+            line: "nudge squeeze".into(),
+        },
+        json!({"type": "console", "token": "abc", "line": "nudge squeeze"}),
+    );
+    assert_daemon(
+        &DaemonToStage::ConsoleAnswer {
+            text: "there it goes".into(),
+        },
+        json!({"type": "console_answer", "text": "there it goes"}),
+    );
 }
 
 fn interaction() -> WindowInteraction {
@@ -522,6 +539,18 @@ fn music_and_ball() {
         &DaemonToStage::Music { beat: None },
         json!({"type": "music"}),
     );
+    assert_daemon(&DaemonToStage::LowerLeg, json!({"type": "lower_leg"}));
+    for (state, name) in [
+        (OneLeg::Stands, "stands"),
+        (OneLeg::Wobbles, "wobbles"),
+        (OneLeg::Down, "down"),
+        (OneLeg::Fell, "fell"),
+    ] {
+        assert_stage(
+            &StageToDaemon::OnOneLeg { state },
+            json!({"type": "on_one_leg", "state": name}),
+        );
+    }
     assert_daemon(
         &DaemonToStage::PlayBall { skill: 0.5 },
         json!({"type": "play_ball", "skill": 0.5}),

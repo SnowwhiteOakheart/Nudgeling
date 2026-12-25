@@ -10,7 +10,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use nudgeling_daemon::body::{self, Answer};
-use nudgeling_daemon::ipc::{IpcServer, StageHub};
+use nudgeling_daemon::ipc::{IpcServer, RemoteCommand, StageHub, ask_console};
 use nudgeling_daemon::life::{self, Life};
 use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::SharedSettings;
@@ -58,6 +58,31 @@ async fn start() -> (Daemon, StageHub, Arc<MockDesktop>, CancellationToken) {
         is_foreground: true,
     });
     (daemon, hub, desk, shutdown)
+}
+
+#[tokio::test]
+async fn runs_commands_only_for_programs_with_the_token() {
+    let hub = StageHub::new();
+    let (console, mut commands) = tokio::sync::mpsc::channel::<RemoteCommand>(1);
+    let server = IpcServer::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), hub.clone())
+        .await
+        .expect("bind")
+        .with_console(console);
+    let addr = server.local_addr().expect("addr");
+    let token = server.token().as_str().to_owned();
+    let shutdown = CancellationToken::new();
+    tokio::spawn(server.run(shutdown.clone()));
+    assert!(ask_console(addr, "wrong", "mood").await.is_err());
+    assert!(commands.try_recv().is_err(), "nothing came through");
+    tokio::spawn(async move {
+        while let Some((line, answer)) = commands.recv().await {
+            let _ = answer.send(format!("did {line}"));
+        }
+    });
+    let answer = ask_console(addr, &token, "mood").await.expect("answer");
+    assert_eq!(answer, "did mood");
+    assert_eq!(hub.connected_stages(), 0, "this is no stage");
+    shutdown.cancel();
 }
 
 async fn recv(ws: &mut Ws) -> DaemonToStage {

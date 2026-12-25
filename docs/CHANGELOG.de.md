@@ -12,10 +12,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Eine Sprechtaste: Halte sie gedrückt und sprich, nur so lange ist das Mikrofon offen. Unter Stimme wählst du dafür eine beliebige Taste, eine Kombination oder eine Maustaste, zum Beispiel Maustaste 4.
 - Deine Figur kann hinter deinen Fenstern stehen: Mit Strg+Alt+U, einer eigenen Taste oder am Symbol neben der Uhr geht sie dorthin und kommt wieder nach vorn.
 - Deine Figur hebt auf Zuruf ein Bein und macht Liegestütze.
+- Bitte deine Figur, ein Fenster größer oder kleiner zu machen oder den Bildschirm füllen zu lassen. Sie geht hin und zieht oder schiebt es in Form.
+- Auf einem Bein hat sie Mühe mit dem Gleichgewicht, fragt, ob sie das Bein absetzen darf, und fällt um, wenn du sie zu lange warten lässt.
 
 ### Changed
 
 - Deine Figur antwortet rund eine Sekunde schneller, weil sie schon spricht, während der Rest des Satzes noch entsteht.
+- Wenn ihr langweilig ist, macht sich deine Figur schon nach 15 statt 30 Minuten ohne Beachtung an deinen Fenstern zu schaffen.
 
 ### Fixed
 

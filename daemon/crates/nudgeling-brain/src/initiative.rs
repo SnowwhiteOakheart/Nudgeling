@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 /// Silence before it wants attention.
-pub const SILENCE: Duration = Duration::from_secs(30 * 60);
+pub const SILENCE: Duration = Duration::from_secs(15 * 60);
 /// Shortest time between two actions.
 pub const PAUSE: Duration = Duration::from_secs(25 * 60);
 /// Most actions within an hour.
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(closed(|s| s.idle = None), Gate::BlindToInput);
         assert_eq!(closed(|s| s.idle = Some(Duration::ZERO)), Gate::HandsOn);
         assert_eq!(closed(|s| s.idle = Some(AWAY * 2)), Gate::Away);
-        assert_eq!(closed(|s| s.now_ms = 29 * MINUTE), Gate::NotLonely);
+        assert_eq!(closed(|s| s.now_ms = 14 * MINUTE), Gate::NotLonely);
         assert_eq!(closed(|s| s.drive = 0.1), Gate::NoDrive);
         assert_eq!(closed(|s| s.drive = f32::NAN), Gate::NoDrive);
     }
@@ -216,10 +216,10 @@ mod tests {
                 times.push(minute);
             }
         }
-        assert_eq!(times, [30, 55, 90, 115, 150, 175, 210, 235]);
+        assert_eq!(times, [15, 40, 75, 100, 135, 160, 195, 220]);
         engine.attention(240 * MINUTE);
         let s = Situation {
-            now_ms: 269 * MINUTE,
+            now_ms: 254 * MINUTE,
             ..open()
         };
         assert_eq!(engine.check(&s), Err(Gate::NotLonely));

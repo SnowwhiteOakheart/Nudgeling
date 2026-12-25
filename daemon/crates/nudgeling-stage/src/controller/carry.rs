@@ -3,7 +3,7 @@
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::rig::BodyState;
 use nudgeling_figure::{Joint, Ragdoll};
-use nudgeling_protocol::Locomotion;
+use nudgeling_protocol::{Locomotion, OneLeg};
 
 use super::perch::Perch;
 use super::{Controller, Event};
@@ -26,6 +26,8 @@ const GET_UP_TIME: f32 = 0.9;
 /// once the body lies nearly still (m/s).
 const TUMBLE_TIME: (f32, f32) = (0.8, 3.5);
 const LIES_STILL: f32 = 0.35;
+/// Losing its balance it goes over this fast (m/s).
+const TOPPLE_SPEED: f32 = 1.3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Carry {
@@ -116,6 +118,28 @@ impl Controller {
         if self.carry.state == Carry::Held {
             self.start_falling();
         }
+    }
+
+    /// Loses its balance and falls over to `side` (-1 left, 1 right), whether
+    /// it falls as a ragdoll otherwise or not.
+    pub(super) fn topple(&mut self, side: f32) {
+        self.stop_gesture();
+        self.events.push(Event::OneLeg(OneLeg::Fell));
+        let push = Vec3::new(side * TOPPLE_SPEED, 0.0, 0.0);
+        let Some(doll) = self.rig.make_ragdoll(push) else {
+            return;
+        };
+        self.rig.set_ragdoll(Some(&doll), 0.0);
+        self.carry = Carrying {
+            state: Carry::Tumbling,
+            body: CarryPhysics {
+                feet: self.anchor,
+                velocity: Vec2::ZERO,
+                drop_from: self.anchor.y,
+            },
+            doll: Some(doll),
+            ..Default::default()
+        };
     }
 
     /// Drops a figure that floats (after pushing a high window) to the floor.

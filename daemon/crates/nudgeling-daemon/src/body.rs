@@ -74,6 +74,8 @@ pub enum Move {
     Pastime(Activity),
     /// Throws a ball to the user.
     Ball,
+    /// Puts the raised leg down.
+    LowerLeg,
     /// Looks in from a corner of the screen with a very large head.
     Corner,
 }
@@ -140,7 +142,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 38] = [
+pub const ABILITIES: [Ability; 39] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -164,6 +166,7 @@ pub const ABILITIES: [Ability; 38] = [
     gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal im Kreis", "turn around once"),
     gesture("raise_right_leg", Gesture::RaiseRightLeg, false, "hebst dein rechtes Bein zur Seite", "raise your right leg to the side"),
     gesture("raise_left_leg", Gesture::RaiseLeftLeg, false, "hebst dein linkes Bein zur Seite", "raise your left leg to the side"),
+    going("lower_leg", Move::LowerLeg, "nimmst das erhobene Bein wieder runter", "put the raised leg down again"),
     gesture("push_ups", Gesture::PushUps, true, "machst ein paar Liegestütze", "do a few push-ups"),
     going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
     going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
@@ -341,7 +344,13 @@ impl Body {
             let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
             mood.snapshot().label == MoodLabel::Grumpy
         };
-        let excuse = life::lock(&self.companion).excuse(now, ability.hard, grumpy);
+        // Nobody has to be asked twice for that.
+        let is_relief = ability.what == Move::LowerLeg;
+        let excuse = if is_relief {
+            None
+        } else {
+            life::lock(&self.companion).excuse(now, ability.hard, grumpy)
+        };
         if let Some(excuse) = excuse {
             tracing::info!(ability = ability.name, ?excuse, "does not want to");
             self.hub.send(DaemonToStage::PlayGesture {
@@ -371,6 +380,14 @@ impl Body {
         }
     }
 
+    /// It stands on one leg and `text` lets it put the other one down: "Ja,
+    /// darfst du."
+    #[must_use]
+    pub fn hears_relief(&self, text: &str) -> Option<&'static Ability> {
+        let is_relief = self.view().one_leg && allows(text);
+        is_relief.then(|| ability("lower_leg")).flatten()
+    }
+
     fn view(&self) -> StageView {
         *self.stage.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -380,12 +397,17 @@ impl Body {
         match what {
             Move::Sit if sits => Err("you are sitting on a window already"),
             Move::GetDown if !sits => Err("you are standing on the floor already"),
+            Move::LowerLeg if !self.view().one_leg => {
+                Err("both your feet are on the floor already")
+            }
             Move::Gesture(
                 Gesture::Dance
                 | Gesture::Jump
                 | Gesture::Crouch
                 | Gesture::TurnAround
-                | Gesture::PushUps,
+                | Gesture::PushUps
+                | Gesture::RaiseRightLeg
+                | Gesture::RaiseLeftLeg,
             ) if sits => Err("you are sitting on a window and have to get down first"),
             _ => Ok(()),
         }
@@ -425,6 +447,10 @@ impl Body {
                 // The stage waits until it is down.
                 self.percher.leave();
                 self.hub.send(DaemonToStage::PeekFromCorner);
+                Ok(())
+            }
+            Move::LowerLeg => {
+                self.hub.send(DaemonToStage::LowerLeg);
                 Ok(())
             }
             Move::Gesture(gesture) => {
@@ -570,6 +596,80 @@ impl Body {
     }
 }
 
+/// A short yes, in any language it speaks.
+fn allows(text: &str) -> bool {
+    const YES: &[&str] = &[
+        "ja",
+        "jo",
+        "jap",
+        "klar",
+        "ok",
+        "okay",
+        "gerne",
+        "natürlich",
+        "darfst",
+        "runter",
+        "absetzen",
+        "yes",
+        "yeah",
+        "yep",
+        "sure",
+        "may",
+        "down",
+        "sí",
+        "si",
+        "claro",
+        "oui",
+        "sì",
+        "certo",
+        "sim",
+        "да",
+        "конечно",
+        "можно",
+        "はい",
+        "うん",
+        "いいよ",
+        "네",
+        "응",
+        "그래",
+        "是",
+        "好",
+        "好的",
+        "可以",
+    ];
+    const NO: &[&str] = &[
+        "nein",
+        "nicht",
+        "noch",
+        "nö",
+        "nee",
+        "oben",
+        "no",
+        "not",
+        "don",
+        "yet",
+        "stay",
+        "keep",
+        "non",
+        "pas",
+        "não",
+        "нет",
+        "не",
+        "いいえ",
+        "だめ",
+        "아니",
+        "안",
+        "不",
+        "不行",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    words.len() <= 8 && has(&words, YES) && !has(&words, NO)
+}
+
 /// How the user asks for an ability in one language.
 struct Phrase {
     ability: &'static str,
@@ -630,6 +730,7 @@ const GERMAN: &[Phrase] = &[
     phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[PUSH_UPS_DE]),
     phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[&["push"], &["ups", "up"]]),
     Phrase { most: 3, ..phrase("push_ups", PUSH_UPS_DE, &[], &[]) },
+    phrase("lower_leg", &["nimm", "nehme", "stell", "stelle", "setz", "setze", "lass"], &["runternehmen", "absetzen", "abstellen"], &[LEG_DE, &["runter", "herunter", "ab", "runternehmen", "absetzen", "abstellen"]]),
     phrase("raise_left_leg", LIFT_DE, LIFTING_DE, &[LEFT_DE, LEG_DE]),
     phrase("raise_right_leg", LIFT_DE, LIFTING_DE, &[LEG_DE]),
     phrase("raise_right_leg", RIGHT_DE, &[], &[LEG_DE, &["hoch"]]),
@@ -698,6 +799,7 @@ const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
 const ENGLISH: &[Phrase] = &[
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["pushups", "pushup"]]),
     phrase("push_ups", &["do", "show"], &["do", "show"], &[&["push"], &["ups", "up"]]),
+    phrase("lower_leg", &["put", "lower", "take"], &["put", "lower", "take"], &[LEG_EN, &["down", "lower"]]),
     phrase("raise_left_leg", LIFT_EN, LIFT_EN, &[&["left"], LEG_EN]),
     phrase("raise_right_leg", LIFT_EN, LIFT_EN, &[LEG_EN]),
     phrase("raise_left_leg", PUT_EN, PUT_EN, &[&["left"], LEG_EN, UP_EN]),
@@ -896,6 +998,28 @@ mod tests {
     }
 
     #[test]
+    fn understands_that_it_may_put_its_leg_down() {
+        for yes in [
+            "Ja!",
+            "Na klar, darfst du.",
+            "Okay, runter damit",
+            "Yes, you may.",
+            "はい",
+        ] {
+            assert!(allows(yes), "{yes}");
+        }
+        for no in [
+            "Nein.",
+            "Ja, aber noch nicht!",
+            "Bleib oben",
+            "Not yet",
+            "Wie spät ist es?",
+        ] {
+            assert!(!allows(no), "{no}");
+        }
+    }
+
+    #[test]
     fn every_phrase_names_an_ability() {
         for phrase in GERMAN.iter().chain(ENGLISH) {
             assert!(ability(phrase.ability).is_some(), "{}", phrase.ability);
@@ -930,6 +1054,7 @@ mod tests {
             ("Heb dein linkes Bein", "raise_left_leg"),
             ("Kannst du mal ein Bein heben?", "raise_right_leg"),
             ("Mach mal Liegestütze!", "push_ups"),
+            ("Nimm dein Bein wieder runter", "lower_leg"),
             ("Mach ein paar Push-ups", "push_ups"),
             ("Heb mal die linke Hand!", "raise_left_arm"),
             ("Kannst du bitte deinen linken Arm heben?", "raise_left_arm"),
@@ -1008,6 +1133,7 @@ mod tests {
             ("Tanz mal", "dance"),
             ("Raise your right arm", "raise_right_arm"),
             ("Lift your left leg", "raise_left_leg"),
+            ("Put your leg down", "lower_leg"),
             ("Can you do some push-ups?", "push_ups"),
             ("Can you lift your left hand?", "raise_left_arm"),
             ("Put your hands up", "raise_arms"),

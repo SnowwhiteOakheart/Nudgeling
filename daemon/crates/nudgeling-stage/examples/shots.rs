@@ -443,6 +443,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_gesture", "gesture": "push_ups"}))?;
                 s.play(if name == "push_ups_low" { 2.15 } else { 1.0 });
             }
+            "leg_wobbles" | "leg_falls" => {
+                s.tell(json!({"type": "play_gesture", "gesture": "raise_left_leg"}))?;
+                s.play(if name == "leg_falls" { 21.2 } else { 17.0 });
+            }
             gesture => s.tell(json!({"type": "play_gesture", "gesture": gesture}))?,
         }
         s.play(1.1);

@@ -226,6 +226,13 @@ cargo run -p nudgeling-daemon                                   # add `-- run --
 `help` in the console lists its commands, among them `windows`, `push right 400 <title>`, `mood`, `bond`, `memories`, `forget 12`,
 `gesture wave`, `peek`, `corner`, `icon`, `alarm 25 Tee`, `pomodoro start`, `hide`, `show`, `mute on`, `backup`, `backups` and
 `restore <file>`. The same works in the text field of the menu with a slash: `/push right 300 Editor`. `say <text>` talks to it.
+`grow <title>` and `shrink <title>` resize a window; `nudge [push|squeeze|peek]` does at once what it otherwise only does to
+windows when it is bored. The program that is running takes the same commands from a terminal, for debugging:
+
+```powershell
+dist\Nudgeling\nudgeling-daemon.exe send nudge squeeze
+```
+
 `run --temperament <curious|lazy|playful|cuddly|shy>` picks its character.
 
 Demos that only move a window of their own:

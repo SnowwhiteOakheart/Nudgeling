@@ -1046,7 +1046,10 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
 
     // First of all: who has the port has the memory for itself.
     let hub = StageHub::new();
-    let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone()).await?;
+    let (console, commands) = tokio::sync::mpsc::channel(4);
+    let server = IpcServer::bind_for_user(config.ipc_addr, hub.clone())
+        .await?
+        .with_console(console);
     let guests = server.guests();
     let repair = backup::look_after(&config.data_dir, &config.data_dir.join(MEMORY_FILE));
     let memory = open_memory(&config.data_dir);
@@ -1245,6 +1248,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         None => {}
     }
     tasks.spawn(recollect_loop(ctx.clone()));
+    tasks.spawn(remote_console(ctx.clone(), commands));
     if config.console {
         tasks.spawn(console_loop(ctx.clone()));
         println!("Nudgeling daemon ready. Type 'help' for commands.");
@@ -1714,6 +1718,9 @@ async fn stage_event_loop(ctx: Ctx) {
                     tracing::warn!("memories not read: {err:#}");
                 }
             }
+            // Answered by the server itself.
+            StageToDaemon::Console { .. } => {}
+            StageToDaemon::OnOneLeg { state } => ctx.life.on_one_leg(state),
             // The `Confirmer` listens itself.
             StageToDaemon::ConfirmationAnswered { .. } => {}
             StageToDaemon::TakesClicks { on } => {
@@ -1917,6 +1924,28 @@ fn spawn_stdin_reader() -> tokio::sync::mpsc::UnboundedReceiver<String> {
     rx
 }
 
+/// Commands of `nudgeling-daemon send`, for debugging the running program.
+async fn remote_console(
+    ctx: Ctx,
+    mut commands: tokio::sync::mpsc::Receiver<crate::ipc::RemoteCommand>,
+) {
+    loop {
+        let (line, answer) = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            command = commands.recv() => match command {
+                Some(command) => command,
+                None => return,
+            },
+        };
+        let text = match console::parse(&line) {
+            Ok(None) => String::new(),
+            Ok(Some(cmd)) => execute(&ctx, cmd).await,
+            Err(err) => format!("error: {err}"),
+        };
+        let _ = answer.send(text);
+    }
+}
+
 async fn console_loop(ctx: Ctx) {
     let mut lines = spawn_stdin_reader();
     loop {
@@ -2086,6 +2115,16 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             match ctx.change_settings(|s| s.nudges_windows = on).await {
                 Ok(()) => format!("nudges {}", if on { "on" } else { "off" }),
                 Err(err) => format!("error: not stored: {err:#}"),
+            }
+        }
+        ConsoleCommand::Nudge(how) => {
+            if ctx.life.seek_attention_now(how) {
+                "there it goes".to_owned()
+            } else {
+                "nothing to do it with: there has to be a window on its screen that is neither \
+                 in front nor maximized nor covered by another one (for squeeze at least 700 px \
+                 wide)"
+                    .to_owned()
             }
         }
         ConsoleCommand::Nudges(None) => match ctx.life.may_nudge() {

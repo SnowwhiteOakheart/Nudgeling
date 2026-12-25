@@ -68,6 +68,9 @@ pub struct PushPlan {
     /// The window is squeezed instead of moved: only the pushed edge gives way,
     /// from this rect on.
     pub squeeze: Option<ScreenRect>,
+    /// The window changes its size instead: all edges go from the first rect to
+    /// the second.
+    pub resize: Option<(ScreenRect, ScreenRect)>,
     /// Window to move.
     pub window: WindowId,
     /// Start position (visible frame top-left).
@@ -172,6 +175,15 @@ impl PushPlan {
         rect
     }
 
+    /// The window at `progress` of a change of its size.
+    #[must_use]
+    pub fn resized(from: ScreenRect, to: ScreenRect, progress: f32) -> ScreenRect {
+        let at = |a, b| lerp_i32(a, b, progress);
+        let (x, y) = (at(from.x, to.x), at(from.y, to.y));
+        let (right, bottom) = (at(from.right(), to.right()), at(from.bottom(), to.bottom()));
+        ScreenRect::new(x, y, right - x, bottom - y)
+    }
+
     fn drift_tolerance(&self) -> f32 {
         let distance =
             f64::from((self.end.x - self.start.x).abs() + (self.end.y - self.start.y).abs());
@@ -215,7 +227,10 @@ pub async fn run_push(
 
         let elapsed = started.elapsed().min(plan.duration);
         let (position, progress) = plan.position_at(elapsed);
-        if position != last_commanded || ticks == 0 {
+        if let Some((from, to)) = plan.resize {
+            let rect = PushPlan::resized(from, to, progress);
+            desktop.set_window_rect(plan.window, rect)?;
+        } else if position != last_commanded || ticks == 0 {
             match plan.squeeze {
                 Some(from) => {
                     desktop.set_window_rect(plan.window, plan.squeezed(from, position))?
@@ -296,6 +311,7 @@ mod tests {
     fn position_is_function_of_time() {
         let plan = PushPlan {
             squeeze: None,
+            resize: None,
             window: WindowId(1),
             start: ScreenPoint::new(100, 50),
             end: ScreenPoint::new(500, 50),
@@ -336,6 +352,7 @@ mod tests {
         let desk = mock_with_window();
         let plan = PushPlan {
             squeeze: None,
+            resize: None,
             window: WindowId(9),
             start: ScreenPoint::new(100, 100),
             end: ScreenPoint::new(400, 100),
@@ -365,6 +382,7 @@ mod tests {
         let desk = mock_with_window();
         let plan = PushPlan {
             squeeze: None,
+            resize: None,
             window: WindowId(9),
             start: ScreenPoint::new(100, 100),
             end: ScreenPoint::new(400, 100),
@@ -389,6 +407,7 @@ mod tests {
         let desk = MockDesktop::new();
         let plan = PushPlan {
             squeeze: None,
+            resize: None,
             window: WindowId(404),
             start: ScreenPoint::new(0, 0),
             end: ScreenPoint::new(10, 0),

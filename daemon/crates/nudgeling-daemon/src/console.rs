@@ -15,6 +15,8 @@ commands:
   windows                                   list visible windows
   push <left|right> <px> [ms] <title...>    push window whose title contains <title>
   pull <left|right> <px> [ms] <title...>    pull window whose title contains <title>
+  grow | shrink <title...>                  make that window bigger or smaller
+  nudge [push|squeeze|peek]                 do now what it does to windows when it is bored
   expr <neutral|happy|angry|sad|relaxed|surprised|strain|focused> [weight]
   look <cursor|user|forward>
   gesture <wave|stretch|cheer|flinch|sulk|nuzzle|yawn|rub_eyes|bow|heart|think|sigh|dance|
@@ -59,6 +61,17 @@ pub enum ExploreWish {
     Down(Option<Descent>),
 }
 
+/// How it seeks attention.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attention {
+    /// Pushes a window a little.
+    Push,
+    /// Makes one narrower for a minute.
+    Squeeze,
+    /// Looks over the edge of one.
+    Peek,
+}
+
 /// A parsed console command.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ConsoleCommand {
@@ -79,6 +92,8 @@ pub enum ConsoleCommand {
         /// Case-insensitive title substring.
         title: String,
     },
+    /// Seeks attention now, whatever holds it back.
+    Nudge(Option<Attention>),
     /// Set expression.
     Expression {
         /// Preset.
@@ -312,6 +327,29 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ConsoleCommand::Say(rest.join(" "))
         }
         "quit" | "exit" => ConsoleCommand::Quit,
+        "grow" | "shrink" => {
+            if rest.is_empty() {
+                return err(format!("usage: {head} <title...>"));
+            }
+            ConsoleCommand::Interact {
+                kind: if head.eq_ignore_ascii_case("grow") {
+                    InteractionKind::Grow
+                } else {
+                    InteractionKind::Shrink
+                },
+                direction: HorizontalDirection::Left,
+                distance_px: 0,
+                duration: Duration::from_millis(1500),
+                title: rest.join(" "),
+            }
+        }
+        "nudge" => ConsoleCommand::Nudge(match rest.first() {
+            None => None,
+            Some(&"push") => Some(Attention::Push),
+            Some(&"squeeze") => Some(Attention::Squeeze),
+            Some(&"peek") => Some(Attention::Peek),
+            Some(_) => return err("usage: nudge [push|squeeze|peek]"),
+        }),
         "push" | "pull" => {
             let kind = if head.eq_ignore_ascii_case("push") {
                 InteractionKind::Push
@@ -424,6 +462,7 @@ mod tests {
         assert!(parse("push right -5 x").is_err());
         assert!(parse("push right 10").is_err());
         assert!(parse("dance").is_err());
+        assert!(parse("grow").is_err() && parse("nudge hard").is_err());
         assert_eq!(parse("   ").expect("ok"), None);
     }
 
@@ -514,6 +553,13 @@ mod tests {
         );
         assert!(parse("quiet 25:00 07:00").is_err());
         assert_eq!(parse("stand").expect("ok"), Some(ConsoleCommand::Stand));
+        let squeeze = Some(ConsoleCommand::Nudge(Some(Attention::Squeeze)));
+        assert_eq!(parse("nudge squeeze").expect("ok"), squeeze);
+        assert!(matches!(
+            parse("shrink my editor").expect("ok"),
+            Some(ConsoleCommand::Interact { kind: InteractionKind::Shrink, title, .. })
+                if title == "my editor"
+        ));
         assert_eq!(parse("peek").expect("ok"), Some(ConsoleCommand::Peek));
         assert_eq!(parse("icon").expect("ok"), Some(ConsoleCommand::Icon));
         assert_eq!(parse("corner").expect("ok"), Some(ConsoleCommand::Corner));

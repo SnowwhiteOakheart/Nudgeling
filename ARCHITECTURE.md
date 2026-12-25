@@ -161,12 +161,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
+| `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
 | `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
+| `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
 | `album` | skills, what it fished and first times, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
@@ -184,6 +186,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `hello` | stage version, pid (excluded from window lists), overlay rect, list of monitors (home first; keeps pushed windows reachable), `guest` for a visitor. Sent again when the monitors change |
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
+| `console` | in place of the first `hello`: the token of this run and a command of the developer console (`nudgeling-daemon send …`); answered with `console_answer` |
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
@@ -192,6 +195,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
 | `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row in the menu is over |
+| `on_one_leg` | `stands`, `wobbles` (it asks whether it may put the leg down), `down`, `fell` |
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
@@ -668,10 +672,11 @@ an argument names the first closed one:
   (an unknown state counts as one); not talking, moving or sitting;
 * hands off keyboard and mouse for 8 s, but input within the last 5 min. Backends without
   `idle_time` (Wayland) therefore never act;
-* no touch or conversation for 30 min; at least 25 min since the last time and at most 2 per hour;
+* no touch or conversation for 15 min; at least 25 min since the last time and at most 2 per hour;
 * `initiative_drive` of at least 0.45.
 
-Never the window in use, a maximized or tiny one, or one hidden behind another.
+Never the window in use, a maximized or tiny one, or one hidden behind another. `nudge [push|squeeze|peek]` does it at once,
+whatever the gates say (for debugging; not in the menu).
 
 ---
 

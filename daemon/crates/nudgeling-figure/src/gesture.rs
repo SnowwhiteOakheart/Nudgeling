@@ -78,8 +78,8 @@ gestures! {
     Shiver "shiver" 3.2,
     Fan "fan" 3.4,
     Shelter "shelter" 3.0,
-    RaiseRightLeg "raise_right_leg" 3.8,
-    RaiseLeftLeg "raise_left_leg" 3.8,
+    RaiseRightLeg "raise_right_leg" 24.0,
+    RaiseLeftLeg "raise_left_leg" 24.0,
     PushUps "push_ups" 7.6,
 }
 
@@ -131,6 +131,12 @@ const TOES: f32 = 0.08;
 const PRONE_HANDS: (f32, f32, f32) = (0.11, 0.025, 0.75);
 /// A leg is raised to the side this far (radians).
 const LEG_UP: f32 = 0.85;
+/// On one leg it begins to sway, asks whether it may put the other one down,
+/// falls over in the end, or takes this long to put it down (s).
+const SWAYS_FROM_S: f32 = 2.0;
+pub const WOBBLES_S: f32 = 8.0;
+pub const FALLS_S: f32 = 21.0;
+pub const LEG_DOWN_S: f32 = 1.1;
 
 impl Gesture {
     /// Counts with the fist first.
@@ -332,6 +338,30 @@ impl Gesture {
         }
     }
 
+    /// Stands on one leg until it may put the other one down.
+    #[must_use]
+    pub const fn is_on_one_leg(self) -> bool {
+        matches!(self, Self::RaiseRightLeg | Self::RaiseLeftLeg)
+    }
+
+    /// How hard it is to keep the balance, 0..1.
+    fn struggle(self, t: f32) -> f32 {
+        if self.is_on_one_leg() {
+            smoothstep(SWAYS_FROM_S, FALLS_S - 3.0, t)
+                * smoothstep(0.0, LEG_DOWN_S, self.duration() - t)
+        } else {
+            0.0
+        }
+    }
+
+    /// How far the whole body leans to its side while it loses the balance,
+    /// radians.
+    #[must_use]
+    pub fn sway(self, t: f32) -> f32 {
+        let swings = 0.07 * (t * 3.1).sin() + 0.05 * (t * 5.3).sin();
+        self.struggle(t) * swings
+    }
+
     /// How far a leg is raised to the side, radians.
     #[must_use]
     pub fn leg_lift(self, is_left: bool, t: f32) -> f32 {
@@ -341,7 +371,8 @@ impl Gesture {
             _ => false,
         };
         if lifts {
-            LEG_UP * smoothstep(0.1, 1.0, t) * smoothstep(0.1, 1.0, self.duration() - t)
+            let sinks = 1.0 - self.struggle(t) * (0.2 + 0.12 * (t * 4.1).sin());
+            LEG_UP * sinks * smoothstep(0.1, 1.0, t) * smoothstep(0.1, 1.0, self.duration() - t)
         } else {
             0.0
         }
@@ -522,8 +553,11 @@ impl Gesture {
             }
             Self::Fan => from_head(out * (0.125 + 0.02 * (t * FANS).sin()), -0.06, 0.09),
             Self::Shelter => from_head(out * 0.07, 0.15, 0.03),
-            // For balance.
-            Self::RaiseRightLeg | Self::RaiseLeftLeg => from_hips(out * 0.26, 0.14, 0.04),
+            // For balance; they row when it gets hard.
+            Self::RaiseRightLeg | Self::RaiseLeftLeg => {
+                let rows = self.struggle(t) * (t * 6.4 + out).sin();
+                from_hips(out * 0.26, 0.14 + 0.09 * rows, 0.04 + 0.05 * rows)
+            }
             Self::PushUps => {
                 let angle = self.prone(t);
                 let (sin, cos) = angle.sin_cos();
@@ -858,8 +892,16 @@ mod tests {
             (0.0..0.06).contains(&above_the_floor),
             "{above_the_floor}: hands on the floor"
         );
-        assert!(G::RaiseLeftLeg.leg_lift(true, 1.9) > 0.8);
+        assert!(G::RaiseLeftLeg.leg_lift(true, 1.9) > 0.8 && G::RaiseLeftLeg.sway(1.9) == 0.0);
         assert!(G::RaiseLeftLeg.leg_lift(false, 1.9) == 0.0);
+        let sways = |from: u8| {
+            let times = (0..40_u8).map(|i| f32::from(from) + f32::from(i) * 0.05);
+            times
+                .map(|t| G::RaiseLeftLeg.sway(t).abs())
+                .fold(0.0, f32::max)
+        };
+        assert!(sways(3) < sways(9) && sways(9) < sways(17), "ever more");
+        assert!(sways(17) > 0.08);
         assert!(G::Crouch.squat(1.5) > 1.2 && G::Crouch.hop(1.5) == 0.0);
         let turns: Vec<f32> = (0..37u8)
             .map(|i| G::TurnAround.turn(f32::from(i) * 0.05))

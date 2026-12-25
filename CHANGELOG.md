@@ -13,10 +13,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A key to talk: hold it and speak, and the microphone is open only for as long. Under Voice you choose any key, a combination or a mouse button such as button 4.
 - Your companion can stand behind your windows: with Ctrl+Alt+U, a key of your own or at the icon beside the clock it goes there and comes back in front.
 - Your companion raises a leg and does push-ups when you ask for it.
+- Ask your companion to make a window bigger or smaller, or to let it fill the screen. It walks over and pulls or pushes it into size.
+- On one leg it has trouble keeping its balance, asks whether it may put the leg down, and falls over if you let it wait too long.
 
 ### Changed
 
 - Your companion answers aloud about a second sooner, because it begins to speak while the rest of the sentence is still being made.
+- When it is bored, your companion turns to your windows after 15 minutes without attention instead of 30.
 
 ### Fixed
 

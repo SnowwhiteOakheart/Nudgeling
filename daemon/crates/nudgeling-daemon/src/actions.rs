@@ -37,6 +37,16 @@ pub enum InteractionKind {
     Pull,
     /// Pushes one edge inwards: the window gets narrower for a while.
     Squeeze,
+    /// Pulls the window bigger on all sides, for good.
+    Grow,
+    /// Pushes it smaller on all sides, for good.
+    Shrink,
+}
+
+impl InteractionKind {
+    const fn resizes(self) -> bool {
+        matches!(self, Self::Grow | Self::Shrink)
+    }
 }
 
 /// A requested window interaction.
@@ -46,9 +56,10 @@ pub struct WindowAction {
     pub kind: InteractionKind,
     /// Target window.
     pub window: WindowId,
-    /// Movement direction.
+    /// Movement direction. [`InteractionKind::Grow`] takes the side with more
+    /// room instead.
     pub direction: HorizontalDirection,
-    /// Requested distance (positive pixels).
+    /// Requested distance (positive pixels); a change of the size has its own.
     pub distance_px: i32,
     /// Move-phase duration.
     pub duration: Duration,
@@ -122,6 +133,9 @@ pub enum ActionError {
     /// Stage did not reach the window in time.
     #[error("stage did not reach the window within {0:?}")]
     ContactTimeout(Duration),
+    /// It is as big or as small as it gets.
+    #[error("the window cannot get any {0}")]
+    NoRoom(&'static str),
     /// Interpolator failed.
     #[error(transparent)]
     Push(#[from] PushError),
@@ -165,6 +179,38 @@ struct Borrowed {
     until: tokio::time::Instant,
 }
 
+/// Bigger and smaller, in percent of each side.
+const GROWS_TO: i32 = 135;
+const SHRINKS_TO: i32 = 75;
+/// It never makes a window smaller than this.
+const LEAST_SIZE_PX: (i32, i32) = (480, 320);
+/// Stays free at the bottom of the screen, where the taskbar may be.
+const TASKBAR_PX: i32 = 56;
+
+/// The window bigger or smaller around its middle, within `screen`; `None` if
+/// it makes no difference.
+fn resized(from: ScreenRect, grows: bool, screen: Option<ScreenRect>) -> Option<ScreenRect> {
+    let side = |now: i32, least: i32, most: Option<i32>| {
+        if grows {
+            let wanted = now.saturating_mul(GROWS_TO) / 100;
+            wanted.min(most.unwrap_or(wanted)).max(now)
+        } else {
+            (now.saturating_mul(SHRINKS_TO) / 100).max(least.min(now))
+        }
+    };
+    let usable = screen.map(|s| ScreenRect::new(s.x, s.y, s.width, s.height - TASKBAR_PX));
+    let width = side(from.width, LEAST_SIZE_PX.0, usable.map(|s| s.width));
+    let height = side(from.height, LEAST_SIZE_PX.1, usable.map(|s| s.height));
+    let mut x = from.x - (width - from.width) / 2;
+    let mut y = from.y - (height - from.height) / 2;
+    if let Some(s) = usable.filter(|_| grows) {
+        x = x.min(s.right() - width).max(s.x);
+        y = y.min(s.bottom() - height).max(s.y);
+    }
+    let gained = (width - from.width).abs() + (height - from.height).abs();
+    (gained >= 16).then(|| ScreenRect::new(x, y, width, height))
+}
+
 /// How much of `wanted` a window of this width gives: at most a third.
 fn squeeze_room(width: i32, wanted: i32) -> i32 {
     wanted
@@ -191,17 +237,23 @@ const TITLE_BAR_PX: i32 = 40;
 /// Monitors this close count as touching.
 const TOUCH_PX: i32 = 8;
 
-fn horizontal_range(screens: &[ScreenRect], window: &ScreenRect) -> Option<(i32, i32)> {
+/// The monitor most of `window` is on; `None` if it is on none of them.
+fn home_of(screens: &[ScreenRect], window: &ScreenRect) -> Option<ScreenRect> {
     let overlap = |s: &ScreenRect| {
         let w = s.right().min(window.right()) - s.x.max(window.x);
         let h = s.bottom().min(window.bottom()) - s.y.max(window.y);
         i64::from(w.max(0)) * i64::from(h.max(0))
     };
-    // A window on none of the monitors is left alone.
-    let home = screens
+    screens
         .iter()
         .max_by_key(|s| overlap(s))
-        .filter(|s| overlap(s) > 0)?;
+        .filter(|s| overlap(s) > 0)
+        .copied()
+}
+
+fn horizontal_range(screens: &[ScreenRect], window: &ScreenRect) -> Option<(i32, i32)> {
+    // A window on none of the monitors is left alone.
+    let home = home_of(screens, window)?;
     let shows_title = |s: &ScreenRect| s.y <= window.y && window.y + TITLE_BAR_PX <= s.bottom();
     let (mut left, mut right) = (home.x, home.right());
     // Every pass adds at least one monitor or ends the search.
@@ -257,6 +309,15 @@ impl ActionRunner {
         horizontal_range(&screens, window)
     }
 
+    /// The monitor most of `window` is on.
+    fn screen_of(&self, window: &ScreenRect) -> Option<ScreenRect> {
+        let screens = self
+            .screens
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        home_of(&screens, window)
+    }
+
     /// Computes the clamped end position.
     fn target_position(&self, info: &WindowInfo, action: &WindowAction) -> ScreenPoint {
         let start = info.rect.origin();
@@ -306,7 +367,8 @@ impl ActionRunner {
         }
 
         let squeezes = action.kind == InteractionKind::Squeeze;
-        if squeezes && !caps.resize_windows {
+        let resizes = action.kind.resizes();
+        if (squeezes || resizes) && !caps.resize_windows {
             return Err(ActionError::Unsupported(DesktopError::Unsupported {
                 backend: self.desktop.backend(),
                 operation: "set_window_rect",
@@ -314,19 +376,42 @@ impl ActionRunner {
             }));
         }
 
+        let grows = action.kind == InteractionKind::Grow;
+        let resize = if resizes {
+            let to = resized(info.rect, grows, self.screen_of(&info.rect));
+            let no_room = ActionError::NoRoom(if grows { "bigger" } else { "smaller" });
+            Some((info.rect, to.ok_or(no_room)?))
+        } else {
+            None
+        };
+        let direction = match resize {
+            Some((from, to)) if grows => {
+                if to.right() - from.right() >= from.x - to.x {
+                    HorizontalDirection::Right
+                } else {
+                    HorizontalDirection::Left
+                }
+            }
+            _ => action.direction,
+        };
+
         let action_id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let end = if squeezes {
+        let end = if let Some((_, to)) = resize {
+            to.origin()
+        } else if squeezes {
             let dx = action.direction.sign() * squeeze_room(info.rect.width, action.distance_px);
             ScreenPoint::new(info.rect.x + dx, info.rect.y)
         } else {
             self.target_position(&info, &action)
         };
-        let distance_px = (end.x - info.rect.x).abs();
+        let distance_px = resize.map_or((end.x - info.rect.x).abs(), |(from, to)| {
+            (to.x - from.x).abs().max((to.right() - from.right()).abs())
+        });
         let interaction = WindowInteraction {
             action_id,
             window: action.window,
             window_rect: info.rect,
-            direction: action.direction,
+            direction,
             distance_px,
             duration_ms: u32::try_from(action.duration.as_millis()).unwrap_or(u32::MAX),
             effort: action.effort.clamp(0.0, 1.0),
@@ -336,10 +421,10 @@ impl ActionRunner {
         let mut events = self.hub.subscribe_events();
         self.hub.send(match action.kind {
             // Looks the same.
-            InteractionKind::Push | InteractionKind::Squeeze => {
+            InteractionKind::Push | InteractionKind::Squeeze | InteractionKind::Shrink => {
                 DaemonToStage::PushWindow(interaction)
             }
-            InteractionKind::Pull => DaemonToStage::PullWindow(interaction),
+            InteractionKind::Pull | InteractionKind::Grow => DaemonToStage::PullWindow(interaction),
         });
 
         let report = |outcome, final_position, ticks, move_duration| ActionReport {
@@ -379,6 +464,7 @@ impl ActionRunner {
         let watcher = tokio::spawn(watch_interrupts(events, action_id, cancel.clone()));
         let plan = PushPlan {
             squeeze: squeezes.then_some(info.rect),
+            resize,
             window: action.window,
             start: info.rect.origin(),
             end,
@@ -390,8 +476,10 @@ impl ActionRunner {
         };
         let hub = self.hub.clone();
         let size = info.rect;
-        let rect_at = |position| {
-            if squeezes {
+        let rect_at = |position, progress| {
+            if let Some((from, to)) = resize {
+                PushPlan::resized(from, to, progress)
+            } else if squeezes {
                 plan.squeezed(size, position)
             } else {
                 size.with_origin(position)
@@ -402,7 +490,7 @@ impl ActionRunner {
         let move_started = tokio::time::Instant::now();
         let mut result = interpolator::run_push(&plan, self.desktop.as_ref(), &cancel, |tick| {
             ticks = ticks.saturating_add(1);
-            last = rect_at(tick.position);
+            last = rect_at(tick.position, tick.progress);
             hub.send(DaemonToStage::WindowMoved {
                 action_id,
                 window: action.window,
@@ -413,9 +501,19 @@ impl ActionRunner {
         })
         .await;
         watcher.abort();
-        if squeezes {
+        if squeezes || resizes {
             // Windows follow with a short delay.
             tokio::time::sleep(SETTLES).await;
+        }
+        if resizes
+            && result.is_ok()
+            && let Ok(now) = self.desktop.window_info(action.window)
+            && now.rect == size
+        {
+            result = Err(PushError::WindowNotFollowing {
+                expected: end,
+                actual: now.rect.origin(),
+            });
         }
         if squeezes && let Some(rect) = self.stopped_early(action.window, size, last) {
             // It does not get any narrower: that is it, then.
@@ -703,6 +801,44 @@ mod tests {
                 assert_eq!(desk.window_info(id).expect("window").rect, was);
             }
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn makes_windows_bigger_and_smaller() {
+        let desk = Arc::new(MockDesktop::new());
+        desk.insert_window(window(false));
+        let r = runner(Arc::clone(&desk));
+        r.set_screens(ScreenRect::new(0, 0, 1920, 1080), vec![]);
+        let as_now = |kind| WindowAction { kind, ..push(0) };
+        let rect = || desk.window_info(WindowId(5)).expect("window").rect;
+        let was = rect();
+        r.execute(as_now(InteractionKind::Grow))
+            .await
+            .expect("grow");
+        let big = rect();
+        assert_eq!((big.width, big.height), (810, 540));
+        for _ in 0..8 {
+            let _ = r.execute(as_now(InteractionKind::Grow)).await;
+        }
+        let whole = rect();
+        assert_eq!((whole.x, whole.y, whole.width), (0, 0, 1920));
+        assert!(
+            whole.bottom() <= 1080 - TASKBAR_PX,
+            "the taskbar stays free"
+        );
+        let more = r.execute(as_now(InteractionKind::Grow)).await;
+        assert!(matches!(more, Err(ActionError::NoRoom("bigger"))));
+        r.execute(as_now(InteractionKind::Shrink))
+            .await
+            .expect("shrink");
+        assert_eq!(rect().width, 1440);
+        for _ in 0..8 {
+            let _ = r.execute(as_now(InteractionKind::Shrink)).await;
+        }
+        assert_eq!((rect().width, rect().height), LEAST_SIZE_PX);
+        assert!(rect() != was);
+        r.give_back(true);
+        assert_eq!(rect().width, LEAST_SIZE_PX.0, "it stays for good");
     }
 
     #[test]

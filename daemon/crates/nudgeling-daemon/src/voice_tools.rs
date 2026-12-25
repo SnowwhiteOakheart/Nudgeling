@@ -64,6 +64,7 @@ pub struct DesktopTools {
 /// Most window moves the model gets within [`MOVES_WITHIN`].
 const MAX_MOVES: usize = 6;
 const MOVES_WITHIN: Duration = Duration::from_secs(60);
+const TOO_MANY_MOVES: &str = "not done: you moved enough windows for now, take a break";
 
 /// What the model wants to know about a picture.
 fn question_in(args: &Value, otherwise: &str) -> String {
@@ -609,6 +610,25 @@ impl DesktopTools {
         true
     }
 
+    fn start(&self, action: WindowAction) {
+        let runner = Arc::clone(&self.runner);
+        let id = action.window;
+        let companion = self.companion.clone();
+        tokio::spawn(async move {
+            match runner.execute(action).await {
+                Ok(report) => {
+                    tracing::info!(window = %id, outcome = ?report.outcome, "voice window action done");
+                    if let (ActionOutcome::Completed, Some(companion)) =
+                        (report.outcome, &companion)
+                    {
+                        life::lock(companion).played(Now::at(&Local::now()));
+                    }
+                }
+                Err(e) => tracing::warn!(window = %id, "voice window action failed: {e}"),
+            }
+        });
+    }
+
     fn move_window(&self, args: &Value) -> String {
         let target = args
             .get("target")
@@ -648,9 +668,9 @@ impl DesktopTools {
             );
         }
         if !self.may_move() {
-            return "not done: you moved enough windows for now, take a break".to_owned();
+            return TOO_MANY_MOVES.to_owned();
         }
-        let action = WindowAction {
+        self.start(WindowAction {
             kind,
             window: window.id,
             direction,
@@ -659,22 +679,6 @@ impl DesktopTools {
                 u64::try_from(distance_px).unwrap_or(350) * 5 + 600,
             ),
             effort: 0.6,
-        };
-        let runner = Arc::clone(&self.runner);
-        let id = window.id;
-        let companion = self.companion.clone();
-        tokio::spawn(async move {
-            match runner.execute(action).await {
-                Ok(report) => {
-                    tracing::info!(window = %id, outcome = ?report.outcome, "voice window action done");
-                    if let (ActionOutcome::Completed, Some(companion)) =
-                        (report.outcome, &companion)
-                    {
-                        life::lock(companion).played(Now::at(&Local::now()));
-                    }
-                }
-                Err(e) => tracing::warn!(window = %id, "voice window action failed: {e}"),
-            }
         });
         format!(
             "started: you now walk over and {} '{}' {} by about {distance_px} px (takes a few seconds)",
@@ -690,6 +694,46 @@ impl DesktopTools {
                 "right"
             }
         )
+    }
+
+    fn resize_window(&self, args: &Value) -> String {
+        let target = args.get("target").and_then(Value::as_str);
+        let window = match self.find_window(target.unwrap_or("focused")) {
+            Ok(window) => window,
+            Err(e) => return format!("error: {e}"),
+        };
+        let size = args.get("size").and_then(Value::as_str).unwrap_or_default();
+        let kind = match (size, window.is_maximized) {
+            ("bigger" | "maximum", true) => {
+                return "not done: the window fills the whole screen already".into();
+            }
+            ("bigger", false) => InteractionKind::Grow,
+            ("smaller", false) => InteractionKind::Shrink,
+            ("maximum" | "smaller", _) => {
+                if !self.may_move() {
+                    return TOO_MANY_MOVES.to_owned();
+                }
+                let fills = size == "maximum";
+                return match self.desktop.maximize_window(window.id, fills) {
+                    Ok(()) if fills => "done: the window fills the whole screen now".into(),
+                    Ok(()) => "done: the window has its normal size again".into(),
+                    Err(e) => format!("error: {e}"),
+                };
+            }
+            _ => return "error: size must be 'bigger', 'smaller' or 'maximum'".into(),
+        };
+        if !self.may_move() {
+            return TOO_MANY_MOVES.to_owned();
+        }
+        self.start(WindowAction {
+            kind,
+            window: window.id,
+            direction: HorizontalDirection::Left,
+            distance_px: 0,
+            duration: Duration::from_millis(1800),
+            effort: 0.6,
+        });
+        format!("started: you now walk over and make the window {size} (takes a few seconds)")
     }
 
     fn list_windows(&self) -> String {
@@ -819,6 +863,22 @@ impl ToolBox for DesktopTools {
                 }),
             }),
             Tool::safe(ToolSpec {
+                name: "resize_window".into(),
+                description: "Make a desktop window bigger or smaller with your body. Use it \
+                    whenever the user asks you to make a window big, bigger, small or smaller. \
+                    'maximum' only if it should fill the whole screen; 'smaller' also brings such \
+                    a window back to its normal size."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "target": {"type": "string", "description": "'focused' for the active window, otherwise part of the window title"},
+                        "size": {"type": "string", "enum": ["bigger", "smaller", "maximum"]}
+                    },
+                    "required": ["target", "size"]
+                }),
+            }),
+            Tool::safe(ToolSpec {
                 name: "list_windows".into(),
                 description: "List the titles of the visible windows on the desktop.".into(),
                 parameters: json!({"type": "object", "properties": {}}),
@@ -891,6 +951,7 @@ impl ToolBox for DesktopTools {
                 None => "error: sitting is not available".into(),
             },
             ("move_window", _) => self.move_window(args),
+            ("resize_window", _) => self.resize_window(args),
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
             ("weather", _) => self.tell_weather().await,
@@ -964,6 +1025,24 @@ impl DesktopAdapter for RestrictedDesktop {
     ) -> nudgeling_desktop::Result<()> {
         self.check(id)?;
         self.inner.set_window_position(id, top_left)
+    }
+
+    fn set_window_rect(
+        &self,
+        id: nudgeling_protocol::WindowId,
+        rect: nudgeling_protocol::ScreenRect,
+    ) -> nudgeling_desktop::Result<()> {
+        self.check(id)?;
+        self.inner.set_window_rect(id, rect)
+    }
+
+    fn maximize_window(
+        &self,
+        id: nudgeling_protocol::WindowId,
+        on: bool,
+    ) -> nudgeling_desktop::Result<()> {
+        self.check(id)?;
+        self.inner.maximize_window(id, on)
     }
 
     fn is_fullscreen_active(&self) -> nudgeling_desktop::Result<bool> {
@@ -1076,6 +1155,26 @@ mod tests {
                 &json!({"target": "focused", "direction": "up"}),
             )
             .await;
+        assert!(r.starts_with("error"), "{r}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn resizes_windows() {
+        let (tools, desk, _) = tools();
+        let info = || desk.window_info(WindowId(1)).expect("window");
+        let was = info().rect.width;
+        let to = |size: &str| json!({"target": "focused", "size": size});
+        let r = tools.call("resize_window", &to("bigger")).await;
+        assert!(r.starts_with("started"), "{r}");
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(info().rect.width > was);
+        let r = tools.call("resize_window", &to("maximum")).await;
+        assert!(r.starts_with("done") && info().is_maximized, "{r}");
+        let r = tools.call("resize_window", &to("bigger")).await;
+        assert!(r.starts_with("not done"), "{r}");
+        let r = tools.call("resize_window", &to("smaller")).await;
+        assert!(r.starts_with("done") && !info().is_maximized, "{r}");
+        let r = tools.call("resize_window", &to("huge")).await;
         assert!(r.starts_with("error"), "{r}");
     }
 

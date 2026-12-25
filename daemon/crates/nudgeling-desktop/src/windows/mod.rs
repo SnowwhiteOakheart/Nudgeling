@@ -51,10 +51,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow,
     GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LWA_ALPHA, SW_HIDE,
-    SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
-    SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WS_CAPTION,
-    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
-    WS_THICKFRAME,
+    SW_MAXIMIZE, SW_RESTORE, SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
+    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
+    ShowWindowAsync, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_THICKFRAME,
 };
 use windows::core::BOOL;
 
@@ -361,6 +361,28 @@ impl DesktopAdapter for Win32Desktop {
 
     fn set_window_rect(&self, id: WindowId, rect: ScreenRect) -> Result<()> {
         place(id, rect.origin(), Some((rect.width, rect.height)))
+    }
+
+    fn maximize_window(&self, id: WindowId, on: bool) -> Result<()> {
+        let hwnd = to_hwnd(id);
+        if !window_exists(hwnd) {
+            return Err(DesktopError::WindowNotFound(id));
+        }
+        // SAFETY: plain query on a valid handle.
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) };
+        if on && style & WS_MAXIMIZEBOX.0 as isize == 0 {
+            return Err(DesktopError::WindowStateRefused {
+                window: id,
+                reason: "of a fixed size",
+            });
+        }
+        let how = if on { SW_MAXIMIZE } else { SW_RESTORE };
+        // SAFETY: valid handle; does not wait for the other program.
+        if unsafe { ShowWindowAsync(hwnd, how) }.as_bool() {
+            Ok(())
+        } else {
+            Err(DesktopError::AccessDenied(id))
+        }
     }
 
     fn is_fullscreen_active(&self) -> Result<bool> {

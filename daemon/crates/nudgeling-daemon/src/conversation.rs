@@ -234,7 +234,8 @@ const CONTEXT_GUIDE_EN: &str = "\n\nEvery user message begins with a [Context: �
 /// Appended to the system prompt when tools are available.
 const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenster zu schieben, \
     zu ziehen oder zu bewegen, rufe move_window auf (target 'focused' für das aktive Fenster, \
-    sonst ein Teil des Fenstertitels). Wenn der Nutzer dir etwas Persönliches erzählt (Name, \
+    sonst ein Teil des Fenstertitels); soll es groß, größer, klein oder kleiner werden, rufe \
+    resize_window auf. Wenn der Nutzer dir etwas Persönliches erzählt (Name, \
     Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
@@ -244,8 +245,8 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
 const TOOL_GUIDE_EN: &str = "\n\nTools: when the user asks you to push, pull or move a window, call \
-    move_window (target 'focused' for the active window, otherwise a part of the window title). \
-    When the user tells you something personal (name, preferences, dates, experiences) or asks you \
+    move_window (target 'focused' for the active window, otherwise a part of the window title); \
+    to make it big, bigger, small or smaller call resize_window. When the user tells you something personal (name, preferences, dates, experiences) or asks you \
     to remember something, ALWAYS call remember before you answer; never claim to have remembered \
     something without calling remember. Never claim to have moved a window without calling \
     move_window in THIS answer. For alarms, timers and reminders at a time call set_alarm; without \
@@ -355,7 +356,7 @@ fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'sta
     }
     let lines = lines::of(language);
     match tool {
-        "move_window" => Some(&lines.will_do),
+        "move_window" | "resize_window" => Some(&lines.will_do),
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),

@@ -28,6 +28,12 @@ pub enum DaemonToStage {
         daemon_version: String,
     },
 
+    /// Answers [`StageToDaemon::Console`].
+    ConsoleAnswer {
+        /// To print.
+        text: String,
+    },
+
     /// Move the avatar root to a screen position (feet/anchor point).
     MoveAvatar {
         /// Action this movement belongs to (`0` = free-standing movement).
@@ -329,6 +335,9 @@ pub enum DaemonToStage {
         /// menu; those without a day are still to come.
         firsts: Vec<FirstItem>,
     },
+
+    /// Puts the leg down that it holds up.
+    LowerLeg,
 
     /// Play ball with the user until [`StageToDaemon::Ball`] says it is over.
     PlayBall {
@@ -876,12 +885,27 @@ pub enum Gesture {
     Fan,
     /// Holds both hands over its head against the rain.
     Shelter,
-    /// Raises its right leg to the side.
+    /// Raises its right leg to the side and keeps it there until
+    /// [`DaemonToStage::LowerLeg`], or until it falls over.
     RaiseRightLeg,
-    /// Raises its left leg to the side.
+    /// The same with its left leg.
     RaiseLeftLeg,
     /// A few push-ups on the floor.
     PushUps,
+}
+
+/// Standing on one leg.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OneLeg {
+    /// One leg is up.
+    Stands,
+    /// It gets hard to keep the balance.
+    Wobbles,
+    /// Both feet are on the floor, or it does something else.
+    Down,
+    /// It fell over.
+    Fell,
 }
 
 /// Where head and eyes should look.
@@ -964,6 +988,15 @@ pub enum StageToDaemon {
         /// Shows a visitor, not the figure itself. The daemon started it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         guest: bool,
+    },
+
+    /// A developer's command from a terminal, in place of the first `hello`. The
+    /// daemon answers with [`DaemonToStage::ConsoleAnswer`] and hangs up.
+    Console {
+        /// Token of this daemon run.
+        token: String,
+        /// The command as typed.
+        line: String,
     },
 
     /// Both hands touch the window edge; the daemon may start moving it.
@@ -1185,6 +1218,13 @@ pub enum StageToDaemon {
     DropTask {
         /// Which one.
         id: u32,
+    },
+
+    /// How it gets on after [`Gesture::RaiseRightLeg`] or
+    /// [`Gesture::RaiseLeftLeg`].
+    OnOneLeg {
+        /// What happened.
+        state: OneLeg,
     },
 
     /// How the game of [`DaemonToStage::PlayBall`] goes.

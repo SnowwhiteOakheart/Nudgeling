@@ -57,7 +57,7 @@ impl Stage {
         let c = &mut self.controller;
         match message {
             // Handled by the connection.
-            M::Hello { .. } => {}
+            M::Hello { .. } | M::ConsoleAnswer { .. } => {}
             M::MoveAvatar {
                 target,
                 locomotion,
@@ -256,6 +256,7 @@ impl Stage {
                 if self.ball.is_playing()
                     || self.corner.is_playing()
                     || self.closeup.is_playing() => {}
+            M::LowerLeg => c.lower_leg(),
             M::PlayGesture { gesture } => {
                 c.play(gesture_of(gesture));
                 if c.is_pushing_away() {

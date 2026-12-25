@@ -530,6 +530,28 @@ fn eats_up_or_not() {
 }
 
 #[test]
+fn loses_its_balance_on_one_leg() {
+    use nudgeling_protocol::OneLeg::{Down, Fell, Stands, Wobbles};
+    let (mut c, _) = controller_and_rig();
+    let at = c.anchor;
+    c.play(Gesture::RaiseLeftLeg);
+    run(&mut c, 9.0);
+    c.lower_leg();
+    run(&mut c, 1.5);
+    let states = [Stands, Wobbles, Down].map(Event::OneLeg);
+    assert_eq!(c.take_events(), states);
+    assert!(!c.is_gesturing() && c.is_free());
+    c.play(Gesture::RaiseRightLeg);
+    run(&mut c, 21.5);
+    let states = [Stands, Wobbles, Down, Fell].map(Event::OneLeg);
+    assert_eq!(c.take_events(), states);
+    assert_eq!(c.carry.state, Carry::Tumbling);
+    run(&mut c, 7.0);
+    assert!(c.is_free() && c.anchor.y == at.y, "gets up again");
+    assert!(c.take_events().is_empty(), "nobody dropped it");
+}
+
+#[test]
 fn moves_its_lips() {
     let (mut c, seen) = controller_and_rig();
     let frame = |start_ms, viseme| VisemeFrame {

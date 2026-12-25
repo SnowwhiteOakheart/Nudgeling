@@ -99,6 +99,8 @@
     "refuse_grumpy": ["Non. Pas envie."],
     "refuse_no_desire": ["Hm, pas maintenant."],
     "cannot": ["Ce n'est pas possible pour le moment."],
+    "may_lower_leg": ["Ouf… je peux reposer ma jambe ?", "Oh là, ça tangue ! Je peux remettre les deux pieds par terre ?"],
+    "fell_over": ["Aïe ! Trop longtemps sur une jambe.", "Boum ! Je l'avais bien dit."],
     "can_do": ["Je peux régler un minuteur, lancer les dés, jouer à pierre-papier-ciseaux, danser, lire, pêcher et plus encore.", "Demande-moi l'heure, un minuteur, une tâche pour la liste, ou joue avec moi. Je connais aussi des blagues et des histoires !"],
     "joke": ["Que fait un pixel en vacances ? Il se dissout.", "Je voulais ranger, mais la corbeille était si confortable.", "Que dit une imprimante dans l'eau ? J'ai papier !", "Quel est l'en-cas préféré des ordinateurs ? Les puces.", "Comment appelle-t-on un boomerang qui ne revient pas ? Un bâton.", "Pourquoi les fantômes mentent-ils mal ? On voit à travers."],
     "not_understood": ["Pardon, je ne comprends pas ça.", "Je n'ai pas bien compris. Tu peux le dire autrement ?", "Hmm. Tu parles d'un jeu, d'un minuteur ou de la liste ?"],

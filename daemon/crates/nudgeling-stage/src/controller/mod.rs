@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Joint;
 use nudgeling_figure::rig::{Prop, Rig};
-use nudgeling_protocol::ScreenRect;
+use nudgeling_protocol::{OneLeg, ScreenRect};
 
 use crate::body::carry_physics::SIDE_MARGIN;
 use crate::geom::Rect;
@@ -45,6 +45,8 @@ pub enum Event {
     MealOver {
         finished: bool,
     },
+    /// How it gets on standing on one leg.
+    OneLeg(OneLeg),
     /// Something it says to itself.
     Thought(String),
 }

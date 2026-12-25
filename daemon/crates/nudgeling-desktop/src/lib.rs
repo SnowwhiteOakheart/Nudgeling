@@ -161,6 +161,20 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Lets a window fill its monitor (`true`) or gives it the size back that
+    /// it had before.
+    ///
+    /// # Errors
+    /// As for [`Self::set_window_rect`].
+    fn maximize_window(&self, id: WindowId, on: bool) -> Result<()> {
+        let _ = (id, on);
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "maximize_window",
+            hint: "windows keep their size here",
+        })
+    }
+
     /// `true` if the foreground window covers its whole monitor
     /// (games, videos, presentations). Used to suppress proactive actions.
     ///

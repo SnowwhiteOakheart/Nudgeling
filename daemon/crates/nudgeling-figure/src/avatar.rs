@@ -87,6 +87,8 @@ pub struct Avatar {
     turn: f32,
     /// Leans forward around its toes, as for push-ups.
     prone: f32,
+    /// Leans to its side, losing the balance.
+    sway: f32,
     swing: f32,
     tilt: f32,
 }
@@ -164,6 +166,7 @@ impl Avatar {
             yaw: 0.0,
             turn: 0.0,
             prone: 0.0,
+            sway: 0.0,
             swing: 0.0,
             tilt: 0.0,
             model,
@@ -192,8 +195,10 @@ impl Avatar {
     /// Model space -> world. Swings around the grip point while carried.
     fn root(&self) -> Affine3A {
         let grip = Vec3::Y * self.height * GRIP_HEIGHT;
-        let tilted =
-            Affine3A::from_rotation_translation(Quat::from_rotation_z(-self.tilt), self.position);
+        let tilted = Affine3A::from_rotation_translation(
+            Quat::from_rotation_z(self.sway - self.tilt),
+            self.position,
+        );
         tilted
             * Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), grip)
             * Affine3A::from_rotation_translation(Quat::from_rotation_y(self.yaw()), -grip)
@@ -269,6 +274,11 @@ impl Avatar {
             .gesture
             .map_or(0.0, |g| g.prone(self.ik.gesture_time));
         self.prone = move_toward(self.prone, prone, delta * 4.0);
+        let sway = self
+            .ik
+            .gesture
+            .map_or(0.0, |g| g.sway(self.ik.gesture_time));
+        self.sway = move_toward(self.sway, sway, delta * 1.5);
         self.yaw = lerp_angle(self.yaw, self.facing * FRAC_PI_2, (delta * 8.0).min(1.0));
     }
 

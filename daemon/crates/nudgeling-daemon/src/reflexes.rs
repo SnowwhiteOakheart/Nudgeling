@@ -343,7 +343,9 @@ impl Reflexes {
         if let Some(throw) = Throw::hear(text, language) {
             return Some(self.threw(&throw));
         }
-        body::hear(text, language)
+        let relief = self.body.as_ref().and_then(|b| b.hears_relief(text));
+        relief
+            .or_else(|| body::hear(text, language))
             .and_then(|ability| self.asked(ability))
             .or_else(|| self.task(text))
             .or_else(|| self.listens(text))

@@ -44,6 +44,50 @@ pub struct StageEvent {
     pub message: StageToDaemon,
 }
 
+/// A command from another program of the user, and where its answer goes.
+pub type RemoteCommand = (String, tokio::sync::oneshot::Sender<String>);
+/// Takes such commands.
+pub type RemoteConsole = tokio::sync::mpsc::Sender<RemoteCommand>;
+
+/// Runs `line` in the daemon that listens on `port`.
+///
+/// # Errors
+/// No daemon there, or it does not answer.
+pub async fn send_command(port: u16, line: &str) -> anyhow::Result<String> {
+    let token = tokio::fs::read_to_string(token_file(port))
+        .await
+        .context("Nudgeling is not running")?;
+    ask_console(SocketAddr::from(([127, 0, 0, 1], port)), token.trim(), line).await
+}
+
+/// Like [`send_command`] for a known address and token.
+///
+/// # Errors
+/// As there.
+pub async fn ask_console(addr: SocketAddr, token: &str, line: &str) -> anyhow::Result<String> {
+    let codec = JsonCodec;
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}"))
+        .await
+        .context("Nudgeling is not running")?;
+    let command = StageToDaemon::Console {
+        token: token.to_owned(),
+        line: line.to_owned(),
+    };
+    if let Frame::Text(text) = codec.encode(&command)? {
+        ws.send(Message::Text(text.into())).await?;
+    }
+    while let Some(frame) = ws.next().await {
+        let Message::Text(text) = frame? else {
+            continue;
+        };
+        let answer = codec.decode::<DaemonToStage>(&Frame::Text(text.as_str().to_owned()));
+        if let Ok(DaemonToStage::ConsoleAnswer { text }) = answer {
+            return Ok(text);
+        }
+    }
+    bail!("Nudgeling hung up without an answer")
+}
+
 /// Fan-out hub between daemon subsystems and connected stages.
 #[derive(Debug, Clone)]
 pub struct StageHub {
@@ -116,6 +160,7 @@ pub struct IpcServer {
     /// For stages that show a visitor.
     guests: StageHub,
     token: Arc<SessionToken>,
+    console: Option<RemoteConsole>,
     next_client: AtomicU64,
 }
 
@@ -136,8 +181,16 @@ impl IpcServer {
             hub,
             guests: StageHub::new(),
             token: Arc::new(SessionToken::generate()?),
+            console: None,
             next_client: AtomicU64::new(1),
         })
+    }
+
+    /// Commands of other programs of this user go to `console`.
+    #[must_use]
+    pub fn with_console(mut self, console: RemoteConsole) -> Self {
+        self.console = Some(console);
+        self
     }
 
     /// Where stages connect that show a visitor (`guest` in their hello).
@@ -186,10 +239,11 @@ impl IpcServer {
                     let client = self.next_client.fetch_add(1, Ordering::Relaxed);
                     let hubs = [self.hub.clone(), self.guests.clone()];
                     let token = Arc::clone(&self.token);
+                    let console = self.console.clone();
                     let shutdown = shutdown.clone();
                     tokio::spawn(async move {
                         if let Err(err) =
-                            handle_connection(stream, client, hubs, &token, shutdown).await
+                            handle_connection(stream, client, hubs, &token, console, shutdown).await
                         {
                             tracing::warn!(client, %peer, "stage connection ended: {err:#}");
                         } else {
@@ -257,6 +311,7 @@ async fn handle_connection(
     client: ClientId,
     [home, guests]: [StageHub; 2],
     token: &SessionToken,
+    console: Option<RemoteConsole>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<()> {
     stream.set_nodelay(true)?;
@@ -301,6 +356,22 @@ async fn handle_connection(
                 outbound = guests.outbound.subscribe();
                 hub = guests;
             }
+        }
+        StageToDaemon::Console {
+            token: presented,
+            line,
+        } => {
+            ensure!(token.matches(presented), "wrong or missing session token");
+            let console = console.context("this daemon takes no commands")?;
+            let (answer, answered) = tokio::sync::oneshot::channel();
+            console.send((std::mem::take(line), answer)).await?;
+            let text = tokio::select! {
+                () = shutdown.cancelled() => return Ok(()),
+                text = answered => text.unwrap_or_default(),
+            };
+            send_message(&mut sink, &codec, &DaemonToStage::ConsoleAnswer { text }).await?;
+            let _ = sink.send(Message::Close(None)).await;
+            return Ok(());
         }
         _ => bail!("expected hello as the first message"),
     }

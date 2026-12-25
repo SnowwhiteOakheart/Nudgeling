@@ -2,7 +2,7 @@
 
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_figure::gesture::eating_mouth;
+use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, eating_mouth};
 use nudgeling_protocol as protocol;
 
 use super::perch::{Perch, SEAT_FACING};
@@ -126,8 +126,19 @@ impl Controller {
             // Seen from the side, with the head where there is more room.
             self.rig.set_facing(self.roomier_side());
         }
+        if motion.is_on_one_leg() {
+            self.events.push(Event::OneLeg(protocol::OneLeg::Stands));
+        }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
+    }
+
+    /// Puts the raised leg down again.
+    pub fn lower_leg(&mut self) {
+        if self.gesture.motion.is_some_and(Gesture::is_on_one_leg) {
+            let puts_down = self.gesture.length - LEG_DOWN_S;
+            self.gesture.time = self.gesture.time.max(puts_down);
+        }
     }
 
     /// Greets the friend on the other side of `meet` (desktop pixels), where
@@ -262,6 +273,9 @@ impl Controller {
             }
         }
         self.rig.set_gesture("", 0.0);
+        if motion.is_on_one_leg() {
+            self.events.push(Event::OneLeg(protocol::OneLeg::Down));
+        }
         if motion == Gesture::Eat {
             if !self.is_talking() {
                 self.rig.set_viseme("sil", 0.0);
@@ -298,12 +312,29 @@ impl Controller {
         let Some(motion) = self.gesture.motion else {
             return;
         };
+        let before = self.gesture.time;
         self.gesture.time += delta;
         let time = self.gesture.time;
         let lost_floor = (self.is_carried() || self.is_seat_bound()) && motion.is_standing_only();
         if self.busy || self.walk.is_moving || lost_floor || time >= self.gesture.length {
             self.stop_gesture();
             return;
+        }
+        if motion.is_on_one_leg() {
+            let passes = |at: f32| before < at && time >= at;
+            if passes(WOBBLES_S) {
+                self.events.push(Event::OneLeg(protocol::OneLeg::Wobbles));
+            }
+            if passes(FALLS_S) && time < self.gesture.length - LEG_DOWN_S {
+                // To the side of the leg in the air.
+                let side = if motion == Gesture::RaiseLeftLeg {
+                    1.0
+                } else {
+                    -1.0
+                };
+                self.topple(side);
+                return;
+            }
         }
         self.rig.set_gesture(motion.name(), time);
         if motion == Gesture::Eat && !self.is_talking() {

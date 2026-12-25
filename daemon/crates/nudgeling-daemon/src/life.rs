@@ -29,8 +29,8 @@ use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, Expression, FirstItem, Food, Gesture, Greeting, HideState,
-    HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, ScreenPoint, ScreenRect,
-    Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
+    HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel, OneLeg, ScreenPoint,
+    ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, watch};
@@ -40,6 +40,7 @@ use tokio_util::sync::CancellationToken;
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
+use crate::console::Attention;
 use crate::conversation::Conversation;
 use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
@@ -125,6 +126,8 @@ pub(crate) struct StageView {
     overlay: Option<ScreenRect>,
     stand: Option<Stand>,
     busy: bool,
+    /// It holds one leg up.
+    pub(crate) one_leg: bool,
 }
 
 impl StageView {
@@ -137,6 +140,7 @@ impl StageView {
                 height: 300,
             }),
             busy,
+            one_leg: false,
         }
     }
 
@@ -487,7 +491,10 @@ impl Life {
 
     fn check_gates(&self, now: Now) -> Result<(), Gate> {
         let settings = self.settings();
-        let stage_busy = self.lock_stage().busy;
+        let stage_busy = {
+            let stage = self.lock_stage();
+            stage.busy || stage.one_leg
+        };
         let drive = self.lock_mood().initiative_drive();
         let situation = Situation {
             now_ms: now.ms,
@@ -518,6 +525,22 @@ impl Life {
             return true;
         }
         (what > 0.7 && self.squeeze_a_window(now)) || self.nudge_a_window(now)
+    }
+
+    /// Seeks attention whatever holds it back, for debugging; as it likes, or
+    /// `how`. `true` if it starts.
+    pub fn seek_attention_now(&self, how: Option<Attention>) -> bool {
+        let now = Now::at(&Local::now());
+        match how {
+            Some(Attention::Push) => self.push_a_window(now),
+            Some(Attention::Squeeze) => self.squeeze_a_window(now),
+            Some(Attention::Peek) => self.percher.peek(0.5, PEEK_FOR).is_ok(),
+            None => {
+                self.squeeze_a_window(now)
+                    || self.push_a_window(now)
+                    || self.percher.peek(0.5, PEEK_FOR).is_ok()
+            }
+        }
     }
 
     /// Makes room for itself: the nearer edge of a window gives way.
@@ -569,6 +592,9 @@ impl Life {
     /// Whether it may liven things up unasked. Touches no windows, so it needs
     /// less than [`Self::may_nudge`].
     fn may_be_lively(&self, now: Now) -> bool {
+        if self.lock_stage().one_leg {
+            return false;
+        }
         let settings = self.settings();
         let quiet = (settings.quiet_hours.from, settings.quiet_hours.to);
         settings.lively && !is_quiet(now.minute, quiet)
@@ -836,12 +862,13 @@ impl Life {
 
     /// Pushes a window a little if every gate is open; `true` if it starts.
     fn nudge_a_window(&self, now: Now) -> bool {
+        self.check_gates(now).is_ok() && self.push_a_window(now)
+    }
+
+    fn push_a_window(&self, now: Now) -> bool {
         let Some((runner, _)) = &self.nudges else {
             return false;
         };
-        if self.check_gates(now).is_err() {
-            return false;
-        }
         let stage = *self.lock_stage();
         let (Some(overlay), Some(x)) = (stage.overlay, stage.x()) else {
             return false;
@@ -1175,6 +1202,27 @@ impl Life {
         if let Some(reaction) = reaction {
             self.react(reaction);
         }
+    }
+
+    /// It stands on one leg, asks whether it may stop, or fell over.
+    pub fn on_one_leg(&self, state: OneLeg) {
+        self.lock_stage().one_leg = matches!(state, OneLeg::Stands | OneLeg::Wobbles);
+        let topic = match state {
+            OneLeg::Wobbles => Topic::MayLowerLeg,
+            OneLeg::Fell => Topic::FellOver,
+            OneLeg::Stands | OneLeg::Down => return,
+        };
+        let line = lock(&self.companion).words(topic);
+        let face = if state == OneLeg::Fell {
+            Expression::Surprised
+        } else {
+            Expression::Strain
+        };
+        self.react(Reaction {
+            face: Some((face, 3000)),
+            line: Some(line),
+            ..Reaction::default()
+        });
     }
 
     /// The user sees how a throw or a round ended; now it talks about it.
@@ -2471,6 +2519,7 @@ mod tests {
                 height: 300,
             }),
             busy: false,
+            one_leg: false,
         };
         assert_eq!(view.spot(), Some(0.75));
         assert_eq!(view.point(0.5), Some(ScreenPoint::new(-500, 800)));

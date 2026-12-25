@@ -820,6 +820,7 @@ impl Stage {
                             .map(|food| StageToDaemon::AvatarFed { food }),
                     );
                 }
+                Event::OneLeg(state) => self.outgoing.push(StageToDaemon::OnOneLeg { state }),
                 Event::Thought(text) => {
                     self.commands.push_back(UiCommand::ShowBubble {
                         text,
