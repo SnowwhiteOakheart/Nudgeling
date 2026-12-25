@@ -28,6 +28,7 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, Launcher};
 use crate::backup::Backups;
 use crate::body::{self, Body};
+use crate::confirm::Lasting;
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
@@ -72,6 +73,19 @@ fn question_in(args: &Value, otherwise: &str) -> String {
     let question = question.filter(|q| !q.is_empty()).unwrap_or(otherwise);
     question.chars().take(300).collect()
 }
+
+/// How the model may call the whole screen.
+const SCREEN: &[&str] = &[
+    "screen",
+    "desktop",
+    "bildschirm",
+    "monitor",
+    "whole screen",
+    "ganzer bildschirm",
+    "ganzer desktop",
+    "everything",
+    "alles",
+];
 
 /// Lets the vision model look; blocks.
 fn seen(eyes: &Eyes, view: View, picture: Picture, question: &str, language: Language) -> String {
@@ -199,23 +213,41 @@ impl DesktopTools {
             return Err("you cannot see yet, try again later".into());
         }
         let target = args.get("target").and_then(Value::as_str).map(str::trim);
-        let window = self.find_window(target.unwrap_or("focused"))?;
+        let target = target.unwrap_or("focused");
+        let is_screen = SCREEN.contains(&target.to_lowercase().as_str());
+        let window = if is_screen {
+            None
+        } else {
+            Some(self.find_window(target)?)
+        };
         let (ui, language) = self.languages();
-        let otherwise = language.of_prompts().pick(
-            "Was ist in dem Fenster zu sehen?",
-            "What can be seen in the window?",
-        );
+        let otherwise = language
+            .of_prompts()
+            .pick("Was ist da zu sehen?", "What can be seen there?");
         let question = question_in(args, otherwise);
-        let title: String = window.title.chars().take(80).collect();
+        let what = window.as_ref().map_or_else(
+            || {
+                ui.pick("deinen ganzen Bildschirm", "your whole screen")
+                    .to_owned()
+            },
+            |window| {
+                let title: String = window.title.chars().take(80).collect();
+                match ui {
+                    UiLanguage::De => format!("das Fenster „{title}“"),
+                    UiLanguage::En => format!("the window “{title}”"),
+                }
+            },
+        );
+        let window = window.map(|w| w.id);
         let desktop = Arc::clone(&self.desktop);
         Ok(Prepared {
             question: match ui {
                 UiLanguage::De => format!(
-                    "Soll ich mir das Fenster „{title}“ ansehen?\nIch mache ein Bild davon und \
+                    "Soll ich mir {what} ansehen?\nIch mache ein Bild davon und \
                      speichere es nicht."
                 ),
                 UiLanguage::En => format!(
-                    "Shall I look at the window “{title}”?\nI take a picture of it and do not \
+                    "Shall I look at {what}?\nI take a picture of it and do not \
                      store it."
                 ),
             },
@@ -224,11 +256,15 @@ impl DesktopTools {
                     text: ui.pick("Ich schau mal …", "Let me see …").into(),
                     duration_ms: 4000,
                 });
-                let picture = match desktop.capture_window(window.id) {
+                let (view, picture) = match window {
+                    Some(id) => (View::Window, desktop.capture_window(id)),
+                    None => (View::Screen, desktop.capture_screen()),
+                };
+                let picture = match picture {
                     Ok(picture) => picture,
                     Err(err) => return format!("error: {err}"),
                 };
-                seen(&eyes, View::Window, picture, &question, language)
+                seen(&eyes, view, picture, &question, language)
             }),
         })
     }
@@ -352,19 +388,20 @@ impl DesktopTools {
             tools.push(
                 Tool::confirm(ToolSpec {
                     name: "look_at_window".into(),
-                    description: "Look at one window on the user's desktop to answer a question \
+                    description: "Look at one window or at the whole screen of the user to answer a question \
                         about what it shows. The user has to agree first. Use it only when the \
                         user asks you to look at something on the screen."
                         .into(),
                     parameters: json!({
                         "type": "object",
                         "properties": {
-                            "target": {"type": "string", "description": "'focused' for the active window, otherwise part of the window title"},
+                            "target": {"type": "string", "description": "'focused' for the active window, 'screen' for everything on the screen, otherwise part of the window title"},
                             "question": {"type": "string", "description": to_find_out}
                         },
                         "required": ["target", "question"]
                     }),
                 })
+                .lasting(Lasting::LookAtScreen)
                 .private()
                 .outside(),
             );

@@ -443,6 +443,8 @@ pub struct Lines {
     pub all_right: String,
     /// The user has to agree in the speech bubble first.
     pub agree_in_bubble: String,
+    /// Before it looks something up.
+    pub will_check: String,
     /// Hand of rock-paper-scissors.
     pub rock: String,
     /// Hand of rock-paper-scissors.

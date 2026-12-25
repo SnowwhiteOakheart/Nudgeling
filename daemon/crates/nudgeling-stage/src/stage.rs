@@ -473,7 +473,7 @@ impl Stage {
                 self.is_menu_open = false;
                 self.keep_keys();
             }
-            UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted })
+            UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted, .. })
                 if id == QUIT_QUESTION =>
             {
                 self.stop_begging();
@@ -544,6 +544,7 @@ impl Stage {
                 )
                 .to_owned(),
             timeout_ms: QUIT_QUESTION_MS,
+            offers_session: false,
         });
     }
 

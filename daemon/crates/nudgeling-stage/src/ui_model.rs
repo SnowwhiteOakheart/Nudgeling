@@ -161,11 +161,13 @@ pub enum UiCommand {
         text: String,
         duration_ms: u32,
     },
-    /// Asks for permission with two buttons; void after `timeout_ms`.
+    /// Asks for permission with two buttons, or three with one for as long as
+    /// the program runs; void after `timeout_ms`.
     Ask {
         id: u64,
         text: String,
         timeout_ms: u32,
+        offers_session: bool,
     },
     /// Takes this question off the screen.
     CloseQuestion(u64),

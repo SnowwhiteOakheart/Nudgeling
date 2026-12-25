@@ -318,6 +318,7 @@ fn confirmation() {
             id: 7,
             text: "Soll ich Musik starten?".into(),
             timeout_ms: 30_000,
+            offers_session: false,
         },
         json!({
             "type": "ask_confirmation", "id": 7, "text": "Soll ich Musik starten?",
@@ -328,10 +329,31 @@ fn confirmation() {
         &DaemonToStage::CloseConfirmation { id: 7 },
         json!({"type": "close_confirmation", "id": 7}),
     );
+    assert_daemon(
+        &DaemonToStage::AskConfirmation {
+            id: 8,
+            text: "Soll ich hinsehen?".into(),
+            timeout_ms: 30_000,
+            offers_session: true,
+        },
+        json!({
+            "type": "ask_confirmation", "id": 8, "text": "Soll ich hinsehen?",
+            "timeout_ms": 30000, "offers_session": true
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::ConfirmationAnswered {
+            id: 8,
+            accepted: true,
+            for_session: true,
+        },
+        json!({"type": "confirmation_answered", "id": 8, "accepted": true, "for_session": true}),
+    );
     assert_stage(
         &StageToDaemon::ConfirmationAnswered {
             id: 7,
             accepted: true,
+            for_session: false,
         },
         json!({"type": "confirmation_answered", "id": 7, "accepted": true}),
     );

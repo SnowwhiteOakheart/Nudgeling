@@ -794,6 +794,7 @@ fn a_question_is_answered_only_after_the_guard() {
         id: 7,
         text: "Darf ich das Fenster schieben?".into(),
         timeout: Duration::from_secs(60),
+        offers_session: true,
     });
     // One frame each, a quarter of a second apart.
     h.step();
@@ -809,12 +810,13 @@ fn a_question_is_answered_only_after_the_guard() {
     h.run_steps(1);
     assert!(h.state().ui.is_asking());
     assert_eq!(h.state().ui.rects().len(), 1);
-    click(&mut h, "Ja");
+    click(&mut h, "Ja, für diese Sitzung");
     assert_eq!(
         events(&mut h),
         [UiEvent::ConfirmationAnswered {
             id: 7,
-            accepted: true
+            accepted: true,
+            for_session: true
         }]
     );
     assert!(h.state().ui.rects().is_empty());
@@ -883,6 +885,7 @@ fn a_question_goes_when_the_daemon_does_not_while_there_is_none() {
         id: 1,
         text: "?".into(),
         timeout: Duration::from_secs(60),
+        offers_session: true,
     };
     let mut input = input();
     input.connected = false;

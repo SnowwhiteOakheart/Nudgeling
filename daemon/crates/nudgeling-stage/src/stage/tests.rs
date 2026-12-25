@@ -364,6 +364,7 @@ fn answer_quit(stage: &mut Stage, accepted: bool) {
     stage.on_ui(UiEvent::Tell(StageToDaemon::ConfirmationAnswered {
         id: QUIT_QUESTION,
         accepted,
+        for_session: false,
     }));
 }
 
@@ -456,6 +457,7 @@ fn copes_without_the_daemon() {
         id: 1,
         text: "Darf ich?".into(),
         timeout_ms: 9000,
+        offers_session: true,
     });
     run(&mut stage, 0.5);
     stage.on_disconnected();

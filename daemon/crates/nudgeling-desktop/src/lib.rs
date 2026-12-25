@@ -319,6 +319,20 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Takes one picture of the whole monitor the mouse pointer is on, as the
+    /// user sees it. Only on the user's request; may block.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default),
+    /// [`DesktopError::Os`] if the system refuses.
+    fn capture_screen(&self) -> Result<Picture> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "capture_screen",
+            hint: "the buddy can only look at single windows here",
+        })
+    }
+
     /// The icons on the desktop. Only looks; may block.
     ///
     /// # Errors

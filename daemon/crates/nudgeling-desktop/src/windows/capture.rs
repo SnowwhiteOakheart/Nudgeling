@@ -1,10 +1,10 @@
-//! Picture of a single window, also if others cover it.
+//! Picture of a single window, also if others cover it, or of a monitor.
 
 use nudgeling_protocol::{ScreenRect, WindowId};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HBITMAP, HDC, ReleaseDC,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HBITMAP, HDC, ReleaseDC, SRCCOPY,
     SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
@@ -52,6 +52,18 @@ impl Canvas {
         }
     }
 
+    /// Copies what is on the screen from `left`, `top` on.
+    fn copy_screen(&self, left: i32, top: i32, width: i32, height: i32) -> bool {
+        // SAFETY: as in `draw`; the screen is only read.
+        unsafe {
+            let previous = SelectObject(self.memory, self.bitmap.into());
+            let from = Some(self.screen);
+            let done = BitBlt(self.memory, 0, 0, width, height, from, left, top, SRCCOPY);
+            SelectObject(self.memory, previous);
+            done.is_ok()
+        }
+    }
+
     /// Rows from the top, four bytes (blue, green, red, unused) per pixel.
     fn pixels(&self, width: i32, height: i32) -> Option<Vec<u8>> {
         let mut info = BITMAPINFO {
@@ -95,6 +107,19 @@ impl Drop for Canvas {
             ReleaseDC(None, self.screen);
         }
     }
+}
+
+/// What is on the screen inside of `whole`.
+pub(super) fn screen(whole: ScreenRect) -> Option<Picture> {
+    let (width, height) = (whole.width, whole.height);
+    if !(1..=MAX_SIDE).contains(&width) || !(1..=MAX_SIDE).contains(&height) {
+        return None;
+    }
+    let canvas = Canvas::new(width, height)?;
+    if !canvas.copy_screen(whole.x, whole.y, width, height) {
+        return None;
+    }
+    Picture::from_bgrx(&canvas.pixels(width, height)?, width, height)
 }
 
 /// Picture of the visible `frame` of `hwnd`, which spans `outer`.

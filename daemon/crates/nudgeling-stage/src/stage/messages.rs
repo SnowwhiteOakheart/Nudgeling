@@ -369,11 +369,13 @@ impl Stage {
                 id,
                 text,
                 timeout_ms,
+                offers_session,
             } => {
                 self.commands.push_back(UiCommand::Ask {
                     id,
                     text,
                     timeout_ms,
+                    offers_session,
                 });
             }
             M::CloseConfirmation { id } => self.commands.push_back(UiCommand::CloseQuestion(id)),

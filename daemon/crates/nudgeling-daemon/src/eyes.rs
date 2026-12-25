@@ -1,4 +1,4 @@
-//! Looking at a window or through the webcam: one picture, one question, one
+//! Looking at a window, the whole screen or through the webcam: one picture, one question, one
 //! answer in words.
 //!
 //! The picture goes to the vision model in a request of its own without any
@@ -21,6 +21,8 @@ use nudgeling_protocol::{Language, UiLanguage};
 
 /// Longer side of what the model gets to see.
 const MAX_SIDE: u32 = 1280;
+/// The same for a whole screen, where everything is smaller.
+const MAX_SIDE_SCREEN: u32 = 1920;
 const JPEG_QUALITY: u8 = 85;
 const PATIENCE: Duration = Duration::from_secs(45);
 const MAX_ANSWER_CHARS: usize = 700;
@@ -38,6 +40,8 @@ const TASK_EN: &str = "Answer the question in one to three short sentences and o
 pub enum View {
     /// A window on the desktop.
     Window,
+    /// A whole monitor.
+    Screen,
     /// What is in front of the webcam.
     Camera,
 }
@@ -49,12 +53,24 @@ impl View {
                 "Du siehst ein Bild von einem Fenster auf dem Desktop des Nutzers.",
                 "You see a picture of a window on the user's desktop.",
             ),
+            Self::Screen => language.pick(
+                "Du siehst ein Bild vom ganzen Bildschirm des Nutzers. Die kleine Figur darauf \
+                 bist du selbst.",
+                "You see a picture of the user's whole screen. The small figure on it is you.",
+            ),
             Self::Camera => language.pick(
                 "Du siehst ein Bild der Webcam des Nutzers. Sag nie, wer eine Person ist, und \
                  urteile nicht über ihr Aussehen.",
                 "You see a picture from the user's webcam. Never say who a person is and do not \
                  judge their looks.",
             ),
+        }
+    }
+
+    const fn max_side(self) -> u32 {
+        match self {
+            Self::Screen => MAX_SIDE_SCREEN,
+            Self::Window | Self::Camera => MAX_SIDE,
         }
     }
 
@@ -113,7 +129,7 @@ impl Eyes {
             .lock()
             .clone()
             .context("the vision model is not running")?;
-        let data = tokio::task::spawn_blocking(move || encode(picture)).await??;
+        let data = tokio::task::spawn_blocking(move || encode(picture, view.max_side())).await??;
         let mut message = ChatMessage::text(Role::User, question);
         message.content.insert(
             0,
@@ -152,14 +168,14 @@ async fn answer(llm: &dyn LlmProvider, request: ChatRequest) -> anyhow::Result<S
     Ok(text.chars().take(MAX_ANSWER_CHARS).collect())
 }
 
-/// Scales down to [`MAX_SIDE`] and compresses.
-fn encode(picture: Picture) -> anyhow::Result<Vec<u8>> {
+/// Scales down to `max_side` and compresses.
+fn encode(picture: Picture, max_side: u32) -> anyhow::Result<Vec<u8>> {
     let (width, height) = (picture.width, picture.height);
     let mut image =
         RgbImage::from_raw(width, height, picture.rgb).context("picture has a wrong size")?;
     let longer = width.max(height);
-    if longer > MAX_SIDE {
-        let scaled = |side: u32| (side * MAX_SIDE / longer).max(1);
+    if longer > max_side {
+        let scaled = |side: u32| (side * max_side / longer).max(1);
         image = imageops::resize(&image, scaled(width), scaled(height), FilterType::Triangle);
     }
     let mut data = Cursor::new(Vec::new());
@@ -187,17 +203,21 @@ mod tests {
 
     #[test]
     fn large_pictures_are_scaled_down() {
-        let jpeg = encode(grey(2560, 100)).expect("jpeg");
+        let jpeg = encode(grey(2560, 100), MAX_SIDE).expect("jpeg");
         let back = image::load_from_memory(&jpeg).expect("decode");
         assert_eq!((back.width(), back.height()), (1280, 50));
-        let back = image::load_from_memory(&encode(grey(64, 32)).expect("jpeg")).expect("decode");
+        let back = image::load_from_memory(&encode(grey(64, 32), MAX_SIDE).expect("jpeg"))
+            .expect("decode");
         assert_eq!((back.width(), back.height()), (64, 32));
         assert!(
-            encode(Picture {
-                width: 9,
-                height: 9,
-                rgb: vec![0; 5]
-            })
+            encode(
+                Picture {
+                    width: 9,
+                    height: 9,
+                    rgb: vec![0; 5]
+                },
+                MAX_SIDE
+            )
             .is_err()
         );
     }

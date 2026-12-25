@@ -158,10 +158,12 @@ impl Front {
                 id,
                 text,
                 timeout_ms,
+                offers_session,
             } => self.ui.ask(ui::Question {
                 id,
                 text,
                 timeout: Duration::from_millis(timeout_ms.into()),
+                offers_session,
             }),
             UiCommand::CloseQuestion(id) => self.ui.close_question(id),
             UiCommand::CloseAnyQuestion => self.ui.close_any_question(),
@@ -274,9 +276,15 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,
         E::BoardGameOver(result) => UiEvent::Tell(StageToDaemon::BoardGame { result }),
-        E::ConfirmationAnswered { id, accepted } => {
-            UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted })
-        }
+        E::ConfirmationAnswered {
+            id,
+            accepted,
+            for_session,
+        } => UiEvent::Tell(StageToDaemon::ConfirmationAnswered {
+            id,
+            accepted,
+            for_session,
+        }),
         E::OpenFiguresFolder => UiEvent::OpenFigureFolder,
         E::OpenDataFolder => UiEvent::OpenDataFolder,
         E::QuitRequested => UiEvent::QuitWanted,

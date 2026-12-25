@@ -190,7 +190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(6.0);
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
-            "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000}))?,
+            "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
             "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "system" | "album" | "tasks" | "four" | "more_figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;

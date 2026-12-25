@@ -4,8 +4,9 @@
 //! or typed "yes" does not: speech recognition mishears, and the microphone
 //! also hears the buddy itself.
 
-use std::sync::Arc;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_protocol::{DaemonToStage, StageToDaemon};
@@ -24,6 +25,8 @@ const STAGE_CHECK: Duration = Duration::from_millis(500);
 pub enum Decision {
     /// The user pressed yes.
     Accepted,
+    /// The user pressed yes for as long as the program runs.
+    AcceptedForSession,
     /// The user pressed no.
     Declined,
     /// No answer in time.
@@ -33,11 +36,18 @@ pub enum Decision {
 }
 
 impl Decision {
+    /// The user agreed, once or for longer.
+    #[must_use]
+    pub const fn is_yes(self) -> bool {
+        matches!(self, Self::Accepted | Self::AcceptedForSession)
+    }
+
     /// For the audit log.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Accepted => "accepted",
+            Self::AcceptedForSession => "accepted_for_session",
             Self::Declined => "declined",
             Self::TimedOut => "timed_out",
             Self::NoStage => "no_stage",
@@ -48,7 +58,7 @@ impl Decision {
     #[must_use]
     pub const fn explanation(self) -> &'static str {
         match self {
-            Self::Accepted => "the user agreed",
+            Self::Accepted | Self::AcceptedForSession => "the user agreed",
             Self::Declined => "not done: the user said no",
             Self::TimedOut => "not done: the user did not press a button in time",
             Self::NoStage => "not done: the user cannot be asked, your body is not on the screen",
@@ -63,6 +73,15 @@ pub struct Confirmer {
     patience: Duration,
     next_id: Arc<AtomicU64>,
     one_at_a_time: Arc<Mutex<()>>,
+    /// What the user agreed to until the program ends. Never stored.
+    lasting: Arc<std::sync::Mutex<HashSet<Lasting>>>,
+}
+
+/// What the user can agree to once for as long as the program runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lasting {
+    /// Pictures of windows and of the screen. Not of the webcam.
+    LookAtScreen,
 }
 
 /// Takes the question off the screen, also if the waiting is given up.
@@ -87,6 +106,7 @@ impl Confirmer {
             patience: PATIENCE,
             next_id: Arc::new(AtomicU64::new(1)),
             one_at_a_time: Arc::default(),
+            lasting: Arc::default(),
         }
     }
 
@@ -100,6 +120,30 @@ impl Confirmer {
     /// Shows `question` and waits for the click. Dropping the future takes
     /// the question back.
     pub async fn ask(&self, question: &str) -> Decision {
+        self.show(question, false).await
+    }
+
+    /// The same with a third button, with which the user agrees to all of
+    /// `what` until the program ends. Then [`Self::is_granted`].
+    pub async fn ask_lasting(&self, question: &str, what: Lasting) -> Decision {
+        let decision = self.show(question, true).await;
+        if decision == Decision::AcceptedForSession {
+            self.granted().insert(what);
+        }
+        decision
+    }
+
+    /// Whether the user agreed to `what` until the program ends.
+    #[must_use]
+    pub fn is_granted(&self, what: Lasting) -> bool {
+        self.granted().contains(&what)
+    }
+
+    fn granted(&self) -> MutexGuard<'_, HashSet<Lasting>> {
+        self.lasting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn show(&self, question: &str, offers_session: bool) -> Decision {
         let _turn = self.one_at_a_time.lock().await;
         if self.hub.connected_stages() == 0 {
             return Decision::NoStage;
@@ -110,6 +154,7 @@ impl Confirmer {
         self.hub.send(DaemonToStage::AskConfirmation {
             id,
             text: question.to_owned(),
+            offers_session,
             timeout_ms: u32::try_from(self.patience.as_millis()).unwrap_or(u32::MAX),
         });
         let _open = OpenQuestion { hub: &self.hub, id };
@@ -126,11 +171,15 @@ impl Confirmer {
                 }
                 event = events.recv() => match event {
                     Ok(event) => {
-                        if let StageToDaemon::ConfirmationAnswered { id: answered, accepted } =
+                        if let StageToDaemon::ConfirmationAnswered { id: answered, accepted, for_session } =
                             event.message
                             && answered == id
                         {
-                            return if accepted { Decision::Accepted } else { Decision::Declined };
+                            return match (accepted, for_session && offers_session) {
+                                (false, _) => Decision::Declined,
+                                (true, false) => Decision::Accepted,
+                                (true, true) => Decision::AcceptedForSession,
+                            };
                         }
                     }
                     Err(RecvError::Lagged(_)) => {}

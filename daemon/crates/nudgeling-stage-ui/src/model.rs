@@ -399,6 +399,8 @@ pub enum UiEvent {
         id: u64,
         /// Yes.
         accepted: bool,
+        /// Until the program ends.
+        for_session: bool,
     },
     /// Open the folder for own models.
     OpenFiguresFolder,

@@ -41,7 +41,8 @@ use windows::Win32::Graphics::Dwm::{
     DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
 };
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    MonitorFromWindow,
 };
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{
@@ -296,7 +297,10 @@ fn is_user_window(hwnd: HWND, shell: HWND, excluded: &HashSet<u32>) -> bool {
 /// The whole monitor a window is on.
 fn monitor_rect(hwnd: HWND) -> Option<ScreenRect> {
     // SAFETY: plain query on a handle; flag constant.
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    rect_of_monitor(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })
+}
+
+fn rect_of_monitor(monitor: HMONITOR) -> Option<ScreenRect> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -343,6 +347,19 @@ impl DesktopAdapter for Win32Desktop {
         // SAFETY: plain query without arguments.
         let foreground = unsafe { GetForegroundWindow() };
         build_info(hwnd, foreground)
+    }
+
+    fn capture_screen(&self) -> Result<Picture> {
+        let refused = || DesktopError::Os {
+            code: -1,
+            message: "the screen does not let itself be captured".into(),
+        };
+        let at = self.get_cursor_position().unwrap_or_default();
+        let at = POINT { x: at.x, y: at.y };
+        // SAFETY: plain query with a point and a flag.
+        let monitor = unsafe { MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST) };
+        let whole = rect_of_monitor(monitor).ok_or_else(refused)?;
+        capture::screen(whole).ok_or_else(refused)
     }
 
     fn capture_window(&self, id: WindowId) -> Result<Picture> {

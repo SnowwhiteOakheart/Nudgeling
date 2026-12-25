@@ -14,6 +14,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur hebt auf Zuruf ein Bein und macht Liegestütze.
 - Bitte deine Figur, ein Fenster größer oder kleiner zu machen oder den Bildschirm füllen zu lassen. Sie geht hin und zieht oder schiebt es in Form.
 - Auf einem Bein hat sie Mühe mit dem Gleichgewicht, fragt, ob sie das Bein absetzen darf, und fällt um, wenn du sie zu lange warten lässt.
+- Bitte sie, sich deinen ganzen Bildschirm anzusehen, nicht nur ein einzelnes Fenster.
+- Wenn sie fragt, ob sie auf den Bildschirm schauen darf, kannst du für die ganze Sitzung zustimmen. Dann fragt sie nicht mehr, bis du Nudgeling beendest.
 
 ### Changed
 

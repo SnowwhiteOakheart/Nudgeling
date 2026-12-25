@@ -12,7 +12,7 @@ use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{AuditEntry, MemoryStore};
 use serde_json::Value;
 
-use crate::confirm::{Confirmer, Decision};
+use crate::confirm::{Confirmer, Lasting};
 
 /// Longest text of one audit column.
 const AUDIT_TEXT: usize = 500;
@@ -24,6 +24,10 @@ pub trait VoiceTools: Send + Sync + std::fmt::Debug {
     fn specs(&self) -> Vec<ToolSpec>;
     /// Executes a call; returns a short result text for the model.
     async fn call(&self, name: &str, args: &Value) -> String;
+    /// The user will have to click first.
+    fn asks_first(&self, _name: &str) -> bool {
+        false
+    }
     /// The tool's result contains what others wrote, see [`Tool::outside`].
     fn is_outside(&self, _name: &str) -> bool {
         false
@@ -52,6 +56,8 @@ pub struct Tool {
     /// The result contains what others wrote (e.g. text in a window). No other
     /// tool runs in the same turn afterwards, so it cannot give orders.
     pub outside: bool,
+    /// The user may agree to it until the program ends.
+    pub lasting: Option<Lasting>,
 }
 
 impl Tool {
@@ -63,6 +69,7 @@ impl Tool {
             tier: Tier::Safe,
             private: false,
             outside: false,
+            lasting: None,
         }
     }
 
@@ -74,7 +81,15 @@ impl Tool {
             tier: Tier::Confirm,
             private: false,
             outside: false,
+            lasting: None,
         }
+    }
+
+    /// The user may agree to it until the program ends.
+    #[must_use]
+    pub const fn lasting(mut self, what: Lasting) -> Self {
+        self.lasting = Some(what);
+        self
     }
 
     /// The result contains what others wrote.
@@ -190,7 +205,13 @@ impl ToolRegistry {
         }
     }
 
-    async fn confirmed(&self, name: &str, args: &Value, record: Record) -> String {
+    async fn confirmed(
+        &self,
+        name: &str,
+        args: &Value,
+        lasting: Option<Lasting>,
+        record: Record,
+    ) -> String {
         let toolbox = Arc::clone(&self.toolbox);
         let (owned_name, owned_args) = (name.to_owned(), args.clone());
         let prepared =
@@ -200,14 +221,23 @@ impl ToolRegistry {
             Ok(Err(reason)) => return record.finish("refused", format!("error: {reason}")),
             Err(err) => return record.finish("refused", format!("error: {err}")),
         };
-        let decision = self.confirmer.ask(&prepared.question).await;
-        if decision != Decision::Accepted {
-            return record.finish(decision.as_str(), decision.explanation().into());
-        }
+        let decision = match lasting {
+            Some(what) if self.confirmer.is_granted(what) => "granted_before",
+            what => {
+                let decision = match what {
+                    Some(what) => self.confirmer.ask_lasting(&prepared.question, what).await,
+                    None => self.confirmer.ask(&prepared.question).await,
+                };
+                if !decision.is_yes() {
+                    return record.finish(decision.as_str(), decision.explanation().into());
+                }
+                decision.as_str()
+            }
+        };
         let result = tokio::task::spawn_blocking(prepared.run)
             .await
             .unwrap_or_else(|err| format!("error: {err}"));
-        record.finish(decision.as_str(), result)
+        record.finish(decision, result)
     }
 }
 
@@ -215,6 +245,16 @@ impl ToolRegistry {
 impl VoiceTools for ToolRegistry {
     fn specs(&self) -> Vec<ToolSpec> {
         self.toolbox.tools().into_iter().map(|t| t.spec).collect()
+    }
+
+    fn asks_first(&self, name: &str) -> bool {
+        self.toolbox.tools().iter().any(|t| {
+            t.spec.name == name
+                && t.tier == Tier::Confirm
+                && !t
+                    .lasting
+                    .is_some_and(|what| self.confirmer.is_granted(what))
+        })
     }
 
     fn is_outside(&self, name: &str) -> bool {
@@ -251,13 +291,14 @@ impl VoiceTools for ToolRegistry {
                 ..AuditEntry::default()
             },
         };
+        let lasting = tool.as_ref().and_then(|t| t.lasting);
         match tool.map(|t| t.tier) {
             None => record.finish("refused", format!("error: unknown tool '{name}'")),
             Some(Tier::Safe) => {
                 let result = self.toolbox.call(name, args).await;
                 record.finish("allowed", result)
             }
-            Some(Tier::Confirm) => self.confirmed(name, args, record).await,
+            Some(Tier::Confirm) => self.confirmed(name, args, lasting, record).await,
         }
     }
 }

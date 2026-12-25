@@ -208,7 +208,13 @@ async fn question(ws: &mut Ws) -> (u64, String) {
 }
 
 async fn answer(ws: &mut Ws, id: u64, accepted: bool) {
-    send(ws, &StageToDaemon::ConfirmationAnswered { id, accepted }).await;
+    let for_session = false;
+    let answer = StageToDaemon::ConfirmationAnswered {
+        id,
+        accepted,
+        for_session,
+    };
+    send(ws, &answer).await;
 }
 
 #[tokio::test]
@@ -264,6 +270,36 @@ async fn looks_at_a_window_only_after_a_yes() {
             ("(private)", "(private)")
         );
     }
+}
+
+#[tokio::test]
+async fn looks_again_without_asking_if_the_user_said_so() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    let mut ws = setup.stage().await;
+    let look = |target: &str| {
+        let args = json!({"target": target, "question": "Was ist da?"});
+        setup.call("look_at_window", args)
+    };
+    let call = look("screen");
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("ganzen Bildschirm"), "{text}");
+    assert!(setup.registry.asks_first("look_at_window"));
+    let answer = StageToDaemon::ConfirmationAnswered {
+        id,
+        accepted: true,
+        for_session: true,
+    };
+    send(&mut ws, &answer).await;
+    assert!(call.await.expect("call").starts_with("you see: "));
+    assert!(!setup.registry.asks_first("look_at_window"));
+    for target in ["focused", "Desktop"] {
+        let seen = look(target).await.expect("call");
+        assert!(seen.starts_with("you see: "), "{seen}");
+    }
+    assert_eq!(setup.audit(3).await[0].1, "granted_before");
+    // Only for the screen.
+    assert!(setup.registry.asks_first("look_through_camera"));
+    assert!(setup.registry.asks_first("launch_app"));
 }
 
 #[tokio::test]

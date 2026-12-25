@@ -124,8 +124,10 @@ Liste", "Der Müll ist erledigt". Without a voice it writes into its speech bubb
 name from the media display of the system, so nothing is recorded or looked up online. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
 
-With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?") and on Windows through the webcam ("Was
-halte ich hier hoch?"). Each time it asks first, takes one picture and does not store it.
+With an `mmproj` the buddy can look at a window ("Was steht in dem Fenster?"), on Windows also at the whole screen the mouse
+pointer is on ("Schau dir mal meinen Desktop an") and through the webcam ("Was halte ich hier hoch?"). Each time it asks first,
+takes one picture and does not store it. "Ja, für diese Sitzung" lets it look at windows and the screen without asking until
+Nudgeling ends; for the webcam it always asks.
 
 **While you play** ("Grafikspeicher für Spiele freigeben" under System) you choose when the language model, the voice and the speech
 recognition leave the graphics card:

@@ -19,6 +19,8 @@ const TEXT_WIDTH: f32 = 270.0;
 const TEXT_SIZE: f32 = 15.0;
 const PADDING: Vec2 = vec2(14.0, 10.0);
 const BUTTON: Vec2 = vec2(76.0, 34.0);
+/// Width of the row of them.
+const BUTTONS: f32 = 2.0 * BUTTON.x + 6.0;
 const ROW_GAP: f32 = 10.0;
 const FADE_S: f64 = 0.2;
 /// Buttons only work after this time, so that a click meant for the window
@@ -34,6 +36,8 @@ pub struct Question {
     pub text: String,
     /// Void after this time.
     pub timeout: Duration,
+    /// With a third button: yes, until the program ends.
+    pub offers_session: bool,
 }
 
 #[derive(Debug)]
@@ -41,6 +45,7 @@ struct Shown {
     text: String,
     duration: f64,
     question: Option<u64>,
+    offers_session: bool,
     /// Time of the first frame it was on screen.
     since: Option<f64>,
 }
@@ -76,6 +81,7 @@ impl Bubble {
             text: text.to_owned(),
             duration: duration.as_secs_f64(),
             question: None,
+            offers_session: false,
             since: None,
         });
         self.rect = None;
@@ -86,6 +92,7 @@ impl Bubble {
         self.show_text(&question.text, question.timeout);
         if let Some(shown) = &mut self.shown {
             shown.question = Some(question.id);
+            shown.offers_session = question.offers_session;
         }
     }
 
@@ -127,6 +134,7 @@ impl Bubble {
             return;
         }
         let question = shown.question;
+        let offers_session = shown.offers_session;
 
         // Short lines stay on one line, long ones wrap at a fixed width.
         let width = TEXT_WIDTH.min(input.area.width() - 2.0 * PADDING.x);
@@ -139,7 +147,8 @@ impl Bubble {
             )
         });
         let buttons = if question.is_some() {
-            vec2(2.0 * BUTTON.x + 6.0, BUTTON.y + ROW_GAP)
+            let more = if offers_session { BUTTON.y + 6.0 } else { 0.0 };
+            vec2(BUTTONS, BUTTON.y + more + ROW_GAP)
         } else {
             Vec2::ZERO
         };
@@ -182,12 +191,19 @@ impl Bubble {
                 if question.is_none() {
                     return;
                 }
-                let yes = Rect::from_min_size(rect.max - PADDING - BUTTON, BUTTON);
+                let last = rect.max - PADDING - BUTTON;
+                let up = if offers_session { BUTTON.y + 6.0 } else { 0.0 };
+                let yes = Rect::from_min_size(last - vec2(0.0, up), BUTTON);
                 let no = yes.translate(vec2(-BUTTON.x - 6.0, 0.0));
-                for (place, accepts, kind, label) in [
-                    (no, false, Kind::Normal, T::No),
-                    (yes, true, Kind::Accent, T::Yes),
-                ] {
+                let whole_row = vec2(BUTTONS, BUTTON.y);
+                let session = Rect::from_min_size(rect.max - PADDING - whole_row, whole_row);
+                let buttons = [
+                    (no, (false, false), Kind::Normal, T::No),
+                    (yes, (true, false), Kind::Accent, T::Yes),
+                    (session, (true, true), Kind::Normal, T::YesForSession),
+                ];
+                let count = if offers_session { 3 } else { 2 };
+                for (place, accepts, kind, label) in buttons.into_iter().take(count) {
                     let button = widgets::Button::new(label.get(language), kind)
                         .enabled(!guarded)
                         .at(ui, place);
@@ -197,8 +213,12 @@ impl Bubble {
                 }
             });
 
-        if let (Some(id), Some(accepted)) = (question, answer) {
-            events.push(UiEvent::ConfirmationAnswered { id, accepted });
+        if let (Some(id), Some((accepted, for_session))) = (question, answer) {
+            events.push(UiEvent::ConfirmationAnswered {
+                id,
+                accepted,
+                for_session,
+            });
             self.close();
         } else if question.is_none() && clicked {
             self.close();

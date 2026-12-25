@@ -278,14 +278,15 @@ fn asks_to_remember(text: &str) -> bool {
 
 /// Without this the model makes up what a window shows (seen with
 /// Qwen3-VL-30B).
-const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenster steht oder zu \
-    sehen ist, weißt du nur durch look_at_window in DIESER Antwort. Fragt der Nutzer danach oder \
+const LOOK_GUIDE: &str = " Du bist blind für den Bildschirm: Was in einem Fenster oder auf dem \
+    Desktop steht oder zu sehen ist, weißt du nur durch look_at_window in DIESER Antwort. Fragt der Nutzer danach oder \
     sollst du dir etwas ansehen, rufe IMMER zuerst look_at_window auf und erfinde nie einen \
-    Inhalt.";
+    Inhalt. Für den ganzen Desktop oder Bildschirm ist target 'screen'.";
 
 const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is written or shown \
-    in a window through look_at_window in THIS answer. If the user asks about that or wants you to \
-    look at something, ALWAYS call look_at_window first and never make up any content.";
+    in a window or on the desktop through look_at_window in THIS answer. If the user asks about that or wants you to \
+    look at something, ALWAYS call look_at_window first and never make up any content. For the \
+    whole desktop or screen the target is 'screen'.";
 
 /// The same for the webcam.
 const CAMERA_GUIDE: &str = " Genauso siehst du den Nutzer und sein Zimmer nur durch \
@@ -350,7 +351,13 @@ fn dedup_calls(calls: &mut Vec<ToolCallRequest>) {
 }
 
 /// Short line spoken immediately when a tool call starts.
-fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'static str> {
+/// `asks`: the user has to click first.
+fn acknowledgement(
+    tool: &str,
+    round: usize,
+    asks: bool,
+    language: Language,
+) -> Option<&'static str> {
     if round > 0 {
         return None;
     }
@@ -360,6 +367,7 @@ fn acknowledgement(tool: &str, round: usize, language: Language) -> Option<&'sta
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),
+        "look_at_window" if !asks => Some(&lines.will_check),
         "launch_app" | "forget" | "look_at_window" | "look_through_camera" => {
             Some(&lines.agree_in_bubble)
         }
@@ -1182,7 +1190,9 @@ impl Conversation {
                         first_token.get_or_insert_with(|| started.elapsed());
                         // Say something right away; the follow-up round
                         // after the tool result takes a while.
-                        if !said_anything && let Some(ack) = acknowledgement(&name, round, language)
+                        let asks = || self.tools.as_ref().is_some_and(|t| t.asks_first(&name));
+                        if !said_anything
+                            && let Some(ack) = acknowledgement(&name, round, asks(), language)
                         {
                             said_anything = true;
                             let _ = sentence_tx.send(ack.to_owned());

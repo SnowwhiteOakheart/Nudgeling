@@ -494,6 +494,9 @@ pub enum DaemonToStage {
         text: String,
         /// The question is void after this time.
         timeout_ms: u32,
+        /// There is a third button: yes, until the program ends.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        offers_session: bool,
     },
 
     /// The question is answered or void: take it off the screen.
@@ -1283,6 +1286,9 @@ pub enum StageToDaemon {
         id: u64,
         /// Yes or no.
         accepted: bool,
+        /// Yes, and do not ask again until the program ends.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        for_session: bool,
     },
 
     /// The user wants to end the whole program: figure, daemon and model servers.

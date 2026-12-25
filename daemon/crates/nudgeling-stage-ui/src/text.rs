@@ -246,6 +246,7 @@ texts! {
     DataFolderHelp: "Eigene Figuren, voice.toml, apps.toml und Protokolle.", "Your own figures, voice.toml, apps.toml and logs.";
     Yes: "Ja", "Yes";
     No: "Nein", "No";
+    YesForSession: "Ja, für diese Sitzung", "Yes, for this session";
 }
 
 /// Languages of the menu, each by its own name.

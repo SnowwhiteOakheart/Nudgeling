@@ -147,7 +147,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
-| `ask_confirmation` / `close_confirmation` | question with a yes and a no button, answered by `confirmation_answered` |
+| `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `notices_computer`, `has_visitors`, `makes_room`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
@@ -206,7 +206,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
-| `confirmation_answered` | yes or no to `ask_confirmation` |
+| `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
 | `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
@@ -776,7 +776,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    the turn is refused, and later turns only see that it looked and what it said about it. The diary (`recollection.rs`) gets neither.
 6. **Autostart** ✅: an entry of the current user (`HKCU\…\Run`, on Linux `~/.config/autostart`), only by the switch in the
    menu, only for the usual data directory; uninstalling removes it.
-7. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window after a click on "Ja",
+7. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window or of the monitor with the pointer (Windows, `BitBlt`) after a click on "Ja",
+   or without one after "Ja, für diese Sitzung" (`Lasting`, in memory only, never for the webcam),
    says so in a bubble, keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
    Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",

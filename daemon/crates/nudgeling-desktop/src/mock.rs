@@ -129,6 +129,15 @@ impl DesktopAdapter for MockDesktop {
         Capabilities::FULL
     }
 
+    /// A small black picture.
+    fn capture_screen(&self) -> Result<Picture> {
+        Ok(Picture {
+            width: 64,
+            height: 36,
+            rgb: vec![0; 64 * 36 * 3],
+        })
+    }
+
     /// A grey picture of the window's size.
     fn capture_window(&self, id: WindowId) -> Result<Picture> {
         let rect = self.window_info(id)?.rect;

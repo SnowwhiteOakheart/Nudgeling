@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion raises a leg and does push-ups when you ask for it.
 - Ask your companion to make a window bigger or smaller, or to let it fill the screen. It walks over and pulls or pushes it into size.
 - On one leg it has trouble keeping its balance, asks whether it may put the leg down, and falls over if you let it wait too long.
+- Ask her to look at your whole screen, not just at one window.
+- When she asks whether she may look at the screen, you can agree for the whole session, so she does not ask again until you end Nudgeling.
 
 ### Changed
 
