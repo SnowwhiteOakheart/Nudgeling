@@ -16,7 +16,7 @@ use crate::doll_pose::{self, DollPose};
 use crate::ease::{lerp_angle, move_toward, wrap_angle};
 use crate::faces::Faces;
 use crate::flow::Flows;
-use crate::gesture::Gesture;
+use crate::gesture::{Gesture, toes};
 use crate::ik::{Ik, Reach};
 use crate::model::{Material, Model, NodeId};
 use crate::ragdoll::{Joint, Ragdoll};
@@ -85,6 +85,8 @@ pub struct Avatar {
     /// Smoothed facing (radians) and the turn of a gesture on top of it.
     yaw: f32,
     turn: f32,
+    /// Leans forward around its toes, as for push-ups.
+    prone: f32,
     swing: f32,
     tilt: f32,
 }
@@ -161,6 +163,7 @@ impl Avatar {
             facing: 0.0,
             yaw: 0.0,
             turn: 0.0,
+            prone: 0.0,
             swing: 0.0,
             tilt: 0.0,
             model,
@@ -194,6 +197,10 @@ impl Avatar {
         tilted
             * Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), grip)
             * Affine3A::from_rotation_translation(Quat::from_rotation_y(self.yaw()), -grip)
+            * Affine3A::from_rotation_translation(
+                Quat::from_rotation_x(self.prone),
+                Vec3::Y * self.height * toes(self.prone),
+            )
     }
 
     fn play(&mut self) {
@@ -235,6 +242,7 @@ impl Avatar {
             | BodyState::Lie => Some(Wish::Folded),
             // In the way of a friend's arms.
             BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
+            BodyState::Idle if self.prone > 0.1 => Some(Wish::Folded),
             // Hangs on to something or holds it, such as the edge it peeks over.
             BodyState::Idle if self.ik.hands.weight > 0.5 && self.ik.gesture.is_none() => {
                 Some(Wish::Folded)
@@ -255,6 +263,12 @@ impl Avatar {
             self.yaw = wrap_angle(self.yaw + self.turn);
         }
         self.turn = turn;
+        // Broken off it gets up quickly, but not at once.
+        let prone = self
+            .ik
+            .gesture
+            .map_or(0.0, |g| g.prone(self.ik.gesture_time));
+        self.prone = move_toward(self.prone, prone, delta * 4.0);
         self.yaw = lerp_angle(self.yaw, self.facing * FRAC_PI_2, (delta * 8.0).min(1.0));
     }
 

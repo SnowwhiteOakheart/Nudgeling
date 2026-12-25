@@ -78,6 +78,9 @@ gestures! {
     Shiver "shiver" 3.2,
     Fan "fan" 3.4,
     Shelter "shelter" 3.0,
+    RaiseRightLeg "raise_right_leg" 3.8,
+    RaiseLeftLeg "raise_left_leg" 3.8,
+    PushUps "push_ups" 7.6,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -114,6 +117,21 @@ pub const HOP_HEIGHT: f32 = 0.28;
 const FANS: f32 = TAU * 3.0;
 const TREMBLES: f32 = TAU * 8.0;
 
+/// Push-ups: squats, goes forward onto its hands, bends the arms this often, and
+/// back again (s).
+const PUSH_UPS: f32 = 4.0;
+const PUSH_UP_S: f32 = 1.1;
+const PRONE_FROM_S: f32 = 1.6;
+/// The body from upright, arms straight and bent (radians).
+const PRONE_HIGH: f32 = 1.25;
+const PRONE_LOW: f32 = 1.45;
+/// Shares of the body height: it lies on its toes, and its hands are so far
+/// from them, so far apart and the wrists so high.
+const TOES: f32 = 0.08;
+const PRONE_HANDS: (f32, f32, f32) = (0.11, 0.025, 0.75);
+/// A leg is raised to the side this far (radians).
+const LEG_UP: f32 = 0.85;
+
 impl Gesture {
     /// Counts with the fist first.
     #[must_use]
@@ -126,7 +144,13 @@ impl Gesture {
     pub const fn is_standing_only(self) -> bool {
         matches!(
             self,
-            Self::Dance | Self::Crouch | Self::Jump | Self::TurnAround
+            Self::Dance
+                | Self::Crouch
+                | Self::Jump
+                | Self::TurnAround
+                | Self::RaiseRightLeg
+                | Self::RaiseLeftLeg
+                | Self::PushUps
         )
     }
 
@@ -184,6 +208,8 @@ impl Gesture {
                 | Self::Shiver
                 | Self::Fan
                 | Self::Shelter
+                | Self::RaiseRightLeg
+                | Self::RaiseLeftLeg
         )
     }
 
@@ -275,6 +301,11 @@ impl Gesture {
             return 0.0;
         }
         match self {
+            // On the way down and on the way up.
+            Self::PushUps => {
+                let near = |t: f32| smoothstep(0.0, 0.75, t) * (1.0 - smoothstep(0.75, 1.6, t));
+                1.3 * near(t).max(near(self.duration() - t))
+            }
             Self::Crouch => 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t)),
             Self::Jump => {
                 let (now, end) = (t % HOP_S, HOP_AIR.1);
@@ -299,6 +330,34 @@ impl Gesture {
         } else {
             0.0
         }
+    }
+
+    /// How far a leg is raised to the side, radians.
+    #[must_use]
+    pub fn leg_lift(self, is_left: bool, t: f32) -> f32 {
+        let lifts = match self {
+            Self::RaiseLeftLeg => is_left,
+            Self::RaiseRightLeg => !is_left,
+            _ => false,
+        };
+        if lifts {
+            LEG_UP * smoothstep(0.1, 1.0, t) * smoothstep(0.1, 1.0, self.duration() - t)
+        } else {
+            0.0
+        }
+    }
+
+    /// How far the whole body leans forward around its toes, radians.
+    #[must_use]
+    pub fn prone(self, t: f32) -> f32 {
+        if self != Self::PushUps {
+            return 0.0;
+        }
+        let there =
+            smoothstep(0.7, PRONE_FROM_S, t) * smoothstep(0.7, PRONE_FROM_S, self.duration() - t);
+        let bends = ((t - PRONE_FROM_S) / PUSH_UP_S).clamp(0.0, PUSH_UPS);
+        let low = 0.5 - 0.5 * (bends * TAU).cos();
+        there * lerp(PRONE_HIGH, PRONE_LOW, low)
     }
 
     /// Side of the screen it points at: -1 left, 1 right, 0 = it does not point.
@@ -372,6 +431,11 @@ impl Gesture {
             Self::Shiver => Some((Vec3::new(-out, 0.45, -0.25), Vec3::new(0.0, -0.1, -1.0))),
             // A roof.
             Self::Shelter => Some((Vec3::new(-out, 0.15, 0.2), Vec3::NEG_Y)),
+            // Flat on the floor, whichever way the body leans.
+            Self::PushUps => {
+                let (sin, cos) = self.prone(t).sin_cos();
+                Some((Vec3::new(0.0, sin, cos), Vec3::new(0.0, -cos, sin)))
+            }
             // The user sees all fingers.
             Self::Rock | Self::Paper | Self::Scissors => Some((
                 Vec3::new(out * 0.1, 1.0, 0.15),
@@ -458,6 +522,15 @@ impl Gesture {
             }
             Self::Fan => from_head(out * (0.125 + 0.02 * (t * FANS).sin()), -0.06, 0.09),
             Self::Shelter => from_head(out * 0.07, 0.15, 0.03),
+            // For balance.
+            Self::RaiseRightLeg | Self::RaiseLeftLeg => from_hips(out * 0.26, 0.14, 0.04),
+            Self::PushUps => {
+                let angle = self.prone(t);
+                let (sin, cos) = angle.sin_cos();
+                let (apart, up, ahead) = PRONE_HANDS;
+                let up = up - toes(angle);
+                Vec3::new(out * apart, up * cos + ahead * sin, ahead * cos - up * sin) * height
+            }
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
             Self::Jump => {
@@ -496,6 +569,8 @@ impl Gesture {
             Self::Shiver => Vec3::new(0.02, 0.03 * tremble(t), 0.0),
             Self::Fan => Vec3::new(-0.1, 0.0, 0.08),
             Self::Shelter => Vec3::new(0.12, 0.0, 0.0),
+            // Looks ahead, not at the floor.
+            Self::PushUps => Vec3::new(-0.4 * self.prone(t), 0.0, 0.0),
             // Beside the head of the friend, who does the same.
             Self::Hug => Vec3::new(0.12, 0.0, -0.2) * self.meets(t),
             _ => Vec3::ZERO,
@@ -522,6 +597,13 @@ impl Gesture {
             _ => 0.0,
         }
     }
+}
+
+/// How far the soles are above the floor while the body leans on its toes (body
+/// heights).
+#[must_use]
+pub fn toes(prone: f32) -> f32 {
+    TOES * prone.sin()
 }
 
 /// 1 on the left side of the body, which is at +X.
@@ -637,7 +719,7 @@ pub fn eating_mouth(t: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, eating_mouth, food_left};
+    use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, eating_mouth, food_left, toes};
     use crate::fingers::curls;
     use glam::Vec3;
     use std::f32::consts::TAU;
@@ -767,6 +849,17 @@ mod tests {
                 G::Jump.squat(from + 0.2) > 0.6 && G::Jump.squat(from + HOP_AIR.1 + 0.07) > 0.4
             );
         }
+        assert_eq!(peaks(G::PushUps, |t| G::PushUps.prone(t)), 4);
+        let middle = G::PushUps.duration() * 0.5;
+        let hand = G::PushUps.hand_target(true, middle, HEAD, HIPS, 1.6);
+        let (sin, cos) = G::PushUps.prone(middle).sin_cos();
+        let above_the_floor = hand.y * cos - hand.z * sin + 1.6 * toes(G::PushUps.prone(middle));
+        assert!(
+            (0.0..0.06).contains(&above_the_floor),
+            "{above_the_floor}: hands on the floor"
+        );
+        assert!(G::RaiseLeftLeg.leg_lift(true, 1.9) > 0.8);
+        assert!(G::RaiseLeftLeg.leg_lift(false, 1.9) == 0.0);
         assert!(G::Crouch.squat(1.5) > 1.2 && G::Crouch.hop(1.5) == 0.0);
         let turns: Vec<f32> = (0..37u8)
             .map(|i| G::TurnAround.turn(f32::from(i) * 0.05))

@@ -12,6 +12,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - When graphics memory runs short during a game, voice and language model give theirs back and return by themselves afterwards. Until then your companion only knows fixed phrases. Under System you choose whether this happens always, automatically or never.
 - A key to talk: hold it and speak, and the microphone is open only for as long. Under Voice you choose any key, a combination or a mouse button such as button 4.
 - Your companion can stand behind your windows: with Ctrl+Alt+U, a key of your own or at the icon beside the clock it goes there and comes back in front.
+- Your companion raises a leg and does push-ups when you ask for it.
 
 ### Changed
 

@@ -87,7 +87,8 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
     }
     match gesture {
         G::Wave | G::Stretch | G::Flinch | G::Bow | G::Paper | G::Clap | G::Shrug => Some(OPEN),
-        G::Fan | G::Shelter => Some(FLAT),
+        G::RaiseRightLeg | G::RaiseLeftLeg => Some(OPEN),
+        G::Fan | G::Shelter | G::PushUps => Some(FLAT),
         G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms => Some(OPEN),
         G::PushAwayLeft | G::PushAwayRight | G::FlingAwayLeft | G::FlingAwayRight => Some(OPEN),
         G::Cheer | G::RubEyes | G::Rock => Some(FIST),

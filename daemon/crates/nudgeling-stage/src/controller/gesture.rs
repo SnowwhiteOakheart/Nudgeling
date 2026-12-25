@@ -70,6 +70,9 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::Shiver => Gesture::Shiver,
         P::Fan => Gesture::Fan,
         P::Shelter => Gesture::Shelter,
+        P::RaiseRightLeg => Gesture::RaiseRightLeg,
+        P::RaiseLeftLeg => Gesture::RaiseLeftLeg,
+        P::PushUps => Gesture::PushUps,
     }
 }
 
@@ -119,6 +122,10 @@ impl Controller {
             // Turned away from the user.
             self.rig.set_facing(-0.6);
         }
+        if motion == Gesture::PushUps {
+            // Seen from the side, with the head where there is more room.
+            self.rig.set_facing(self.roomier_side());
+        }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
     }
@@ -154,6 +161,15 @@ impl Controller {
             .space
             .screen_to_world(vec2(x, self.gesture.meet.y), 0.0);
         Some(at.with_y(eyes.y))
+    }
+
+    /// Side of its screen that is farther away: -1 left, 1 right.
+    #[allow(clippy::cast_precision_loss)]
+    fn roomier_side(&self) -> f32 {
+        let layout = &self.space.layout;
+        let screen = layout.screens()[layout.index_at(self.anchor)].rect;
+        let middle = screen.x as f32 + screen.width as f32 * 0.5;
+        if self.anchor.x > middle { -1.0 } else { 1.0 }
     }
 
     /// Side of the figure the pointer is on, where it pushes it away to.
@@ -229,6 +245,9 @@ impl Controller {
         };
         let finished = self.gesture.time >= self.gesture.length;
         self.gesture.time = 0.0;
+        if motion == Gesture::PushUps && !self.walk.is_moving {
+            self.rig.set_facing(0.0);
+        }
         if motion == Gesture::Sulk && !self.walk.is_moving {
             self.rig.set_facing(if self.perch.state == Perch::Seated {
                 SEAT_FACING

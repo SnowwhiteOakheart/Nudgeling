@@ -140,7 +140,7 @@ const fn pastime(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 35] = [
+pub const ABILITIES: [Ability; 38] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -162,6 +162,9 @@ pub const ABILITIES: [Ability; 35] = [
     gesture("jump", Gesture::Jump, true, "hüpfst auf der Stelle", "jump on the spot"),
     gesture("crouch", Gesture::Crouch, true, "gehst in die Hocke", "squat down"),
     gesture("turn_around", Gesture::TurnAround, true, "drehst dich einmal im Kreis", "turn around once"),
+    gesture("raise_right_leg", Gesture::RaiseRightLeg, false, "hebst dein rechtes Bein zur Seite", "raise your right leg to the side"),
+    gesture("raise_left_leg", Gesture::RaiseLeftLeg, false, "hebst dein linkes Bein zur Seite", "raise your left leg to the side"),
+    gesture("push_ups", Gesture::PushUps, true, "machst ein paar Liegestütze", "do a few push-ups"),
     going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
     going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
     going("walk_to_middle", Move::Walk(Way::Middle), "gehst in die Mitte", "walk to the middle"),
@@ -378,7 +381,11 @@ impl Body {
             Move::Sit if sits => Err("you are sitting on a window already"),
             Move::GetDown if !sits => Err("you are standing on the floor already"),
             Move::Gesture(
-                Gesture::Dance | Gesture::Jump | Gesture::Crouch | Gesture::TurnAround,
+                Gesture::Dance
+                | Gesture::Jump
+                | Gesture::Crouch
+                | Gesture::TurnAround
+                | Gesture::PushUps,
             ) if sits => Err("you are sitting on a window and have to get down first"),
             _ => Ok(()),
         }
@@ -606,12 +613,27 @@ const GOING_DE: &[&str] = &["gehen", "laufen"];
 const DOWN_DE: &[&str] = &["runter", "herunter", "hinunter"];
 const ARM_DE: &[&str] = &["arm", "hand"];
 const ARMS_DE: &[&str] = &["arme", "hände"];
-const RIGHT_DE: &[&str] = &["rechten", "rechte"];
-const LEFT_DE: &[&str] = &["linken", "linke"];
+const LEG_DE: &[&str] = &["bein", "beine", "fuß", "füße"];
+const PUSH_UPS_DE: &[&str] = &[
+    "liegestütz",
+    "liegestütze",
+    "liegestützen",
+    "pushups",
+    "pushup",
+];
+const RIGHT_DE: &[&str] = &["rechten", "rechte", "rechtes"];
+const LEFT_DE: &[&str] = &["linken", "linke", "linkes"];
 
 /// The first one that fits counts: special ones before general ones.
 #[rustfmt::skip]
 const GERMAN: &[Phrase] = &[
+    phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[PUSH_UPS_DE]),
+    phrase("push_ups", &["mach", "mache", "zeig", "zeige"], &["machen", "zeigen"], &[&["push"], &["ups", "up"]]),
+    Phrase { most: 3, ..phrase("push_ups", PUSH_UPS_DE, &[], &[]) },
+    phrase("raise_left_leg", LIFT_DE, LIFTING_DE, &[LEFT_DE, LEG_DE]),
+    phrase("raise_right_leg", LIFT_DE, LIFTING_DE, &[LEG_DE]),
+    phrase("raise_right_leg", RIGHT_DE, &[], &[LEG_DE, &["hoch"]]),
+    phrase("raise_left_leg", LEFT_DE, &[], &[LEG_DE, &["hoch"]]),
     phrase("raise_right_arm", LIFT_DE, LIFTING_DE, &[RIGHT_DE, ARM_DE]),
     phrase("raise_left_arm", LIFT_DE, LIFTING_DE, &[LEFT_DE, ARM_DE]),
     phrase("raise_right_arm", RIGHT_DE, &[], &[ARM_DE, &["hoch"]]),
@@ -666,6 +688,7 @@ const LIFT_EN: &[&str] = &["raise", "lift"];
 const PUT_EN: &[&str] = &["put", "hold"];
 const ARM_EN: &[&str] = &["arm", "hand"];
 const ARMS_EN: &[&str] = &["arms", "hands"];
+const LEG_EN: &[&str] = &["leg", "legs", "foot"];
 const UP_EN: &[&str] = &["up"];
 const GO_EN: &[&str] = &["walk", "go"];
 const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
@@ -673,6 +696,12 @@ const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
 /// In English command and infinitive are the same word.
 #[rustfmt::skip]
 const ENGLISH: &[Phrase] = &[
+    phrase("push_ups", &["do", "show"], &["do", "show"], &[&["pushups", "pushup"]]),
+    phrase("push_ups", &["do", "show"], &["do", "show"], &[&["push"], &["ups", "up"]]),
+    phrase("raise_left_leg", LIFT_EN, LIFT_EN, &[&["left"], LEG_EN]),
+    phrase("raise_right_leg", LIFT_EN, LIFT_EN, &[LEG_EN]),
+    phrase("raise_left_leg", PUT_EN, PUT_EN, &[&["left"], LEG_EN, UP_EN]),
+    phrase("raise_right_leg", PUT_EN, PUT_EN, &[LEG_EN, UP_EN]),
     phrase("raise_right_arm", LIFT_EN, LIFT_EN, &[&["right"], ARM_EN]),
     phrase("raise_left_arm", LIFT_EN, LIFT_EN, &[&["left"], ARM_EN]),
     phrase("raise_right_arm", PUT_EN, PUT_EN, &[&["right"], ARM_EN, UP_EN]),
@@ -898,6 +927,10 @@ mod tests {
             ("Verbeuge dich", "bow"),
             ("Streck dich mal", "stretch"),
             ("Heb deinen rechten Arm", "raise_right_arm"),
+            ("Heb dein linkes Bein", "raise_left_leg"),
+            ("Kannst du mal ein Bein heben?", "raise_right_leg"),
+            ("Mach mal Liegestütze!", "push_ups"),
+            ("Mach ein paar Push-ups", "push_ups"),
             ("Heb mal die linke Hand!", "raise_left_arm"),
             ("Kannst du bitte deinen linken Arm heben?", "raise_left_arm"),
             ("Heb den Arm", "raise_right_arm"),
@@ -974,6 +1007,8 @@ mod tests {
             ("Do a dance", "dance"),
             ("Tanz mal", "dance"),
             ("Raise your right arm", "raise_right_arm"),
+            ("Lift your left leg", "raise_left_leg"),
+            ("Can you do some push-ups?", "push_ups"),
             ("Can you lift your left hand?", "raise_left_arm"),
             ("Put your hands up", "raise_arms"),
             ("Hands up!", "raise_arms"),

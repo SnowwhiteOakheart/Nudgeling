@@ -876,6 +876,12 @@ pub enum Gesture {
     Fan,
     /// Holds both hands over its head against the rain.
     Shelter,
+    /// Raises its right leg to the side.
+    RaiseRightLeg,
+    /// Raises its left leg to the side.
+    RaiseLeftLeg,
+    /// A few push-ups on the floor.
+    PushUps,
 }
 
 /// Where head and eyes should look.

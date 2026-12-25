@@ -894,6 +894,9 @@ fn play_gesture_and_bubble() {
         (Gesture::Shiver, "shiver"),
         (Gesture::Fan, "fan"),
         (Gesture::Shelter, "shelter"),
+        (Gesture::RaiseRightLeg, "raise_right_leg"),
+        (Gesture::RaiseLeftLeg, "raise_left_leg"),
+        (Gesture::PushUps, "push_ups"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },

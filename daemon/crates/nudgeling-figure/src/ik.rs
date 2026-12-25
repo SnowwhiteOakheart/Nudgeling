@@ -140,6 +140,7 @@ impl Ik {
         if self.crouch > 0.001 {
             self.crouch_down(skeleton);
         }
+        self.raise_leg(skeleton);
         if self.soles.weight > 0.001 {
             solve_leg(
                 skeleton,
@@ -317,6 +318,30 @@ impl Ik {
         skeleton.move_to(hips, at - down);
         solve_leg(skeleton, true, feet.0, 1.0);
         solve_leg(skeleton, false, feet.1, 1.0);
+    }
+
+    /// One leg goes out to the side; the hips move over the other foot.
+    fn raise_leg(&self, skeleton: &mut Skeleton) {
+        const HIPS_ASIDE: f32 = 0.05;
+        let Some(gesture) = self.gesture else { return };
+        for is_left in [true, false] {
+            let angle = gesture.leg_lift(is_left, self.gesture_time);
+            if angle <= 0.001 {
+                continue;
+            }
+            let stands = LEGS[usize::from(!is_left)][2];
+            let (Some(hips), Some(foot)) = (skeleton.bone(B::Hips), skeleton.bone(stands)) else {
+                return;
+            };
+            let foot = skeleton.at(foot);
+            let at = skeleton.at(hips);
+            let aside = side(is_left) * HIPS_ASIDE * self.height * angle;
+            skeleton.move_to(hips, at - Vec3::X * aside);
+            solve_leg(skeleton, !is_left, foot, 1.0);
+            skeleton.rotate_bone(LEGS[usize::from(is_left)][0], ROLL, angle * side(is_left));
+            // The upper body leans to the other side.
+            skeleton.rotate_bone(B::Spine, ROLL, 0.14 * angle * side(is_left));
+        }
     }
 
     /// The head turns most of the way and the eyes add to it. Returns the yaw
