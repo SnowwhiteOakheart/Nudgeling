@@ -20,7 +20,7 @@ use crate::gesture::Gesture;
 use crate::ik::{Ik, Reach};
 use crate::model::{Material, Model, NodeId};
 use crate::ragdoll::{Joint, Ragdoll};
-use crate::rig::{Aabb, BodyState, Pose, Prop, Rig};
+use crate::rig::{Aabb, BodyState, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::Springs;
@@ -52,6 +52,8 @@ pub struct Avatar {
     ik: Ik,
     constraints: Constraints,
     springs: Springs,
+    /// Bones of a female chest, if there is one.
+    chest: Vec<NodeId>,
     costume: Option<crate::snowwhite::Costume>,
     faces: Faces,
     flows: Flows,
@@ -128,6 +130,7 @@ impl Avatar {
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
+            chest: female_chest(&model),
             faces: Faces::new(&model),
             flows: Flows::new(&model),
             shape: BodyShape::new(&model, &skeleton),
@@ -359,6 +362,23 @@ impl Rig for Avatar {
         self.walk_speed = meters_per_s;
     }
 
+    fn private_zones(&self) -> Vec<(Vec3, f32)> {
+        let root = self.root();
+        let at = |node| root.transform_point3(self.skeleton.at(node));
+        let radius = self.height * PRIVATE_SHARE;
+        let legs = [B::LeftUpperLeg, B::RightUpperLeg].map(|b| self.skeleton.bone(b));
+        let lap = match (legs, self.skeleton.bone(B::Hips)) {
+            ([Some(left), Some(right)], _) => Some((at(left) + at(right)) * 0.5),
+            (_, Some(hips)) => Some(at(hips)),
+            _ => None,
+        };
+        let chest = self.chest.iter().map(|node| at(*node));
+        lap.into_iter()
+            .chain(chest)
+            .map(|middle| (middle, radius))
+            .collect()
+    }
+
     fn set_breath(&mut self, breath: f32) {
         self.ik.breath = breath;
     }
@@ -520,4 +540,19 @@ impl Rig for Avatar {
     fn model(&self) -> &Model {
         &self.model
     }
+}
+/// Files do not say whether a figure is a woman. But only then does VRoid
+/// Studio (and whoever works like it) let springs move the bones of the chest.
+fn female_chest(model: &Model) -> Vec<NodeId> {
+    let is_chest = |node: NodeId| {
+        let name = model.nodes[node].name.to_lowercase();
+        ["bust", "breast"].iter().any(|word| name.contains(word))
+    };
+    let chains = model.springs.iter();
+    chains
+        .filter_map(|chain| {
+            let mut joints = chain.joints.iter().map(|j| j.node);
+            joints.find(|node| is_chest(*node))
+        })
+        .collect()
 }

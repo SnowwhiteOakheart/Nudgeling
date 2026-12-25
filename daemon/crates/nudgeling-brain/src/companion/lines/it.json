@@ -17,6 +17,8 @@
   "annoyed": ["Ehi! Smettila!", "Adesso basta, va bene?", "Non sono un pulsante!", "Non così forte!"],
   "sulk": ["Hmpf. Non ti parlo più.", "Pff. Vai a stuzzicare qualcun altro.", "Adesso guardo dall'altra parte."],
   "woken": ["Mh? Ho solo chiuso gli occhi un attimo.", "Non dormo. Quasi.", "Cosa? Non dormivo mica!", "Altri cinque minuti … va bene."],
+  "embarrassed": ["Ehm … lì no, per favore.", "Ehi! È privato.", "Uff, che imbarazzo. Non farlo, per favore."],
+  "hands_off": ["Smettila!", "Giù le mani!", "Ho detto di no.", "Via quel puntatore!"],
   "nudged": ["Ciao? Ci sono anch'io!", "Hihi, era in mezzo.", "Mi annoio. Parliamo un po'?", "Cucù! Volevo solo salutare."],
   "peeking": ["Ehi, ci sono anch'io!", "Cucù!", "Psst, qui dietro!", "Bu! Paura?", "Ti vedo!"],
   "squeezed": ["Ecco, ora ho spazio!", "Quel pezzetto non ti serve, vero? Te lo ridò subito.", "Un po' di spazio per me. Grazie!"],

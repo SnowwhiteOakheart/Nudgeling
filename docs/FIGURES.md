@@ -18,6 +18,8 @@ cargo run -p nudgeling-figure --example inspect -- figure.glb
   `LeftIndexProximal` / `Intermediate` / `Distal`, ... and the same with `Right`. Names of Mixamo, VRoid and Rigify's
   deform bones (`DEF-...`) work as well. Fingers, toes, eyes, shoulders and `UpperChest` are optional.
 - At most four bones per point.
+- A female figure has bones with `Bust` or `Breast` in their name that springs move, as VRoid Studio makes them. Then the
+  chest is a private place (see the guide, "Pet it"); without them only the hips are.
 - Animations are not needed: the program brings its own and fits them to the figure.
 
 ## Face

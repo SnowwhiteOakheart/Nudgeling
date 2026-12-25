@@ -99,6 +99,9 @@ impl Aabb {
     }
 }
 
+/// Radius of a private zone compared to the height.
+pub(crate) const PRIVATE_SHARE: f32 = 0.05;
+
 /// Everything the behaviour asks of a figure. World units are meters, the
 /// figure stands with its feet at `set_position`.
 ///
@@ -145,6 +148,12 @@ pub trait Rig {
     }
     fn eye_position(&self) -> Vec3 {
         self.position() + Vec3::Y * self.height() * 0.9
+    }
+
+    /// Where nobody wants to be stroked: middles and radii, world space.
+    fn private_zones(&self) -> Vec<(Vec3, f32)> {
+        let h = self.height();
+        vec![(self.position() + Vec3::Y * h * 0.5, h * PRIVATE_SHARE)]
     }
 
     /// -1 = faces screen-left, 1 = screen-right, 0 = the user.

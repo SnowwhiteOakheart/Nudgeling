@@ -67,6 +67,8 @@ gestures! {
     Crouch "crouch" 3.0,
     Jump "jump" 2.1,
     TurnAround "turn_around" 1.8,
+    PushAwayLeft "push_away_left" 1.3,
+    PushAwayRight "push_away_right" 1.3,
 }
 
 /// Eating (stage only): when the bites are taken.
@@ -127,6 +129,8 @@ impl Gesture {
                 | Self::Crouch
                 | Self::Jump
                 | Self::TurnAround
+                | Self::PushAwayLeft
+                | Self::PushAwayRight
         )
     }
 
@@ -152,7 +156,7 @@ impl Gesture {
             | Self::Nod
             | Self::ShakeHead
             | Self::TurnAround => false,
-            Self::RaiseLeftArm | Self::PointRight => is_left,
+            Self::RaiseLeftArm | Self::PointRight | Self::PushAwayRight => is_left,
             Self::Wave
             | Self::Yawn
             | Self::RubEyes
@@ -163,7 +167,8 @@ impl Gesture {
             | Self::Scissors
             | Self::Eat
             | Self::RaiseRightArm
-            | Self::PointLeft => !is_left,
+            | Self::PointLeft
+            | Self::PushAwayLeft => !is_left,
             _ => true,
         }
     }
@@ -178,6 +183,7 @@ impl Gesture {
         let (rise, fall) = match self {
             Self::Flinch => (0.1, 0.5),
             Self::Cheer => (0.1, 0.4),
+            Self::PushAwayLeft | Self::PushAwayRight => (0.18, 0.45),
             Self::Stretch | Self::Nuzzle => (0.7, 0.6),
             Self::RubEyes => (0.7, 0.4),
             Self::Yawn | Self::Clap => (0.3, 0.4),
@@ -282,6 +288,10 @@ impl Gesture {
                 ))
             }
             Self::Clap => Some((Vec3::new(-out * 0.1, 0.75, 0.65), Vec3::new(-out, 0.0, 0.0))),
+            // The palm against the pointer, the back of the hand to itself.
+            Self::PushAwayLeft | Self::PushAwayRight => {
+                Some((Vec3::new(0.0, 0.8, 0.5), Vec3::new(out, 0.0, 0.6)))
+            }
             Self::Shrug => Some((Vec3::new(out, -0.1, 0.5), Vec3::new(0.0, 0.9, 0.5))),
             _ => None,
         }
@@ -331,6 +341,11 @@ impl Gesture {
                 swung(out, lerp(ARM_DOWN, 0.02, self.arm_swing(t)), head, height)
             }
             Self::Clap => from_hips(out * (0.016 + 0.085 * clap_gap(t)), 0.16, 0.17),
+            Self::PushAwayLeft | Self::PushAwayRight => {
+                // Reaches the pointer in front of the body, then sweeps aside.
+                let sweep = smoothstep(0.2, 0.42, t);
+                from_hips(out * lerp(0.0, 0.2, sweep), 0.08 + 0.04 * sweep, 0.17)
+            }
             Self::Shrug => from_hips(out * 0.22, 0.17, 0.09),
             // On its knees.
             Self::Crouch => from_hips(out * 0.075, 0.03, 0.17),
@@ -378,6 +393,7 @@ impl Gesture {
         match self {
             Self::Stretch => -0.18 * w * smoothstep(0.5, 1.3, t),
             Self::Flinch => -0.12 * w,
+            Self::PushAwayLeft | Self::PushAwayRight => -0.08 * w,
             Self::Sulk => -0.05 * w,
             Self::Bow => 0.55 * bow_bend(t) * w,
             Self::Sigh => -0.06 * sigh_lift(t) * w,

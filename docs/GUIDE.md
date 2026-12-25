@@ -22,7 +22,8 @@ Uninstalling from Windows leaves your memories, settings and figures in place. Y
 
 ## Living with it
 
-**Pet it** by wiggling the pointer over it or clicking its head. **Carry it** by dragging: it dangles from the hand or foot you
+**Pet it** by wiggling the pointer over it or clicking its head. It has private places too: stroke it there and it is embarrassed,
+says no and pushes your pointer away. **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
 sends, Shift+Enter starts a new line, and "Mehr" unfolds the menu with everything else.
 Choose "Beenden" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you

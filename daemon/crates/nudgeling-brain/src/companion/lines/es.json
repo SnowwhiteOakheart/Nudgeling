@@ -17,6 +17,8 @@
   "annoyed": ["¡Eh! ¡Déjalo ya!", "Ya basta, ¿vale?", "¡No soy un botón!", "¡No tan fuerte!"],
   "sulk": ["Hum. Ya no te hablo.", "Pff. Vete a molestar a otra persona.", "Ahora miro para otro lado."],
   "woken": ["¿Eh? Solo he cerrado los ojos un momento.", "No estoy durmiendo. Casi.", "¿Qué? ¡Si no dormía!", "Cinco minutos más … bueno, vale."],
+  "embarrassed": ["Eh … ahí no, por favor.", "¡Oye! Eso es privado.", "Uf, qué vergüenza. No hagas eso, por favor."],
+  "hands_off": ["¡Déjalo!", "¡Las manos quietas!", "He dicho que no.", "¡Fuera ese puntero!"],
   "nudged": ["¿Hola? ¡Que sigo aquí!", "Jiji, eso estaba en medio.", "Me aburro. ¿Hablamos un rato?", "¡Yuju! Solo quería saludar."],
   "peeking": ["¡Oye, que yo también estoy aquí!", "¡Cucú!", "¡Psst, aquí detrás!", "¡Bu! ¿Te asusté?", "¡Te veo!"],
   "squeezed": ["¡Listo, ahora tengo sitio!", "Ese trocito no lo necesitas, ¿no? Te lo devuelvo enseguida.", "Un poco de sitio para mí. ¡Gracias!"],

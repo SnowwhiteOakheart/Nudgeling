@@ -757,6 +757,8 @@ pub enum Gesture {
     Jump,
     /// Turns around once.
     TurnAround,
+    /// Fends off the mouse pointer with a hand and pushes it aside.
+    PushAway,
 }
 
 /// Where head and eyes should look.
@@ -1451,6 +1453,9 @@ pub enum TouchZone {
     Head,
     /// Everything below.
     Body,
+    /// Where nobody wants to be stroked: the hips, and the chest of a female
+    /// figure. Only strokes are reported there, a tap counts as `body`.
+    Private,
 }
 
 /// Carrying the avatar with the mouse.

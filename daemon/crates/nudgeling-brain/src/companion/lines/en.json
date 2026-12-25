@@ -17,6 +17,8 @@
   "annoyed": ["Hey! Stop that!", "That's enough now, okay?", "I'm not a button!", "Not so hard!", "That's quite enough now.", "Ouch. Is that necessary?"],
   "sulk": ["Hmph. I'm not talking to you anymore.", "Pff. Go poke somebody else.", "I'm looking the other way now.", "Offended. Until further notice.", "Nope. First a peace offering."],
   "woken": ["Mh? I only closed my eyes for a second.", "I'm awake. Almost.", "What? I wasn't asleep!", "Five more minutes … oh, all right.", "Oh. I was having such a nice dream."],
+  "embarrassed": ["Um … not there, please.", "Hey! That's private.", "Oof, that's embarrassing. Please don't.", "Whoa! No petting there.", "Um … my head is further up."],
+  "hands_off": ["Stop that!", "Hands off!", "I said no.", "Away with that pointer!", "Keep your hands to yourself, okay?", "No. Not there."],
   "nudged": ["Hello? I'm still here!", "Hihi, that was in my way.", "I'm bored. Want to talk for a bit?", "Yoo-hoo! I just wanted to say hello.", "Oops. Was that yours?", "Push! There, now you can see me again.", "I'm just rearranging things a little."],
   "peeking": ["Hey, I'm still here too!", "Peekaboo!", "Psst, back here!", "Boo! Startled?", "I can see you!", "What are you doing there?", "Nice view from up here."],
   "squeezed": ["There, now I have some room!", "You don't need that bit, do you? You'll get it back soon.", "A little room for me. Thanks!", "Move over, dear window.", "Ah, much cosier."],

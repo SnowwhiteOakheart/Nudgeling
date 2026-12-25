@@ -43,6 +43,22 @@ fn models_at_hand_load_completely() {
             at(HumanBone::LeftToes).z > at(HumanBone::LeftFoot).z,
             "toes to the front"
         );
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let zones = Avatar::new(model.clone())
+            .expect("avatar")
+            .private_zones()
+            .len();
+        match name.as_str() {
+            "finn_flinkfuss" | "leo_winter" => assert_eq!(zones, 1, "{name}"),
+            "snowwhite_oakheart" | "nia_quill" | "lyra_sternenhain" => {
+                assert_eq!(zones, 3, "{name}");
+            }
+            _ => {}
+        }
         if model.expressions.contains_key("blink") && model.bone(HumanBone::LeftEye).is_some() {
             glasses_sit_on_the_eyes(model);
         }

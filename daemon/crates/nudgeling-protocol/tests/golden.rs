@@ -761,6 +761,7 @@ fn play_gesture_and_bubble() {
         (Gesture::Crouch, "crouch"),
         (Gesture::Jump, "jump"),
         (Gesture::TurnAround, "turn_around"),
+        (Gesture::PushAway, "push_away"),
     ] {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
@@ -1021,6 +1022,7 @@ fn avatar_touched_and_carried() {
     for (touch, zone, t, z) in [
         (TouchKind::Stroke, TouchZone::Head, "stroke", "head"),
         (TouchKind::Tap, TouchZone::Body, "tap", "body"),
+        (TouchKind::Stroke, TouchZone::Private, "stroke", "private"),
     ] {
         assert_stage(
             &StageToDaemon::AvatarTouched { touch, zone },

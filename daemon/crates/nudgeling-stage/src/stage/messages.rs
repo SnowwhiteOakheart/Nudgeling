@@ -243,7 +243,14 @@ impl Stage {
             }
             // Its hands are busy with the ball, or nobody would see them.
             M::PlayGesture { .. } if self.ball.is_playing() || self.corner.is_playing() => {}
-            M::PlayGesture { gesture } => c.play(gesture_of(gesture)),
+            M::PlayGesture { gesture } => {
+                c.play(gesture_of(gesture));
+                if c.is_pushing_away() {
+                    self.shove.start(c.pushes_to(), c.height_px());
+                } else {
+                    self.shove.stop();
+                }
+            }
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

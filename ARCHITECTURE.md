@@ -164,7 +164,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
-| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around |
+| `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away |
 | `show_bubble` | text + duration of a speech bubble |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
@@ -176,7 +176,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
-| `avatar_touched` | `tap` / `stroke` on `head` / `body` |
+| `avatar_touched` | `tap` / `stroke` on `head` / `body`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
@@ -591,7 +591,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   because a second figure costs memory on the graphics card).
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
-* **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks.
+* **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
+  embarrassed and says no, then (in a bad mood at once) it says "hands off" and pushes the pointer away, then it sulks. That
+  never counts as care, brings no hearts and is not told to the language model. For the push the stage moves the real pointer
+  about a third of the figure's height aside (`shove.rs`), the only thing outside its window it touches: only while the pointer
+  is on the figure and no button is down. Wayland does not allow it, there only the hand moves.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a

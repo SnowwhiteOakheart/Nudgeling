@@ -28,6 +28,7 @@ pub mod meal;
 pub mod options;
 pub mod pastime;
 pub mod paths;
+pub mod shove;
 pub mod space;
 pub mod stage;
 #[cfg(test)]

@@ -17,6 +17,8 @@
   "annoyed": ["Hé ! Arrête !", "Ça suffit maintenant, d'accord ?", "Je ne suis pas un bouton !", "Pas si fort !"],
   "sulk": ["Hmpf. Je ne te parle plus.", "Pff. Va embêter quelqu'un d'autre.", "Je regarde ailleurs maintenant."],
   "woken": ["Hein ? J'ai juste fermé les yeux un instant.", "Je ne dors pas. Enfin, presque.", "Quoi ? Je ne dormais pas !", "Encore cinq minutes … bon, d'accord."],
+  "embarrassed": ["Euh … pas là, s'il te plaît.", "Hé ! C'est privé.", "Oh, c'est gênant. Arrête, s'il te plaît."],
+  "hands_off": ["Arrête ça !", "Bas les pattes !", "J'ai dit non.", "Allez, ouste, le pointeur !"],
   "nudged": ["Coucou ? Je suis encore là !", "Hihi, c'était dans mon chemin.", "Je m'ennuie. On parle un peu ?", "Coucou ! Je voulais juste dire bonjour."],
   "peeking": ["Hé, je suis là aussi !", "Coucou !", "Psst, ici derrière !", "Bouh ! Surprise ?", "Je te vois !"],
   "squeezed": ["Voilà, maintenant j'ai de la place !", "Tu n'as pas besoin de ce petit bout, si ? Je te le rends bientôt.", "Un peu de place pour moi. Merci !"],

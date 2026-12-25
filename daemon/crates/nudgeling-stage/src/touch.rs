@@ -31,6 +31,8 @@ struct Press {
 #[derive(Debug)]
 pub struct Touch {
     stroke: StrokeDetector,
+    /// Around here the pointer moves back and forth.
+    middle: Vec2,
     press: Option<Press>,
 }
 
@@ -38,6 +40,7 @@ impl Default for Touch {
     fn default() -> Self {
         Self {
             stroke: StrokeDetector::new(36.0),
+            middle: Vec2::ZERO,
             press: None,
         }
     }
@@ -69,23 +72,36 @@ impl Touch {
         }
     }
 
-    /// The pointer moved without a button; true if it petted the figure.
+    /// The pointer moved without a button; where it petted the figure, if it did.
     pub fn hover(
         &mut self,
         c: &Controller,
         pointer: Vec2,
         now: f64,
         out: &mut Vec<StageToDaemon>,
-    ) -> bool {
+    ) -> Option<TouchZone> {
         if self.is_pressed() || !Self::is_on_figure(c, pointer) {
-            return false;
+            return None;
         }
         self.stroke.min_swing = c.height_px() * STROKE_SWING_SHARE;
-        let is_stroke = self.stroke.moved(c.space.to_local(pointer), now);
-        if is_stroke {
-            out.push(touched(c, TouchKind::Stroke, pointer));
+        self.middle = if self.middle.distance(pointer) > c.height_px() * 0.25 {
+            pointer
+        } else {
+            self.middle.lerp(pointer, 0.15)
+        };
+        if !self.stroke.moved(c.space.to_local(pointer), now) {
+            return None;
         }
-        is_stroke
+        let zone = if is_private(c, self.middle) {
+            TouchZone::Private
+        } else {
+            zone_of(c, pointer)
+        };
+        out.push(StageToDaemon::AvatarTouched {
+            touch: TouchKind::Stroke,
+            zone,
+        });
+        Some(zone)
     }
 
     /// Every frame, and before the button goes up.
@@ -122,22 +138,29 @@ impl Touch {
                 seat: to_point(c.seat_px()),
             });
         } else {
-            out.push(touched(c, TouchKind::Tap, press.at));
+            out.push(StageToDaemon::AvatarTouched {
+                touch: TouchKind::Tap,
+                zone: zone_of(c, press.at),
+            });
         }
     }
 }
 
-fn touched(c: &Controller, touch: TouchKind, at: Vec2) -> StageToDaemon {
+fn zone_of(c: &Controller, at: Vec2) -> TouchZone {
     let bounds = c.screen_bounds();
-    let is_head = at.y < bounds.y as f32 + bounds.height as f32 * HEAD_SHARE;
-    StageToDaemon::AvatarTouched {
-        touch,
-        zone: if is_head {
-            TouchZone::Head
-        } else {
-            TouchZone::Body
-        },
+    if at.y < bounds.y as f32 + bounds.height as f32 * HEAD_SHARE {
+        TouchZone::Head
+    } else {
+        TouchZone::Body
     }
+}
+
+fn is_private(c: &Controller, at: Vec2) -> bool {
+    let zones = c.rig().private_zones();
+    zones.into_iter().any(|(middle, radius)| {
+        let radius = radius * c.space.pixels_per_meter();
+        c.space.world_to_screen(middle).distance(at) <= radius
+    })
 }
 
 #[cfg(test)]
@@ -145,6 +168,32 @@ mod tests {
     use super::*;
     use crate::test_rig::{controller, run};
     use glam::vec2;
+
+    #[test]
+    fn strokes_know_where_it_is_private() {
+        let c = controller();
+        let height = c.height_px();
+        for (up, zone) in [
+            (0.95, TouchZone::Head),
+            (0.7, TouchZone::Body),
+            (0.5, TouchZone::Private),
+            (0.2, TouchZone::Body),
+        ] {
+            let (mut touch, mut out) = (Touch::default(), Vec::new());
+            let at = c.anchor - vec2(0.0, height * up);
+            let found = (0..60).find_map(|n| {
+                let x = [-25.0, 0.0, 25.0, 0.0][n % 4];
+                touch.hover(&c, at + vec2(x, 0.0), n as f64 * 0.04, &mut out)
+            });
+            assert_eq!(found, Some(zone), "at {up}");
+            assert_eq!(out.len(), 1);
+        }
+        // A click there may be meant for anything.
+        assert_eq!(
+            zone_of(&c, c.anchor - vec2(0.0, height * 0.5)),
+            TouchZone::Body
+        );
+    }
 
     #[test]
     fn taps_strokes_and_drags() {
@@ -173,7 +222,8 @@ mod tests {
         let strokes = (0..24)
             .filter(|n| {
                 let x = [-25.0, 0.0, 25.0, 0.0][n % 4];
-                touch.hover(&c, head + vec2(x, 0.0), *n as f64 * 0.04, &mut out)
+                let at = head + vec2(x, 0.0);
+                touch.hover(&c, at, *n as f64 * 0.04, &mut out).is_some()
             })
             .count();
         assert_eq!(strokes, 1);

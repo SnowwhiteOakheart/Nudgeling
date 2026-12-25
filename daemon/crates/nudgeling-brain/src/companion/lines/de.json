@@ -17,6 +17,8 @@
   "annoyed": ["Hey! Lass das!", "Das reicht jetzt aber, ja?", "Ich bin kein Knopf!", "Nicht so doll!", "Jetzt ist aber mal gut.", "Autsch. Muss das sein?"],
   "sulk": ["Hmpf. Ich rede nicht mehr mit dir.", "Pff. Stups doch jemand anderen.", "Ich gucke jetzt woanders hin.", "Beleidigt. Bis auf Weiteres.", "Nö. Erst ein Friedensangebot."],
   "woken": ["Mh? Ich hab nur kurz die Augen zugemacht.", "Bin wach. Fast.", "Was? Ich hab gar nicht geschlafen!", "Fünf Minuten noch … na gut.", "Oh. Ich hab gerade so schön geträumt."],
+  "embarrassed": ["Äh … da bitte nicht.", "Hey! Das ist privat.", "Uff, das ist mir jetzt peinlich. Lass das bitte.", "Huch! Da wird nicht gestreichelt.", "Ähm … der Kopf ist weiter oben."],
+  "hands_off": ["Lass das!", "Finger weg!", "Ich hab Nein gesagt.", "Weg mit dem Mauszeiger!", "Hände bei dir behalten, ja?", "Nein. Da nicht."],
   "nudged": ["Hallo? Ich bin auch noch da!", "Hihi, das stand im Weg.", "Mir ist langweilig. Magst du kurz reden?", "Huhu! Ich wollte nur mal Hallo sagen.", "Ups. War das deins?", "Schieb! So, jetzt siehst du mich wieder.", "Ich räum hier mal ein bisschen um."],
   "peeking": ["Hey, ich bin auch noch da!", "Kuckuck!", "Psst, hier hinten!", "Buh! Na, erschrocken?", "Ich seh dich!", "Was machst du da Spannendes?", "Hier oben hat man eine gute Aussicht."],
   "squeezed": ["So, jetzt hab ich Platz!", "Das bisschen brauchst du doch nicht, oder? Kriegst du gleich wieder.", "Ein bisschen Platz für mich. Danke!", "Rutsch mal, liebes Fenster.", "Ah, viel gemütlicher so."],

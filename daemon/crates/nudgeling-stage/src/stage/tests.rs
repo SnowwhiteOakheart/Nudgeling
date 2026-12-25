@@ -595,3 +595,60 @@ fn is_petted_by_a_fast_mouse() {
         );
     }
 }
+
+#[test]
+fn pushes_the_pointer_off_a_private_place() {
+    let mut stage = stage_with(Options::default());
+    run(&mut stage, 0.2);
+    let height = stage.controller.height_px();
+    let lap = stage.controller.anchor + vec2(5.0, -height * 0.5);
+    let mut n = 0_u8;
+    let mut wiggle = |stage: &mut Stage| {
+        for _ in 0..40 {
+            n = (n + 1) % 4;
+            let x = [-25.0, 0.0, 25.0, 0.0][usize::from(n)];
+            stage.on_pointer(PointerEvent::Moved, lap + vec2(x, 0.0));
+            stage.update(0.04, Some(lap + vec2(x, 0.0)));
+        }
+    };
+    let _ = stage.take_outgoing();
+    let _ = stage.take_ui_commands();
+    wiggle(&mut stage);
+    let stroke = StageToDaemon::AvatarTouched {
+        touch: TouchKind::Stroke,
+        zone: TouchZone::Private,
+    };
+    assert!(stage.take_outgoing().contains(&stroke));
+    assert!(
+        !stage
+            .take_ui_commands()
+            .iter()
+            .any(|c| matches!(c, UiCommand::Hearts(_))),
+        "no hearts for that"
+    );
+    let push = || DaemonToStage::PlayGesture {
+        gesture: nudgeling_protocol::Gesture::PushAway,
+    };
+    // The pointer goes where the stage wants it, like the real one.
+    let follow = |stage: &mut Stage| {
+        let mut at = lap;
+        for _ in 0..60 {
+            stage.update(1.0 / 60.0, Some(at));
+            for request in stage.take_requests() {
+                if let Request::MovePointer(to) = request {
+                    at = vec2(to.x as f32, to.y as f32);
+                }
+            }
+        }
+        at - lap
+    };
+    // Right of the middle, so it goes to the right.
+    stage.update(DT, Some(lap));
+    stage.on_message(push());
+    let moved = follow(&mut stage);
+    assert!((moved.x - height * 0.34).abs() < 3.0, "{moved}");
+    // Not while the user holds a button.
+    stage.hold_pointer(MouseButton::Left, true);
+    stage.on_message(push());
+    assert_eq!(follow(&mut stage), Vec2::ZERO);
+}

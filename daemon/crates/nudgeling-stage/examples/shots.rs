@@ -241,6 +241,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_with_icon", "side": 64, "pixels": pixels, "at": {"x": 1500, "y": 300}}))?;
                 s.play(1.5);
             }
+            // The hand halfway, and at its end.
+            "push_away" | "pushed_away" => {
+                s.tell(json!({"type": "play_gesture", "gesture": "push_away"}))?;
+                s.play(if name == "push_away" { 0.22 } else { 0.55 });
+                s.save(&folder.join(format!("{name}.png")))?;
+                continue;
+            }
             "peek" => {
                 // The window it hides behind is not part of the picture.
                 s.tell(json!({"type": "peek_over_window", "window": 7, "rect": window, "spot": {"x": 1000, "y": 600}}))?;

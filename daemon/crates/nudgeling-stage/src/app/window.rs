@@ -323,6 +323,14 @@ impl Running {
                         tracing::warn!(%err, path = %path.display(), "folder not opened");
                     }
                 }
+                Request::MovePointer(at) => {
+                    let window = self.stage.window();
+                    let at = PhysicalPosition::new(at.x - window.x, at.y - window.y);
+                    // Wayland does not allow it; then only the hand moves.
+                    if let Err(err) = self.window.set_cursor_position(at) {
+                        tracing::debug!(%err, "pointer not pushed");
+                    }
+                }
                 Request::Quit => event_loop.exit(),
             }
         }

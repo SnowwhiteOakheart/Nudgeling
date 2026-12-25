@@ -12,7 +12,7 @@ use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_figure::thing::Thing;
 use nudgeling_protocol::{
     CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect,
-    StageToDaemon, UiLanguage, WindowId,
+    StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
 
 use crate::ball::BallGame;
@@ -31,6 +31,7 @@ use crate::meal::Meal;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
+use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::touch::Touch;
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
@@ -88,6 +89,8 @@ pub enum Request {
     LoadModel(PathBuf),
     /// Show this folder in the file manager.
     OpenFolder(PathBuf),
+    /// Put the mouse pointer there (desktop pixels).
+    MovePointer(ScreenPoint),
     Quit,
 }
 
@@ -100,6 +103,7 @@ pub struct Stage {
     controller: Controller,
     interaction: Interaction,
     touch: Touch,
+    shove: Shove,
     game: HideAndSeek,
     meal: Meal,
     icon_play: IconPlay,
@@ -158,6 +162,7 @@ impl Stage {
             controller,
             interaction: Interaction::default(),
             touch: Touch::default(),
+            shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
             icon_play: IconPlay::default(),
@@ -344,7 +349,8 @@ impl Stage {
             PointerEvent::Moved => {
                 if !self.game.is_playing()
                     && !self.corner.is_playing()
-                    && self.touch.hover(c, at, self.time, &mut self.outgoing)
+                    && let Some(zone) = self.touch.hover(c, at, self.time, &mut self.outgoing)
+                    && zone != TouchZone::Private
                 {
                     self.commands
                         .push_back(UiCommand::Hearts(c.space.to_local(at)));
@@ -607,6 +613,11 @@ impl Stage {
         self.touch
             .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
         c.update(delta);
+        let is_free = self.buttons.is_empty() && Touch::is_on_figure(c, c.pointer);
+        if let Some(step) = self.shove.update(delta, is_free) {
+            let at = to_point(c.pointer + step);
+            self.requests.push(Request::MovePointer(at));
+        }
         self.handle_events();
         let c = &mut self.controller;
         self.doorway.update(delta, c);

@@ -58,6 +58,8 @@ pub const fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::Crouch => Gesture::Crouch,
         P::Jump => Gesture::Jump,
         P::TurnAround => Gesture::TurnAround,
+        // `Controller::play` takes the hand on the side of the pointer.
+        P::PushAway => Gesture::PushAwayRight,
     }
 }
 /// Whole rounds of a clip, so that a dance does not break off in the middle.
@@ -72,6 +74,9 @@ impl Controller {
             return;
         }
         self.stop_gesture();
+        if motion == Gesture::PushAwayRight && self.pushes_to() < 0.0 {
+            motion = Gesture::PushAwayLeft;
+        }
         if self.perch.state == Perch::None {
             if self.walk.is_moving {
                 // Not while walking: it stops for it.
@@ -96,6 +101,24 @@ impl Controller {
         }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
+    }
+
+    /// Side of the figure the pointer is on, where it pushes it away to.
+    #[must_use]
+    pub fn pushes_to(&self) -> f32 {
+        if self.pointer.x < self.anchor.x {
+            -1.0
+        } else {
+            1.0
+        }
+    }
+
+    #[must_use]
+    pub fn is_pushing_away(&self) -> bool {
+        matches!(
+            self.gesture.motion,
+            Some(Gesture::PushAwayLeft | Gesture::PushAwayRight)
+        )
     }
 
     #[must_use]

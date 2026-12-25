@@ -46,7 +46,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
                     let rig = super::load(&path).ok().map(|a| Box::new(a) as _);
                     stage.model_loaded(&path, rig);
                 }
-                Request::OpenFolder(_) => {}
+                Request::OpenFolder(_) | Request::MovePointer(_) => {}
                 Request::Quit => return Ok(()),
             }
         }

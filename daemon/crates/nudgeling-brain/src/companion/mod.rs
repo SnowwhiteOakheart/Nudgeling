@@ -612,7 +612,22 @@ impl Companion {
                 self.state.habits.spot_used(spot, 1.0);
             }
         }
-        if matches!(kind, TouchReaction::Annoyed | TouchReaction::Sulk) {
+        self.took(now, kind)
+    }
+
+    /// The user stroked it where it does not want to be. Never counts as care.
+    pub fn touched_private(&mut self, now: Now, cross: bool, sleepy: bool) -> Reaction {
+        self.user_active(now);
+        let patient = self.temperament.minds_later();
+        let kind = self.touch.take_private(now.ms, cross, sleepy, patient);
+        self.took(now, kind)
+    }
+
+    fn took(&mut self, now: Now, kind: TouchReaction) -> Reaction {
+        if matches!(
+            kind,
+            TouchReaction::Annoyed | TouchReaction::Sulk | TouchReaction::HandsOff
+        ) {
             self.offended_ms = Some(now.ms);
         }
         self.postpone_idle(now);
@@ -647,6 +662,16 @@ impl Companion {
                 Stimulus::Annoyed,
                 (Expression::Angry, 3400),
                 Some(Gesture::Sulk),
+            ),
+            TouchReaction::Embarrassed => (
+                Stimulus::Startled,
+                (Expression::Surprised, 1600),
+                Some(Gesture::Flinch),
+            ),
+            TouchReaction::HandsOff => (
+                Stimulus::Annoyed,
+                (Expression::Angry, 2000),
+                Some(Gesture::PushAway),
             ),
             TouchReaction::Woken => (
                 Stimulus::Startled,
@@ -1573,6 +1598,24 @@ mod tests {
         assert_eq!((c.take_granted(), c.wish(now)), (None, None));
         let feeling = c.feeling(now, MoodLabel::Calm, None);
         assert_eq!(feeling, Feeling::Pleased(Pleasure::Wish));
+    }
+
+    #[test]
+    fn some_places_are_no_way_to_its_heart() {
+        let start = time(2, 12, 0);
+        let mut c = companion(&start);
+        let at = |s: i64| Now::at(&(start + TimeDelta::seconds(s)));
+        // The first contact of a day counts by itself.
+        c.user_active(at(0));
+        let points = c.state().bond.points;
+        let first = c.touched_private(at(0), false, false);
+        assert_eq!(first.stimulus, Some(Stimulus::Startled));
+        let second = c.touched_private(at(3), false, false);
+        assert_eq!(second.gesture, Some(Gesture::PushAway));
+        assert_eq!(second.stimulus, Some(Stimulus::Annoyed));
+        assert!(first.line.is_some() && second.line.is_some(), "says so");
+        assert_eq!(c.state().bond.points, points);
+        assert_eq!(c.state().album.day(First::Petted), None);
     }
 
     #[test]

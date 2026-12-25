@@ -1272,15 +1272,20 @@ impl Life {
     /// The user petted or poked the avatar.
     pub fn touched(&self, touch: TouchKind, zone: TouchZone) {
         let petted = touch == TouchKind::Stroke || zone == TouchZone::Head;
-        let sleepy = self.lock_mood().snapshot().label == MoodLabel::Sleepy;
+        let mood = self.lock_mood().snapshot().label;
+        let sleepy = mood == MoodLabel::Sleepy;
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
         let reaction = {
             let mut companion = lock(&self.companion);
             let sleepy = sleepy || companion.is_asleep();
-            let reaction = companion.touched(now, petted, sleepy, spot);
-            companion.take_granted().unwrap_or(reaction)
+            if zone == TouchZone::Private {
+                companion.touched_private(now, mood == MoodLabel::Grumpy, sleepy)
+            } else {
+                let reaction = companion.touched(now, petted, sleepy, spot);
+                companion.take_granted().unwrap_or(reaction)
+            }
         };
         self.react(reaction);
     }

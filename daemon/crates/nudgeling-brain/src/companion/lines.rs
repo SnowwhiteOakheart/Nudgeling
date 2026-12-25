@@ -358,6 +358,8 @@ pub struct Lines {
     annoyed: Vec<String>,
     sulk: Vec<String>,
     woken: Vec<String>,
+    embarrassed: Vec<String>,
+    hands_off: Vec<String>,
     nudged: Vec<String>,
     peeking: Vec<String>,
     squeezed: Vec<String>,
@@ -627,6 +629,8 @@ impl Lines {
                 TouchReaction::Annoyed => &self.annoyed,
                 TouchReaction::Sulk => &self.sulk,
                 TouchReaction::Woken => &self.woken,
+                TouchReaction::Embarrassed => &self.embarrassed,
+                TouchReaction::HandsOff => &self.hands_off,
             },
         )
     }
