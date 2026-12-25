@@ -2,7 +2,7 @@
 //! (`nudgeling-daemon demo-push`).
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -50,6 +50,7 @@ use crate::shortcuts::{Choosing, Chosen, Follower, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
+use crate::updates;
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::VoiceConfig;
@@ -128,6 +129,8 @@ struct Ctx {
     invitation: Arc<Notify>,
     /// Asked for and not finished yet.
     loading_dances: Arc<AtomicBool>,
+    /// The user asks for newer versions of the programs.
+    wants_updates: Arc<Notify>,
     settings: SharedSettings,
     /// At the place the user named.
     weather: Weather,
@@ -377,6 +380,11 @@ async fn forget(ctx: &Ctx, id: i64) -> String {
     }
 }
 
+/// Day of the last look for newer programs, in the memory's fact table.
+const UPDATES_LOOKED: &str = "updates_looked";
+/// Versions that did not work here, one per line.
+const UPDATES_FAILED: &str = "updates_failed";
+
 /// Starts the voice stack in the background and keeps it alive until shutdown.
 async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     if !config.enabled {
@@ -492,11 +500,92 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     };
     ctx.set_voice(now);
     tracing::info!(?now, "voice loop ready");
+    let (swaps, wanted) = tokio::sync::mpsc::channel(1);
     tokio::select! {
         () = ctx.shutdown.cancelled() => {}
-        () = make_room_for_games(&ctx, &mut stack, now) => {}
+        () = make_room_for_games(&ctx, &mut stack, now, wanted) => {}
+        () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
     }
     drop(stack);
+}
+
+/// Other programs for the models.
+struct Swap {
+    config: VoiceConfig,
+    /// Hears whether they work. If not, the old ones are back.
+    done: tokio::sync::oneshot::Sender<bool>,
+}
+
+/// Looks for newer versions of the programs once a week, and whenever the user
+/// wants it. Never ends.
+async fn watch_for_updates(
+    ctx: &Ctx,
+    mut config: VoiceConfig,
+    data_dir: PathBuf,
+    swaps: tokio::sync::mpsc::Sender<Swap>,
+) {
+    const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+    const DAYS: i64 = 7;
+    /// After a question nobody answered, or without a connection.
+    const RETRY: Duration = Duration::from_secs(12 * 60 * 60);
+    let has_programs = updates::has_programs(&config, &data_dir);
+    if has_programs {
+        // What an update replaced: the new programs run by now.
+        let (config, data_dir) = (config.clone(), data_dir.clone());
+        tokio::task::spawn_blocking(move || updates::clean_up(&config, &data_dir));
+    }
+    let mut not_before = None;
+    loop {
+        let is_wanted = tokio::select! {
+            () = ctx.wants_updates.notified() => true,
+            () = tokio::time::sleep(LOOK_EVERY) => false,
+        };
+        let language = ctx.settings().ui_language;
+        if !has_programs {
+            if is_wanted {
+                ctx.say_briefly(language.pick(
+                    "Die Programme für meine Modelle hast du selbst eingerichtet. Um die kümmerst du dich.",
+                    "You set up the programs for my models yourself. They are in your hands.",
+                ));
+            }
+            continue;
+        }
+        if !is_wanted {
+            let is_bad_moment = !ctx.settings().looks_for_updates
+                || not_before.is_some_and(|at| std::time::Instant::now() < at)
+                || *ctx.playing.borrow()
+                || ctx.is_hidden()
+                || ctx.life.must_be_alone(false)
+                || !ctx.life.may_chat();
+            let today = Local::now().date_naive();
+            let looked = ctx.fact(UPDATES_LOOKED).await;
+            let looked = looked.and_then(|day| day.parse::<chrono::NaiveDate>().ok());
+            // A clock that was wrong does not stop it for years.
+            let is_recent = looked.is_some_and(|day| (0..DAYS).contains(&(today - day).num_days()));
+            if is_bad_moment || is_recent {
+                continue;
+            }
+        }
+        let is_settled = ctx
+            .update_programs(&mut config, &data_dir, &swaps, is_wanted)
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!("no update: {err:#}");
+                if is_wanted {
+                    ctx.say_briefly(language.pick(
+                        "Das hat nicht geklappt. Ich bleibe bei dem, was ich habe.",
+                        "That did not work. I stay with what I have.",
+                    ));
+                }
+                false
+            });
+        if is_settled {
+            let today = Local::now().date_naive().to_string();
+            ctx.store_fact(UPDATES_LOOKED, today).await;
+        } else {
+            not_before = Some(std::time::Instant::now() + RETRY);
+        }
+    }
 }
 
 /// Waits until a game begins or is over.
@@ -509,12 +598,30 @@ async fn until_playing(ctx: &Ctx, playing: bool) {
 
 /// Stops the models while a game runs and starts them again afterwards.
 /// `ready`: how the voice is with all of them.
-async fn make_room_for_games(ctx: &Ctx, stack: &mut VoiceStack, ready: VoiceNow) {
+async fn make_room_for_games(
+    ctx: &Ctx,
+    stack: &mut VoiceStack,
+    ready: VoiceNow,
+    mut swaps: tokio::sync::mpsc::Receiver<Swap>,
+) {
     /// A game that just ended may still hold its memory.
     const TRIES: u32 = 4;
     const AGAIN_AFTER: Duration = Duration::from_secs(20);
     loop {
-        until_playing(ctx, true).await;
+        tokio::select! {
+            () = until_playing(ctx, true) => {}
+            Some(swap) = swaps.recv() => {
+                ctx.set_deaf(true);
+                ctx.set_voice(VoiceNow {
+                    state: VoiceState::Loading,
+                    ..ready
+                });
+                let works = stack.change_programs(swap.config).await;
+                show_what_is_back(ctx, stack, ready);
+                let _ = swap.done.send(works);
+                continue;
+            }
+        }
         ctx.set_deaf(true);
         if !stack.make_room().await {
             tracing::info!("a game runs, but the models are not ours to stop");
@@ -554,18 +661,23 @@ async fn make_room_for_games(ctx: &Ctx, stack: &mut VoiceStack, ready: VoiceNow)
                 tries = 0;
             }
         }
-        let is_deaf = stack.lacks(voice::STT);
-        ctx.set_deaf(is_deaf);
-        ctx.set_voice(VoiceNow {
-            state: if stack.lacks(voice::TTS) {
-                VoiceState::Failed
-            } else {
-                ready.state
-            },
-            can_listen: ready.can_listen && !is_deaf,
-            thinks: stack.conversation.thinks(),
-        });
+        show_what_is_back(ctx, stack, ready);
     }
+}
+
+/// After the models were away. `ready`: how the voice is with all of them.
+fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
+    let is_deaf = stack.lacks(voice::STT);
+    ctx.set_deaf(is_deaf);
+    ctx.set_voice(VoiceNow {
+        state: if stack.lacks(voice::TTS) {
+            VoiceState::Failed
+        } else {
+            ready.state
+        },
+        can_listen: ready.can_listen && !is_deaf,
+        thinks: stack.conversation.thinks(),
+    });
 }
 
 /// Looks for games as long as the user wants to make room for them.
@@ -918,6 +1030,115 @@ impl Ctx {
         Ok(())
     }
 
+    async fn fact(&self, key: &'static str) -> Option<String> {
+        let memory = self.memory.clone()?;
+        let read = tokio::task::spawn_blocking(move || memory.get_fact(key)).await;
+        read.ok()?.ok().flatten()
+    }
+
+    async fn store_fact(&self, key: &'static str, value: String) {
+        let Some(memory) = self.memory.clone() else {
+            return;
+        };
+        let stored = tokio::task::spawn_blocking(move || memory.set_fact(key, &value)).await;
+        if !matches!(stored, Ok(Ok(()))) {
+            tracing::warn!(key, "not stored");
+        }
+    }
+
+    /// Looks for newer versions of the programs in `config`, asks the user and
+    /// puts them into use. `true` if that settles it for some days.
+    async fn update_programs(
+        &self,
+        config: &mut VoiceConfig,
+        data_dir: &Path,
+        swaps: &tokio::sync::mpsc::Sender<Swap>,
+        is_wanted: bool,
+    ) -> anyhow::Result<bool> {
+        let language = self.settings().ui_language;
+        let source = updates::Source::github()?;
+        let mut found = source.look(config, data_dir).await?;
+        let failed = self.fact(UPDATES_FAILED).await.unwrap_or_default();
+        if !is_wanted {
+            found.retain(|update| !failed.lines().any(|line| line == update.title()));
+        }
+        if found.is_empty() {
+            if is_wanted {
+                self.say_briefly(
+                    language.pick("Alles auf dem neuesten Stand!", "Everything is up to date!"),
+                );
+            }
+            return Ok(true);
+        }
+        let titles: Vec<String> = found.iter().map(updates::Update::title).collect();
+        let confirmer = self
+            .confirmer
+            .clone()
+            .with_patience(Duration::from_secs(120));
+        let decision = confirmer.ask(&updates::question(&found, language)).await;
+        tracing::info!(decision = decision.as_str(), ?titles, "newer programs");
+        match decision {
+            Decision::Accepted | Decision::AcceptedForSession => {}
+            Decision::Declined => return Ok(true),
+            Decision::TimedOut | Decision::NoStage => return Ok(false),
+        }
+        self.say_briefly(language.pick(
+            "Ich lade es nebenher. Danach bin ich kurz still, weil ich meine Modelle neu starte.",
+            "I load it meanwhile. After that I am silent for a moment while my models start again.",
+        ));
+        let after = updates::with_updates(config, &found, data_dir);
+        let loading = {
+            let (found, folder) = (found.clone(), data_dir.to_owned());
+            // Goes with this future.
+            let cancel = self.shutdown.child_token();
+            let runtime = tokio::runtime::Handle::current();
+            tokio::task::spawn_blocking(move || {
+                found
+                    .iter()
+                    .try_for_each(|update| update.load(&source, &folder, &cancel, &runtime))
+            })
+        };
+        let trouble = |err| {
+            self.say_briefly(language.pick(
+                "Das Laden hat nicht geklappt. Ich bleibe bei dem, was ich habe.",
+                "Loading did not work. I stay with what I have.",
+            ));
+            err
+        };
+        loading.await?.map_err(trouble)?;
+        let (done, works) = tokio::sync::oneshot::channel();
+        let swap = Swap {
+            config: after.clone(),
+            done,
+        };
+        swaps.send(swap).await?;
+        if !works.await? {
+            let failed = titles.iter().fold(failed, |all, title| all + title + "\n");
+            self.store_fact(UPDATES_FAILED, failed).await;
+            let folder = data_dir.to_owned();
+            tokio::task::spawn_blocking(move || {
+                for update in found {
+                    update.discard(&folder);
+                }
+            })
+            .await?;
+            self.say_briefly(language.pick(
+                "Die neue Version läuft hier nicht. Ich bin wieder bei der alten.",
+                "The new version does not work here. I am back with the old one.",
+            ));
+            return Ok(true);
+        }
+        let (before, now, folder) = (config.clone(), after.clone(), data_dir.to_owned());
+        tokio::task::spawn_blocking(move || updates::keep(&before, &now, &folder)).await??;
+        *config = after;
+        tracing::info!(?titles, "programs updated");
+        self.say_briefly(language.pick(
+            "Fertig, meine Programme sind jetzt neu.",
+            "Done, my programs are new now.",
+        ));
+        Ok(true)
+    }
+
     /// Loads the optional dances if the user agrees to source and licence.
     async fn load_dances(&self) {
         let language = self.settings().ui_language;
@@ -1152,6 +1373,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         worn: Arc::new(Mutex::new(worn)),
         invitation: Arc::default(),
         loading_dances: Arc::default(),
+        wants_updates: Arc::default(),
         runner,
         desktop,
         hub,
@@ -1671,6 +1893,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 has_visitors,
                 makes_room,
                 looks_up,
+                looks_for_updates,
                 figure_voice,
             } => {
                 if let Some(on) = starts_with_system {
@@ -1706,6 +1929,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
                     s.looks_up = looks_up.unwrap_or(s.looks_up);
+                    s.looks_for_updates = looks_for_updates.unwrap_or(s.looks_for_updates);
                     s.figure_voice = s.figure_voice.map(|now| figure_voice.unwrap_or(now));
                     *s = s.in_range();
                 });
@@ -1739,6 +1963,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     });
                 }
             }
+            StageToDaemon::LookForUpdates => ctx.wants_updates.notify_one(),
             StageToDaemon::RequestDances => {
                 if !ctx.loading_dances.swap(true, Ordering::Relaxed) {
                     let ctx = ctx.clone();

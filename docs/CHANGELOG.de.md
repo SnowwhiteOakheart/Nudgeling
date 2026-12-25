@@ -19,6 +19,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Sie startet auf Zuruf die Programme und Spiele aus deinem Startmenü, nach einer kurzen Rückfrage.
 - Frag sie nach dem Lied, das gerade läuft: Sie sieht im Internet nach und erzählt dir in einem Satz davon. Das lässt sich abschalten.
 - Such der Figur eine Stimme aus: Neun Stimmen stehen auf der Menüseite Stimme, und sie sagt gleich einen Satz mit der neuen.
+- Nudgeling sieht einmal in der Woche nach, ob es llama.cpp und CrispASR neuer gibt, und fragt dich, bevor es sie lädt. Läuft eine neue Version nicht, kommt die alte zurück. Auf der Seite System lässt sich das abschalten oder gleich nachsehen.
 
 ### Changed
 

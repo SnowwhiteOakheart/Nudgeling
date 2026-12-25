@@ -78,6 +78,8 @@ pub struct Settings {
     pub makes_room: MakesRoom,
     /// It may look up a song on the internet when the user asks about it.
     pub looks_up: bool,
+    /// It looks for newer versions of llama.cpp and CrispASR and asks whether to load them.
+    pub looks_for_updates: bool,
     /// Its voice; `None` if the speech server has none to choose from.
     pub figure_voice: Option<FigureVoice>,
     /// The key combination that hides it works. Switched at the icon beside
@@ -156,6 +158,7 @@ impl Default for Settings {
             has_visitors: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
+            looks_for_updates: true,
             figure_voice: None,
             shortcut: true,
             talk_key: None,
@@ -279,6 +282,7 @@ impl Settings {
             has_visitors: self.has_visitors,
             makes_room: self.makes_room,
             looks_up: self.looks_up,
+            looks_for_updates: self.looks_for_updates,
             figure_voice: self.figure_voice,
         }
     }
@@ -338,6 +342,7 @@ mod tests {
             has_visitors: true,
             makes_room: MakesRoom::Never,
             looks_up: false,
+            looks_for_updates: false,
             figure_voice: Some(FigureVoice::Sohee),
             shortcut: false,
             talk_key: Some(KeyChord::only(5)),

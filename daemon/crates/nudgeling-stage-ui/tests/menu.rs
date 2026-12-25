@@ -551,6 +551,28 @@ fn voice_switches_and_their_dependence_on_the_microphone() {
 }
 
 #[test]
+fn looks_for_updates_only_with_models() {
+    let mut h = open(input(), Page::System);
+    switch(&mut h, "Nach neuen Versionen sehen");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            looks_for_updates: Some(true),
+            ..SettingsChange::default()
+        })]
+    );
+    click(&mut h, "Nachsehen");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::MenuClosed, UiEvent::UpdatesRequested]
+    );
+    let mut input = input();
+    input.voice = None;
+    let h = open(input, Page::System);
+    assert!(h.query_by_label("Nachsehen").is_none());
+}
+
+#[test]
 fn the_voice_can_be_chosen_where_there_is_a_choice() {
     let mut h = open(input(), Page::Voice);
     h.get_by_label("Ono Anna").click();

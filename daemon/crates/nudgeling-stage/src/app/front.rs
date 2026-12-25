@@ -273,6 +273,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::TaskDropped(id) => UiEvent::Tell(StageToDaemon::DropTask { id }),
         E::ThingChosen(name) => UiEvent::Tell(StageToDaemon::WearThing { name }),
         E::MoreDancesRequested => UiEvent::Tell(StageToDaemon::RequestDances),
+        E::UpdatesRequested => UiEvent::Tell(StageToDaemon::LookForUpdates),
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,
         E::BoardGameOver(result) => UiEvent::Tell(StageToDaemon::BoardGame { result }),

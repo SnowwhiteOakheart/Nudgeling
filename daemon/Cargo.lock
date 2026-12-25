@@ -2702,6 +2702,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "winresource",
+ "zip",
 ]
 
 [[package]]

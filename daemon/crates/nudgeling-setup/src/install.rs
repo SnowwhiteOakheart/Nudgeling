@@ -14,7 +14,7 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use crate::catalog::{MODELS, RUNTIMES};
-use crate::unpack;
+use nudgeling_daemon::{unpack, updates};
 
 /// Ends the file, after the length of the archive.
 const MARK: &[u8; 8] = b"NUDGESET";
@@ -376,8 +376,17 @@ fn remove_file(path: &Path) -> std::io::Result<()> {
 pub fn downloaded(data_dir: &Path) -> (Vec<PathBuf>, u64) {
     let models = MODELS.iter().map(|m| m.path(data_dir));
     let runtimes = RUNTIMES.iter().map(|r| r.folder(data_dir));
+    // Updates have folders of their own.
+    let updated = std::fs::read_dir(data_dir.join("runtimes"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(updates::is_ours))
+        .map(|entry| entry.path())
+        .filter(|path| !RUNTIMES.iter().any(|r| r.folder(data_dir) == *path));
     let found: Vec<PathBuf> = models
         .chain(runtimes)
+        .chain(updated)
         .chain([data_dir.join("downloads")])
         .filter(|path| path.exists())
         .collect();
@@ -495,7 +504,9 @@ mod tests {
         write(&base, &[("models/llm/mine.gguf", "mine")]);
         std::fs::write(&model, "12345").expect("model");
         write(&RUNTIMES[0].folder(&base), &[("a/b.dll", "123")]);
-        assert_eq!(downloaded(&base).1, 8);
+        let updated = [("runtimes/llama.cpp-b99999-vulkan/x.exe", "1234")];
+        write(&base, &updated);
+        assert_eq!(downloaded(&base).1, 12);
         remove_downloaded(&base).expect("removed");
         assert_eq!(
             files_in(&base).expect("left"),

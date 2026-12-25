@@ -111,6 +111,10 @@ optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model). If OtakuSoul is 
 automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` picks the graphics card
 (`llama-server --list-devices` counts them); without it the build decides.
 
+**New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
+after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Nachsehen" on the page System
+looks right away; the switch above it turns the weekly look off. Programs you put somewhere else yourself are left alone.
+
 If you plug in a headset or choose another output, the sound follows by itself.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still

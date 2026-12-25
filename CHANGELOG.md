@@ -20,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - She starts the programs and games in your start menu when you ask her to, after a short question.
 - Ask her about the song that is playing: she looks it up on the internet and tells you about it in a sentence. You can switch this off.
 - Choose the voice of the figure: nine voices are on the menu page Voice, and she says a sentence with the new one right away.
+- Nudgeling looks once a week for newer versions of llama.cpp and CrispASR and asks you before it loads them. If a new version does not work, the old one comes back. You can switch this off or check right away on the System page.
 
 ### Changed
 

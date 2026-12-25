@@ -110,6 +110,8 @@ settings!(
     has_visitors: bool,
     /// It may look up a song on the internet when the user asks about it.
     looks_up: bool,
+    /// Looks for newer versions of its programs.
+    looks_for_updates: bool,
     /// When the models leave the graphics card to a game.
     makes_room: MakesRoom
     ;
@@ -151,6 +153,7 @@ impl Default for Settings {
             has_visitors: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
+            looks_for_updates: true,
             starts_with_system: None,
             blossom: None,
             blossom_color: None,
@@ -375,6 +378,8 @@ pub enum UiEvent {
     Together(Together),
     /// Wants the optional dances.
     MoreDancesRequested,
+    /// Wants to know whether its programs are up to date.
+    UpdatesRequested,
     /// Wants to choose a key for this.
     KeyWanted(KeyUse),
     /// Wants no key for this.
@@ -550,6 +555,7 @@ mod tests {
             has_visitors: false,
             makes_room: MakesRoom::Always,
             looks_up: false,
+            looks_for_updates: false,
         };
         let settings = Settings::from_message(&message).unwrap_or_default();
         assert_eq!(settings.quiet_hours, Hours { from: 1, to: 2 });

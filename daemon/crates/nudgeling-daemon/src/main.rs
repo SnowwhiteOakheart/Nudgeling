@@ -107,6 +107,10 @@ enum Command {
         /// Then stop the models as for a game, start them again and talk once more.
         #[arg(long)]
         make_room: bool,
+        /// Start the models in other programs, as after an update, also in some
+        /// that do not work.
+        #[arg(long)]
+        change_programs: bool,
         /// Talk to it and make noises while it speaks, without the microphone.
         #[arg(long)]
         talk_over: bool,
@@ -358,6 +362,7 @@ async fn main() -> anyhow::Result<()> {
             read_ahead,
             diary,
             make_room,
+            change_programs,
             talk_over,
             hold_key,
             language,
@@ -425,6 +430,7 @@ async fn main() -> anyhow::Result<()> {
                     muted: mute,
                     diary,
                     make_room,
+                    change_programs,
                     talk_over,
                     hold_key,
                     listen_secs: listen,

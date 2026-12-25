@@ -174,6 +174,36 @@ impl Menu {
         });
     }
 
+    /// The programs its models run in. Without models there are none.
+    fn updates(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        if view.input.voice.is_none_or(|v| v.state == VoiceState::Off) {
+            return;
+        }
+        let on = view.settings.looks_for_updates;
+        if widgets::switch(
+            ui,
+            view.t(T::LooksForUpdates),
+            view.t(T::LooksForUpdatesHelp),
+            on,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    looks_for_updates: Some(!on),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        let (_, look) = widgets::row(ui, view.t(T::LookNow), view.t(T::LookNowHelp), 90.0, |ui| {
+            widgets::Button::new(view.t(T::LookNowDo), Kind::Inner).sized(ui, vec2(90.0, 30.0))
+        });
+        if look.clicked() {
+            self.close(events);
+            events.push(UiEvent::UpdatesRequested);
+        }
+    }
+
     /// Comes with the friendship.
     fn blossom(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let Some(worn) = view.settings.blossom else {
@@ -570,6 +600,7 @@ impl Menu {
             );
         }
         self.makes_room(ui, view, events);
+        self.updates(ui, view, events);
         shortcut(ui, view, KeyUse::Layer, events);
         let (_, open) = widgets::row(
             ui,

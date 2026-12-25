@@ -97,6 +97,7 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
   town's name if it looks up the weather.
 * **Songs** are looked up only when you ask about the one that is playing. Wikipedia then gets its title and artist. You can switch
   this off.
+* **New versions** of llama.cpp and CrispASR: Nudgeling asks GitHub once a week and loads them only if you agree. You can switch this off.
 * **App launches** are limited to your start menu and your own list, and need confirmation each time. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,

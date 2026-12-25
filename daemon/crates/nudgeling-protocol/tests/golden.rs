@@ -416,6 +416,7 @@ fn stage_settings() {
             has_visitors: false,
             makes_room: MakesRoom::Auto,
             looks_up: true,
+            looks_for_updates: true,
             figure_voice: Some(FigureVoice::OnoAnna),
         },
         json!({
@@ -428,6 +429,7 @@ fn stage_settings() {
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
             "looks_up": true,
+            "looks_for_updates": true,
             "figure_voice": "ono_anna"
         }),
     );
@@ -460,6 +462,7 @@ fn stage_settings() {
             has_visitors: None,
             makes_room: Some(MakesRoom::Never),
             looks_up: Some(false),
+            looks_for_updates: Some(false),
             figure_voice: Some(FigureVoice::Ryan),
         },
         json!({
@@ -469,6 +472,7 @@ fn stage_settings() {
             "notices_typing": false, "remembers_titles": true, "dances_along": false,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
+            "looks_for_updates": false,
             "figure_voice": "ryan"
         }),
     );
@@ -1083,6 +1087,10 @@ fn quit_requested() {
 
 #[test]
 fn optional_dances() {
+    assert_stage(
+        &StageToDaemon::LookForUpdates,
+        json!({"type": "look_for_updates"}),
+    );
     assert_stage(
         &StageToDaemon::RequestDances,
         json!({"type": "request_dances"}),

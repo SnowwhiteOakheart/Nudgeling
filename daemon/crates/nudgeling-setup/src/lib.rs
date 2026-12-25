@@ -6,9 +6,7 @@
 
 pub mod catalog;
 pub mod config;
-pub mod download;
 pub mod hardware;
 pub mod install;
 pub mod job;
-pub mod unpack;
 pub mod view;

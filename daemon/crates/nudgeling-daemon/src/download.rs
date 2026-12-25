@@ -75,7 +75,7 @@ pub struct Wanted<'a> {
 pub fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .https_only(true)
-        .user_agent(concat!("nudgeling-setup/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Nudgeling/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(SILENCE)
         .read_timeout(SILENCE)
         .build()

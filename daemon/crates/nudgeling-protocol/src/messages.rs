@@ -270,6 +270,9 @@ pub enum DaemonToStage {
         /// It may look up songs on the internet.
         #[serde(default)]
         looks_up: bool,
+        /// It looks for newer versions of llama.cpp and CrispASR and asks whether to load them.
+        #[serde(default)]
+        looks_for_updates: bool,
         /// Its voice. Missing if the speech server offers no choice.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_voice: Option<FigureVoice>,
@@ -1182,6 +1185,9 @@ pub enum StageToDaemon {
         looks_up: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        looks_for_updates: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_voice: Option<FigureVoice>,
     },
 
@@ -1271,6 +1277,11 @@ pub enum StageToDaemon {
     /// The user wants the optional dances. The daemon asks for consent before
     /// it loads anything and answers with [`DaemonToStage::Dances`].
     RequestDances,
+
+    /// The user wants to know whether there are newer versions of the programs
+    /// the models run in. The daemon answers in the bubble and asks before it
+    /// loads anything.
+    LookForUpdates,
 
     /// The user looks at the page with more figures. The daemon fetches the
     /// list and answers with [`DaemonToStage::OnlineFigures`].

@@ -9,9 +9,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::catalog::{Backend, Model, Plan, Runtime};
 use crate::config::{Before, Outcome, Provider, Wishes};
-use crate::download::{self, Wanted};
+use crate::hardware;
 use crate::install::{self, Places};
-use crate::{hardware, unpack};
+use nudgeling_daemon::download::{self, Wanted};
+use nudgeling_daemon::unpack;
 
 /// Also installs the program.
 #[derive(Debug, Clone)]

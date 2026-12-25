@@ -148,6 +148,49 @@ impl VoiceStack {
         self.stopped.is_empty()
     }
 
+    /// Runs the models in the programs of `config` from now on. `false` if they
+    /// do not work: then the ones from before are back.
+    pub async fn change_programs(&mut self, config: VoiceConfig) -> bool {
+        let before = std::mem::replace(&mut self.config, config);
+        self.make_room().await;
+        if self.come_back().await && self.answers().await {
+            return true;
+        }
+        tracing::warn!("the new programs do not work, back to the old ones");
+        self.make_room().await;
+        self.config = before;
+        self.come_back().await;
+        false
+    }
+
+    /// Whether the models do their work, not only their servers.
+    async fn answers(&self) -> bool {
+        if self.servers.iter().any(|s| s.name == LLM)
+            && let Err(err) = self.conversation.warm_up().await
+        {
+            tracing::warn!("the language model does not answer: {err:#}");
+            return false;
+        }
+        if let Some(tts) = &self.tts {
+            match tts.synthesize("Hallo!", &self.config.language, None).await {
+                Ok(pcm) if !pcm.samples.is_empty() => {}
+                result => {
+                    let err = result.err();
+                    tracing::warn!(?err, "the voice says nothing");
+                    return false;
+                }
+            }
+        }
+        if let Some(stt) = &self.stt {
+            let silence = [0.0; VAD_SAMPLE_RATE as usize];
+            if let Err(err) = stt.transcribe(&silence, VAD_SAMPLE_RATE, "").await {
+                tracing::warn!("the ears hear nothing: {err:#}");
+                return false;
+            }
+        }
+        true
+    }
+
     /// The server `name` was stopped and is not back yet.
     #[must_use]
     pub fn lacks(&self, name: &str) -> bool {
@@ -469,6 +512,8 @@ pub struct SelfTest {
     pub diary: Option<Arc<dyn MemoryStore>>,
     /// Then stop the models as for a game, start them again and talk once more.
     pub make_room: bool,
+    /// Change the programs of the models, also for some that do not work.
+    pub change_programs: bool,
     /// Talk to it while it speaks, and make noises. Not with the microphone.
     pub talk_over: bool,
     /// Say something with the key to talk. Not with the microphone.
@@ -601,6 +646,21 @@ pub async fn self_test(
             } else {
                 ""
             }
+        );
+    }
+
+    if test.change_programs {
+        let t = Instant::now();
+        let works = stack.change_programs(config.clone()).await;
+        println!("same programs: {works} ({:.1}s)", t.elapsed().as_secs_f32());
+        let mut broken = config.clone();
+        broken.tts.server = data_dir.join("no-such-program").display().to_string();
+        let t = Instant::now();
+        let works = stack.change_programs(broken).await;
+        let is_back = stack.stopped.is_empty() && stack.answers().await;
+        println!(
+            "broken voice: {works}, the old one is back: {is_back} ({:.1}s)",
+            t.elapsed().as_secs_f32()
         );
     }
 

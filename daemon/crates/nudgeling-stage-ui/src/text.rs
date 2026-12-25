@@ -125,6 +125,11 @@ texts! {
     VoiceDylan: "Männlich, jung und natürlich.", "Male, young and natural.";
     VoiceEric: "Männlich, lebhaft und etwas rau.", "Male, lively and a little husky.";
     VoiceUncleFu: "Männlich, tief und ruhig.", "Male, deep and calm.";
+    LooksForUpdates: "Nach neuen Versionen sehen", "Look for new versions";
+    LooksForUpdatesHelp: "Einmal in der Woche sieht Nudgeling nach, ob es llama.cpp und CrispASR neuer gibt, und fragt dich, bevor etwas geladen wird.", "Once a week Nudgeling checks whether there are newer versions of llama.cpp and CrispASR, and asks you before anything is loaded.";
+    LookNow: "Neue Versionen", "New versions";
+    LookNowHelp: "Sieht gleich nach, ob es etwas Neues gibt.", "Checks right now whether there is anything new.";
+    LookNowDo: "Nachsehen", "Check";
     LooksUp: "Lieder nachschlagen", "Look up songs";
     LooksUpHelp: "Fragst du nach dem Lied, das gerade läuft, sucht Nudgeling es bei Wikipedia. Nur Titel und Künstler gehen ins Internet, und nur, wenn du fragst.", "If you ask about the song that is playing, Nudgeling looks it up in the Wikipedia. Only title and artist go to the internet, and only when you ask.";
     NoticeTyping: "Tippen bemerken", "Notice typing";
