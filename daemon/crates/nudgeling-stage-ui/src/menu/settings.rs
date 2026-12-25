@@ -507,8 +507,9 @@ impl Menu {
             self.close(events);
             events.push(UiEvent::OpenDataFolder);
         }
-        let version = format!("Nudgeling {}", view.input.version);
-        widgets::text(ui, &version, DIM, SMALL_PX);
+        if widgets::link(ui, view.t(T::About), &view.input.version).clicked() {
+            self.go(Page::About, events);
+        }
     }
 }
 

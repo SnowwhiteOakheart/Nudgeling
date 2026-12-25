@@ -960,6 +960,25 @@ fn the_place_of_the_weather_is_named_and_deleted() {
 }
 
 #[test]
+fn about_tells_the_version_and_what_is_new() {
+    let mut input = input();
+    input.version = "0.5.0".into();
+    let mut h = open(input, Page::System);
+    click(&mut h, "Über Nudgeling: 0.5.0");
+    assert_eq!(h.state().ui.page(), Page::About);
+    h.get_by_label("Version 0.5.0");
+    let weather = "Deine Figur kennt das Wetter";
+    let older = "0.5.0 25.12.2026";
+    if h.query_by_label_contains(weather).is_none() {
+        click(&mut h, older);
+    }
+    h.get_by_label_contains(weather);
+    click(&mut h, older);
+    assert!(h.query_by_label_contains(weather).is_none(), "folded up");
+    assert!(events(&mut h).is_empty());
+}
+
+#[test]
 fn the_album_keeps_secrets() {
     let mut h = open(input(), Page::Home);
     h.get_by_label_contains("Album").scroll_to_me();

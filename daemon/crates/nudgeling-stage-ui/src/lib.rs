@@ -5,6 +5,7 @@
 //! All positions are egui points inside the overlay window.
 
 mod bubble;
+mod changes;
 mod draw;
 mod four;
 mod hearts;

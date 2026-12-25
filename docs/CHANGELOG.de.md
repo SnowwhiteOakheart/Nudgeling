@@ -1,0 +1,16 @@
+# Änderungen
+
+Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mit denselben Einträgen in derselben Reihenfolge.
+Überschriften bleiben englisch, das Programm übersetzt sie.
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-25
+
+Die erste Version mit einer Liste der Änderungen. Alles davor steht in der [Roadmap](../ROADMAP.md).
+
+### Added
+
+- Deine Figur kennt das Wetter: Nenn ihr deinen Ort oder lass Windows den Standort bestimmen und frag nach heute oder morgen. Bis dahin ist es aus.
+- Sie reagiert auch auf das Wetter: Sie fröstelt bei Frost, fächelt sich bei Hitze Luft zu, hält bei Regen die Hände über den Kopf und jubelt über Schnee.
+- Diese Seite: was Nudgeling ist, welche Version du hast und was darin neu ist.

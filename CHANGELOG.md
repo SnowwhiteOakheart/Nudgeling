@@ -1,0 +1,17 @@
+# Changelog
+
+What changes for the people who use Nudgeling, newest version first. The program shows this file under
+Settings → System → About Nudgeling; the German words are in [docs/CHANGELOG.de.md](docs/CHANGELOG.de.md).
+Versions follow [Semantic Versioning](https://semver.org/). How to add something: [AGENTS.md](AGENTS.md#changelog).
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-25
+
+The first version with a changelog. Everything before it is in the [roadmap](ROADMAP.md).
+
+### Added
+
+- Your companion knows the weather: name your town or let Windows find your location, then ask about today or tomorrow. It is off until you do.
+- It reacts to the weather too: it shivers in frost, fans itself in the heat, covers its head in the rain and cheers about snow.
+- This page: what Nudgeling is, which version you have and what is new in it.

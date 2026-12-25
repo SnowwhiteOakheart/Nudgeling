@@ -61,7 +61,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   remembers, to read and to delete.
 * **Stimme:** volume, microphone, answering only to its name, interrupting it.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer and the
-  data folder.
+  data folder. "Über Nudgeling" shows the version and what is new in it.
 
 ### The icon beside the clock
 

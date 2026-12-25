@@ -213,6 +213,17 @@ texts! {
     LeanGraphics: "Sparsame Grafik", "Lean graphics";
     LeanGraphicsHelp: "Braucht weniger Speicher und sieht etwas anders aus. Startet die Figur neu.", "Needs less memory and looks slightly different. Restarts the figure.";
     Open: "Öffnen", "Open";
+    About: "Über Nudgeling", "About Nudgeling";
+    AboutText: "Ein bisschen Gesellschaft für deinen Desktop.", "A little company for your desktop.";
+    AboutLicence: "Freie Software unter der MIT-Lizenz. Die Lizenzen aller Teile stehen in THIRD-PARTY.txt im Programmordner.", "Free software under the MIT licence. The licences of all parts are in THIRD-PARTY.txt in the program folder.";
+    WhatIsNew: "Was ist neu?", "What is new?";
+    NotReleased: "Noch unveröffentlicht", "Not released yet";
+    ThisVersion: "deine Version", "your version";
+    ChangesAdded: "Neu", "New";
+    ChangesChanged: "Geändert", "Changed";
+    ChangesRemoved: "Entfernt", "Removed";
+    ChangesFixed: "Behoben", "Fixed";
+    ChangesSecurity: "Sicherheit", "Security";
     DataFolder: "Datenordner", "Data folder";
     DataFolderHelp: "Eigene Figuren, voice.toml, apps.toml und Protokolle.", "Your own figures, voice.toml, apps.toml and logs.";
     Yes: "Ja", "Yes";

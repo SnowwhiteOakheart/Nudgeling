@@ -2657,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-brain"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2675,7 +2675,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-daemon"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2706,7 +2706,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-desktop"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "nudgeling-protocol",
  "rustix 1.1.7",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-figure"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "glam",
  "gltf",
@@ -2734,7 +2734,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-protocol"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-render"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-setup"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2787,7 +2787,7 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-stage"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "egui",
@@ -2811,16 +2811,17 @@ dependencies = [
 
 [[package]]
 name = "nudgeling-stage-ui"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "image",
  "nudgeling-protocol",
 ]
 
 [[package]]
 name = "nudgeling-voice"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "bytes",
  "cpal",

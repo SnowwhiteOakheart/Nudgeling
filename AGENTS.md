@@ -106,10 +106,23 @@ Report honestly which of these you could not run.
 * No blocking calls in the drawing loop; figures are read on a thread.
 * Unknown messages of the daemon are a warning, never a crash.
 
+## Changelog
+
+Every change a user can notice gets an entry in the same commit, in [CHANGELOG.md](CHANGELOG.md) **and** in
+[docs/CHANGELOG.de.md](docs/CHANGELOG.de.md), both below `## [Unreleased]`. The about page of the menu shows these files and the texts of
+releases will be made from them, so:
+
+* one line per entry, however long, in plain words for users: no Markdown, no names of files or functions, a full stop at the end;
+* below one of the headings `### Added`, `### Changed`, `### Removed`, `### Fixed`, `### Security`, the same in both files;
+* refactoring, tests and documents get none.
+
+A new version: `version` in `daemon/Cargo.toml`, and `## [Unreleased]` becomes `## [x.y.z] - YYYY-MM-DD` with a new empty `## [Unreleased]`
+above it. Tests in `nudgeling-stage-ui/src/changes.rs` compare version, both files and their form. Do this only when the user asks for it.
+
 ## Repository layout
 
 ```
-ARCHITECTURE.md  ROADMAP.md  AGENTS.md  CLAUDE.md  README.md
+ARCHITECTURE.md  ROADMAP.md  AGENTS.md  CLAUDE.md  README.md  CHANGELOG.md
 daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
   crates/nudgeling-desktop/     DesktopAdapter + platform backends, icon beside the clock, autostart
@@ -126,6 +139,7 @@ package.ps1                 builds dist/Nudgeling, the program for users, and it
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 avatars/                    figures that are part of the program; own ones are not committed
+docs/CHANGELOG.de.md        the changelog in German, for the about page
 docs/FIGURES.md             how to make a figure in Blender
 docs/PACKS.md               how to make a content folder
 docs/images/                pictures of the README, made with the example `shots`

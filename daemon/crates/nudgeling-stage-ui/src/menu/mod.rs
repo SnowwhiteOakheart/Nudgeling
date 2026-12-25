@@ -2,6 +2,7 @@
 //! below it unfolds what one can do together: feed, play. The settings are one click further, on four short pages. The daemon
 //! keeps them; the menu shows what it reports and sends what the user changed.
 
+mod about;
 mod album;
 mod games;
 mod home;
@@ -63,11 +64,12 @@ pub enum Page {
     Album,
     Tasks,
     Weather,
+    About,
 }
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -84,6 +86,7 @@ impl Page {
         Self::Album,
         Self::Tasks,
         Self::Weather,
+        Self::About,
     ];
     /// Pages of the settings with their names.
     const TABS: [(Self, T); 4] = [
@@ -98,6 +101,7 @@ impl Page {
             Self::Figures | Self::Languages => Self::Figure,
             Self::MoreFigures => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
+            Self::About => Self::System,
             Self::Four | Self::Tasks => Self::Together,
             Self::Talk | Self::Home => Self::Talk,
             _ => Self::Home,
@@ -120,6 +124,7 @@ impl Page {
             Self::Album => T::Album.get(language),
             Self::Tasks => T::Tasks.get(language),
             Self::Weather => T::Weather.get(language),
+            Self::About => T::About.get(language),
         }
     }
 }
@@ -187,6 +192,7 @@ pub(crate) struct Menu {
     new_task: String,
     /// Name of a town, for the weather.
     town: String,
+    about: about::About,
     /// Part of the name of a figure on the internet.
     searched: String,
     random: Random,
@@ -214,6 +220,7 @@ impl Menu {
             four: games::Table::default(),
             new_task: String::new(),
             town: String::new(),
+            about: about::About::default(),
             searched: String::new(),
             random: Random::seeded(),
         }
@@ -271,6 +278,9 @@ impl Menu {
         }
         if page == Page::MoreFigures && self.page != page {
             events.push(UiEvent::OnlineFiguresRequested);
+        }
+        if page == Page::About {
+            self.about.starts();
         }
         self.sure = None;
         self.page = page;
@@ -459,6 +469,7 @@ impl Menu {
                 Page::Album => self.album(ui, view),
                 Page::Tasks => self.tasks(ui, view, events),
                 Page::Weather => self.weather(ui, view, events),
+                Page::About => self.about(ui, view),
             }
         });
     }

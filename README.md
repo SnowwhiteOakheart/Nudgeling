@@ -11,7 +11,7 @@ Drag the window and she’ll ride along. Give her permission and she might even 
 Nudgeling works offline, even **without a language model**. You can play games, set timers and get to
 know each other without an account, a subscription or a model download.
 
-[Build on Windows](#build-on-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Roadmap](ROADMAP.md)
+[Build on Windows](#build-on-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ## Meet your companions
 
