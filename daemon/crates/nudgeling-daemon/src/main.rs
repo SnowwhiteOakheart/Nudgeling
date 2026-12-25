@@ -100,6 +100,9 @@ enum Command {
         /// Then stop the models as for a game, start them again and talk once more.
         #[arg(long)]
         make_room: bool,
+        /// Talk to it and make noises while it speaks, without the microphone.
+        #[arg(long)]
+        talk_over: bool,
         /// Write a memory about the turns (in memory only) and print it.
         #[arg(long)]
         diary: bool,
@@ -339,6 +342,7 @@ async fn main() -> anyhow::Result<()> {
             read_ahead,
             diary,
             make_room,
+            talk_over,
             language,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
@@ -404,6 +408,7 @@ async fn main() -> anyhow::Result<()> {
                     muted: mute,
                     diary,
                     make_room,
+                    talk_over,
                     listen_secs: listen,
                 },
             )

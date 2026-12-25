@@ -1,0 +1,202 @@
+//! Somebody talks while the buddy does: the user, or only a noise?
+//!
+//! It lowers its voice at once, and falls silent when it is sure that somebody
+//! says something. After a noise it goes on as loud as before.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use crate::conversation::Conversation;
+
+/// Audio needed for the first look, and more for each further one. The
+/// utterance starts up to 0.3 s before the voice; 0.4 s of a voice were enough
+/// in all of six sentences.
+const LOOK_AFTER: Duration = Duration::from_millis(550);
+const LOOK_AGAIN: Duration = Duration::from_millis(250);
+/// So many looks in a row must find words while it goes on. Of sounds like a
+/// voice the first often had one, surely, and the next none.
+const LOOKS: u32 = 2;
+
+/// What was looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Heard {
+    /// An utterance that goes on.
+    Part,
+    /// All of it, up to a pause.
+    Whole,
+}
+
+/// What a buddy that is talked over has to do.
+pub(crate) trait Speaks: Send + Sync {
+    /// Lowers its voice, or raises it again.
+    fn soften(&self, softly: bool);
+    /// Falls silent.
+    fn interrupt(&self);
+}
+
+impl Speaks for Conversation {
+    fn soften(&self, softly: bool) {
+        Self::soften(self, softly);
+    }
+
+    fn interrupt(&self) {
+        Self::interrupt(self);
+    }
+}
+
+/// One such moment. When the last clone is gone it is over, and the buddy
+/// speaks as loud as before.
+#[derive(Clone)]
+pub(crate) struct TalkOver(Arc<Inner>);
+
+struct Inner {
+    buddy: Arc<dyn Speaks>,
+    /// Held while it falls silent: whoever comes later finds that done and
+    /// cannot cut off the answer.
+    is_decided: Mutex<bool>,
+    /// Looks in a row that found words.
+    in_a_row: AtomicU32,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.buddy.soften(false);
+    }
+}
+
+impl TalkOver {
+    /// Lowers the voice of `buddy`.
+    pub fn start(buddy: Arc<dyn Speaks>) -> Self {
+        tracing::info!("somebody talks too, it lowers its voice");
+        buddy.soften(true);
+        Self(Arc::new(Inner {
+            buddy,
+            is_decided: Mutex::new(false),
+            in_a_row: AtomicU32::new(0),
+        }))
+    }
+
+    /// Whether words were found. Once that is certain the buddy falls silent.
+    pub fn looked(&self, heard: Heard, has_words: bool) {
+        if !has_words {
+            self.0.in_a_row.store(0, Ordering::Relaxed);
+            return;
+        }
+        let looks = self.0.in_a_row.fetch_add(1, Ordering::Relaxed) + 1;
+        if heard == Heard::Part && looks < LOOKS {
+            return;
+        }
+        let mut is_decided = self
+            .0
+            .is_decided
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if !std::mem::replace(&mut *is_decided, true) {
+            tracing::info!("barge-in");
+            self.0.buddy.interrupt();
+        }
+    }
+
+    /// Whether it is known to be the user.
+    #[must_use]
+    pub fn is_decided(&self) -> bool {
+        *self
+            .0
+            .is_decided
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// When to look at an utterance that goes on.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Looks {
+    next: Duration,
+}
+
+impl Default for Looks {
+    fn default() -> Self {
+        Self { next: LOOK_AFTER }
+    }
+}
+
+impl Looks {
+    /// Whether it is time with this much audio.
+    pub fn is_due(&mut self, heard: Duration) -> bool {
+        let is_due = heard >= self.next;
+        if is_due {
+            self.next = heard + LOOK_AGAIN;
+        }
+        is_due
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicI32;
+
+    #[derive(Default)]
+    struct Buddy {
+        soft: AtomicI32,
+        interrupted: AtomicI32,
+    }
+
+    impl Speaks for Buddy {
+        fn soften(&self, softly: bool) {
+            self.soft
+                .fetch_add(if softly { 1 } else { -1 }, Ordering::Relaxed);
+        }
+
+        fn interrupt(&self) {
+            self.interrupted.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_noise_only_lowers_the_voice_for_a_moment() {
+        let buddy = Arc::new(Buddy::default());
+        let moment = TalkOver::start(buddy.clone());
+        let look = moment.clone();
+        drop(moment);
+        assert_eq!(buddy.soft.load(Ordering::Relaxed), 1, "still looking");
+        assert!(!look.is_decided());
+        drop(look);
+        assert_eq!(buddy.soft.load(Ordering::Relaxed), 0);
+        assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn the_user_silences_it_only_once() {
+        let buddy = Arc::new(Buddy::default());
+        let moment = TalkOver::start(buddy.clone());
+        moment.looked(Heard::Whole, true);
+        // A look that comes late must not cut off the answer.
+        moment.clone().looked(Heard::Whole, true);
+        assert!(moment.is_decided());
+        assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn while_it_goes_on_two_looks_must_agree() {
+        let buddy = Arc::new(Buddy::default());
+        let moment = TalkOver::start(buddy.clone());
+        for has_words in [true, false, true] {
+            moment.looked(Heard::Part, has_words);
+            assert!(!moment.is_decided());
+        }
+        moment.looked(Heard::Part, true);
+        assert_eq!(buddy.interrupted.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn looks_again_while_it_goes_on() {
+        let mut looks = Looks::default();
+        let due: Vec<u64> = (0..20)
+            .map(|i| i * 100)
+            .filter(|&ms| looks.is_due(Duration::from_millis(ms)))
+            .collect();
+        assert_eq!(due, [600, 900, 1200, 1500, 1800]);
+    }
+}

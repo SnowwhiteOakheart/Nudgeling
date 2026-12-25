@@ -19,6 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion no longer answers noises such as a cough or a fan, in which it believed to hear a "Thank you" or its name.
 - What you say to your companion, what it does for you and the titles of your windows are no longer written to the log file.
+- A noise no longer cuts your companion off. It lowers its voice and falls silent only when somebody really says something, also after a short "Stop!", and it no longer misses the beginning of what you say.
 
 ## [0.5.0] - 2026-12-25
 

@@ -546,6 +546,13 @@ impl Conversation {
         }
     }
 
+    /// Speaks softly, or not any more. Each `true` needs its `false`.
+    pub fn soften(&self, softly: bool) {
+        if let Some(voice) = &self.voice {
+            voice.speaker.soften(softly);
+        }
+    }
+
     /// What was said since the last episode.
     pub fn talk(&self) -> MutexGuard<'_, Talk> {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)

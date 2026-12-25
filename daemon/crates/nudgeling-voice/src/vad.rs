@@ -22,10 +22,10 @@ pub const VAD_SAMPLE_RATE: u32 = 16_000;
 /// Frame of the level detector (20 ms).
 const LEVEL_FRAME: usize = 320;
 /// Speech probability that starts an utterance, keeps it going, and that
-/// interrupts the buddy.
+/// starts one while the buddy speaks.
 const SPEECH_START: f32 = 0.5;
 const SPEECH_GOES_ON: f32 = 0.35;
-const SPEECH_BARGE_IN: f32 = 0.7;
+const SPEECH_BARGE_IN: f32 = 0.5;
 /// Frames below this only contain room noise.
 const NOISE_ONLY: f32 = 0.2;
 /// Quieter than this is not meant for the buddy, whatever the network says.
@@ -61,7 +61,8 @@ impl Default for VadConfig {
             barge_in_extra_db: 8.0,
             min_level_db: -48.0,
             min_speech_ms: 200,
-            barge_in_ms: 300,
+            // A short "stop" has no more in one piece. It only lowers the voice at first.
+            barge_in_ms: 100,
             hangover_ms: 700,
             pause_ms: 260,
             preroll_ms: 300,
@@ -73,7 +74,7 @@ impl Default for VadConfig {
 /// VAD output.
 #[derive(Debug, Clone, PartialEq)]
 pub enum VadEvent {
-    /// The user started speaking (in barge-in mode: loud enough to interrupt).
+    /// The user started speaking (in barge-in mode: loud enough to matter).
     SpeechStarted,
     /// The user paused, maybe for good: the utterance so far (16 kHz mono).
     Pause(Vec<f32>),
@@ -169,6 +170,12 @@ impl Vad {
         self.in_speech = false;
         self.speech_frames = 0;
         self.silence_frames = 0;
+    }
+
+    /// The utterance that is going on, as far as it was heard.
+    #[must_use]
+    pub fn so_far(&self) -> Option<&[f32]> {
+        self.in_speech.then_some(&self.speech)
     }
 
     /// Current noise floor estimate (dBFS).
@@ -408,8 +415,10 @@ mod tests {
         vad.push(&noise(1000, 0.002));
         vad.set_barge_in(true);
         assert!(vad.push(&voice(1000, 0.02)).is_empty());
+        assert!(vad.so_far().is_none());
         let events = vad.push(&voice(1000, 0.5));
         assert_eq!(events.first(), Some(&VadEvent::SpeechStarted));
+        assert!(vad.so_far().is_some_and(|s| s.len() > 8000));
     }
 
     #[test]

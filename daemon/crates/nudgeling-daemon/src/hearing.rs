@@ -30,6 +30,19 @@ pub fn accept(heard: &Transcript, language: Language, names: &[String]) -> Optio
     (!is_made_up).then(|| text.to_owned())
 }
 
+/// Whether it is only a sound like "hm", or what a hum or a grunt becomes.
+/// Nobody stops talking for that.
+#[must_use]
+pub fn is_only_a_sound(text: &str) -> bool {
+    const SOUNDS: &[&str] = &[
+        "and", "o", "und", "ah", "aha", "äh", "ähm", "eh", "haha", "hm", "hmm", "huh", "mh", "mhm",
+        "mm", "mmm", "oh", "öh", "ooh", "pff", "uh", "uhm", "um",
+    ];
+    words(text)
+        .iter()
+        .all(|word| SOUNDS.contains(&word.as_str()))
+}
+
 /// Words that often come from noises, but may be meant.
 enum MadeUp {
     /// In the language with this code. In another one than the user speaks
@@ -173,6 +186,16 @@ mod tests {
             ("Thank you für alles.", -0.2),
         ] {
             assert!(heard(text, confidence), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_hum_is_no_interruption() {
+        for text in ["Oh.", "Hm, hm.", "Mhm!", "Äh..."] {
+            assert!(is_only_a_sound(text), "{text}");
+        }
+        for text in ["Oh, warte.", "Nein.", "Stopp!"] {
+            assert!(!is_only_a_sound(text), "{text}");
         }
     }
 

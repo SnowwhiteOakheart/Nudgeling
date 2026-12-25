@@ -407,7 +407,8 @@ mic (cpal, 16 kHz) → Vad (Silero) → CrispASR STT (/v1/audio/transcriptions) 
    → llama-server stream → SentenceChunker (abbreviation-aware; first chunk may end at a comma)
    → speakable() (drops *actions*, emojis, markdown) → CrispASR TTS (Qwen3-TTS, mood → style), in pieces of 0.64 s
    → Speaker queue (cpal) ── on PlaybackEvent::Started(clip) ──▶ speak_viseme{frames} to the stage
-barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_speaking, cancel stream
+barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → words? → interrupt(): stop audio, stop_speaking,
+   cancel stream; only a noise → as loud as before
 ```
 
 * **Another device** (`audio.rs`, `keep_open`): Windows ends a stream when its device goes or the user chooses another one.
@@ -461,6 +462,10 @@ barge-in: louder VAD threshold while speaking → interrupt(): stop audio, stop_
   made-up noises and synthetic speech: right words were above -0.75 even with noise as loud as the voice, inventions between -0.45 and
   -1.7. Below -0.8 nothing counts; thanks, "Amen", "Okay" or only the name need -0.4. Thanks in another language than the figure's
   never count. A hum that is surely an "Oh." still gets through. The log has the confidence and the length, never the words.
+* **Talked over** (`talk_over`): 0.1 s of something like a voice lowers hers to a fifth within 0.12 s. Then the running utterance is
+  transcribed every 0.25 s; two looks in a row with words, or one after a pause, silence her. Sounds such as "hm" or "oh" never do.
+  Measured on 2026-12-25 with `voice-test --mute --talk-over` (a made-up microphone, 4 runs): 15 of 16 calls such as "Stopp!" silenced
+  her after 0.65-0.82 s, 11 of 12 hums and grunts did not. What was said before she fell silent is no longer lost.
 * **Speech in pieces** (`Conversation::voice_out`): Qwen3-TTS sends its audio while it makes it (`"stream": true`, raw PCM at 24 kHz;
   compared with the whole sentence the samples are the same but for 0.3 % noise). A clip in the `Speaker` may grow while it plays, its
   lip-sync follows in several `speak_viseme`. It begins once 0.3 s are there and they were made 1.5 times faster than they play;

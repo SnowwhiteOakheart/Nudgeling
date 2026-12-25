@@ -334,7 +334,16 @@ struct Queue {
     clips: VecDeque<Clip>,
     /// Sample rate of the device.
     rate: u32,
+    /// So many want it to speak softly.
+    soft: u32,
+    /// How far down it is: 0 = normal, 1 = soft.
+    softness: f32,
 }
+
+/// Amplitude while it speaks softly.
+const SOFT: f32 = 0.2;
+/// Seconds from normal to soft and back; at once would click.
+const SOFT_FADE: f32 = 0.12;
 
 /// Speaker output with a clip queue. Stops when dropped.
 #[derive(Debug)]
@@ -470,6 +479,16 @@ impl Speaker {
         }
     }
 
+    /// Speaks softly, or not any more. Each `true` needs its `false`.
+    pub fn soften(&self, softly: bool) {
+        let mut queue = self.lock();
+        queue.soft = if softly {
+            queue.soft.saturating_add(1)
+        } else {
+            queue.soft.saturating_sub(1)
+        };
+    }
+
     /// Drops all queued and playing clips (barge-in). Returns their ids.
     pub fn stop_all(&self) -> Vec<u64> {
         self.lock().clips.drain(..).map(|c| c.id).collect()
@@ -551,7 +570,14 @@ fn fill(
             q.clips.pop_front();
             let _ = events.send(PlaybackEvent::Finished(id));
         };
-        frame.fill(sample * gain);
+        #[allow(clippy::cast_precision_loss)] // some thousand
+        let fade = 1.0 / (SOFT_FADE * rate.max(1) as f32);
+        q.softness = if q.soft > 0 {
+            (q.softness + fade).min(1.0)
+        } else {
+            (q.softness - fade).max(0.0)
+        };
+        frame.fill(sample * gain * (1.0 - q.softness * (1.0 - SOFT)));
     }
 }
 
@@ -675,7 +701,26 @@ mod tests {
         Mutex::new(Queue {
             clips: clips.collect(),
             rate,
+            ..Queue::default()
         })
+    }
+
+    #[test]
+    fn it_fades_to_a_soft_voice_and_back() {
+        let queue = queue_of(1000, &[(1, 1000)]);
+        let (tx, _rx) = unbounded_channel();
+        let heard = |soft| {
+            queue.lock().expect("lock").soft = soft;
+            let mut out = vec![0.0; 200];
+            fill(&queue, &tx, &mut out, 1, 100);
+            out
+        };
+        let down = heard(1);
+        assert!(down[0] > 0.49, "no jump: {}", down[0]);
+        assert!((down[199] - 0.5 * SOFT).abs() < 1e-3, "{}", down[199]);
+        let up = heard(0);
+        assert!(up[0] < 0.12, "no jump: {}", up[0]);
+        assert!((up[199] - 0.5).abs() < 1e-3, "{}", up[199]);
     }
 
     #[test]

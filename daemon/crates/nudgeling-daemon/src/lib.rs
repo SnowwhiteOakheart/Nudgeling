@@ -60,6 +60,7 @@ pub mod session_token;
 pub mod settings;
 pub mod songs;
 pub mod stage_process;
+mod talk_over;
 pub mod tools;
 pub mod tray;
 pub mod visit;

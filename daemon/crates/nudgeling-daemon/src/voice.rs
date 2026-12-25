@@ -27,6 +27,8 @@ use nudgeling_protocol::Language;
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
+use nudgeling_voice::wav::resample;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -40,6 +42,7 @@ use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::servers::{self, ManagedServer, ModelProcess};
 use crate::settings::SharedSettings;
+use crate::talk_over::{Heard, Looks, TalkOver};
 use crate::tools::VoiceTools;
 use crate::voice_config::{RemoteApi, RemoteModel, VoiceConfig};
 use crate::wake_word::WakeWord;
@@ -132,8 +135,11 @@ impl VoiceStack {
             .retain(|name| !self.servers.iter().any(|s| s.name == *name));
         let stand_in = self.conversation.llm().filter(|_| self.lacks(LLM));
         self.tell(stand_in);
-        let (warmed, ()) =
-            tokio::join!(self.conversation.warm_up(), self.conversation.warm_voice());
+        let (warmed, (), ()) = tokio::join!(
+            self.conversation.warm_up(),
+            self.conversation.warm_voice(),
+            warm_hearing(self.stt.as_ref()),
+        );
         if let Err(err) = warmed {
             tracing::warn!("prompt cache warm-up failed: {err:#}");
         }
@@ -348,7 +354,11 @@ pub async fn start(
         playback,
     );
     // Evaluate the static prompt prefix now, not on the user's first turn.
-    let (warmed, ()) = tokio::join!(conversation.warm_up(), conversation.warm_voice());
+    let (warmed, (), ()) = tokio::join!(
+        conversation.warm_up(),
+        conversation.warm_voice(),
+        warm_hearing(stt_client.as_ref()),
+    );
     match warmed {
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
         Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
@@ -371,6 +381,14 @@ pub async fn start(
         model_process,
         _upkeep: upkeep,
     })
+}
+
+/// Lets it listen to silence: the first time takes a second.
+async fn warm_hearing(stt: Option<&SttClient>) {
+    let silence = [0.0; VAD_SAMPLE_RATE as usize];
+    if let Some(stt) = stt {
+        let _ = stt.transcribe(&silence, VAD_SAMPLE_RATE, "").await;
+    }
 }
 
 /// The local model, the remote one or both, as `config.remote` wants it.
@@ -451,6 +469,8 @@ pub struct SelfTest {
     pub diary: Option<Arc<dyn MemoryStore>>,
     /// Then stop the models as for a game, start them again and talk once more.
     pub make_room: bool,
+    /// Talk to it while it speaks, and make noises. Not with the microphone.
+    pub talk_over: bool,
     /// Listen to the microphone for this many seconds afterwards.
     pub listen_secs: u64,
 }
@@ -465,7 +485,7 @@ pub async fn self_test(
     deps: VoiceDeps,
     test: SelfTest,
 ) -> anyhow::Result<()> {
-    let with_stt = test.roundtrip || test.listen_secs > 0;
+    let with_stt = test.roundtrip || test.talk_over || test.listen_secs > 0;
     let settings = deps.settings.clone();
     let started = Instant::now();
     let mut stack = start(config, data_dir, deps, with_stt).await?;
@@ -626,6 +646,10 @@ pub async fn self_test(
         }
     }
 
+    if test.talk_over {
+        talk_over_test(&stack).await?;
+    }
+
     if test.listen_secs > 0 {
         let Some(stt) = stack.stt.clone() else {
             bail!("no STT server")
@@ -651,6 +675,137 @@ pub async fn self_test(
     Ok(())
 }
 
+/// Plays sentences and noises into a made-up microphone while it speaks, and
+/// prints when it fell silent.
+async fn talk_over_test(stack: &VoiceStack) -> anyhow::Result<()> {
+    const LONG: &str = "Es war einmal ein kleiner Eisbär, der wohnte ganz allein auf einer großen Scholle \
+        und zählte jeden Abend die Sterne, bis ihm vor lauter Zahlen die Augen zufielen.";
+    let (Some(stt), Some(tts)) = (&stack.stt, &stack.tts) else {
+        bail!("no STT or no TTS server")
+    };
+    let conversation = &stack.conversation;
+    let mut sounds = Vec::new();
+    for said in [
+        "Stopp, warte mal kurz.",
+        "Kannst du bitte mal still sein?",
+        "Stopp!",
+        "Halt!",
+    ] {
+        let pcm = tts.synthesize(said, "de", None).await?;
+        let mut samples = resample(&pcm.samples, pcm.sample_rate, VAD_SAMPLE_RATE);
+        let first = samples.iter().position(|s| s.abs() > 0.02).unwrap_or(0);
+        let last = samples.iter().rposition(|s| s.abs() > 0.02).unwrap_or(0);
+        samples.truncate(last + 1);
+        samples.drain(..first);
+        sounds.push((said, true, samples));
+    }
+    sounds.push(("(a hum)", false, buzz(130.0, 0.4, 100.0)));
+    sounds.push(("(a grunt)", false, buzz(95.0, 0.3, 0.1)));
+    sounds.push(("(a buzz)", false, buzz(180.0, 0.6, 100.0)));
+    let (sender, chunks) = unbounded_channel();
+    let chunks = Mutex::new(Some(chunks));
+    let shutdown = CancellationToken::new();
+    let (_always, listening) = watch::channel(Listening {
+        on: true,
+        barge_in: true,
+        needs_name: false,
+    });
+    let task = listen(
+        Arc::clone(conversation),
+        stt.clone(),
+        &[],
+        listening,
+        shutdown.clone(),
+        move || {
+            let chunks = chunks.lock().unwrap_or_else(PoisonError::into_inner).take();
+            Ok(((), chunks.ok_or_else(|| anyhow::anyhow!("open already"))?))
+        },
+    )?;
+    hear(&sender, &[], Duration::from_secs(1)).await;
+    for (what, is_user, sound) in &sounds {
+        // Its answer to the last one does not matter here.
+        hear(&sender, &[], Duration::from_millis(500)).await;
+        while conversation.is_busy() {
+            conversation.interrupt();
+            hear(&sender, &[], Duration::from_millis(100)).await;
+        }
+        let speaker = Arc::clone(conversation);
+        let line = tokio::spawn(async move { speaker.say(LONG).await });
+        while !conversation.is_speaking() {
+            anyhow::ensure!(!line.is_finished(), "it did not speak");
+            hear(&sender, &[], Duration::from_millis(20)).await;
+        }
+        hear(&sender, &[], Duration::from_millis(600)).await;
+        let started = Instant::now();
+        let silent = async {
+            while conversation.is_speaking() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            started.elapsed().as_millis()
+        };
+        let (silent_after, ()) = tokio::join!(
+            async {
+                tokio::time::timeout(Duration::from_millis(2500), silent)
+                    .await
+                    .ok()
+            },
+            hear(&sender, sound, Duration::from_millis(2600)),
+        );
+        let verdict = if silent_after.is_some() == *is_user {
+            "ok"
+        } else {
+            "WRONG"
+        };
+        let loudest = sound.iter().fold(0.0, |max: f32, s| max.max(s.abs()));
+        let ms = audio_time(sound).as_millis();
+        println!(
+            "talked over: {what} ({ms} ms, {loudest:.2})  silent after ms: {silent_after:?}  {verdict}"
+        );
+        line.abort();
+    }
+    conversation.interrupt();
+    shutdown.cancel();
+    let _ = task.await;
+    Ok(())
+}
+
+/// A deep sound like a voice without words, for `secs`; it fades within `fade`.
+fn buzz(pitch: f32, secs: f32, fade: f32) -> Vec<f32> {
+    #[allow(clippy::cast_precision_loss)]
+    let rate = VAD_SAMPLE_RATE as f32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let samples = (secs * rate) as u16;
+    (0..samples)
+        .map(|i| f32::from(i) / rate)
+        .map(|t| {
+            let wave = |n: f32| (std::f32::consts::TAU * pitch * n * t).sin() / n;
+            let swell = (std::f32::consts::PI * t / secs).sin();
+            0.2 * swell
+                * (-t / fade).exp()
+                * [1.0, 2.0, 3.0, 4.0, 5.0, 6.0].map(wave).iter().sum::<f32>()
+        })
+        .collect()
+}
+
+/// Sends `sound` as a microphone would, in real time and with a quiet hiss, for
+/// `time`.
+async fn hear(microphone: &UnboundedSender<Vec<f32>>, sound: &[f32], time: Duration) {
+    const CHUNK: usize = 320;
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
+    let mut hiss: u32 = 1;
+    let mut sound = sound.chunks(CHUNK);
+    for _ in 0..time.as_millis() / 20 {
+        tick.tick().await;
+        let mut chunk = sound.next().unwrap_or_default().to_vec();
+        chunk.resize(CHUNK, 0.0);
+        for sample in &mut chunk {
+            hiss = hiss.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            *sample += f32::from((hiss >> 16) as i16) / 32768.0 * 0.001;
+        }
+        let _ = microphone.send(chunk);
+    }
+}
+
 /// A transcription started before the user was certainly done. Dropping it
 /// cancels the request.
 struct Draft {
@@ -659,12 +814,14 @@ struct Draft {
 }
 
 impl Draft {
-    /// With `reader` the language model reads the text ahead.
+    /// With `reader` the language model reads the text ahead. If the user says
+    /// something, the buddy falls silent in `talk_over` before anything else.
     fn start(
         stt: SttClient,
         samples: Vec<f32>,
         language: Language,
         reader: Option<Arc<Conversation>>,
+        talk_over: Option<(TalkOver, Heard)>,
     ) -> Self {
         let (sender, text) = oneshot::channel();
         let mut task = tokio::task::JoinSet::new();
@@ -675,12 +832,16 @@ impl Draft {
                 .inspect_err(|e| tracing::warn!(%e, "transcription failed"))
                 .ok();
             let said = heard.and_then(|heard| {
-                let said = hearing::accept(&heard, language, &stt.names);
+                let said = hearing::accept(&heard, language, &stt.names)
+                    .filter(|said| talk_over.is_none() || !hearing::is_only_a_sound(said));
                 // Never the words, only how it was decided.
                 let (confidence, letters) = (heard.confidence, heard.text.chars().count());
                 tracing::info!(confidence, letters, is_user = said.is_some(), "transcribed");
                 said
             });
+            if let Some((talk_over, heard)) = talk_over {
+                talk_over.looked(heard, said.is_some());
+            }
             let _ = sender.send(said.clone());
             if let (Some(reader), Some(text)) = (reader, said) {
                 reader.prime(&text).await;
@@ -712,7 +873,8 @@ pub struct Listening {
 /// Listens to the microphone until `shutdown`: VAD → STT → conversation.
 ///
 /// With [`Listening::barge_in`] the user can interrupt the buddy (louder threshold while
-/// it speaks). Without it the microphone is ignored while the buddy speaks
+/// it speaks): it lowers its voice at once and falls silent when somebody says
+/// something, see [`TalkOver`]. Without it the microphone is ignored while the buddy speaks
 /// and for a short tail afterwards (half duplex) — the safe choice when the
 /// microphone hears the speakers.
 ///
@@ -726,15 +888,28 @@ pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
     names: &[String],
-    mut listening: watch::Receiver<Listening>,
+    listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
-    const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
-    let open = move || {
-        MicCapture::start().inspect(|(mic, _)| {
-            tracing::info!(device = %mic.device_name, "listening");
-        })
+    let open = || {
+        let (mic, chunks) = MicCapture::start()?;
+        tracing::info!(device = %mic.device_name, "listening");
+        Ok((mic, chunks))
     };
+    listen(conversation, stt, names, listening, shutdown, open)
+}
+
+/// [`spawn_microphone`] with whatever `open` listens to; that ends when the
+/// first of the two is dropped.
+fn listen<M: Send + 'static>(
+    conversation: Arc<Conversation>,
+    stt: SttClient,
+    names: &[String],
+    mut listening: watch::Receiver<Listening>,
+    shutdown: CancellationToken,
+    open: impl Fn() -> anyhow::Result<(M, UnboundedReceiver<Vec<f32>>)> + Send + 'static,
+) -> anyhow::Result<tokio::task::JoinHandle<()>> {
+    const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
     let mut how = *listening.borrow_and_update();
     let mut mic = if how.on { Some(open()?) } else { None };
     let mut wake_word = WakeWord::new(names);
@@ -749,6 +924,7 @@ pub fn spawn_microphone(
     Ok(tokio::spawn(async move {
         let mut vad = Vad::neural(VadConfig::default());
         let mut draft: Option<Draft> = None;
+        let mut talk_over: Option<(TalkOver, Looks)> = None;
         let mut was_speaking = false;
         let mut quiet_since = Instant::now();
         loop {
@@ -766,6 +942,7 @@ pub fn spawn_microphone(
                     if how.on != mic.is_some() {
                         mic = None;
                         draft = None;
+                        talk_over = None;
                         vad.reset();
                         if how.on {
                             mic = open()
@@ -786,8 +963,11 @@ pub fn spawn_microphone(
             };
             let speaking = conversation.is_speaking();
             if was_speaking && !speaking {
-                // Drop the echo tail of our own voice.
-                vad.reset();
+                // Drop the echo tail of our own voice, but not what the user
+                // is saying.
+                if talk_over.is_none() {
+                    vad.reset();
+                }
                 quiet_since = Instant::now();
                 // Also after a typed turn, an alarm or a greeting.
                 wake_word
@@ -797,6 +977,7 @@ pub fn spawn_microphone(
             }
             was_speaking = speaking;
             if !how.barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
+                talk_over = None;
                 vad.reset();
                 continue;
             }
@@ -805,8 +986,8 @@ pub fn spawn_microphone(
                 match event {
                     VadEvent::SpeechStarted => {
                         if speaking {
-                            tracing::info!("barge-in");
-                            conversation.interrupt();
+                            let moment = TalkOver::start(conversation.clone());
+                            talk_over = Some((moment, Looks::default()));
                         }
                         if lock(&wake_word).is_attentive(Instant::now()) {
                             let conversation = Arc::clone(&conversation);
@@ -822,11 +1003,15 @@ pub fn spawn_microphone(
                             lock(&wake_word)
                                 .is_attentive(Instant::now())
                                 .then(|| Arc::clone(&conversation)),
+                            talk_over
+                                .as_ref()
+                                .map(|(moment, _)| (moment.clone(), Heard::Whole)),
                         ));
                     }
                     VadEvent::Utterance { samples, settled } => {
                         let conversation = Arc::clone(&conversation);
                         let early = draft.take().filter(|_| settled);
+                        let moment = talk_over.take().map(|(moment, _)| moment);
                         let stt = stt.clone();
                         let wake_word = Arc::clone(&wake_word);
                         let ended = Instant::now();
@@ -835,12 +1020,17 @@ pub fn spawn_microphone(
                                 Some(draft) => draft.finish().await,
                                 None => {
                                     let language = conversation.language();
-                                    Draft::start(stt, samples, language, None).finish().await
+                                    let whole = moment.clone().map(|moment| (moment, Heard::Whole));
+                                    Draft::start(stt, samples, language, None, whole)
+                                        .finish()
+                                        .await
                                 }
                             };
                             let Some(text) = transcript else {
                                 return;
                             };
+                            // An answer is as loud as ever.
+                            drop(moment);
                             if !lock(&wake_word).accepts(&text, ended) {
                                 tracing::debug!("not called by name");
                                 return;
@@ -860,6 +1050,25 @@ pub fn spawn_microphone(
                     }
                 }
             }
+            // Does not wait until the user has finished.
+            if let (Some((moment, looks)), Some(heard)) = (&mut talk_over, vad.so_far())
+                && !moment.is_decided()
+                && looks.is_due(audio_time(heard))
+            {
+                let look = Draft::start(
+                    stt.clone(),
+                    heard.to_vec(),
+                    conversation.language(),
+                    None,
+                    Some((moment.clone(), Heard::Part)),
+                );
+                tokio::spawn(look.finish());
+            }
         }
     }))
+}
+
+fn audio_time(samples: &[f32]) -> Duration {
+    let ms = samples.len() * 1000 / VAD_SAMPLE_RATE as usize;
+    Duration::from_millis(u64::try_from(ms).unwrap_or(u64::MAX))
 }
