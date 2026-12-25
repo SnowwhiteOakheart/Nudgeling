@@ -145,6 +145,7 @@ docs/FIGURES.md             how to make a figure in Blender
 docs/PACKS.md               how to make a content folder
 docs/images/                pictures of the README, made with the example `shots`; menu.png and settings.png are screenshots
 docs/videos/                clips of the running program for README and FEATURES.md
+docs/index.html, docs/de/    the website (GitHub Pages from `docs/`) in English and German; change both. Its parts: docs/site/
 ```
 
 ## Commits

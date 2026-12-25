@@ -5,7 +5,7 @@
 **[Watch the two-minute demo](videos/nudgeling-demo.mp4)** (1080p, no sound).
 
 <sub>All clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
-command instead of waiting for them, and the taskbar is blurred. The figure is Snowwhite, the visitor is Leo.</sub>
+command instead of waiting for them, and the taskbar is blurred. The figure is Snowwhite, the visitor is Finn.</sub>
 
 ## On your windows
 
@@ -33,7 +33,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
-| ![Leo drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
+| ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
 
 It also obeys small requests: raise an arm, turn around, clap, bow, do push-ups or jump onto the next window. Usually, anyway. It has
 a will of its own, but gives in when you ask again.
