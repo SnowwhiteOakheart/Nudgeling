@@ -61,7 +61,7 @@ and ask later what they remember.
 **[Download Nudgeling-Setup.exe](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe)** (about 100 MB) and open it. It installs for your Windows
 account without administrator rights. If your Windows lacks the
 [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which local speech and local models need,
-the setup installs it and Windows asks for permission once. [All releases](https://github.com/SnowwhiteOakheart/Nudgeling/releases)
+the setup installs it and Windows asks for permission once. [All releases](https://github.com/SnowwhiteOakheart/Nudgeling/releases) · [Also on itch.io](https://snowwhite-oakheart.itch.io/nudgeling)
 
 For a quick first visit, skip the optional models and use text chat. You can [reopen setup](docs/GUIDE.md#windows-setup)
 later to add speech or a language model. The assistant shows download sizes, sources and licences before you decide.
