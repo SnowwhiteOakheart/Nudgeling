@@ -10,14 +10,12 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **The figure on the real desktop**
 - the character: whether its growth over weeks feels right
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
-- belly-lying elbows on the edge and firefly held too high (both reworked on 26 December 2026, to be looked at again)
 
 **Music, weather and games**
 - telling songs from videos with many real titles
 
 **Sound, voice and camera**
 - sound after the headset or microphone changes
-- echo with laptop speakers
 - being called by names in Chinese, Japanese and Korean speech
 - the voices and the translated lines of the ten languages, judged by people who speak them
 
