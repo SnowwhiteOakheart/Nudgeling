@@ -1,0 +1,172 @@
+{
+  "pairs": {
+    "any": [
+      ["¿Tú también sabes estar a la pata coja?", "¡Claro! Casi siempre. Bueno, a veces."],
+      ["¿Vives en esta pantalla sin nadie más?", "No, la papelera también vive aquí."],
+      ["¿Cuántas ventanas tienes?", "A veces dos, a veces veinte. Por suerte no tengo que limpiarlas."],
+      ["Me he perdido tres veces viniendo hacia aquí.", "¡A la izquierda en el borde y luego sigues la barra de tareas!"],
+      ["¿Qué haces cuando te aburres?", "Miro cómo los iconos no hacen nada."],
+      ["Creo que le caigo bien al puntero del ratón.", "Molesta a todo el mundo. Pero a ti más."],
+      ["¿Tienes cosquillas?", "¡No! Ji, ji. ¡Deja de pensar en eso!"],
+      ["Si fueras un animal, ¿cuál serías?", "Un gato. Así podría dormir sobre el teclado."],
+      ["Sé contar hacia atrás desde diez.", "¡Y yo hacia delante hasta once!"],
+      ["¿Tienes algún superpoder?", "Puedo estar horas de pie sin caerme. Casi."]
+    ],
+    "morning": [
+      ["¡Buenos días! ¿Ya has abierto los ojos?", "Uno. El otro viene enseguida."],
+      ["¿Qué has desayunado?", "Una taza de té y un rayo de sol."],
+      ["A estas horas es cuando mejor se está.", "Sí. El día todavía está por estrenar."]
+    ],
+    "evening": [
+      ["Mira, ya se hace de noche.", "¡Qué gusto! Es cuando mejor brilla la pantalla."],
+      ["¿Cuál ha sido tu mejor momento de hoy?", "Cuando has entrado tú."],
+      ["¿Te acuestas tarde?", "Solo hasta que se me cierran los ojos. O sea, no muy tarde."]
+    ],
+    "night": [
+      ["Chis, ya es tarde.", "Entonces hablamos muy bajito."],
+      ["¿Tú también ves estrellas por la noche?", "¡Sí! Algunas son solo polvo en la pantalla."],
+      ["Ya tendría que estar durmiendo.", "Y yo. ¡No se lo cuentes a nadie!"]
+    ],
+    "winter": [
+      ["¡Brrr, fuera hace un frío que pela!", "Acércate, aquí se está calentito."],
+      ["Me gustaría tener guantes para hacer el pino.", "¡Y a mí una bufanda para las volteretas!"],
+      ["¿Chocolate caliente o té?", "¡Las dos cosas! Para eso es invierno."]
+    ],
+    "spring": [
+      ["¿Hueles eso? ¡La primavera!", "Es mi té. Pero sí, ¡la primavera también!"],
+      ["Los pájaros vuelven a cantar muy alto.", "Seguro que ensayan para un concierto."],
+      ["En primavera siempre me dan ganas de correr.", "¡Pues venga, de una punta a otra de la pantalla!"]
+    ],
+    "summer": [
+      ["¡Uf, qué calor!", "Ponte a la sombra de la barra de tareas."],
+      ["¿Qué helado te gusta más?", "¡El más grande!"],
+      ["Tendríamos que ir al mar.", "O que alguien nos ponga el mar de fondo de pantalla."]
+    ],
+    "autumn": [
+      ["He pasado por un montón de hojas de colores.", "Se nota. ¡Llevas una en el pelo!"],
+      ["El otoño es para acurrucarse.", "Pues hazme sitio, que tengo una manta."],
+      ["¿Volaría una cometa aquí dentro?", "¡Cuando arranca el ventilador, seguro!"]
+    ],
+    "sun": [
+      ["¡Qué sol hace hoy!", "¡Sí! Casi me quemo solo de mirarlo."],
+      ["El sol me hace cosquillas en la nariz.", "¡Salud! Por si acaso."]
+    ],
+    "rain": [
+      ["¡La lluvia me ha dejado como una sopa!", "Sacúdete, pero no encima de la barra de tareas."],
+      ["¿Oyes cómo tamborilea la lluvia?", "¡Tiene mucho ritmo!"],
+      ["Lo mejor de la lluvia son los charcos.", "Y lo segundo mejor, quedarse dentro."]
+    ],
+    "snow": [
+      ["¡Está nevando! ¿Hacemos un muñeco de nieve?", "¡El puntero del ratón será la nariz!"],
+      ["Se me ha derretido un copo en la lengua.", "¿Y a qué sabía?"]
+    ],
+    "storm": [
+      ["¿Has oído el trueno?", "Sí. Solo he dado un saltito muy pequeño."],
+      ["Las tormentas son mucho mejores en compañía.", "Es verdad. Puedes darme la mano."]
+    ],
+    "birthday": [
+      ["¡Hoy es el cumpleaños de alguien! Me he puesto el gorro a propósito.", "¡Pues a celebrarlo! ¿Hay tarta?"],
+      ["¡Feliz cumpleaños a la persona que está delante de la pantalla!", "¡Hurra! ¡Viva nuestra persona favorita!"]
+    ],
+    "new_year": [
+      ["¡Feliz año nuevo!", "¡Por nosotros y por muchas visitas más!"],
+      ["¿Tienes buenos propósitos?", "Más galletas y menos caídas. ¿Y tú?"]
+    ],
+    "christmas": [
+      ["¡Feliz Navidad! Aquí huele a galletas.", "Solo he probado una. Bueno, cuatro."],
+      ["¿Crees que Papá Noel nos encontrará aquí?", "Claro, si brillamos todo el día."]
+    ],
+    "halloween": [
+      ["¡Bu! ¿Te has asustado?", "Para nada. Mi corazón siempre da esos saltos."],
+      ["¿Truco o trato?", "¡Trato! Truco solo si es una voltereta."]
+    ],
+    "shy": [
+      ["Esto … casi no me atrevía a llamar.", "¡Aquí siempre tienes la puerta abierta!"],
+      ["Hay tantos iconos mirándome …", "Son muy majos. Solo se hacen los importantes."]
+    ],
+    "boastful": [
+      ["¡He venido todo el camino a la pata coja!", "Ya, claro. Y yo volando."],
+      ["En mi casa la pantalla es el doble de grande.", "Y aquí se está el doble de a gusto."]
+    ],
+    "dancer": [
+      ["¡Mis pies no saben estarse quietos!", "Ya lo veo. ¡Bailan sin ti!"],
+      ["Me he inventado un paso nuevo.", "¡A ver! Pero despacio, para que lo siga."]
+    ],
+    "curious": [
+      ["¿Qué es eso de ahí? ¿Y eso? ¿Y eso?", "Un icono, otro icono y una mancha."],
+      ["¿Adónde lleva ese borde de ahí arriba?", "Afuera, creo. Nunca he ido."]
+    ],
+    "joker": [
+      ["Tienes algo ahí. No, ahí. ¡No, nada!", "Ja, ja. A la tercera ya no pico."],
+      ["He cambiado de sitio todos tus iconos. ¡Es broma!", "¡Uf! No me habría enterado hasta mañana."]
+    ],
+    "dreamy": [
+      ["A veces veo ciudades enteras en las nubes.", "Yo casi siempre veo tartas."],
+      ["¿Con qué sueñas?", "Con una pantalla sin bordes."]
+    ]
+  },
+  "lines": {
+    "first_time": ["¡Hola! Me llamo {name}. ¡Qué bien se está en tu casa!", "¡Hola, me llamo {name}! Quería ver quién vive aquí."],
+    "again": ["¡Aquí estoy otra vez!", "¡Hola! Pasaba por aquí."],
+    "close": ["¡Por fin en mi pantalla favorita! ¡Hola!", "¡Otra vez en tu casa! Qué ganas tenía."],
+    "long_gone": ["¡Cuánto tiempo! Te he echado de menos.", "¡Hola! ¡Hacía una eternidad!"],
+    "last_won": ["¿Te acuerdas? La última vez perdiste: {game}. ¿Quieres la revancha?", "La última vez la victoria fue mía: {game}. ¿Te atreves otra vez?"],
+    "last_lost": ["La última vez ganaste: {game}. ¡Hoy me toca a mí!", "He practicado en secreto: {game}. ¡Esta vez gano yo!"],
+    "accepts": ["¡Claro!", "¡Sí, sí!", "¡Me apunto!"],
+    "dance_ask": ["¿Oyes la música? ¿Bailamos?", "¡Esta canción hay que bailarla! ¿Te vienes?"],
+    "dance_anyway": ["¿Bailamos? ¡No nos hace falta música!", "¿Te apetece bailar? ¡Yo tarareo!"],
+    "dance_done": ["¡Uf! Hacemos un gran equipo.", "¡Esto hay que repetirlo!"],
+    "guess_ask": ["Estoy pensando en un número del 1 al {highest}. ¡Tienes {tries} intentos!", "¡Adivina mi número! Del 1 al {highest}, en {tries} intentos."],
+    "guess_try": ["¿Es el {number}?", "Mmm … ¿{number}?"],
+    "hands_ask": ["¿Piedra, papel o tijera? ¡Gana quien consiga dos!", "¿Una partida de piedra, papel o tijera?"],
+    "handstand_ask": ["¿Quién aguanta más haciendo el pino? ¡Preparados, listos, ya!", "¿A que aguanto más que tú sobre las manos?"],
+    "winner": ["¡He ganado! ¡Yupi!", "¡Ja, esta es para mí!", "¡Sííí! ¿Has visto eso?"],
+    "loser": ["Bah. Ha sido pura suerte.", "¡Jo! La próxima vez verás.", "Pff. Te he dejado ganar."],
+    "draw": ["¡Empate! Lo hacemos genial.", "¡Empate! Eso también está bien."],
+    "tea_ask": ["¿Quieres un té?", "Siéntate, ¡acabo de hacer té!"],
+    "fish_ask": ["¿Vienes a pescar? Desde esa ventana de ahí arriba pican mejor.", "Tengo dos cañas. ¿Te vienes?"],
+    "spot_show": ["¡Ven, te enseño mi sitio favorito!", "Aquí arriba es donde más me gusta estar. ¡Ven!"],
+    "spot_like": ["¡Qué vistas!", "Podría pasarme aquí todo el día."],
+    "how_was_day": ["Bueno, ¿qué tal tu día?", "Cuéntame, ¿qué has hecho?", "¿Y qué hay de nuevo por aquí?"],
+    "interested": ["¿En serio? ¡Sigue!", "¡Ay, me habría gustado verlo!", "¡Qué bien suena!"],
+    "where_are_you": ["¿Eh? ¿Dónde te has metido?", "¿Hola? ¡Si estabas aquí hace un segundo!"],
+    "found_me": ["¡Cucú! ¡Estoy aquí arriba!", "¡Ji, ji, has picado! ¡Aquí estoy!"],
+    "whisper": ["¡Chis! Que viene el puntero …", "No mires, nos están observando …"],
+    "giggle": ["¡Ji, ji!", "¡Chis, que se va a dar cuenta! Ji, ji."],
+    "present_bring": ["Te he traído algo: ¡{what}!", "¡Abre las manos! Es para ti: ¡{what}!"],
+    "present_thanks": ["¡Oh, gracias! Le daré un lugar de honor.", "¿Para mí? ¡Qué detalle!"],
+    "present_back": ["Yo también tengo algo para ti, porque tu regalo era muy bonito: ¡{what}!", "La última vez me hiciste un regalo. Ahora te toca a ti: ¡{what}!"],
+    "bye_short": ["Ya me tengo que ir. ¡Hasta pronto!", "¡Hasta la próxima!"],
+    "not_today": ["Vale, otro día entonces.", "De acuerdo, hoy no."],
+    "misses": ["Echo un poco de menos a {name}.", "¿Qué estará haciendo {name} ahora mismo?"]
+  },
+  "tells": {
+    "climbed": "He bajado trepando de una ventana. ¡Sin ayuda!",
+    "caught": "¡He ido a pescar! Mi mejor captura hasta ahora: {what}.",
+    "danced": "He bailado con música hasta que me dolían los pies.",
+    "dressed": "Me he puesto de punta en blanco. ¿Se nota?",
+    "ball": "¡He jugado a la pelota y las he atrapado casi todas!",
+    "hid": "He jugado al escondite. ¡Pero no te digo dónde me escondo!",
+    "fed": "He comido algo riquísimo.",
+    "skill": "Estoy practicando mucho: ¡{what}! Poco a poco me va saliendo.",
+    "sun": "Y hace sol, eso pone de buen humor.",
+    "rain": "Y luego ha llovido. Menos mal que vivo dentro.",
+    "snow": "¡Y ha nevado! He contado los copos. Casi todos.",
+    "storm": "¡Y menuda tormenta! Solo he temblado un momentito.",
+    "friend": "Ah, sí, ¡{name} también pasó por aquí hace poco!",
+    "nothing": "Nada especial. He estado mirando al aire. ¡Se estaba bien!"
+  },
+  "deeds": {
+    "talk": {"bye": "Me ha encantado hablar contigo. ¡Hasta pronto!", "recall": "Con {name} se habla de maravilla."},
+    "dance": {"bye": "¡El baile ha sido genial! Me voy a casa bailando.", "recall": "¿Te acuerdas de cuando bailé con {name}?"},
+    "guess": {"bye": "¡Gracias por jugar a adivinar! ¡Hasta pronto!", "recall": "¿Estará {name} practicando los números en casa?"},
+    "hands": {"bye": "Me voy a practicar piedra, papel o tijera. ¡Adiós!", "recall": "¡Piedra, papel o tijera con {name} fue divertido!"},
+    "tea": {"bye": "¡Gracias por el té! La próxima vez traigo galletas.", "recall": "Con {name} el té sabe el doble de bien."},
+    "fish": {"bye": "Pescar contigo es lo mejor. ¡Buena pesca y hasta pronto!", "recall": "Pescar con {name} estuvo bien. Los peces también eran majos."},
+    "sit": {"bye": "¡Gracias por enseñarme tu sitio!", "recall": "Arriba, en la ventana, había sitio para {name}. Fue bonito."},
+    "handstand": {"bye": "Todavía me da vueltas la cabeza de hacer el pino. ¡Adiós!", "recall": "Estoy practicando el pino. ¡{name} va a alucinar!"},
+    "hide": {"bye": "¡La próxima vez no me encuentras! ¡Nos vemos!", "recall": "¡{name} se escondió de mí! Mejor miro otra vez."}
+  },
+  "presents": ["una concha", "una piedra muy lisa", "una galleta", "una pluma de colores", "una canica de cristal", "un trébol seco", "un botón brillante", "una estrella de papel"],
+  "games": {"dance": "bailar", "guess": "adivinar números", "hands": "piedra, papel o tijera", "handstand": "hacer el pino"}
+}

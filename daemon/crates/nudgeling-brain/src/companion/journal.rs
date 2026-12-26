@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
+use super::friends::Guest;
 use super::progress::{Album, First};
 
 /// Older pages go.
@@ -31,6 +32,9 @@ pub struct Notes {
     /// The day.
     pub day: NaiveDate,
     counts: BTreeMap<First, u32>,
+    /// Who came to visit.
+    #[serde(default)]
+    guests: Vec<Guest>,
 }
 
 /// One day in its words.
@@ -64,15 +68,27 @@ impl Journal {
             return;
         }
         self.turn(day);
-        let notes = self.notes.get_or_insert_with(|| Notes {
-            day,
-            counts: BTreeMap::new(),
-        });
+        let notes = self.notes.get_or_insert_with(|| Notes::of(day));
         let count = notes.counts.entry(what).or_default();
         *count = count.saturating_add(1);
         self.past.entry(day).or_default().insert(what);
         self.past
             .retain(|then, _| (day - *then).num_days() < PAST_DAYS);
+    }
+
+    /// `guest` was there.
+    pub(super) fn visited(&mut self, guest: Guest, day: NaiveDate) {
+        if self.written == Some(day) {
+            return;
+        }
+        self.turn(day);
+        let notes = self.notes.get_or_insert_with(|| Notes::of(day));
+        notes.guests.push(guest);
+    }
+
+    /// What happened on `day`.
+    pub(super) fn of_day(&self, day: NaiveDate) -> impl Iterator<Item = First> {
+        self.past.get(&day).into_iter().flatten().copied()
     }
 
     /// Notes of another day are late.
@@ -91,7 +107,8 @@ impl Journal {
         album: &Album,
     ) -> Option<Notes> {
         self.turn(day);
-        let is_worth_it = |notes: &Notes| notes.moments(album).len() >= WORTH_IT;
+        let is_worth_it =
+            |notes: &Notes| !notes.guests.is_empty() || notes.moments(album).len() >= WORTH_IT;
         if let Some(late) = self.late.take_if(|late| !is_worth_it(late)) {
             tracing::debug!(day = %late.day, "nothing to write about");
         }
@@ -146,6 +163,14 @@ impl Journal {
 }
 
 impl Notes {
+    const fn of(day: NaiveDate) -> Self {
+        Self {
+            day,
+            counts: BTreeMap::new(),
+            guests: Vec::new(),
+        }
+    }
+
     /// What is worth a sentence and how often it happened: first times first,
     /// then what is rare.
     fn moments(&self, album: &Album) -> Vec<(First, u32, bool)> {
@@ -157,6 +182,8 @@ impl Notes {
                 // These happen once; later it only notices them again.
                 *is_first || !matches!(what, First::Met | First::Friends | First::BestFriends)
             })
+            // The guests have sentences of their own.
+            .filter(|(what, ..)| *what != First::Visit || self.guests.is_empty())
             .collect();
         moments.sort_by_key(|(what, _, is_first)| (!is_first, std::cmp::Reverse(rarity(*what))));
         moments
@@ -178,6 +205,9 @@ impl Notes {
             }
             line
         });
+        let guests = self.guests.iter();
+        let guests = guests.map(|guest| format!("- {}", guest.sentence(language)));
+        let lines = guests.chain(lines);
         lines.collect::<Vec<_>>().join("\n")
     }
 
@@ -185,16 +215,20 @@ impl Notes {
     #[must_use]
     pub fn plainly(&self, album: &Album, language: UiLanguage) -> String {
         let moments = self.moments(album);
-        let mut sentences: Vec<&str> = moments
-            .iter()
-            .take(SENTENCES)
-            .map(|(what, ..)| sentence(*what, language))
-            .collect();
-        sentences.push(if moments.len() > SENTENCES {
+        let all = self.guests.iter().map(|guest| guest.sentence(language));
+        let all = all.chain(
+            moments
+                .iter()
+                .map(|(what, ..)| sentence(*what, language).to_owned()),
+        );
+        let mut sentences: Vec<String> = all.take(SENTENCES).collect();
+        let is_full = self.guests.len() + moments.len() > SENTENCES;
+        let last = if is_full {
             language.pick("Was für ein voller Tag!", "What a full day!")
         } else {
             language.pick("Ein schöner Tag.", "A nice day.")
-        });
+        };
+        sentences.push(last.to_owned());
         sentences.join(" ")
     }
 }

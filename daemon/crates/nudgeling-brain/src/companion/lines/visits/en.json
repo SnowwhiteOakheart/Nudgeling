@@ -1,0 +1,172 @@
+{
+  "pairs": {
+    "any": [
+      ["Can you stand on one leg too?", "Sure! Mostly. Well, sometimes."],
+      ["Do you live on this screen all by yourself?", "No, the recycle bin lives here as well."],
+      ["How many windows do you have, anyway?", "Sometimes two, sometimes twenty. Luckily I don't have to clean them."],
+      ["I got lost three times on the way here.", "Left at the edge, then just follow the taskbar!"],
+      ["What do you do when you're bored?", "I watch the icons stand around."],
+      ["I think the mouse pointer likes me.", "It pokes everyone. But you most of all."],
+      ["Are you ticklish?", "No! Hee hee. Stop thinking about it!"],
+      ["If you were an animal, which one?", "A cat. Then I'd be allowed to sleep on the keyboard."],
+      ["I can count backwards from ten.", "And I can count forwards to eleven!"],
+      ["Do you have a superpower?", "I can stand for hours without falling over. Almost."]
+    ],
+    "morning": [
+      ["Good morning! Are you awake yet?", "Half of me. The other half will be along soon."],
+      ["What did you have for breakfast?", "A cup of tea and a ray of sunshine."],
+      ["This early is the nicest time.", "True. The day is still brand new."]
+    ],
+    "evening": [
+      ["Look, it's getting dark already.", "Cozy! That's when the screen glows best."],
+      ["What was your favorite moment today?", "The one when you came in."],
+      ["Do you stay up late?", "Only until my eyes close. So not very late."]
+    ],
+    "night": [
+      ["Shh, it's late.", "Then we'll just talk very quietly."],
+      ["Do you see stars at night too?", "Yes! Some of them are only dust on the screen."],
+      ["I should have been asleep ages ago.", "Me too. Don't tell on me!"]
+    ],
+    "winter": [
+      ["Brr, it's freezing outside!", "Come closer, it's nice and warm here."],
+      ["I'd like gloves for my handstands.", "And I'd like a scarf for my somersaults!"],
+      ["Hot chocolate or tea?", "Both! It's winter, after all."]
+    ],
+    "spring": [
+      ["Can you smell that? Spring!", "That's my tea. But yes, spring too!"],
+      ["The birds are loud again today.", "They must be practicing for a concert."],
+      ["Spring always makes me want to run.", "Then once across the whole screen!"]
+    ],
+    "summer": [
+      ["Phew, it's hot!", "Sit down in the shade of the taskbar."],
+      ["Which ice cream do you like best?", "The biggest one!"],
+      ["We should go to the seaside.", "Or somebody puts up a sea as the wallpaper."]
+    ],
+    "autumn": [
+      ["I walked through lots of colorful leaves.", "I can tell. There's one in your hair!"],
+      ["Autumn is the time to cuddle up.", "Then scoot over, I've got a blanket."],
+      ["Would a kite fly in here?", "When the fan starts up, surely!"]
+    ],
+    "sun": [
+      ["So much sunshine today!", "Yes! I nearly got a sunburn from watching."],
+      ["The sun is tickling my nose.", "Bless you! Just in case."]
+    ],
+    "rain": [
+      ["I got all wet in the rain!", "Shake yourself, but not over the taskbar, please."],
+      ["Can you hear the rain drumming?", "It's really got rhythm!"],
+      ["Puddles are the best thing about rain.", "And staying inside is the second best."]
+    ],
+    "snow": [
+      ["It's snowing! Shall we build a snowman?", "He can have the mouse pointer for a nose!"],
+      ["A snowflake melted on my tongue.", "And what did it taste like?"]
+    ],
+    "storm": [
+      ["Did you hear the thunder?", "Yes. I only jumped a tiny little bit."],
+      ["Thunderstorms are much better with two.", "True. You may hold my hand."]
+    ],
+    "birthday": [
+      ["It's somebody's birthday today! I put on the hat for it.", "Then let's celebrate! Is there cake?"],
+      ["Happy birthday to the human in front of the screen!", "Hooray! Three cheers for our favorite human!"]
+    ],
+    "new_year": [
+      ["Here's to a happy new year!", "To us, and to lots and lots of visits!"],
+      ["Any good resolutions?", "More cookies and less falling over. And you?"]
+    ],
+    "christmas": [
+      ["Merry Christmas! It smells of cookies in here.", "I only tried one. All right, four."],
+      ["Do you think Santa will find us here?", "Sure, we're glowing all day long."]
+    ],
+    "halloween": [
+      ["Boo! Did I scare you?", "Not one bit. My heart always jumps like that."],
+      ["Trick or treat?", "Treat! Tricks only if they're somersaults."]
+    ],
+    "shy": [
+      ["Um … I almost didn't dare to knock.", "You're always welcome here!"],
+      ["There are so many icons looking at me …", "They're very nice. They only act important."]
+    ],
+    "boastful": [
+      ["I hopped all the way here on one leg!", "Of course. And I flew."],
+      ["My screen at home is twice as big.", "And this one is twice as cozy."]
+    ],
+    "dancer": [
+      ["My feet just can't keep still!", "I can see that. They're dancing without you!"],
+      ["I've made up a new step.", "Show me! But slowly, so I can join in."]
+    ],
+    "curious": [
+      ["What's that over there? And that? And that?", "An icon, another icon and a smudge."],
+      ["Where does that edge up there lead to?", "Outside, I think. I've never been there."]
+    ],
+    "joker": [
+      ["You've got something there. No, there. No, never mind!", "Haha. I won't fall for it a third time."],
+      ["I've swapped all your icons. Just kidding!", "Phew! I'd only have noticed tomorrow."]
+    ],
+    "dreamy": [
+      ["Sometimes I see whole cities in the clouds.", "I mostly see cake."],
+      ["What do you dream about?", "About a screen without any edges."]
+    ]
+  },
+  "lines": {
+    "first_time": ["Hello! I'm {name}. Nice place you have here!", "Hi, I'm {name}! I wanted to see who lives here."],
+    "again": ["Here I am again!", "Hello! I was just around the corner."],
+    "close": ["There you are, my favorite neighbor! Hello!", "Back at your place at last! I was so looking forward to it."],
+    "long_gone": ["Long time no see! I missed you.", "Hello! It's been ages!"],
+    "last_won": ["Remember? Last time you lost at this: {game}! Want a rematch?", "Last time I was the winner: {game}! Do you dare to try again?"],
+    "last_lost": ["Last time you won: {game}. Today it's my turn!", "I've been practicing in secret: {game}! This time I'll win."],
+    "accepts": ["Sure!", "Oh yes!", "I'm in!"],
+    "dance_ask": ["Can you hear the music? Shall we dance?", "You have to dance to this song! Will you join me?"],
+    "dance_anyway": ["Shall we dance? We don't even need music!", "Feel like dancing? I'll hum!"],
+    "dance_done": ["Phew! We make a great team.", "We really have to do that again!"],
+    "guess_ask": ["I'm thinking of a number from 1 to {highest}. You get {tries} guesses!", "Guess my number! 1 to {highest}, and you have {tries} tries."],
+    "guess_try": ["Is it {number}?", "Hm … {number}?"],
+    "hands_ask": ["Rock, paper, scissors? First to win twice!", "A round of rock, paper, scissors?"],
+    "handstand_ask": ["Who can stay in a handstand for longer? Ready, steady, go!", "Bet I can stand on my hands for longer?"],
+    "winner": ["I won! Yay!", "Ha, this one goes to me!", "Yesss! Did you see that?"],
+    "loser": ["Hmph. That was just luck.", "Aww, no fair! Next time, though.", "Pff. I let you win."],
+    "draw": ["A draw! We're both brilliant.", "All even! That's nice too."],
+    "tea_ask": ["Would you like some tea?", "Have a seat, I've just made tea!"],
+    "fish_ask": ["Coming fishing? They bite best from that window up there.", "I have two rods. Are you coming?"],
+    "spot_show": ["Come on, I'll show you my favorite spot!", "Up here is where I like to sit best. Come along!"],
+    "spot_like": ["What a view!", "I could sit here all day."],
+    "how_was_day": ["So, how was your day?", "Tell me, what have you been up to?", "So, what's new with you?"],
+    "interested": ["Really? Go on!", "Oh, I wish I'd been there!", "That sounds lovely!"],
+    "where_are_you": ["Huh? Where did you go?", "Hello? You were here a second ago!"],
+    "found_me": ["Peekaboo! I'm up here!", "Hee hee, got you! Here I am!"],
+    "whisper": ["Psst! The mouse pointer is coming …", "Don't look now, we're being watched …"],
+    "giggle": ["Hee hee!", "Shh, or it'll notice! Hee hee."],
+    "present_bring": ["I brought you something: {what}!", "Hold out your hands! For you: {what}!"],
+    "present_thanks": ["Oh, thank you! That gets a place of honor.", "For me? You're so kind!"],
+    "present_back": ["I've got something for you too, because your present was so nice: {what}!", "Last time you gave me something. Now it's your turn: {what}!"],
+    "bye_short": ["I have to go already. See you soon!", "Until next time!"],
+    "not_today": ["All right, some other time then.", "Okay, not today."],
+    "misses": ["I miss {name} a little.", "I wonder what {name} is doing right now."]
+  },
+  "tells": {
+    "climbed": "I climbed down from a window. All by myself!",
+    "caught": "I went fishing! My best catch so far: {what}.",
+    "danced": "I danced to music until my feet hurt.",
+    "dressed": "I got all dressed up. Can you tell?",
+    "ball": "I played ball and caught almost every one!",
+    "hid": "I went hiding. But I won't tell you where!",
+    "fed": "I had something really tasty to eat.",
+    "skill": "I'm practicing hard: {what}! It's slowly getting somewhere.",
+    "sun": "And the sun is shining, that puts me in a good mood.",
+    "rain": "And then it rained. Luckily I live indoors.",
+    "snow": "And it snowed! I counted the flakes. Nearly all of them.",
+    "storm": "And that thunderstorm! I only trembled for a moment.",
+    "friend": "Oh yes, {name} came by lately, too!",
+    "nothing": "Nothing special. I stood around and looked into the air. It was nice!"
+  },
+  "deeds": {
+    "talk": {"bye": "It was nice talking to you. See you soon!", "recall": "{name} is really good to talk to."},
+    "dance": {"bye": "The dancing was great! I'll dance all the way home.", "recall": "Remember how {name} and I danced?"},
+    "guess": {"bye": "Thanks for the guessing game! See you soon!", "recall": "I wonder if {name} is practicing numbers at home."},
+    "hands": {"bye": "I'm off to practice rock, paper, scissors. Bye!", "recall": "Rock, paper, scissors with {name} was fun!"},
+    "tea": {"bye": "Thanks for the tea! Next time I'll bring cookies.", "recall": "Tea tastes twice as good with {name}."},
+    "fish": {"bye": "Fishing with you is the best. Tight lines and see you soon!", "recall": "Fishing with {name} was nice. The fish were friendly too."},
+    "sit": {"bye": "Thank you for showing me your spot!", "recall": "There was room for {name} up on the window. That was nice."},
+    "handstand": {"bye": "I'm still dizzy from that handstand. Bye!", "recall": "I'm practicing handstands. {name} will be amazed!"},
+    "hide": {"bye": "Next time you'll never find me! See you!", "recall": "{name} hid from me! I'd better check again."}
+  },
+  "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star"],
+  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands"}
+}

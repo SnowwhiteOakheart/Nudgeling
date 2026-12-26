@@ -14,6 +14,7 @@ pub mod bond;
 mod calendar;
 mod diary;
 pub mod feeling;
+pub mod friends;
 pub mod habits;
 pub mod hearing;
 pub mod hello;
@@ -41,6 +42,7 @@ use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
 use feeling::{Feeling, Pleasure};
+use friends::Friends;
 use habits::Habits;
 use journal::Journal;
 use lines::{Lines, Topic};
@@ -173,6 +175,8 @@ pub struct CompanionState {
     pub skills: Skills,
     /// What it caught while fishing.
     pub catches: Collection,
+    /// Other figures that visited it.
+    pub friends: Friends,
     /// First times.
     pub album: Album,
     /// Its diary.

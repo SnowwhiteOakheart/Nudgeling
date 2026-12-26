@@ -1,0 +1,172 @@
+{
+  "pairs": {
+    "any": [
+      ["Tu sais tenir sur une jambe, toi aussi ?", "Bien sûr ! Souvent. Bon, parfois."],
+      ["Tu habites tout cet écran sans personne ?", "Non, la corbeille habite ici aussi."],
+      ["Tu as combien de fenêtres, au fait ?", "Parfois deux, parfois vingt. Heureusement, je ne fais pas les vitres."],
+      ["Je me suis trompé de chemin trois fois en venant.", "À gauche au bord, puis tout droit le long de la barre des tâches !"],
+      ["Tu fais quoi quand tu t'ennuies ?", "Je regarde les icônes ne rien faire."],
+      ["Je crois que le pointeur de la souris m'aime bien.", "Il embête tout le monde. Mais toi surtout."],
+      ["Tu crains les chatouilles ?", "Non ! Hi hi. Arrête d'y penser !"],
+      ["Si tu étais un animal, ce serait lequel ?", "Un chat. J'aurais le droit de dormir sur le clavier."],
+      ["Je sais compter à l'envers à partir de dix.", "Et moi, à l'endroit jusqu'à onze !"],
+      ["Tu as un superpouvoir ?", "Je tiens debout des heures sans tomber. Presque."]
+    ],
+    "morning": [
+      ["Bonjour ! Ça y est, tu as les yeux ouverts ?", "Un seul. L'autre arrive bientôt."],
+      ["Tu as mangé quoi au petit déjeuner ?", "Une tasse de thé et un rayon de soleil."],
+      ["C'est si tôt que c'est le plus beau.", "Oui. La journée est encore toute neuve."]
+    ],
+    "evening": [
+      ["Regarde, il fait déjà nuit.", "Quelle ambiance ! C'est là que l'écran brille le mieux."],
+      ["C'était quoi, ton moment préféré aujourd'hui ?", "Ton arrivée, à l'instant."],
+      ["Tu veilles tard le soir ?", "Jusqu'à ce que mes yeux se ferment. Donc pas très tard."]
+    ],
+    "night": [
+      ["Chut, il est tard.", "Alors on va parler tout doucement."],
+      ["Tu vois des étoiles la nuit, toi aussi ?", "Oui ! Certaines sont juste de la poussière sur l'écran."],
+      ["Je devrais dormir depuis longtemps.", "Moi aussi. Ne le dis à personne !"]
+    ],
+    "winter": [
+      ["Brrr, il gèle dehors !", "Approche, ici il fait bien chaud."],
+      ["J'aimerais des gants pour faire le poirier.", "Et moi une écharpe pour mes roulades !"],
+      ["Chocolat chaud ou thé ?", "Les deux ! C'est l'hiver, après tout."]
+    ],
+    "spring": [
+      ["Tu sens ça ? C'est le printemps !", "C'est mon thé. Mais oui, le printemps aussi !"],
+      ["Les oiseaux font du bruit aujourd'hui.", "Ils répètent sûrement pour un concert."],
+      ["Au printemps, j'ai toujours envie de courir.", "Alors une traversée de tout l'écran !"]
+    ],
+    "summer": [
+      ["Ouf, quelle chaleur !", "Mets-toi à l'ombre de la barre des tâches."],
+      ["Tu préfères quelle glace ?", "La plus grande !"],
+      ["On devrait aller à la mer.", "Ou alors quelqu'un nous met la mer en fond d'écran."]
+    ],
+    "autumn": [
+      ["J'ai marché dans plein de feuilles colorées.", "Ça se voit. Tu en as une dans les cheveux !"],
+      ["L'automne, c'est fait pour les câlins.", "Alors pousse-toi un peu, j'ai une couverture."],
+      ["Un cerf-volant volerait, ici ?", "Quand le ventilateur démarre, c'est sûr !"]
+    ],
+    "sun": [
+      ["Quel beau soleil aujourd'hui !", "Oui ! J'ai failli bronzer rien qu'en regardant."],
+      ["Le soleil me chatouille le nez.", "À tes souhaits ! Je le dis d'avance."]
+    ],
+    "rain": [
+      ["Il pleut des cordes, je dégouline !", "Secoue-toi, mais pas au-dessus de la barre des tâches."],
+      ["Tu entends la pluie qui tambourine ?", "Elle a vraiment le rythme !"],
+      ["Le mieux dans la pluie, ce sont les flaques.", "Et juste après, c'est de rester à l'intérieur."]
+    ],
+    "snow": [
+      ["Il neige ! On fait un bonhomme de neige ?", "Le pointeur de la souris sera son nez !"],
+      ["Un flocon a fondu sur ma langue.", "Et ça avait quel goût ?"]
+    ],
+    "storm": [
+      ["Tu as entendu le tonnerre ?", "Oui. J'ai juste fait un tout petit bond."],
+      ["Les orages, c'est bien mieux à deux.", "C'est vrai. Tu peux me tenir la main."]
+    ],
+    "birthday": [
+      ["C'est un anniversaire aujourd'hui ! J'ai mis le chapeau exprès.", "Alors on fait la fête ! Il y a du gâteau ?"],
+      ["Joyeux anniversaire à l'humain devant l'écran !", "Hourra ! Vive notre humain préféré !"]
+    ],
+    "new_year": [
+      ["Bonne année !", "À nous, et à plein de visites !"],
+      ["Tu as pris de bonnes résolutions ?", "Plus de biscuits et moins de chutes. Et toi ?"]
+    ],
+    "christmas": [
+      ["Joyeux Noël ! Ça sent bon les biscuits ici.", "J'en ai goûté un seul. Bon, quatre."],
+      ["Tu crois que le père Noël va nous trouver ici ?", "Bien sûr, on brille toute la journée."]
+    ],
+    "halloween": [
+      ["Bouh ! Je t'ai fait peur ?", "Pas du tout. Mon cœur bondit toujours comme ça."],
+      ["Des bonbons ou un sort ?", "Des bonbons ! Un sort seulement s'il donne des bonbons."]
+    ],
+    "shy": [
+      ["Euh … je n'osais presque pas frapper.", "Tu es toujours chez toi ici !"],
+      ["Il y a tellement d'icônes qui me regardent …", "Elles sont gentilles. Elles font juste les importantes."]
+    ],
+    "boastful": [
+      ["J'ai fait tout le chemin à cloche-pied !", "Mais oui. Et moi, j'ai volé."],
+      ["Chez moi, l'écran est deux fois plus grand.", "Et ici, c'est deux fois plus douillet."]
+    ],
+    "dancer": [
+      ["Mes pieds ne tiennent pas en place !", "Je vois ça. Ils dansent déjà sans toi !"],
+      ["J'ai inventé un nouveau pas.", "Montre ! Mais lentement, pour que je suive."]
+    ],
+    "curious": [
+      ["C'est quoi, ça ? Et ça ? Et ça ?", "Une icône, une autre icône et une tache."],
+      ["Il mène où, ce bord, là-haut ?", "Dehors, je crois. Je n'y ai jamais mis les pieds."]
+    ],
+    "joker": [
+      ["Tu as quelque chose, là. Non, là. Non, rien !", "Ha ha. La troisième fois, je ne me fais plus avoir."],
+      ["J'ai mélangé toutes tes icônes. Je plaisante !", "Ouf ! Je ne l'aurais remarqué que demain."]
+    ],
+    "dreamy": [
+      ["Parfois, je vois des villes entières dans les nuages.", "Moi, je vois surtout des gâteaux."],
+      ["Tu rêves de quoi ?", "D'un écran sans bords."]
+    ]
+  },
+  "lines": {
+    "first_time": ["Bonjour ! Moi, c'est {name}. C'est joli chez toi !", "Salut, moi, c'est {name} ! Je voulais voir qui habite ici."],
+    "again": ["Me revoilà !", "Coucou ! Je passais dans le coin."],
+    "close": ["Te voilà ! C'est mon écran préféré, ici !", "Enfin de retour chez toi ! J'avais tellement hâte."],
+    "long_gone": ["Ça fait longtemps ! Tu m'as manqué.", "Coucou ! Ça fait une éternité !"],
+    "last_won": ["Tu te souviens ? La dernière fois, tu as perdu : {game} ! Une revanche ?", "La dernière fois, la victoire était pour moi : {game} ! Tu oses recommencer ?"],
+    "last_lost": ["La dernière fois, tu as gagné : {game}. Aujourd'hui, c'est mon tour !", "Je m'entraîne en secret : {game} ! Cette fois, je gagne."],
+    "accepts": ["Bien sûr !", "Oh oui !", "Ça marche !"],
+    "dance_ask": ["Tu entends la musique ? On danse ?", "Impossible de ne pas danser là-dessus ! Tu viens ?"],
+    "dance_anyway": ["On danse ? Pas besoin de musique !", "Une petite danse ? Je fredonne !"],
+    "dance_done": ["Ouf ! On fait une super équipe.", "Il faut absolument recommencer !"],
+    "guess_ask": ["Je pense à un nombre de 1 à {highest}. Tu as {tries} essais !", "Devine mon nombre ! De 1 à {highest}, en {tries} essais."],
+    "guess_try": ["C'est {number} ?", "Hum … {number} ?"],
+    "hands_ask": ["Pierre, feuille, ciseaux ? En deux manches gagnantes !", "On joue à pierre, feuille, ciseaux ?"],
+    "handstand_ask": ["Qui fait le poirier le plus longtemps ? À vos marques, prêts, partez !", "Je parie que je tiens plus longtemps sur les mains !"],
+    "winner": ["Gagné ! Youpi !", "Ha, la victoire est pour moi !", "Ouiii ! Tu as vu ça ?"],
+    "loser": ["Pff. C'était juste de la chance.", "Oh non ! La prochaine fois, tu vas voir.", "Mouais. Je t'ai laissé la victoire."],
+    "draw": ["Égalité ! On est au top.", "Match nul ! C'est bien aussi."],
+    "tea_ask": ["Tu veux du thé ?", "Installe-toi, je viens de faire du thé !"],
+    "fish_ask": ["Tu viens pêcher ? Ça mord le mieux depuis cette fenêtre là-haut.", "J'ai deux cannes à pêche. Tu viens ?"],
+    "spot_show": ["Viens, je te montre mon coin préféré !", "C'est là-haut que je m'installe le plus souvent. Viens !"],
+    "spot_like": ["Quelle vue !", "Je pourrais rester ici toute la journée."],
+    "how_was_day": ["Alors, ta journée ?", "Raconte, tu as fait quoi ?", "Alors, quoi de neuf chez toi ?"],
+    "interested": ["C'est vrai ? Continue !", "Oh, j'aurais aimé voir ça !", "Ça a l'air super !"],
+    "where_are_you": ["Tiens ? Où est-ce que tu te caches ?", "Allô ? Tu étais là il y a une seconde !"],
+    "found_me": ["Coucou ! Je suis là-haut !", "Hi hi, surprise ! Me voilà !"],
+    "whisper": ["Psst ! Le pointeur arrive …", "Ne regarde pas, on nous observe …"],
+    "giggle": ["Hi hi !", "Chut, il va nous entendre ! Hi hi."],
+    "present_bring": ["Je t'ai apporté quelque chose : {what} !", "Tends les mains ! C'est pour toi : {what} !"],
+    "present_thanks": ["Oh, merci ! Je vais lui trouver une belle place.", "Pour moi ? C'est trop gentil !"],
+    "present_back": ["Moi aussi, j'ai quelque chose pour toi, ton cadeau était si joli : {what} !", "La dernière fois, tu m'as fait un cadeau. À ton tour : {what} !"],
+    "bye_short": ["Je dois déjà filer. À bientôt !", "À la prochaine !"],
+    "not_today": ["D'accord, une autre fois alors.", "OK, pas aujourd'hui."],
+    "misses": ["{name} me manque un peu.", "Je me demande ce que fait {name} en ce moment."]
+  },
+  "tells": {
+    "climbed": "J'ai descendu une fenêtre en escalade. Sans aucune aide !",
+    "caught": "J'ai pêché ! Ma plus belle prise jusqu'ici : {what}.",
+    "danced": "J'ai dansé sur de la musique jusqu'à en avoir mal aux pieds.",
+    "dressed": "J'ai sorti mes plus beaux habits. Ça se voit ?",
+    "ball": "J'ai joué au ballon et j'ai presque tout attrapé !",
+    "hid": "J'ai joué à cache-cache. Mais ma cachette reste secrète !",
+    "fed": "J'ai mangé quelque chose de délicieux.",
+    "skill": "Je m'entraîne beaucoup : {what} ! Ça commence à venir.",
+    "sun": "Et il y a du soleil, ça met de bonne humeur.",
+    "rain": "Et puis il a plu. Heureusement, j'habite à l'intérieur.",
+    "snow": "Et il a neigé ! J'ai compté les flocons. Presque tous.",
+    "storm": "Et cet orage ! J'ai tremblé, mais juste un instant.",
+    "friend": "Ah oui, {name} a aussi fait un tour par ici l'autre jour !",
+    "nothing": "Rien de spécial. J'ai regardé en l'air. C'était bien !"
+  },
+  "deeds": {
+    "talk": {"bye": "C'était chouette de parler avec toi. À bientôt !", "recall": "Avec {name}, on peut vraiment bien discuter."},
+    "dance": {"bye": "La danse, c'était génial ! Je rentre en dansant.", "recall": "Tu te souviens de ma danse avec {name} ?"},
+    "guess": {"bye": "Merci pour les devinettes ! À bientôt !", "recall": "Je me demande si {name} révise ses nombres à la maison."},
+    "hands": {"bye": "Je file m'entraîner à pierre, feuille, ciseaux. Salut !", "recall": "Pierre, feuille, ciseaux avec {name}, c'était drôle !"},
+    "tea": {"bye": "Merci pour le thé ! La prochaine fois, j'apporte les biscuits.", "recall": "Avec {name}, le thé est deux fois meilleur."},
+    "fish": {"bye": "Pêcher avec toi, c'est le top. Bonne pêche et à bientôt !", "recall": "La pêche avec {name}, c'était bien. Les poissons aussi étaient sympas."},
+    "sit": {"bye": "Merci de m'avoir montré ton coin !", "recall": "Là-haut sur la fenêtre, il y avait de la place pour {name}. C'était bien."},
+    "handstand": {"bye": "J'ai encore la tête qui tourne après ce poirier. Salut !", "recall": "Je m'entraîne à faire le poirier. {name} n'en reviendra pas !"},
+    "hide": {"bye": "La prochaine fois, tu ne me trouveras jamais ! À plus !", "recall": "{name} jouait à cache-cache avec moi ! Je ferais mieux de vérifier encore."}
+  },
+  "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier"],
+  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier"}
+}

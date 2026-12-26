@@ -24,6 +24,8 @@ const THOUGHT_EVERY_MS: (f32, f32) = (18.0 * 60_000.0, 40.0 * 60_000.0);
 const RECALLS: f32 = 0.2;
 /// Share of thoughts about an open task.
 const REMINDS: f32 = 0.2;
+/// Share of thoughts about a friend that visited it.
+const FRIENDS: f32 = 0.12;
 /// Share of friendly lines with a short word before them.
 const FLAVORED: f32 = 0.3;
 /// Shorter pastimes are no practice.
@@ -153,6 +155,7 @@ impl Companion {
         let line = match self.speaker.roll() {
             r if r < RECALLS => self.recalls(),
             r if r < RECALLS + REMINDS => self.reminds(),
+            r if r < RECALLS + REMINDS + FRIENDS => self.thinks_of_a_friend(now),
             _ => None,
         };
         let line = line.unwrap_or_else(|| {
@@ -329,7 +332,7 @@ impl Companion {
     /// Removes a page of its diary; `false` if there is none.
     pub fn tear_out(&mut self, day: NaiveDate) -> bool {
         let was_there = self.state.journal.tear_out(day);
-        self.dirty |= was_there;
+        self.dirty |= self.state.friends.forget_day(day) || was_there;
         was_there
     }
 
