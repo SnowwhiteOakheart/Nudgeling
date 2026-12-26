@@ -7,11 +7,12 @@
 mod bubble;
 mod changes;
 mod draw;
+mod effects;
 mod four;
 mod hand;
-mod hearts;
 mod menu;
 mod model;
+mod notes;
 mod random;
 pub mod style;
 pub mod text;
@@ -20,9 +21,11 @@ mod ui;
 pub mod widgets;
 
 pub use bubble::{Question, place as place_bubble};
+pub use effects::Effect;
 pub use menu::{Page, page_height, place as place_menu};
 pub use model::{
     Album, AudioDevices, Bond, Everyday, FigureEntry, FoodView, GarmentEntry, HandView, Hours,
     InnerLife, Settings, SettingsChange, Shortcuts, UiEvent, UiInput, Voice, WeatherPlace,
 };
+pub use notes::Look;
 pub use ui::Ui;

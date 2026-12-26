@@ -3,11 +3,13 @@
 
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use glam::{Affine3A, Quat, Vec3};
 
 use crate::accessory::Head;
 use crate::blossom::Blossom;
+use crate::blush::Cheeks;
 use crate::body::{Body, Role};
 use crate::bones::HumanBone as B;
 use crate::clip::ClipError;
@@ -68,6 +70,9 @@ pub struct Avatar {
     /// Measured once it wears something.
     head: Option<Head>,
     accessory: String,
+    /// Measured once it blushes.
+    cheeks: OnceLock<Option<Cheeks>>,
+    blush: f32,
     thing: Option<std::sync::Arc<crate::thing::Thing>>,
     wardrobe: Wardrobe,
     /// Nodes that move the meshes.
@@ -144,6 +149,7 @@ impl Avatar {
             materials: model.materials.iter().map(Material::at_rest).collect(),
             hidden: Vec::new(),
             left: None,
+            blush: None,
         };
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
@@ -163,6 +169,8 @@ impl Avatar {
             blossom_color: String::new(),
             head: None,
             accessory: String::new(),
+            cheeks: OnceLock::new(),
+            blush: 0.0,
             thing: None,
             bones,
             outline: None,
@@ -200,6 +208,17 @@ impl Avatar {
             self.root()
                 .transform_point3(self.skeleton.at(self.skeleton.bone(bone)?)),
         )
+    }
+
+    fn set_blush(&mut self, weight: f32) {
+        self.blush = weight.clamp(0.0, 1.0);
+        if self.blush > 0.0 {
+            self.cheeks.get_or_init(|| {
+                let head = Head::measure(&self.model, &self.skeleton, self.height)?;
+                let glasses = &head.spectacles;
+                Cheeks::fit(&self.model, &self.skeleton, head.node, head.middle, glasses)
+            });
+        }
     }
 
     /// Rotation around the vertical axis (0 = faces the user, positive = to screen-right).
@@ -407,6 +426,9 @@ impl Rig for Avatar {
     }
 
     fn set_expression(&mut self, name: &str, weight: f32) {
+        if name == "blush" && !self.faces.has_blush() {
+            self.set_blush(weight);
+        }
         self.faces.set(name, weight);
     }
 
@@ -687,6 +709,12 @@ impl Rig for Avatar {
             });
         self.pose.root = root;
         self.pose.globals.copy_from_slice(&self.skeleton.globals);
+        self.pose.blush = match self.cheeks.get() {
+            Some(Some(cheeks)) if self.blush > 0.0 => {
+                Some(cheeks.blush(&self.skeleton, &self.pose.globals, &root, self.blush))
+            }
+            _ => None,
+        };
     }
 
     fn pose(&self) -> &Pose {

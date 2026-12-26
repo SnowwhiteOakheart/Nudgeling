@@ -1,7 +1,7 @@
 //! Small pictures painted from shapes, so that they look the same with every
 //! font. All fit into the square of half side `r` around `c`.
 
-use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
+use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use nudgeling_protocol::{BlossomColor, Food};
 
 use crate::style::{ACCENT_HOVER, HEART, INK, TEXT};
@@ -50,6 +50,58 @@ pub(crate) fn heart(p: &Painter, c: Pos2, half: f32, fill: Color32, edge: Stroke
     }
     p.add(mesh);
     p.add(Shape::closed_line(points, edge));
+}
+
+/// A drop around `c`, `r` wide to each side; its tip points `to` there.
+pub(crate) fn drop(p: &Painter, c: Pos2, r: f32, to: Vec2, fill: Color32, edge: Stroke) {
+    if r < 0.5 {
+        return;
+    }
+    // The tangents from the tip touch the circle 60° beside it.
+    let from = to.angle() + std::f32::consts::FRAC_PI_3;
+    let arc = (0..=14).map(|i| {
+        let a = from + 4.0 / 3.0 * std::f32::consts::PI * i as f32 / 14.0;
+        c + Vec2::angled(a) * r
+    });
+    let points = std::iter::once(c + to * 2.0 * r).chain(arc).collect();
+    p.add(Shape::convex_polygon(points, fill, edge));
+}
+
+/// A quaver, or a `pair` of them, tilted by `turn`.
+pub(crate) fn note(
+    p: &Painter,
+    c: Pos2,
+    r: f32,
+    turn: f32,
+    pair: bool,
+    color: Color32,
+    edge: Color32,
+) {
+    if r < 0.5 {
+        return;
+    }
+    let rot = egui::emath::Rot2::from_angle(turn);
+    let at = |x: f32, y: f32| c + rot * vec2(x, y) * r;
+    let heads: &[f32] = if pair { &[-0.7, 0.75] } else { &[-0.2] };
+    for (grow, color) in [(1.4, edge), (0.0, color)] {
+        let stem = Stroke::new(0.2 * r + 2.0 * grow, color);
+        for &x in heads {
+            let head = (0..16).map(|i| {
+                let (sin, cos) = (std::f32::consts::TAU * i as f32 / 16.0).sin_cos();
+                let way = vec2(cos * (0.46 * r + grow), sin * (0.34 * r + grow));
+                at(x, 0.8) + rot * (egui::emath::Rot2::from_angle(-0.35) * way)
+            });
+            p.add(Shape::convex_polygon(head.collect(), color, Stroke::NONE));
+            p.line_segment([at(x + 0.38, 0.7), at(x + 0.38, -0.9)], stem);
+        }
+        let flag = Stroke::new(0.34 * r + 2.0 * grow, color);
+        if pair {
+            p.line_segment([at(-0.4, -0.85), at(1.21, -0.85)], flag);
+        } else {
+            let curve = vec![at(0.18, -0.9), at(0.5, -0.5), at(0.72, -0.1)];
+            p.add(Shape::line(curve, stem));
+        }
+    }
 }
 
 pub(crate) fn food(p: &Painter, c: Pos2, r: f32, what: Food) {

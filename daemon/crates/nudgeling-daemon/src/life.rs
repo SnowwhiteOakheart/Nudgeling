@@ -16,6 +16,7 @@ use chrono::{Local, NaiveDate};
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::hello::{News, Wants};
+use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
@@ -50,8 +51,10 @@ use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::foley::Foley;
 use crate::ipc::StageHub;
+use crate::notes::Notes;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
+use crate::photos::Photos;
 use crate::playtime::is_short;
 use crate::recollection;
 use crate::reflexes::{Games, Reflexes};
@@ -74,6 +77,12 @@ const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// How long an alarm waits for a running conversation before it is only shown.
 const ALARM_PATIENCE: Duration = Duration::from_secs(30);
 const ALARM_BUBBLE_MS: u32 = 20_000;
+/// Red cheeks for a while; the stage lets them fade.
+pub const BLUSH: DaemonToStage = DaemonToStage::SetExpression {
+    expression: Expression::Blush,
+    weight: 1.0,
+    fade_ms: 300,
+};
 /// Longest wait for the voice to load before things are only shown.
 const VOICE_PATIENCE: Duration = Duration::from_secs(120);
 const STROLL_SPEED_PX: f32 = 160.0;
@@ -363,6 +372,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                     day.format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
                         .to_string()
                 }),
+                photo: None,
             })
             .collect(),
         pages: state
@@ -464,6 +474,8 @@ pub struct Life {
     stage: Arc<Mutex<StageView>>,
     /// Counts faces, so an old timer does not wipe a newer face.
     faces: Arc<AtomicU64>,
+    /// Bubbles, letters and signs take turns.
+    notes: Arc<Notes>,
     /// The voice is still loading; greetings and alarms wait until then.
     voice_wait: Arc<Mutex<Option<Instant>>>,
     /// What it finds out for the greeting that is due.
@@ -488,6 +500,10 @@ pub struct Life {
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
     shown: Arc<Mutex<[Option<DaemonToStage>; 6]>>,
+    /// The pictures in its album.
+    photos: Arc<OnceLock<Photos>>,
+    /// What the stage knows of its keepsakes.
+    keepsakes: Arc<Mutex<Option<DaemonToStage>>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
@@ -561,6 +577,8 @@ impl Life {
             eyes: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
+            photos: Arc::default(),
+            keepsakes: Arc::default(),
             hidden: Arc::default(),
             wants_front: Arc::default(),
             percher,
@@ -572,6 +590,7 @@ impl Life {
             companion,
             stage: Arc::default(),
             faces: Arc::default(),
+            notes: Arc::default(),
             voice_wait: Arc::default(),
             news: Arc::default(),
             initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
@@ -1242,6 +1261,7 @@ impl Life {
             ..StageView::default()
         };
         *self.lock_shown() = [const { None }; 6];
+        *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
     }
 
@@ -1302,7 +1322,11 @@ impl Life {
             let fitness = DaemonToStage::Fitness {
                 skill: state.skills.mastery(Skill::Acrobatics),
             };
-            [inner, clocks, day, tasks, album(state, language), fitness]
+            let mut album = album(state, language);
+            if let Some(photos) = self.photos.get() {
+                photos.stick_into(&mut album);
+            }
+            [inner, clocks, day, tasks, album, fitness]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {
@@ -1310,6 +1334,56 @@ impl Life {
                 self.hub.send(new.clone());
                 *shown = Some(new);
             }
+        }
+        self.tell_keepsakes();
+        self.photographs();
+    }
+
+    /// From now on there are pictures of what happens for the first time.
+    pub fn keeps_photos(&self, photos: Photos) {
+        // Only at the start.
+        let _ = self.photos.set(photos);
+    }
+
+    /// The pictures in its album, if it keeps any.
+    #[must_use]
+    pub fn photos(&self) -> Option<&Photos> {
+        self.photos.get()
+    }
+
+    /// Wants a picture of what just happened for the first time.
+    fn photographs(&self) {
+        let new = lock(&self.companion).take_new_firsts();
+        if self.photos.get().is_none() {
+            return;
+        }
+        for first in new {
+            if let Some(after_ms) = first.photo_after_ms() {
+                let id = first.id().to_owned();
+                self.hub.send(DaemonToStage::TakePhoto { id, after_ms });
+            }
+        }
+    }
+
+    fn lock_keepsakes(&self) -> MutexGuard<'_, Option<DaemonToStage>> {
+        self.keepsakes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What stands at its favourite place, if that has changed.
+    fn tell_keepsakes(&self) {
+        let (items, spot) = {
+            let companion = lock(&self.companion);
+            let state = companion.state();
+            (keepsakes::of(state), state.habits.favorite_spot())
+        };
+        let spot = spot.and_then(|share| self.lock_stage().point(share));
+        let new = DaemonToStage::Keepsakes { items, spot };
+        let mut told = self.lock_keepsakes();
+        if told.as_ref() != Some(&new) {
+            self.hub.send(new.clone());
+            *told = Some(new);
         }
     }
 
@@ -1405,6 +1479,7 @@ impl Life {
         const SONGS_EVERY: Duration = Duration::from_secs(60 * 60);
         tracing::debug!("music, it dances along");
         lock(&self.companion).danced(now, true);
+        self.photographs();
         let is_new = {
             let mut senses = self.lock_senses();
             let is_new = senses.next_song.is_none_or(|next| Instant::now() >= next);
@@ -1510,7 +1585,10 @@ impl Life {
             }
             HandstandState::Down | HandstandState::Failed | HandstandState::Fell => None,
         };
-        if state != HandstandState::Up {
+        if state == HandstandState::Up {
+            lock(&self.companion).upside_down(Now::at(&Local::now()));
+            self.photographs();
+        } else {
             // One learns from the failed ones too.
             lock(&self.companion).exercised();
         }
@@ -1637,6 +1715,7 @@ impl Life {
             companion.first(Now::at(&Local::now()), First::Visit);
             companion.remarks(Topic::FriendComes)
         };
+        self.photographs();
         self.react(Reaction {
             gesture: Some(Gesture::Wave),
             ..reaction
@@ -1751,17 +1830,23 @@ impl Life {
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
-        let reaction = {
+        let (reaction, blushes) = {
             let mut companion = lock(&self.companion);
             let sleepy = sleepy || companion.is_asleep();
             if zone == TouchZone::Private {
-                companion.touched_private(now, mood == MoodLabel::Grumpy, sleepy)
+                let reaction = companion.touched_private(now, mood == MoodLabel::Grumpy, sleepy);
+                let is_shy = reaction.stimulus == Some(Stimulus::Startled);
+                (reaction, is_shy)
             } else {
                 let reaction = companion.touched(now, petted, sleepy, spot);
-                companion.take_granted().unwrap_or(reaction)
+                let is_petted = reaction.stimulus == Some(Stimulus::Petted);
+                (companion.take_granted().unwrap_or(reaction), is_petted)
             }
         };
         self.react(reaction);
+        if blushes && !self.is_hidden() {
+            self.hub.send(BLUSH);
+        }
     }
 
     /// It finished a snack from the user.
@@ -1863,10 +1948,15 @@ impl Life {
         if self.is_talking() {
             return;
         }
-        self.bubble(&line, bubble_ms(&line));
         let may_speak = self.everyday.discretion().may_speak();
         let conversation = self.conversation.get();
         let conversation = conversation.filter(|c| may_speak && c.has_voice());
+        // What it says aloud is a bubble, and so is what it only shows in a meeting.
+        if conversation.is_some() || !may_speak {
+            self.bubble(&line, bubble_ms(&line));
+        } else {
+            self.hub.send(self.notes.message(&line, bubble_ms(&line)));
+        }
         if let Some(conversation) = conversation.cloned() {
             tokio::spawn(async move {
                 let said = if model_may_know {
@@ -1953,7 +2043,7 @@ impl Life {
         self.wake_up();
         self.show(reaction);
         let line = reaction.line.as_deref().unwrap_or_default();
-        self.bubble(line, ALARM_BUBBLE_MS);
+        self.hub.send(self.notes.message(line, ALARM_BUBBLE_MS));
         let shown = self.hub.connected_stages() > 0;
         self.speak_when_free(line).await || shown
     }
@@ -2494,7 +2584,7 @@ impl Life {
     fn greets_quietly(&self, greeting: &Reaction) {
         self.show(greeting);
         if let Some(line) = &greeting.line {
-            self.bubble(line, bubble_ms(line));
+            self.hub.send(self.notes.message(line, bubble_ms(line)));
         }
     }
 
@@ -3364,7 +3454,10 @@ mod tests {
         let mut bubbles = move || {
             let mut said = 0;
             while let Ok(command) = commands.try_recv() {
-                said += usize::from(matches!(command, DaemonToStage::ShowBubble { .. }));
+                said += usize::from(matches!(
+                    command,
+                    DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+                ));
             }
             said
         };
@@ -3582,7 +3675,10 @@ mod tests {
         assert!(!waits(&life));
         let mut said = false;
         while let Ok(command) = events.try_recv() {
-            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+            said |= matches!(
+                command,
+                DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+            );
         }
         assert!(said);
 
@@ -3591,7 +3687,11 @@ mod tests {
             companion.state().skills.mastery(Skill::Acrobatics)
         };
         let before = skill();
+        let takes = |command: Result<DaemonToStage, _>| matches!(command, Ok(DaemonToStage::TakePhoto { id, .. }) if id == "handstand");
+        let nowhere = std::env::temp_dir().join("nudgeling-no-photos");
+        life.keeps_photos(Photos::in_data(&nowhere));
         life.on_its_hands(HandstandState::Up, 0.0);
+        assert!(takes(events.try_recv()), "the first one");
         assert!(skill() <= before, "not over yet");
         tokio::time::advance(Duration::from_secs(7)).await;
         life.comments_on_stunt();
@@ -3608,7 +3708,10 @@ mod tests {
         life.on_its_hands(HandstandState::Fell, 3.0);
         let mut said = false;
         while let Ok(command) = events.try_recv() {
-            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+            said |= matches!(
+                command,
+                DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+            );
         }
         assert!(said && !waits(&life));
     }

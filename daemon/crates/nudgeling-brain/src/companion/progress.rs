@@ -188,6 +188,8 @@ pub enum First {
     Caught,
     /// Danced to music.
     Danced,
+    /// Stood on its hands.
+    Handstand,
     /// A wish came true.
     Wish,
     /// Played ball.
@@ -212,7 +214,7 @@ pub enum First {
 
 impl First {
     /// All of them, in the order of the album.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Met,
         Self::Petted,
         Self::Talked,
@@ -224,6 +226,7 @@ impl First {
         Self::Climbed,
         Self::Caught,
         Self::Danced,
+        Self::Handstand,
         Self::Wish,
         Self::Ball,
         Self::Worked,
@@ -249,6 +252,7 @@ impl First {
             Self::Climbed => language.pick("Vom ersten Fenster geklettert", "Down from a window"),
             Self::Caught => language.pick("Der erste Fang", "First catch"),
             Self::Danced => language.pick("Zu deiner Musik getanzt", "Danced to your music"),
+            Self::Handstand => language.pick("Der erste Handstand", "First handstand"),
             Self::Wish => language.pick("Der erste erfüllte Wunsch", "First wish granted"),
             Self::Ball => language.pick("Zum ersten Mal Ball gespielt", "First ball game"),
             Self::Worked => language.pick("Zusammen gearbeitet", "Worked together"),
@@ -259,6 +263,67 @@ impl First {
             Self::Birthday => language.pick("Dein Geburtstag", "Your birthday"),
             Self::Friends => language.pick("Freunde geworden", "Became friends"),
             Self::BestFriends => language.pick("Beste Freunde geworden", "Became best friends"),
+        }
+    }
+}
+
+impl First {
+    /// Its name in files and messages.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Met => "met",
+            Self::Petted => "petted",
+            Self::Talked => "talked",
+            Self::Fed => "fed",
+            Self::Played => "played",
+            Self::Hid => "hid",
+            Self::Won => "won",
+            Self::Climbed => "climbed",
+            Self::Caught => "caught",
+            Self::Danced => "danced",
+            Self::Handstand => "handstand",
+            Self::Wish => "wish",
+            Self::Ball => "ball",
+            Self::Worked => "worked",
+            Self::Task => "task",
+            Self::Visit => "visit",
+            Self::Dressed => "dressed",
+            Self::Name => "name",
+            Self::Birthday => "birthday",
+            Self::Friends => "friends",
+            Self::BestFriends => "best_friends",
+        }
+    }
+
+    /// The other way round.
+    #[must_use]
+    pub fn of_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|first| first.id() == id)
+    }
+
+    /// How long after it began it makes the best picture (ms). `None` for what
+    /// one does not see.
+    #[must_use]
+    pub const fn photo_after_ms(self) -> Option<u32> {
+        match self {
+            Self::Handstand | Self::Petted | Self::Fed => Some(700),
+            Self::Climbed | Self::Ball => Some(500),
+            Self::Visit | Self::Dressed | Self::Birthday | Self::Friends | Self::BestFriends => {
+                Some(1200)
+            }
+            Self::Danced => Some(4000),
+            // Taken before its rod is gone, see `Pastimes`.
+            Self::Caught
+            | Self::Met
+            | Self::Talked
+            | Self::Played
+            | Self::Hid
+            | Self::Won
+            | Self::Wish
+            | Self::Worked
+            | Self::Task
+            | Self::Name => None,
         }
     }
 }
@@ -289,6 +354,15 @@ impl Album {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_first_time_has_its_own_name() {
+        for first in First::ALL {
+            assert_eq!(First::of_id(first.id()), Some(first));
+            let json = serde_json::to_string(&first).expect("json");
+            assert_eq!(json, format!("\"{}\"", first.id()));
+        }
+    }
 
     #[test]
     fn practice_makes_perfect() {

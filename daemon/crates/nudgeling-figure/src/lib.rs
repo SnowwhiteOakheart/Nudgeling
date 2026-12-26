@@ -11,6 +11,7 @@
 mod accessory;
 pub mod avatar;
 mod blossom;
+mod blush;
 mod body;
 pub mod bones;
 pub mod breathing;

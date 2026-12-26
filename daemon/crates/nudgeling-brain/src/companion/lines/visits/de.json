@@ -167,6 +167,6 @@
     "handstand": {"bye": "Mir ist noch ganz schwindlig vom Handstand. Tschüss!", "recall": "Ich übe Handstand. {name} soll staunen!"},
     "hide": {"bye": "Beim nächsten Mal findest du mich nie! Bis dann!", "recall": "{name} hat sich vor mir versteckt! Ich schau lieber noch mal nach."}
   },
-  "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier"],
+  "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier", "eine kleine Laterne"],
   "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand"}
 }

@@ -80,6 +80,8 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         notices_typing: true,
         remembers_titles: false,
         dances_along: true,
+        comic_effects: true,
+        keepsakes: true,
         watches_games: true,
         comments_games: false,
         notices_computer: true,
@@ -685,7 +687,7 @@ fn pushes_the_pointer_off_a_private_place() {
         !stage
             .take_ui_commands()
             .iter()
-            .any(|c| matches!(c, UiCommand::Hearts(_))),
+            .any(|c| matches!(c, UiCommand::Effect { .. })),
         "no hearts for that"
     );
     let push = || DaemonToStage::PlayGesture {
@@ -1087,6 +1089,21 @@ fn starts_games_when_told_to() {
     assert_eq!(stage.take_ui_commands(), [UiCommand::CloseMenu]);
     let hides = |m: &StageToDaemon| matches!(m, StageToDaemon::HideAndSeek { .. });
     assert!(stage.take_outgoing().iter().any(hides));
+}
+
+#[test]
+fn takes_a_photo_in_the_middle_of_it() {
+    let mut stage = stage_with(Options::default());
+    run(&mut stage, 1.0);
+    stage.on_message(DaemonToStage::TakePhoto {
+        id: "danced".into(),
+        after_ms: 500,
+    });
+    let photo = Request::TakePhoto("danced".into());
+    run(&mut stage, 0.3);
+    assert!(!stage.take_requests().contains(&photo));
+    run(&mut stage, 0.5);
+    assert!(stage.take_requests().contains(&photo));
 }
 
 #[test]

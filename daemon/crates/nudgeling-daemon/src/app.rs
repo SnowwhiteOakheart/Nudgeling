@@ -52,6 +52,7 @@ use crate::more_figures::{self, Offer};
 use crate::narrowed;
 use crate::packs::Packs;
 use crate::perch::Percher;
+use crate::photos::Photos;
 use crate::playtime::{self, Playtime, Room};
 use crate::plugins::Plugins;
 use crate::recollection;
@@ -1765,6 +1766,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         Arc::clone(&conversation),
         life::load_companion(memory.as_deref(), config.temperament, seed),
     );
+    life.keeps_photos(Photos::in_data(&config.data_dir));
     let note = config.data_dir.join(narrowed::FILE);
     {
         // A window that is still narrow since a crash.
@@ -2400,6 +2402,8 @@ async fn stage_event_loop(ctx: Ctx) {
                 notices_typing,
                 remembers_titles,
                 dances_along,
+                comic_effects,
+                keepsakes,
                 watches_games,
                 comments_games,
                 notices_computer,
@@ -2443,6 +2447,8 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
+                    s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
+                    s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
@@ -2511,6 +2517,24 @@ async fn stage_event_loop(ctx: Ctx) {
                         ctx.loading_figures.store(false, Ordering::Relaxed);
                     });
                 }
+            }
+            StageToDaemon::Photo { id, png } => {
+                let life = ctx.life.clone();
+                tokio::task::spawn_blocking(move || {
+                    let kept = life.photos().map(|photos| photos.keep(&id, &png));
+                    if let Some(Err(err)) = kept {
+                        tracing::warn!(%id, "photo not kept: {err:#}");
+                    }
+                });
+            }
+            StageToDaemon::RemovePhoto { id } => {
+                let life = ctx.life.clone();
+                tokio::task::spawn_blocking(move || {
+                    let removed = life.photos().map(|photos| photos.remove(&id));
+                    if let Some(Err(err)) = removed {
+                        tracing::warn!(%id, "photo not removed: {err:#}");
+                    }
+                });
             }
             StageToDaemon::RemoveDiaryPage { id } => {
                 let day = id.parse::<chrono::NaiveDate>().ok();

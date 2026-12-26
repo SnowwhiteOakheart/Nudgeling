@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nudgeling_figure::thing::{Place, Thing};
-use nudgeling_protocol::{Accessory, Activity, BlossomColor, DaemonToStage, StageGame, WornAt};
+use nudgeling_protocol::{
+    Accessory, Activity, BlossomColor, DaemonToStage, Expression, StageGame, WornAt,
+};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -140,9 +142,13 @@ impl Stage {
                 blossom_color,
                 accessory,
                 ref accessories,
+                comic_effects,
+                keepsakes,
                 ..
             } => {
                 c.ragdoll_falls = ragdoll_falls;
+                self.emotes.switch(comic_effects);
+                self.keepsakes.switch(keepsakes);
                 let color = blossom_color.unwrap_or_default();
                 self.blossom = if blossom == Some(true) {
                     color_name(color)
@@ -233,7 +239,11 @@ impl Stage {
                 expression,
                 weight,
                 fade_ms,
-            } => c.set_expression(expression, weight, fade_ms),
+            } => {
+                self.emotes
+                    .thinks(expression == Expression::Focused && weight > 0.0);
+                c.set_expression(expression, weight, fade_ms);
+            }
             M::LookAt { target } => c.set_look_target(target),
             M::Leave if self.options.guest => self.doorway.leave(c),
             M::Leave => {}
@@ -395,6 +405,7 @@ impl Stage {
                 });
             }
             M::FigureName { chosen } => self.ui.chosen_name = chosen,
+            M::TakePhoto { id, after_ms } => self.photos.wants(id, after_ms),
             M::RequestPortrait => self.portrait_due = Some(0.0),
             M::WeatherPlace {
                 name,
@@ -426,6 +437,16 @@ impl Stage {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
             }
+            M::Keepsakes { items, spot } => self.keepsakes.set(items, spot),
+            M::ShowNote {
+                text,
+                duration_ms,
+                look,
+            } => self.commands.push_back(UiCommand::ShowNote {
+                text,
+                duration_ms,
+                look,
+            }),
             M::AskConfirmation {
                 id,
                 text,

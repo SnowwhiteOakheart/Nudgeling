@@ -25,24 +25,28 @@ use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event, Fate};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
+use crate::emotes::Emotes;
 use crate::foley::Foley;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
 use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, Phase};
+use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
 use crate::meal::Meal;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
+use crate::photos::Photos;
 use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
 use crate::touch::Touch;
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
+use crate::weather_props;
 
 /// How many pixels one meter covers on the figure's plane, at 100 %.
 const PIXELS_PER_METER: f32 = 190.0;
@@ -107,6 +111,9 @@ pub enum Request {
     /// Draw the figure as in a mirror and send it as
     /// [`StageToDaemon::Portrait`].
     TakePortrait,
+    /// Draw the figure as it is right now, without the desktop, and send it as
+    /// [`StageToDaemon::Photo`] for this.
+    TakePhoto(String),
     Quit,
 }
 
@@ -120,6 +127,9 @@ pub struct Stage {
     interaction: Interaction,
     touch: Touch,
     caress: Caress,
+    emotes: Emotes,
+    keepsakes: Keepsakes,
+    photos: Photos,
     shove: Shove,
     game: HideAndSeek,
     meal: Meal,
@@ -200,6 +210,9 @@ impl Stage {
             interaction: Interaction::default(),
             touch: Touch::default(),
             caress: Caress::default(),
+            emotes: Emotes::default(),
+            keepsakes: Keepsakes::default(),
+            photos: Photos::default(),
             shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
@@ -331,6 +344,8 @@ impl Stage {
         props.extend_from_slice(self.hands.props());
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
+        props.extend(weather_props::props(&self.controller));
+        props.extend(self.keepsakes.props(&self.controller));
         props
     }
 
@@ -425,7 +440,7 @@ impl Stage {
                     && zone != TouchZone::Private
                 {
                     self.commands
-                        .push_back(UiCommand::Hearts(c.space.to_local(at)));
+                        .extend(self.emotes.petted(c.space.to_local(at)));
                 }
             }
             PointerEvent::Released(button) => {
@@ -809,9 +824,21 @@ impl Stage {
         self.is_occupied = hands_are_full;
         self.update_shoes(delta);
         let c = &mut self.controller;
+        let has_room = !self.bedtime.is_playing()
+            && !self.closeup.is_playing()
+            && !self.corner.is_playing()
+            && !self.doorway.is_crossing()
+            && !self.game.is_playing();
+        self.keepsakes.update(delta, has_room, c);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);
+        if self.opacity() > 0.9 {
+            let dances = self.groove.is_playing();
+            let strains = self.interaction.phase() == Phase::Strain;
+            let signs = self.emotes.update(delta, dances, strains, &self.controller);
+            self.commands.extend(signs);
+        }
 
         self.update_ui();
         let is_lively = self.controller.is_lively()
@@ -823,6 +850,7 @@ impl Stage {
             || self.dice.is_playing()
             || self.doorway.is_crossing()
             || self.corner.is_playing()
+            || self.keepsakes.is_moving()
             || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
@@ -831,6 +859,7 @@ impl Stage {
             self.calm_time + delta
         };
         self.update_portrait(delta);
+        self.update_photos(delta);
         self.update_clicks(delta);
         self.update_hand(delta);
         self.report_state(delta);
@@ -951,6 +980,18 @@ impl Stage {
         self.outgoing.push(message);
     }
 
+    /// Takes the pictures for the album in the middle of whatever it does.
+    fn update_photos(&mut self, delta: f32) {
+        let shows = self.controller.visible
+            && self.opacity() > 0.99
+            && !self.doorway.is_crossing()
+            && !self.controller.is_carried()
+            && self.covered_to().is_none();
+        let due = self.photos.update(delta, shows);
+        self.requests
+            .extend(due.into_iter().map(Request::TakePhoto));
+    }
+
     /// Takes the portrait once the figure stands there in full; after a while
     /// however it is, if only it can be seen.
     fn update_portrait(&mut self, delta: f32) {
@@ -1045,8 +1086,9 @@ impl Stage {
         let ui = &mut self.ui;
         let head = self.corner.head();
         let figure = head.unwrap_or_else(|| c.screen_bounds().into());
-        // The bubble stays above the dice.
+        // The bubble stays above the dice and the umbrella.
         let above = self.dice.area(c).map_or(figure.min.y, |dice| dice.min.y);
+        let above = above - weather_props::above(c) * c.height_px();
         let figure = Rect {
             min: vec2(figure.min.x, figure.min.y.min(above)),
             max: figure.max,

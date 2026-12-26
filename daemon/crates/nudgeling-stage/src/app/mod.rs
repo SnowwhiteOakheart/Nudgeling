@@ -3,6 +3,7 @@
 pub mod front;
 pub mod headless;
 pub mod painter;
+pub mod photo;
 mod platform;
 pub mod portrait;
 pub mod window;

@@ -258,7 +258,7 @@ const fn rarity(what: First) -> u8 {
     match what {
         First::Met | First::Birthday | First::BestFriends | First::Friends => 4,
         First::Visit | First::Wish | First::Name | First::Worked | First::Dressed => 3,
-        First::Hid | First::Won | First::Ball | First::Task | First::Caught => 2,
+        First::Handstand | First::Hid | First::Won | First::Ball | First::Task | First::Caught => 2,
         First::Played | First::Danced | First::Climbed | First::Fed => 1,
         First::Petted | First::Talked => 0,
     }
@@ -288,6 +288,9 @@ const fn sentence(what: First, language: UiLanguage) -> &'static str {
             "I caught something while fishing.",
         ),
         First::Danced => language.pick("Ich habe zu Musik getanzt.", "I danced to music."),
+        First::Handstand => {
+            language.pick("Ich habe einen Handstand gemacht.", "I did a handstand.")
+        }
         First::Wish => language.pick(
             "Einer meiner Wünsche ging in Erfüllung.",
             "One of my wishes came true.",

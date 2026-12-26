@@ -167,6 +167,6 @@
     "handstand": {"bye": "I'm still dizzy from that handstand. Bye!", "recall": "I'm practicing handstands. {name} will be amazed!"},
     "hide": {"bye": "Next time you'll never find me! See you!", "recall": "{name} hid from me! I'd better check again."}
   },
-  "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star"],
+  "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star", "a little lantern"],
   "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands"}
 }

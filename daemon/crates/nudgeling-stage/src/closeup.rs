@@ -107,7 +107,7 @@ impl Closeup {
             Phase::Waits if c.is_free() => {
                 c.stop_gesture();
                 c.stop_moving();
-                c.rig_mut().set_facing(0.0);
+                c.turn_to(0.0);
                 self.enter(Phase::FadesOut);
             }
             Phase::Waits if self.time > PATIENCE_S => {

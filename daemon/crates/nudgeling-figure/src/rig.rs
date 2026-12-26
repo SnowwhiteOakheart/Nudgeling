@@ -45,6 +45,21 @@ pub struct Pose {
     pub hidden: Vec<bool>,
     /// Shoes that stand beside it, see [`Rig::leave_shoes`].
     pub left: Option<Left>,
+    /// Red cheeks.
+    pub blush: Option<Blush>,
+}
+
+/// Where the skin of the face turns red, and how much.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Blush {
+    /// World -> cheeks: they lie at `(+-apart, 0)` and are about 1 large there,
+    /// z points out of the face.
+    pub into: Affine3A,
+    pub apart: f32,
+    /// Material of the model that is the skin.
+    pub material: usize,
+    /// `0.0..=1.0`.
+    pub strength: f32,
 }
 
 /// Parts of the model that stay somewhere, as they lie in the file.

@@ -167,6 +167,6 @@
     "handstand": {"bye": "Todavía me da vueltas la cabeza de hacer el pino. ¡Adiós!", "recall": "Estoy practicando el pino. ¡{name} va a alucinar!"},
     "hide": {"bye": "¡La próxima vez no me encuentras! ¡Nos vemos!", "recall": "¡{name} se escondió de mí! Mejor miro otra vez."}
   },
-  "presents": ["una concha", "una piedra muy lisa", "una galleta", "una pluma de colores", "una canica de cristal", "un trébol seco", "un botón brillante", "una estrella de papel"],
+  "presents": ["una concha", "una piedra muy lisa", "una galleta", "una pluma de colores", "una canica de cristal", "un trébol seco", "un botón brillante", "una estrella de papel", "un farolillo"],
   "games": {"dance": "bailar", "guess": "adivinar números", "hands": "piedra, papel o tijera", "handstand": "hacer el pino"}
 }

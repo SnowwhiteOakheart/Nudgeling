@@ -77,7 +77,7 @@ a will of its own, but gives in when you ask again.
   unless you switch on strict needs.
 * **Five temperaments:** curious, easygoing, playful, cuddly or shy.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
-* **An album** collects your first times together, and in the evening it writes a few sentences into its diary.
+* **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.
 * **Wishes.** Now and then it would like something: a snack, a game, or just some company.
 
 ## Looks

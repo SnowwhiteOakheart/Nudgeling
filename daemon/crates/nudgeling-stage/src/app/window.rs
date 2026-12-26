@@ -21,6 +21,7 @@ use winit::window::{Window, WindowId, WindowLevel};
 
 use super::front::Front;
 use super::painter::{Painter, UiPicture};
+use super::photo::Photo;
 use super::platform;
 use super::portrait::Portrait;
 
@@ -44,6 +45,8 @@ enum Wake {
     Loaded(PathBuf, Option<Box<Avatar>>),
     /// A PNG in base64.
     Portrait(String),
+    /// What for, and the picture.
+    Photo(String, String),
 }
 
 pub fn run(options: Options) -> anyhow::Result<()> {
@@ -129,6 +132,7 @@ impl ApplicationHandler<Wake> for App {
             Wake::Loaded(path, avatar) => {
                 running.stage.model_loaded(&path, avatar.map(|a| a as _));
             }
+            Wake::Photo(id, png) => running.client.send(StageToDaemon::Photo { id, png }),
             Wake::Portrait(png) => running.client.send(StageToDaemon::Portrait { png }),
         }
     }
@@ -339,6 +343,12 @@ impl Running {
                         send_portrait(portrait, proxy.clone());
                     }
                 }
+                Request::TakePhoto(id) => {
+                    if let Some((gpu, painter)) = &mut self.graphics {
+                        let photo = painter.photo(&gpu.card, &self.stage);
+                        send_photo(id, photo, proxy.clone());
+                    }
+                }
                 Request::OpenFolder(path) => {
                     let opened =
                         std::fs::create_dir_all(&path).and_then(|()| platform::open_folder(&path));
@@ -498,6 +508,14 @@ fn send_portrait(portrait: Portrait, proxy: EventLoopProxy<Wake>) {
     std::thread::spawn(move || match portrait.encoded() {
         Ok(png) => drop(proxy.send_event(Wake::Portrait(png))),
         Err(err) => tracing::warn!(%err, "no portrait"),
+    });
+}
+
+/// The same for the album.
+fn send_photo(id: String, photo: Photo, proxy: EventLoopProxy<Wake>) {
+    std::thread::spawn(move || match photo.encoded() {
+        Ok(png) => drop(proxy.send_event(Wake::Photo(id, png))),
+        Err(err) => tracing::warn!(%err, "no photo"),
     });
 }
 

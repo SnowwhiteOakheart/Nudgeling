@@ -33,7 +33,7 @@ use crate::games::{self, Wish as GameWish};
 use crate::guessing::{self, Picked, Range, number_word};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
-use crate::life::{self, SharedCompanion};
+use crate::life::{self, BLUSH, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
@@ -978,6 +978,9 @@ impl Reflexes {
     pub fn hear_tone(&self, text: &str) -> Option<Reaction> {
         let now = Now::at(&Local::now());
         let tone = tone(&words(&text.to_lowercase()))?;
+        if tone == Tone::Praise {
+            self.hub.send(BLUSH);
+        }
         let mut companion = life::lock(&self.companion);
         Some(match tone {
             Tone::Praise => companion.praised(now),

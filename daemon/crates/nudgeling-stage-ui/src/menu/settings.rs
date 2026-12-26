@@ -69,6 +69,21 @@ impl Menu {
         }
         self.blossom(ui, view, events);
         self.accessory(ui, view, events);
+        let mut change = SettingsChange::default();
+        let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
+            widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
+        };
+        let settings = &view.settings;
+        change.comic_effects = switch(
+            ui,
+            T::ComicEffects,
+            T::ComicEffectsHelp,
+            settings.comic_effects,
+        );
+        change.keepsakes = switch(ui, T::Keepsakes, T::KeepsakesHelp, settings.keepsakes);
+        if change != SettingsChange::default() {
+            self.change(change, events);
+        }
         if input.offers_dances {
             let (_, load) = widgets::row(
                 ui,

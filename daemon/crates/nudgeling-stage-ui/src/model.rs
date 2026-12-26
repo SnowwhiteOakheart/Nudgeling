@@ -108,6 +108,10 @@ settings!(
     remembers_titles: bool,
     /// Dances when the computer plays music.
     dances_along: bool,
+    /// Hearts, notes and the like rise from it.
+    comic_effects: bool,
+    /// What it collected lies about.
+    keepsakes: bool,
     /// Watches the user play.
     watches_games: bool,
     /// Talks about the game.
@@ -161,6 +165,8 @@ impl Default for Settings {
             notices_typing: false,
             remembers_titles: false,
             dances_along: false,
+            comic_effects: true,
+            keepsakes: true,
             watches_games: false,
             comments_games: false,
             notices_computer: false,
@@ -464,6 +470,8 @@ pub enum UiEvent {
     MemoryForgotten(i64),
     /// Removes this page of the diary.
     DiaryPageRemoved(String),
+    /// Removes this picture from the album.
+    PhotoRemoved(String),
     /// Chose a model.
     FigureChosen(String),
     /// A [`GarmentEntry`] goes on or off.
@@ -663,6 +671,8 @@ mod tests {
             notices_typing: false,
             remembers_titles: true,
             dances_along: true,
+            comic_effects: false,
+            keepsakes: true,
             watches_games: true,
             comments_games: false,
             notices_computer: false,

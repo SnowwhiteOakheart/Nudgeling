@@ -88,7 +88,7 @@ impl BallGame {
         }
         c.stop_gesture();
         c.stop_moving();
-        c.rig_mut().set_facing(0.0);
+        c.turn_to(0.0);
         self.game = Some(Game {
             phase: Phase::Holds,
             time: 0.0,

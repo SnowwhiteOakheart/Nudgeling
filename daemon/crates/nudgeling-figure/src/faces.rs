@@ -88,6 +88,18 @@ fn composite(face: &str) -> Shapes {
     }
 }
 
+/// Red cheeks. Only a few figures have them.
+const BLUSH: &str = "blush";
+const BLUSHES: [&str; 7] = [
+    "blush",
+    "blushing",
+    "cheekBlush",
+    "Fcl_ALL_Blush",
+    "照れ",
+    "赤面",
+    "頬染め",
+];
+
 const VISEMES: [&str; 5] = ["aa", "ih", "ou", "ee", "oh"];
 const BLINKS: [&str; 3] = ["blink", "blinkLeft", "blinkRight"];
 /// Names of `ARKit`'s shapes begin like this.
@@ -202,6 +214,17 @@ impl Faces {
                 face.binds = by_arkit(model, arkit(name));
             }
         }
+        let own = |name: &String| BLUSHES.iter().any(|b| b.eq_ignore_ascii_case(name));
+        let blush = match faces.keys().find(|name| own(name)).cloned() {
+            Some(name) => faces.remove(&name).unwrap_or_default(),
+            None => Face {
+                binds: by_name(model, &BLUSHES),
+                ..Face::default()
+            },
+        };
+        if !blush.is_empty() {
+            faces.insert(BLUSH.to_owned(), blush);
+        }
         for (name, _) in NAMES {
             if !faces[name].is_empty() {
                 continue;
@@ -224,6 +247,11 @@ impl Faces {
         }
     }
 
+    /// The figure can blush by itself.
+    pub(crate) fn has_blush(&self) -> bool {
+        self.faces.contains_key(BLUSH)
+    }
+
     /// Whether shapes of this mesh make a face that everybody knows.
     pub(crate) fn moves(&self, instance: usize) -> bool {
         let known = self.faces.iter().filter(|(name, _)| Self::is_known(name));
@@ -238,7 +266,7 @@ impl Faces {
         let name = name.to_ascii_lowercase();
         is("neutral")
             || NAMES.iter().any(|(_, names)| names.iter().any(|n| is(n)))
-            || BLINKS.iter().chain(&LOOKS).any(|n| is(n))
+            || BLINKS.iter().chain(&LOOKS).chain(&BLUSHES).any(|n| is(n))
             || ARKIT.iter().any(|start| name.starts_with(start))
     }
 

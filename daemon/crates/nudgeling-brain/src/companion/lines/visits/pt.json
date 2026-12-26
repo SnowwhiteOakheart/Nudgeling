@@ -167,6 +167,6 @@
     "handstand": {"bye": "Minha cabeça ainda está girando de tanta bananeira. Tchau!", "recall": "Estou treinando bananeira. {name} vai ficar de queixo caído!"},
     "hide": {"bye": "Na próxima você nunca vai me achar! Até mais!", "recall": "{name} se escondeu de mim! Melhor eu olhar de novo."}
   },
-  "presents": ["uma concha", "uma pedrinha lisa", "um biscoito", "uma pena colorida", "uma bolinha de gude", "um trevo seco", "um botão brilhante", "uma estrela de papel"],
+  "presents": ["uma concha", "uma pedrinha lisa", "um biscoito", "uma pena colorida", "uma bolinha de gude", "um trevo seco", "um botão brilhante", "uma estrela de papel", "uma lanterninha"],
   "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira"}
 }

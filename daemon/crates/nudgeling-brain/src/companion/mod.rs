@@ -20,6 +20,7 @@ pub mod habits;
 pub mod hearing;
 pub mod hello;
 pub mod journal;
+pub mod keepsakes;
 pub mod lines;
 pub mod needs;
 pub mod pastimes;
@@ -36,8 +37,8 @@ pub mod wishes;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
 use nudgeling_protocol::{
-    Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Language, MoodLabel,
-    NeedBars, UiLanguage,
+    Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Keepsake, Language,
+    MoodLabel, NeedBars, UiLanguage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -183,6 +184,8 @@ pub struct CompanionState {
     pub friends: Friends,
     /// First times.
     pub album: Album,
+    /// What it was given for its favourite place.
+    pub keepsakes: keepsakes::Gifts,
     /// Its diary.
     pub journal: Journal,
     /// The chat in the evening.
@@ -250,6 +253,8 @@ pub struct Companion {
     /// It does not look in from a corner before this.
     next_corner_ms: i64,
     dirty: bool,
+    /// Happened for the first time, and nobody took a picture yet.
+    new_firsts: Vec<progress::First>,
     /// See [`Self::set_strict`].
     strict: bool,
     asleep_since: Option<i64>,
@@ -292,6 +297,7 @@ impl Companion {
             next_idle_ms: now.ms + 60_000,
             next_corner_ms: now.ms + CORNER_FIRST_MS,
             dirty: false,
+            new_firsts: Vec::new(),
             strict: false,
             asleep_since: None,
             sleeps_until_ms: 0,
@@ -765,6 +771,14 @@ impl Companion {
         self.state.needs.happened(now, Happening::Played);
         self.pleased(now, Pleasure::Played, deed);
         self.postpone_idle(now);
+    }
+
+    /// Somebody gave it something for its favourite place. `false` if it has
+    /// one already.
+    pub fn give_keepsake(&mut self, gift: Keepsake) -> bool {
+        let is_new = self.state.keepsakes.add(gift);
+        self.dirty |= is_new;
+        is_new
     }
 
     /// The user said something nice about it.

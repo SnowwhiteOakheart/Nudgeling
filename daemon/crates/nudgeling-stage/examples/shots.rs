@@ -127,7 +127,7 @@ impl Scene {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.painter
             .paint(&self.card, &view, size, &self.stage, &self.picture);
-        self.picture.textures = egui::TexturesDelta::default();
+        self.picture.textures.clear();
         Offscreen::read(&self.card, &texture)?
             .over([96, 122, 140])
             .save(path)?;
@@ -146,6 +146,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = Path::new(&folder);
     std::fs::create_dir_all(folder)?;
     for name in names {
+        // "photo_<scene>": the picture of it for the album.
+        let (is_photo, name) = match name.strip_prefix("photo_") {
+            Some(scene) => (true, scene.to_owned()),
+            None => (false, name),
+        };
         println!("{name}");
         let monitor = Monitor {
             rect: ScreenRect::new(0, 0, 1920, 1080),
@@ -283,6 +288,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if name == "corner_talk" {
                     s.tell(json!({"type": "show_bubble", "text": "Kuckuck! Was machst du da Spannendes?", "duration_ms": 8000}))?;
                 }
+            }
+            // At its favourite place: from milestones, and with gifts.
+            "keepsakes" | "gifts" => {
+                let items = if name == "gifts" { ["lantern", "shell", "cushion"] } else { ["cushion", "plant", "cup"] };
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "barge_in": false, "needs_name": false}))?;
+                let at = s.stage.window().x as f32 + s.stage.ui().figure.center().x;
+                s.tell(json!({"type": "keepsakes", "items": items, "spot": {"x": at as i32, "y": 0}}))?;
+            }
+            // Something to read that is no bubble.
+            "letter" | "plane" | "signpost" => {
+                let look = if name == "signpost" { "sign" } else { "paper_plane" };
+                s.tell(json!({"type": "show_note", "text": "Es ist 15:30 Uhr: Zeit für deinen Tee!", "duration_ms": 8000, "look": look}))?;
+                if name == "plane" {
+                    // On its way.
+                    s.play(0.5);
+                    s.save(&folder.join("plane.png"))?;
+                    continue;
+                }
+                s.play(1.5);
+            }
+            // Looks for an answer.
+            "thinks" => {
+                s.tell(json!({"type": "set_expression", "expression": "focused", "weight": 0.4, "fade_ms": 200}))?;
+                s.play(0.9);
             }
             "quit" => {
                 s.stage.on_ui(UiEvent::QuitWanted);
@@ -523,6 +554,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if !name.contains('@') {
             s.play(1.1);
+        }
+        if is_photo {
+            let mut painter = Painter::new(&s.card, wgpu::TextureFormat::Rgba8Unorm, false);
+            let picture = painter.photo(&s.card, &s.stage).picture()?;
+            picture.save(&folder.join(format!("photo_{name}.png")))?;
+            s.picture.textures.clear();
+            continue;
         }
         s.save(&folder.join(format!("{name}.png")))?;
     }

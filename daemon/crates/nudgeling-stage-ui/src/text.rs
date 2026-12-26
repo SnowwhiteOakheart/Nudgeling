@@ -131,6 +131,10 @@ texts! {
     Crown: "Krone", "Crown";
     DanceAlong: "Zu Musik tanzen", "Dance to music";
     DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
+    ComicEffects: "Kleine Zeichen", "Little signs";
+    ComicEffectsHelp: "Herzen, Noten, Schweißtropfen und ein Fragezeichen über dem Kopf.", "Hearts, notes, drops of sweat and a question mark above its head.";
+    Keepsakes: "Andenken aufstellen", "Set up keepsakes";
+    KeepsakesHelp: "Kissen, Pflanze und Tasse aus eurer gemeinsamen Zeit stehen an ihrem Lieblingsplatz.", "A cushion, a plant and a cup from your time together stand at its favorite spot.";
     WatchGames: "Beim Spielen zuschauen", "Watch you play";
     WatchGamesHelp: "Sitzt mit Popcorn oder Controller auf einem anderen Bildschirm, solange ein Spiel einen ganzen ausfüllt.", "Sits on another screen with popcorn or a controller while a game fills a whole one.";
     CommentGames: "Dabei das Spiel kommentieren", "Comment on the game";
@@ -197,6 +201,8 @@ texts! {
     Diary: "Tagebuch", "Diary";
     DiaryHelp: "Abends schreibt Nudgeling auf, wie der Tag war.", "In the evening it writes down how the day was.";
     DiaryAll: "Alle Seiten", "All pages";
+    ReallyRemove: "Entfernen?", "Remove?";
+    RemovePhoto: "Bild entfernen", "Remove the picture";
     TearOut: "Seite entfernen", "Remove the page";
     LooksUp: "Im Internet nachsehen", "Look things up";
     LooksUpHelp: "Fragst du etwas, das Nudgeling nicht weiß, sucht es über Exa oder bei Wikipedia, bei Fragen zum laufenden Lied nur bei Wikipedia. Ins Internet gehen nur die Suchwörter.", "If you ask something Nudgeling does not know, it searches with Exa or the Wikipedia, about the song that is playing only the Wikipedia. Only the words to search for go to the internet.";

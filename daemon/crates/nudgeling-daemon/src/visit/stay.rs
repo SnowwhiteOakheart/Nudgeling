@@ -392,6 +392,9 @@ impl Stay<'_> {
         }
         let thing = presents.get(usize::from(present))?;
         self.line_with(giver, what, &[("{what}", thing)]).await?;
+        if giver == Side::Guest {
+            lock(self.visits.life.companion()).keeps_present(present);
+        }
         self.note(|visit| match giver {
             Side::Host => visit.returned = true,
             Side::Guest => visit.brought = Some(present),

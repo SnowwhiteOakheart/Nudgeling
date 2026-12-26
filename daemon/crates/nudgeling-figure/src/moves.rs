@@ -195,6 +195,16 @@ impl Gesture {
         }
     }
 
+    /// Side of the screen it turns to and stays: -1 left, 1 right, 0 = neither.
+    #[must_use]
+    pub const fn turns_to(self) -> f32 {
+        match self {
+            Self::TurnLeft => -1.0,
+            Self::TurnRight => 1.0,
+            _ => 0.0,
+        }
+    }
+
     /// When it turns back to the user at the end of showing its back.
     #[must_use]
     pub fn turns_back_at(self) -> f32 {
@@ -205,7 +215,7 @@ impl Gesture {
     #[must_use]
     pub fn steps(self, t: f32) -> bool {
         match self {
-            Self::TurnAround => true,
+            Self::TurnAround | Self::TurnLeft | Self::TurnRight => true,
             Self::ShowBack => t < TURNS_S || t > self.turns_back_at(),
             _ if self.turns_before() => t.min(self.duration() - t) < FRONT_TURN_S,
             _ => false,

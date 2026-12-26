@@ -31,11 +31,11 @@ const EYES_ABOVE: f32 = 0.0365;
 /// along +z, its left is +x.
 #[derive(Debug, Clone)]
 pub(crate) struct Head {
-    node: NodeId,
+    pub(crate) node: NodeId,
     /// World -> head bone, in rest.
     into: Affine3A,
-    middle: Vec3,
-    spectacles: Spectacles,
+    pub(crate) middle: Vec3,
+    pub(crate) spectacles: Spectacles,
     /// From the middle to the top and to the sides, hair included.
     top: f32,
     side: f32,

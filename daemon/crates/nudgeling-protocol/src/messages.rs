@@ -194,6 +194,26 @@ pub enum DaemonToStage {
         duration_ms: u32,
     },
 
+    /// The same on paper or wood instead of in a bubble. It can be read for at
+    /// least as long; where there is no room for it, it is a bubble.
+    ShowNote {
+        /// Plain text, one or two sentences.
+        text: String,
+        /// How long it can be read, in milliseconds.
+        duration_ms: u32,
+        /// How it looks.
+        look: NoteLook,
+    },
+
+    /// What stands at its favourite place; sent on every change.
+    Keepsakes {
+        /// A few at most, the most important first.
+        items: Vec<Keepsake>,
+        /// The middle of the place on the floor, desktop pixels; `None` as long
+        /// as it has none.
+        spot: Option<ScreenPoint>,
+    },
+
     /// The user's switches: some concern the stage, all are shown in its menu.
     /// Sent after connecting and on every change.
     StageSettings {
@@ -264,6 +284,12 @@ pub enum DaemonToStage {
         /// It dances when the computer plays music. Only how loud it is counts.
         #[serde(default)]
         dances_along: bool,
+        /// Small signs as in a comic rise from the figure: hearts, notes, sweat.
+        #[serde(default = "yes")]
+        comic_effects: bool,
+        /// What it collected lies about where it likes to be.
+        #[serde(default = "yes")]
+        keepsakes: bool,
         /// It watches the user play a game.
         #[serde(default)]
         watches_games: bool,
@@ -581,6 +607,17 @@ pub enum DaemonToStage {
     /// [`StageToDaemon::Portrait`] as soon as the figure can be seen.
     RequestPortrait,
 
+    /// Something happens for the first time: a picture of the figure and what
+    /// it holds, without the desktop. The stage answers with
+    /// [`StageToDaemon::Photo`], or not at all if nobody sees the figure.
+    TakePhoto {
+        /// What for.
+        id: String,
+        /// Until the best moment.
+        #[serde(default)]
+        after_ms: u32,
+    },
+
     /// Vanish for a while and look in from a corner of the screen, only the head
     /// and very large. It returns by itself.
     PeekFromCorner,
@@ -765,6 +802,18 @@ pub struct FirstItem {
     /// The day, written out; missing = still to come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<String>,
+    /// A picture of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<FirstPhoto>,
+}
+
+/// A picture in the album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstPhoto {
+    /// For [`StageToDaemon::RemovePhoto`].
+    pub id: String,
+    /// The PNG on this computer.
+    pub path: String,
 }
 
 /// Why there is no weather for the place the user wants.
@@ -1020,6 +1069,34 @@ pub enum Expression {
     Focused,
     /// VRM `blink` (one-shot).
     Blink,
+    /// Red cheeks beside any other face; they fade by themselves.
+    Blush,
+}
+
+/// Something small it keeps at its favourite place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keepsake {
+    /// To sit on, with a book.
+    Cushion,
+    /// In a pot.
+    Plant,
+    /// Tea on a stool.
+    Cup,
+    /// From fishing.
+    Shell,
+    /// It glows.
+    Lantern,
+}
+
+/// What a text can be on besides a bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteLook {
+    /// Comes flying and unfolds to a letter.
+    PaperPlane,
+    /// A small signpost beside the figure.
+    Sign,
 }
 
 /// Short body gestures. The stage knows how each one looks and how long it takes.
@@ -1104,6 +1181,11 @@ pub enum Gesture {
     ShowBack,
     /// Turns to the user again.
     FaceUser,
+    /// Turns to the left side of the screen and stays like that until it is
+    /// told to turn again.
+    TurnLeft,
+    /// The same to the right side of the screen.
+    TurnRight,
     /// Tilts its head to the left side of the screen.
     TiltHeadLeft,
     /// Tilts its head to the right side of the screen.
@@ -1469,6 +1551,12 @@ pub enum StageToDaemon {
         dances_along: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        comic_effects: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keepsakes: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         watches_games: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1719,6 +1807,20 @@ pub enum StageToDaemon {
     Portrait {
         /// A PNG in base64, see [`crate::base64`].
         png: String,
+    },
+
+    /// What [`DaemonToStage::TakePhoto`] asked for.
+    Photo {
+        /// As it was asked for.
+        id: String,
+        /// A PNG in base64, see [`crate::base64`].
+        png: String,
+    },
+
+    /// The user removes a picture from the album.
+    RemovePhoto {
+        /// [`FirstPhoto::id`].
+        id: String,
     },
 
     /// The user removes a page of the diary.

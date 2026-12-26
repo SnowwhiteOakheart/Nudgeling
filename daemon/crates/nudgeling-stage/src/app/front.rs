@@ -10,11 +10,8 @@ use egui::{
     Color32, ColorImage, Context, FullOutput, Id, LayerId, Order, Pos2, RawInput, TextureHandle,
     TextureOptions, pos2, vec2,
 };
-use nudgeling_protocol::{StageGame, StageToDaemon};
+use nudgeling_protocol::{NoteLook, StageGame, StageToDaemon};
 use nudgeling_stage_ui as ui;
-
-/// Hearts per stroke.
-const HEARTS: usize = 3;
 
 #[allow(missing_debug_implementations)]
 pub struct Front {
@@ -154,6 +151,18 @@ impl Front {
                 self.ui
                     .show_bubble(&text, Duration::from_millis(duration_ms.into()));
             }
+            UiCommand::ShowNote {
+                text,
+                duration_ms,
+                look,
+            } => {
+                let look = match look {
+                    NoteLook::PaperPlane => ui::Look::Letter,
+                    NoteLook::Sign => ui::Look::Sign,
+                };
+                self.ui
+                    .show_note(&text, Duration::from_millis(duration_ms.into()), look);
+            }
             UiCommand::Ask {
                 id,
                 text,
@@ -167,9 +176,16 @@ impl Front {
             }),
             UiCommand::CloseQuestion(id) => self.ui.close_question(id),
             UiCommand::CloseAnyQuestion => self.ui.close_any_question(),
-            UiCommand::Hearts(at) => {
+            UiCommand::Effect { what, at, side } => {
+                let (what, amount) = match what {
+                    ui_model::Effect::Heart => (ui::Effect::Heart, 3),
+                    ui_model::Effect::Sweat => (ui::Effect::Sweat, 1),
+                    ui_model::Effect::Note => (ui::Effect::Note, 1),
+                    ui_model::Effect::Question => (ui::Effect::Question, 1),
+                    ui_model::Effect::Steam => (ui::Effect::Steam, 1),
+                };
                 let at = to_points(at, self.ctx.pixels_per_point());
-                self.ui.burst_hearts(at, HEARTS);
+                self.ui.burst(what, at, side, amount);
             }
             UiCommand::OpenMenu => self.ui.open_menu(),
             UiCommand::CloseMenu => self.ui.close_menu(),
@@ -291,6 +307,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Text(text) => UiEvent::Tell(StageToDaemon::UserText { text }),
         E::SettingsChanged(change) => UiEvent::Tell(change.into_message()),
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
+        E::PhotoRemoved(id) => UiEvent::Tell(StageToDaemon::RemovePhoto { id }),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
         E::GarmentSwitched { id, on } => UiEvent::GarmentSwitched { id, on },

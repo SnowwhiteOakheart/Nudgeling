@@ -167,6 +167,6 @@
     "handstand": {"bye": "Mi gira ancora la testa per la verticale. Ciao!", "recall": "Mi alleno a fare la verticale. {name} resterà a bocca aperta!"},
     "hide": {"bye": "La prossima volta non mi trovi più! Ciao!", "recall": "{name} giocava a nascondino con me! Meglio se ricontrollo."}
   },
-  "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta"],
+  "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta", "una piccola lanterna"],
   "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale"}
 }

@@ -10,7 +10,7 @@ pub mod words;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, NaiveDate};
-use nudgeling_protocol::UiLanguage;
+use nudgeling_protocol::{Keepsake, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::fill;
@@ -23,8 +23,9 @@ use words::{Fits, Say, Tell, Words};
 const MOST_FRIENDS: usize = 60;
 /// Pairs of lines that are not said again: those of about the last ten visits.
 const NOT_AGAIN: usize = 40;
-/// Kinds of presents.
-const PRESENTS: usize = 8;
+/// Kinds of presents; the first is a shell, the last a lantern, see
+/// [`Companion::keeps_present`].
+const PRESENTS: usize = 9;
 /// Closeness from which on they are friends, good friends and best friends.
 const LEVELS: [u32; 3] = [1, 10, 30];
 /// Away for so many days is long.
@@ -451,6 +452,8 @@ const fn may_tell(what: First) -> Option<Tell> {
         First::Ball => Some(Tell::Ball),
         First::Hid => Some(Tell::Hid),
         First::Fed => Some(Tell::Fed),
+        // Told as a skill, with how good it got.
+        First::Handstand => None,
         First::Met
         | First::Petted
         | First::Talked
@@ -661,6 +664,16 @@ impl Companion {
         }
     }
 
+    /// The visitor brought this present: some of them get a place where one
+    /// sees them.
+    pub fn keeps_present(&mut self, present: u8) {
+        match present {
+            0 => self.give_keepsake(Keepsake::Shell),
+            8 => self.give_keepsake(Keepsake::Lantern),
+            _ => return,
+        };
+    }
+
     /// Which present somebody gives.
     pub fn picks_present(&mut self) -> u8 {
         u8::try_from(self.rng.next_index(PRESENTS)).unwrap_or(0)
@@ -693,6 +706,21 @@ mod tests {
             did: did.to_vec(),
             ..Visit::default()
         }
+    }
+
+    #[test]
+    fn a_present_that_can_stand_somewhere_is_kept() {
+        let shown = |present| {
+            let mut c = companion(1);
+            c.keeps_present(present);
+            super::super::keepsakes::of(c.state())
+        };
+        for language in [Language::De, Language::En] {
+            assert_eq!(Words::of(language).presents.len(), PRESENTS);
+        }
+        assert!(shown(0).contains(&Keepsake::Shell));
+        assert!(shown(8).contains(&Keepsake::Lantern));
+        assert!(shown(2).is_empty(), "a cookie is eaten");
     }
 
     #[test]

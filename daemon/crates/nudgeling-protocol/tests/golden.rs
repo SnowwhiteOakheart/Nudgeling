@@ -8,12 +8,13 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
     BallState, BlossomColor, BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage,
-    Expression, FigureVoice, FirstItem, FoleySound, Food, Gesture, Hand, HandstandState, HideState,
-    HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom,
-    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure,
-    QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
-    VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
+    Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture, Hand,
+    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
+    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
+    NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
+    SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
+    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -171,6 +172,14 @@ fn set_expression() {
             fade_ms: 200,
         },
         json!({"type": "set_expression", "expression": "strain", "weight": 0.5, "fade_ms": 200}),
+    );
+    assert_daemon(
+        &DaemonToStage::SetExpression {
+            expression: Expression::Blush,
+            weight: 1.0,
+            fade_ms: 300,
+        },
+        json!({"type": "set_expression", "expression": "blush", "weight": 1.0, "fade_ms": 300}),
     );
 }
 
@@ -413,6 +422,8 @@ fn stage_settings() {
             notices_typing: true,
             remembers_titles: false,
             dances_along: true,
+            comic_effects: true,
+            keepsakes: false,
             watches_games: true,
             comments_games: true,
             notices_computer: true,
@@ -431,7 +442,7 @@ fn stage_settings() {
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "dances_along": true, "watches_games": true, "comments_games": true, "notices_computer": true,
+            "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
             "looks_up": true,
@@ -465,6 +476,8 @@ fn stage_settings() {
             notices_typing: Some(false),
             remembers_titles: Some(true),
             dances_along: Some(false),
+            comic_effects: Some(false),
+            keepsakes: Some(true),
             watches_games: Some(false),
             comments_games: Some(true),
             notices_computer: None,
@@ -480,7 +493,7 @@ fn stage_settings() {
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "dances_along": false, "watches_games": false, "comments_games": true,
+            "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
             "looks_for_updates": false,
@@ -839,6 +852,10 @@ fn tasks_and_album() {
     let first = |title: &str, day: Option<&str>| FirstItem {
         title: title.into(),
         day: day.map(Into::into),
+        photo: day.map(|_| FirstPhoto {
+            id: "danced".into(),
+            path: "photos/danced.png".into(),
+        }),
     };
     assert_daemon(
         &DaemonToStage::Album {
@@ -862,7 +879,8 @@ fn tasks_and_album() {
             "type": "album",
             "skills": [{"name": "Angeln", "level": 2, "progress": 0.5}],
             "catches": [{"name": "Stiefel", "count": 3}],
-            "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}],
+            "firsts": [{"title": "Tanz", "day": "1.2.2026",
+                "photo": {"id": "danced", "path": "photos/danced.png"}}, {"title": "Ball"}],
             "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es."}]
         }),
     );
@@ -1148,6 +1166,8 @@ fn play_gesture_and_bubble() {
         (Gesture::PushUps, "push_ups"),
         (Gesture::ShowBack, "show_back"),
         (Gesture::FaceUser, "face_user"),
+        (Gesture::TurnLeft, "turn_left"),
+        (Gesture::TurnRight, "turn_right"),
         (Gesture::TiltHeadLeft, "tilt_head_left"),
         (Gesture::TiltHeadRight, "tilt_head_right"),
         (Gesture::LookUp, "look_up"),
@@ -1194,6 +1214,33 @@ fn play_gesture_and_bubble() {
         },
         json!({"type": "show_bubble", "text": "Hallo!", "duration_ms": 4000}),
     );
+    assert_daemon(
+        &DaemonToStage::Keepsakes {
+            items: vec![
+                Keepsake::Cushion,
+                Keepsake::Plant,
+                Keepsake::Cup,
+                Keepsake::Shell,
+                Keepsake::Lantern,
+            ],
+            spot: Some(ScreenPoint::new(400, 1080)),
+        },
+        json!({"type": "keepsakes", "items": ["cushion", "plant", "cup", "shell", "lantern"],
+            "spot": {"x": 400, "y": 1080}}),
+    );
+    for (look, name) in [
+        (NoteLook::PaperPlane, "paper_plane"),
+        (NoteLook::Sign, "sign"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::ShowNote {
+                text: "Tee!".into(),
+                duration_ms: 20_000,
+                look,
+            },
+            json!({"type": "show_note", "text": "Tee!", "duration_ms": 20_000, "look": name}),
+        );
+    }
 }
 
 #[test]
@@ -1558,6 +1605,13 @@ fn name_and_looks_of_the_figure() {
         &DaemonToStage::RequestPortrait,
         json!({"type": "request_portrait"}),
     );
+    assert_daemon(
+        &DaemonToStage::TakePhoto {
+            id: "handstand".into(),
+            after_ms: 500,
+        },
+        json!({"type": "take_photo", "id": "handstand", "after_ms": 500}),
+    );
     assert_stage(
         &StageToDaemon::FigureShown {
             file: "mira.vrm".into(),
@@ -1575,5 +1629,18 @@ fn name_and_looks_of_the_figure() {
     assert_stage(
         &StageToDaemon::Portrait { png: "Zm9v".into() },
         json!({"type": "portrait", "png": "Zm9v"}),
+    );
+    assert_stage(
+        &StageToDaemon::Photo {
+            id: "handstand".into(),
+            png: "Zm9v".into(),
+        },
+        json!({"type": "photo", "id": "handstand", "png": "Zm9v"}),
+    );
+    assert_stage(
+        &StageToDaemon::RemovePhoto {
+            id: "handstand".into(),
+        },
+        json!({"type": "remove_photo", "id": "handstand"}),
     );
 }

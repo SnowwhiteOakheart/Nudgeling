@@ -9,13 +9,14 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
-    BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem,
-    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Temperament, Together,
-    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse, Language,
+    MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Temperament,
+    Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, Everyday, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife,
-    Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
+    Album, AudioDevices, Bond, Effect, Everyday, FigureEntry, FoodView, GarmentEntry, Hours,
+    InnerLife, Look, Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput,
+    Voice,
 };
 
 struct State {
@@ -127,10 +128,15 @@ fn input() -> UiInput {
                 FirstItem {
                     title: "Zum ersten Mal zusammen getanzt".into(),
                     day: Some("24.12.2026".into()),
+                    photo: Some(FirstPhoto {
+                        id: "danced".into(),
+                        path: "no/such/picture.png".into(),
+                    }),
                 },
                 FirstItem {
                     title: "Zum ersten Mal zusammen Ball gespielt".into(),
                     day: None,
+                    photo: None,
                 },
             ],
         },
@@ -853,6 +859,15 @@ fn figures_from_the_internet() {
 }
 
 #[test]
+fn a_picture_leaves_the_album_only_if_one_means_it() {
+    let mut h = open(input(), Page::Album);
+    click(&mut h, "Bild entfernen: Zum ersten Mal zusammen getanzt");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Entfernen?");
+    assert_eq!(events(&mut h), [UiEvent::PhotoRemoved("danced".into())]);
+}
+
+#[test]
 fn the_menu_language_changes_at_once() {
     let mut h = open(input(), Page::System);
     click(&mut h, "English");
@@ -1007,19 +1022,43 @@ fn bubbles_end_by_time_or_click_and_stay_inside() {
 }
 
 #[test]
-fn hearts_and_food_are_never_clickable() {
+fn letters_and_signs_can_be_read_as_long_as_a_bubble() {
+    for (look, arrives) in [(Look::Letter, 8), (Look::Sign, 2)] {
+        let mut h = harness(input());
+        let long = Duration::from_secs(3);
+        h.state_mut()
+            .ui
+            .show_note("Dein Tee ist fertig!", long, look);
+        h.run_steps(1);
+        assert!(h.state().ui.wants_repaint_soon(), "{look:?} arrives");
+        h.run_steps(arrives);
+        // A quarter of a second each.
+        for _ in 0..11 {
+            assert!(h.query_by_label("Dein Tee ist fertig!").is_some());
+            assert_eq!(h.state().ui.rects().len(), 1);
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        assert!(h.state().ui.rects().is_empty(), "{look:?} goes");
+    }
+}
+
+#[test]
+fn signs_and_food_are_never_clickable() {
     let mut h = harness(input());
-    h.state_mut().ui.burst_hearts(pos2(600.0, 400.0), 20);
+    for what in [Effect::Heart, Effect::Sweat, Effect::Note] {
+        h.state_mut().ui.burst(what, pos2(600.0, 400.0), 1.0, 7);
+    }
     h.state_mut().ui.set_food(Some(FoodView {
         food: Food::Cake,
         center: pos2(600.0, 500.0),
         figure_height: 300.0,
         left: 0.5,
     }));
-    assert_eq!(h.state().ui.hearts(), 12);
+    assert_eq!(h.state().ui.effects(), 12);
     assert!(h.state().ui.wants_repaint_soon());
     h.run_steps(12);
-    assert_eq!(h.state().ui.hearts(), 0);
+    assert_eq!(h.state().ui.effects(), 0);
     assert!(h.state().ui.rects().is_empty());
     h.state_mut().ui.set_food(None);
     assert!(!h.state().ui.wants_repaint_soon());

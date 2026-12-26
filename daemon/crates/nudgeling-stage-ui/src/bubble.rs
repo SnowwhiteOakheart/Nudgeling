@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use egui::{
-    Area, Context, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
-    pos2, vec2,
+    Area, Context, CornerRadius, FontId, Id, Order, Painter, Pos2, Rect, Sense, Stroke, StrokeKind,
+    Vec2, pos2, vec2,
 };
 use nudgeling_protocol::UiLanguage;
 
 use crate::model::{UiEvent, UiInput};
+use crate::notes::{self, Look, Stage};
 use crate::style::{INK, PAPER};
 use crate::text::T;
 use crate::widgets::{self, Kind};
@@ -46,6 +47,7 @@ struct Shown {
     duration: f64,
     question: Option<u64>,
     offers_session: bool,
+    look: Look,
     /// Time of the first frame it was on screen.
     since: Option<f64>,
 }
@@ -72,14 +74,23 @@ pub fn place(size: Vec2, anchor: Pos2, body: Rect, area: Rect) -> Pos2 {
     at.clamp(area.min, max)
 }
 
+fn paint(painter: &Painter, rect: Rect) {
+    let radius = CornerRadius::same(16);
+    painter.add(widgets::shadow().as_shape(rect, radius));
+    painter.rect_filled(rect, radius, PAPER);
+    let edge = Stroke::new(1.0, INK.gamma_multiply(0.25));
+    painter.rect_stroke(rect, radius, edge, StrokeKind::Inside);
+}
+
 impl Bubble {
-    pub(crate) fn show_text(&mut self, text: &str, duration: Duration) {
+    pub(crate) fn show_text(&mut self, text: &str, duration: Duration, look: Look) {
         if self.asking() {
             return;
         }
         self.shown = (!text.trim().is_empty() && !duration.is_zero()).then(|| Shown {
             text: text.to_owned(),
-            duration: duration.as_secs_f64(),
+            duration: duration.as_secs_f64() + look.intro(),
+            look,
             question: None,
             offers_session: false,
             since: None,
@@ -89,7 +100,7 @@ impl Bubble {
 
     pub(crate) fn ask(&mut self, question: Question) {
         self.close_any_question();
-        self.show_text(&question.text, question.timeout);
+        self.show_text(&question.text, question.timeout, Look::Bubble);
         if let Some(shown) = &mut self.shown {
             shown.question = Some(question.id);
             shown.offers_session = question.offers_session;
@@ -136,8 +147,9 @@ impl Bubble {
         let question = shown.question;
         let offers_session = shown.offers_session;
 
+        let padding = PADDING + shown.look.margin();
         // Short lines stay on one line, long ones wrap at a fixed width.
-        let width = TEXT_WIDTH.min(input.area.width() - 2.0 * PADDING.x);
+        let width = TEXT_WIDTH.min(input.area.width() - 2.0 * padding.x);
         let galley = ctx.fonts_mut(|fonts| {
             fonts.layout(
                 shown.text.clone(),
@@ -152,12 +164,30 @@ impl Bubble {
         } else {
             Vec2::ZERO
         };
-        let room = input.area.height() - 2.0 * PADDING.y - buttons.y;
+        let room = input.area.height() - 2.0 * padding.y - buttons.y;
         let text_size = vec2(galley.size().x.ceil(), galley.size().y.ceil().min(room));
         let content = vec2(text_size.x.max(buttons.x), text_size.y + buttons.y);
-        let size = content + 2.0 * PADDING;
-        let at = place(size, input.anchor, input.body, input.area);
+        let size = content + 2.0 * padding;
+        let mut at = place(size, input.anchor, input.body, input.area);
+        let mut stage = shown.look.stage(age);
+        let mut look = shown.look;
+        if look == Look::Sign {
+            if let Some(beside) = notes::beside(size, input.body, input.area) {
+                at = beside;
+            } else {
+                (look, stage) = (Look::Bubble, Stage::Open);
+            }
+        }
         let rect = Rect::from_min_size(at, size);
+        if let Stage::Flies(share) = stage {
+            // Nothing to click yet.
+            self.rect = None;
+            self.moving = true;
+            let layer = egui::LayerId::new(Order::Foreground, Id::unique("nudgeling-plane"));
+            notes::plane(&ctx.layer_painter(layer), share, rect.center(), input.area);
+            ctx.request_repaint();
+            return;
+        }
         self.rect = Some(rect);
 
         let opacity = (left / FADE_S).clamp(0.0, 1.0) as f32;
@@ -175,12 +205,19 @@ impl Bubble {
                 let back = ui.interact(rect, ui.scope_id().with("paper"), Sense::click());
                 clicked = back.clicked();
                 let painter = ui.painter();
-                let radius = CornerRadius::same(16);
-                painter.add(widgets::shadow().as_shape(rect, radius));
-                painter.rect_filled(rect, radius, PAPER);
-                let edge = Stroke::new(1.0, INK.gamma_multiply(0.25));
-                painter.rect_stroke(rect, radius, edge, StrokeKind::Inside);
-                let text_rect = Rect::from_min_size(rect.min + PADDING, text_size);
+                let share = match stage {
+                    Stage::Opens(share) => share,
+                    _ => 1.0,
+                };
+                match look {
+                    Look::Bubble => paint(painter, rect),
+                    Look::Letter => notes::sheet(painter, rect, share),
+                    Look::Sign => notes::board(painter, rect, input.body.bottom(), share),
+                }
+                if stage != Stage::Open {
+                    return;
+                }
+                let text_rect = Rect::from_min_size(rect.min + padding, text_size);
                 painter
                     .with_clip_rect(text_rect)
                     .galley(text_rect.min, galley, INK);
@@ -222,7 +259,7 @@ impl Bubble {
             self.close();
         } else if question.is_none() && clicked {
             self.close();
-        } else if left <= FADE_S {
+        } else if left <= FADE_S || stage != Stage::Open {
             self.moving = true;
             ctx.request_repaint();
         } else {

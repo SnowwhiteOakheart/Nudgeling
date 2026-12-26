@@ -133,6 +133,7 @@ impl Corner {
         self.patience = 0.0;
         c.stop_gesture();
         c.stop_moving();
+        c.turn_to(0.0);
         self.enter(Phase::FadesOut);
     }
 

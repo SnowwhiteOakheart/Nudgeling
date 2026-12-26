@@ -167,6 +167,6 @@
     "handstand": {"bye": "J'ai encore la tête qui tourne après ce poirier. Salut !", "recall": "Je m'entraîne à faire le poirier. {name} n'en reviendra pas !"},
     "hide": {"bye": "La prochaine fois, tu ne me trouveras jamais ! À plus !", "recall": "{name} jouait à cache-cache avec moi ! Je ferais mieux de vérifier encore."}
   },
-  "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier"],
+  "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier", "une petite lanterne"],
   "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier"}
 }

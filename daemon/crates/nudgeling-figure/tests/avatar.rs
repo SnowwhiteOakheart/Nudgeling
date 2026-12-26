@@ -548,6 +548,29 @@ fn has_a_face_for_everything() {
 }
 
 #[test]
+fn everybody_can_blush() {
+    for (name, mut avatar) in avatars() {
+        avatar.update(FRAME);
+        assert_eq!(avatar.pose().blush, None, "{name}");
+        avatar.set_expression("blush", 0.8);
+        avatar.set_facing(1.0);
+        for _ in 0..60 {
+            avatar.update(FRAME);
+        }
+        let blush = avatar.pose().blush.expect(&name);
+        assert!(blush.material < avatar.model().materials.len(), "{name}");
+        // The cheeks turn with the head and lie a little below the eyes.
+        let left = blush.into.inverse().transform_point3(Vec3::X * blush.apart);
+        let below = (avatar.eye_position().y - left.y) / avatar.height();
+        assert!((-0.02..0.06).contains(&below), "{name}: {below}");
+        assert!(left.z < avatar.eye_position().z, "{name} looks to its left");
+        avatar.set_expression("blush", 0.0);
+        avatar.update(FRAME);
+        assert_eq!(avatar.pose().blush, None, "{name}");
+    }
+}
+
+#[test]
 fn learns_dances_from_files() {
     let dance = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/quaternius-ual");
     let files = [

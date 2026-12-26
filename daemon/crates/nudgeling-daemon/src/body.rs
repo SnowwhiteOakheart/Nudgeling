@@ -173,7 +173,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 79] = [
+pub const ABILITIES: [Ability; 81] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -201,6 +201,8 @@ pub const ABILITIES: [Ability; 79] = [
     gesture("push_ups", Gesture::PushUps, true, "machst ein paar Liegestütze", "do a few push-ups"),
     gesture("show_back", Gesture::ShowBack, false, "drehst dich um, zeigst dem Nutzer deinen Rücken und bleibst so stehen", "turn around, show the user your back and stay like that"),
     gesture("face_user", Gesture::FaceUser, false, "drehst dich wieder zum Nutzer", "turn to the user again"),
+    gesture("turn_left", Gesture::TurnLeft, false, "drehst dich eine Vierteldrehung nach links und bleibst so stehen", "turn to the left by a quarter turn and stay like that"),
+    gesture("turn_right", Gesture::TurnRight, false, "drehst dich eine Vierteldrehung nach rechts und bleibst so stehen", "turn to the right by a quarter turn and stay like that"),
     gesture("tilt_head_left", Gesture::TiltHeadLeft, false, "neigst den Kopf nach links", "tilt your head to the left"),
     gesture("tilt_head_right", Gesture::TiltHeadRight, false, "neigst den Kopf nach rechts", "tilt your head to the right"),
     gesture("look_up", Gesture::LookUp, false, "hebst den Kopf und schaust nach oben", "raise your head and look up"),
@@ -521,6 +523,8 @@ impl Body {
                 | Gesture::RaiseRightLeg
                 | Gesture::RaiseLeftLeg
                 | Gesture::ShowBack
+                | Gesture::TurnLeft
+                | Gesture::TurnRight
                 | Gesture::SwayHips
                 | Gesture::CircleHips
                 | Gesture::TouchToes
@@ -957,6 +961,10 @@ const GERMAN: &[Phrase] = &[
     Phrase { most: 3, ..phrase("cartwheel", &["radschlag"], &["radschlag"], &[]) },
     phrase("show_back", &["zeig", "zeige", "dreh", "drehe"], &["zeigen", "drehen", "umdrehen"], &[&["rücken"]]),
     phrase("turn_around", &["dreh", "drehe"], &["drehen"], &[&["kreis", "runde", "runden", "achse", "selbst", "selber"]]),
+    phrase("turn_left", &["dreh", "drehe"], &["drehen", "umdrehen"], &[&["dich"], &["links", "linke", "linken"]]),
+    phrase("turn_right", &["dreh", "drehe"], &["drehen", "umdrehen"], &[&["dich"], &["rechts", "rechte", "rechten"]]),
+    phrase("turn_left", MAKE_DE, MAKING_DE, &[&["vierteldrehung"], &["links"]]),
+    phrase("turn_right", MAKE_DE, MAKING_DE, &[&["vierteldrehung"], &["rechts"]]),
     phrase("face_user", &["dreh", "drehe"], &["drehen", "umdrehen", "zurückdrehen"], &[&["dich"], &["mir", "zurück", "wieder", "zurückdrehen"]]),
     phrase("face_user", &["schau", "schaue", "guck", "gucke", "sieh"], &["schauen", "anschauen", "angucken"], &[&["mich"], &["an", "anschauen", "angucken"]]),
     phrase("show_back", &["dreh", "drehe"], &["umdrehen"], &[&["dich"], &["um", "umdrehen"]]),
@@ -1093,6 +1101,8 @@ const ENGLISH: &[Phrase] = &[
     phrase("turn_around", &["turn"], &["turn"], &[&["circle"]]),
     phrase("look_left", &["turn"], &["turn"], &[&["head"], &["left"]]),
     phrase("look_right", &["turn"], &["turn"], &[&["head"], &["right"]]),
+    Phrase { most: 7, ..phrase("turn_left", &["turn", "face"], &["turn", "face"], &[&["left"]]) },
+    Phrase { most: 7, ..phrase("turn_right", &["turn", "face"], &["turn", "face"], &[&["right"]]) },
     phrase("tilt_head_left", &["tilt"], &["tilt"], &[&["head"], &["left"]]),
     phrase("tilt_head_right", &["tilt"], &["tilt"], &[&["head"]]),
     phrase("look_up", &["raise", "lift"], &["raise", "lift"], &[&["head"]]),
@@ -1438,6 +1448,10 @@ mod tests {
             ("Dreh dich wieder zu mir", "face_user"),
             ("Dreh dich wieder um", "face_user"),
             ("Schau mich an", "face_user"),
+            ("Dreh dich nach links", "turn_left"),
+            ("Dreh dich bitte mal nach rechts!", "turn_right"),
+            ("Kannst du dich wieder nach links drehen?", "turn_left"),
+            ("Mach eine Vierteldrehung nach rechts", "turn_right"),
             ("Dreh deinen Kopf nach links", "look_left"),
             ("Neig den Kopf nach links", "tilt_head_left"),
             ("Leg den Kopf schief", "tilt_head_right"),
@@ -1562,6 +1576,9 @@ mod tests {
             ("Please turn around", "show_back"),
             ("Show me your back", "show_back"),
             ("Turn back to me", "face_user"),
+            ("Turn to the left", "turn_left"),
+            ("Can you turn right, please?", "turn_right"),
+            ("Turn your head to the left", "look_left"),
             ("Look at me", "face_user"),
             ("Spin around", "turn_around"),
             ("Tilt your head", "tilt_head_right"),
