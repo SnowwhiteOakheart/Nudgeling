@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Added
 
 - On Linux your companion can look through the webcam too, after you agreed. This has not been tried with a real camera yet.
@@ -52,6 +54,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Chase a firefly: your companion runs after a small light that you lead around with the mouse pointer. It slips away twice before it is caught. Hold it too high, and your companion complains.
 - Click to the beat: while music is playing, a ring closes in on a dot beside your companion, and you click when they meet. If it hears no beat, it says so. Both games are in the menu under Together, or just ask for them.
 - Drop files onto your companion: it changes into a figure (.vrm or .glb) at once, keeps content folders for the next start, and says something about a picture or a text if its language model on this computer is running. Your files stay as they are.
+- Small signs show how your companion is: notes while it dances, a question mark while it thinks, drops of sweat during exercise and steam while it sulks. You can switch them off, together with the hearts, under Figure in the settings.
+- Your companion blushes when you pet it, praise it or make it shy, whatever figure you use.
+- In the rain your companion opens an umbrella, in the heat it uses a hand fan, and in the frost it wears a scarf and you can see its breath.
+- Now and then a reminder, an alarm or a remark arrives on a paper plane or stands on a small sign instead of being in the speech bubble.
+- Small keepsakes gather at the favourite place of your companion, for example a cushion, a plant or a cup. They come with what you experience together and can be switched off under Figure in the settings.
+- The album gets small pictures of first times, for example the first handstand, the first catch or the first visit. They show only your companion, never your desktop, and you can remove each of them.
 
 ### Changed
 
@@ -67,12 +75,6 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion finds its voice by itself when headphones or speakers are only plugged in after the start. The same goes for the microphone.
 - A window that your companion made narrower gets its size back at the next start if the program ended unexpectedly. If you changed the window since, it stays as it is.
 - Say "Turn to the left" or "Turn to the right" and your companion makes a quarter turn and stays like that until you tell it otherwise. "Look at me" turns it back.
-- Small signs show how your companion is: notes while it dances, a question mark while it thinks, drops of sweat during exercise and steam while it sulks. You can switch them off, together with the hearts, under Figure in the settings.
-- Your companion blushes when you pet it, praise it or make it shy, whatever figure you use.
-- In the rain your companion opens an umbrella, in the heat it uses a hand fan, and in the frost it wears a scarf and you can see its breath.
-- Now and then a reminder, an alarm or a remark arrives on a paper plane or stands on a small sign instead of being in the speech bubble.
-- Small keepsakes gather at the favourite place of your companion, for example a cushion, a plant or a cup. They come with what you experience together and can be switched off under Figure in the settings.
-- The album gets small pictures of first times, for example the first handstand, the first catch or the first visit. They show only your companion, never your desktop, and you can remove each of them.
 
 ## [0.7.0] - 2026-12-25
 

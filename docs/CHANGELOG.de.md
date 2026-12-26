@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 ### Added
 
 - Auch unter Linux kann dein Begleiter durch die Webcam schauen, nachdem du zugestimmt hast. Mit einer echten Kamera ist das noch nicht erprobt.
@@ -51,6 +53,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Glühwürmchen jagen: Deine Figur rennt einem kleinen Licht nach, das du mit dem Mauszeiger führst. Zweimal entwischt es ihr, dann hat sie es. Hältst du es zu hoch, beschwert sie sich.
 - Im Takt klicken: Läuft Musik, zieht sich neben deiner Figur ein Ring um einen Punkt zusammen, und du klickst, wenn sie sich treffen. Hört sie keinen Takt, sagt sie es. Beide Spiele stehen im Menü unter Zusammen, oder du fragst einfach danach.
 - Zieh Dateien auf deine Figur: In eine Figur (.vrm oder .glb) verwandelt sie sich sofort, Inhaltsordner behält sie für den nächsten Start, und zu einem Bild oder Text sagt sie etwas, wenn ihr Sprachmodell auf diesem Computer läuft. Deine Dateien bleiben, wie sie sind.
+- Kleine Zeichen zeigen, wie es deiner Figur geht: Noten beim Tanzen, ein Fragezeichen beim Nachdenken, Schweißtropfen beim Sport und Dampfwolken beim Schmollen. Du kannst sie samt den Herzen in den Einstellungen unter Figur abschalten.
+- Deine Figur wird rot, wenn du sie streichelst, lobst oder in Verlegenheit bringst, egal welche Figur du benutzt.
+- Bei Regen spannt deine Figur einen Schirm auf, bei Hitze fächelt sie sich mit einem Fächer Luft zu, und bei Frost trägt sie einen Schal und man sieht ihren Atem.
+- Ab und zu kommt eine Erinnerung, ein Wecker oder eine Bemerkung per Papierflieger oder steht auf einem kleinen Schild statt in der Sprechblase.
+- Am Lieblingsplatz deiner Figur sammeln sich kleine Andenken, zum Beispiel ein Kissen, eine Pflanze oder eine Tasse. Sie kommen mit dem, was ihr zusammen erlebt, und lassen sich in den Einstellungen unter Figur abschalten.
+- Im Album kleben jetzt kleine Bilder von ersten Malen, zum Beispiel vom ersten Handstand, vom ersten Fang oder vom ersten Besuch. Darauf ist nur deine Figur zu sehen, nie dein Desktop, und jedes Bild lässt sich entfernen.
 
 ### Changed
 
@@ -66,12 +74,6 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur findet ihre Stimme von selbst, wenn du Kopfhörer oder Lautsprecher erst nach dem Start anschließt. Das gilt auch für das Mikrofon.
 - Ein Fenster, das deine Figur schmaler gemacht hat, bekommt beim nächsten Start seine Größe zurück, falls das Programm unerwartet endete. Hast du das Fenster seitdem verändert, bleibt es, wie es ist.
 - Sag „Dreh dich nach links“ oder „Dreh dich nach rechts“, und deine Figur macht eine Vierteldrehung und bleibt so stehen, bis du etwas anderes sagst. Mit „Schau mich an“ dreht sie sich zurück.
-- Kleine Zeichen zeigen, wie es deiner Figur geht: Noten beim Tanzen, ein Fragezeichen beim Nachdenken, Schweißtropfen beim Sport und Dampfwolken beim Schmollen. Du kannst sie samt den Herzen in den Einstellungen unter Figur abschalten.
-- Deine Figur wird rot, wenn du sie streichelst, lobst oder in Verlegenheit bringst, egal welche Figur du benutzt.
-- Bei Regen spannt deine Figur einen Schirm auf, bei Hitze fächelt sie sich mit einem Fächer Luft zu, und bei Frost trägt sie einen Schal und man sieht ihren Atem.
-- Ab und zu kommt eine Erinnerung, ein Wecker oder eine Bemerkung per Papierflieger oder steht auf einem kleinen Schild statt in der Sprechblase.
-- Am Lieblingsplatz deiner Figur sammeln sich kleine Andenken, zum Beispiel ein Kissen, eine Pflanze oder eine Tasse. Sie kommen mit dem, was ihr zusammen erlebt, und lassen sich in den Einstellungen unter Figur abschalten.
-- Im Album kleben jetzt kleine Bilder von ersten Malen, zum Beispiel vom ersten Handstand, vom ersten Fang oder vom ersten Besuch. Darauf ist nur deine Figur zu sehen, nie dein Desktop, und jedes Bild lässt sich entfernen.
 
 ## [0.7.0] - 2026-12-25
 

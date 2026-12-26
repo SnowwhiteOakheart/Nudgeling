@@ -17,11 +17,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the list of figures to download, clicked through in the menu
 - the character: whether its growth over weeks feels right, its postures and the play of its face while it talks
 - the quiet foley sounds besides reading, judged by ear
-- knocking on a window's title bar (desktop knocking worked) and waving the pointer quickly in front of her face, both changed after the second test
-- typing into the open menu what she should do, lying down while she already sits, and commands in the language of the menus (pose visuals and floor lying worked)
-- her remark about a firefly held too high (pointer-led firefly chase and rhythm game while dancing worked)
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
-- charades: guessing by voice, and her lines read aloud (German UI buttons worked)
+- charades: guessing by voice (buttons and her lines read aloud worked)
 - paper planes and little signs, and the props for the weather
 
 **Music, weather and games**
