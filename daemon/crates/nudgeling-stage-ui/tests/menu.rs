@@ -9,8 +9,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
-    DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars,
-    OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceState,
+    DiaryPage, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse, Language, MemoryItem, MoodLabel,
+    NeedBars, OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceState,
     WeatherProblem,
 };
 use nudgeling_stage_ui::{
@@ -119,10 +119,15 @@ fn input() -> UiInput {
                 FirstItem {
                     title: "Zum ersten Mal zusammen getanzt".into(),
                     day: Some("24.12.2026".into()),
+                    photo: Some(FirstPhoto {
+                        id: "danced".into(),
+                        path: "no/such/picture.png".into(),
+                    }),
                 },
                 FirstItem {
                     title: "Zum ersten Mal zusammen Ball gespielt".into(),
                     day: None,
+                    photo: None,
                 },
             ],
         },
@@ -797,6 +802,15 @@ fn figures_from_the_internet() {
         let h = open(input, Page::MoreFigures);
         assert!(h.query_by_label_contains(words).is_some(), "{words}");
     }
+}
+
+#[test]
+fn a_picture_leaves_the_album_only_if_one_means_it() {
+    let mut h = open(input(), Page::Album);
+    click(&mut h, "Bild entfernen: Zum ersten Mal zusammen getanzt");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Entfernen?");
+    assert_eq!(events(&mut h), [UiEvent::PhotoRemoved("danced".into())]);
 }
 
 #[test]

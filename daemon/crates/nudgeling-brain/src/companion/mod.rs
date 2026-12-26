@@ -241,6 +241,8 @@ pub struct Companion {
     /// It does not look in from a corner before this.
     next_corner_ms: i64,
     dirty: bool,
+    /// Happened for the first time, and nobody took a picture yet.
+    new_firsts: Vec<progress::First>,
     /// See [`Self::set_strict`].
     strict: bool,
     asleep_since: Option<i64>,
@@ -279,6 +281,7 @@ impl Companion {
             next_idle_ms: now.ms + 60_000,
             next_corner_ms: now.ms + CORNER_FIRST_MS,
             dirty: false,
+            new_firsts: Vec::new(),
             strict: false,
             asleep_since: None,
             sleeps_until_ms: 0,

@@ -8,7 +8,7 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AudioDevice, AudioUse, BallState, BlossomColor,
     BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
-    FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
+    FirstItem, FirstPhoto, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
     InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem,
     MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure,
     QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem,
@@ -751,6 +751,10 @@ fn tasks_and_album() {
     let first = |title: &str, day: Option<&str>| FirstItem {
         title: title.into(),
         day: day.map(Into::into),
+        photo: day.map(|_| FirstPhoto {
+            id: "danced".into(),
+            path: "photos/danced.png".into(),
+        }),
     };
     assert_daemon(
         &DaemonToStage::Album {
@@ -774,7 +778,8 @@ fn tasks_and_album() {
             "type": "album",
             "skills": [{"name": "Angeln", "level": 2, "progress": 0.5}],
             "catches": [{"name": "Stiefel", "count": 3}],
-            "firsts": [{"title": "Tanz", "day": "1.2.2026"}, {"title": "Ball"}],
+            "firsts": [{"title": "Tanz", "day": "1.2.2026",
+                "photo": {"id": "danced", "path": "photos/danced.png"}}, {"title": "Ball"}],
             "pages": [{"id": "2026-02-01", "day": "1.2.2026", "text": "Schön war es."}]
         }),
     );
@@ -1481,6 +1486,13 @@ fn name_and_looks_of_the_figure() {
         &DaemonToStage::RequestPortrait,
         json!({"type": "request_portrait"}),
     );
+    assert_daemon(
+        &DaemonToStage::TakePhoto {
+            id: "handstand".into(),
+            after_ms: 500,
+        },
+        json!({"type": "take_photo", "id": "handstand", "after_ms": 500}),
+    );
     assert_stage(
         &StageToDaemon::FigureShown {
             file: "mira.vrm".into(),
@@ -1498,5 +1510,18 @@ fn name_and_looks_of_the_figure() {
     assert_stage(
         &StageToDaemon::Portrait { png: "Zm9v".into() },
         json!({"type": "portrait", "png": "Zm9v"}),
+    );
+    assert_stage(
+        &StageToDaemon::Photo {
+            id: "handstand".into(),
+            png: "Zm9v".into(),
+        },
+        json!({"type": "photo", "id": "handstand", "png": "Zm9v"}),
+    );
+    assert_stage(
+        &StageToDaemon::RemovePhoto {
+            id: "handstand".into(),
+        },
+        json!({"type": "remove_photo", "id": "handstand"}),
     );
 }

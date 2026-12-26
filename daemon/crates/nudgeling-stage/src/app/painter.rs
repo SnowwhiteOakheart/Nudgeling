@@ -1,5 +1,6 @@
 //! Draws figure and UI into a picture (window or not).
 
+use super::photo::{self, Photo};
 use super::portrait::{self, Portrait};
 use crate::Stage;
 use egui::{ClippedPrimitive, TexturesDelta};
@@ -81,6 +82,30 @@ impl Painter {
         Portrait {
             card: card.clone(),
             textures,
+        }
+    }
+
+    /// The figure with everything it holds, but without the desktop.
+    pub fn photo(&mut self, card: &Card, stage: &Stage) -> Photo {
+        let rig = stage.rig();
+        self.upload(rig.model());
+        self.renderer.resize(photo::WIDTH, photo::HEIGHT);
+        self.renderer.set_opacity(1.0);
+        self.renderer.cover_to(None);
+        self.renderer.hide_behind(None);
+        let texture = offscreen::target(card, photo::WIDTH, photo::HEIGHT, self.format);
+        let view = texture.create_view(&TextureViewDescriptor::default());
+        let mut encoder = card
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor::default());
+        let (pose, lights) = (Some(rig.pose()), Lights::default());
+        let camera = photo::camera(rig);
+        self.renderer
+            .draw(&mut encoder, &view, &camera, pose, &stage.props(), &lights);
+        card.queue.submit([encoder.finish()]);
+        Photo {
+            card: card.clone(),
+            texture,
         }
     }
 

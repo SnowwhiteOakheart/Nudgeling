@@ -45,7 +45,9 @@ mostly does, but it has a will of its own; ask again and it gives in.
 **It greets you** when it starts, with a word that fits the hour, the weather or the season. On a new day it also picks up something from
 yesterday or last week. During the quiet hours it only writes its greeting.
 
-**Its diary**: in the evening it writes two or three sentences about the day. The pages are in the album, and the cross removes one. What
+**Its diary**: in the evening it writes two or three sentences about the day. The pages are in the album, and the cross removes one.
+The album also keeps small pictures of first times, such as the first handstand. They show only the figure, never your desktop, stay on this
+computer and are not part of the backups; the cross beside a picture deletes it. What
 you talked about only gets in if it may remember conversations.
 
 **Do things together**, on the pages "Together" and "Album" of the menu or by voice:

@@ -44,6 +44,7 @@ use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
 use crate::packs::Packs;
 use crate::perch::Percher;
+use crate::photos::Photos;
 use crate::playtime::{self, Playtime, Room};
 use crate::plugins::Plugins;
 use crate::recollection;
@@ -1518,6 +1519,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         Arc::clone(&conversation),
         life::load_companion(memory.as_deref(), config.temperament, seed),
     );
+    life.keeps_photos(Photos::in_data(&config.data_dir));
     let runner = Arc::new(ActionRunner::new(
         Arc::clone(&desktop),
         hub.clone(),
@@ -2216,6 +2218,24 @@ async fn stage_event_loop(ctx: Ctx) {
                         ctx.loading_figures.store(false, Ordering::Relaxed);
                     });
                 }
+            }
+            StageToDaemon::Photo { id, png } => {
+                let life = ctx.life.clone();
+                tokio::task::spawn_blocking(move || {
+                    let kept = life.photos().map(|photos| photos.keep(&id, &png));
+                    if let Some(Err(err)) = kept {
+                        tracing::warn!(%id, "photo not kept: {err:#}");
+                    }
+                });
+            }
+            StageToDaemon::RemovePhoto { id } => {
+                let life = ctx.life.clone();
+                tokio::task::spawn_blocking(move || {
+                    let removed = life.photos().map(|photos| photos.remove(&id));
+                    if let Some(Err(err)) = removed {
+                        tracing::warn!(%id, "photo not removed: {err:#}");
+                    }
+                });
             }
             StageToDaemon::RemoveDiaryPage { id } => {
                 let day = id.parse::<chrono::NaiveDate>().ok();

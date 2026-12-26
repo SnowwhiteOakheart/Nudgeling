@@ -50,6 +50,7 @@ use crate::ipc::StageHub;
 use crate::notes::Notes;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
+use crate::photos::Photos;
 use crate::playtime::is_short;
 use crate::recollection;
 use crate::reflexes::{Games, Reflexes};
@@ -359,6 +360,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                     day.format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
                         .to_string()
                 }),
+                photo: None,
             })
             .collect(),
         pages: state
@@ -481,6 +483,8 @@ pub struct Life {
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
     shown: Arc<Mutex<[Option<DaemonToStage>; 5]>>,
+    /// The pictures in its album.
+    photos: Arc<OnceLock<Photos>>,
     /// What the stage knows of its keepsakes.
     keepsakes: Arc<Mutex<Option<DaemonToStage>>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
@@ -551,6 +555,7 @@ impl Life {
             eyes: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
+            photos: Arc::default(),
             keepsakes: Arc::default(),
             hidden: Arc::default(),
             wants_front: Arc::default(),
@@ -1199,7 +1204,11 @@ impl Life {
             let fitness = DaemonToStage::Fitness {
                 skill: state.skills.mastery(Skill::Acrobatics),
             };
-            [inner, clocks, tasks, album(state, language), fitness]
+            let mut album = album(state, language);
+            if let Some(photos) = self.photos.get() {
+                photos.stick_into(&mut album);
+            }
+            [inner, clocks, tasks, album, fitness]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {
@@ -1209,6 +1218,33 @@ impl Life {
             }
         }
         self.tell_keepsakes();
+        self.photographs();
+    }
+
+    /// From now on there are pictures of what happens for the first time.
+    pub fn keeps_photos(&self, photos: Photos) {
+        // Only at the start.
+        let _ = self.photos.set(photos);
+    }
+
+    /// The pictures in its album, if it keeps any.
+    #[must_use]
+    pub fn photos(&self) -> Option<&Photos> {
+        self.photos.get()
+    }
+
+    /// Wants a picture of what just happened for the first time.
+    fn photographs(&self) {
+        let new = lock(&self.companion).take_new_firsts();
+        if self.photos.get().is_none() {
+            return;
+        }
+        for first in new {
+            if let Some(after_ms) = first.photo_after_ms() {
+                let id = first.id().to_owned();
+                self.hub.send(DaemonToStage::TakePhoto { id, after_ms });
+            }
+        }
     }
 
     fn lock_keepsakes(&self) -> MutexGuard<'_, Option<DaemonToStage>> {
@@ -1325,6 +1361,7 @@ impl Life {
         const SONGS_EVERY: Duration = Duration::from_secs(60 * 60);
         tracing::debug!("music, it dances along");
         lock(&self.companion).danced(now, true);
+        self.photographs();
         let is_new = {
             let mut senses = self.lock_senses();
             let is_new = senses.next_song.is_none_or(|next| Instant::now() >= next);
@@ -1424,7 +1461,10 @@ impl Life {
             }
             HandstandState::Down | HandstandState::Failed | HandstandState::Fell => None,
         };
-        if state != HandstandState::Up {
+        if state == HandstandState::Up {
+            lock(&self.companion).upside_down(Now::at(&Local::now()));
+            self.photographs();
+        } else {
             // One learns from the failed ones too.
             lock(&self.companion).exercised();
         }
@@ -1547,6 +1587,7 @@ impl Life {
             companion.first(Now::at(&Local::now()), First::Visit);
             companion.remarks(Topic::FriendComes)
         };
+        self.photographs();
         self.react(Reaction {
             gesture: Some(Gesture::Wave),
             ..reaction
@@ -3231,7 +3272,11 @@ mod tests {
             companion.state().skills.mastery(Skill::Acrobatics)
         };
         let before = skill();
+        let takes = |command: Result<DaemonToStage, _>| matches!(command, Ok(DaemonToStage::TakePhoto { id, .. }) if id == "handstand");
+        let nowhere = std::env::temp_dir().join("nudgeling-no-photos");
+        life.keeps_photos(Photos::in_data(&nowhere));
         life.on_its_hands(HandstandState::Up, 0.0);
+        assert!(takes(events.try_recv()), "the first one");
         assert!(skill() <= before, "not over yet");
         tokio::time::advance(Duration::from_secs(7)).await;
         life.comments_on_stunt();

@@ -568,6 +568,17 @@ pub enum DaemonToStage {
     /// [`StageToDaemon::Portrait`] as soon as the figure can be seen.
     RequestPortrait,
 
+    /// Something happens for the first time: a picture of the figure and what
+    /// it holds, without the desktop. The stage answers with
+    /// [`StageToDaemon::Photo`], or not at all if nobody sees the figure.
+    TakePhoto {
+        /// What for.
+        id: String,
+        /// Until the best moment.
+        #[serde(default)]
+        after_ms: u32,
+    },
+
     /// Vanish for a while and look in from a corner of the screen, only the head
     /// and very large. It returns by itself.
     PeekFromCorner,
@@ -752,6 +763,18 @@ pub struct FirstItem {
     /// The day, written out; missing = still to come.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<String>,
+    /// A picture of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<FirstPhoto>,
+}
+
+/// A picture in the album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstPhoto {
+    /// For [`StageToDaemon::RemovePhoto`].
+    pub id: String,
+    /// The PNG on this computer.
+    pub path: String,
 }
 
 /// Why there is no weather for the place the user wants.
@@ -1613,6 +1636,20 @@ pub enum StageToDaemon {
     Portrait {
         /// A PNG in base64, see [`crate::base64`].
         png: String,
+    },
+
+    /// What [`DaemonToStage::TakePhoto`] asked for.
+    Photo {
+        /// As it was asked for.
+        id: String,
+        /// A PNG in base64, see [`crate::base64`].
+        png: String,
+    },
+
+    /// The user removes a picture from the album.
+    RemovePhoto {
+        /// [`FirstPhoto::id`].
+        id: String,
     },
 
     /// The user removes a page of the diary.

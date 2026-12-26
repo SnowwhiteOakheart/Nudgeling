@@ -38,6 +38,7 @@ use crate::meal::Meal;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
+use crate::photos::Photos;
 use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
@@ -109,6 +110,9 @@ pub enum Request {
     /// Draw the figure as in a mirror and send it as
     /// [`StageToDaemon::Portrait`].
     TakePortrait,
+    /// Draw the figure as it is right now, without the desktop, and send it as
+    /// [`StageToDaemon::Photo`] for this.
+    TakePhoto(String),
     Quit,
 }
 
@@ -124,6 +128,7 @@ pub struct Stage {
     caress: Caress,
     emotes: Emotes,
     keepsakes: Keepsakes,
+    photos: Photos,
     shove: Shove,
     game: HideAndSeek,
     meal: Meal,
@@ -205,6 +210,7 @@ impl Stage {
             caress: Caress::default(),
             emotes: Emotes::default(),
             keepsakes: Keepsakes::default(),
+            photos: Photos::default(),
             shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
@@ -849,6 +855,7 @@ impl Stage {
             self.calm_time + delta
         };
         self.update_portrait(delta);
+        self.update_photos(delta);
         self.update_clicks(delta);
         self.update_hand(delta);
         self.report_state(delta);
@@ -954,6 +961,18 @@ impl Stage {
         };
         self.ui.own_name = name;
         self.outgoing.push(message);
+    }
+
+    /// Takes the pictures for the album in the middle of whatever it does.
+    fn update_photos(&mut self, delta: f32) {
+        let shows = self.controller.visible
+            && self.opacity() > 0.99
+            && !self.doorway.is_crossing()
+            && !self.controller.is_carried()
+            && self.covered_to().is_none();
+        let due = self.photos.update(delta, shows);
+        self.requests
+            .extend(due.into_iter().map(Request::TakePhoto));
     }
 
     /// Takes the portrait once the figure stands there in full; after a while

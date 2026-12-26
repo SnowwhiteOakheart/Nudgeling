@@ -53,6 +53,14 @@ pub fn run(options: Options) -> anyhow::Result<()> {
                     stage.model_loaded(&path, rig);
                 }
                 Request::OpenFolder(_) | Request::MovePointer(_) => {}
+                Request::TakePhoto(id) => {
+                    let photo = open(&mut graphics)
+                        .and_then(|(card, painter)| Ok(painter.photo(card, &stage).encoded()?));
+                    match photo {
+                        Ok(png) => client.send(StageToDaemon::Photo { id, png }),
+                        Err(err) => tracing::warn!("no photo: {err:#}"),
+                    }
+                }
                 Request::TakePortrait => match portrait(&mut graphics, &stage) {
                     Ok(png) => client.send(StageToDaemon::Portrait { png }),
                     Err(err) => tracing::warn!("no portrait: {err:#}"),
@@ -64,14 +72,18 @@ pub fn run(options: Options) -> anyhow::Result<()> {
     }
 }
 
-/// The only thing it draws, so the card is opened for the first one.
-fn portrait(graphics: &mut Option<(Card, Painter)>, stage: &Stage) -> anyhow::Result<String> {
-    let (card, painter) = if let Some(graphics) = graphics {
-        graphics
-    } else {
+/// Pictures of the figure are the only thing it draws, so the card is opened
+/// for the first one.
+fn open(graphics: &mut Option<(Card, Painter)>) -> anyhow::Result<&mut (Card, Painter)> {
+    if graphics.is_none() {
         let card = Card::headless(PowerPreference::LowPower)?;
         let painter = Painter::new(&card, TextureFormat::Rgba8Unorm, false);
-        graphics.insert((card, painter))
-    };
+        *graphics = Some((card, painter));
+    }
+    graphics.as_mut().context("no card")
+}
+
+fn portrait(graphics: &mut Option<(Card, Painter)>, stage: &Stage) -> anyhow::Result<String> {
+    let (card, painter) = open(graphics)?;
     Ok(painter.portrait(card, stage).encoded()?)
 }

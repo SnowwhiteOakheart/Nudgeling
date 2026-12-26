@@ -151,6 +151,8 @@ texts! {
     Diary: "Tagebuch", "Diary";
     DiaryHelp: "Abends schreibt Nudgeling auf, wie der Tag war.", "In the evening it writes down how the day was.";
     DiaryAll: "Alle Seiten", "All pages";
+    ReallyRemove: "Entfernen?", "Remove?";
+    RemovePhoto: "Bild entfernen", "Remove the picture";
     TearOut: "Seite entfernen", "Remove the page";
     LooksUp: "Im Internet nachsehen", "Look things up";
     LooksUpHelp: "Fragst du etwas, das Nudgeling nicht weiß, sucht es über Exa oder bei Wikipedia, bei Fragen zum laufenden Lied nur bei Wikipedia. Ins Internet gehen nur die Suchwörter.", "If you ask something Nudgeling does not know, it searches with Exa or the Wikipedia, about the song that is playing only the Wikipedia. Only the words to search for go to the internet.";

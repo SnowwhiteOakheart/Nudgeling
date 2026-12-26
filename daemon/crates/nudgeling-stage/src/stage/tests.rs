@@ -1064,6 +1064,21 @@ fn starts_games_when_told_to() {
 }
 
 #[test]
+fn takes_a_photo_in_the_middle_of_it() {
+    let mut stage = stage_with(Options::default());
+    run(&mut stage, 1.0);
+    stage.on_message(DaemonToStage::TakePhoto {
+        id: "danced".into(),
+        after_ms: 500,
+    });
+    let photo = Request::TakePhoto("danced".into());
+    run(&mut stage, 0.3);
+    assert!(!stage.take_requests().contains(&photo));
+    run(&mut stage, 0.5);
+    assert!(stage.take_requests().contains(&photo));
+}
+
+#[test]
 fn takes_a_portrait_once_it_stands_there() {
     let mut stage = stage_with(Options {
         model: Some("missing/mira_falk.vrm".into()),

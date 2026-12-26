@@ -306,9 +306,16 @@ impl Companion {
 
     /// Notes a first time in the album.
     pub fn first(&mut self, now: Now, first: First) {
-        self.state.album.note(first, now.day);
+        if self.state.album.note(first, now.day) {
+            self.new_firsts.push(first);
+        }
         self.state.journal.note(first, now.day);
         self.dirty = true;
+    }
+
+    /// What happened for the first time since the last call.
+    pub fn take_new_firsts(&mut self) -> Vec<First> {
+        std::mem::take(&mut self.new_firsts)
     }
 
     /// The day it should write into its diary about now, if any. `quiet_from`:
@@ -399,6 +406,11 @@ impl Companion {
     pub fn climbed(&mut self, now: Now) {
         self.practised(Skill::Climbing);
         self.first(now, First::Climbed);
+    }
+
+    /// It stands on its hands.
+    pub fn upside_down(&mut self, now: Now) {
+        self.first(now, First::Handstand);
     }
 
     /// It tried a handstand, a somersault or the like.

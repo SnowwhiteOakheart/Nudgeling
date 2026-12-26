@@ -296,6 +296,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Text(text) => UiEvent::Tell(StageToDaemon::UserText { text }),
         E::SettingsChanged(change) => UiEvent::Tell(change.into_message()),
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
+        E::PhotoRemoved(id) => UiEvent::Tell(StageToDaemon::RemovePhoto { id }),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::MemoryForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetMemory { id }),
         E::GarmentSwitched { id, on } => UiEvent::GarmentSwitched { id, on },

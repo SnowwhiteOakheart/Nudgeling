@@ -7,6 +7,7 @@ mod album;
 mod games;
 mod home;
 mod pages;
+mod photos;
 mod settings;
 mod together;
 mod weather;
@@ -151,6 +152,8 @@ enum Sure {
     Forget(i64),
     /// The page of the diary in this place.
     TearOut(usize),
+    /// The picture of the first time in this place.
+    RemovePhoto(usize),
 }
 
 /// Top-left corner beside `body`, on the side with more room, inside `area`.
@@ -213,6 +216,7 @@ pub(crate) struct Menu {
     /// Name of a town, for the weather.
     town: String,
     about: about::About,
+    photos: photos::Photos,
     /// What is typed as the name of the figure, and what it was filled with:
     /// file and name.
     figure_name: String,
@@ -246,6 +250,7 @@ impl Menu {
             new_task: String::new(),
             town: String::new(),
             about: about::About::default(),
+            photos: photos::Photos::default(),
             figure_name: String::new(),
             name_filled: None,
             searched: String::new(),
@@ -292,6 +297,7 @@ impl Menu {
         }
         self.send_pending(events);
         self.sure = None;
+        self.photos.drop_all();
         self.open = false;
         self.rect = None;
         self.typed.clear();
@@ -313,6 +319,9 @@ impl Menu {
         }
         if page == Page::About {
             self.about.starts();
+        }
+        if page != Page::Album {
+            self.photos.drop_all();
         }
         self.sure = None;
         self.page = page;

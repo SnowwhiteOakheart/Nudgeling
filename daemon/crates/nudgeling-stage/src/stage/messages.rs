@@ -380,6 +380,7 @@ impl Stage {
                 });
             }
             M::FigureName { chosen } => self.ui.chosen_name = chosen,
+            M::TakePhoto { id, after_ms } => self.photos.wants(id, after_ms),
             M::RequestPortrait => self.portrait_due = Some(0.0),
             M::WeatherPlace {
                 name,

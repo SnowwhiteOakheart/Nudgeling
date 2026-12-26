@@ -146,6 +146,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = Path::new(&folder);
     std::fs::create_dir_all(folder)?;
     for name in names {
+        // "photo_<scene>": the picture of it for the album.
+        let (is_photo, name) = match name.strip_prefix("photo_") {
+            Some(scene) => (true, scene.to_owned()),
+            None => (false, name),
+        };
         println!("{name}");
         let monitor = Monitor {
             rect: ScreenRect::new(0, 0, 1920, 1080),
@@ -549,6 +554,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if !name.contains('@') {
             s.play(1.1);
+        }
+        if is_photo {
+            let mut painter = Painter::new(&s.card, wgpu::TextureFormat::Rgba8Unorm, false);
+            let picture = painter.photo(&s.card, &s.stage).picture()?;
+            picture.save(&folder.join(format!("photo_{name}.png")))?;
+            s.picture.textures.clear();
+            continue;
         }
         s.save(&folder.join(format!("{name}.png")))?;
     }

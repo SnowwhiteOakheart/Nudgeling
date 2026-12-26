@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_protocol::{Activity, DaemonToStage, ScreenPoint};
 use tokio::time::Instant;
@@ -19,6 +20,9 @@ const WAY_TO_THE_SEAT: Duration = Duration::from_secs(40);
 /// It stays seated a little after fishing.
 const PACK_UP: Duration = Duration::from_secs(20);
 
+/// Shortly before the end it is still busy with it.
+const LAST_MOMENTS: Duration = Duration::from_secs(3);
+
 #[derive(Debug, Clone, Copy)]
 struct Current {
     activity: Activity,
@@ -28,6 +32,7 @@ struct Current {
     /// Not yet while it is on its way to a window.
     begun: Option<Instant>,
     length: Duration,
+    is_photographed: bool,
 }
 
 impl Current {
@@ -113,6 +118,7 @@ impl Pastimes {
             asked: Instant::now(),
             begun,
             length,
+            is_photographed: false,
         };
         *self.lock() = Some(current);
         if begun.is_some() {
@@ -151,6 +157,26 @@ impl Pastimes {
         }
     }
 
+    /// The first catch is only known once the rod is gone, so its picture is
+    /// taken just before. Without a catch it does not get into the album.
+    fn photographs(&self, activity: Activity) {
+        let is_first = activity == Activity::Fish
+            && life::lock(&self.companion)
+                .state()
+                .album
+                .day(First::Caught)
+                .is_none();
+        let is_new = self.lock().as_mut().is_some_and(|current| {
+            !std::mem::replace(&mut current.is_photographed, true) && is_first
+        });
+        if is_new {
+            self.hub.send(DaemonToStage::TakePhoto {
+                id: First::Caught.id().to_owned(),
+                after_ms: 0,
+            });
+        }
+    }
+
     /// Goes on; call about once a second. Returns what it says when it is done.
     pub fn tick(&self) -> Option<Reaction> {
         let current = (*self.lock())?;
@@ -172,6 +198,9 @@ impl Pastimes {
         }
         // When it wakes up is up to the companion.
         if current.is_open_ended() || begun.elapsed() < current.length {
+            if begun.elapsed() + LAST_MOMENTS >= current.length {
+                self.photographs(current.activity);
+            }
             return None;
         }
         self.end()?.1

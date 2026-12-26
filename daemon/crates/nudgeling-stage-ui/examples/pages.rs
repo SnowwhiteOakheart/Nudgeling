@@ -1,16 +1,19 @@
 //! Draws the pages of the settings into pictures, in both languages, whole and
 //! without a window, for the website:
-//! `cargo run -p nudgeling-stage-ui --example pages -- <folder>`.
+//! `cargo run -p nudgeling-stage-ui --example pages -- <folder> [photo.png]`.
+//! With a photo it draws the album with it instead.
 
 use std::path::PathBuf;
 
 use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
-    Accessory, AudioDevice, FigureVoice, Language, MakesRoom, Temperament, UiLanguage, VoiceState,
+    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, Temperament,
+    UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
-    AudioDevices, FigureEntry, Hours, Page, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
+    Album, AudioDevices, FigureEntry, Hours, Page, Settings, Shortcuts, Ui, UiInput, Voice,
+    WeatherPlace,
 };
 
 /// Large enough for the longest page.
@@ -102,18 +105,53 @@ fn input(language: UiLanguage) -> UiInput {
     }
 }
 
+/// With this picture in the album.
+fn input_with(language: UiLanguage, photo: Option<&str>) -> UiInput {
+    let first = |title: (&str, &str), day: Option<&str>| FirstItem {
+        title: language.pick(title.0, title.1).to_owned(),
+        day: day.map(Into::into),
+        photo: photo.filter(|_| day.is_some()).map(|path| FirstPhoto {
+            id: title.1.to_owned(),
+            path: path.to_owned(),
+        }),
+    };
+    let firsts = vec![
+        first(
+            ("Der erste Handstand", "First handstand"),
+            Some("24.12.2026"),
+        ),
+        first(
+            ("Zu deiner Musik getanzt", "Danced to your music"),
+            Some("25.12.2026"),
+        ),
+        first(("Der erste Besuch", "First visitor"), None),
+    ];
+    UiInput {
+        album: Album {
+            firsts,
+            ..Album::default()
+        },
+        ..input(language)
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = PathBuf::from(std::env::args().nth(1).ok_or("which folder?")?);
     std::fs::create_dir_all(&folder)?;
+    let photo = std::env::args().nth(2);
+    let mut pages = vec![
+        (Page::Figure, "figure"),
+        (Page::Behaviour, "behaviour"),
+        (Page::Voice, "voice"),
+        (Page::Microphones, "microphones"),
+        (Page::Weather, "weather"),
+        (Page::System, "system"),
+    ];
+    if photo.is_some() {
+        pages = vec![(Page::Album, "album")];
+    }
     for (language, short) in [(UiLanguage::De, "de"), (UiLanguage::En, "en")] {
-        for (page, name) in [
-            (Page::Figure, "figure"),
-            (Page::Behaviour, "behaviour"),
-            (Page::Voice, "voice"),
-            (Page::Microphones, "microphones"),
-            (Page::Weather, "weather"),
-            (Page::System, "system"),
-        ] {
+        for &(page, name) in &pages {
             let mut ui = Ui::new();
             ui.show_whole_pages();
             let mut harness = Harness::builder()
@@ -128,12 +166,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         menu.show(&ctx, input);
                     },
-                    (ui, input(language), false),
+                    (ui, input_with(language, photo.as_deref()), false),
                 );
             harness.state_mut().0.open_menu();
             harness.run_ok();
             harness.state_mut().0.show_page(page);
             harness.run_steps(6);
+            // The photos come from a thread.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            harness.run_steps(2);
             let around = harness.state().0.rects()[0];
             let picture = harness.render()?;
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

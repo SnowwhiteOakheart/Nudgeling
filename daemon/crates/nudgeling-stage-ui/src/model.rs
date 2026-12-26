@@ -435,6 +435,8 @@ pub enum UiEvent {
     MemoryForgotten(i64),
     /// Removes this page of the diary.
     DiaryPageRemoved(String),
+    /// Removes this picture from the album.
+    PhotoRemoved(String),
     /// Chose a model.
     FigureChosen(String),
     /// A [`GarmentEntry`] goes on or off.

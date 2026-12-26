@@ -2,8 +2,9 @@
 //! the user's list of tasks.
 
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, Vec2, pos2, vec2};
-use nudgeling_protocol::SkillItem;
+use nudgeling_protocol::{FirstItem, FirstPhoto, SkillItem};
 
+use super::photos::PAPER;
 use super::{Menu, Page, Sure, View};
 use crate::draw;
 use crate::model::UiEvent;
@@ -81,10 +82,61 @@ impl Menu {
                         );
                         let color = if first.day.is_some() { TEXT } else { DIM };
                         widgets::text(ui, &words, color, SMALL_PX + 1.0);
+                        if let Some(photo) = &first.photo {
+                            self.photo(ui, view, first, photo, events);
+                        }
                     });
                 });
             }
         });
+    }
+
+    /// A print with a white edge, and a button to throw it away.
+    fn photo(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        first: &FirstItem,
+        photo: &FirstPhoto,
+        events: &mut Vec<UiEvent>,
+    ) {
+        /// The picture is three wide and four high; below it is more paper.
+        const PICTURE: Vec2 = vec2(108.0, 144.0);
+        const EDGE: Vec2 = vec2(6.0, 6.0);
+        const FOOT: f32 = 10.0;
+        let place = view.input.album.firsts.iter().position(|f| f == first);
+        let sure = Sure::RemovePhoto(place.unwrap_or_default());
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let size = PICTURE + 2.0 * EDGE + vec2(0.0, FOOT);
+            let (paper, print) = ui.allocate_exact_size(size, Sense::hover());
+            print.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &first.title));
+            let inside = Rect::from_min_size(paper.min + EDGE, PICTURE);
+            let painter = ui.painter();
+            painter.rect_filled(paper, CornerRadius::same(3), PAPER);
+            painter.rect_filled(inside, CornerRadius::ZERO, CARD);
+            if let Some(texture) = self.photos.get(ui.ctx(), &photo.path) {
+                let all = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                painter.image(texture.id(), inside, all, egui::Color32::WHITE);
+            }
+            let clicked = if self.asks(sure) {
+                widgets::Button::new(view.t(T::ReallyRemove), Kind::Flat)
+                    .color(BAD)
+                    .sized(ui, vec2(92.0, 28.0))
+                    .clicked()
+            } else {
+                let name = format!("{}: {}", view.t(T::RemovePhoto), first.title);
+                widgets::icon_button(ui, &name, Kind::Flat, vec2(28.0, 28.0), |p, r| {
+                    draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
+                })
+                .clicked()
+            };
+            if clicked && self.confirmed(sure) {
+                events.push(UiEvent::PhotoRemoved(photo.id.clone()));
+            }
+        });
+        ui.add_space(6.0);
     }
 
     pub(super) fn diary(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
