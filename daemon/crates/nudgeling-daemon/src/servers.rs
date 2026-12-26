@@ -218,6 +218,10 @@ fn llm_args(cfg: &LlmServerConfig, layers: Option<u32>) -> Vec<String> {
     ];
     if !cfg.mmproj.is_empty() {
         args.extend(["--mmproj".into(), cfg.mmproj.clone()]);
+        if layers == Some(0) {
+            // Its eyes would go to the card all the same.
+            args.push("--no-mmproj-offload".into());
+        }
     }
     if cfg.n_cpu_moe > 0 {
         args.extend(["--n-cpu-moe".into(), cfg.n_cpu_moe.to_string()]);
@@ -366,6 +370,11 @@ mod tests {
             args[at + 1].clone()
         };
         assert_eq!((layers(None), layers(Some(12))), ("99".into(), "12".into()));
+        let mut seeing = config.llm.clone();
+        seeing.mmproj = "eyes.gguf".into();
+        let eyes_stay_off =
+            |layers| llm_args(&seeing, layers).contains(&"--no-mmproj-offload".to_owned());
+        assert!(eyes_stay_off(Some(0)) && !eyes_stay_off(Some(12)) && !eyes_stay_off(None));
         let has_no_card = |is_off| {
             let args = speech_args(&config.tts, "de", Path::new("voices"), is_off);
             args.contains(&"--no-gpu".to_owned())

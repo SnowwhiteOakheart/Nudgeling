@@ -636,7 +636,7 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
 fn quiet_sounds_have_a_switch_and_a_volume() {
     let mut h = open(input(), Page::Voice);
     assert!(h.query_by_label("Lautstärke der Geräusche").is_none());
-    click(&mut h, "Leise Geräusche");
+    switch(&mut h, "Leise Geräusche");
     assert_eq!(
         events(&mut h),
         [changed(SettingsChange {
