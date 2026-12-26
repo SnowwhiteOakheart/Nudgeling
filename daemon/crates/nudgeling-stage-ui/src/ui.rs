@@ -10,6 +10,7 @@ use crate::effects::{Effect, Effects};
 use crate::hand::Hand;
 use crate::menu::{Menu, Page};
 use crate::model::{FoodView, HandView, UiEvent, UiInput};
+use crate::notes::Look;
 use crate::random::Random;
 use crate::style;
 
@@ -84,7 +85,12 @@ impl Ui {
     /// Says something; ignored while a question is open. An empty text or no
     /// time takes the bubble away.
     pub fn show_bubble(&mut self, text: &str, duration: Duration) {
-        self.bubble.show_text(text, duration);
+        self.show_note(text, duration, Look::Bubble);
+    }
+
+    /// The same as a letter or on a sign.
+    pub fn show_note(&mut self, text: &str, duration: Duration, look: Look) {
+        self.bubble.show_text(text, duration, look);
     }
 
     /// Asks for permission with two buttons.

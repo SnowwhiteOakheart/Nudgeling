@@ -46,6 +46,7 @@ use crate::console::Attention;
 use crate::conversation::Conversation;
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
+use crate::notes::Notes;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::playtime::is_short;
@@ -458,6 +459,8 @@ pub struct Life {
     stage: Arc<Mutex<StageView>>,
     /// Counts faces, so an old timer does not wipe a newer face.
     faces: Arc<AtomicU64>,
+    /// Bubbles, letters and signs take turns.
+    notes: Arc<Notes>,
     /// The voice is still loading; greetings and alarms wait until then.
     voice_wait: Arc<Mutex<Option<Instant>>>,
     /// What it finds out for the greeting that is due.
@@ -556,6 +559,7 @@ impl Life {
             companion,
             stage: Arc::default(),
             faces: Arc::default(),
+            notes: Arc::default(),
             voice_wait: Arc::default(),
             news: Arc::default(),
             initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
@@ -1714,8 +1718,13 @@ impl Life {
         if self.is_talking() {
             return;
         }
-        self.bubble(&line, bubble_ms(&line));
         let conversation = self.conversation.get().filter(|c| c.has_voice());
+        // What it says aloud is a bubble.
+        if conversation.is_none() {
+            self.hub.send(self.notes.message(&line, bubble_ms(&line)));
+        } else {
+            self.bubble(&line, bubble_ms(&line));
+        }
         if let Some(conversation) = conversation.cloned() {
             tokio::spawn(async move {
                 let said = if model_may_know {
@@ -1799,7 +1808,7 @@ impl Life {
         self.wake_up();
         self.show(reaction);
         let line = reaction.line.as_deref().unwrap_or_default();
-        self.bubble(line, ALARM_BUBBLE_MS);
+        self.hub.send(self.notes.message(line, ALARM_BUBBLE_MS));
         let shown = self.hub.connected_stages() > 0;
         self.speak_when_free(line).await || shown
     }
@@ -2219,7 +2228,7 @@ impl Life {
     fn greets_quietly(&self, greeting: &Reaction) {
         self.show(greeting);
         if let Some(line) = &greeting.line {
-            self.bubble(line, bubble_ms(line));
+            self.hub.send(self.notes.message(line, bubble_ms(line)));
         }
     }
 
@@ -2961,7 +2970,10 @@ mod tests {
         let mut bubbles = move || {
             let mut said = 0;
             while let Ok(command) = commands.try_recv() {
-                said += usize::from(matches!(command, DaemonToStage::ShowBubble { .. }));
+                said += usize::from(matches!(
+                    command,
+                    DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+                ));
             }
             said
         };
@@ -3179,7 +3191,10 @@ mod tests {
         assert!(!waits(&life));
         let mut said = false;
         while let Ok(command) = events.try_recv() {
-            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+            said |= matches!(
+                command,
+                DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+            );
         }
         assert!(said);
 
@@ -3205,7 +3220,10 @@ mod tests {
         life.on_its_hands(HandstandState::Fell, 3.0);
         let mut said = false;
         while let Ok(command) = events.try_recv() {
-            said |= matches!(command, DaemonToStage::ShowBubble { .. });
+            said |= matches!(
+                command,
+                DaemonToStage::ShowBubble { .. } | DaemonToStage::ShowNote { .. }
+            );
         }
         assert!(said && !waits(&life));
     }

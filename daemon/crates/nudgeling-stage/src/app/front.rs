@@ -10,7 +10,7 @@ use egui::{
     Color32, ColorImage, Context, FullOutput, Id, LayerId, Order, Pos2, RawInput, TextureHandle,
     TextureOptions, pos2, vec2,
 };
-use nudgeling_protocol::{StageGame, StageToDaemon};
+use nudgeling_protocol::{NoteLook, StageGame, StageToDaemon};
 use nudgeling_stage_ui as ui;
 
 #[allow(missing_debug_implementations)]
@@ -150,6 +150,18 @@ impl Front {
             UiCommand::ShowBubble { text, duration_ms } => {
                 self.ui
                     .show_bubble(&text, Duration::from_millis(duration_ms.into()));
+            }
+            UiCommand::ShowNote {
+                text,
+                duration_ms,
+                look,
+            } => {
+                let look = match look {
+                    NoteLook::PaperPlane => ui::Look::Letter,
+                    NoteLook::Sign => ui::Look::Sign,
+                };
+                self.ui
+                    .show_note(&text, Duration::from_millis(duration_ms.into()), look);
             }
             UiCommand::Ask {
                 id,

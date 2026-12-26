@@ -10,10 +10,10 @@ use nudgeling_protocol::{
     BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
     FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
     InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
-    MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint,
-    ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together,
-    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours,
+    ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament,
+    Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState,
+    WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1090,6 +1090,19 @@ fn play_gesture_and_bubble() {
         },
         json!({"type": "show_bubble", "text": "Hallo!", "duration_ms": 4000}),
     );
+    for (look, name) in [
+        (NoteLook::PaperPlane, "paper_plane"),
+        (NoteLook::Sign, "sign"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::ShowNote {
+                text: "Tee!".into(),
+                duration_ms: 20_000,
+                look,
+            },
+            json!({"type": "show_note", "text": "Tee!", "duration_ms": 20_000, "look": name}),
+        );
+    }
 }
 
 #[test]

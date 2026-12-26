@@ -1039,8 +1039,9 @@ impl Stage {
         let ui = &mut self.ui;
         let head = self.corner.head();
         let figure = head.unwrap_or_else(|| c.screen_bounds().into());
-        // The bubble stays above the dice.
+        // The bubble stays above the dice and the umbrella.
         let above = self.dice.area(c).map_or(figure.min.y, |dice| dice.min.y);
+        let above = above - weather_props::above(c) * c.height_px();
         let figure = Rect {
             min: vec2(figure.min.x, figure.min.y.min(above)),
             max: figure.max,

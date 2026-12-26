@@ -409,6 +409,15 @@ impl Stage {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
             }
+            M::ShowNote {
+                text,
+                duration_ms,
+                look,
+            } => self.commands.push_back(UiCommand::ShowNote {
+                text,
+                duration_ms,
+                look,
+            }),
             M::AskConfirmation {
                 id,
                 text,

@@ -12,6 +12,7 @@ mod four;
 mod hand;
 mod menu;
 mod model;
+mod notes;
 mod random;
 pub mod style;
 pub mod text;
@@ -26,4 +27,5 @@ pub use model::{
     Album, AudioDevices, Bond, FigureEntry, FoodView, GarmentEntry, HandView, Hours, InnerLife,
     Settings, SettingsChange, Shortcuts, UiEvent, UiInput, Voice, WeatherPlace,
 };
+pub use notes::Look;
 pub use ui::Ui;

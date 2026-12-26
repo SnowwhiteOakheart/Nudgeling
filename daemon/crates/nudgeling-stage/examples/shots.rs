@@ -284,6 +284,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.tell(json!({"type": "show_bubble", "text": "Kuckuck! Was machst du da Spannendes?", "duration_ms": 8000}))?;
                 }
             }
+            // Something to read that is no bubble.
+            "letter" | "plane" | "signpost" => {
+                let look = if name == "signpost" { "sign" } else { "paper_plane" };
+                s.tell(json!({"type": "show_note", "text": "Es ist 15:30 Uhr: Zeit für deinen Tee!", "duration_ms": 8000, "look": look}))?;
+                if name == "plane" {
+                    // On its way.
+                    s.play(0.5);
+                    s.save(&folder.join("plane.png"))?;
+                    continue;
+                }
+                s.play(1.5);
+            }
             // Looks for an answer.
             "thinks" => {
                 s.tell(json!({"type": "set_expression", "expression": "focused", "weight": 0.4, "fade_ms": 200}))?;

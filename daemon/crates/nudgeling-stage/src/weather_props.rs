@@ -49,6 +49,13 @@ pub fn props(c: &Controller) -> Vec<Prop> {
     }
 }
 
+/// So far the umbrella stands above the head, in body heights.
+#[must_use]
+pub fn above(c: &Controller) -> f32 {
+    c.gesture()
+        .map_or(0.0, |gesture| 0.17 * gesture.umbrella(c.gesture_time()))
+}
+
 fn umbrella(c: &Controller, open: f32) -> Vec<Prop> {
     if open <= 0.0 {
         return Vec::new();

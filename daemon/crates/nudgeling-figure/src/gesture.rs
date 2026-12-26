@@ -1062,8 +1062,12 @@ mod tests {
         for (is_left, out) in [(true, 1.0), (false, -1.0)] {
             let at = |kind: G| kind.hand_target(is_left, 1.5, HEAD, HIPS, 1.6);
             assert!(at(G::Shiver).x * out < 0.0, "hugs itself");
-            assert!(at(G::Shelter).y > HEAD.y + 0.2, "over the head");
+            let at = |t| G::Shelter.hand_target(is_left, t, HEAD, HIPS, 1.6);
+            assert!(at(0.8).y > HEAD.y + 0.2, "over the head");
+            assert!(at(3.0).y < HEAD.y - 0.2, "holds the umbrella");
         }
+        assert!(G::Shelter.umbrella(0.8) == 0.0 && G::Shelter.umbrella(3.0) > 0.99);
+        assert!(G::Shelter.umbrella(5.35) == 0.0 && G::Fan.umbrella(2.0) == 0.0);
     }
 
     #[test]

@@ -14,8 +14,8 @@ use nudgeling_protocol::{
     WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, Effect, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page,
-    Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
+    Album, AudioDevices, Bond, Effect, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Look,
+    Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -951,6 +951,28 @@ fn bubbles_end_by_time_or_click_and_stay_inside() {
     h.drop_at(middle);
     h.run_steps(2);
     assert!(h.state().ui.rects().is_empty());
+}
+
+#[test]
+fn letters_and_signs_can_be_read_as_long_as_a_bubble() {
+    for (look, arrives) in [(Look::Letter, 8), (Look::Sign, 2)] {
+        let mut h = harness(input());
+        let long = Duration::from_secs(3);
+        h.state_mut()
+            .ui
+            .show_note("Dein Tee ist fertig!", long, look);
+        h.run_steps(1);
+        assert!(h.state().ui.wants_repaint_soon(), "{look:?} arrives");
+        h.run_steps(arrives);
+        // A quarter of a second each.
+        for _ in 0..11 {
+            assert!(h.query_by_label("Dein Tee ist fertig!").is_some());
+            assert_eq!(h.state().ui.rects().len(), 1);
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        assert!(h.state().ui.rects().is_empty(), "{look:?} goes");
+    }
 }
 
 #[test]

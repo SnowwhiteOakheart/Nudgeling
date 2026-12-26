@@ -190,6 +190,17 @@ pub enum DaemonToStage {
         duration_ms: u32,
     },
 
+    /// The same on paper or wood instead of in a bubble. It can be read for at
+    /// least as long; where there is no room for it, it is a bubble.
+    ShowNote {
+        /// Plain text, one or two sentences.
+        text: String,
+        /// How long it can be read, in milliseconds.
+        duration_ms: u32,
+        /// How it looks.
+        look: NoteLook,
+    },
+
     /// The user's switches: some concern the stage, all are shown in its menu.
     /// Sent after connecting and on every change.
     StageSettings {
@@ -937,6 +948,16 @@ pub enum Expression {
     Blink,
     /// Red cheeks beside any other face; they fade by themselves.
     Blush,
+}
+
+/// What a text can be on besides a bubble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteLook {
+    /// Comes flying and unfolds to a letter.
+    PaperPlane,
+    /// A small signpost beside the figure.
+    Sign,
 }
 
 /// Short body gestures. The stage knows how each one looks and how long it takes.

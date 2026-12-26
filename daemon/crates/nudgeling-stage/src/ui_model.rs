@@ -7,8 +7,8 @@
 use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food,
-    KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon,
-    TaskItem, Thing, VoiceState, WeatherProblem,
+    KeyUse, MemoryItem, MoodLabel, NeedBars, NoteLook, OnlineFigure, SkillItem, StageGame,
+    StageToDaemon, TaskItem, Thing, VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -188,6 +188,12 @@ pub enum UiCommand {
     ShowBubble {
         text: String,
         duration_ms: u32,
+    },
+    /// The same as a letter that comes flying or on a sign.
+    ShowNote {
+        text: String,
+        duration_ms: u32,
+        look: NoteLook,
     },
     /// Asks for permission with two buttons, or three with one for as long as
     /// the program runs; void after `timeout_ms`.
