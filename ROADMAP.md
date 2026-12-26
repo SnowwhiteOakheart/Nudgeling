@@ -73,11 +73,47 @@ Private stays private: the visitor never tells what the user talked about, and q
 
 ## Not built yet
 
+**Platforms and packaging**
 - Webcam on Linux, and looking at windows on Wayland (xdg-desktop-portal, `ashpd`)
 - An overlay layer for Wayland (`wlr-layer-shell`); needs a wlroots or Plasma session
 - A signed installer, against the warning of Windows
 - Packages for Linux (AppImage, Flatpak)
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
+
+**Desktop and physical life**
+- Photo album: save offscreen snapshots of firsts (first handstand, first catch, first visit, first dance) alongside the text entries in the album
+- Weather and season props: a small umbrella in the rain, a hand fan in the heat, a scarf or breath puffs in frost
+- Keepsakes at the favourite spot: optional small items from fishing, visitor gifts and milestones (reading cushion, plant, cup)
+- Window-to-window movement: jump or swing directly between nearby title bars instead of climbing down first
+- Drag and drop onto the figure: drop `.vrm`/`.glb` files or content packs to load and try them directly (works without a language model), or drop images and text to comment on them or turn them into a note or task (with vision/LLM)
+- Paper planes and little signs for reminders, alarms or thoughts instead of only speech bubbles
+- Stay on the current monitor on command: tell her to remain on the screen she is on so she stops switching to other monitors
+- 90° turns on command (left or right), in addition to the existing 180° and 360° turns
+
+**Atmosphere, sound and expression**
+- Subtle optional foley sounds (with their own volume): footsteps, hammering the abseil hook, turning pages, fishing splash, mini-laptop typing, teacup clink
+- Small comic and emote effects above the head: sweat drops during handstands or pushing, music notes while dancing, hearts when petted, a question mark while thinking, steam when sulking
+- Procedural blushing in the shader (or head-anchored marks) so all models can blush without a dedicated blendshape
+- Phoneme-timed lip-sync instead of the vowel heuristic, plus a per-figure saved voice and speaking pace
+
+**Daily life and focus**
+- Recurring reminders and simple habits (e.g. every weekday, every two hours), with the figure modelling drink or stretch breaks
+- Pomodoro focus rituals: set a goal at the start, a gentle check-in during the break, and celebrate checking off tasks
+- Appointments and meetings in her own database: tell her when you have an appointment or meeting (with day and time) so she saves it, reminds you beforehand, and during a meeting stays silent, moves behind windows, and does not switch monitors
+- Morning and evening rituals: an optional morning summary (weather, open tasks, follow-up to yesterday) and a short evening chat that feeds into the diary entry
+
+**Games and personality**
+- Charades / pantomime: the figure acts out gestures or activities for the user to guess (works without a language model)
+- Rhythm mini-game built on the existing beat detection
+- Laser pointer / firefly chase: the figure chases or pounces at a spot of light on the cursor
+- Figure-specific and evolving preferences, plus a smooth hand-off when switching figures (the current one waves, the next one walks in)
+- Friendships between figures: they remember who gets along and occasionally mention each other
+
+**Comfort, streaming and polish**
+- Quick radial menu (e.g. middle-click or hold) for common actions without opening the full menu
+- Stream / presentation mode (e.g. from the tray) that suppresses private memories and window-title remarks and optionally pins a spot on screen
+- In-menu figure and content-pack inspector showing detected garments, wings, expressions and missing bones (reusing the `inspect` logic)
+- Resolve current limits: make `Ctrl+Alt+N` configurable, recover voice output if no audio device was present at startup, restore narrowed windows after a crash, and check free VRAM before starting models
 
 ## Known limits
 
