@@ -5,7 +5,7 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
     DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
     MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
+    Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -177,6 +177,8 @@ pub struct Voice {
     pub can_listen: bool,
     /// Whether a language model answers.
     pub thinks: bool,
+    /// What the user should know about it.
+    pub problem: Option<VoiceProblem>,
 }
 
 /// How it is (`inner_life`).

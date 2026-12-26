@@ -2,7 +2,8 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceState,
+    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceProblem,
+    VoiceState,
 };
 
 use super::{Menu, Page, View, WIDTH};
@@ -547,9 +548,13 @@ impl Menu {
     pub(super) fn voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let voice = view.input.voice;
         let listens = voice.is_some_and(|v| v.can_listen);
+        let problem = voice.and_then(|v| v.problem);
         let help = match voice.map(|v| v.state) {
             Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
             Some(VoiceState::Resting) => Some((T::RestingHelp, DIM)),
+            Some(VoiceState::Failed) if problem == Some(VoiceProblem::NoSpeakers) => {
+                Some((T::NoSpeakers, BAD))
+            }
             Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
             Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
                 Some((T::FixedPhrasesHelp, DIM))
@@ -560,6 +565,11 @@ impl Menu {
         if let Some((help, color)) = help {
             let color: Color32 = color;
             widgets::card(ui, |ui| widgets::text(ui, view.t(help), color, SMALL_PX));
+        }
+        if problem == Some(VoiceProblem::LittleMemory) {
+            widgets::card(ui, |ui| {
+                widgets::text(ui, view.t(T::LittleMemory), DIM, SMALL_PX)
+            });
         }
         let settings = &view.settings;
         self.percent(

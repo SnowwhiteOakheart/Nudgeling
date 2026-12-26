@@ -716,6 +716,7 @@ mod tests {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         });
         assert_eq!(describe_voice(true, ready, &settings).0, T::ListensForName);
         let without = ready.map(|v| Voice { thinks: false, ..v });

@@ -13,6 +13,15 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 
+### Changed
+
+- If the graphics memory is too full for all models, your companion tells you and runs part of them on the processor. Before, voice or language model could be missing then.
+
+### Fixed
+
+- Your companion finds its voice by itself when headphones or speakers are only plugged in after the start. The same goes for the microphone.
+- A window that your companion made narrower gets its size back at the next start if the program ended unexpectedly. If you changed the window since, it stays as it is.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

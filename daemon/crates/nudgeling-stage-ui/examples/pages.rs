@@ -59,6 +59,7 @@ fn input(language: UiLanguage) -> UiInput {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         }),
         accessories: vec![Accessory::None, Accessory::Glasses],
         weather: WeatherPlace::default(),

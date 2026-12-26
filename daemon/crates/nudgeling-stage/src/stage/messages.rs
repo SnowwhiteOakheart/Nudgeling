@@ -163,11 +163,13 @@ impl Stage {
                 state,
                 can_listen,
                 thinks,
+                problem,
             } => {
                 self.ui.voice = Some(Voice {
                     state,
                     can_listen,
                     thinks,
+                    problem,
                 })
             }
             M::StartActivity {

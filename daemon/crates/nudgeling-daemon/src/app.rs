@@ -21,8 +21,8 @@ use nudgeling_desktop::{
 };
 use nudgeling_protocol::{
     Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, HorizontalDirection, KeyUse,
-    LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState,
-    WindowId,
+    LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceProblem,
+    VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -184,6 +184,8 @@ struct VoiceNow {
     can_listen: bool,
     /// A language model answers.
     thinks: bool,
+    /// Not all models fit into the graphics memory.
+    is_cramped: bool,
 }
 
 impl VoiceNow {
@@ -193,6 +195,21 @@ impl VoiceNow {
             state,
             can_listen: false,
             thinks: false,
+            is_cramped: false,
+        }
+    }
+
+    /// The same without the devices that are not there.
+    fn with_devices(self, has_speakers: bool, has_microphone: bool) -> Self {
+        let speaks = self.state == VoiceState::Ready;
+        Self {
+            state: if speaks && !has_speakers {
+                VoiceState::Failed
+            } else {
+                self.state
+            },
+            can_listen: self.can_listen && has_microphone,
+            ..self
         }
     }
 }
@@ -235,7 +252,17 @@ impl Ctx {
         }
     }
 
+    /// How it is with the devices that are there right now.
     fn voice(&self) -> VoiceNow {
+        let devices = self.audio.choices();
+        self.voice_apart().with_devices(
+            devices.of(AudioUse::Output).is_there(),
+            devices.of(AudioUse::Input).is_there(),
+        )
+    }
+
+    /// How it would be with all devices.
+    fn voice_apart(&self) -> VoiceNow {
         *self.voice.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -244,11 +271,18 @@ impl Ctx {
             state,
             can_listen,
             thinks,
+            is_cramped,
         } = self.voice();
+        let problem = if state != self.voice_apart().state {
+            Some(VoiceProblem::NoSpeakers)
+        } else {
+            is_cramped.then_some(VoiceProblem::LittleMemory)
+        };
         self.hub.send(DaemonToStage::VoiceStatus {
             state,
             can_listen,
             thinks,
+            problem,
         });
     }
 
@@ -416,6 +450,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         state: VoiceState::Loading,
         can_listen: config.microphone,
         thinks: config.llm.enabled,
+        is_cramped: false,
     });
     let apps = AppList::load_or_create(&data_dir.join("apps.toml")).unwrap_or_else(|err| {
         tracing::warn!("no programs can be started: {err:#}");
@@ -480,8 +515,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     if let Some(voice) = ctx.settings().figure_voice {
         stack.conversation.set_figure_voice(voice);
     }
-    // Muted it has one, too.
-    let has_voice = stack.conversation.has_voice();
+    let has_voice = stack.conversation.owns_voice();
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
     ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
@@ -510,15 +544,18 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         },
         can_listen: mic.is_some(),
         thinks: stack.conversation.thinks(),
+        is_cramped: stack.is_cramped(),
     };
     ctx.set_voice(now);
     tracing::info!(?now, "voice loop ready");
+    ctx.tell_if_cramped(stack.is_cramped());
     let (swaps, wanted) = tokio::sync::mpsc::channel(1);
     tokio::select! {
         () = ctx.shutdown.cancelled() => {}
         () = make_room_for_games(&ctx, &mut stack, now, wanted) => {}
         () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
         () = know_itself(&ctx, &eyes) => {}
+        () = follow_devices(&ctx) => {}
     }
     drop(stack);
 }
@@ -739,6 +776,7 @@ async fn make_room_for_games(
 
 /// After the models were away. `ready`: how the voice is with all of them.
 fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
+    ctx.tell_if_cramped(stack.is_cramped() && !ready.is_cramped);
     let is_deaf = stack.lacks(voice::STT);
     ctx.set_deaf(is_deaf);
     ctx.set_voice(VoiceNow {
@@ -749,7 +787,29 @@ fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
         },
         can_listen: ready.can_listen && !is_deaf,
         thinks: stack.conversation.thinks(),
+        is_cramped: stack.is_cramped(),
     });
+}
+
+/// Tells the stage when speakers or a microphone come or go. Never ends.
+async fn follow_devices(ctx: &Ctx) {
+    let devices = ctx.audio.choices();
+    let mut speakers = devices.of(AudioUse::Output).presence();
+    let mut microphone = devices.of(AudioUse::Input).presence();
+    // What happened before counts, too.
+    ctx.send_voice();
+    loop {
+        let changed = tokio::select! {
+            changed = speakers.changed() => changed,
+            changed = microphone.changed() => changed,
+        };
+        if changed.is_err() {
+            return std::future::pending().await;
+        }
+        let (speakers, microphone) = (*speakers.borrow(), *microphone.borrow());
+        tracing::info!(speakers, microphone, "audio devices changed");
+        ctx.send_voice();
+    }
 }
 
 /// Looks for games: the models make room for them, and the figure watches.
@@ -895,6 +955,16 @@ impl Ctx {
             text: self.settings().ui_language.pick(de, en).to_owned(),
             duration_ms: 6000,
         });
+    }
+
+    /// Says why it is slower than usual.
+    fn tell_if_cramped(&self, is_cramped: bool) {
+        if is_cramped {
+            self.note((
+                "Auf der Grafikkarte ist gerade wenig Platz. Ich brauche deshalb länger zum Antworten.",
+                "There is little room on the graphics card right now, so my answers take longer.",
+            ));
+        }
     }
 
     /// The keys that work everywhere, for the menu.

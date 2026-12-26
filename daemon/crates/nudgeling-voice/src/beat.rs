@@ -213,7 +213,14 @@ impl BeatListener {
                 match open() {
                     Ok(first) => {
                         let _ = tx.send(Ok(()));
-                        crate::audio::keep_open(&stops, "music", first, || false, open, |_| {});
+                        crate::audio::keep_open(
+                            &stops,
+                            "music",
+                            Some(first),
+                            || false,
+                            open,
+                            |_| {},
+                        );
                     }
                     Err(err) => {
                         let _ = tx.send(Err(err));

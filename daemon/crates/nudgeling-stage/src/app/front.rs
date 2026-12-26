@@ -205,6 +205,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             state: v.state,
             can_listen: v.can_listen,
             thinks: v.thinks,
+            problem: v.problem,
         }),
         mood: model.mood,
         bond: model.bond.as_ref().map(|b| ui::Bond {

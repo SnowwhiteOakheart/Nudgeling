@@ -238,6 +238,8 @@ texts! {
     ModelsLoading: "Die Modelle werden geladen. Das dauert ein paar Augenblicke.", "The models are loading. This takes a few moments.";
     VoiceFailed: "Die Stimme konnte nicht starten. Pfade und Modelle stehen in voice.toml, der Grund im Ordner logs (System → Datenordner öffnen).", "The voice could not start. Paths and models are in voice.toml, the reason is in the folder logs (System → open the data folder).";
     NoMicrophone: "Kein Mikrofon gefunden oder in voice.toml ausgeschaltet. Schreiben geht immer.", "No microphone found or switched off in voice.toml. Typing always works.";
+    NoSpeakers: "Es gibt gerade kein Wiedergabegerät. Deine Figur schreibt so lange und spricht, sobald eines da ist.", "There is no playback device right now. Your figure writes until there is one, then it speaks.";
+    LittleMemory: "Der Grafikspeicher war beim Laden zu voll. Ein Teil der Modelle rechnet deshalb auf dem Prozessor, Antworten dauern länger. Schließe Programme, die viel davon brauchen, und starte Nudgeling neu.", "The graphics memory was too full when the models loaded. Some of them run on the processor, so answers take longer. Close programs that need a lot of it and start Nudgeling again.";
     VoiceDisabled: "Die Stimme ist in voice.toml ausgeschaltet.", "The voice is switched off in voice.toml.";
     Volume: "Lautstärke", "Volume";
     Microphone: "Mikrofon", "Microphone";

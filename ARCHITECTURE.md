@@ -447,6 +447,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   The thread that owns the stream then opens the new default device, trying once a second until there is one. Clips that wait are
   converted to its sample rate. After 3 s without any device they pass unheard at their normal speed, because the conversation
   waits for their end. Microphone and beat listener do the same. Tested without devices, **not yet with a real change**.
+  Without any device at the start speakers and microphone begin all the same and look on. `DeviceChoice::is_there` tells whether
+  there is one: until then the figure writes into its bubble, and `voice_status` says `failed` with the problem `no_speakers`.
 * **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
   leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
   looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
@@ -458,6 +460,12 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   `--stage` end even when the daemon is killed (`child.rs`: job object on Windows, parent death signal on Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
+* **Too little graphics memory** (`card_room.rs`): before servers start, the size of their models is compared with what is free on the card. If
+  not even the plain files fit, it waits up to 6 s (20 s after a game or an update), then voice and ears get their place first
+  and the language model as many layers as are left room for (`-ngl`, number of layers from the head of the GGUF file); what does not
+  fit at all runs on the processor (`--no-gpu`). The figure says so, and `voice_status` has the problem `little_memory`. If the system does not
+  tell how full the card is, there is more than one real card or it has less than 3 GB, everything goes to the card as before.
+  Tested with made-up numbers, **not yet with a full card**.
 * **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local
   model with one token to answer, so its prompt is in the cache when the turn starts. Compared within one run it
   saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole

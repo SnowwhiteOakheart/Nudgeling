@@ -12,6 +12,15 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
 
+### Changed
+
+- Ist der Grafikspeicher zu voll für alle Modelle, sagt deine Figur das und lässt einen Teil auf dem Prozessor rechnen. Bisher konnten Stimme oder Sprachmodell dann fehlen.
+
+### Fixed
+
+- Deine Figur findet ihre Stimme von selbst, wenn du Kopfhörer oder Lautsprecher erst nach dem Start anschließt. Das gilt auch für das Mikrofon.
+- Ein Fenster, das deine Figur schmaler gemacht hat, bekommt beim nächsten Start seine Größe zurück, falls das Programm unerwartet endete. Hast du das Fenster seitdem verändert, bleibt es, wie es ist.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

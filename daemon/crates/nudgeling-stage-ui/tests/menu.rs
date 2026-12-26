@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
     DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars,
-    OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceState,
+    OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceProblem, VoiceState,
     WeatherProblem,
 };
 use nudgeling_stage_ui::{
@@ -46,6 +46,7 @@ fn input() -> UiInput {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         }),
         audio: Some(AudioDevices {
             outputs: vec![AudioDevice {
@@ -281,11 +282,30 @@ fn every_voice_state_has_its_words() {
                 state,
                 can_listen: listens,
                 thinks: listens,
+                problem: None,
             });
             let h = open(input, Page::Voice);
             assert!(menu_rect(&h).height() > 200.0);
         }
     }
+}
+
+#[test]
+fn tells_what_is_wrong_with_the_voice() {
+    let with = |state, problem| {
+        let mut input = input();
+        input.voice = input.voice.map(|v| Voice {
+            state,
+            problem: Some(problem),
+            ..v
+        });
+        open(input, Page::Voice)
+    };
+    let h = with(VoiceState::Failed, VoiceProblem::NoSpeakers);
+    h.get_by_label_contains("gerade kein Wiedergabegerät");
+    assert!(h.query_by_label_contains("voice.toml").is_none());
+    let h = with(VoiceState::Ready, VoiceProblem::LittleMemory);
+    h.get_by_label_contains("Der Grafikspeicher war beim Laden zu voll");
 }
 
 #[test]

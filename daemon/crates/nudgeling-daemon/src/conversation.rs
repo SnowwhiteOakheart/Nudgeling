@@ -534,10 +534,21 @@ impl Conversation {
         self.lock_rest().mind
     }
 
-    /// Its voice, unless it is silent or away.
+    /// Its voice, unless it is silent or away or nobody could hear it.
     fn voice(&self) -> Option<&Voice> {
+        self.ready_voice().filter(|v| v.speaker.has_device())
+    }
+
+    /// The same, whether there is a device to play it or not.
+    fn ready_voice(&self) -> Option<&Voice> {
         let is_silent = self.silent.load(Ordering::Relaxed) || self.lock_rest().voice;
         self.voice.as_ref().filter(|_| !is_silent)
+    }
+
+    /// Whether it has a voice at all, even if it is not to be heard right now.
+    #[must_use]
+    pub const fn owns_voice(&self) -> bool {
+        self.voice.is_some()
     }
 
     /// Whether it can be heard right now.
@@ -740,7 +751,9 @@ impl Conversation {
     /// Makes a sentence that nobody hears: the first one takes a second longer.
     pub async fn warm_voice(&self) {
         const ANYTHING: &str = "Hallo, da bin ich wieder.";
-        let Some(voice) = self.voice() else { return };
+        let Some(voice) = self.ready_voice() else {
+            return;
+        };
         let (language, style) = (self.language().code(), self.style());
         let speech = voice.tts.speak(ANYTHING, language, Some(style)).await;
         let Ok(mut speech) = speech else { return };

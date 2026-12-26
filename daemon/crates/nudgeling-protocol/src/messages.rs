@@ -476,6 +476,9 @@ pub enum DaemonToStage {
         /// fixed phrases.
         #[serde(default = "yes")]
         thinks: bool,
+        /// What the user should know about it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<VoiceProblem>,
     },
 
     /// What it remembers, newest first. Answers
@@ -772,6 +775,47 @@ pub enum KeyUse {
     Layer,
     /// Hides the figure or lets it come back.
     Hide,
+}
+
+/// Why something about the voice is not as it could be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceProblem {
+    /// There is no device that plays sound. It speaks once there is one.
+    NoSpeakers,
+    /// The graphics memory was too full for all of the models: they run partly
+    /// or completely on the processor, so answers take longer.
+    LittleMemory,
+}
+
+/// A small sound of what the figure does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FoleySound {
+    /// A foot comes down.
+    Step,
+    /// The hammer hits the hook.
+    Hammer,
+    /// A page is turned.
+    Page,
+    /// A fish at the surface.
+    Splash,
+    /// A key of the tiny laptop.
+    Key,
+    /// The cup touches the saucer.
+    Cup,
+}
+
+impl FoleySound {
+    /// All of them.
+    pub const ALL: [Self; 6] = [
+        Self::Step,
+        Self::Hammer,
+        Self::Page,
+        Self::Splash,
+        Self::Key,
+        Self::Cup,
+    ];
 }
 
 /// Whether the buddy can talk.

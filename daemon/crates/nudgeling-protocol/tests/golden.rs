@@ -12,8 +12,8 @@ use nudgeling_protocol::{
     InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
     MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint,
     ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together,
-    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
+    WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -891,8 +891,26 @@ fn voice_status() {
                 state,
                 can_listen: true,
                 thinks: false,
+                problem: None,
             },
             json!({"type": "voice_status", "state": name, "can_listen": true, "thinks": false}),
+        );
+    }
+    for (problem, name) in [
+        (VoiceProblem::NoSpeakers, "no_speakers"),
+        (VoiceProblem::LittleMemory, "little_memory"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::VoiceStatus {
+                state: VoiceState::Ready,
+                can_listen: true,
+                thinks: true,
+                problem: Some(problem),
+            },
+            json!({
+                "type": "voice_status", "state": "ready", "can_listen": true, "thinks": true,
+                "problem": name
+            }),
         );
     }
     let old: DaemonToStage = serde_json::from_value(

@@ -8,7 +8,7 @@ use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food,
     KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon,
-    TaskItem, Thing, VoiceState, WeatherProblem,
+    TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -146,6 +146,7 @@ pub struct Voice {
     pub state: VoiceState,
     pub can_listen: bool,
     pub thinks: bool,
+    pub problem: Option<VoiceProblem>,
 }
 
 /// See [`DaemonToStage::InnerLife`].
