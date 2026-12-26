@@ -13,9 +13,6 @@ use egui::{
 use nudgeling_protocol::{StageGame, StageToDaemon};
 use nudgeling_stage_ui as ui;
 
-/// Hearts per stroke.
-const HEARTS: usize = 3;
-
 #[allow(missing_debug_implementations)]
 pub struct Front {
     pub ctx: Context,
@@ -167,9 +164,16 @@ impl Front {
             }),
             UiCommand::CloseQuestion(id) => self.ui.close_question(id),
             UiCommand::CloseAnyQuestion => self.ui.close_any_question(),
-            UiCommand::Hearts(at) => {
+            UiCommand::Effect { what, at, side } => {
+                let (what, amount) = match what {
+                    ui_model::Effect::Heart => (ui::Effect::Heart, 3),
+                    ui_model::Effect::Sweat => (ui::Effect::Sweat, 1),
+                    ui_model::Effect::Note => (ui::Effect::Note, 1),
+                    ui_model::Effect::Question => (ui::Effect::Question, 1),
+                    ui_model::Effect::Steam => (ui::Effect::Steam, 1),
+                };
                 let at = to_points(at, self.ctx.pixels_per_point());
-                self.ui.burst_hearts(at, HEARTS);
+                self.ui.burst(what, at, side, amount);
             }
             UiCommand::OpenMenu => self.ui.open_menu(),
             UiCommand::CloseMenu => self.ui.close_menu(),

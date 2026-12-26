@@ -7,9 +7,9 @@
 mod bubble;
 mod changes;
 mod draw;
+mod effects;
 mod four;
 mod hand;
-mod hearts;
 mod menu;
 mod model;
 mod random;
@@ -20,6 +20,7 @@ mod ui;
 pub mod widgets;
 
 pub use bubble::{Question, place as place_bubble};
+pub use effects::Effect;
 pub use menu::{Page, page_height, place as place_menu};
 pub use model::{
     Album, AudioDevices, Bond, FigureEntry, FoodView, GarmentEntry, HandView, Hours, InnerLife,

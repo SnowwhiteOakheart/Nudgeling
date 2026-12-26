@@ -17,6 +17,7 @@ pub mod closeup;
 pub mod controller;
 pub mod corner;
 pub mod doorway;
+pub mod emotes;
 pub mod figures;
 pub mod geom;
 pub mod groove;

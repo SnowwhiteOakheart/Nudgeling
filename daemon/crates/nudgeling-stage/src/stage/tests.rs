@@ -77,6 +77,8 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         notices_typing: true,
         remembers_titles: false,
         dances_along: true,
+        comic_effects: true,
+        keepsakes: true,
         watches_games: true,
         comments_games: false,
         notices_computer: true,
@@ -657,7 +659,7 @@ fn pushes_the_pointer_off_a_private_place() {
         !stage
             .take_ui_commands()
             .iter()
-            .any(|c| matches!(c, UiCommand::Hearts(_))),
+            .any(|c| matches!(c, UiCommand::Effect { .. })),
         "no hearts for that"
     );
     let push = || DaemonToStage::PlayGesture {

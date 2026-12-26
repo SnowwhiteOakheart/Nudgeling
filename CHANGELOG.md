@@ -12,6 +12,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 - Say "Turn to the left" or "Turn to the right" and your companion makes a quarter turn and stays like that until you tell it otherwise. "Look at me" turns it back.
+- Small signs show how your companion is: notes while it dances, a question mark while it thinks, drops of sweat during exercise and steam while it sulks. You can switch them off, together with the hearts, under Figure in the settings.
 
 ## [0.7.0] - 2026-12-25
 

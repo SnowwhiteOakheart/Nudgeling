@@ -251,6 +251,12 @@ pub enum DaemonToStage {
         /// It dances when the computer plays music. Only how loud it is counts.
         #[serde(default)]
         dances_along: bool,
+        /// Small signs as in a comic rise from the figure: hearts, notes, sweat.
+        #[serde(default = "yes")]
+        comic_effects: bool,
+        /// What it collected lies about where it likes to be.
+        #[serde(default = "yes")]
+        keepsakes: bool,
         /// It watches the user play a game.
         #[serde(default)]
         watches_games: bool,
@@ -1372,6 +1378,12 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dances_along: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comic_effects: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keepsakes: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watches_games: Option<bool>,

@@ -14,7 +14,7 @@ use nudgeling_protocol::{
     WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page,
+    Album, AudioDevices, Bond, Effect, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page,
     Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
@@ -954,19 +954,21 @@ fn bubbles_end_by_time_or_click_and_stay_inside() {
 }
 
 #[test]
-fn hearts_and_food_are_never_clickable() {
+fn signs_and_food_are_never_clickable() {
     let mut h = harness(input());
-    h.state_mut().ui.burst_hearts(pos2(600.0, 400.0), 20);
+    for what in [Effect::Heart, Effect::Sweat, Effect::Note] {
+        h.state_mut().ui.burst(what, pos2(600.0, 400.0), 1.0, 7);
+    }
     h.state_mut().ui.set_food(Some(FoodView {
         food: Food::Cake,
         center: pos2(600.0, 500.0),
         figure_height: 300.0,
         left: 0.5,
     }));
-    assert_eq!(h.state().ui.hearts(), 12);
+    assert_eq!(h.state().ui.effects(), 12);
     assert!(h.state().ui.wants_repaint_soon());
     h.run_steps(12);
-    assert_eq!(h.state().ui.hearts(), 0);
+    assert_eq!(h.state().ui.effects(), 0);
     assert!(h.state().ui.rects().is_empty());
     h.state_mut().ui.set_food(None);
     assert!(!h.state().ui.wants_repaint_soon());

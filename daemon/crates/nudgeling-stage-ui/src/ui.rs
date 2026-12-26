@@ -6,8 +6,8 @@ use egui::{Context, Id, LayerId, Order, Pos2, Rect};
 
 use crate::bubble::{Bubble, Question};
 use crate::draw;
+use crate::effects::{Effect, Effects};
 use crate::hand::Hand;
-use crate::hearts::Hearts;
 use crate::menu::{Menu, Page};
 use crate::model::{FoodView, HandView, UiEvent, UiInput};
 use crate::random::Random;
@@ -16,12 +16,12 @@ use crate::style;
 /// Size of the snack compared to the figure's height.
 const FOOD_SHARE: f32 = 0.085;
 
-/// Menu, speech bubble, hearts and snack.
+/// Menu, speech bubble, comic signs and snack.
 #[derive(Debug)]
 pub struct Ui {
     menu: Menu,
     bubble: Bubble,
-    hearts: Hearts,
+    effects: Effects,
     food: Option<FoodView>,
     hand: Hand,
     events: Vec<UiEvent>,
@@ -43,7 +43,7 @@ impl Ui {
         Self {
             menu: Menu::new(),
             bubble: Bubble::default(),
-            hearts: Hearts::default(),
+            effects: Effects::default(),
             food: None,
             hand: Hand::default(),
             events: Vec::new(),
@@ -77,7 +77,7 @@ impl Ui {
             paint_food(ctx, view);
         }
         self.hand.show(ctx, dt);
-        self.hearts.show(ctx, dt);
+        self.effects.show(ctx, dt);
         std::mem::take(&mut self.events)
     }
 
@@ -108,15 +108,16 @@ impl Ui {
         self.bubble.asking()
     }
 
-    /// A few hearts rise around `at`.
-    pub fn burst_hearts(&mut self, at: Pos2, amount: usize) {
-        self.hearts.burst(at, amount, &mut self.random);
+    /// A few signs of this kind appear around `at` and fly to a `side`: -1
+    /// left, 1 right.
+    pub fn burst(&mut self, what: Effect, at: Pos2, side: f32, amount: usize) {
+        self.effects.burst(what, at, side, amount, &mut self.random);
     }
 
-    /// Hearts in the air.
+    /// Hearts and other signs in the air.
     #[must_use]
-    pub fn hearts(&self) -> usize {
-        self.hearts.count()
+    pub fn effects(&self) -> usize {
+        self.effects.count()
     }
 
     /// Opens the menu on its first page.
@@ -185,7 +186,7 @@ impl Ui {
     /// and measured with its input time; the host has to honor both.
     #[must_use]
     pub fn wants_repaint_soon(&self) -> bool {
-        self.hearts.count() > 0
+        self.effects.count() > 0
             || self.food.is_some()
             || self.hand.is_coming()
             || self.bubble.moving

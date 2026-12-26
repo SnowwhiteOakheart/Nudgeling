@@ -85,6 +85,10 @@ texts! {
     Crown: "Krone", "Crown";
     DanceAlong: "Zu Musik tanzen", "Dance to music";
     DanceAlongHelp: "Achtet nur darauf, wie laut der Computer gerade ist. Vom Ton wird nichts gespeichert.", "Only pays attention to how loud the computer is. Nothing of the sound is stored.";
+    ComicEffects: "Kleine Zeichen", "Little signs";
+    ComicEffectsHelp: "Herzen, Noten, Schweißtropfen und ein Fragezeichen über dem Kopf.", "Hearts, notes, drops of sweat and a question mark above its head.";
+    Keepsakes: "Andenken aufstellen", "Set up keepsakes";
+    KeepsakesHelp: "Kissen, Pflanze und Tasse aus eurer gemeinsamen Zeit stehen an ihrem Lieblingsplatz.", "A cushion, a plant and a cup from your time together stand at its favorite spot.";
     WatchGames: "Beim Spielen zuschauen", "Watch you play";
     WatchGamesHelp: "Sitzt mit Popcorn oder Controller auf einem anderen Bildschirm, solange ein Spiel einen ganzen ausfüllt.", "Sits on another screen with popcorn or a controller while a game fills a whole one.";
     CommentGames: "Dabei das Spiel kommentieren", "Comment on the game";

@@ -25,12 +25,13 @@ use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event, Fate};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
+use crate::emotes::Emotes;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
 use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, Phase};
 use crate::layout::{Layout, Screen};
 use crate::meal::Meal;
 use crate::options::Options;
@@ -119,6 +120,7 @@ pub struct Stage {
     interaction: Interaction,
     touch: Touch,
     caress: Caress,
+    emotes: Emotes,
     shove: Shove,
     game: HideAndSeek,
     meal: Meal,
@@ -198,6 +200,7 @@ impl Stage {
             interaction: Interaction::default(),
             touch: Touch::default(),
             caress: Caress::default(),
+            emotes: Emotes::default(),
             shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
@@ -422,7 +425,7 @@ impl Stage {
                     && zone != TouchZone::Private
                 {
                     self.commands
-                        .push_back(UiCommand::Hearts(c.space.to_local(at)));
+                        .extend(self.emotes.petted(c.space.to_local(at)));
                 }
             }
             PointerEvent::Released(button) => {
@@ -808,6 +811,12 @@ impl Stage {
         let c = &mut self.controller;
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
+        if self.opacity() > 0.9 {
+            let dances = self.groove.is_playing();
+            let strains = self.interaction.phase() == Phase::Strain;
+            let signs = self.emotes.update(delta, dances, strains, &self.controller);
+            self.commands.extend(signs);
+        }
 
         self.update_ui();
         let is_lively = self.controller.is_lively()

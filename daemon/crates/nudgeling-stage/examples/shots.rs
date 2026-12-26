@@ -284,6 +284,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.tell(json!({"type": "show_bubble", "text": "Kuckuck! Was machst du da Spannendes?", "duration_ms": 8000}))?;
                 }
             }
+            // Looks for an answer.
+            "thinks" => {
+                s.tell(json!({"type": "set_expression", "expression": "focused", "weight": 0.4, "fade_ms": 200}))?;
+                s.play(0.9);
+            }
             "quit" => {
                 s.stage.on_ui(UiEvent::QuitWanted);
                 s.play(2.5);

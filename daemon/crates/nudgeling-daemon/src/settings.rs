@@ -67,6 +67,10 @@ pub struct Settings {
     pub remembers_titles: bool,
     /// It dances when the computer plays music.
     pub dances_along: bool,
+    /// Hearts, notes and the like rise from it.
+    pub comic_effects: bool,
+    /// What it collected lies about at its favourite spot.
+    pub keepsakes: bool,
     /// It watches the user play a game.
     pub watches_games: bool,
     /// It takes pictures of the game by itself and says something about them.
@@ -157,6 +161,8 @@ impl Default for Settings {
             notices_typing: true,
             remembers_titles: false,
             dances_along: true,
+            comic_effects: true,
+            keepsakes: true,
             watches_games: true,
             // Pictures without a question need a yes first.
             comments_games: false,
@@ -278,6 +284,8 @@ impl Settings {
             notices_typing: self.notices_typing,
             remembers_titles: self.remembers_titles,
             dances_along: self.dances_along,
+            comic_effects: self.comic_effects,
+            keepsakes: self.keepsakes,
             watches_games: self.watches_games,
             comments_games: self.comments_games,
             notices_computer: self.notices_computer,
@@ -346,6 +354,8 @@ mod tests {
             notices_typing: false,
             remembers_titles: true,
             dances_along: false,
+            comic_effects: false,
+            keepsakes: false,
             watches_games: false,
             comments_games: true,
             notices_computer: false,

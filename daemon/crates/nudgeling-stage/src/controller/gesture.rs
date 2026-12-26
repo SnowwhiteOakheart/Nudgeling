@@ -477,6 +477,12 @@ impl Controller {
         self.gesture.motion.is_some()
     }
 
+    /// What it plays right now.
+    #[must_use]
+    pub fn gesture(&self) -> Option<Gesture> {
+        self.gesture.motion
+    }
+
     #[must_use]
     pub fn is_eating(&self) -> bool {
         self.gesture.motion == Some(Gesture::Eat)

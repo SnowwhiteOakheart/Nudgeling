@@ -171,6 +171,16 @@ pub struct Figure {
     pub title: String,
 }
 
+/// A small sign as in a comic, see `nudgeling_stage_ui::Effect`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Heart,
+    Sweat,
+    Note,
+    Question,
+    Steam,
+}
+
 /// What the UI has to do once.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiCommand {
@@ -191,8 +201,13 @@ pub enum UiCommand {
     CloseQuestion(u64),
     /// Takes back whatever is asked.
     CloseAnyQuestion,
-    /// Some hearts rise from where the figure was petted.
-    Hearts(Vec2),
+    /// Small signs as in a comic appear at this place (window pixels) and fly
+    /// to a side: -1 left, 1 right.
+    Effect {
+        what: Effect,
+        at: Vec2,
+        side: f32,
+    },
     OpenMenu,
     CloseMenu,
     /// Shows the board of this game in the open menu.
