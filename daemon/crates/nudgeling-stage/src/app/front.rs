@@ -189,6 +189,9 @@ impl Front {
             }
             UiCommand::OpenMenu => self.ui.open_menu(),
             UiCommand::CloseMenu => self.ui.close_menu(),
+            UiCommand::ShowSettings => self.ui.show_page(ui::Page::Figure),
+            UiCommand::OpenRing => self.ui.open_ring(),
+            UiCommand::CloseRing => self.ui.close_ring(),
             UiCommand::ShowBoard(StageGame::TicTacToe) => self.ui.show_page(ui::Page::Board),
             UiCommand::ShowBoard(StageGame::FourInARow) => self.ui.show_page(ui::Page::Four),
             // It has no board.
@@ -274,6 +277,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             firsts: model.album.firsts.clone(),
             pages: model.album.pages.clone(),
         },
+        is_behind: model.is_behind,
         alarms: model.alarms.clone(),
         everyday: ui::Everyday {
             appointments: model.everyday.appointments.clone(),
@@ -299,6 +303,10 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         chosen_name: model.chosen_name.clone(),
         online_figures: model.online_figures.clone(),
         offers_dances: model.offers_dances,
+        packs: model.packs.clone(),
+        inspecting: model.inspecting.clone(),
+        inspected: model.inspected.clone(),
+        charades: model.charades.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
@@ -318,6 +326,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OnlineFiguresRequested => UiEvent::Tell(StageToDaemon::RequestOnlineFigures),
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
+        E::Charades(pick) => UiEvent::Tell(StageToDaemon::Charades { pick }),
         E::Everyday(message) => UiEvent::Tell(message),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
@@ -337,6 +346,12 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::UpdatesRequested => UiEvent::Tell(StageToDaemon::LookForUpdates),
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,
+        E::Inspect(target) => UiEvent::Inspect(target),
+        E::MenuWanted { settings } => UiEvent::MenuWanted { settings },
+        E::BoardWanted(game) => UiEvent::BoardWanted(game),
+        E::BehindWanted(behind) => UiEvent::Tell(StageToDaemon::PutBehind { behind }),
+        E::HideWanted => UiEvent::Tell(StageToDaemon::HideAway),
+        E::RingClosed => UiEvent::RingClosed,
         E::BoardGameOver(result) => UiEvent::Tell(StageToDaemon::BoardGame { result }),
         E::ConfirmationAnswered {
             id,

@@ -64,11 +64,17 @@ impl Scene {
             self.picture.textures.append(output.textures_delta);
             self.picture.pixels_per_point = output.pixels_per_point;
             for request in self.stage.take_requests() {
-                if let Request::LoadModel(path) = request {
-                    let rig = nudgeling_stage::app::load(&path)
-                        .ok()
-                        .map(|a| Box::new(a) as _);
-                    self.stage.model_loaded(&path, rig);
+                match request {
+                    Request::LoadModel(path) => {
+                        let rig = nudgeling_stage::app::load(&path)
+                            .ok()
+                            .map(|a| Box::new(a) as _);
+                        self.stage.model_loaded(&path, rig);
+                    }
+                    Request::Inspect(job) => {
+                        self.stage.inspected(nudgeling_stage::inspecting::run(&job));
+                    }
+                    _ => {}
                 }
             }
             for message in self.stage.take_outgoing() {
@@ -105,6 +111,16 @@ impl Scene {
             });
             self.play(0.05);
         }
+    }
+
+    fn press(&mut self, key: egui::Key) {
+        self.pending.push(Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
     }
 
     fn save(&mut self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -220,7 +236,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -267,6 +283,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.front.show_page(Page::Microphones);
                     }
                     "system" => s.front.show_page(Page::System),
+                    "figures" => s.front.show_page(Page::Figures),
+                    "inspector" => s.front.show_page(Page::Inspector),
                     "weather" => {
                         s.tell(json!({"type": "weather_place", "can_locate": true, "problem": "not_found"}))?;
                         s.front.show_page(Page::Weather);
@@ -289,6 +307,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => s.front.show_page(Page::Home),
                 }
+            }
+            // "charades", "charades_en": the answers beside the figure.
+            charades if charades.starts_with("charades") => {
+                let choices = if charades.ends_with("_en") {
+                    s.tell(json!({"type": "stage_settings", "ui_language": "en", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                        "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                        "barge_in": false, "needs_name": false}))?;
+                    ["Waving", "Hiding from rain", "Push-ups", "Getting a fright"]
+                } else {
+                    ["Winken", "Vor Regen schützen", "Liegestütze", "Erschrecken"]
+                };
+                s.tell(json!({"type": "play_gesture", "gesture": "wave"}))?;
+                s.tell(json!({"type": "charades", "choices": choices, "wrong": [2], "round": 2, "rounds": 5, "score": 1}))?;
+                s.play(1.0);
+            }
+            // The ring of a middle click: "ring", "ring_food", "ring_games";
+            // "_en" for English, "_edge" at the edge of the screen.
+            ring if ring.starts_with("ring") => {
+                let language = if ring.contains("_en") { "en" } else { "de" };
+                s.tell(json!({"type": "stage_settings", "ui_language": language, "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "barge_in": false, "needs_name": false}))?;
+                s.tell(json!({"type": "shortcuts", "layer": "Strg+Alt+U"}))?;
+                if ring.contains("_edge") {
+                    s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 3000.0, "target": {"x": 1915, "y": 1040}, "locomotion": "float"}))?;
+                    s.play(2.0);
+                }
+                let at = {
+                    let w = s.stage.window();
+                    let f = s.stage.ui().figure;
+                    #[allow(clippy::cast_precision_loss)]
+                    let corner = Vec2::new(w.x as f32, w.y as f32);
+                    corner + f.center()
+                };
+                s.pointer = at;
+                s.click(MouseButton::Middle, at);
+                s.play(0.2);
+                let key = if ring.contains("_food") {
+                    Some(egui::Key::Num2)
+                } else if ring.contains("_games") {
+                    Some(egui::Key::Num3)
+                } else {
+                    None
+                };
+                if let Some(key) = key {
+                    s.press(key);
+                    s.play(0.2);
+                }
+                // One is chosen, to see how that looks.
+                s.press(egui::Key::ArrowRight);
             }
             // Leans in; looks; talks meanwhile.
             "corner_in" | "corner" | "corner_talk" => {

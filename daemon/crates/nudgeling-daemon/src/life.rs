@@ -872,6 +872,12 @@ impl Life {
         true
     }
 
+    /// The user guesses what it acts right now.
+    fn acts_charades(&self) -> bool {
+        let games = self.games.lock().unwrap_or_else(PoisonError::into_inner);
+        games.charades.runs()
+    }
+
     /// Whether it may liven things up unasked. Touches no windows, so it needs
     /// less than [`Self::may_nudge`].
     fn may_be_lively(&self, now: Now) -> bool {
@@ -2358,7 +2364,8 @@ impl Life {
             }
             return;
         }
-        if self.has_visitor.load(Ordering::Relaxed) {
+        // Nothing of its own while the user guesses what it acts.
+        if self.has_visitor.load(Ordering::Relaxed) || self.acts_charades() {
             return;
         }
         // Before it could fall asleep: a gamepad does not count as activity.

@@ -12,8 +12,8 @@ use nudgeling_protocol::{
     VoiceState,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, FigureEntry, Hours, Page, Settings, Shortcuts, Ui, UiInput, Voice,
-    WeatherPlace,
+    Album, AudioDevices, FigureEntry, Hours, InspectTarget, Inspected, PackFile, PackReport, Page,
+    Report, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
 };
 
 /// Large enough for the longest page.
@@ -110,6 +110,41 @@ fn input(language: UiLanguage) -> UiInput {
     }
 }
 
+/// The inspector with a content folder that has a broken file.
+fn input_looking(language: UiLanguage, broken: bool) -> UiInput {
+    let target = InspectTarget {
+        key: if broken { "a.glb" } else { "carnival" }.into(),
+        is_pack: !broken,
+    };
+    let file = |name: &str, problem: Option<&str>| PackFile {
+        name: name.into(),
+        bytes: 48_200,
+        problem: problem.map(Into::into),
+    };
+    let report = if broken {
+        Report::Broken("glTF error: invalid Glb magic".into())
+    } else {
+        Report::Pack(PackReport {
+            title: "Carnival".into(),
+            author: "Alex Beispiel".into(),
+            license: "CC0-1.0".into(),
+            problem: None,
+            things: vec![
+                file("nose.glb", None),
+                file("cap.glb", Some("more than 20,000 triangles")),
+            ],
+            dances: vec![file("polka.vrma", None)],
+            lines: vec![file("de.json", None)],
+        })
+    };
+    UiInput {
+        packs: vec!["carnival".into()],
+        inspecting: Some(target.clone()),
+        inspected: Some(Inspected { target, report }),
+        ..input(language)
+    }
+}
+
 /// With this picture in the album.
 fn input_with(language: UiLanguage, photo: Option<&str>) -> UiInput {
     let first = |title: (&str, &str), day: Option<&str>| FirstItem {
@@ -154,6 +189,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Together, "together"),
         (Page::Reminders, "reminders"),
         (Page::Appointments, "appointments"),
+        (Page::Inspector, "inspector_pack"),
+        (Page::Inspector, "inspector_broken"),
     ];
     if photo.is_some() {
         pages = vec![(Page::Album, "album")];
@@ -174,7 +211,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         menu.show(&ctx, input);
                     },
-                    (ui, input_with(language, photo.as_deref()), false),
+                    (
+                        ui,
+                        match name {
+                            "inspector_pack" => input_looking(language, false),
+                            "inspector_broken" => input_looking(language, true),
+                            _ => input_with(language, photo.as_deref()),
+                        },
+                        false,
+                    ),
                 );
             harness.state_mut().0.open_menu();
             harness.run_ok();

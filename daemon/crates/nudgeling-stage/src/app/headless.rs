@@ -53,6 +53,8 @@ pub fn run(options: Options) -> anyhow::Result<()> {
                     stage.model_loaded(&path, rig);
                 }
                 Request::OpenFolder(_) | Request::MovePointer(_) => {}
+                // Without a window nobody waits for the menu.
+                Request::Inspect(job) => stage.inspected(crate::inspecting::run(&job)),
                 Request::TakePhoto(id) => {
                     let photo = open(&mut graphics)
                         .and_then(|(card, painter)| Ok(painter.photo(card, &stage).encoded()?));

@@ -164,10 +164,14 @@ impl Life {
         self.react(reaction);
     }
 
+    fn is_occupied(&self) -> bool {
+        self.pastimes.doing().is_some() || self.acts_charades()
+    }
+
     /// The pointer is waved in front of its nose.
     pub(crate) fn waved_at(&self) {
         let now = Now::at(&Local::now());
-        if self.lock_stage().busy || self.is_talking() || self.pastimes.doing().is_some() {
+        if self.lock_stage().busy || self.is_talking() || self.is_occupied() {
             return;
         }
         if !self.settings().lively || !self.everyday.discretion().may_wander() {
@@ -220,7 +224,7 @@ impl Life {
             || stage.busy
             || self.is_hidden()
             || self.is_talking()
-            || self.pastimes.doing().is_some()
+            || self.is_occupied()
             || !self.may_be_lively(now)
             || !self.everyday.discretion().may_wander()
         {
@@ -303,7 +307,8 @@ impl Life {
             || self.desktop.is_fullscreen_active().unwrap_or(true)
         {
             Err("this is no time for pranks")
-        } else if self.lock_stage().busy || self.hub.connected_stages() == 0 {
+        } else if self.lock_stage().busy || self.acts_charades() || self.hub.connected_stages() == 0
+        {
             Err("busy with something else")
         } else {
             Ok(())

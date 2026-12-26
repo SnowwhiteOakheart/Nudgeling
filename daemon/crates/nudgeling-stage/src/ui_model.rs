@@ -48,6 +48,8 @@ pub struct UiModel {
     pub audio: Option<AudioDevices>,
     /// Missing where keys cannot be watched.
     pub shortcuts: Option<Shortcuts>,
+    /// The figure is behind the windows.
+    pub is_behind: bool,
     pub album: Album,
     /// What it may wear.
     pub accessories: Vec<Accessory>,
@@ -69,6 +71,12 @@ pub struct UiModel {
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.
     pub offers_dances: bool,
+    /// Content folders, and what the user looks into.
+    pub packs: Vec<String>,
+    pub inspecting: Option<nudgeling_stage_ui::InspectTarget>,
+    pub inspected: Option<nudgeling_stage_ui::Inspected>,
+    /// A round of charades.
+    pub charades: Option<nudgeling_stage_ui::CharadesView>,
 }
 
 /// See [`DaemonToStage::Everyday`].
@@ -234,6 +242,11 @@ pub enum UiCommand {
     },
     OpenMenu,
     CloseMenu,
+    /// Turns the open menu to the settings.
+    ShowSettings,
+    /// The ring of common actions around the figure.
+    OpenRing,
+    CloseRing,
     /// Shows the board of this game in the open menu.
     ShowBoard(StageGame),
 }
@@ -247,8 +260,17 @@ pub enum UiEvent {
     /// `confirmation_answered`, `board_game`, `request_memories`,
     /// `forget_memory`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
     Tell(StageToDaemon),
+    /// See [`nudgeling_stage_ui::UiEvent::Inspect`].
+    Inspect(Option<nudgeling_stage_ui::InspectTarget>),
     FoodChosen(Food),
     HideAndSeekWanted,
+    /// The menu, to write or for the settings.
+    MenuWanted {
+        settings: bool,
+    },
+    BoardWanted(StageGame),
+    /// The ring closed.
+    RingClosed,
     FigureChosen(String),
     /// A part of its wardrobe (`id`) goes on or off.
     GarmentSwitched {

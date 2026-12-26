@@ -7,6 +7,7 @@ mod album;
 mod day;
 mod games;
 mod home;
+mod inspector;
 mod pages;
 mod photos;
 mod settings;
@@ -62,6 +63,8 @@ pub enum Page {
     System,
     Figures,
     MoreFigures,
+    /// What figure files and content folders hold.
+    Inspector,
     Wardrobe,
     Languages,
     Memories,
@@ -79,7 +82,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -90,6 +93,7 @@ impl Page {
         Self::System,
         Self::Figures,
         Self::MoreFigures,
+        Self::Inspector,
         Self::Wardrobe,
         Self::Languages,
         Self::Memories,
@@ -115,7 +119,7 @@ impl Page {
     fn parent(self) -> Self {
         match self {
             Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
-            Self::MoreFigures => Self::Figures,
+            Self::MoreFigures | Self::Inspector => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
@@ -134,6 +138,7 @@ impl Page {
             }
             Self::Figures => T::ChooseFigure.get(language),
             Self::MoreFigures => T::MoreFigures.get(language),
+            Self::Inspector => T::LookInside.get(language),
             Self::Wardrobe => T::Wardrobe.get(language),
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
@@ -322,6 +327,9 @@ impl Menu {
         }
         if page == Page::MoreFigures && self.page != page {
             events.push(UiEvent::OnlineFiguresRequested);
+        }
+        if page == Page::Inspector && self.page != page {
+            events.push(UiEvent::Inspect(None));
         }
         let shows_devices = matches!(page, Page::Voice | Page::Speakers | Page::Microphones);
         if shows_devices && self.page != page {
@@ -531,6 +539,7 @@ impl Menu {
                 Page::System => self.system(ui, view, events),
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),
+                Page::Inspector => Self::inspector(ui, view, events),
                 Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),

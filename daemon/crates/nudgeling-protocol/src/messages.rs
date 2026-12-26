@@ -466,6 +466,25 @@ pub enum DaemonToStage {
         game: StageGame,
     },
 
+    /// A round of charades: the figure acts something out, and these are the
+    /// answers the user can choose from. Guesses can also come as
+    /// [`StageToDaemon::UserText`].
+    Charades {
+        /// What it could be, in the figure's language.
+        choices: Vec<String>,
+        /// Places in `choices` that were tried and are wrong.
+        wrong: Vec<u8>,
+        /// Which round, from 1.
+        round: u8,
+        /// How many there are.
+        rounds: u8,
+        /// Guessed so far.
+        score: u8,
+    },
+
+    /// No answers to choose from any more, until the next [`Self::Charades`].
+    CharadesOver,
+
     /// Play rock, paper, scissors with the user, until [`Shown::HandsOver`]. A
     /// hand the user chooses comes as [`Together::ShowHand`].
     PlayHands,
@@ -1853,6 +1872,12 @@ pub enum StageToDaemon {
         what: Together,
     },
 
+    /// The user pressed something beside [`DaemonToStage::Charades`].
+    Charades {
+        /// What.
+        pick: CharadesPick,
+    },
+
     /// The user chose a model in the menu. The daemon remembers it and answers
     /// with [`DaemonToStage::Avatar`].
     AvatarChosen {
@@ -1943,6 +1968,17 @@ pub enum StageToDaemon {
         id: String,
     },
 
+    /// The user wants the figure behind their windows, or in front of them
+    /// again, as with [`KeyUse::Layer`]. The daemon answers with
+    /// [`DaemonToStage::Shortcuts`].
+    PutBehind {
+        /// Behind them.
+        behind: bool,
+    },
+
+    /// The user puts the figure away, as with [`KeyUse::Hide`].
+    HideAway,
+
     /// The user looks at what the buddy remembers.
     RequestMemories,
 
@@ -1971,6 +2007,21 @@ pub enum StageToDaemon {
         /// Raw text.
         text: String,
     },
+}
+
+/// What the user presses in a game of charades.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CharadesPick {
+    /// One of the answers.
+    Choice {
+        /// Its place in [`DaemonToStage::Charades`].
+        index: u8,
+    },
+    /// A little help.
+    Hint,
+    /// Enough.
+    Stop,
 }
 
 /// Something from the menu that the daemon does with the user.
@@ -2005,6 +2056,8 @@ pub enum Together {
     Dice,
     /// Thinks of a number; the guesses come as [`StageToDaemon::UserText`].
     GuessNumber,
+    /// Plays charades, see [`DaemonToStage::Charades`].
+    Charades,
     /// Dances.
     Dance,
     /// Plays ball.

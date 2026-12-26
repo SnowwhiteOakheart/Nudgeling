@@ -1,0 +1,266 @@
+{
+  "acts": {
+    "wave": {
+      "name": "Saluer",
+      "words": [
+        "salu*",
+        "fais signe",
+        "faire signe",
+        "bonjour",
+        "coucou"
+      ],
+      "hint": "On dit bonjour sans un mot."
+    },
+    "stretch": {
+      "name": "S'étirer",
+      "words": [
+        "étir*",
+        "etir*"
+      ],
+      "hint": "Ça fait du bien après être resté assis."
+    },
+    "yawn": {
+      "name": "Bâiller",
+      "words": [
+        "bâill*",
+        "baill*",
+        "fatigu*",
+        "sommeil"
+      ],
+      "hint": "C'est contagieux."
+    },
+    "cheer": {
+      "name": "Jubiler",
+      "words": [
+        "jubil*",
+        "gagn*",
+        "hourra",
+        "youpi",
+        "joie",
+        "fête*",
+        "content*"
+      ],
+      "hint": "Voilà à quoi ça ressemble quand ça marche."
+    },
+    "startle": {
+      "name": "Avoir peur",
+      "words": [
+        "peur",
+        "effray*",
+        "surpris*",
+        "sursaut*"
+      ],
+      "hint": "Oh ! Personne ne l'avait vu venir."
+    },
+    "sulk": {
+      "name": "Bouder",
+      "words": [
+        "boud*",
+        "vexé*",
+        "fâch*",
+        "fach*",
+        "énerv*"
+      ],
+      "hint": "Quelqu'un n'est pas content de toi."
+    },
+    "bow": {
+      "name": "Faire la révérence",
+      "words": [
+        "révérence",
+        "reverence",
+        "incline*",
+        "salut final"
+      ],
+      "hint": "Poli, comme après un spectacle."
+    },
+    "heart": {
+      "name": "Faire un cœur",
+      "words": [
+        "cœur",
+        "coeur",
+        "amour",
+        "aime*"
+      ],
+      "hint": "Ça parle d'affection."
+    },
+    "think": {
+      "name": "Réfléchir",
+      "words": [
+        "réfléch*",
+        "reflech*",
+        "penses",
+        "penser",
+        "pensif*"
+      ],
+      "hint": "Il faut utiliser sa tête."
+    },
+    "dance": {
+      "name": "Danser",
+      "words": [
+        "dans*",
+        "danse*"
+      ],
+      "hint": "Mieux avec de la musique."
+    },
+    "clap": {
+      "name": "Applaudir",
+      "words": [
+        "applaud*",
+        "tape* des mains",
+        "bravo"
+      ],
+      "hint": "Ça fait du bruit avec deux mains."
+    },
+    "shrug": {
+      "name": "Hausser les épaules",
+      "words": [
+        "hauss*",
+        "épaules",
+        "epaules",
+        "sais pas",
+        "aucune idée"
+      ],
+      "hint": "Ça veut dire : qui sait ?"
+    },
+    "shiver": {
+      "name": "Avoir froid",
+      "words": [
+        "froid",
+        "grelott*",
+        "trembl*",
+        "gel*"
+      ],
+      "hint": "Il me faut une veste."
+    },
+    "fan": {
+      "name": "Avoir chaud",
+      "words": [
+        "chaud",
+        "chaleur",
+        "transpir*",
+        "éventail"
+      ],
+      "hint": "Ouf, le soleil tape fort."
+    },
+    "shelter": {
+      "name": "S'abriter de la pluie",
+      "words": [
+        "pluie",
+        "pleut",
+        "parapluie",
+        "abrit*"
+      ],
+      "hint": "Quelque chose tombe d'en haut."
+    },
+    "push_ups": {
+      "name": "Faire des pompes",
+      "words": [
+        "pompes",
+        "pompe",
+        "sport",
+        "muscul*",
+        "exercice"
+      ],
+      "hint": "Ça fait des bras forts."
+    },
+    "kick": {
+      "name": "Donner un coup de pied",
+      "words": [
+        "coup de pied",
+        "frappe*",
+        "foot*"
+      ],
+      "hint": "La jambe compte."
+    },
+    "pirouette": {
+      "name": "Faire une pirouette",
+      "words": [
+        "pirouette*",
+        "tourne*",
+        "tourbill*",
+        "ballet"
+      ],
+      "hint": "On tourne sur une jambe."
+    },
+    "read": {
+      "name": "Lire",
+      "words": [
+        "lis",
+        "lit",
+        "lire",
+        "lecture",
+        "livre*"
+      ],
+      "hint": "Ça se fait avec des pages."
+    },
+    "tea": {
+      "name": "Boire du thé",
+      "words": [
+        "thé",
+        "the",
+        "boi*",
+        "tasse",
+        "café"
+      ],
+      "hint": "Ça réchauffe et ça sent bon."
+    },
+    "work": {
+      "name": "Travailler",
+      "words": [
+        "travail*",
+        "tape*",
+        "ordinateur",
+        "boulot",
+        "bosses"
+      ],
+      "hint": "Quelqu'un tape au clavier."
+    }
+  },
+  "start": "Charades ! Je mime quelque chose et tu devines.",
+  "ask": [
+    "Qu'est-ce que je fais ?",
+    "Et maintenant, c'est quoi ?",
+    "Regarde ! Je fais quoi ?"
+  ],
+  "right": [
+    "Oui ! C'était : {act}.",
+    "Exact ! {act}.",
+    "Trouvé ! {act}."
+  ],
+  "wrong": [
+    "Non, ce n'est pas ça. Regarde encore !",
+    "Presque, mais non. Réessaie !",
+    "Hihi, non. Regarde bien !"
+  ],
+  "hint": "Indice : {hint}",
+  "reveal": "C'était : {act}.",
+  "over": "Fini ! Tu en as trouvé {score} sur {rounds}.",
+  "stopped": "D'accord, on arrête. Trouvés : {score} sur {rounds}.",
+  "stop_words": [
+    "stop",
+    "arrête",
+    "arrete",
+    "arrêter",
+    "assez",
+    "terminé",
+    "fini"
+  ],
+  "hint_words": [
+    "indice",
+    "aide",
+    "aide moi"
+  ],
+  "give_up_words": [
+    "sais pas",
+    "aucune idée",
+    "j abandonne",
+    "abandonne",
+    "dis le moi",
+    "la réponse"
+  ],
+  "guess_marks": [
+    "tu ",
+    "c est",
+    "peut être"
+  ]
+}

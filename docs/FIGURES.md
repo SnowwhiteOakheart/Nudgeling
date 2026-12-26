@@ -9,6 +9,8 @@ Check a file with
 cargo run -p nudgeling-figure --example inspect -- figure.glb
 ```
 
+The menu shows the same under **Figure** > **Choose a figure** > **Look into the files**.
+
 ## Body
 
 - One armature in **T-pose**, 1 unit = 1 m, feet at the origin. It looks along **-Y in Blender** (front view), which

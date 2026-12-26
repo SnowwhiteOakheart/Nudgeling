@@ -7,7 +7,7 @@
 //! and English, the answers come in every language the figure speaks.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Datelike as _, Local, TimeZone, Timelike as _};
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
@@ -19,12 +19,15 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Expression, Gesture, Language, Shown, Together, UiLanguage,
+    Activity, CharadesPick, DaemonToStage, Expression, Gesture, Language, Shown, Together,
+    UiLanguage,
 };
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
+use crate::charades::{self, Heard as CharadesHeard};
 use crate::closet::Closet;
 use crate::datebook;
 use crate::dice::Throw;
@@ -89,6 +92,7 @@ pub enum Tone {
 pub(crate) struct Games {
     pub(crate) hands: rps::Game,
     pub(crate) guessing: guessing::Game,
+    pub(crate) charades: charades::Game,
     shows: Option<Shows>,
 }
 
@@ -397,6 +401,9 @@ impl Reflexes {
         if let Some(event) = event {
             return Some(self.guessed(event));
         }
+        if let Some(handled) = self.guesses_charades(text, false) {
+            return Some(handled);
+        }
         if let Some(picked) = Picked::hear(text, language) {
             return Some(self.picked(picked));
         }
@@ -443,6 +450,90 @@ impl Reflexes {
             .or_else(|| self.pomodoro_goal(text))
             .or_else(|| self.hears_evening(text))
             .or_else(|| self.listens(text))
+            .or_else(|| self.guesses_charades(text, true))
+    }
+
+    /// Takes `text` as a guess in charades. A sentence that names no act only
+    /// counts as `rest`, after everything else has had its turn.
+    fn guesses_charades(&self, text: &str, rest: bool) -> Option<Handled> {
+        let heard = self.games().charades.hear(text, rest)?;
+        let moves = self.games().charades.take(heard, Instant::now());
+        let line = self.moved_on(moves)?;
+        let note = match (heard, self.language().of_prompts()) {
+            (CharadesHeard::Stop, UiLanguage::De) => {
+                "(Ihr habt Scharade gespielt, das ist jetzt vorbei."
+            }
+            (CharadesHeard::Stop, UiLanguage::En) => "(You played charades, it is over now.",
+            (_, UiLanguage::De) => "(Ihr spielt Scharade: du spielst vor, der Nutzer rät.",
+            (_, UiLanguage::En) => "(You play charades: you act, the user guesses.",
+        };
+        let said = match self.language().of_prompts() {
+            UiLanguage::De => "Das hast du gerade gesagt",
+            UiLanguage::En => "This is what you just said",
+        };
+        Some(Handled {
+            for_model: ForModel::Note(format!("{note} {said}: \"{line}\")")),
+            line,
+        })
+    }
+
+    /// Carries a move of charades to the stage and gives what was said.
+    fn moved_on(&self, moves: charades::Moves) -> Option<String> {
+        for message in moves.send {
+            self.hub.send(message);
+        }
+        if moves.finished {
+            life::lock(&self.companion).played(Now::at(&Local::now()));
+        }
+        moves.line
+    }
+
+    /// A game of charades begins. Returns what it says.
+    pub fn starts_charades(&self) -> Option<String> {
+        if let Some(body) = &self.body {
+            body.frees_hands();
+        }
+        let language = self.language();
+        let moves = self.games().charades.start(language, Instant::now());
+        self.moved_on(moves)
+    }
+
+    /// The user pressed something beside the answers.
+    pub fn picks_charades(&self, pick: CharadesPick) {
+        let now = Instant::now();
+        let moves = match pick {
+            CharadesPick::Choice { index } => self.games().charades.choose(index, now),
+            CharadesPick::Hint => self.games().charades.hint(),
+            CharadesPick::Stop => self.games().charades.stop(),
+        };
+        self.moved_on(moves);
+    }
+
+    /// Lets time pass in charades. It ends without a word when nothing may be
+    /// said or nobody can see it.
+    pub fn charades_tick(&self, now: Instant) {
+        if !self.games().charades.runs() {
+            return;
+        }
+        let is_quiet = !self.everyday.discretion().may_speak() || self.hub.connected_stages() == 0;
+        let moves = if is_quiet {
+            self.games().charades.end()
+        } else {
+            self.games().charades.tick(now)
+        };
+        self.moved_on(moves);
+    }
+
+    /// Runs as long as the program does.
+    pub async fn charades_clock(self, shutdown: CancellationToken) {
+        let mut every = tokio::time::interval(Duration::from_millis(500));
+        loop {
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                _ = every.tick() => {}
+            }
+            self.charades_tick(Instant::now());
+        }
     }
 
     /// "Bleib auf diesem Monitor", "Ich streame jetzt", "Das Meeting ist
@@ -991,7 +1082,19 @@ impl Reflexes {
     /// The user chose something on the page "Zusammen". Returns what it says
     /// about it.
     pub fn together(&self, what: Together) -> Option<Reaction> {
+        // Something else to do ends the guessing.
+        if matches!(
+            what,
+            Together::Hands | Together::ShowHand { .. } | Together::GuessNumber | Together::Ball
+        ) {
+            let moves = self.games().charades.end();
+            self.moved_on(moves);
+        }
         let line = match what {
+            Together::Charades => {
+                self.starts_charades();
+                return None;
+            }
             Together::Timer { minutes } => {
                 self.set_alarm(AlarmWish::In { minutes }, "", &Local::now())
             }
@@ -1899,6 +2002,29 @@ mod tests {
         assert!(hands.iter().any(|h| reply.line.starts_with(h)), "{reply:?}");
         assert!(!it.answer("Was hältst du von Rom?").understood);
         assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
+    }
+
+    #[test]
+    fn charades_is_started_and_guessed_by_talking() {
+        let it = reflexes();
+        it.hub.pretend_stage();
+        let mut sent = it.hub.subscribe_commands();
+        it.together(Together::Charades);
+        assert!(it.games().charades.runs());
+        let choices = std::iter::from_fn(|| sent.try_recv().ok()).find_map(|m| match m {
+            DaemonToStage::Charades { choices, .. } => Some(choices),
+            _ => None,
+        });
+        assert_eq!(choices.expect("answers").len(), 4);
+        // Other questions are still answered.
+        assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
+        assert!(it.games().charades.runs());
+        assert!(it.answer("Stopp").understood);
+        assert!(!it.games().charades.runs());
+        it.together(Together::Charades);
+        assert!(it.games().charades.runs());
+        it.together(Together::GuessNumber);
+        assert!(!it.games().charades.runs());
     }
 
     #[tokio::test]

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::inspecting::{self, Job, Outcome};
 use crate::ipc::{Client, IpcEvent};
 use crate::{Options, PointerEvent, Request, Stage};
 use anyhow::Context as _;
@@ -43,6 +44,7 @@ const NEW_CARDS: u32 = 5;
 enum Wake {
     Message,
     Loaded(PathBuf, Option<Box<Avatar>>),
+    Inspected(Outcome),
     /// A PNG in base64.
     Portrait(String),
     /// What for, and the picture.
@@ -129,6 +131,7 @@ impl ApplicationHandler<Wake> for App {
         };
         match event {
             Wake::Message => running.receive(),
+            Wake::Inspected(outcome) => running.stage.inspected(outcome),
             Wake::Loaded(path, avatar) => {
                 running.stage.model_loaded(&path, avatar.map(|a| a as _));
             }
@@ -313,6 +316,12 @@ impl Running {
             platform::pointer()
         };
         self.stage.update(delta, pointer);
+        if let Some(at) = pointer
+            && self.stage.is_ring_open()
+            && platform::is_button_down()
+        {
+            self.stage.pressed_anywhere(at);
+        }
         self.place();
         self.switch_clicks(now);
         self.switch_layer(now);
@@ -337,6 +346,7 @@ impl Running {
         for request in self.stage.take_requests() {
             match request {
                 Request::LoadModel(path) => load(path, proxy.clone()),
+                Request::Inspect(job) => inspect(job, proxy.clone()),
                 Request::TakePortrait => {
                     if let Some((gpu, painter)) = &mut self.graphics {
                         let portrait = painter.portrait(&gpu.card, &self.stage);
@@ -516,6 +526,15 @@ fn send_photo(id: String, photo: Photo, proxy: EventLoopProxy<Wake>) {
     std::thread::spawn(move || match photo.encoded() {
         Ok(png) => drop(proxy.send_event(Wake::Photo(id, png))),
         Err(err) => tracing::warn!(%err, "no photo"),
+    });
+}
+
+/// Looking into files takes a moment too. A file that trips up the reader
+/// leaves the menu without an answer, nothing else.
+fn inspect(job: Job, proxy: EventLoopProxy<Wake>) {
+    std::thread::spawn(move || {
+        let outcome = inspecting::run(&job);
+        drop(proxy.send_event(Wake::Inspected(outcome)));
     });
 }
 

@@ -29,11 +29,13 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | --- | --- |
 | ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
 | ![An apple from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
-| ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch and guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
+| ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, guessing a number and charades. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
+
+A middle click on your companion opens a small ring with the usual things, so you need not open the menu.
 
 It also obeys small requests: raise an arm, show its back, tilt its head, swing its hips, clap, bow, do push-ups or jump onto the
 next window. It puts a finger on its nose, covers its eyes and takes off its shoes. It even does somersaults, a cartwheel, a pirouette
@@ -67,7 +69,7 @@ a will of its own, but gives in when you ask again.
 * **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
 * **Watching you play.** While a game fills one screen, it sits on the other with popcorn or a controller. If you like, it comments on the game now and then.
 * **Keeping out of the way:** quiet hours, silence while an app fills the screen, and graphics memory handed back when a game needs it.
-* **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories.
+* **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories. A page in the menu shows what figure files and these packs hold, and why something is left out.
 
 ## A character of its own
 

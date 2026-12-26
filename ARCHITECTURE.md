@@ -180,6 +180,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `set_ride` | `clings`, `balances` or `enjoys`: how it takes it when its window is shaken |
 | `chase_pointer` | runs after the pointer for `seconds`; `swats`: shoves it away once it has it |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
+| `charades` / `charades_over` | the answers to choose from in a round of charades, those already wrong, round and score / take them away |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
@@ -233,6 +234,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `add_reminder` | a reminder at a time of day, once or on the days of a bit mask (bit 0 = Monday), or again and again after `every_minutes` |
 | `add_appointment` / `cancel_appointment` | the user notes an appointment in the menu / deletes one |
 | `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
+| `put_behind` / `hide_away` | from the ring around the figure: behind the user's windows or before them / put away, as with the keys |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key` or `cup`; only while the setting `foley` is on |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
@@ -250,7 +252,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
+| `charades` | the user chose an answer, wants a hint or stops |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -405,6 +408,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * **Hand:** where the silhouette takes the pointer and nothing lies above it, `Caress` turns the pointer into a hand: its angle
   comes from the place on head or body, its fingers from the way it strokes. The UI paints it and hides the pointer of the system.
 * **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.
+* **Ring** (`radial.rs` of the UI, `ring.rs` of the stage): a middle click opens the common actions around the figure; only its
+  buttons take clicks. The stage closes it after 8 s without the pointer or for a click elsewhere, which it sees from the
+  pointer and buttons of the system (not on Wayland). Behind the windows and hiding are `put_behind` and `hide_away`.
 * **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
   exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.
 * **Monitors:** `Layout` knows each monitor's rect and floor line (top of the taskbar).
@@ -517,6 +523,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   (`hands.rs`): three hands float in front of the figure to click, both count along and open their hands together.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+* **Charades** (`charades.rs`, words in `charades/*.json`): the daemon acts with `play_gesture` and `start_activity`, offers
+  four answers (`charades`) and hears guesses after the number game; a sentence that names no act only counts once nothing
+  else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
+  round and ends the game in a meeting or without a stage.
 * **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
   names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage
@@ -776,6 +786,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   write a talk of a few lines; if it is slow, fails or writes anything else, they say fixed lines.
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
+* **Looking into files** (`inspect.rs` in `nudgeling-figure`, `inspecting.rs` in the stage): the menu's page and the
+  `inspect` example read figures and content folders with the same code, in the stage always on a thread of its own.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are
   held where they touch the floor. Hair and loose sleeves feel that. Other clothing springs use an upright frame with a
   bounded push (`Whirl` in `springs.rs`). During a tumble, linked skirt folds instead bend around

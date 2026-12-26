@@ -151,7 +151,7 @@
     "out_of_breath": ["Uf... déjame recuperar el aliento.", "¡Uy, me he quedado sin aire!"],
     "spun_around": ["Uf, qué mareo.", "Uy, todo sigue dando vueltas.", "Espera... ¿dónde es delante?"],
     "can_do": ["Puedo poner temporizadores, tirar dados, jugar a piedra, papel o tijera, bailar, leer, pescar y más.", "Pregúntame la hora, pon un temporizador, dame tareas para la lista o juega conmigo. ¡También sé chistes e historias!"],
-    "games_are": ["Conozco piedra, papel o tijera, adivinar el número, el escondite, tres en raya, cuatro en raya y la pelota. ¿A qué jugamos?"],
+    "games_are": ["Conozco piedra, papel o tijera, adivinar el número, mímica, el escondite, tres en raya, cuatro en raya y la pelota. ¿A qué jugamos?"],
     "joke": ["¿Qué hace un píxel de vacaciones? Se disuelve.", "Quería ordenar, pero la papelera era tan cómoda.", "¿Qué hace una abeja en el gimnasio? ¡Zumba!", "¿Cuál es el aperitivo favorito de los ordenadores? Los chips.", "¿Cómo se llama un bumerán que no vuelve? Palo.", "¿Por qué los fantasmas mienten tan mal? Porque se les ve el plumero, y todo lo demás."],
     "not_understood": ["Lo siento, eso no lo entiendo.", "No lo he entendido bien. ¿Lo dices de otra forma?", "Mmm. ¿Es un juego, un temporizador o la lista?"],
     "rps_invite": ["¡Sí! ¿Piedra, papel o tijera?"],

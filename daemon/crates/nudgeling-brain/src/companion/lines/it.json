@@ -151,7 +151,7 @@
     "out_of_breath": ["Uff... riprendo fiato.", "Oh, sono senza fiato!"],
     "spun_around": ["Uff, mi gira la testa.", "Oh, tutto continua a girare.", "Aspetta... qual è il davanti?"],
     "can_do": ["So impostare timer, tirare i dadi, giocare a sasso, carta, forbici, ballare, leggere, pescare e altro.", "Chiedimi l'ora, un timer, qualcosa da mettere in lista, o gioca con me. So anche barzellette e storie!"],
-    "games_are": ["Conosco sasso, carta, forbici, indovina il numero, nascondino, tris, forza quattro e la palla. A cosa giochiamo?"],
+    "games_are": ["Conosco sasso, carta, forbici, indovina il numero, sciarade, nascondino, tris, forza quattro e la palla. A cosa giochiamo?"],
     "joke": ["Cosa fa un pixel in vacanza? Si dissolve.", "Volevo riordinare, ma il cestino era così comodo.", "Qual è lo spuntino preferito dei computer? I chip.", "Come si chiama un boomerang che non torna? Bastone.", "Perché i fantasmi mentono male? Perché si vede attraverso.", "Cosa fa un pesce sul divano? Si riposa a pinne tese."],
     "not_understood": ["Scusa, questo non lo capisco.", "Non ho capito bene. Lo dici in un altro modo?", "Mmm. Intendi un gioco, un timer o la lista?"],
     "rps_invite": ["Sì! Sasso, carta o forbici?"],

@@ -24,6 +24,7 @@ mod fingers;
 mod flow;
 pub mod gesture;
 mod ik;
+pub mod inspect;
 pub mod load;
 pub mod model;
 pub mod mood;

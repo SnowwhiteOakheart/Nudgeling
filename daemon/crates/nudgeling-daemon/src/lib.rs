@@ -33,6 +33,7 @@ pub mod audio_devices;
 pub mod backup;
 pub mod body;
 pub mod card_room;
+pub mod charades;
 pub mod child;
 pub mod closet;
 pub mod confirm;
