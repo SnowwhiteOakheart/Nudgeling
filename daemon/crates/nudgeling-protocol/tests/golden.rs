@@ -936,6 +936,15 @@ fn place_of_the_weather() {
 }
 
 #[test]
+fn putting_the_figure_away() {
+    assert_stage(
+        &StageToDaemon::PutBehind { behind: true },
+        json!({"type": "put_behind", "behind": true}),
+    );
+    assert_stage(&StageToDaemon::HideAway, json!({"type": "hide_away"}));
+}
+
+#[test]
 fn doing_things_together() {
     for (what, json) in [
         (Together::Ball, json!({"kind": "ball"})),

@@ -11,6 +11,7 @@ use crate::hand::Hand;
 use crate::menu::{Menu, Page};
 use crate::model::{FoodView, HandView, UiEvent, UiInput};
 use crate::notes::Look;
+use crate::radial::Ring;
 use crate::random::Random;
 use crate::style;
 
@@ -21,6 +22,7 @@ const FOOD_SHARE: f32 = 0.085;
 #[derive(Debug)]
 pub struct Ui {
     menu: Menu,
+    ring: Ring,
     bubble: Bubble,
     effects: Effects,
     food: Option<FoodView>,
@@ -43,6 +45,7 @@ impl Ui {
     pub fn new() -> Self {
         Self {
             menu: Menu::new(),
+            ring: Ring::default(),
             bubble: Bubble::default(),
             effects: Effects::default(),
             food: None,
@@ -71,6 +74,8 @@ impl Ui {
             // Nobody waits for the answer any more.
             self.bubble.close_any_question();
         }
+        self.ring
+            .show(ctx, input, self.menu.language(input), &mut self.events);
         self.menu.show(ctx, input, &mut self.events);
         let language = self.menu.language(input);
         self.bubble.show(ctx, input, language, &mut self.events);
@@ -124,6 +129,22 @@ impl Ui {
     #[must_use]
     pub fn effects(&self) -> usize {
         self.effects.count()
+    }
+
+    /// Opens the ring of common actions around the figure.
+    pub fn open_ring(&mut self) {
+        self.ring.open();
+    }
+
+    /// Closes it; reported as [`UiEvent::RingClosed`].
+    pub fn close_ring(&mut self) {
+        self.ring.close(&mut self.events);
+    }
+
+    /// Whether the ring is on screen.
+    #[must_use]
+    pub const fn is_ring_open(&self) -> bool {
+        self.ring.is_open()
     }
 
     /// Opens the menu on its first page.
@@ -183,6 +204,7 @@ impl Ui {
         self.menu
             .rect()
             .into_iter()
+            .chain(self.ring.rects().iter().copied())
             .chain(self.bubble.rect)
             .collect()
     }

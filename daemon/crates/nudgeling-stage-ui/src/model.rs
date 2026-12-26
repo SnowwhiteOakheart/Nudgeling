@@ -4,8 +4,8 @@ use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
     CatchItem, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
-    MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageGame, StageToDaemon,
+    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -393,6 +393,8 @@ pub struct UiInput {
     pub audio: Option<AudioDevices>,
     /// The keys that work everywhere; `None` where there are none.
     pub shortcuts: Option<Shortcuts>,
+    /// The figure is behind the windows.
+    pub is_behind: bool,
     /// Last `album`.
     pub album: Album,
     /// The alarms that are set.
@@ -441,6 +443,7 @@ impl Default for UiInput {
             weather: WeatherPlace::default(),
             audio: None,
             shortcuts: None,
+            is_behind: false,
             album: Album::default(),
             alarms: Vec::new(),
             everyday: Everyday::default(),
@@ -507,6 +510,19 @@ pub enum UiEvent {
     FoodServed(Food),
     /// Wants to play hide and seek.
     HideAndSeek,
+    /// Wants the menu, to write or for the settings; asked for in the ring.
+    MenuWanted {
+        /// On the settings, not on the text field.
+        settings: bool,
+    },
+    /// Wants the board of this game.
+    BoardWanted(StageGame),
+    /// Wants the figure behind the windows, or in front of them.
+    BehindWanted(bool),
+    /// Wants the figure put away.
+    HideWanted,
+    /// The ring around the figure closed, however it happened.
+    RingClosed,
     /// Reminders, appointments, a pomodoro with a goal and the switches of
     /// [`Everyday`], as the daemon wants to hear it.
     Everyday(StageToDaemon),

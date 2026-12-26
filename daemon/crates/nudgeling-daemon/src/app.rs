@@ -2683,6 +2683,12 @@ async fn stage_event_loop(ctx: Ctx) {
                 what: Together::Invite,
             } => ctx.invitation.notify_one(),
             StageToDaemon::DoTogether { what } => ctx.life.do_together(&ctx.reflexes, what),
+            StageToDaemon::PutBehind { behind } => {
+                if let Err(err) = ctx.put_behind(behind).await {
+                    tracing::warn!("place of the figure not stored: {err:#}");
+                }
+            }
+            StageToDaemon::HideAway => ctx.hide(true),
             StageToDaemon::UserText { text } => {
                 // "/cmd" runs console commands.
                 if let Some(command) = text.strip_prefix('/') {

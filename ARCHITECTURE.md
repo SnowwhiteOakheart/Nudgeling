@@ -226,6 +226,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `add_reminder` | a reminder at a time of day, once or on the days of a bit mask (bit 0 = Monday), or again and again after `every_minutes` |
 | `add_appointment` / `cancel_appointment` | the user notes an appointment in the menu / deletes one |
 | `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
+| `put_behind` / `hide_away` | from the ring around the figure: behind the user's windows or before them / put away, as with the keys |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key` or `cup`; only while the setting `foley` is on |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
@@ -392,6 +393,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * **Hand:** where the silhouette takes the pointer and nothing lies above it, `Caress` turns the pointer into a hand: its angle
   comes from the place on head or body, its fingers from the way it strokes. The UI paints it and hides the pointer of the system.
 * **UI** (`nudgeling-stage-ui`): sized for a monitor at 100 % and scaled for the one the figure is on.
+* **Ring** (`radial.rs` of the UI, `ring.rs` of the stage): a middle click opens the common actions around the figure; only its
+  buttons take clicks. The stage closes it after 8 s without the pointer or for a click elsewhere, which it sees from the
+  pointer and buttons of the system (not on Wayland). Behind the windows and hiding are `put_behind` and `hide_away`.
 * **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
   exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.
 * **Monitors:** `Layout` knows each monitor's rect and floor line (top of the taskbar).

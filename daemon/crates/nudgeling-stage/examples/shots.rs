@@ -107,6 +107,16 @@ impl Scene {
         }
     }
 
+    fn press(&mut self, key: egui::Key) {
+        self.pending.push(Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+
     fn save(&mut self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let window = self.stage.window();
         let size = (window.width.unsigned_abs(), window.height.unsigned_abs());
@@ -280,6 +290,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => s.front.show_page(Page::Home),
                 }
+            }
+            // The ring of a middle click: "ring", "ring_food", "ring_games";
+            // "_en" for English, "_edge" at the edge of the screen.
+            ring if ring.starts_with("ring") => {
+                let language = if ring.contains("_en") { "en" } else { "de" };
+                s.tell(json!({"type": "stage_settings", "ui_language": language, "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "barge_in": false, "needs_name": false}))?;
+                s.tell(json!({"type": "shortcuts", "layer": "Strg+Alt+U"}))?;
+                if ring.contains("_edge") {
+                    s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 3000.0, "target": {"x": 1915, "y": 1040}, "locomotion": "float"}))?;
+                    s.play(2.0);
+                }
+                let at = {
+                    let w = s.stage.window();
+                    let f = s.stage.ui().figure;
+                    #[allow(clippy::cast_precision_loss)]
+                    let corner = Vec2::new(w.x as f32, w.y as f32);
+                    corner + f.center()
+                };
+                s.pointer = at;
+                s.click(MouseButton::Middle, at);
+                s.play(0.2);
+                let key = if ring.contains("_food") {
+                    Some(egui::Key::Num2)
+                } else if ring.contains("_games") {
+                    Some(egui::Key::Num3)
+                } else {
+                    None
+                };
+                if let Some(key) = key {
+                    s.press(key);
+                    s.play(0.2);
+                }
+                // One is chosen, to see how that looks.
+                s.press(egui::Key::ArrowRight);
             }
             // Leans in; looks; talks meanwhile.
             "corner_in" | "corner" | "corner_talk" => {

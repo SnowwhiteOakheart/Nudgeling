@@ -45,6 +45,8 @@ pub struct UiModel {
     pub audio: Option<AudioDevices>,
     /// Missing where keys cannot be watched.
     pub shortcuts: Option<Shortcuts>,
+    /// The figure is behind the windows.
+    pub is_behind: bool,
     pub album: Album,
     /// What it may wear.
     pub accessories: Vec<Accessory>,
@@ -231,6 +233,11 @@ pub enum UiCommand {
     },
     OpenMenu,
     CloseMenu,
+    /// Turns the open menu to the settings.
+    ShowSettings,
+    /// The ring of common actions around the figure.
+    OpenRing,
+    CloseRing,
     /// Shows the board of this game in the open menu.
     ShowBoard(StageGame),
 }
@@ -246,6 +253,13 @@ pub enum UiEvent {
     Tell(StageToDaemon),
     FoodChosen(Food),
     HideAndSeekWanted,
+    /// The menu, to write or for the settings.
+    MenuWanted {
+        settings: bool,
+    },
+    BoardWanted(StageGame),
+    /// The ring closed.
+    RingClosed,
     FigureChosen(String),
     /// A part of its wardrobe (`id`) goes on or off.
     GarmentSwitched {

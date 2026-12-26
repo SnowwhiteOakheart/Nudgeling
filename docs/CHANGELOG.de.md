@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Mit einem Sprachmodell denken sich deine Figur und ihr Besuch kurze Gespräche selbst aus. Das Modell erfährt dafür nichts von dem, was du gesagt hast.
 - An deinem Geburtstag und rund um Neujahr kommen Freunde mit Partyhut, wenn du Besuch erlaubst.
 - Wähle die Taste, die deine Figur versteckt und zurückholt, in den Einstellungen unter System selbst aus. Bis dahin bleibt es Strg+Alt+N.
+- Ein Klick mit der mittleren Maustaste auf deine Figur öffnet einen kleinen Ring mit den häufigsten Dingen: schreiben, füttern, spielen, ausruhen, hinter deine Fenster, Einstellungen und ausblenden. Das geht auch mit Pfeiltasten und Eingabetaste.
 - Jede Figur behält ihre eigene Stimme, und in den Einstellungen unter Stimme wählst du, wie schnell sie spricht.
 - Auf Wunsch hörst du leise, was deine Figur tut: Schritte, Umblättern, Tippen, Hämmern, die Teetasse oder ein Platschen beim Angeln. Schalte das in den Einstellungen unter Stimme ein, dort hat es auch eine eigene Lautstärke.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.

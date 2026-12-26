@@ -313,6 +313,12 @@ impl Running {
             platform::pointer()
         };
         self.stage.update(delta, pointer);
+        if let Some(at) = pointer
+            && self.stage.is_ring_open()
+            && platform::is_button_down()
+        {
+            self.stage.pressed_anywhere(at);
+        }
         self.place();
         self.switch_clicks(now);
         self.switch_layer(now);

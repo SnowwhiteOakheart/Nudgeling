@@ -33,6 +33,9 @@ says no and may gently push your pointer aside. Annoyed, it flings it to the edg
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
 sends, Shift+Enter starts a new line, and "More" unfolds the menu with everything else.
+A **middle click** opens a small ring with the usual things instead: write, feed, play, rest, behind your windows, settings and
+hide. Arrows or Tab choose, Enter or a number does it, Escape goes back. It closes by a click elsewhere and after a few seconds
+without the pointer.
 Choose "Quit" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
 really mean it.
 

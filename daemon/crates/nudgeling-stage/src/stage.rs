@@ -40,6 +40,7 @@ use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::photos::Photos;
+use crate::ring::Ring;
 use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
@@ -159,6 +160,8 @@ pub struct Stage {
     monitors: Vec<Monitor>,
     ui: UiModel,
     is_menu_open: bool,
+    /// The ring of actions around the figure.
+    ring: Ring,
     /// The user wants it behind their windows.
     is_behind: bool,
     blossom: &'static str,
@@ -237,6 +240,7 @@ impl Stage {
             monitors,
             ui,
             is_menu_open: false,
+            ring: Ring::default(),
             is_behind: false,
             blossom: "",
             accessory: "",
@@ -311,6 +315,7 @@ impl Stage {
     pub fn is_behind(&self) -> bool {
         self.is_behind
             && !self.is_menu_open
+            && !self.ring.is_open()
             && self.asks_to_stay.is_none()
             && !self.controller.is_in_hand()
     }
@@ -470,6 +475,10 @@ impl Stage {
                     }
                     return;
                 }
+                // Also the middle button closes it, by opening and closing below.
+                if button != MouseButton::Middle && self.ring.close() {
+                    self.commands.push_back(UiCommand::CloseRing);
+                }
                 if button == MouseButton::Left {
                     if self.ball.hit(at, c) {
                         return;
@@ -491,6 +500,9 @@ impl Stage {
                 // A visitor just goes home then, the daemon sees to it.
                 if button == MouseButton::Right && !self.options.guest {
                     self.set_menu(!self.is_menu_open);
+                }
+                if button == MouseButton::Middle && !self.options.guest {
+                    self.toggle_ring();
                 }
             }
         }
@@ -520,6 +532,16 @@ impl Stage {
                 self.is_menu_open = false;
                 self.keep_keys();
             }
+            UiEvent::RingClosed => {
+                self.ring.close();
+            }
+            UiEvent::MenuWanted { settings } => {
+                self.set_menu(true);
+                if settings {
+                    self.commands.push_back(UiCommand::ShowSettings);
+                }
+            }
+            UiEvent::BoardWanted(game) => self.start_game(game),
             UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted, .. })
                 if id == QUIT_QUESTION =>
             {
@@ -646,9 +668,56 @@ impl Stage {
         }
     }
 
+    /// Whether the ring of actions is open.
+    #[must_use]
+    pub fn is_ring_open(&self) -> bool {
+        self.ring.is_open()
+    }
+
+    /// A button went down somewhere on the desktop, at `at`. A click beside
+    /// the ring and the figure closes it; one elsewhere never reaches the
+    /// stage otherwise.
+    pub fn pressed_anywhere(&mut self, at: Vec2) {
+        let c = &self.controller;
+        let local = c.space.to_local(at);
+        let on_ring = Ring::is_at(local, &self.panels) || Touch::is_on_figure(c, at);
+        if !on_ring && self.ring.close() {
+            self.commands.push_back(UiCommand::CloseRing);
+        }
+    }
+
+    fn toggle_ring(&mut self) {
+        if self.ring.close() {
+            self.commands.push_back(UiCommand::CloseRing);
+        } else if !self.controller.is_carried() && self.asks_to_stay.is_none() {
+            if self.is_menu_open {
+                self.set_menu(false);
+            }
+            self.ring.open();
+            self.commands.push_back(UiCommand::OpenRing);
+        }
+    }
+
+    /// Closes the ring once the pointer is away for long, or the figure is
+    /// taken up with something else.
+    fn update_ring(&mut self, delta: f32) {
+        if !self.ring.is_open() {
+            return;
+        }
+        let c = &self.controller;
+        let near = Touch::is_on_figure(c, c.pointer)
+            || Ring::is_at(c.space.to_local(c.pointer), &self.panels);
+        let is_over = c.is_carried() || self.closeup.is_playing() || self.corner.is_playing();
+        if self.ring.update(delta, near) || (is_over && self.ring.close()) {
+            self.commands.push_back(UiCommand::CloseRing);
+        }
+    }
+
     fn set_menu(&mut self, open: bool) {
         if !open {
             self.keep_keys();
+        } else if self.ring.close() {
+            self.commands.push_back(UiCommand::CloseRing);
         }
         self.is_menu_open = open;
         if open {
@@ -833,6 +902,7 @@ impl Stage {
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);
+        self.update_ring(delta);
         if self.opacity() > 0.9 {
             let dances = self.groove.is_playing();
             let strains = self.interaction.phase() == Phase::Strain;
@@ -843,6 +913,7 @@ impl Stage {
         self.update_ui();
         let is_lively = self.controller.is_lively()
             || self.is_menu_open
+            || self.ring.is_open()
             || self.asks_to_stay.is_some()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
@@ -1097,6 +1168,7 @@ impl Stage {
         ui.area = c
             .space
             .visible_area(head.map_or(c.anchor, |head| head.center()));
+        ui.is_behind = self.is_behind;
         ui.food = self.meal.view(c);
         ui.icon = self.icon_play.view(c);
         let feet = head.map_or(c.anchor - vec2(0.0, 2.0), |head| head.center());
@@ -1139,7 +1211,8 @@ impl Stage {
         let plays = self.game.is_playing()
             || self.corner.is_playing()
             || self.closeup.is_playing()
-            || self.ball.is_playing();
+            || self.ball.is_playing()
+            || self.ring.is_open();
         let is_free = c.visible && !plays && self.clicks.is_on_figure(c, &self.panels);
         let is_pressed = self.touch.is_pressed();
         let shows = c.is_in_hand() || is_free;
@@ -1159,6 +1232,7 @@ impl Stage {
             || self.icon_play.is_playing()
             || self.ball.is_playing()
             || self.is_menu_open
+            || self.ring.is_open()
             || self.asks_to_stay.is_some()
             || self.game.is_playing()
             || self.corner.is_playing()

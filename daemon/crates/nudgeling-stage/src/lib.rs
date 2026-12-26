@@ -35,6 +35,7 @@ pub mod options;
 pub mod pastime;
 pub mod paths;
 pub mod photos;
+pub mod ring;
 pub mod shoes;
 pub mod shove;
 pub mod space;

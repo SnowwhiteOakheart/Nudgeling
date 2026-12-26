@@ -40,6 +40,13 @@ texts! {
     Memories: "Erinnerungen", "Memories";
     TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";
     Together: "Zusammen", "Together";
+    RingWrite: "Schreiben", "Write";
+    RingFeed: "Füttern", "Feed";
+    RingPlay: "Spielen", "Play";
+    RingRest: "Ausruhen", "Rest";
+    RingBehind: "Nach hinten", "Behind";
+    RingFront: "Nach vorn", "To front";
+    RingHide: "Ausblenden", "Hide";
     Timer: "Timer", "Timer";
     Pomodoro: "Pomodoro", "Pomodoro";
     PomodoroHelp: "25 Minuten arbeiten, 5 Minuten Pause, und wieder von vorn.", "Work for 25 minutes, rest for 5, and again.";

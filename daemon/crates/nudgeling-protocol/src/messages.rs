@@ -1845,6 +1845,17 @@ pub enum StageToDaemon {
         id: String,
     },
 
+    /// The user wants the figure behind their windows, or in front of them
+    /// again, as with [`KeyUse::Layer`]. The daemon answers with
+    /// [`DaemonToStage::Shortcuts`].
+    PutBehind {
+        /// Behind them.
+        behind: bool,
+    },
+
+    /// The user puts the figure away, as with [`KeyUse::Hide`].
+    HideAway,
+
     /// The user looks at what the buddy remembers.
     RequestMemories,
 

@@ -13,6 +13,7 @@ mod hand;
 mod menu;
 mod model;
 mod notes;
+mod radial;
 mod random;
 pub mod style;
 pub mod text;

@@ -314,6 +314,67 @@ fn opens_the_menu_with_a_right_click() {
 }
 
 #[test]
+fn a_middle_click_opens_the_ring_and_closes_it() {
+    let mut stage = stage();
+    let at = stage.controller.anchor - vec2(0.0, 100.0);
+    let beside = at + vec2(900.0, 0.0);
+    let click = |stage: &mut Stage, button, at| {
+        stage.on_pointer(PointerEvent::Pressed(button), at);
+        stage.on_pointer(PointerEvent::Released(button), at);
+        stage.take_ui_commands()
+    };
+    assert_eq!(
+        click(&mut stage, MouseButton::Middle, at),
+        [UiCommand::OpenRing]
+    );
+    assert!(stage.is_ring_open());
+    assert_eq!(
+        click(&mut stage, MouseButton::Middle, at),
+        [UiCommand::CloseRing]
+    );
+
+    // A click elsewhere on the desktop.
+    click(&mut stage, MouseButton::Middle, at);
+    stage.pressed_anywhere(at);
+    assert!(stage.is_ring_open(), "on the figure");
+    stage.pressed_anywhere(beside);
+    assert_eq!(stage.take_ui_commands(), [UiCommand::CloseRing]);
+
+    // Left alone for a while.
+    click(&mut stage, MouseButton::Middle, at);
+    stage.update(DT, Some(beside));
+    for _ in 0..(crate::ring::PATIENCE_S / DT) as usize - 30 {
+        stage.update(DT, Some(beside));
+    }
+    assert!(stage.is_ring_open());
+    for _ in 0..60 {
+        stage.update(DT, Some(beside));
+    }
+    assert!(!stage.is_ring_open());
+    assert!(stage.take_ui_commands().contains(&UiCommand::CloseRing));
+
+    // The menu takes its place.
+    click(&mut stage, MouseButton::Middle, at);
+    assert_eq!(
+        click(&mut stage, MouseButton::Right, at),
+        [UiCommand::CloseRing, UiCommand::OpenMenu]
+    );
+    assert_eq!(
+        click(&mut stage, MouseButton::Middle, at),
+        [UiCommand::CloseMenu, UiCommand::OpenRing]
+    );
+    stage.on_ui(UiEvent::MenuWanted { settings: true });
+    assert_eq!(
+        stage.take_ui_commands(),
+        [
+            UiCommand::CloseRing,
+            UiCommand::OpenMenu,
+            UiCommand::ShowSettings
+        ]
+    );
+}
+
+#[test]
 fn eats_what_the_user_gives() {
     let mut stage = stage();
     stage.on_ui(UiEvent::FoodChosen(Food::Apple));
