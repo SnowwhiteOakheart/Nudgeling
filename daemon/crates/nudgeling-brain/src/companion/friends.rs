@@ -375,6 +375,12 @@ impl Friends {
         forgot
     }
 
+    /// None of `pairs` is new.
+    fn said_all(&self, pairs: &[(&str, &str)]) -> bool {
+        let is_old = |says: &str| self.said.contains(&checksum(says));
+        pairs.iter().all(|(says, _)| is_old(says))
+    }
+
     /// One of `pairs`, by number: one that was not said lately, or else the one
     /// said longest ago.
     fn choose(&mut self, pairs: &[(&str, &str)], rng: &mut XorShift) -> Option<usize> {
@@ -469,6 +475,13 @@ impl Companion {
         known.cloned().unwrap_or_default()
     }
 
+    /// Whether somebody was there on this day already.
+    #[must_use]
+    pub fn had_visit_on(&self, day: NaiveDate) -> bool {
+        let friends = &self.state.friends;
+        friends.known.values().any(|f| f.last == Some(day))
+    }
+
     /// What they do when the figure of this file visits.
     pub fn plans_visit(&mut self, file: &str, has_music: bool) -> Vec<Deed> {
         self.friend(file)
@@ -503,17 +516,25 @@ impl Companion {
         self.speaker.choose(lines)
     }
 
-    /// What the visitor says and the answer, for one of these moments and not
-    /// said on the last visits.
-    pub fn small_talk(&mut self, fits: &[Fits]) -> Option<(String, String)> {
+    /// What the visitor says and the answer, for one of the moments in `fits`
+    /// and not said on the last visits. If all of those were, one that fits
+    /// `usual`: whichever was said longest ago.
+    pub fn small_talk(&mut self, fits: &[Fits], usual: &[Fits]) -> Option<(String, String)> {
         let words = Words::of(self.language);
-        let mut pairs: Vec<(&str, &str)> = fits
-            .iter()
-            .flat_map(|when| words.pairs(*when))
-            .map(|(says, answers)| (says.as_str(), answers.as_str()))
-            .collect();
-        if fits.contains(&Fits::Any) {
-            pairs.extend(words::old_pairs(self.language));
+        let all = |fits: &[Fits]| {
+            let mut pairs: Vec<(&str, &str)> = fits
+                .iter()
+                .flat_map(|when| words.pairs(*when))
+                .map(|(says, answers)| (says.as_str(), answers.as_str()))
+                .collect();
+            if fits.contains(&Fits::Any) {
+                pairs.extend(words::old_pairs(self.language));
+            }
+            pairs
+        };
+        let mut pairs = all(fits);
+        if self.state.friends.said_all(&pairs) {
+            pairs = all(usual);
         }
         let index = self.state.friends.choose(&pairs, &mut self.rng)?;
         self.dirty = true;
@@ -724,11 +745,11 @@ mod tests {
             let fits = [Fits::Any, Fits::Morning, Fits::Spring];
             let count = 20;
             let said: BTreeSet<String> = (0..count)
-                .filter_map(|_| Some(c.small_talk(&fits)?.0))
+                .filter_map(|_| Some(c.small_talk(&[Fits::Shy], &fits)?.0))
                 .collect();
             assert_eq!(said.len(), count, "{language:?}");
         }
-        assert_eq!(c.small_talk(&[]), None);
+        assert_eq!(c.small_talk(&[], &[]), None);
     }
 
     #[test]

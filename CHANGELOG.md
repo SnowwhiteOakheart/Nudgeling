@@ -9,6 +9,12 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Added
 
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
+- Visits are livelier: the two talk about their day, dance to the same music, have tea, fish or sit side by side, play hide and seek and compete at guessing numbers, at rock, paper, scissors and at handstands.
+- Friends knock first. Say yes, or no if you want no visitors today. Whoever you invite comes straight in.
+- Every friend has its own manner, from shy to boastful. Your companion remembers who came, who won and what they gave each other, writes about it in its diary and misses friends who stay away for long.
+- After a dance during a visit you are sometimes asked who danced better.
+- With a language model your companion and its visitor make up short talks of their own. The model hears nothing of what you said for that.
+- On your birthday and around New Year friends come wearing a party hat, if you allow visitors.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 

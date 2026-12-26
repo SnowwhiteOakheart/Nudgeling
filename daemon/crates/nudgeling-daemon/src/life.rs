@@ -1095,6 +1095,11 @@ impl Life {
         }
     }
 
+    /// Its conversation, once there is one.
+    pub(crate) fn conversation(&self) -> Option<&Arc<Conversation>> {
+        self.conversation.get()
+    }
+
     /// Seats it on windows.
     #[must_use]
     pub const fn percher(&self) -> &Percher {

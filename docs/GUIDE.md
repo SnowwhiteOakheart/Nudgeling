@@ -55,7 +55,7 @@ you talked about only gets in if it may remember conversations.
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
 * timer, pomodoro and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reading, tea, fishing, working along, dancing
-* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five
+* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk, play, dance or have tea
 
 **Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Behavior" → "Weather", or press
 "Find my location automatically" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions

@@ -8,6 +8,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Added
 
 - Wähle Wiedergabe- und Aufnahmegerät in den Einstellungen unter Stimme selbst aus. Ist ein gewähltes Gerät abgesteckt, nimmt deine Figur so lange das des Systems.
+- Besuche sind lebendiger: Die beiden erzählen sich von ihrem Tag, tanzen zur selben Musik, trinken Tee, angeln oder sitzen nebeneinander, spielen Verstecken und messen sich beim Zahlenraten, bei Schere, Stein, Papier und im Handstand.
+- Freunde klopfen erst an. Sag Ja, oder Nein, wenn du heute keinen Besuch möchtest. Wen du selbst einlädst, der kommt gleich herein.
+- Jeder Freund hat seine eigene Art, von schüchtern bis angeberisch. Deine Figur merkt sich, wer da war, wer gewonnen hat und was sie sich geschenkt haben, schreibt darüber in ihr Tagebuch und vermisst Freunde, die lange wegbleiben.
+- Nach einem Tanz beim Besuch wirst du manchmal gefragt, wer schöner getanzt hat.
+- Mit einem Sprachmodell denken sich deine Figur und ihr Besuch kurze Gespräche selbst aus. Das Modell erfährt dafür nichts von dem, was du gesagt hast.
+- An deinem Geburtstag und rund um Neujahr kommen Freunde mit Partyhut, wenn du Besuch erlaubst.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
 

@@ -10,6 +10,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use nudgeling_daemon::body::{self, Answer};
+use nudgeling_daemon::confirm::Confirmer;
 use nudgeling_daemon::identity::Identity;
 use nudgeling_daemon::ipc::{IpcServer, RemoteCommand, StageHub, ask_console};
 use nudgeling_daemon::life::{self, Life};
@@ -17,6 +18,7 @@ use nudgeling_daemon::reflexes::Reflexes;
 use nudgeling_daemon::settings::SharedSettings;
 use nudgeling_daemon::stage_process::StageCommand;
 use nudgeling_daemon::visit::Visits;
+use nudgeling_daemon::weather::Weather;
 use nudgeling_desktop::{DesktopAdapter, MockDesktop, WindowInfo};
 use nudgeling_protocol::{
     ActionOutcome, Activity, DaemonToStage, HorizontalDirection, InterruptReason, Language,
@@ -462,6 +464,8 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         guests: guests.clone(),
         desktop: desk,
         settings: SharedSettings::default(),
+        confirmer: Confirmer::new(hub.clone()),
+        weather: Weather::default(),
         invitation: Arc::clone(&invitation),
     };
     // Any program that lives long enough; the test itself plays the visitor.
@@ -493,6 +497,12 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         guest: true,
     };
     send(&mut guest, &hello).await;
+    let shown = StageToDaemon::FigureShown {
+        file: "rin.vrm".into(),
+        name: Some("Rin".into()),
+        stamp: 0,
+    };
+    send(&mut guest, &shown).await;
     let goal = loop {
         if let DaemonToStage::MoveAvatar { target, .. } = recv(&mut guest).await {
             break target;
@@ -515,12 +525,6 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
             _ => {}
         }
     }
-    let shown = StageToDaemon::FigureShown {
-        file: "rin.vrm".into(),
-        name: Some("Rin".into()),
-        stamp: 0,
-    };
-    send(&mut guest, &shown).await;
     let click = StageToDaemon::AvatarClicked {
         button: MouseButton::Right,
         position: goal,

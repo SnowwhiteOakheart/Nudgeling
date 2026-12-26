@@ -1635,6 +1635,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             desktop: Arc::clone(&ctx.desktop),
             settings: ctx.settings.clone(),
             identity: ctx.identity.clone(),
+            confirmer: ctx.confirmer.clone(),
+            weather: ctx.weather.clone(),
             invitation: Arc::clone(&ctx.invitation),
         };
         tasks.spawn(visitors(

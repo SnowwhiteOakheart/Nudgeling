@@ -1,0 +1,377 @@
+//! Whole visits, with stages that are only pretended and time that flies.
+
+use std::collections::BTreeSet;
+
+use nudgeling_brain::companion::friends::Deed;
+use nudgeling_brain::companion::friends::words::Words;
+use nudgeling_brain::companion::needs::Temperament;
+use nudgeling_brain::companion::progress::First;
+use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
+use nudgeling_desktop::{MockDesktop, WindowInfo};
+use nudgeling_protocol::{HandstandState, Language, MusicBeat, WindowId};
+
+use super::*;
+use crate::life;
+
+const DESKTOP: ScreenRect = ScreenRect::new(0, 0, 1920, 1080);
+
+#[test]
+fn stands_beside_the_other_one() {
+    assert_eq!(beside(DESKTOP, 1000, None, 170), 1170);
+    assert_eq!(beside(DESKTOP, 1000, Some(300), 170), 830, "same side");
+    assert_eq!(beside(DESKTOP, 1800, None, 170), 1630, "no room there");
+    assert_eq!(beside(DESKTOP, 100, Some(0), 170), 270);
+}
+
+#[test]
+fn meets_between_the_two() {
+    let stand = |x, y, height| Stand {
+        at: ScreenPoint::new(x, y),
+        height,
+    };
+    for how in GREETINGS {
+        let host = stand(1000, 1040, 320);
+        let apart = reach(how, (host, stand(0, 1040, 300)));
+        let guest = stand(1000 + apart, 1040, 300);
+        let meet = meeting(how, (host, guest)).expect("they reach each other");
+        assert_eq!(meet.x, 1000 + apart / 2);
+        assert!(meet.y > 1040 - 300 && meet.y < 1040 - 200, "{meet:?}");
+        assert_eq!(meeting(how, (host, stand(1300, 1040, 300))), None);
+        let sits = stand(1000 + apart, 700, 300);
+        assert_eq!(meeting(how, (host, sits)), None, "on a window");
+    }
+}
+
+#[test]
+fn rolls_within_bounds() {
+    assert_eq!(roll(0), 0);
+    assert!(roll(3) < 3);
+    assert!(part_of(MINUTE * 10) < MINUTE * 10);
+}
+
+/// Two pretended stages, the visitor's one with this figure.
+struct Home {
+    visits: Visits,
+    hub: StageHub,
+    desktop: Arc<MockDesktop>,
+}
+
+const RIN: &str = "Rin.vrm";
+
+fn home(seed: u64) -> Home {
+    let (hub, guests) = (StageHub::new(), StageHub::new());
+    hub.pretend_stage();
+    guests.pretend_stage();
+    let desktop = Arc::new(MockDesktop::new());
+    let companion = life::load_companion(None, Temperament::default(), seed);
+    let mood = DefaultMoodEngine::new(Personality::default(), seed);
+    let life = Life::new(
+        desktop.clone(),
+        hub.clone(),
+        Arc::new(Mutex::new(mood)),
+        None,
+        Arc::default(),
+        companion,
+    );
+    life.stage_connected(DESKTOP);
+    life.avatar_state(ScreenPoint::new(1000, 1040), 300, false);
+    life.percher().stage_connected(DESKTOP, vec![DESKTOP]);
+    let visits = Visits {
+        life,
+        guests,
+        desktop: desktop.clone(),
+        settings: SharedSettings::default(),
+        identity: Identity::default(),
+        confirmer: Confirmer::new(hub.clone()),
+        weather: Weather::default(),
+        invitation: Arc::default(),
+    };
+    Home {
+        visits,
+        hub,
+        desktop,
+    }
+}
+
+fn window(id: u64, rect: ScreenRect) -> WindowInfo {
+    WindowInfo {
+        id: WindowId(id),
+        title: "Kontostand".into(),
+        app_id: "bank".into(),
+        process_id: 1,
+        rect,
+        is_maximized: false,
+        is_foreground: false,
+    }
+}
+
+/// Everything both said and did.
+#[derive(Debug, Default)]
+struct Played {
+    host: Vec<DaemonToStage>,
+    guest: Vec<DaemonToStage>,
+}
+
+impl Played {
+    fn bubbles(all: &[DaemonToStage]) -> Vec<&str> {
+        all.iter()
+            .filter_map(|m| match m {
+                DaemonToStage::ShowBubble { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+fn state(at: ScreenPoint, seated_on: Option<WindowId>) -> StageToDaemon {
+    StageToDaemon::AvatarState {
+        anchor: at,
+        bounds: ScreenRect::new(at.x - 50, at.y - 300, 100, 300),
+        busy: false,
+        seated_on,
+    }
+}
+
+/// A stage that does at once what it is told.
+async fn plays_stage(hub: StageHub, life: Option<Life>, answer: Option<bool>, held_s: f32) {
+    let mut commands = hub.subscribe_commands();
+    let floor = |x| ScreenPoint::new(x, 1040);
+    let mut at = floor(if life.is_some() { 1000 } else { 2000 });
+    while let Ok(message) = commands.recv().await {
+        let mut seated = None;
+        match message {
+            DaemonToStage::MoveAvatar { target, .. } => at = floor(target.x),
+            DaemonToStage::SitOnWindow { window, seat } => (at, seated) = (seat, Some(window)),
+            DaemonToStage::PeekOverWindow { window, spot, .. } => {
+                (at, seated) = (spot, Some(window));
+            }
+            DaemonToStage::LeaveSeat { .. } => at = floor(at.x),
+            DaemonToStage::PlayGesture {
+                gesture: Gesture::Handstand,
+            } => {
+                sleep(Duration::from_secs(3)).await;
+                hub.pretend_event(StageToDaemon::OnHandstand {
+                    state: HandstandState::Up,
+                    held_s: 0.0,
+                });
+                hub.pretend_event(StageToDaemon::OnHandstand {
+                    state: HandstandState::Down,
+                    held_s,
+                });
+                continue;
+            }
+            DaemonToStage::AskConfirmation { id, .. } => {
+                if let Some(accepted) = answer {
+                    sleep(Duration::from_secs(2)).await;
+                    hub.pretend_event(StageToDaemon::ConfirmationAnswered {
+                        id,
+                        accepted,
+                        for_session: false,
+                    });
+                }
+                continue;
+            }
+            _ => continue,
+        }
+        if let Some(life) = &life {
+            life.avatar_state(at, 300, false);
+            life.percher().stage_seated(seated);
+        } else {
+            hub.pretend_event(state(at, seated));
+        }
+    }
+}
+
+async fn keeps(hub: StageHub, seen: Arc<Mutex<Vec<DaemonToStage>>>) {
+    let mut commands = hub.subscribe_commands();
+    while let Ok(message) = commands.recv().await {
+        seen.lock().expect("seen").push(message);
+    }
+}
+
+/// Rin comes; the user answers questions with `answer`.
+async fn visit(home: &Home, invited: bool, answer: Option<bool>) -> (Result<(), NoVisit>, Played) {
+    let (host, guest) = (Arc::default(), Arc::default());
+    let guests = &home.visits.guests;
+    let tasks = [
+        tokio::spawn(keeps(home.hub.clone(), Arc::clone(&host))),
+        tokio::spawn(keeps(guests.clone(), Arc::clone(&guest))),
+        tokio::spawn(plays_stage(
+            home.hub.clone(),
+            Some(home.visits.life.clone()),
+            answer,
+            4.0,
+        )),
+        tokio::spawn(plays_stage(guests.clone(), None, None, 9.0)),
+    ];
+    // They listen before anything happens.
+    sleep(Duration::from_millis(10)).await;
+    let events = guests.subscribe_events();
+    guests.pretend_event(StageToDaemon::FigureShown {
+        file: RIN.into(),
+        name: Some("Rin".into()),
+        stamp: 0,
+    });
+    let arrived = Arrived {
+        process: 7,
+        overlay: DESKTOP,
+        screens: vec![DESKTOP],
+    };
+    let end = home.visits.spend(events, arrived, invited, None).await;
+    sleep(Duration::from_millis(10)).await;
+    for task in tasks {
+        task.abort();
+    }
+    home.visits.life.receives(false);
+    let take = |all: &Mutex<Vec<DaemonToStage>>| std::mem::take(&mut *all.lock().expect("seen"));
+    let seen = Played {
+        host: take(&host),
+        guest: take(&guest),
+    };
+    (end, seen)
+}
+
+#[tokio::test(start_paused = true)]
+async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
+    const SECRETS: [&str; 3] = ["Kontostand", "Steuererklärung", "Geheimnis"];
+    let mut done = BTreeSet::new();
+    for seed in 1..=40 {
+        let home = home(seed);
+        let window_rect = ScreenRect::new(300, 500, 900, 400);
+        home.desktop.insert_window(window(1, window_rect));
+        {
+            let now = Now::at(&Local::now());
+            let mut companion = lock(home.visits.life.companion());
+            companion.add_task(SECRETS[1]);
+            companion.write_page(now.day, SECRETS[2]);
+            companion.first(now, First::Climbed);
+        }
+        let started = Instant::now();
+        let (end, seen) = visit(&home, true, Some(true)).await;
+        end.expect("a visit");
+        let took = started.elapsed();
+        assert!(took > MINUTE && took < LONGEST_VISIT, "{seed}: {took:?}");
+        let (host, guest) = (Played::bubbles(&seen.host), Played::bubbles(&seen.guest));
+        assert!(host.len() >= 4 && guest.len() >= 5, "{host:?} {guest:?}");
+        for text in host.iter().chain(&guest) {
+            assert!(!text.contains(['{', '}']), "{text}");
+            assert!(!SECRETS.iter().any(|s| text.contains(s)), "{text}");
+        }
+        let friend = lock(home.visits.life.companion()).friend(RIN);
+        assert_eq!((friend.visits, friend.name.as_str()), (1, "Rin"));
+        let json = serde_json::to_value(&friend).expect("JSON");
+        let did: Vec<Deed> = serde_json::from_value(json["did"].clone()).expect("deeds");
+        assert!(did.len() >= 3, "{seed}: {did:?}");
+        done.extend(did);
+        // Nothing goes on after the visit.
+        assert_eq!(home.visits.life.body().pastimes.doing(), None);
+        assert!(!home.visits.life.percher().is_sitting());
+    }
+    assert_eq!(done.len(), Deed::ALL.len(), "{done:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_window_there_is_still_enough_to_do() {
+    for seed in 1..=10 {
+        let home = home(seed);
+        visit(&home, true, None).await.0.expect("a visit");
+        assert_eq!(lock(home.visits.life.companion()).friend(RIN).visits, 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_visitor_hears_the_same_music() {
+    let mut danced = 0;
+    for seed in 1..=6 {
+        let home = home(seed);
+        let hub = home.hub.clone();
+        let music = tokio::spawn(async move {
+            loop {
+                let beat = MusicBeat {
+                    period_ms: 500,
+                    next_ms: 100,
+                };
+                hub.send(DaemonToStage::Music { beat: Some(beat) });
+                sleep(Duration::from_secs(5)).await;
+            }
+        });
+        let (_, seen) = visit(&home, true, Some(false)).await;
+        music.abort();
+        let beats: Vec<Option<MusicBeat>> = seen
+            .guest
+            .iter()
+            .filter_map(|m| match m {
+                DaemonToStage::Music { beat } => Some(*beat),
+                _ => None,
+            })
+            .collect();
+        if beats.iter().flatten().count() >= 8 {
+            danced += 1;
+            assert_eq!(beats.last(), Some(&None), "and then it stops");
+        }
+    }
+    assert!(danced >= 4, "{danced}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn knocks_before_it_comes_in() {
+    let home = home(1);
+    let seen = Seen::default();
+    seen.who.send_replace(Some(Who {
+        file: RIN.into(),
+        name: Some("Rin".into()),
+    }));
+    let guests = home.visits.guests.clone();
+    let mut to_guest = guests.subscribe_commands();
+    let percher = Percher::new(home.desktop.clone(), guests);
+    for (answer, not_today) in [(Some(false), true), (None, false)] {
+        let user = tokio::spawn(plays_stage(
+            home.hub.clone(),
+            Some(home.visits.life.clone()),
+            answer,
+            0.0,
+        ));
+        sleep(Duration::from_millis(10)).await;
+        let record = Mutex::default();
+        let end = home
+            .visits
+            .come_in(&seen, &percher, false, None, &record)
+            .await;
+        user.abort();
+        let end = end.expect_err("nobody opened");
+        assert_eq!(matches!(end, NoVisit::NotToday), not_today, "{end}");
+        assert_eq!(record.into_inner().expect("record"), None);
+    }
+    assert!(to_guest.try_recv().is_err(), "it stayed outside");
+    let question = knocks(Some("Rin"), UiLanguage::De);
+    assert!(question.starts_with("Es klopft! Rin möchte"), "{question}");
+}
+
+/// The next time they remember who won, and the present is returned.
+#[tokio::test(start_paused = true)]
+async fn the_second_visit_knows_the_first() {
+    let home = home(3);
+    let first = Visit {
+        file: RIN.into(),
+        name: Some("Rin".into()),
+        did: vec![Deed::Talk, Deed::Hands],
+        brought: Some(2),
+        ..Visit::default()
+    };
+    lock(home.visits.life.companion()).was_visited(Now::at(&Local::now()), &first);
+    let (_, seen) = visit(&home, true, None).await;
+    let friend = lock(home.visits.life.companion()).friend(RIN);
+    assert_eq!((friend.visits, friend.owes_for), (2, None));
+    let presents = &Words::of(Language::De).presents;
+    let given = Played::bubbles(&seen.host);
+    assert!(
+        given
+            .iter()
+            .any(|t| presents.iter().any(|p| t.contains(p.as_str()))),
+        "{given:?}"
+    );
+    let hello = Played::bubbles(&seen.guest);
+    let strangers = Words::of(Language::De).lines(Say::FirstTime);
+    let is_new = |t: &&str| strangers.iter().any(|s| s.replace("{name}", "Rin") == **t);
+    assert!(!hello.iter().any(is_new), "{hello:?}");
+}

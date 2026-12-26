@@ -1,19 +1,31 @@
-//! A friend visits: a second stage with another figure comes in, the two chat
-//! and dance for a few minutes, then it goes home. It has no mind of its own;
-//! what both say are pairs of fixed lines (`friend_says`, `friend_answers`).
+//! A friend visits: a second stage with another figure knocks and comes in, the
+//! two talk, play and dance for a few minutes ([`stay`]), then it goes home. It
+//! has no mind of its own: what both say are fixed lines
+//! ([`nudgeling_brain::companion::friends`]) or a short talk that a language
+//! model makes up for both ([`small_talk`]). What they did stays in the
+//! companion's state.
 //!
 //! Its connection has a [`StageHub`] of its own, so nothing that is meant for
 //! the figure reaches the visitor or the other way round.
 
-use std::sync::Arc;
+mod games;
+mod small_talk;
+mod stay;
+#[cfg(test)]
+mod tests;
+
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use chrono::{Local, NaiveDate};
+use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::bond::Gifts;
-use nudgeling_brain::companion::lines::{self, Topic};
+use nudgeling_brain::companion::friends::words::{Fits, Say};
+use nudgeling_brain::companion::friends::{Friend, Visit};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    DaemonToStage, Gesture, Greeting, Locomotion, LookTarget, MouseButton, ScreenPoint, ScreenRect,
-    StageToDaemon,
+    Accessory, DaemonToStage, Gesture, Greeting, LookTarget, MouseButton, ScreenPoint, ScreenRect,
+    StageToDaemon, UiLanguage,
 };
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -21,11 +33,15 @@ use tokio::sync::{Notify, watch};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
+use crate::confirm::{Confirmer, Decision};
 use crate::identity::Identity;
 use crate::ipc::{StageEvent, StageHub};
-use crate::life::{Life, Stand, bubble_ms};
+use crate::life::{Life, Stand, lock};
+use crate::perch::Percher;
 use crate::settings::SharedSettings;
 use crate::stage_process::StageCommand;
+use crate::weather::Weather;
+use stay::{Heard, Stay};
 
 const MINUTE: Duration = Duration::from_secs(60);
 /// Looks this often whether it is time for a visit, and whether the visitor
@@ -36,8 +52,14 @@ const WATCH_EVERY: Duration = Duration::from_secs(1);
 /// to as long again on top.
 const FIRST_AFTER: Duration = Duration::from_secs(25 * 60);
 const NEXT_AFTER: Duration = Duration::from_secs(150 * 60);
+/// On a day to celebrate somebody comes sooner.
+const OCCASION_AFTER: Duration = Duration::from_secs(10 * 60);
 /// The figure file may be large.
 const ARRIVES_WITHIN: Duration = Duration::from_secs(40);
+/// Its stage tells who it is once the figure is loaded.
+const SHOWN_WITHIN: Duration = Duration::from_secs(30);
+/// Then it goes home, whatever came in between.
+const LONGEST_VISIT: Duration = Duration::from_secs(15 * 60);
 const WALKS_WITHIN: Duration = Duration::from_secs(40);
 /// Distance between the two at a size of 100 % (pixels), and how far one may
 /// be from its place.
@@ -46,9 +68,6 @@ const CLOSE_ENOUGH: i32 = 40;
 /// The same when they are going to touch.
 const EXACTLY: i32 = 6;
 const GREETINGS: [Greeting; 3] = [Greeting::Hug, Greeting::FistBump, Greeting::HighFive];
-/// Things said per visit, and the pause between them.
-const TALKS: usize = 3;
-const PAUSE: Duration = Duration::from_secs(22);
 
 /// What a visit needs.
 #[derive(Debug, Clone)]
@@ -63,8 +82,34 @@ pub struct Visits {
     pub settings: SharedSettings,
     /// Remembers who visits it.
     pub identity: Identity,
+    /// Asks the user whether the visitor may come in, and who danced better.
+    pub confirmer: Confirmer,
+    /// They talk about it.
+    pub weather: Weather,
     /// Notified when the user invites somebody.
     pub invitation: Arc<Notify>,
+}
+
+/// The stage of a visitor that said hello.
+#[derive(Debug)]
+struct Arrived {
+    process: u32,
+    overlay: ScreenRect,
+    screens: Vec<ScreenRect>,
+}
+
+/// A figure and its name.
+#[derive(Debug, Clone, Default)]
+struct Who {
+    file: String,
+    name: Option<String>,
+}
+
+/// What the visitor's stage told.
+#[derive(Debug, Default)]
+struct Seen {
+    place: watch::Sender<Option<Stand>>,
+    who: watch::Sender<Option<Who>>,
 }
 
 /// Why a visit did not come about.
@@ -74,6 +119,12 @@ enum NoVisit {
     Start(#[from] std::io::Error),
     #[error("nobody came")]
     NobodyCame,
+    #[error("the user did not open the door")]
+    NobodyOpened,
+    #[error("the user wants no visitors today")]
+    NotToday,
+    #[error("it does not suit any more")]
+    BadMoment,
 }
 
 impl Visits {
@@ -84,45 +135,73 @@ impl Visits {
         stage: impl Fn() -> F,
         shutdown: CancellationToken,
     ) {
-        let mut next = Instant::now() + FIRST_AFTER + part_of(FIRST_AFTER);
+        let started = Instant::now();
+        let mut next = started + FIRST_AFTER + part_of(FIRST_AFTER);
+        // The user wants nobody on this day.
+        let mut declined: Option<NaiveDate> = None;
+        // Somebody came or wanted to come because of it.
+        let mut celebrated: Option<NaiveDate> = None;
         loop {
             let invited = tokio::select! {
                 () = shutdown.cancelled() => return,
                 () = self.invitation.notified() => true,
                 () = sleep(LOOK_EVERY) => false,
             };
-            let wanted = self.settings.get().has_visitors && Instant::now() >= next;
+            let now = Now::at(&Local::now());
+            let is_party = celebrated != Some(now.day)
+                && started.elapsed() >= OCCASION_AFTER
+                && self.is_occasion(now);
+            let wanted = self.settings.get().has_visitors
+                && declined != Some(now.day)
+                && (is_party || Instant::now() >= next);
             if !invited && !(wanted && self.life.may_receive()) {
                 continue;
             }
+            celebrated = Some(now.day);
             let command = stage().await;
             let visit = tokio::select! {
                 () = shutdown.cancelled() => return,
                 visit = self.visit(&command, invited) => visit,
             };
-            if let Err(err) = visit {
-                tracing::warn!("no visit: {err}");
+            match visit {
+                Ok(()) => {}
+                Err(NoVisit::NotToday) => {
+                    tracing::info!("no visitors today");
+                    declined = Some(now.day);
+                }
+                Err(err) => tracing::warn!("no visit: {err}"),
             }
             self.life.receives(false);
             next = Instant::now() + NEXT_AFTER + part_of(NEXT_AFTER);
         }
     }
 
+    /// A day to celebrate on which nobody was there yet.
+    fn is_occasion(&self, now: Now) -> bool {
+        let companion = lock(self.life.companion());
+        companion.visiting_occasion(now).is_some() && !companion.had_visit_on(now.day)
+    }
+
     async fn visit(&self, command: &StageCommand, invited: bool) -> Result<(), NoVisit> {
         let mut events = self.guests.subscribe_events();
         let mut child = command.spawn()?;
-        let process = tokio::select! {
-            process = timeout(ARRIVES_WITHIN, arrival(&mut events)) => {
-                process.ok().flatten().ok_or(NoVisit::NobodyCame)?
+        let arrived = tokio::select! {
+            arrived = timeout(ARRIVES_WITHIN, arrival(&mut events)) => {
+                arrived.ok().flatten().ok_or(NoVisit::NobodyCame)?
             }
             _ = child.wait() => return Err(NoVisit::NobodyCame),
         };
-        self.let_in(process);
-        tracing::info!(process, invited, "a friend visits");
-        self.life.receives(true);
-        self.identity.is_visited();
-        self.spend(events, process, invited).await;
-        self.identity.visitor_left();
+        let occasion = lock(self.life.companion()).visiting_occasion(Now::at(&Local::now()));
+        self.let_in(arrived.process, occasion);
+        tracing::info!(
+            process = arrived.process,
+            invited,
+            "a friend is at the door"
+        );
+        let end = self.spend(events, arrived, invited, occasion).await;
+        // Whatever it was doing.
+        self.guests.send(DaemonToStage::Music { beat: None });
+        self.guests.send(DaemonToStage::StopActivity);
         self.guests.send(DaemonToStage::Leave);
         // It ends by itself once it is off the desktop.
         if timeout(WALKS_WITHIN, child.wait()).await.is_err()
@@ -130,11 +209,11 @@ impl Visits {
         {
             tracing::warn!(%err, "cannot send the visitor away");
         }
-        Ok(())
+        end
     }
 
     /// Its window is treated like that of the figure.
-    fn let_in(&self, process: u32) {
+    fn let_in(&self, process: u32, occasion: Option<Fits>) {
         self.desktop.exclude_process(process);
         if let Err(err) = self.desktop.hide_overlay_from_taskbar(process) {
             tracing::debug!(%err, "the visitor stays on the taskbar");
@@ -142,8 +221,14 @@ impl Visits {
         if self.desktop.set_overlay_takes_clicks(process, true).is_ok() {
             self.guests.send(DaemonToStage::ClickSwitchReady);
         }
-        // It wears nothing and knows nothing of the friendship.
-        let settings = self.settings.get().for_stage(Gifts::default(), None);
+        // It knows nothing of the friendship and wears nothing, but a hat if
+        // there is something to celebrate.
+        let mut settings = self.settings.get().for_stage(Gifts::default(), None);
+        if let DaemonToStage::StageSettings { accessory, .. } = &mut settings
+            && matches!(occasion, Some(Fits::Birthday | Fits::NewYear))
+        {
+            *accessory = Accessory::PartyHat;
+        }
         self.guests.send(settings);
         self.guests.send(DaemonToStage::LookAt {
             target: LookTarget::Cursor,
@@ -151,12 +236,101 @@ impl Visits {
     }
 
     /// From the door until it is time to go.
-    async fn spend(&self, events: Receiver<StageEvent>, process: u32, invited: bool) {
-        let place = watch::Sender::new(None);
+    async fn spend(
+        &self,
+        events: Receiver<StageEvent>,
+        arrived: Arrived,
+        invited: bool,
+        occasion: Option<Fits>,
+    ) -> Result<(), NoVisit> {
+        let seen = Seen::default();
+        let percher = Percher::new(Arc::clone(&self.desktop), self.guests.clone());
+        percher.stage_connected(arrived.overlay, arrived.screens);
+        // Kept outside: the visit may end at any moment.
+        let record: Mutex<Option<Visit>> = Mutex::default();
+        let sat = self.life.percher().is_sitting();
+        let end = tokio::select! {
+            () = self.attend(events, arrived.process, &seen, &percher) => Ok(()),
+            () = self.must_go(invited) => Err(NoVisit::BadMoment),
+            end = self.come_in(&seen, &percher, invited, occasion, &record) => end,
+        };
+        percher.leave();
+        let record = record.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let Some(record) = record else {
+            return end;
+        };
+        tracing::info!(did = ?record.did, "the friend goes home");
+        self.life.body().pastimes.stop();
+        if !sat {
+            self.life.percher().leave();
+        }
+        lock(self.life.companion()).was_visited(Now::at(&Local::now()), &record);
+        self.identity.visitor_left();
+        // It was there, even if not for long.
+        Ok(())
+    }
+
+    /// Knocks, unless it was invited, and stays for a while.
+    async fn come_in(
+        &self,
+        seen: &Seen,
+        percher: &Percher,
+        invited: bool,
+        occasion: Option<Fits>,
+        record: &Mutex<Option<Visit>>,
+    ) -> Result<(), NoVisit> {
+        let mut who = seen.who.subscribe();
+        let who = timeout(SHOWN_WITHIN, who.wait_for(Option::is_some)).await;
+        // An older stage does not tell.
+        let who = who.ok().and_then(|who| who.ok()?.clone());
+        let who = who.unwrap_or_default();
+        let name = self.identity.called(&who.file, who.name.as_deref());
+        if !invited {
+            self.knock(name.as_deref()).await?;
+        }
+        self.life.receives(true);
+        self.identity.is_visited();
+        self.identity.visitor_shown(&who.file, name.as_deref());
+        *record.lock().unwrap_or_else(PoisonError::into_inner) = Some(Visit {
+            file: who.file.clone(),
+            name: name.clone(),
+            ..Visit::default()
+        });
+        let friend = if who.file.is_empty() {
+            Friend::default()
+        } else {
+            lock(self.life.companion()).friend(&who.file)
+        };
+        let heard: Heard = watch::Sender::new(None);
+        let stay = Stay {
+            visits: self,
+            place: seen.place.subscribe(),
+            percher,
+            heard: heard.subscribe(),
+            file: who.file,
+            name,
+            friend,
+            occasion,
+            record,
+        };
         tokio::select! {
-            () = self.attend(events, process, &place) => {}
-            () = self.must_go(invited) => {}
-            () = self.chat(place.subscribe()) => {}
+            () = stay::listen(self.life.body().hub, &heard) => {}
+            _ = timeout(LONGEST_VISIT, stay.go()) => {}
+        }
+        Ok(())
+    }
+
+    /// Asks the user whether it may come in.
+    async fn knock(&self, name: Option<&str>) -> Result<(), NoVisit> {
+        let question = knocks(name, self.settings.get().ui_language);
+        match self.confirmer.ask(&question).await {
+            Decision::Accepted | Decision::AcceptedForSession => Ok(()),
+            Decision::Declined => {
+                let line = lock(self.life.companion()).visit_words(Say::NotToday);
+                self.life.answers(&line);
+                Err(NoVisit::NotToday)
+            }
+            Decision::TimedOut | Decision::NoStage => Err(NoVisit::NobodyOpened),
         }
     }
 
@@ -166,17 +340,25 @@ impl Visits {
         &self,
         mut events: Receiver<StageEvent>,
         process: u32,
-        place: &watch::Sender<Option<Stand>>,
+        seen: &Seen,
+        percher: &Percher,
     ) {
         let mut poked = 0_u8;
         while let Some(message) = next(&mut events).await {
             match message {
-                StageToDaemon::AvatarState { anchor, bounds, .. } => {
+                StageToDaemon::AvatarState {
+                    anchor,
+                    bounds,
+                    seated_on,
+                    ..
+                } => {
                     let height = bounds.height;
-                    place.send_replace(Some(Stand { at: anchor, height }));
+                    seen.place.send_replace(Some(Stand { at: anchor, height }));
+                    percher.stage_seated(seated_on);
                 }
                 StageToDaemon::FigureShown { file, name, .. } => {
                     self.identity.visitor_shown(&file, name.as_deref());
+                    seen.who.send_replace(Some(Who { file, name }));
                 }
                 StageToDaemon::TakesClicks { on } => {
                     if let Err(err) = self.desktop.set_overlay_takes_clicks(process, on) {
@@ -209,99 +391,18 @@ impl Visits {
             }
         }
     }
+}
 
-    async fn chat(&self, mut place: watch::Receiver<Option<Stand>>) {
-        self.come_near(&mut place, self.apart(), CLOSE_ENOUGH).await;
-        self.life.welcomes();
-        self.guest_plays(Gesture::Wave);
-        sleep(Duration::from_secs(3)).await;
-        self.greet(&mut place).await;
-        let language = self.settings.get().figure_language;
-        let says = lines::of(language).all_about(Topic::FriendSays);
-        let answers = lines::of(language).all_about(Topic::FriendAnswers);
-        let pairs = says.len().min(answers.len());
-        let first = roll(pairs);
-        for turn in 0..TALKS.min(pairs) {
-            // Different ones, but not always in the same order.
-            let index = (first + turn) % pairs;
-            self.come_near(&mut place, self.apart(), CLOSE_ENOUGH).await;
-            if self.life.may_chat() {
-                self.guest_says(&says[index]).await;
-                self.life.answers(&answers[index]);
-                self.identity.visitor_talked(&says[index], &answers[index]);
-            }
-            sleep(PAUSE / 2).await;
-            if turn == 1 && self.life.may_chat() {
-                self.life.plays(Gesture::Dance);
-                self.guest_plays(Gesture::Dance);
-            } else {
-                self.guest_plays([Gesture::Stretch, Gesture::Nod, Gesture::Clap][turn % 3]);
-            }
-            sleep(PAUSE).await;
-        }
-        self.life.sees_off();
-        self.guest_plays(Gesture::Wave);
-        sleep(Duration::from_secs(4)).await;
-    }
-
-    fn guest_plays(&self, gesture: Gesture) {
-        self.guests.send(DaemonToStage::PlayGesture { gesture });
-    }
-
-    async fn guest_says(&self, text: &str) {
-        let duration_ms = bubble_ms(text);
-        self.guests.send(DaemonToStage::ShowBubble {
-            text: text.to_owned(),
-            duration_ms,
-        });
-        sleep(Duration::from_millis(u64::from(duration_ms.min(5000)))).await;
-    }
-
-    /// A hug, a fist bump or a high five. If one of them sits on a window or
-    /// has something else to do, waving was enough.
-    async fn greet(&self, place: &mut watch::Receiver<Option<Stand>>) {
-        let how = GREETINGS[roll(GREETINGS.len())];
-        let stands = |guest: Option<Stand>| self.life.stand().zip(guest);
-        let Some(pair) = stands(*place.borrow()).filter(on_one_floor) else {
-            return;
-        };
-        self.come_near(place, reach(how, pair), EXACTLY).await;
-        // It turns to the front and stands still.
-        sleep(Duration::from_millis(600)).await;
-        let Some(meet) = stands(*place.borrow()).and_then(|pair| meeting(how, pair)) else {
-            return;
-        };
-        tracing::info!(?how, "the friends greet each other");
-        self.life.greets(how, meet);
-        self.guests.send(DaemonToStage::GreetFriend { how, meet });
-        sleep(Duration::from_secs(5)).await;
-    }
-
-    /// Usual distance between the two.
-    fn apart(&self) -> i32 {
-        APART * i32::from(self.settings.get().figure_size) / 100
-    }
-
-    /// Walks beside the figure, `apart` from it, and waits until it is there,
-    /// give or take `off`.
-    async fn come_near(&self, place: &mut watch::Receiver<Option<Stand>>, apart: i32, off: i32) {
-        let Some((desktop, host)) = self.life.place() else {
-            return;
-        };
-        let guest = place.borrow().map(|guest| guest.at.x);
-        let goal = beside(desktop, host, guest, apart);
-        let is_there = |s: &Option<Stand>| s.is_some_and(|s| (s.at.x - goal).abs() <= off);
-        if is_there(&place.borrow()) {
-            return;
-        }
-        self.guests.send(DaemonToStage::MoveAvatar {
-            action_id: 0,
-            target: ScreenPoint::new(goal, desktop.bottom()),
-            locomotion: Locomotion::Walk,
-            speed_px_per_s: 0.0,
-        });
-        // If something is in the way it talks from where it is.
-        let _ = timeout(WALKS_WITHIN, place.wait_for(is_there)).await;
+/// The question at the door.
+fn knocks(name: Option<&str>, language: UiLanguage) -> String {
+    let name = name.unwrap_or(language.pick("Eine andere Figur", "Another figure"));
+    match language {
+        UiLanguage::De => format!(
+            "Es klopft! {name} möchte zu Besuch kommen. Darf {name} rein? (Nein heißt: heute nicht.)"
+        ),
+        UiLanguage::En => format!(
+            "Knock, knock! {name} would like to visit. May {name} come in? (No means: not today.)"
+        ),
     }
 }
 
@@ -361,11 +462,21 @@ async fn next(events: &mut Receiver<StageEvent>) -> Option<StageToDaemon> {
     }
 }
 
-/// Process of the visitor that said hello.
-async fn arrival(events: &mut Receiver<StageEvent>) -> Option<u32> {
+/// The visitor that said hello.
+async fn arrival(events: &mut Receiver<StageEvent>) -> Option<Arrived> {
     while let Some(message) = next(events).await {
-        if let StageToDaemon::Hello { process_id, .. } = message {
-            return Some(process_id);
+        if let StageToDaemon::Hello {
+            process_id,
+            overlay_rect,
+            screens,
+            ..
+        } = message
+        {
+            return Some(Arrived {
+                process: process_id,
+                overlay: overlay_rect,
+                screens,
+            });
         }
     }
     None
@@ -384,45 +495,4 @@ fn roll(of: usize) -> usize {
 fn part_of(time: Duration) -> Duration {
     let minutes = usize::try_from(time.as_secs() / 60).unwrap_or(0);
     MINUTE * u32::try_from(roll(minutes)).unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const DESKTOP: ScreenRect = ScreenRect::new(0, 0, 1920, 1080);
-
-    #[test]
-    fn stands_beside_the_other_one() {
-        assert_eq!(beside(DESKTOP, 1000, None, 170), 1170);
-        assert_eq!(beside(DESKTOP, 1000, Some(300), 170), 830, "same side");
-        assert_eq!(beside(DESKTOP, 1800, None, 170), 1630, "no room there");
-        assert_eq!(beside(DESKTOP, 100, Some(0), 170), 270);
-    }
-
-    #[test]
-    fn meets_between_the_two() {
-        let stand = |x, y, height| Stand {
-            at: ScreenPoint::new(x, y),
-            height,
-        };
-        for how in GREETINGS {
-            let host = stand(1000, 1040, 320);
-            let apart = reach(how, (host, stand(0, 1040, 300)));
-            let guest = stand(1000 + apart, 1040, 300);
-            let meet = meeting(how, (host, guest)).expect("they reach each other");
-            assert_eq!(meet.x, 1000 + apart / 2);
-            assert!(meet.y > 1040 - 300 && meet.y < 1040 - 200, "{meet:?}");
-            assert_eq!(meeting(how, (host, stand(1300, 1040, 300))), None);
-            let sits = stand(1000 + apart, 700, 300);
-            assert_eq!(meeting(how, (host, sits)), None, "on a window");
-        }
-    }
-
-    #[test]
-    fn rolls_within_bounds() {
-        assert_eq!(roll(0), 0);
-        assert!(roll(3) < 3);
-        assert!(part_of(MINUTE * 10) < MINUTE * 10);
-    }
 }

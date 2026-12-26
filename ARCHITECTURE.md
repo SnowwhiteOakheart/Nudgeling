@@ -675,11 +675,21 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`) and they wave; if both
-  stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. The two say pairs of
-  fixed lines, dance and wave; after about three minutes, on a right-click, in the quiet hours or for a fullscreen app it
-  leaves. Meanwhile the figure starts nothing by itself. `Identity::visit_note` tells the language model who is there and what
-  they said last, and for three hours who was. On invitation, or every few hours if the user wants it (off at first,
-  because a second figure costs memory on the graphics card).
+  stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. Meanwhile the
+  figure starts nothing by itself. A visit takes a few minutes; on a right-click, in the quiet hours or for a fullscreen app it
+  is over at once. `Identity::visit_note` tells the language model who is there and what they said last, and for three hours who
+  was. On invitation, or every few hours if the user wants it (off at first, because a second figure costs memory on the
+  graphics card), sooner on the user's birthday, at Christmas, Halloween and New Year. Uninvited it knocks: its stage waits
+  unseen while a `Confirmer` asks. Without an answer nobody comes, after a no nobody does for the rest of the day.
+* **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do two to four things that fit the
+  visitor's `Manner`: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
+  rock-paper-scissors, handstands, tea, fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of
+  its own), hide and seek. If the user talks to the figure, the friend waits. `companion/friends.rs` in the brain knows each
+  friend by its figure file (visits, closeness, last game, present) and which lines were said lately; it is part of the
+  companion's state. Tearing out a diary page also deletes what they did on that day. The words are in `lines/visits/*.json`.
+* **What a visitor hears** is only about the figure: `may_tell` in `friends.rs` decides for each kind of event, and diary pages are not
+  used, as the user's talks are in there. The same sentences are all that `visit/small_talk.rs` gives to a language model, which may
+  write a talk of a few lines; if it is slow, fails or writes anything else, they say fixed lines.
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are

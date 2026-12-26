@@ -122,7 +122,6 @@ impl StageHub {
     }
 
     /// What the stages get.
-    #[cfg(test)]
     pub(crate) fn subscribe_commands(&self) -> broadcast::Receiver<DaemonToStage> {
         self.outbound.subscribe()
     }
@@ -131,6 +130,12 @@ impl StageHub {
     #[cfg(test)]
     pub(crate) fn pretend_stage(&self) {
         self.connected.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// As if a stage had sent this.
+    #[cfg(test)]
+    pub(crate) fn pretend_event(&self, message: StageToDaemon) {
+        self.publish_event(StageEvent { client: 1, message });
     }
 
     /// Subscribes to messages coming from stages.

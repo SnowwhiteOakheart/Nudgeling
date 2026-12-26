@@ -1,0 +1,872 @@
+//! What the two do while the friend is there, from hello to goodbye.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use chrono::Local;
+use nudgeling_brain::companion::friends::words::{Fits, Say, Words};
+use nudgeling_brain::companion::friends::{Deed, Friend, Manner, Score, Visit, moments};
+use nudgeling_brain::companion::lines::{self, fill};
+use nudgeling_brain::companion::{Now, Reaction};
+use nudgeling_protocol::{
+    Activity, DaemonToStage, Expression, Gesture, HandstandState, Language, Locomotion, MusicBeat,
+    ScreenPoint, StageToDaemon, UiLanguage,
+};
+use tokio::sync::watch;
+use tokio::time::{Instant, sleep, timeout};
+
+use super::small_talk::{self, Scene, Side};
+use super::{
+    APART, CLOSE_ENOUGH, EXACTLY, GREETINGS, Visits, WALKS_WITHIN, beside, games, meeting, next,
+    on_one_floor, reach,
+};
+use crate::confirm::Decision;
+use crate::ipc::StageHub;
+use crate::life::{Stand, bubble_ms, lock};
+use crate::perch::Percher;
+use crate::weather::Sky;
+
+/// The last beat of the music and when it was told.
+pub(super) type Heard = watch::Sender<Option<(MusicBeat, Instant)>>;
+
+/// Between two things they do.
+const PAUSE: Duration = Duration::from_secs(9);
+/// The user talks to the figure: the friend waits so long, then they do
+/// something else.
+const PATIENCE: Duration = Duration::from_secs(45);
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+/// A beat that was told longer ago is over; it is told every few seconds.
+const BEAT_LASTS: Duration = Duration::from_secs(12);
+const TELL_BEAT_EVERY: Duration = Duration::from_secs(4);
+const DANCE: Duration = Duration::from_secs(40);
+/// One round of a gesture without music, and of a hand.
+const DANCE_STEPS: Duration = Duration::from_secs(7);
+const SHOW_HAND: Duration = Duration::from_millis(3400);
+const TEA: Duration = Duration::from_secs(45);
+const FISHING: Duration = Duration::from_secs(70);
+const SITTING: Duration = Duration::from_secs(30);
+/// To a window and up onto it.
+const SEATED_WITHIN: Duration = Duration::from_secs(20);
+/// Time to get down again.
+const GETS_DOWN: Duration = Duration::from_secs(4);
+const HANDSTANDS_WITHIN: Duration = Duration::from_secs(45);
+/// The model writes a talk within this time or not at all.
+const WRITES_WITHIN: Duration = Duration::from_secs(12);
+const SKY_WITHIN: Duration = Duration::from_secs(5);
+/// They ask the user only if they are at the computer.
+const USER_THERE: Duration = Duration::from_secs(60);
+/// The pointer is so close that they whisper, in body heights.
+const POINTER_NEAR: f32 = 0.9;
+/// How often a visitor brings something, and how often the user judges.
+const BRINGS: f32 = 0.5;
+const JUDGES: f32 = 0.6;
+/// How often it tells of another friend.
+const GOSSIP: f32 = 0.35;
+
+/// Follows the music that the figure hears, as the visitor's stage hears
+/// nothing of it. Never ends as long as there is a hub.
+pub(super) async fn listen(hub: StageHub, heard: &Heard) {
+    use tokio::sync::broadcast::error::RecvError;
+    let mut commands = hub.subscribe_commands();
+    loop {
+        match commands.recv().await {
+            Ok(DaemonToStage::Music { beat }) => {
+                heard.send_replace(beat.map(|beat| (beat, Instant::now())));
+            }
+            Ok(_) | Err(RecvError::Lagged(_)) => {}
+            Err(RecvError::Closed) => return,
+        }
+    }
+}
+
+/// A friend is there.
+pub(super) struct Stay<'a> {
+    pub(super) visits: &'a Visits,
+    pub(super) place: watch::Receiver<Option<Stand>>,
+    /// Seats the visitor.
+    pub(super) percher: &'a Percher,
+    pub(super) heard: watch::Receiver<Option<(MusicBeat, Instant)>>,
+    pub(super) file: String,
+    pub(super) name: Option<String>,
+    /// As they parted the last time.
+    pub(super) friend: Friend,
+    pub(super) occasion: Option<Fits>,
+    pub(super) record: &'a Mutex<Option<Visit>>,
+}
+
+/// `None`: something came in between, mostly the user.
+type Done = Option<()>;
+
+impl Stay<'_> {
+    /// From hello to goodbye.
+    pub(super) async fn go(&self) {
+        let has_whispered = AtomicBool::new(false);
+        self.says_hello().await;
+        self.gives_presents().await;
+        let sky = self.sky().await;
+        if self.tells_and_talks(sky).await.is_some() {
+            self.did(Deed::Talk);
+        }
+        let has_music = self.music().is_some();
+        let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music);
+        for (turn, deed) in plan.into_iter().skip(1).enumerate() {
+            self.rest(&has_whispered).await;
+            self.come_near(self.apart(), CLOSE_ENOUGH).await;
+            if turn > 0 {
+                let manner = Manner::of(&self.file).fits();
+                let special = if turn == 1 { Some(manner) } else { sky };
+                self.talks(special, sky).await;
+                self.rest(&has_whispered).await;
+            }
+            self.does(deed).await;
+        }
+        self.rest(&has_whispered).await;
+        self.says_goodbye().await;
+    }
+
+    // --- Tools ----------------------------------------------------------------
+
+    fn note(&self, change: impl FnOnce(&mut Visit)) {
+        let mut record = self.record.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(record) = record.as_mut() {
+            change(record);
+        }
+    }
+
+    fn did(&self, deed: Deed) {
+        self.note(|visit| visit.did.push(deed));
+    }
+
+    fn deeds(&self) -> Vec<Deed> {
+        let record = self.record.lock().unwrap_or_else(PoisonError::into_inner);
+        record.as_ref().map_or_else(Vec::new, |r| r.did.clone())
+    }
+
+    fn language(&self) -> Language {
+        self.visits.settings.get().figure_language
+    }
+
+    fn roll(&self) -> f32 {
+        lock(self.visits.life.companion()).roll()
+    }
+
+    /// Either of the two.
+    fn either(&self) -> Side {
+        if self.roll() < 0.5 {
+            Side::Guest
+        } else {
+            Side::Host
+        }
+    }
+
+    fn plays(&self, side: Side, gesture: Gesture) {
+        match side {
+            Side::Host => self.visits.life.plays(gesture),
+            Side::Guest => {
+                let message = DaemonToStage::PlayGesture { gesture };
+                self.visits.guests.send(message);
+            }
+        }
+    }
+
+    fn both_play(&self, gesture: Gesture) {
+        self.plays(Side::Host, gesture);
+        self.plays(Side::Guest, gesture);
+    }
+
+    /// Waits until the user is done talking to the figure, and the figure
+    /// itself with what it says aloud.
+    async fn is_free(&self) -> Done {
+        let free = async {
+            while !self.visits.life.may_chat() {
+                sleep(LOOK_EVERY).await;
+            }
+        };
+        timeout(PATIENCE, free).await.ok()
+    }
+
+    /// Says it and leaves time to read it.
+    async fn says(&self, side: Side, text: &str) -> Done {
+        self.is_free().await?;
+        match side {
+            Side::Host => self.visits.life.answers(text),
+            Side::Guest => {
+                self.guest_face(Expression::Happy);
+                self.guest_bubble(text);
+            }
+        }
+        self.reads(text).await;
+        if side == Side::Guest {
+            self.guest_face(Expression::Neutral);
+        }
+        Some(())
+    }
+
+    async fn reads(&self, text: &str) {
+        let ms = u64::from(bubble_ms(text).min(5000));
+        sleep(Duration::from_millis(ms)).await;
+    }
+
+    fn guest_bubble(&self, text: &str) {
+        self.visits.guests.send(DaemonToStage::ShowBubble {
+            text: text.to_owned(),
+            duration_ms: bubble_ms(text),
+        });
+    }
+
+    fn guest_face(&self, expression: Expression) {
+        self.visits.guests.send(DaemonToStage::SetExpression {
+            expression,
+            weight: 1.0,
+            fade_ms: 200,
+        });
+    }
+
+    fn words(&self, what: Say) -> String {
+        lock(self.visits.life.companion()).visit_words(what)
+    }
+
+    async fn line(&self, side: Side, what: Say) -> Done {
+        let line = self.words(what);
+        self.says(side, &line).await
+    }
+
+    async fn line_with(&self, side: Side, what: Say, parts: &[(&str, &str)]) -> Done {
+        let line = fill(&self.words(what), parts);
+        self.says(side, &line).await
+    }
+
+    /// Nothing happens for a while. If the pointer comes close, they whisper,
+    /// once per visit.
+    async fn rest(&self, has_whispered: &AtomicBool) {
+        let end = Instant::now() + PAUSE;
+        while Instant::now() < end {
+            sleep(LOOK_EVERY).await;
+            if !has_whispered.load(Ordering::Relaxed) && self.is_pointer_near() {
+                has_whispered.store(true, Ordering::Relaxed);
+                self.plays(Side::Guest, Gesture::FingerToLips);
+                self.line(Side::Guest, Say::Whisper).await;
+                self.line(Side::Host, Say::Giggle).await;
+                return;
+            }
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    fn is_pointer_near(&self) -> bool {
+        let (Some(guest), Ok(pointer)) = (
+            *self.place.borrow(),
+            self.visits.desktop.get_cursor_position(),
+        ) else {
+            return false;
+        };
+        let (dx, dy) = (
+            pointer.x - guest.at.x,
+            pointer.y - (guest.at.y - guest.height / 2),
+        );
+        (dx as f32).hypot(dy as f32) < guest.height as f32 * POINTER_NEAR
+    }
+
+    /// The beat right now, if there is music.
+    fn music(&self) -> Option<MusicBeat> {
+        let (beat, told) = (*self.heard.borrow())?;
+        let ago = told.elapsed();
+        (ago < BEAT_LASTS).then(|| games::beat_later(beat, ago))
+    }
+
+    async fn sky(&self) -> Option<Fits> {
+        if !self.visits.weather.has_place() {
+            return None;
+        }
+        let report = timeout(SKY_WITHIN, self.visits.weather.report()).await;
+        match report.ok()?.ok()?.sky {
+            // At night the clear sky is no sunshine.
+            Sky::Clear if (7..=18).contains(&Now::at(&Local::now()).hour()) => Some(Fits::Sun),
+            Sky::Rain => Some(Fits::Rain),
+            Sky::Snow => Some(Fits::Snow),
+            Sky::Storm => Some(Fits::Storm),
+            _ => None,
+        }
+    }
+
+    /// Usual distance between the two.
+    fn apart(&self) -> i32 {
+        APART * i32::from(self.visits.settings.get().figure_size) / 100
+    }
+
+    /// Walks beside the figure, `apart` from it, and waits until it is there,
+    /// give or take `off`.
+    async fn come_near(&self, apart: i32, off: i32) {
+        let Some((desktop, host)) = self.visits.life.place() else {
+            return;
+        };
+        let mut place = self.place.clone();
+        let guest = place.borrow().map(|guest| guest.at.x);
+        let goal = beside(desktop, host, guest, apart);
+        let is_there = |s: &Option<Stand>| s.is_some_and(|s| (s.at.x - goal).abs() <= off);
+        if is_there(&place.borrow()) {
+            return;
+        }
+        self.visits.guests.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: ScreenPoint::new(goal, desktop.bottom()),
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: 0.0,
+        });
+        // If something is in the way it talks from where it is.
+        let _ = timeout(WALKS_WITHIN, place.wait_for(is_there)).await;
+    }
+
+    // --- Hello and goodbye ----------------------------------------------------
+
+    async fn says_hello(&self) {
+        // How well it stands on its hands is different every time.
+        let skill = self.roll();
+        self.visits.guests.send(DaemonToStage::Fitness { skill });
+        self.come_near(self.apart(), CLOSE_ENOUGH).await;
+        self.visits.life.welcomes();
+        self.plays(Side::Guest, Gesture::Wave);
+        sleep(Duration::from_secs(3)).await;
+        self.greets().await;
+        let friend = &self.friend;
+        let today = Now::at(&Local::now()).day;
+        let game = |score: Score| Words::of(self.language()).game(score.game).to_owned();
+        let name = self.name.as_deref();
+        let recalls = self.roll() < 0.7;
+        let (what, part) = match (friend.score, name) {
+            (_, Some(name)) if friend.visits == 0 => (Say::FirstTime, name.to_owned()),
+            _ if friend.was_long_gone(today) => (Say::LongGone, String::new()),
+            (Some(score), _) if recalls && score.guest_won => (Say::LastWon, game(score)),
+            (Some(score), _) if recalls => (Say::LastLost, game(score)),
+            _ if friend.level() >= 2 => (Say::Close, String::new()),
+            _ => (Say::Again, String::new()),
+        };
+        self.line_with(Side::Guest, what, &[("{name}", &part), ("{game}", &part)])
+            .await;
+    }
+
+    /// A hug, a fist bump or a high five. If one of them sits on a window or
+    /// has something else to do, waving was enough.
+    async fn greets(&self) {
+        // Who is shy does not hug strangers.
+        let open = if Manner::of(&self.file) == Manner::Shy && self.friend.level() < 2 {
+            &GREETINGS[1..]
+        } else {
+            &GREETINGS[..]
+        };
+        let count = u32::try_from(open.len()).unwrap_or(1);
+        let how = open[games::part(self.roll(), count) as usize];
+        let stands = || self.visits.life.stand().zip(*self.place.borrow());
+        let Some(pair) = stands().filter(on_one_floor) else {
+            return;
+        };
+        self.come_near(reach(how, pair), EXACTLY).await;
+        // It turns to the front and stands still.
+        sleep(Duration::from_millis(600)).await;
+        let Some(meet) = stands().and_then(|pair| meeting(how, pair)) else {
+            return;
+        };
+        tracing::info!(?how, "the friends greet each other");
+        self.visits.life.greets(how, meet);
+        self.visits
+            .guests
+            .send(DaemonToStage::GreetFriend { how, meet });
+        sleep(Duration::from_secs(5)).await;
+    }
+
+    /// The figure returns the last present, or the visitor brings one.
+    async fn gives_presents(&self) -> Done {
+        let (giver, what) = if self.friend.owes_for.is_some() {
+            (Side::Host, Say::PresentBack)
+        } else if self.roll() < BRINGS {
+            (Side::Guest, Say::PresentBring)
+        } else {
+            return None;
+        };
+        let mut present = lock(self.visits.life.companion()).picks_present();
+        let presents = &Words::of(self.language()).presents;
+        if self.friend.owes_for == Some(present) {
+            // Not the same thing back.
+            present = (present + 1) % u8::try_from(presents.len()).unwrap_or(1).max(1);
+        }
+        let thing = presents.get(usize::from(present))?;
+        self.line_with(giver, what, &[("{what}", thing)]).await?;
+        self.note(|visit| match giver {
+            Side::Host => visit.returned = true,
+            Side::Guest => visit.brought = Some(present),
+        });
+        let taker = other(giver);
+        self.plays(taker, Gesture::Heart);
+        self.line(taker, Say::PresentThanks).await
+    }
+
+    async fn says_goodbye(&self) {
+        let did = self.deeds();
+        let line = lock(self.visits.life.companion()).says_bye(&did);
+        self.says(Side::Guest, &line).await;
+        self.visits.life.sees_off();
+        self.plays(Side::Guest, Gesture::Wave);
+        sleep(Duration::from_secs(4)).await;
+    }
+
+    // --- Talking --------------------------------------------------------------
+
+    /// The visitor says something and the figure answers: about something
+    /// `special`, or whatever fits the hour, the season and the weather.
+    async fn talks(&self, special: Option<Fits>, sky: Option<Fits>) -> Done {
+        self.is_free().await?;
+        let mut usual = moments(Now::at(&Local::now()));
+        usual.extend(sky);
+        usual.push(Fits::Any);
+        let special: Vec<Fits> = special.into_iter().collect();
+        let pair = lock(self.visits.life.companion()).small_talk(&special, &usual);
+        let (says, answers) = pair?;
+        self.says(Side::Guest, &says).await?;
+        self.says(Side::Host, &answers).await?;
+        self.visits.identity.visitor_talked(&says, &answers);
+        Some(())
+    }
+
+    /// The visitor asks how the day was, then they talk.
+    async fn tells_and_talks(&self, sky: Option<Fits>) -> Done {
+        self.line(Side::Guest, Say::HowWasDay).await?;
+        let now = Now::at(&Local::now());
+        let told = {
+            let mut companion = lock(self.visits.life.companion());
+            let mut told = companion.tells_of_its_day(now, sky, 2);
+            if companion.roll() < GOSSIP {
+                told.extend(companion.tells_of_another(now, &self.file));
+            }
+            told
+        };
+        for (index, line) in told.iter().enumerate() {
+            self.says(Side::Host, line).await?;
+            if index == 0 {
+                self.plays(Side::Guest, Gesture::Nod);
+                self.line(Side::Guest, Say::Interested).await?;
+            }
+        }
+        if let Some(occasion) = self.occasion {
+            return self.talks(Some(occasion), sky).await;
+        }
+        let Some(talk) = self.makes_up(&told, now).await else {
+            return self.talks(None, sky).await;
+        };
+        for (side, line) in &talk {
+            self.says(*side, line).await?;
+        }
+        Some(())
+    }
+
+    /// A talk of their own, if there is a language model. It hears of nothing
+    /// but what is in [`Scene`]. Gives way if the user talks.
+    async fn makes_up(&self, told: &[String], now: Now) -> Option<Vec<(Side, String)>> {
+        let conversation = self.visits.life.conversation()?;
+        self.is_free().await?;
+        let llm = conversation.llm()?;
+        let host = self.visits.identity.name();
+        let scene = Scene {
+            host: &host,
+            guest: self.name.as_deref(),
+            manner: Manner::of(&self.file),
+            hour: now.hour().into(),
+            told,
+            are_friends: self.friend.level() > 0,
+        };
+        self.plays(Side::Guest, Gesture::Think);
+        let talks = async {
+            while !conversation.is_busy() {
+                sleep(LOOK_EVERY / 5).await;
+            }
+        };
+        let talk = tokio::select! {
+            biased;
+            () = talks => return None,
+            talk = timeout(
+                WRITES_WITHIN,
+                small_talk::make_up(llm.as_ref(), &scene, self.language()),
+            ) => talk,
+        };
+        // It pushed the usual prompt out of the server's cache.
+        let again = std::sync::Arc::clone(conversation);
+        tokio::spawn(async move { again.warm_up().await });
+        match talk {
+            Ok(Ok(talk)) => Some(talk),
+            Ok(Err(err)) => {
+                tracing::debug!("the friends use fixed lines: {err:#}");
+                None
+            }
+            Err(_) => {
+                tracing::debug!("the friends use fixed lines: the model is slow");
+                None
+            }
+        }
+    }
+
+    // --- Doing something ------------------------------------------------------
+
+    async fn does(&self, deed: Deed) {
+        let mut deed = deed;
+        let mut done = self.tries(deed).await;
+        if done.is_none()
+            && matches!(deed, Deed::Fish | Deed::Sit | Deed::Hide)
+            && !self.deeds().contains(&Deed::Tea)
+        {
+            // No window with room for two: there is always tea.
+            deed = Deed::Tea;
+            done = self.tries(deed).await;
+        }
+        tracing::info!(?deed, done = done.is_some(), "the friends did something");
+        if done.is_some() {
+            self.did(deed);
+        }
+    }
+
+    async fn tries(&self, deed: Deed) -> Done {
+        self.is_free().await?;
+        match deed {
+            // They do that anyway.
+            Deed::Talk => None,
+            Deed::Dance => self.dance().await,
+            Deed::Guess => self.guess().await,
+            Deed::Hands => self.show_hands().await,
+            Deed::Tea => self.drink_tea().await,
+            Deed::Fish => self.fish().await,
+            Deed::Sit => self.sit_and_look().await,
+            Deed::Handstand => self.stand_on_hands().await,
+            Deed::Hide => self.hide().await,
+        }
+    }
+
+    /// Somebody won, or nobody.
+    async fn ends(&self, game: Deed, guest_won: Option<bool>) -> Done {
+        let Some(guest_won) = guest_won else {
+            self.both_play(Gesture::Clap);
+            return self.line(self.either(), Say::Draw).await;
+        };
+        self.note(|visit| visit.score = Some(Score { game, guest_won }));
+        let winner = if guest_won { Side::Guest } else { Side::Host };
+        self.plays(winner, Gesture::Cheer);
+        self.line(winner, Say::Winner).await;
+        self.sulks(other(winner)).await
+    }
+
+    async fn sulks(&self, side: Side) -> Done {
+        self.is_free().await?;
+        let line = self.words(Say::Loser);
+        match side {
+            Side::Host => self.visits.life.react(Reaction {
+                face: Some((Expression::Sad, 3500)),
+                gesture: Some(Gesture::Sulk),
+                line: Some(line.clone()),
+                ..Reaction::default()
+            }),
+            Side::Guest => {
+                self.guest_face(Expression::Sad);
+                self.plays(Side::Guest, Gesture::Sulk);
+                self.guest_bubble(&line);
+            }
+        }
+        self.reads(&line).await;
+        if side == Side::Guest {
+            self.guest_face(Expression::Neutral);
+        }
+        Some(())
+    }
+
+    async fn dance(&self) -> Done {
+        let asks = if Manner::of(&self.file) == Manner::Dancer {
+            Side::Guest
+        } else {
+            self.either()
+        };
+        let has_music = self.music().is_some();
+        let ask = if has_music {
+            Say::DanceAsk
+        } else {
+            Say::DanceAnyway
+        };
+        self.line(asks, ask).await?;
+        self.line(other(asks), Say::Accepts).await?;
+        if has_music {
+            self.dance_to_music().await;
+        } else {
+            for _ in 0..2 {
+                self.both_play(Gesture::Dance);
+                sleep(DANCE_STEPS).await;
+            }
+        }
+        match self.is_judged().await {
+            Some(guest_won) => self.ends(Deed::Dance, Some(guest_won)).await,
+            None => self.line(self.either(), Say::DanceDone).await,
+        }
+    }
+
+    /// The figure dances to the beat by itself; the visitor gets the same one.
+    async fn dance_to_music(&self) {
+        let end = Instant::now() + DANCE;
+        let mut heard = self.heard.clone();
+        while Instant::now() < end {
+            heard.mark_unchanged();
+            let Some(beat) = self.music() else { break };
+            let beat = Some(beat);
+            self.visits.guests.send(DaemonToStage::Music { beat });
+            let _ = timeout(TELL_BEAT_EVERY, heard.changed()).await;
+        }
+        self.visits.guests.send(DaemonToStage::Music { beat: None });
+    }
+
+    /// Now and then the user says who danced better: the visitor?
+    async fn is_judged(&self) -> Option<bool> {
+        let idle = self.visits.desktop.idle_time().unwrap_or_default();
+        let name = self.name.as_deref()?;
+        if idle > USER_THERE || self.roll() >= JUDGES {
+            return None;
+        }
+        self.is_free().await?;
+        let host = self.visits.identity.name();
+        let question = match self.visits.settings.get().ui_language {
+            UiLanguage::De => format!("Hat {name} schöner getanzt als {host}?"),
+            UiLanguage::En => format!("Did {name} dance better than {host}?"),
+        };
+        match self.visits.confirmer.ask(&question).await {
+            Decision::Accepted | Decision::AcceptedForSession => Some(true),
+            Decision::Declined => Some(false),
+            Decision::TimedOut | Decision::NoStage => None,
+        }
+    }
+
+    /// One has thought of a number, the other one guesses.
+    async fn guess(&self) -> Done {
+        let knows = self.either();
+        let guesses = other(knows);
+        let secret = 1 + games::part(self.roll(), games::HIGHEST);
+        self.line_with(
+            knows,
+            Say::GuessAsk,
+            &[
+                ("{highest}", &games::HIGHEST.to_string()),
+                ("{tries}", &games::TRIES.to_string()),
+            ],
+        )
+        .await?;
+        let lines = lines::of(self.language());
+        let mut guesser = games::Guesser::new();
+        for _ in 0..games::TRIES {
+            let guess = guesser.guess(self.roll());
+            let number = guess.to_string();
+            self.plays(guesses, Gesture::Think);
+            self.line_with(guesses, Say::GuessTry, &[("{number}", &number)])
+                .await?;
+            let (gesture, answer) = match secret.cmp(&guess) {
+                std::cmp::Ordering::Equal => (Gesture::Clap, &lines.guess_right),
+                std::cmp::Ordering::Greater => (Gesture::LookUp, &lines.guess_higher),
+                std::cmp::Ordering::Less => (Gesture::LookDown, &lines.guess_lower),
+            };
+            self.plays(knows, gesture);
+            self.says(knows, &fill(answer, &[("{number}", &number)]))
+                .await?;
+            if secret == guess {
+                return self.ends(Deed::Guess, Some(guesses == Side::Guest)).await;
+            }
+            guesser.learns(guess, secret > guess);
+        }
+        let was = fill(&lines.guess_was, &[("{number}", &secret.to_string())]);
+        self.says(knows, &was).await?;
+        self.ends(Deed::Guess, Some(knows == Side::Guest)).await
+    }
+
+    /// Rock-paper-scissors until one has won twice.
+    async fn show_hands(&self) -> Done {
+        let asks = self.either();
+        self.line(asks, Say::HandsAsk).await?;
+        self.line(other(asks), Say::Accepts).await?;
+        let language = self.language();
+        let (mut guest, mut host) = (0, 0);
+        for _ in 0..games::MOST_ROUNDS {
+            self.is_free().await?;
+            let round = games::hands(self.roll(), self.roll());
+            let (guest_hand, guest_name) = games::shows(round.user, language);
+            let (host_hand, host_name) = games::shows(round.buddy, language);
+            self.plays(Side::Guest, guest_hand);
+            self.plays(Side::Host, host_hand);
+            // They count with the fist first.
+            sleep(SHOW_HAND / 2).await;
+            self.guest_bubble(&guest_name);
+            // Not aloud: the hands are faster than the voice.
+            self.visits.life.body().hub.send(DaemonToStage::ShowBubble {
+                duration_ms: bubble_ms(&host_name),
+                text: host_name,
+            });
+            sleep(SHOW_HAND).await;
+            match round.user_won() {
+                Some(true) => guest += 1,
+                Some(false) => host += 1,
+                None => {}
+            }
+            if guest.max(host) >= games::WINS {
+                break;
+            }
+        }
+        let guest_won = (guest != host).then_some(guest > host);
+        self.ends(Deed::Hands, guest_won).await
+    }
+
+    async fn drink_tea(&self) -> Done {
+        self.line(Side::Host, Say::TeaAsk).await?;
+        self.line(Side::Guest, Say::Accepts).await?;
+        self.come_near(self.apart(), CLOSE_ENOUGH).await;
+        self.together(Activity::Tea, TEA).await
+    }
+
+    /// Both do it for `length`; the figure's life ends it on that side.
+    async fn together(&self, activity: Activity, length: Duration) -> Done {
+        let pastimes = self.visits.life.body().pastimes;
+        if let Err(err) = pastimes.start(activity, length) {
+            tracing::debug!(%err, ?activity, "not together");
+            return None;
+        }
+        self.visits
+            .guests
+            .send(DaemonToStage::StartActivity { activity, at: None });
+        let done = async {
+            while pastimes.doing() == Some(activity) {
+                sleep(LOOK_EVERY).await;
+            }
+        };
+        let started = Instant::now();
+        let _ = timeout(length + Duration::from_secs(5), done).await;
+        pastimes.stop();
+        self.visits.guests.send(DaemonToStage::StopActivity);
+        // Not if the user carried it away at once.
+        (started.elapsed() >= length / 3).then_some(())
+    }
+
+    /// Both climb onto one window. `None`: there is no room, or one of them
+    /// did not get there.
+    async fn sit_together(&self, stay: Duration) -> Done {
+        let life = &self.visits.life;
+        let host = life.percher();
+        if host.is_sitting() {
+            // It sits alone somewhere; there it may be too narrow.
+            host.leave();
+            sleep(GETS_DOWN).await;
+        }
+        let (_, host_x) = life.place()?;
+        let is_left = self.place.borrow().is_none_or(|guest| host_x <= guest.at.x);
+        let stay = stay + SEATED_WITHIN + GETS_DOWN;
+        let roll = self.roll();
+        if let Err(err) = host.sit_beside(self.percher, is_left, self.apart(), roll, stay) {
+            tracing::debug!(%err, "the friends do not sit down");
+            return None;
+        }
+        let seated = async {
+            while !(host.has_arrived() && self.percher.has_arrived()) {
+                if !(host.is_sitting() && self.percher.is_sitting()) {
+                    return None;
+                }
+                sleep(LOOK_EVERY).await;
+            }
+            Some(())
+        };
+        let seated = timeout(SEATED_WITHIN, seated).await.ok().flatten();
+        if seated.is_none() {
+            self.gets_down().await;
+        }
+        seated
+    }
+
+    async fn gets_down(&self) {
+        self.visits.life.percher().leave();
+        self.percher.leave();
+        sleep(GETS_DOWN).await;
+    }
+
+    async fn fish(&self) -> Done {
+        self.line(Side::Host, Say::FishAsk).await?;
+        self.line(Side::Guest, Say::Accepts).await?;
+        self.sit_together(FISHING).await?;
+        let done = self.together(Activity::Fish, FISHING).await;
+        self.gets_down().await;
+        done
+    }
+
+    /// The figure shows its favourite spot.
+    async fn sit_and_look(&self) -> Done {
+        self.line(Side::Host, Say::SpotShow).await?;
+        self.sit_together(SITTING).await?;
+        self.line(Side::Guest, Say::SpotLike).await;
+        self.talks(None, None).await;
+        sleep(SITTING / 2).await;
+        self.gets_down().await;
+        Some(())
+    }
+
+    /// Who stays on its hands for longer?
+    async fn stand_on_hands(&self) -> Done {
+        self.line(self.either(), Say::HandstandAsk).await?;
+        let host = self.visits.life.body().hub;
+        let both = async { tokio::join!(held(&host), held(&self.visits.guests)) };
+        let ((), held) = tokio::join!(
+            async { self.both_play(Gesture::Handstand) },
+            timeout(HANDSTANDS_WITHIN, both),
+        );
+        let (host_s, guest_s) = held.ok()?;
+        let guest_won = games::held_longer(guest_s?, host_s?);
+        self.ends(Deed::Handstand, guest_won).await
+    }
+
+    /// The visitor is suddenly gone, and looks over the edge of a window.
+    async fn hide(&self) -> Done {
+        let roll = self.roll();
+        if let Err(err) = self.percher.peek(roll, PATIENCE) {
+            tracing::debug!(%err, "nowhere to hide");
+            return None;
+        }
+        let there = async {
+            while self.percher.is_sitting() && !self.percher.is_peeking() {
+                sleep(LOOK_EVERY).await;
+            }
+        };
+        let _ = timeout(SEATED_WITHIN, there).await;
+        if !self.percher.is_peeking() {
+            self.percher.leave();
+            return None;
+        }
+        self.plays(Side::Host, Gesture::LookLeft);
+        let done = self.line(Side::Host, Say::WhereAreYou).await;
+        self.plays(Side::Host, Gesture::LookRight);
+        sleep(Duration::from_secs(4)).await;
+        if done.is_some() {
+            self.line(Side::Guest, Say::FoundMe).await;
+            self.plays(Side::Host, Gesture::Clap);
+        }
+        self.percher.leave();
+        sleep(GETS_DOWN).await;
+        done
+    }
+}
+
+const fn other(side: Side) -> Side {
+    match side {
+        Side::Host => Side::Guest,
+        Side::Guest => Side::Host,
+    }
+}
+
+/// How long the figure of this stage stands on its hands from now on (s).
+/// `None`: the stage is gone.
+async fn held(hub: &StageHub) -> Option<f32> {
+    let mut events = hub.subscribe_events();
+    loop {
+        match next(&mut events).await? {
+            StageToDaemon::OnHandstand {
+                state: HandstandState::Up,
+                ..
+            } => {}
+            StageToDaemon::OnHandstand { held_s, .. } => return Some(held_s),
+            _ => {}
+        }
+    }
+}

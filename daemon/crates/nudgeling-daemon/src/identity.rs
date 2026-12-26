@@ -308,12 +308,18 @@ impl Identity {
         self.state().visitor = Some(Visitor::default());
     }
 
+    /// What the figure of this file is called; `name`: by its file.
+    #[must_use]
+    pub fn called(&self, file: &str, name: Option<&str>) -> Option<String> {
+        let given = self.state().given.get(file).cloned();
+        given.or_else(|| name.map(tidy).filter(|name| !name.is_empty()))
+    }
+
     /// The visitor is the figure of this file. It is called as the user calls
     /// that one.
     pub fn visitor_shown(&self, file: &str, name: Option<&str>) {
+        let name = self.called(file, name);
         let mut state = self.state();
-        let given = state.given.get(file).cloned();
-        let name = given.or_else(|| name.map(tidy).filter(|name| !name.is_empty()));
         if let Some(visitor) = &mut state.visitor {
             visitor.name = name;
         }
