@@ -935,6 +935,8 @@ pub enum Expression {
     Focused,
     /// VRM `blink` (one-shot).
     Blink,
+    /// Red cheeks beside any other face; they fade by themselves.
+    Blush,
 }
 
 /// Short body gestures. The stage knows how each one looks and how long it takes.

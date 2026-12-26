@@ -70,6 +70,12 @@ const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// How long an alarm waits for a running conversation before it is only shown.
 const ALARM_PATIENCE: Duration = Duration::from_secs(30);
 const ALARM_BUBBLE_MS: u32 = 20_000;
+/// Red cheeks for a while; the stage lets them fade.
+pub const BLUSH: DaemonToStage = DaemonToStage::SetExpression {
+    expression: Expression::Blush,
+    weight: 1.0,
+    fade_ms: 300,
+};
 /// Longest wait for the voice to load before things are only shown.
 const VOICE_PATIENCE: Duration = Duration::from_secs(120);
 const STROLL_SPEED_PX: f32 = 160.0;
@@ -1602,17 +1608,23 @@ impl Life {
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
-        let reaction = {
+        let (reaction, blushes) = {
             let mut companion = lock(&self.companion);
             let sleepy = sleepy || companion.is_asleep();
             if zone == TouchZone::Private {
-                companion.touched_private(now, mood == MoodLabel::Grumpy, sleepy)
+                let reaction = companion.touched_private(now, mood == MoodLabel::Grumpy, sleepy);
+                let is_shy = reaction.stimulus == Some(Stimulus::Startled);
+                (reaction, is_shy)
             } else {
                 let reaction = companion.touched(now, petted, sleepy, spot);
-                companion.take_granted().unwrap_or(reaction)
+                let is_petted = reaction.stimulus == Some(Stimulus::Petted);
+                (companion.take_granted().unwrap_or(reaction), is_petted)
             }
         };
         self.react(reaction);
+        if blushes && !self.is_hidden() {
+            self.hub.send(BLUSH);
+        }
     }
 
     /// It finished a snack from the user.

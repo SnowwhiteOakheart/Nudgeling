@@ -28,6 +28,42 @@ const GAZE_FOLLOW: f32 = 9.0;
 const BLINK_SHIFT: f32 = 0.3;
 const BLINK_SHIFT_SHARE: f32 = 0.6;
 const MOOD_FADE_MS: u32 = 600;
+/// The blood comes quickly, stays (s) and goes slowly (1/s).
+const BLUSH_COMES: f32 = 2.2;
+const BLUSH_STAYS_S: f32 = 4.0;
+const BLUSH_GOES: f32 = 0.35;
+
+/// Red cheeks.
+#[derive(Debug, Clone, Copy, Default)]
+struct Blush {
+    shown: f32,
+    wanted: f32,
+    left_s: f32,
+}
+
+impl Blush {
+    fn show(&mut self, weight: f32) {
+        self.wanted = weight.clamp(0.0, 1.0);
+        self.left_s = BLUSH_STAYS_S;
+    }
+
+    /// The new weight if it changed.
+    fn update(&mut self, delta: f32) -> Option<f32> {
+        self.left_s -= delta;
+        if self.left_s <= 0.0 {
+            self.wanted = 0.0;
+        }
+        let before = self.shown;
+        let rate = if self.wanted > before {
+            BLUSH_COMES
+        } else {
+            BLUSH_GOES
+        };
+        self.shown = move_toward(before, self.wanted, rate * delta);
+        #[allow(clippy::float_cmp)]
+        (self.shown != before).then_some(self.shown)
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Fade {
@@ -55,6 +91,7 @@ pub(super) struct Face {
     look: LookTarget,
     /// It sees itself in the mirror.
     in_mirror: bool,
+    blush: Blush,
     /// Begs the user: sad eyes on them, whatever the mood is.
     begs: Fade,
     /// See [`Controller::hold_face_up`].
@@ -78,6 +115,7 @@ impl Default for Face {
             mood_expression: None,
             look: LookTarget::Cursor,
             in_mirror: false,
+            blush: Blush::default(),
             begs: Fade::default(),
             face_up: false,
             speech: None,
@@ -103,6 +141,7 @@ const fn expression_name(expression: Expression) -> &'static str {
         Expression::Strain => "strain",
         Expression::Focused => "focused",
         Expression::Blink => "blink",
+        Expression::Blush => "blush",
     }
 }
 
@@ -132,7 +171,9 @@ const fn mood_face(label: MoodLabel) -> (&'static str, Expression, f32) {
 
 impl Controller {
     pub fn set_expression(&mut self, expression: Expression, weight: f32, fade_ms: u32) {
-        if expression == Expression::Neutral {
+        if expression == Expression::Blush {
+            self.face.blush.show(weight);
+        } else if expression == Expression::Neutral {
             let all: Vec<_> = self.face.expressions.keys().copied().collect();
             for expression in all {
                 self.fade(expression, 0.0, fade_ms);
@@ -195,6 +236,9 @@ impl Controller {
     }
 
     pub(super) fn update_expressions(&mut self, delta: f32) {
+        if let Some(weight) = self.face.blush.update(delta) {
+            self.rig.set_expression("blush", weight);
+        }
         let begs = &mut self.face.begs;
         begs.current = move_toward(begs.current, begs.target, begs.rate * delta);
         let begs = begs.current;
@@ -447,5 +491,22 @@ impl Controller {
         } else {
             BodyState::Idle
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Blush;
+
+    #[test]
+    fn a_blush_fades_by_itself() {
+        let mut blush = Blush::default();
+        assert_eq!(blush.update(0.1), None, "nothing to do");
+        blush.show(1.0);
+        let shown: Vec<_> = (0..100).map(|_| blush.update(0.1)).collect();
+        assert_eq!(shown[9], None, "stays");
+        assert!((blush.shown).abs() < 1e-6, "gone after ten seconds");
+        assert_eq!(shown[99], None);
+        assert!(shown.contains(&Some(1.0)) && shown.contains(&Some(0.0)));
     }
 }

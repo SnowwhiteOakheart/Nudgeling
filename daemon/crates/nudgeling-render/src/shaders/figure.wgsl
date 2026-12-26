@@ -22,6 +22,9 @@ struct Material {
     // How far the pictures have moved: scroll, turn; w: 0 they do not,
     // 1 mask in the blue channel, 2 in the red one
     motion: vec4<f32>,
+    // Three rows from the world to the cheeks, which are about 1 large there;
+    // then how far they are from the middle and how red they are
+    blush: array<vec4<f32>, 4>,
 }
 
 const BASE = 0;
@@ -230,7 +233,28 @@ fn base_color(in: VertexOut) -> vec4<f32> {
     return color;
 }
 
+// Red cheeks, soft at their edge.
+fn blushed(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    let strength = material.blush[3].y;
+    if strength == 0.0 {
+        return color;
+    }
+    let at = vec4(world, 1.0);
+    let place = vec3(dot(material.blush[0], at), dot(material.blush[1], at), dot(material.blush[2], at));
+    let off = vec2(abs(place.x) - material.blush[3].x, place.y);
+    let share = strength * exp(-1.1 * dot(off, off)) * smoothstep(0.0, 0.5, place.z);
+    return mix(color, color * vec3(1.0, 0.52, 0.52) + vec3(0.04, 0.0, 0.01), share);
+}
+
 fn shaded(in: VertexOut, base: vec3<f32>, front: bool, outline: bool) -> vec3<f32> {
+    let color = lighted(in, base, front, outline);
+    if outline {
+        return color;
+    }
+    return blushed(color, in.world);
+}
+
+fn lighted(in: VertexOut, base: vec3<f32>, front: bool, outline: bool) -> vec3<f32> {
     var n = mapped_normal(in);
     if material.kind.x == 2u {
         return base;

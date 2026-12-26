@@ -172,6 +172,14 @@ fn set_expression() {
         },
         json!({"type": "set_expression", "expression": "strain", "weight": 0.5, "fade_ms": 200}),
     );
+    assert_daemon(
+        &DaemonToStage::SetExpression {
+            expression: Expression::Blush,
+            weight: 1.0,
+            fade_ms: 300,
+        },
+        json!({"type": "set_expression", "expression": "blush", "weight": 1.0, "fade_ms": 300}),
+    );
 }
 
 #[test]

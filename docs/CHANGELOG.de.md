@@ -12,6 +12,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
 - Sag „Dreh dich nach links“ oder „Dreh dich nach rechts“, und deine Figur macht eine Vierteldrehung und bleibt so stehen, bis du etwas anderes sagst. Mit „Schau mich an“ dreht sie sich zurück.
 - Kleine Zeichen zeigen, wie es deiner Figur geht: Noten beim Tanzen, ein Fragezeichen beim Nachdenken, Schweißtropfen beim Sport und Dampfwolken beim Schmollen. Du kannst sie samt den Herzen in den Einstellungen unter Figur abschalten.
+- Deine Figur wird rot, wenn du sie streichelst, lobst oder in Verlegenheit bringst, egal welche Figur du benutzt.
 
 ## [0.7.0] - 2026-12-25
 

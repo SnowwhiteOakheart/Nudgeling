@@ -199,6 +199,7 @@ fn parse_expression(s: &str) -> Result<Expression, ParseError> {
         "strain" => Expression::Strain,
         "focused" => Expression::Focused,
         "blink" => Expression::Blink,
+        "blush" => Expression::Blush,
         other => return err(format!("unknown expression '{other}'")),
     })
 }

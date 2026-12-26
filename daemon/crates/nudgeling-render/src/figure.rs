@@ -6,7 +6,7 @@ use nudgeling_figure::Model;
 use nudgeling_figure::model::{
     Alpha, Map, Material, MaterialState, MeshInstance, Morph, OutlineMode, Primitive,
 };
-use nudgeling_figure::rig::Pose;
+use nudgeling_figure::rig::{Blush, Pose};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindingResource, Buffer, BufferBinding,
@@ -54,6 +54,9 @@ struct Surface {
     /// Two rows per picture, in the order of [`Map`].
     uv: [[f32; 4]; Map::COUNT * 2],
     motion: [f32; 4],
+    /// Three rows from the world to the cheeks, then how far they are apart
+    /// and how red they are.
+    blush: [[f32; 4]; 4],
 }
 
 /// The materials on the card, and what they are made of.
@@ -320,7 +323,7 @@ impl Figure {
             }
         }
 
-        self.surfaces.follow(queue, &pose.materials);
+        self.surfaces.follow(queue, &pose.materials, pose.blush);
         self.hidden.clone_from(if pose.hidden.is_empty() {
             &self.rest_hidden
         } else {
@@ -624,12 +627,15 @@ impl Surfaces {
 
     /// Uploads the materials that look different now. Without a state they
     /// are as in the file.
-    fn follow(&mut self, queue: &Queue, states: &[MaterialState]) {
+    fn follow(&mut self, queue: &Queue, states: &[MaterialState], blush: Option<Blush>) {
         for (i, (m, now)) in self.materials.iter().zip(&mut self.now).enumerate() {
-            let wanted = match states.get(i) {
+            let mut wanted = match states.get(i) {
                 Some(state) => surface(m, state),
                 None => surface(m, &m.at_rest()),
             };
+            if let Some(blush) = blush.filter(|b| b.material == i && b.strength > 0.0) {
+                wanted.blush = red_cheeks(&blush);
+            }
             if wanted != *now {
                 *now = wanted;
                 queue.write_buffer(
@@ -704,6 +710,16 @@ fn groups(
         .collect()
 }
 
+fn red_cheeks(blush: &Blush) -> [[f32; 4]; 4] {
+    let rows = Mat4::from(blush.into).transpose();
+    [
+        rows.x_axis.to_array(),
+        rows.y_axis.to_array(),
+        rows.z_axis.to_array(),
+        [blush.apart, blush.strength, 0.0, 0.0],
+    ]
+}
+
 fn surface(m: &Material, state: &MaterialState) -> Surface {
     let t = m.toon.clone().unwrap_or_default();
     let holes = m.alpha != Alpha::Opaque;
@@ -725,6 +741,7 @@ fn surface(m: &Material, state: &MaterialState) -> Surface {
             let channel = if a.mask_in_red { 2.0 } else { 1.0 };
             [state.scroll.x, state.scroll.y, state.turn, channel]
         }),
+        blush: [[0.0; 4]; 4],
         base: base.to_array(),
         emissive: with(emissive, m.alpha_cutoff),
         shade: with(shade, t.shading_shift),
@@ -779,6 +796,7 @@ pub(crate) fn rest_pose(model: &Model) -> Pose {
         materials: Vec::new(),
         hidden: Vec::new(),
         left: None,
+        blush: None,
     }
 }
 
