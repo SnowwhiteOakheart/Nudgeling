@@ -43,6 +43,7 @@ use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
 use crate::touch::Touch;
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
+use crate::weather_props;
 
 /// How many pixels one meter covers on the figure's plane, at 100 %.
 const PIXELS_PER_METER: f32 = 190.0;
@@ -331,6 +332,7 @@ impl Stage {
         props.extend_from_slice(self.hands.props());
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
+        props.extend(weather_props::props(&self.controller));
         props
     }
 

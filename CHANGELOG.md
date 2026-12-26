@@ -14,6 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Say "Turn to the left" or "Turn to the right" and your companion makes a quarter turn and stays like that until you tell it otherwise. "Look at me" turns it back.
 - Small signs show how your companion is: notes while it dances, a question mark while it thinks, drops of sweat during exercise and steam while it sulks. You can switch them off, together with the hearts, under Figure in the settings.
 - Your companion blushes when you pet it, praise it or make it shy, whatever figure you use.
+- In the rain your companion opens an umbrella, in the heat it uses a hand fan, and in the frost it wears a scarf and you can see its breath.
 
 ## [0.7.0] - 2026-12-25
 

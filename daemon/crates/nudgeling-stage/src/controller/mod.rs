@@ -239,14 +239,20 @@ impl Controller {
     /// such joints.
     #[must_use]
     pub fn joint_px(&self, joint: Joint) -> Vec2 {
-        let at = match &self.carry.doll {
+        self.joint(joint)
+            .map_or(self.anchor, |at| self.space.world_to_screen(at))
+    }
+
+    /// The same in the world; `None` if the figure has none.
+    #[must_use]
+    pub fn joint(&self, joint: Joint) -> Option<glam::Vec3> {
+        match &self.carry.doll {
             Some(doll) => Some(doll.at(joint)),
             None => self
                 .rig
                 .make_ragdoll(glam::Vec3::ZERO)
                 .map(|doll| doll.at(joint)),
-        };
-        at.map_or(self.anchor, |at| self.space.world_to_screen(at))
+        }
     }
 
     /// Peg, hammer and rope.

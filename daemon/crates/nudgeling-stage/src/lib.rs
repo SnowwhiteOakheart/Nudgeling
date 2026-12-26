@@ -41,6 +41,7 @@ mod test_rig;
 pub mod throws;
 pub mod touch;
 pub mod ui_model;
+pub mod weather_props;
 
 pub use options::Options;
 pub use stage::{Monitor, PointerEvent, Request, Stage};

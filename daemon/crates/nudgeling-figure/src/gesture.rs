@@ -76,8 +76,8 @@ gestures! {
     FistBump "fist_bump" 2.6,
     HighFive "high_five" 2.4,
     Shiver "shiver" 3.2,
-    Fan "fan" 3.4,
-    Shelter "shelter" 3.0,
+    Fan "fan" 4.2,
+    Shelter "shelter" 5.4,
     RaiseRightLeg "raise_right_leg" 24.0,
     RaiseLeftLeg "raise_left_leg" 24.0,
     PushUps "push_ups" 7.6,
@@ -155,7 +155,7 @@ pub const HOP_S: f32 = 1.05;
 pub const HOP_AIR: (f32, f32) = (0.28, 0.78);
 pub const HOP_HEIGHT: f32 = 0.28;
 /// How fast the hand fans and the body trembles (radians/s).
-const FANS: f32 = TAU * 3.0;
+const FANS: f32 = TAU * 2.0;
 const TREMBLES: f32 = TAU * 8.0;
 
 /// Push-ups: squats, goes forward onto its hands, bends the arms this often, and
@@ -540,6 +540,18 @@ impl Gesture {
         there * lerp(PRONE_HIGH, PRONE_LOW, low)
     }
 
+    /// How far the umbrella is open that it takes out once it has covered its
+    /// head with its hands.
+    #[must_use]
+    pub fn umbrella(self, t: f32) -> f32 {
+        if self == Self::Shelter {
+            let left = self.duration() - t;
+            smoothstep(1.1, 1.7, t) * smoothstep(0.15, 0.6, left)
+        } else {
+            0.0
+        }
+    }
+
     /// Side of the screen it points at: -1 left, 1 right, 0 = it does not point.
     #[must_use]
     pub const fn pointing_side(self) -> f32 {
@@ -602,15 +614,28 @@ impl Gesture {
             }
             Self::FistBump => Some((Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, -1.0, 0.0))),
             Self::HighFive => Some((Vec3::new(0.0, 1.0, 0.1), Vec3::Z)),
-            // The palm to its own cheek.
+            // The palm to its own face; the user sees the back of the hand.
             Self::Fan => Some((
-                Vec3::new(-out * 0.35 * (t * FANS).sin(), 1.0, 0.2),
-                Vec3::new(-out, 0.0, -0.4),
+                Vec3::new(-out * 0.3, 1.0, 0.05 + 0.4 * (t * FANS).sin()),
+                Vec3::new(-out * 0.5, 0.0, -1.0),
             )),
             // Lying on the other arm.
             Self::Shiver => Some((Vec3::new(-out, 0.45, -0.25), Vec3::new(0.0, -0.1, -1.0))),
-            // A roof.
-            Self::Shelter => Some((Vec3::new(-out, 0.15, 0.2), Vec3::NEG_Y)),
+            // A roof; then the right hand holds the umbrella, and the left one
+            // feels whether it still rains.
+            Self::Shelter => {
+                let holds = self.umbrella(t);
+                let (fingers, palm) = if is_left {
+                    (Vec3::new(out * 0.7, 0.05, 0.8), Vec3::Y)
+                } else {
+                    (Vec3::new(-out * 0.2, 0.1, 1.0), Vec3::new(-out, 0.0, 0.0))
+                };
+                Some((
+                    Vec3::new(-out, 0.15, 0.2).lerp(fingers, holds),
+                    // By way of the front.
+                    Vec3::NEG_Y.lerp(palm, holds) + Vec3::Z * 0.5 * (holds * PI).sin(),
+                ))
+            }
             // Flat on the floor, whichever way the body leans.
             Self::PushUps => {
                 let (sin, cos) = self.prone(t).sin_cos();
@@ -706,8 +731,15 @@ impl Gesture {
                 let front = if is_left { 0.095 } else { 0.12 };
                 from_hips(-out * 0.055 + 0.003 * tremble(t), up, front)
             }
-            Self::Fan => from_head(out * (0.125 + 0.02 * (t * FANS).sin()), -0.06, 0.09),
-            Self::Shelter => from_head(out * 0.07, 0.15, 0.03),
+            Self::Fan => from_head(out * 0.13, -0.15, 0.1),
+            Self::Shelter => {
+                let then = if is_left {
+                    from_head(out * 0.2, -0.17, 0.14)
+                } else {
+                    from_head(out * 0.12, -0.19, 0.13)
+                };
+                from_head(out * 0.07, 0.15, 0.03).lerp(then, self.umbrella(t))
+            }
             // For balance; they row when it gets hard.
             Self::RaiseRightLeg | Self::RaiseLeftLeg => {
                 let rows = self.struggle(t) * (t * 6.4 + out).sin();
