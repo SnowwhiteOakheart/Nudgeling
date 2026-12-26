@@ -803,8 +803,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   answer about today, and about every 45 min by day while it has its hands free, from what it knows already (nothing is asked for that).
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
-  `StageHub` of its own, so messages never get mixed up. It is shown as tall as
-  the figure, however tall it is in its file (`as_tall`), also when the user changes the size meanwhile. It walks in over the right edge (`doorway.rs`) and they wave; if both
+  `StageHub` of its own, so messages never get mixed up. Its size makes up for
+  half of the difference between the heights in their files (`beside_host`), also when the user changes the size meanwhile. It walks in over the right edge (`doorway.rs`) and they wave; if both
   stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. Meanwhile the
   figure starts nothing by itself. A visit takes a few minutes; on a right-click, in the quiet hours or for a fullscreen app it
   is over at once. `Identity::visit_note` tells the language model who is there and what they said last, and for three hours who

@@ -43,12 +43,12 @@ fn meets_between_the_two() {
 }
 
 #[test]
-fn the_visitor_is_as_tall_as_the_host() {
-    assert_eq!(as_tall(100, 164, 164), 100);
-    assert_eq!(as_tall(100, 164, 102), 161, "a small one grows");
-    assert_eq!(as_tall(150, 102, 184), 83, "a tall one shrinks");
-    assert_eq!((as_tall(80, 0, 120), as_tall(80, 164, 0)), (80, 80));
-    assert_eq!(as_tall(160, 300, 50), 255);
+fn the_visitor_comes_closer_to_the_height_of_the_host() {
+    assert_eq!(beside_host(100, 164, 164), 100);
+    assert_eq!(beside_host(100, 164, 102), 127, "a small one grows");
+    assert_eq!(beside_host(150, 102, 184), 112, "a tall one shrinks");
+    assert_eq!((beside_host(80, 0, 120), beside_host(80, 164, 0)), (80, 80));
+    assert_eq!(beside_host(160, 300, 50), 255);
 }
 
 #[tokio::test(start_paused = true)]
@@ -74,7 +74,7 @@ async fn the_visitor_follows_the_size_of_the_figure() {
         })
         .collect();
     // Rin measures 1.20 m, the figure 1.80 m.
-    assert_eq!(sizes.iter().map(|s| s.1).collect::<Vec<_>>(), [150, 120]);
+    assert_eq!(sizes.iter().map(|s| s.1).collect::<Vec<_>>(), [122, 98]);
     assert!(sizes[0].0 < entered, "before anybody sees it");
 }
 

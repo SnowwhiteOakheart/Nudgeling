@@ -250,10 +250,10 @@ impl Visits {
         self.guests.send(settings);
     }
 
-    /// Makes the visitor as tall as the figure that lives here, if it is not.
+    /// Gives the visitor the size that suits the figure that lives here.
     fn fit(&self, seen: &Seen, occasion: Option<Fits>) {
         let guest = seen.who.borrow().as_ref().map_or(0, |who| who.height_cm);
-        let size = as_tall(
+        let size = beside_host(
             self.settings.get().figure_size,
             self.identity.height_cm(),
             guest,
@@ -264,7 +264,7 @@ impl Visits {
     }
 
     /// The user may choose another size or figure during the visit.
-    async fn stays_as_tall(&self, seen: &Seen, occasion: Option<Fits>) {
+    async fn keeps_fitting(&self, seen: &Seen, occasion: Option<Fits>) {
         loop {
             sleep(WATCH_EVERY).await;
             self.fit(seen, occasion);
@@ -287,7 +287,7 @@ impl Visits {
         let sat = self.life.percher().is_sitting();
         let end = tokio::select! {
             () = self.attend(events, arrived.process, &seen, &percher, occasion) => Ok(()),
-            () = self.stays_as_tall(&seen, occasion) => Ok(()),
+            () = self.keeps_fitting(&seen, occasion) => Ok(()),
             () = self.must_go(invited) => Err(NoVisit::BadMoment),
             end = self.come_in(&seen, &percher, invited, occasion, &record) => end,
         };
@@ -455,13 +455,15 @@ fn knocks(name: Option<&str>, language: UiLanguage) -> String {
     }
 }
 
-/// Size of the visitor in percent, so that it looks as tall as the `host` at
-/// `size`. Their files differ: some figures are a metre tall, others almost two.
-fn as_tall(size: u8, host_cm: u16, guest_cm: u16) -> u8 {
+/// Size of the visitor in percent, beside a `host` at `size`. Their files
+/// differ: some figures are a metre tall, others almost two. Half of that is
+/// made up for, so that a small one stays smaller, but not tiny.
+fn beside_host(size: u8, host_cm: u16, guest_cm: u16) -> u8 {
     if host_cm == 0 || guest_cm == 0 {
         return size;
     }
-    let percent = (f32::from(size) * f32::from(host_cm) / f32::from(guest_cm)).round();
+    let share = (f32::from(host_cm) / f32::from(guest_cm)).sqrt();
+    let percent = (f32::from(size) * share).round();
     // What the stage can show.
     percent.clamp(30.0, 255.0) as u8
 }
