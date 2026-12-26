@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
+- Say "Turn to the left" or "Turn to the right" and your companion makes a quarter turn and stays like that until you tell it otherwise. "Look at me" turns it back.
 
 ## [0.7.0] - 2026-12-25
 

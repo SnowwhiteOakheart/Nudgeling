@@ -1013,6 +1013,11 @@ pub enum Gesture {
     ShowBack,
     /// Turns to the user again.
     FaceUser,
+    /// Turns to the left side of the screen and stays like that until it is
+    /// told to turn again.
+    TurnLeft,
+    /// The same to the right side of the screen.
+    TurnRight,
     /// Tilts its head to the left side of the screen.
     TiltHeadLeft,
     /// Tilts its head to the right side of the screen.

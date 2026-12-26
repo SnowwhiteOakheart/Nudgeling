@@ -431,6 +431,42 @@ fn keeps_its_back_to_the_user_until_asked_again() {
 }
 
 #[test]
+fn stands_sideways_until_told_otherwise() {
+    let (mut c, seen) = controller_and_rig();
+    let facing = || seen.borrow().facing;
+    c.play(Gesture::TurnLeft);
+    run(&mut c, 60.0);
+    assert!(!c.is_gesturing() && c.stands_sideways());
+    assert_eq!(facing(), -1.0, "still to the left of the screen");
+    c.play(Gesture::Nod);
+    run(&mut c, 0.5);
+    assert_eq!(facing(), 0.0, "nods to the user");
+    run(&mut c, 2.0);
+    assert_eq!(facing(), -1.0);
+    c.move_to(c.anchor + vec2(120.0, 0.0), Locomotion::Walk, 200.0);
+    run(&mut c, 0.3);
+    assert_eq!(facing(), 1.0, "looks where it goes");
+    run(&mut c, 2.0);
+    assert_eq!(facing(), -1.0, "and stands as before");
+    c.play(Gesture::TurnRight);
+    run(&mut c, 2.0);
+    assert_eq!(facing(), 1.0);
+    c.play(Gesture::FaceUser);
+    run(&mut c, 2.0);
+    assert!(!c.stands_sideways() && facing() == 0.0);
+    c.play(Gesture::TurnRight);
+    c.play(Gesture::ShowBack);
+    run(&mut c, 2.0);
+    assert!(!c.stands_sideways() && facing() == 0.0);
+    c.play(Gesture::TurnLeft);
+    run(&mut c, 2.0);
+    assert_eq!(facing(), -1.0, "from its back to the side");
+    c.pick_up(c.anchor);
+    c.update(DT);
+    assert!(!c.stands_sideways());
+}
+
+#[test]
 fn handstand_respects_the_requested_view_and_turns_back() {
     use nudgeling_protocol::Gesture as P;
     let (mut c, seen) = controller_and_rig();

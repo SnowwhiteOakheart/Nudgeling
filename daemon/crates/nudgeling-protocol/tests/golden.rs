@@ -1030,6 +1030,8 @@ fn play_gesture_and_bubble() {
         (Gesture::PushUps, "push_ups"),
         (Gesture::ShowBack, "show_back"),
         (Gesture::FaceUser, "face_user"),
+        (Gesture::TurnLeft, "turn_left"),
+        (Gesture::TurnRight, "turn_right"),
         (Gesture::TiltHeadLeft, "tilt_head_left"),
         (Gesture::TiltHeadRight, "tilt_head_right"),
         (Gesture::LookUp, "look_up"),

@@ -127,7 +127,7 @@ impl Scene {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         self.painter
             .paint(&self.card, &view, size, &self.stage, &self.picture);
-        self.picture.textures = egui::TexturesDelta::default();
+        self.picture.textures.clear();
         Offscreen::read(&self.card, &texture)?
             .over([96, 122, 140])
             .save(path)?;

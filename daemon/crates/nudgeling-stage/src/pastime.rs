@@ -108,7 +108,7 @@ impl Pastime {
                 let side = (at.x - c.anchor.x) / c.height_px();
                 side.clamp(-1.0, 1.0) * TURNS_TO
             });
-            c.rig_mut().set_facing(facing);
+            c.turn_to(facing);
             c.rig_mut().set_body_state(BodyState::Sit);
         } else {
             self.stand_up(c);
@@ -180,7 +180,7 @@ impl Pastime {
     fn stand_up(&mut self, c: &mut Controller) {
         // Whoever took the figure away has posed it already.
         if std::mem::take(&mut self.is_sitting) && c.is_free() && !c.is_walking() {
-            c.rig_mut().set_facing(0.0);
+            c.turn_to(0.0);
             c.rig_mut().set_body_state(BodyState::Idle);
         }
     }

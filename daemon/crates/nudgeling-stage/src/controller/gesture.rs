@@ -94,6 +94,8 @@ pub(super) struct Playing {
     fitness: f32,
     /// It needs a rest, for so long now (s).
     needs_rest: Option<f32>,
+    /// Side it was told to turn to and to stay: -1 left, 1 right, 0 = the user.
+    stance: f32,
 }
 
 /// The gesture as the figure knows it.
@@ -140,6 +142,8 @@ pub fn gesture_of(gesture: protocol::Gesture) -> Gesture {
         P::PushUps => Gesture::PushUps,
         P::ShowBack => Gesture::ShowBack,
         P::FaceUser => Gesture::FaceUser,
+        P::TurnLeft => Gesture::TurnLeft,
+        P::TurnRight => Gesture::TurnRight,
         P::TiltHeadLeft => Gesture::TiltHeadLeft,
         P::TiltHeadRight => Gesture::TiltHeadRight,
         P::LookUp => Gesture::LookUp,
@@ -252,6 +256,27 @@ impl Controller {
             return;
         }
         self.stop_gesture();
+        if self.perch.state == Perch::None {
+            let before = self.gesture.stance;
+            if motion.turns_to() != 0.0 {
+                if motion.turns_to() == before {
+                    return;
+                }
+                self.gesture.stance = motion.turns_to();
+                self.rig.set_facing(motion.turns_to());
+            } else if matches!(motion, Gesture::ShowBack | Gesture::FaceUser) {
+                self.gesture.stance = 0.0;
+                if motion == Gesture::FaceUser && before != 0.0 {
+                    self.rig.set_facing(0.0);
+                    // The same small steps, back the other way.
+                    motion = if before > 0.0 {
+                        Gesture::TurnLeft
+                    } else {
+                        Gesture::TurnRight
+                    };
+                }
+            }
+        }
         motion = match motion {
             Gesture::CartwheelRight if self.roomier_side() < 0.0 => Gesture::CartwheelLeft,
             Gesture::PushAwayRight if self.pushes_to() < 0.0 => Gesture::PushAwayLeft,
@@ -296,6 +321,31 @@ impl Controller {
         self.gesture.length = length;
         self.gesture.fate = motion.hold().map(|_| fate);
         self.gesture.clock = 0.0;
+    }
+
+    /// Turns for something it is about to do: that ends how it was told to stand.
+    pub fn turn_to(&mut self, facing: f32) {
+        self.gesture.stance = 0.0;
+        self.rig.set_facing(facing);
+    }
+
+    /// It was told to stand turned to a side of the screen.
+    #[must_use]
+    pub fn stands_sideways(&self) -> bool {
+        self.gesture.stance != 0.0
+    }
+
+    /// Back to how it was told to stand, after a walk or a gesture that faces
+    /// the user. Taken away from there it forgets about it.
+    pub(super) fn keep_stance(&mut self) {
+        if self.gesture.stance == 0.0 {
+            return;
+        }
+        if self.is_carried() || self.is_seat_bound() {
+            self.gesture.stance = 0.0;
+        } else if !self.busy && !self.walk.is_moving && !self.is_gesturing() {
+            self.rig.set_facing(self.gesture.stance);
+        }
     }
 
     /// Bends down to its shoes, turned to `side` (-1 left, 1 right), if it stands

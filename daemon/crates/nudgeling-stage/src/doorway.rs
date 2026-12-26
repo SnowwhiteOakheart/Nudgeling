@@ -141,7 +141,7 @@ impl Doorway {
 fn stride(facing: f32, c: &mut Controller) {
     let speed = SPEED * c.height_px() / c.space.pixels_per_meter();
     c.rig_mut().set_walk_speed(speed);
-    c.rig_mut().set_facing(facing);
+    c.turn_to(facing);
     c.rig_mut().set_body_state(BodyState::Walk);
 }
 

@@ -298,6 +298,7 @@ impl Controller {
         self.update_carry(delta);
         self.space.aim(self.anchor, Some(delta));
         self.update_gesture(delta);
+        self.keep_stance();
         self.update_offsets(delta);
         self.update_expressions(delta);
         self.update_breath(delta);

@@ -10,6 +10,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wähle Wiedergabe- und Aufnahmegerät in den Einstellungen unter Stimme selbst aus. Ist ein gewähltes Gerät abgesteckt, nimmt deine Figur so lange das des Systems.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
+- Sag „Dreh dich nach links“ oder „Dreh dich nach rechts“, und deine Figur macht eine Vierteldrehung und bleibt so stehen, bis du etwas anderes sagst. Mit „Schau mich an“ dreht sie sich zurück.
 
 ## [0.7.0] - 2026-12-25
 

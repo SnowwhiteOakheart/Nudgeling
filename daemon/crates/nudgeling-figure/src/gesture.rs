@@ -83,6 +83,8 @@ gestures! {
     PushUps "push_ups" 7.6,
     ShowBack "show_back" 30.0,
     FaceUser "face_user" 1.2,
+    TurnLeft "turn_left" 0.9,
+    TurnRight "turn_right" 0.9,
     TiltHeadLeft "tilt_head_left" 2.8,
     TiltHeadRight "tilt_head_right" 2.8,
     LookUp "look_up" 2.8,
@@ -198,6 +200,8 @@ impl Gesture {
                 | Self::RaiseLeftLeg
                 | Self::PushUps
                 | Self::ShowBack
+                | Self::TurnLeft
+                | Self::TurnRight
                 | Self::SwayHips
                 | Self::CircleHips
                 | Self::TouchToes
@@ -374,6 +378,8 @@ impl Gesture {
             | Self::TurnAround
             | Self::ShowBack
             | Self::FaceUser
+            | Self::TurnLeft
+            | Self::TurnRight
             | Self::TiltHeadLeft
             | Self::TiltHeadRight
             | Self::LookUp

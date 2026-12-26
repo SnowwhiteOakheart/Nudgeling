@@ -183,7 +183,7 @@ impl Interaction {
         match next {
             Phase::Approach => c.set_expression(Expression::Focused, 0.5, 300),
             // Push: faces the way it goes; pull: faces the window.
-            Phase::Dock => c.rig_mut().set_facing(-side * PUSH_FACING),
+            Phase::Dock => c.turn_to(-side * PUSH_FACING),
             Phase::Strain => c.set_expression(Expression::Strain, 0.4 + 0.6 * effort, 250),
             Phase::Release => {
                 c.set_expression(Expression::Strain, 0.0, 300);
@@ -193,7 +193,7 @@ impl Interaction {
             Phase::Idle => {
                 c.busy = false;
                 // Turn back towards the user.
-                c.rig_mut().set_facing(0.0);
+                c.turn_to(0.0);
                 c.fall_to_floor();
             }
         }

@@ -242,7 +242,7 @@ impl Bedtime {
         c.set_expression(Expression::Strain, 0.0, 300);
         c.set_look_target(LookTarget::Cursor);
         if c.is_free() && !c.is_walking() {
-            c.rig_mut().set_facing(0.0);
+            c.turn_to(0.0);
             c.rig_mut().set_body_state(BodyState::Idle);
             if c.anchor.x > self.edge {
                 // Back to where it can be seen.
@@ -275,7 +275,7 @@ impl Bedtime {
         }
         let speed = LEAVE_SPEED * height / c.space.pixels_per_meter();
         c.rig_mut().set_walk_speed(speed);
-        c.rig_mut().set_facing(1.0);
+        c.turn_to(1.0);
         c.rig_mut().set_body_state(BodyState::Walk);
         self.enter(Phase::Vanishes);
     }
@@ -293,7 +293,7 @@ impl Bedtime {
         let left = c.anchor.x - goal;
         let step = (PUSH_SPEED * jolt * height_step).min(left.max(0.0));
         self.step(-1.0, step, c);
-        c.rig_mut().set_facing(-1.0);
+        c.turn_to(-1.0);
         c.set_effort(0.7, 0.8);
         c.set_expression(Expression::Strain, 0.5, 200);
         let at = |z: f32| self.at(c, vec3(LENGTH * 0.5 + 0.02, MATTRESS + 0.2, z));
@@ -322,7 +322,7 @@ impl Bedtime {
         c.offset(vec3(FEET * share, up, 0.0) * meters);
         c.rig_mut()
             .set_tilt(FRAC_PI_2 * smoothstep(0.1, 0.95, share));
-        c.rig_mut().set_facing(FACING * share);
+        c.turn_to(FACING * share);
         c.set_look_target(LookTarget::User);
     }
 
