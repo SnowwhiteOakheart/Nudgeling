@@ -63,6 +63,11 @@ Collected so that it is built in one go and tried once. Today a visit is three p
 - The visitor brings a small present, and gets one on the next visit
 - Looking around: the figure shows the visitor its favorite spot, and they sit on a window together
 - A proper goodbye that mentions what they did, and a page in the diary about it
+- The visitor knocks first, and the user says yes or "not today"
+- The two whisper and giggle when the pointer comes near
+- Little pranks: the visitor hides, and the figure looks for it
+- Visits on occasions, such as the user's birthday or New Year's Eve, with a party hat
+- Once the visitor is gone, the figure talks about it later or misses it
 
 Private stays private: the visitor never tells what the user talked about, and quiet hours and fullscreen apps still end a visit.
 
