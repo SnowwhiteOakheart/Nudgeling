@@ -66,6 +66,7 @@ gestures! {
     Shrug "shrug" 2.2,
     Crouch "crouch" 3.0,
     Jump "jump" 2.1,
+    JumpUp "jump_up" 2.1,
     TurnAround "turn_around" 1.8,
     PushAwayLeft "push_away_left" 1.3,
     PushAwayRight "push_away_right" 1.3,
@@ -142,6 +143,8 @@ pub const BEAT_S: f32 = 0.45;
 /// (radians above the horizontal) within this long.
 const ARM_DOWN: f32 = -1.3;
 const ARM_UP: f32 = 1.3;
+/// Stretched for something above it.
+const ARM_REACHES: f32 = 1.5;
 const ARM_SWING_S: f32 = 0.75;
 /// Three times each, see their durations.
 const NOD_S: f32 = 0.55;
@@ -195,6 +198,7 @@ impl Gesture {
             Self::Dance
                 | Self::Crouch
                 | Self::Jump
+                | Self::JumpUp
                 | Self::TurnAround
                 | Self::RaiseRightLeg
                 | Self::RaiseLeftLeg
@@ -230,7 +234,7 @@ impl Gesture {
             Self::PushUps => 0.13,
             Self::Handstand | Self::HandstandFront => 0.075,
             Self::HandstandFails | Self::HandstandFrontFails => 0.06,
-            Self::Jump => 0.12,
+            Self::Jump | Self::JumpUp => 0.12,
             Self::Pirouette | Self::Kick => 0.07,
             Self::Dance => 0.03,
             _ => 0.0,
@@ -282,6 +286,7 @@ impl Gesture {
                 | Self::Shrug
                 | Self::Crouch
                 | Self::Jump
+                | Self::JumpUp
                 | Self::TurnAround
                 | Self::PushAwayLeft
                 | Self::PushAwayRight
@@ -436,7 +441,9 @@ impl Gesture {
             | Self::RaiseArms
             | Self::PointLeft
             | Self::PointRight => (0.25, 0.25),
-            Self::Nod | Self::ShakeHead | Self::Jump | Self::TurnAround => (0.15, 0.2),
+            Self::Nod | Self::ShakeHead | Self::Jump | Self::JumpUp | Self::TurnAround => {
+                (0.15, 0.2)
+            }
             _ => (0.4, 0.4),
         };
         smoothstep(0.0, rise, t).min(smoothstep(0.0, fall, total - t))
@@ -448,7 +455,7 @@ impl Gesture {
         if self.flips() {
             return Self::flip_hop(t);
         }
-        if self != Self::Jump || t <= 0.0 || t >= HOPS * HOP_S {
+        if !self.is_jump() || t <= 0.0 || t >= HOPS * HOP_S {
             return 0.0;
         }
         let share = ((t % HOP_S - HOP_AIR.0) / (HOP_AIR.1 - HOP_AIR.0)).clamp(0.0, 1.0);
@@ -472,7 +479,7 @@ impl Gesture {
                 1.3 * smoothstep(0.1, 0.9, t) * smoothstep(0.1, 0.9, self.duration() - t)
             }
             Self::Crouch => 1.45 * smoothstep(0.1, 0.9, t) * (1.0 - smoothstep(2.0, 2.9, t)),
-            Self::Jump => {
+            Self::Jump | Self::JumpUp => {
                 let (now, end) = (t % HOP_S, HOP_AIR.1);
                 let winds_up = 0.8
                     * smoothstep(0.0, 0.2, now)
@@ -571,9 +578,23 @@ impl Gesture {
             0.16 * self.weight(t)
         } else if self.raises_arms() {
             0.3 * self.arm_swing(t)
+        } else if self == Self::JumpUp {
+            0.3 * Self::reaches_up(t) * self.weight(t)
         } else {
             0.0
         }
+    }
+
+    /// Two hops on the spot; `JumpUp` stretches for something above it.
+    const fn is_jump(self) -> bool {
+        matches!(self, Self::Jump | Self::JumpUp)
+    }
+
+    /// `JumpUp`: how far the arms are up. They are there when it takes off and
+    /// come down after it landed.
+    fn reaches_up(t: f32) -> f32 {
+        let now = t % HOP_S;
+        smoothstep(0.06, HOP_AIR.0 + 0.1, now) * (1.0 - smoothstep(HOP_AIR.1, HOP_S, now))
     }
 
     /// An arm on its way from hanging (0) to where it is held (1) and back.
@@ -588,6 +609,13 @@ impl Gesture {
         match self {
             Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
                 let angle = lerp(ARM_DOWN, ARM_UP, self.arm_swing(t));
+                Some((
+                    Vec3::new(out * angle.cos(), angle.sin(), 0.0),
+                    Vec3::new(-out * 0.2, -0.2, 1.0),
+                ))
+            }
+            Self::JumpUp => {
+                let angle = lerp(ARM_DOWN, ARM_REACHES, Self::reaches_up(t));
                 Some((
                     Vec3::new(out * angle.cos(), angle.sin(), 0.0),
                     Vec3::new(-out * 0.2, -0.2, 1.0),
@@ -763,6 +791,10 @@ impl Gesture {
                 let up = self.hop(t) / HOP_HEIGHT;
                 from_hips(out * (0.15 + 0.09 * up), 0.02 + 0.22 * up, 0.04 + 0.03 * up)
             }
+            Self::JumpUp => {
+                let angle = lerp(ARM_DOWN, ARM_REACHES, Self::reaches_up(t));
+                swung(out, angle, head, height)
+            }
             // Without hands.
             _ => hips,
         }
@@ -831,7 +863,7 @@ impl Gesture {
             Self::Shoes => 0.45 * self.squat(t),
             Self::TouchKnees | Self::CatchBreath => 0.4 * self.bows_to_its_knees(t),
             Self::Kick => -0.1 * w,
-            Self::Crouch | Self::Jump => 0.22 * self.squat(t),
+            Self::Crouch | Self::Jump | Self::JumpUp => 0.22 * self.squat(t),
             _ => 0.0,
         }
     }
@@ -1081,6 +1113,7 @@ mod tests {
             6
         );
         assert_eq!(peaks(G::Jump, |t| G::Jump.hop(t)), 2);
+        assert_eq!(peaks(G::JumpUp, |t| G::JumpUp.hop(t)), 2);
         for from in [0.0, HOP_S] {
             assert!((G::Jump.hop(from + (HOP_AIR.0 + HOP_AIR.1) * 0.5) - HOP_HEIGHT).abs() < 1e-4);
             assert!(

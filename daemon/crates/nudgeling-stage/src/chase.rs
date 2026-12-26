@@ -22,10 +22,12 @@ const LOOKS_S: f32 = 0.2;
 /// after it arrived (s).
 const ARM: f32 = 0.6;
 const SWATS_S: f32 = 0.9;
-/// Hops for a pointer above it this often (s).
-const HOPS_S: f32 = 1.5;
-/// After so many hops for the firefly it has its say.
-const COMPLAINS_AFTER: u8 = 2;
+/// Jumps for a pointer above it this often (s), each time with two hops.
+const JUMPS_S: f32 = 2.4;
+/// For the firefly it has its say after that, and stands and looks up for a
+/// while (s), longer every time.
+const RESTS_S: f32 = 5.0;
+const RESTS_LONGER_S: f32 = 3.0;
 /// The firefly lets itself be caught so often ...
 const CATCHES: u8 = 3;
 /// ... and darts away in between (s).
@@ -41,9 +43,11 @@ struct Running {
     left: f32,
     time: f32,
     look_in: f32,
-    hop_in: f32,
-    /// How often it hopped in vain, until it says so.
-    hops: u8,
+    jump_in: f32,
+    /// How often it jumped for the firefly in vain.
+    tries: u8,
+    /// Says that it is too high (s).
+    complains_in: Option<f32>,
     swats: bool,
     firefly: Option<Firefly>,
 }
@@ -79,8 +83,9 @@ impl Chase {
                 left: f32::from(seconds),
                 time: 0.0,
                 look_in: 0.0,
-                hop_in: 0.4,
-                hops: 0,
+                jump_in: 0.4,
+                tries: 0,
+                complains_in: None,
                 swats,
                 firefly: firefly.then(|| Firefly {
                     at: c.anchor - vec2(0.0, c.height_px() * 1.1),
@@ -144,7 +149,7 @@ impl Chase {
         run.time += delta;
         run.left -= delta;
         run.look_in -= delta;
-        run.hop_in -= delta;
+        run.jump_in -= delta;
         let height = c.height_px();
         let target = match &mut run.firefly {
             Some(firefly) => {
@@ -164,6 +169,8 @@ impl Chase {
                     let side = if way.x > 0.0 { -1.0 } else { 1.0 };
                     firefly.flees = (side, FLEES_S);
                     run.time = 0.0;
+                    run.tries = 0;
+                    run.complains_in = None;
                     c.play(nudgeling_figure::Gesture::Clap);
                     return false;
                 }
@@ -172,23 +179,35 @@ impl Chase {
         } else if run.left <= 0.0 {
             ChaseState::Escaped
         } else {
-            if is_beside {
-                if !is_low && run.hop_in <= 0.0 {
-                    run.hop_in = HOPS_S;
-                    c.play(nudgeling_figure::Gesture::Jump);
-                    run.hops = run.hops.saturating_add(1);
-                    if run.hops == COMPLAINS_AFTER && run.firefly.is_some() {
+            if let Some(wait) = &mut run.complains_in {
+                *wait -= delta;
+                if *wait <= 0.0 {
+                    run.complains_in = None;
+                    if !is_low {
                         out.push(StageToDaemon::Chase {
                             state: ChaseState::TooHigh,
                         });
                     }
                 }
-            } else if run.look_in <= 0.0 {
+            }
+            if is_beside && !is_low && run.jump_in <= 0.0 {
+                let jump = nudgeling_figure::Gesture::JumpUp;
+                c.play(jump);
+                run.jump_in = JUMPS_S;
+                if run.firefly.is_some() {
+                    run.jump_in += RESTS_S + RESTS_LONGER_S * f32::from(run.tries);
+                    run.tries = run.tries.saturating_add(1);
+                    run.complains_in = Some(jump.duration());
+                }
+            }
+            if run.look_in <= 0.0 {
                 run.look_in = LOOKS_S;
                 c.set_look_target(LookTarget::Screen {
                     point: to_point(target),
                 });
-                c.move_to(target, Locomotion::Walk, height * SPEED);
+                if !is_beside {
+                    c.move_to(target, Locomotion::Walk, height * SPEED);
+                }
             }
             return false;
         };
@@ -251,19 +270,26 @@ mod tests {
     }
 
     #[test]
-    fn complains_once_about_a_firefly_too_high_up() {
+    fn complains_after_every_try_for_a_firefly_too_high_up() {
         let too_high = StageToDaemon::Chase {
             state: ChaseState::TooHigh,
         };
-        for (firefly, told) in [(true, vec![too_high]), (false, vec![])] {
+        // It rests in between, longer every time, instead of jumping on and on.
+        for (firefly, told, most) in [(true, vec![too_high; 3], 0.3), (false, vec![], 1.0)] {
             let (mut c, mut chase, mut out) = (controller(), Chase::default(), Vec::new());
             let high = c.anchor - vec2(0.0, c.height_px() * 1.8);
             chase.start(40, false, firefly, &mut c);
-            for _ in 0..(12.0 / DT) as usize {
+            let (mut jumps, mut frames) = (0.0, 0.0);
+            for _ in 0..(28.0 / DT) as usize {
                 c.pointer = high;
                 run(&mut c, DT);
                 chase.update(DT, &mut c, &mut out);
+                frames += 1.0;
+                if c.gesture() == Some(nudgeling_figure::Gesture::JumpUp) {
+                    jumps += 1.0;
+                }
             }
+            assert!((0.15..most).contains(&(jumps / frames)), "{jumps}/{frames}");
             assert!(chase.is_playing(), "it goes on");
             assert_eq!(out, told);
         }

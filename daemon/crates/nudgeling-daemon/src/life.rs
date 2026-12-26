@@ -545,6 +545,8 @@ pub struct Life {
     wants_front: Arc<Notify>,
     /// It runs after the pointer to shove it, as a prank.
     swats: Arc<Mutex<bool>>,
+    /// It still has to say that the firefly is too high.
+    reaches: Arc<AtomicBool>,
     /// Counts the lines of games it reads aloud; only the latest one counts.
     reading: Arc<AtomicU64>,
     /// The icons it moved.
@@ -639,6 +641,7 @@ impl Life {
             nudges: None,
             notices: Arc::default(),
             swats: Arc::default(),
+            reaches: Arc::default(),
             reading: Arc::default(),
             untidy: Arc::default(),
         }

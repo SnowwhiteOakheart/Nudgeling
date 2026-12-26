@@ -2269,7 +2269,7 @@ pub enum ChaseState {
     Caught,
     /// It gave up.
     Escaped,
-    /// Not over yet: it hops for the firefly, which is held too high. Told once.
+    /// Not over yet: it hops for the firefly, which is held too high. Told after every try.
     TooHigh,
 }
 

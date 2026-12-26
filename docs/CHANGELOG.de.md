@@ -8,6 +8,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Fixed
 
 - In der Bauchlage stützt deine Figur die Ellbogen auf der Kante auf, statt sie ein wenig darüber zu halten.
+- Hältst du das Glühwürmchen zu hoch, streckt deine Figur beim Springen beide Arme nach oben, sagt dir auf ihre Art, dass sie nicht herankommt, und ruht sich aus, bevor sie es wieder versucht.
 
 ## [0.8.0] - 2026-12-26
 

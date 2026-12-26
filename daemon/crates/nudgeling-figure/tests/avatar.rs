@@ -178,6 +178,25 @@ fn raises_the_arm_it_is_asked_for() {
     }
 }
 
+#[test]
+fn stretches_both_arms_up_while_it_jumps_for_something() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        // The lower hand, while the arms should be up.
+        let mut lowest = f32::INFINITY;
+        gesture(&mut avatar, Gesture::JumpUp, |a, t| {
+            if (0.45..0.7).contains(&(t % 1.05)) {
+                let head = at(a, B::Head).y;
+                for hand in [B::LeftHand, B::RightHand] {
+                    lowest = lowest.min(at(a, hand).y - head);
+                }
+            }
+        });
+        // The top of the head is about 0.12 body heights above its bone.
+        assert!(lowest > 0.12 * h, "{name}: a hand {lowest} above the head");
+    }
+}
+
 /// Every other gesture from `first` on, so that the tests share the work.
 fn gestures_give_sound_poses(state: BodyState, first: usize) {
     for (name, mut avatar) in avatars() {

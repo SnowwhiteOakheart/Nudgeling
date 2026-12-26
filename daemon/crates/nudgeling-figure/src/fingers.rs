@@ -107,7 +107,7 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::Frontflip | G::HandsOnHips => Some(CURVED),
         G::Kick => Some(FIST),
         G::WiggleFingers => Some(wiggling(t)),
-        G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms => Some(OPEN),
+        G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms | G::JumpUp => Some(OPEN),
         G::PushAwayLeft | G::PushAwayRight | G::FlingAwayLeft | G::FlingAwayRight => Some(OPEN),
         G::Cheer | G::RubEyes | G::Rock => Some(FIST),
         G::Sulk | G::Yawn | G::Eat | G::Crouch | G::Jump | G::Shiver => Some(SOFT),

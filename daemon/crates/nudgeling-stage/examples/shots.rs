@@ -275,6 +275,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "chase_pointer", "seconds": 40, "firefly": true}))?;
                 s.play(1.2);
             }
+            // Too high above it, in the middle of its first hop.
+            "firefly_high" => {
+                let x = s.stage.window().x as f32 + s.stage.ui().figure.center().x;
+                s.pointer = Vec2::new(x, 500.0);
+                s.tell(json!({"type": "chase_pointer", "seconds": 40, "firefly": true}))?;
+                s.play(0.93);
+            }
             // Early and close to the beat.
             "rhythm" | "rhythm_near" => {
                 s.tell(json!({"type": "music", "beat": {"period_ms": 1000, "next_ms": 500}}))?;

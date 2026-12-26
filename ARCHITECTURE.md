@@ -225,7 +225,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
 | `support_lost` | the window it leaned or lay on was taken away and it fell over |
 | `pointer_waved` | the pointer goes to and fro in front of its nose |
-| `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, once and while it goes on: it hops for the firefly in vain |
+| `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, while it goes on, after every try: it jumps for the firefly in vain, then rests |
 | `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
 | `dropped` | the `path` of a file or folder the user dropped onto the figure |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |

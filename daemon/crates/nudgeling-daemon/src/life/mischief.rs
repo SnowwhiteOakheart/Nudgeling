@@ -3,6 +3,7 @@
 //! Whatever it moves is noted first and can always be put back; no file and no
 //! program is ever touched.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -33,6 +34,8 @@ const BUTTONS_PX: i32 = 150;
 /// Below an icon there is its name.
 const NAME_PX: i32 = 44;
 const CHASES_S: u8 = 9;
+/// So long it waits for a gap in the talk to say that the firefly is too high.
+const COMPLAINS_WITHIN: Duration = Duration::from_secs(6);
 /// It reaches a pointer up to this share of its height.
 const REACHES: f32 = 1.1;
 
@@ -217,10 +220,10 @@ impl Life {
         let now = Now::at(&Local::now());
         if state == ChaseState::TooHigh {
             self.lock_initiative().attention(now.ms);
-            let reaction = lock(&self.companion).reaches_in_vain(now);
-            self.react(reaction);
+            self.complains_too_high();
             return;
         }
+        self.reaches.store(false, Ordering::Relaxed);
         let was_prank =
             std::mem::take(&mut *self.swats.lock().unwrap_or_else(PoisonError::into_inner));
         let caught = state == ChaseState::Caught;
@@ -233,6 +236,26 @@ impl Life {
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).chased(now, caught);
         self.react(reaction);
+    }
+
+    /// The firefly is too high. It may still be talking, for example about the
+    /// game that just began: then it says so afterwards, unless the chase is over.
+    fn complains_too_high(&self) {
+        if self.reaches.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let life = self.clone();
+        tokio::spawn(async move {
+            let since = Instant::now();
+            while life.is_talking() && since.elapsed() < COMPLAINS_WITHIN {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if life.reaches.swap(false, Ordering::Relaxed) {
+                let now = Now::at(&Local::now());
+                let reaction = lock(&life.companion).reaches_in_vain(now);
+                life.react(reaction);
+            }
+        });
     }
 
     /// They clicked along to the music, or it heard none (`beats` = 0).
