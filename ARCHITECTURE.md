@@ -57,13 +57,15 @@ folder above it (examples and tests of a checkout).
 
 * **Icon beside the clock** (`nudgeling-desktop::Tray`, menu in `tray.rs` of the daemon; Windows only, elsewhere the daemon goes
   on without): it belongs to the daemon, because it has to be there while there is no figure. A hidden window on a thread
-  of its own gets clicks and the shortcut Ctrl+Alt+N (`RegisterHotKey`, setting `shortcut`) and passes them on as `TrayEvent`.
+  of its own gets clicks and passes them on as `TrayEvent`.
   It hears when the Explorer starts again and puts the icon back. `nudgeling-daemon` and `--unattended` have none;
   the console does the same with `hide`, `show`, `mute`, `backup`, `backups` and `restore`.
-* **Keys of the user** (`shortcuts.rs`, settings `talk_key` and `layer_key`; Windows only): `watch_keys` asks every 15 ms whether the chosen
+* **Keys of the user** (`shortcuts.rs`, settings `talk_key`, `layer_key` and `hide_key`; Windows only): `watch_keys` asks every 15 ms whether the chosen
   keys are down (`GetAsyncKeyState`), because `RegisterHotKey` tells neither letting go nor mouse buttons. All keys are only looked at
   while the user is choosing one, and which one it is never goes to the log. `Follower` ignores a key until it was up once,
-  so choosing it does not use it. `--unattended` watches none.
+  so choosing it does not use it. The keys that hide the figure or put it behind the windows are registered (`HotKey`) where that is possible,
+  so they also work while a program with more rights is in front; `OneShot` falls back to watching. `Settings::assign_key` keeps a key
+  from being for two things. The icon switches `hide_key` on and off (setting `shortcut`). `--unattended` watches none.
 * **Behind the windows** (setting `is_behind`): the stage gives its window the lowest place and repeats that every 0.3 s, since a click
   raises it. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
@@ -164,7 +166,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
-| `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
+| `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
@@ -222,6 +224,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `add_appointment` / `cancel_appointment` | the user notes an appointment in the menu / deletes one |
 | `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
+| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key` or `cup`; only while the setting `foley` is on |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -334,6 +337,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
+* A squeezed window is noted in `<data>/narrowed.json` before it is touched and while it moves (`narrowed.rs`, own thread). After a crash the next
+  start gives it its size back, but only if handle, process, start time of the process and program are the same, it is not maximized and its
+  frame is exactly the noted one (in the middle of the push: only the pushed edge at most 24 px further in). Otherwise the note is dropped.
 * `Corner` in the stage shows only the head, very large, in a lower corner. The figure is the same, drawn at a larger scale
   and tipped over, with its feet far below the screen; `Space::pin` keeps the window over the corner meanwhile. The daemon
   hears that it is busy at its old place. `Companion::take_idle` has the idea, at most every 40 minutes. A click or
@@ -456,9 +462,21 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   The thread that owns the stream then opens the new default device, trying once a second until there is one. Clips that wait are
   converted to its sample rate. After 3 s without any device they pass unheard at their normal speed, because the conversation
   waits for their end. Microphone and beat listener do the same. Tested without devices, **not yet with a real change**.
+  Without any device at the start speakers and microphone begin all the same and look on. `DeviceChoice::is_there` tells whether
+  there is one: until then the figure writes into its bubble, and `voice_status` says `failed` with the problem `no_speakers`.
 * **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
   leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
   looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
+* **Small sounds** (`nudgeling-voice/src/foley.rs`, `foley.rs` in daemon and stage; off at first, volume of their own): steps, hammer, pages, splash,
+  keys and cup are computed from noise and dying tones, each time a little different. The stage tells the moment (`foley`), a step when the other
+  foot becomes the higher one. The daemon leaves it out in the quiet hours, while the figure is hidden, muted or talks, while the user holds the key to talk and
+  in full screen (`may_sound`). They have an output stream of their own, opened by the first sound and closed 20 s after the last, so queue, clip
+  events and lip-sync of the voice know nothing of them. The speech detector does not take them for a voice (test), and the music sense ignores the level meanwhile.
+  To listen: `cargo run -p nudgeling-voice --example foley -- <folder>` writes WAV files.
+* **Pace** (`stretch.rs`): the speech server knows no pace for these voices, so WSOLA stretches its audio piece by piece at the same pitch, 75 to
+  130 %. Lip-sync is made from the stretched audio.
+* **A voice per figure** (`figure_voices.rs`, fact `figure_voices`): voice and pace in the settings are those of the figure on screen. With
+  `figure_shown` they change to what was chosen for that file; a new figure takes over what is set.
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
   already running server is used when no executable is configured. The model is started without thinking
@@ -467,6 +485,12 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   `--stage` end even when the daemon is killed (`child.rs`: job object on Windows, parent death signal on Linux). Config: `<data>/voice.toml`
   (template written on first start; llama.cpp/CrispASR paths auto-detected from an OtakuSoul
   install).
+* **Too little graphics memory** (`card_room.rs`): before servers start, the size of their models is compared with what is free on the card. If
+  not even the plain files fit, it waits up to 6 s (20 s after a game or an update), then voice and ears get their place first
+  and the language model as many layers as are left room for (`-ngl`, number of layers from the head of the GGUF file); what does not
+  fit at all runs on the processor (`--no-gpu`). The figure says so, and `voice_status` has the problem `little_memory`. If the system does not
+  tell how full the card is, there is more than one real card or it has less than 3 GB, everything goes to the card as before.
+  Tested with made-up numbers, **not yet with a full card**.
 * **Reading ahead** (`Conversation::prime`): the transcript made during the pause is already sent to the local
   model with one token to answer, so its prompt is in the cache when the turn starts. Compared within one run it
   saves the 0.3 s until the end of the utterance is certain; if the user pauses and goes on, nearly the whole

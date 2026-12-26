@@ -48,7 +48,7 @@ a will of its own, but gives in when you ask again.
   hold down a key of your own to talk.
 * **Ten languages:** English, German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Korean. The menu is in English
   and German.
-* **Voices.** The large local voice brings nine speakers to choose from. The lips move along, and you can interrupt it mid-sentence.
+* **Voices.** The large local voice brings nine speakers to choose from, and each figure keeps its own voice and pace. The lips move along, and you can interrupt it mid-sentence.
 * **Open conversations** with a language model on your own computer. A remote provider with your own key is possible, but off by default.
 * **It greets you** when it starts, with a word about the hour, the weather or the season, and about what you did together yesterday or last week.
 * **It remembers** your name, birthday and favourites. Ask "What do you know about me?", read and delete single memories in the menu, or say

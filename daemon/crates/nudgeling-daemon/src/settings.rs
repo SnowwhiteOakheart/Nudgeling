@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
-    Accessory, BlossomColor, DaemonToStage, FigureVoice, Language, MakesRoom, QuietHours,
+    Accessory, BlossomColor, DaemonToStage, FigureVoice, KeyUse, Language, MakesRoom, QuietHours,
     ScreenRect, Temperament, UiLanguage,
 };
+use nudgeling_voice::stretch::PACES;
 use serde::{Deserialize, Serialize};
 
 use crate::voice_config::VoiceConfig;
@@ -39,6 +40,12 @@ pub struct Settings {
     pub quiet_hours: QuietHours,
     /// How loud it speaks, in percent.
     pub volume: u8,
+    /// How fast it speaks, in percent. Goes with the figure, as `figure_voice`.
+    pub pace: u8,
+    /// One hears what it does (`foley.rs`). Off unless the user wants it.
+    pub foley: bool,
+    /// How loud that is, in percent.
+    pub foley_volume: u8,
     /// Size of the figure, in percent.
     pub figure_size: u8,
     /// The user may interrupt it by speaking.
@@ -86,9 +93,10 @@ pub struct Settings {
     pub looks_for_updates: bool,
     /// Its voice; `None` if the speech server has none to choose from.
     pub figure_voice: Option<FigureVoice>,
-    /// The key combination that hides it works. Switched at the icon beside
-    /// the clock; the stage does not know it.
+    /// The key that hides it works. Also switched at the icon beside the clock.
     pub shortcut: bool,
+    /// Hides the figure or lets it come back, while `shortcut` is on.
+    pub hide_key: Option<KeyChord>,
     /// Opens the microphone while it is held.
     pub talk_key: Option<KeyChord>,
     /// Puts the figure behind the windows or back in front.
@@ -117,6 +125,13 @@ const LAYER_KEY: KeyChord = KeyChord {
     ctrl: true,
     alt: true,
     ..KeyChord::only(0x55)
+};
+
+/// Ctrl+Alt+N, as it was before it could be chosen.
+const HIDE_KEY: KeyChord = KeyChord {
+    ctrl: true,
+    alt: true,
+    ..KeyChord::only(0x4E)
 };
 
 /// The settings as everybody sees them, changes included.
@@ -159,6 +174,9 @@ impl Default for Settings {
                 to: 8 * 60,
             },
             volume: 100,
+            pace: 100,
+            foley: false,
+            foley_volume: 50,
             figure_size: 100,
             barge_in: true,
             needs_name: false,
@@ -183,6 +201,7 @@ impl Default for Settings {
             looks_for_updates: true,
             figure_voice: None,
             shortcut: true,
+            hide_key: Some(HIDE_KEY),
             talk_key: None,
             layer_key: Some(LAYER_KEY),
             is_behind: false,
@@ -248,11 +267,16 @@ impl Settings {
     /// These settings with everything that `json` has.
     fn overlaid(self, json: &str) -> serde_json::Result<Self> {
         let stored: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json)?;
+        let knows_hide_key = stored.contains_key("hide_key");
         let mut all = serde_json::to_value(self)?;
         if let Some(all) = all.as_object_mut() {
             all.extend(stored);
         }
-        let stored = serde_json::from_value::<Self>(all)?.in_range();
+        let mut stored = serde_json::from_value::<Self>(all)?.in_range();
+        if !knows_hide_key && [stored.talk_key, stored.layer_key].contains(&stored.hide_key) {
+            // Chosen for something else before this one could be chosen.
+            stored.hide_key = None;
+        }
         Ok(Self {
             // The user may have another speech server by now.
             figure_voice: self.figure_voice.and(stored.figure_voice),
@@ -260,11 +284,39 @@ impl Settings {
         })
     }
 
+    /// The key that hides the figure right now.
+    #[must_use]
+    pub fn hides_with(&self) -> Option<KeyChord> {
+        self.hide_key.filter(|_| self.shortcut)
+    }
+
+    /// Takes `key` for `what`, or none. No key can be for two things.
+    pub fn assign_key(&mut self, what: KeyUse, key: Option<KeyChord>) {
+        if key.is_some() {
+            for other in [&mut self.talk_key, &mut self.layer_key, &mut self.hide_key] {
+                if *other == key {
+                    *other = None;
+                }
+            }
+        }
+        match what {
+            KeyUse::Talk => self.talk_key = key,
+            KeyUse::Layer => self.layer_key = key,
+            KeyUse::Hide => {
+                self.shortcut = key.is_some();
+                // Dropped it is only off, so the icon can switch it on again.
+                self.hide_key = key.or(self.hide_key);
+            }
+        }
+    }
+
     /// With every number where the menu could have put it.
     #[must_use]
     pub fn in_range(self) -> Self {
         Self {
             volume: self.volume.min(100),
+            pace: self.pace.clamp(*PACES.start(), *PACES.end()),
+            foley_volume: self.foley_volume.min(100),
             figure_size: self
                 .figure_size
                 .clamp(*FIGURE_SIZE.start(), *FIGURE_SIZE.end()),
@@ -295,6 +347,9 @@ impl Settings {
             lean_graphics: self.lean_graphics,
             quiet_hours: self.quiet_hours,
             volume: self.volume,
+            pace: self.pace,
+            foley: self.foley,
+            foley_volume: self.foley_volume,
             figure_size: self.figure_size,
             barge_in: self.barge_in,
             needs_name: self.needs_name,
@@ -363,6 +418,9 @@ mod tests {
             lean_graphics: true,
             quiet_hours: QuietHours { from: 0, to: 0 },
             volume: 30,
+            pace: 110,
+            foley: true,
+            foley_volume: 70,
             figure_size: 120,
             barge_in: true,
             needs_name: false,
@@ -386,6 +444,7 @@ mod tests {
             looks_for_updates: false,
             figure_voice: Some(FigureVoice::Sohee),
             shortcut: false,
+            hide_key: Some(KeyChord::only(0x7B)),
             talk_key: Some(KeyChord::only(5)),
             layer_key: None,
             is_behind: true,
@@ -408,10 +467,36 @@ mod tests {
         memory.set_fact(KEY, r#"{"other": 1}"#).expect("set");
         assert_eq!(load(), defaults);
         memory
-            .set_fact(KEY, r#"{"volume": 200, "figure_size": 5}"#)
+            .set_fact(KEY, r#"{"volume": 200, "figure_size": 5, "pace": 250}"#)
             .expect("set");
         assert_eq!((load().volume, load().figure_size), (100, 60));
+        assert_eq!(load().pace, *PACES.end());
+        assert!(!load().foley, "nobody asked for it");
         memory.set_fact(KEY, "{broken").expect("set");
         assert_eq!(load(), defaults);
+    }
+
+    #[test]
+    fn no_key_is_for_two_things() {
+        let mut s = Settings::default();
+        assert_eq!(s.hides_with(), Some(HIDE_KEY));
+        s.assign_key(KeyUse::Talk, Some(HIDE_KEY));
+        assert_eq!((s.talk_key, s.hides_with()), (Some(HIDE_KEY), None));
+        s.assign_key(KeyUse::Hide, Some(LAYER_KEY));
+        assert_eq!((s.layer_key, s.hides_with()), (None, Some(LAYER_KEY)));
+        s.assign_key(KeyUse::Hide, None);
+        assert_eq!((s.hides_with(), s.hide_key), (None, Some(LAYER_KEY)));
+        // Off, but the icon would bring it back: still only one of them.
+        s.assign_key(KeyUse::Layer, Some(LAYER_KEY));
+        assert_eq!((s.layer_key, s.hide_key), (Some(LAYER_KEY), None));
+    }
+
+    #[test]
+    fn old_settings_keep_their_keys() {
+        let old = |json: &str| Settings::default().overlaid(json).expect("settings");
+        assert_eq!(old("{}").hides_with(), Some(HIDE_KEY));
+        assert_eq!(old(r#"{"shortcut": false}"#).hides_with(), None);
+        let taken = old(r#"{"talk_key": {"ctrl": true, "alt": true, "key": 78}}"#);
+        assert_eq!((taken.talk_key, taken.hide_key), (Some(HIDE_KEY), None));
     }
 }

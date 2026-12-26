@@ -34,6 +34,7 @@ use tokio::sync::{oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
+use crate::card_room;
 use crate::conversation::{Conversation, ConversationParts, Rest, Voice};
 use crate::eyes::Eyes;
 use crate::hearing;
@@ -60,6 +61,8 @@ pub struct VoiceStack {
     servers: Vec<ManagedServer>,
     /// Names of the servers that were stopped to make room.
     stopped: Vec<&'static str>,
+    /// Not all models fit on the graphics card.
+    is_cramped: bool,
     config: VoiceConfig,
     data_dir: PathBuf,
     /// With the model that sees, if one does.
@@ -96,6 +99,7 @@ impl VoiceStack {
             .partition::<Vec<_>, _>(is_ours);
         self.servers = others;
         self.stopped.extend(ours.iter().map(|s| s.name));
+        self.is_cramped = false;
         let stand_in = {
             let config = self.config.clone();
             tokio::task::spawn_blocking(move || route(&config, None)).await
@@ -116,22 +120,28 @@ impl VoiceStack {
         let started = Instant::now();
         let (config, data_dir) = (&self.config, self.data_dir.as_path());
         let logs = data_dir.join("logs");
+        let fit = card_room::look(config, &self.stopped, FREES_WITHIN).await;
         let starting = self.stopped.iter().map(|&name| {
-            let logs = &logs;
+            let (logs, fit) = (&logs, &fit);
             async move {
                 let language = config.language.as_str();
                 or_without(
                     name,
                     match name {
-                        LLM => servers::start_llm(&config.llm, logs).await,
-                        TTS => servers::start_speech(name, &config.tts, language, data_dir).await,
-                        _ => servers::start_speech(name, &config.stt, language, data_dir).await,
+                        LLM => servers::start_llm(&config.llm, fit, logs).await,
+                        TTS => {
+                            servers::start_speech(name, &config.tts, fit, language, data_dir).await
+                        }
+                        _ => {
+                            servers::start_speech(name, &config.stt, fit, language, data_dir).await
+                        }
                     },
                 )
             }
         });
         let back = futures_util::future::join_all(starting).await;
         self.servers.extend(back.into_iter().flatten());
+        self.is_cramped |= fit.is_cramped();
         self.stopped
             .retain(|name| !self.servers.iter().any(|s| s.name == *name));
         let stand_in = self.conversation.llm().filter(|_| self.lacks(LLM));
@@ -192,6 +202,13 @@ impl VoiceStack {
         true
     }
 
+    /// Whether some of the models run on the processor, for lack of graphics
+    /// memory.
+    #[must_use]
+    pub const fn is_cramped(&self) -> bool {
+        self.is_cramped
+    }
+
     /// The server `name` was stopped and is not back yet.
     #[must_use]
     pub fn lacks(&self, name: &str) -> bool {
@@ -220,13 +237,17 @@ impl VoiceStack {
 }
 
 /// Names of the servers.
-const LLM: &str = "llm";
+pub(crate) const LLM: &str = "llm";
 /// See [`LLM`].
 pub const TTS: &str = "tts";
 /// See [`LLM`].
 pub const STT: &str = "stt";
 /// They hold graphics memory; the embedding model does not.
 const ON_THE_CARD: [&str; 3] = [LLM, TTS, STT];
+/// A program that just ended may hold graphics memory for this long, and a game
+/// or the models from before an update for longer.
+const CLEARS_WITHIN: Duration = Duration::from_secs(6);
+const FREES_WITHIN: Duration = Duration::from_secs(20);
 /// A turn may go on this long before it is cut off to make room.
 const FINISHES_WITHIN: Duration = Duration::from_secs(8);
 
@@ -280,6 +301,12 @@ pub async fn start(
     with_stt: bool,
 ) -> anyhow::Result<VoiceStack> {
     let logs = data_dir.join("logs");
+    let wanted = if with_stt {
+        &ON_THE_CARD[..]
+    } else {
+        &[LLM, TTS]
+    };
+    let fit = card_room::look(config, wanted, CLEARS_WITHIN).await;
     let llm = async {
         if !config.llm.enabled {
             tracing::info!("the language model is switched off in voice.toml");
@@ -290,7 +317,7 @@ pub async fn start(
         }
         or_without(
             "local language model",
-            servers::start_llm(&config.llm, &logs).await,
+            servers::start_llm(&config.llm, &fit, &logs).await,
         )
     };
     let embedding = async {
@@ -308,7 +335,7 @@ pub async fn start(
         }
         or_without(
             "voice",
-            servers::start_speech(TTS, &config.tts, &config.language, data_dir).await,
+            servers::start_speech(TTS, &config.tts, &fit, &config.language, data_dir).await,
         )
     };
     let stt = async {
@@ -317,7 +344,7 @@ pub async fn start(
         }
         or_without(
             "speech recognition",
-            servers::start_speech(STT, &config.stt, &config.language, data_dir).await,
+            servers::start_speech(STT, &config.stt, &fit, &config.language, data_dir).await,
         )
     };
     let (llm, tts, stt, embedding) = tokio::join!(llm, tts, stt, embedding);
@@ -422,6 +449,7 @@ pub async fn start(
         tts: tts_client,
         servers: all,
         stopped: Vec::new(),
+        is_cramped: fit.is_cramped(),
         config: config.clone(),
         data_dir: data_dir.to_owned(),
         eyes,
@@ -1069,8 +1097,10 @@ impl HeldTalk {
 /// While it is neither [`Listening::on`] nor [`Listening::held`] the device is
 /// closed, not only ignored.
 ///
+/// Without a device it waits until there is one, see [`DeviceChoice::is_there`].
+///
 /// # Errors
-/// No microphone available.
+/// The microphone cannot be used at all.
 pub fn spawn_microphone(
     conversation: Arc<Conversation>,
     stt: SttClient,
@@ -1079,11 +1109,7 @@ pub fn spawn_microphone(
     device: DeviceChoice,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
-    let open = move || {
-        let (mic, chunks) = MicCapture::start(device.clone())?;
-        tracing::info!(device = %mic.device_name, "listening");
-        Ok((mic, chunks))
-    };
+    let open = move || Ok(MicCapture::start(device.clone())?);
     listen(conversation, stt, names, listening, shutdown, open)
 }
 

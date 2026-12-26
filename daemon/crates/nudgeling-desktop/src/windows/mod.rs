@@ -21,6 +21,7 @@ pub(crate) mod keys;
 pub(crate) mod location;
 mod media;
 mod message;
+mod process_start;
 mod readings;
 pub(crate) mod start_menu;
 mod test_window;
@@ -498,6 +499,10 @@ impl DesktopAdapter for Win32Desktop {
 
     fn power(&self) -> Result<Option<Power>> {
         readings::power().map_err(|e| os_error(&e))
+    }
+
+    fn process_started(&self, process_id: u32) -> Result<u64> {
+        process_start::process_started(process_id).map_err(|e| os_error(&e))
     }
 
     fn processor_time(&self) -> Result<ProcessorTime> {

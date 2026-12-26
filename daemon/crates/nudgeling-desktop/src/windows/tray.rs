@@ -1,5 +1,5 @@
 //! The icon beside the clock. A hidden window of its own thread gets the
-//! clicks, shows the menu and hears the key combination.
+//! clicks and shows the menu.
 
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
@@ -10,9 +10,6 @@ use windows::Win32::Foundation::{
     ERROR_CLASS_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey,
-};
 use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_STATE, NIF_TIP, NIM_ADD, NIM_DELETE, NIS_HIDDEN, NOTIFYICONDATAW,
     Shell_NotifyIconW,
@@ -23,8 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
     MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CLOSE, WM_DESTROY, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
-    WM_NULL, WM_RBUTTONUP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    TrackPopupMenu, WM_APP, WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL,
+    WM_RBUTTONUP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -34,10 +31,7 @@ use crate::{DesktopError, Result};
 const CLASS_NAME: PCWSTR = w!("NudgelingTray");
 /// Something happened to the icon; `lparam` is a mouse message.
 const WM_ICON: u32 = WM_APP + 1;
-/// `wparam` 1: the key combination works, 0: it does not.
-const WM_SHORTCUT: u32 = WM_APP + 2;
 const ICON_ID: u32 = 1;
-const SHORTCUT_ID: i32 = 1;
 /// `winresource` gives the program's icon this number.
 const ICON_RESOURCE: usize = 1;
 
@@ -54,7 +48,6 @@ struct State {
     invisible: bool,
     /// The next release of the button belongs to a double click.
     was_double: bool,
-    has_shortcut: bool,
 }
 
 thread_local! {
@@ -93,7 +86,6 @@ impl TrayIcon {
             taskbar_created: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
             invisible,
             was_double: false,
-            has_shortcut: false,
         };
         let (tx, rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -118,10 +110,6 @@ impl TrayIcon {
 
     pub(crate) fn set_menu(&self, entries: Vec<TrayEntry>) {
         *self.menu.lock().unwrap_or_else(PoisonError::into_inner) = entries;
-    }
-
-    pub(crate) fn set_shortcut(&self, on: bool) {
-        self.post(WM_SHORTCUT, WPARAM(usize::from(on)), LPARAM(0));
     }
 
     fn post(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
@@ -252,28 +240,6 @@ fn remove_icon(hwnd: HWND) {
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &raw const icon) };
 }
 
-fn set_shortcut(hwnd: HWND, on: bool) {
-    let has = with_state(|s| s.has_shortcut).unwrap_or(false);
-    if has == on {
-        return;
-    }
-    // SAFETY: the window belongs to this thread.
-    let done = unsafe {
-        if on {
-            let keys = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-            RegisterHotKey(Some(hwnd), SHORTCUT_ID, keys, u32::from(b'N'))
-        } else {
-            UnregisterHotKey(Some(hwnd), SHORTCUT_ID)
-        }
-    };
-    match done {
-        Ok(()) => {
-            with_state(|s| s.has_shortcut = on);
-        }
-        Err(err) => tracing::warn!(%err, on, "key combination not changed, maybe it is taken"),
-    }
-}
-
 /// Builds the menu. Submenus belong to it and are destroyed with it.
 fn build(entries: &[TrayEntry]) -> windows::core::Result<HMENU> {
     // SAFETY: plain call without pointers.
@@ -379,16 +345,7 @@ unsafe extern "system" fn window_proc(
             }
             return LRESULT(0);
         }
-        WM_SHORTCUT => {
-            set_shortcut(hwnd, wparam.0 != 0);
-            return LRESULT(0);
-        }
-        WM_HOTKEY => {
-            tell(TrayEvent::Shortcut);
-            return LRESULT(0);
-        }
         WM_DESTROY => {
-            set_shortcut(hwnd, false);
             remove_icon(hwnd);
             // SAFETY: ends this thread's message loop.
             unsafe { PostQuitMessage(0) };
@@ -420,7 +377,7 @@ mod tests {
         }
     }
 
-    /// The icon is hidden and nobody's keys are taken.
+    /// The icon is hidden.
     #[test]
     fn tells_what_happens_to_the_icon() {
         let (tx, rx) = mpsc::channel();
@@ -436,18 +393,17 @@ mod tests {
         assert!(is_there.as_bool());
         let mouse = |message: u32| tray.post(WM_ICON, WPARAM(0), LPARAM(message as isize));
         mouse(WM_LBUTTONUP);
-        tray.post(WM_HOTKEY, WPARAM(1), LPARAM(0));
         // The second release of a double click does not count.
         mouse(WM_LBUTTONUP);
         mouse(WM_LBUTTONDBLCLK);
         mouse(WM_LBUTTONUP);
         mouse(WM_LBUTTONUP);
         let mut events = Vec::new();
-        for _ in 0..4 {
+        for _ in 0..3 {
             events.push(rx.recv_timeout(Duration::from_secs(5)).expect("event"));
         }
         let clicked = TrayEvent::Clicked;
-        assert_eq!(events, [clicked, TrayEvent::Shortcut, clicked, clicked]);
+        assert_eq!(events, [clicked, clicked, clicked]);
         drop(tray);
         assert!(rx.recv().is_err(), "nothing else, and the thread is gone");
     }

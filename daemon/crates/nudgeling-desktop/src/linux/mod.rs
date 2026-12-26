@@ -208,6 +208,26 @@ pub(crate) fn graphics_memory() -> Option<(u64, u64)> {
         .max()
 }
 
+/// Start of the system (s) and of the process after it (ticks), as one number.
+pub(crate) fn process_started(process_id: u32) -> Option<u64> {
+    let read = |path: String| std::fs::read_to_string(path).ok();
+    parse_started(
+        &read("/proc/stat".into())?,
+        &read(format!("/proc/{process_id}/stat"))?,
+    )
+}
+
+fn parse_started(system: &str, process: &str) -> Option<u64> {
+    let booted = system
+        .lines()
+        .find_map(|line| line.strip_prefix("btime "))?;
+    // The name in brackets may hold anything, even brackets.
+    let (_, after_name) = process.rsplit_once(')')?;
+    let ticks: u64 = after_name.split_whitespace().nth(19)?.parse().ok()?;
+    let booted: u64 = booted.trim().parse().ok()?;
+    Some((booted << 32).wrapping_add(ticks))
+}
+
 /// From the first line of `/proc/stat`.
 pub(crate) fn processor_time() -> Option<ProcessorTime> {
     parse_stat(&std::fs::read_to_string("/proc/stat").ok()?)
@@ -254,6 +274,16 @@ mod tests {
         let time = parse_stat(stat).expect("time");
         assert_eq!((time.busy, time.total), (20, 100));
         assert_eq!(parse_stat("intr 5"), None);
+    }
+
+    #[test]
+    fn reads_when_a_process_started() {
+        let rest = "S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 4321 20 21";
+        let system = "cpu 1 2\nbtime 1700000000\nprocesses 5\n";
+        let started = parse_started(system, &format!("77 (a) name) {rest}"));
+        assert_eq!(started, Some((1_700_000_000 << 32) + 4321));
+        assert_eq!(parse_started(system, "77 (a) S 1"), None);
+        assert_eq!(parse_started("", "77 (a) S 1"), None);
     }
 
     #[test]

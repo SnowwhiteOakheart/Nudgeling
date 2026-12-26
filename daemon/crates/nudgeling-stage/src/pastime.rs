@@ -8,9 +8,10 @@ use std::f32::consts::PI;
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
 use nudgeling_figure::rig::{BodyState, Prop, PropShape};
-use nudgeling_protocol::{Activity, LookTarget};
+use nudgeling_protocol::{Activity, FoleySound, LookTarget};
 
 use crate::controller::Controller;
+use crate::foley::passes;
 use crate::geom::{lerp, move_toward, smoothstep, to_point};
 
 /// Takes its things out or puts them away within this time (s).
@@ -91,6 +92,14 @@ impl Pastime {
     #[must_use]
     pub fn props(&self) -> &[Prop] {
         &self.props
+    }
+
+    /// What makes a sound within the last `delta` seconds.
+    #[must_use]
+    pub fn sound(&self, delta: f32) -> Option<FoleySound> {
+        // Its things are still on their way otherwise.
+        let activity = self.doing.filter(|_| self.out >= 1.0)?;
+        sound(activity, self.time, delta)
     }
 
     /// `is_blocked`: the figure plays something else.
@@ -238,6 +247,24 @@ fn part(size: Vec3, turn: Quat, at: Vec3) -> Affine3A {
     Affine3A::from_scale_rotation_translation(size, turn, at)
 }
 
+fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
+    let passes = |period, at| passes(time, delta, period, at);
+    match activity {
+        Activity::Read => passes(PAGE_S, PAGE_S - TURN_S).then_some(FoleySound::Page),
+        // Up from the saucer and back on it.
+        Activity::Tea => (passes(SIP_S, 4.5) || passes(SIP_S, 7.4)).then_some(FoleySound::Cup),
+        Activity::Fish => passes(BITE_S, BITE_S - PULL_S).then_some(FoleySound::Splash),
+        Activity::Work => {
+            // Every time a hand comes down; some keys are not heard, or it
+            // would sound like a machine.
+            let tap = PI / TAPS;
+            let is_heard = ((time / tap).floor() * 2.4).sin() > -0.4;
+            (time % THINKS_S < 7.0 && passes(tap, 0.0) && is_heard).then_some(FoleySound::Key)
+        }
+        Activity::Watch | Activity::Sleep => None,
+    }
+}
+
 fn pose(activity: Activity, time: f32) -> Pose {
     match activity {
         Activity::Read => {
@@ -264,7 +291,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
             let base = laptop_at();
             // The hands take turns; now and then it stops and thinks.
             let types = 1.0 - smoothstep(7.0, 7.4, time % THINKS_S);
-            let tap = |phase: f32| 0.012 * types * ((time * 11.0 + phase).sin().max(0.0));
+            let tap = |phase: f32| 0.012 * types * ((time * TAPS + phase).sin().max(0.0));
             let slide = |phase: f32| 0.018 * types * (time * 2.3 + phase).sin();
             Pose {
                 left: base.transform_point3(vec3(0.05 + slide(0.0), 0.026 + tap(0.0), -0.018)),
@@ -384,6 +411,8 @@ fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
 const LAPTOP: Vec3 = vec3(0.0, -0.315, 0.235);
 /// Stops typing for a moment this often (s).
 const THINKS_S: f32 = 8.6;
+/// How fast the hands tap (rad/s).
+const TAPS: f32 = 11.0;
 const CASE: [f32; 4] = [0.72, 0.74, 0.79, 1.0];
 const KEYS: [f32; 4] = [0.22, 0.23, 0.28, 1.0];
 const SCREEN: [f32; 4] = [0.62, 0.84, 1.0, 1.0];
@@ -794,6 +823,30 @@ mod tests {
         assert!(seen.borrow().hands.2.abs() < 1e-3);
         play(&mut p, &mut c, 8.0);
         assert!(seen.borrow().hands.2 > 0.9);
+    }
+
+    #[test]
+    fn its_things_make_few_sounds() {
+        let count = |activity, seconds: f32| {
+            let (mut c, _) = controller_and_rig();
+            let mut p = Pastime::default();
+            p.start(activity, None, &mut c);
+            let mut all = Vec::new();
+            for _ in 0..(seconds / DT) as usize {
+                p.update(DT, false, &mut c);
+                all.extend(p.sound(DT));
+            }
+            let first = all.first().copied();
+            assert!(all.iter().all(|s| Some(*s) == first));
+            (all.len(), first)
+        };
+        assert_eq!(count(Activity::Read, 20.0), (2, Some(FoleySound::Page)));
+        assert_eq!(count(Activity::Tea, 17.0), (4, Some(FoleySound::Cup)));
+        assert_eq!(count(Activity::Fish, 21.0), (1, Some(FoleySound::Splash)));
+        let (keys, sound) = count(Activity::Work, 10.0);
+        assert_eq!(sound, Some(FoleySound::Key));
+        assert!((10..=25).contains(&keys), "{keys}");
+        assert_eq!(count(Activity::Watch, 20.0), (0, None));
     }
 
     #[test]

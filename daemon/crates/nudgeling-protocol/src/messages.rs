@@ -18,6 +18,10 @@ const fn yes() -> bool {
     true
 }
 
+const fn hundred() -> u8 {
+    100
+}
+
 /// Messages sent from the daemon to the stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -212,6 +216,15 @@ pub enum DaemonToStage {
         quiet_hours: QuietHours,
         /// How loud it speaks, in percent.
         volume: u8,
+        /// How fast it speaks, in percent of its usual pace.
+        #[serde(default = "hundred")]
+        pace: u8,
+        /// One hears what it does: steps, pages, a cup.
+        #[serde(default)]
+        foley: bool,
+        /// How loud that is, in percent.
+        #[serde(default = "hundred")]
+        foley_volume: u8,
         /// Size of the figure, in percent.
         figure_size: u8,
         /// The user may interrupt it by speaking.
@@ -311,6 +324,9 @@ pub enum DaemonToStage {
         /// Name of what puts the figure behind the windows and back.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layer: Option<String>,
+        /// Name of what hides the figure and lets it come back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hide: Option<String>,
         /// The next key pressed is taken for this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choosing: Option<KeyUse>,
@@ -493,6 +509,9 @@ pub enum DaemonToStage {
         /// fixed phrases.
         #[serde(default = "yes")]
         thinks: bool,
+        /// What the user should know about it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<VoiceProblem>,
     },
 
     /// What it remembers, newest first. Answers
@@ -787,6 +806,49 @@ pub enum KeyUse {
     Talk,
     /// Puts the figure behind the windows or back in front.
     Layer,
+    /// Hides the figure or lets it come back.
+    Hide,
+}
+
+/// Why something about the voice is not as it could be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VoiceProblem {
+    /// There is no device that plays sound. It speaks once there is one.
+    NoSpeakers,
+    /// The graphics memory was too full for all of the models: they run partly
+    /// or completely on the processor, so answers take longer.
+    LittleMemory,
+}
+
+/// A small sound of what the figure does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FoleySound {
+    /// A foot comes down.
+    Step,
+    /// The hammer hits the hook.
+    Hammer,
+    /// A page is turned.
+    Page,
+    /// A fish at the surface.
+    Splash,
+    /// A key of the tiny laptop.
+    Key,
+    /// The cup touches the saucer.
+    Cup,
+}
+
+impl FoleySound {
+    /// All of them.
+    pub const ALL: [Self; 6] = [
+        Self::Step,
+        Self::Hammer,
+        Self::Page,
+        Self::Splash,
+        Self::Key,
+        Self::Cup,
+    ];
 }
 
 /// Whether the buddy can talk.
@@ -1359,6 +1421,15 @@ pub enum StageToDaemon {
         volume: Option<u8>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        pace: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foley: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foley_volume: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_size: Option<u8>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1490,6 +1561,13 @@ pub enum StageToDaemon {
     StartPomodoro {
         /// What the user wants to get done.
         goal: String,
+    },
+
+    /// Something the figure just did makes a small sound. Only sent while
+    /// `foley` of [`DaemonToStage::StageSettings`] is on.
+    Foley {
+        /// Which one.
+        sound: FoleySound,
     },
 
     /// Puts something on the list of tasks.

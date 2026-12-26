@@ -170,6 +170,10 @@ texts! {
     RememberTitles: "Fenstertitel merken", "Remember window titles";
     RememberTitlesHelp: "Du stimmst zu, dass Nudgeling Titel und Dauer deiner Fenster 30 Tage lang auf diesem Computer speichert und dem Sprachmodell mitgibt, auch einem Anbieter im Internet, falls du einen eingerichtet hast. Private Browserfenster und Passwortmanager bleiben außen vor. Beim Ausschalten wird alles gelöscht.", "You agree that Nudgeling stores title and duration of your windows on this computer for 30 days and gives them to the language model, also to a provider on the internet if you set one up. Private browser windows and password managers are left out. Switching it off deletes everything.";
     FigureVoice: "Stimme der Figur", "Voice of the figure";
+    Pace: "Sprechtempo", "Speaking pace";
+    Foley: "Leise Geräusche", "Quiet sounds";
+    FoleyHelp: "Schritte, Umblättern, Tippen oder die Tasse, passend zu dem, was deine Figur tut. Still in der Ruhezeit und bei Vollbild.", "Steps, turning pages, typing or the cup, as your companion does it. Silent in the quiet hours and in full screen.";
+    FoleyVolume: "Lautstärke der Geräusche", "Volume of the sounds";
     VoiceVivian: "Hell und ein bisschen frech.", "Bright and a little cheeky.";
     VoiceSerena: "Warm und sanft.", "Warm and gentle.";
     VoiceOnoAnna: "Leicht und verspielt.", "Light and playful.";
@@ -284,6 +288,8 @@ texts! {
     ModelsLoading: "Die Modelle werden geladen. Das dauert ein paar Augenblicke.", "The models are loading. This takes a few moments.";
     VoiceFailed: "Die Stimme konnte nicht starten. Pfade und Modelle stehen in voice.toml, der Grund im Ordner logs (System → Datenordner öffnen).", "The voice could not start. Paths and models are in voice.toml, the reason is in the folder logs (System → open the data folder).";
     NoMicrophone: "Kein Mikrofon gefunden oder in voice.toml ausgeschaltet. Schreiben geht immer.", "No microphone found or switched off in voice.toml. Typing always works.";
+    NoSpeakers: "Es gibt gerade kein Wiedergabegerät. Deine Figur schreibt so lange und spricht, sobald eines da ist.", "There is no playback device right now. Your figure writes until there is one, then it speaks.";
+    LittleMemory: "Der Grafikspeicher war beim Laden zu voll. Ein Teil der Modelle rechnet deshalb auf dem Prozessor, Antworten dauern länger. Schließe Programme, die viel davon brauchen, und starte Nudgeling neu.", "The graphics memory was too full when the models loaded. Some of them run on the processor, so answers take longer. Close programs that need a lot of it and start Nudgeling again.";
     VoiceDisabled: "Die Stimme ist in voice.toml ausgeschaltet.", "The voice is switched off in voice.toml.";
     Volume: "Lautstärke", "Volume";
     Microphone: "Mikrofon", "Microphone";
@@ -302,6 +308,8 @@ texts! {
     TalkKeyHelp: "Halte sie gedrückt und sprich. So lange ist das Mikrofon offen, auch wenn es sonst aus ist.", "Hold it and speak. The microphone is open for as long, even if it is off otherwise.";
     LayerKey: "Hinter die Fenster und zurück", "Behind the windows and back";
     LayerKeyHelp: "Diese Taste stellt die Figur hinter deine Fenster oder wieder davor.", "This key puts the figure behind your windows or back in front of them.";
+    HideKey: "Verstecken und zurückholen", "Hide and bring back";
+    HideKeyHelp: "Diese Taste versteckt die Figur oder holt sie zurück.", "This key hides the figure or brings it back.";
     ChooseKey: "Taste wählen", "Choose a key";
     PressKey: "Drück jetzt deine Taste … (Esc: abbrechen)", "Press your key now … (Esc: cancel)";
     DropKey: "Taste entfernen", "Remove the key";

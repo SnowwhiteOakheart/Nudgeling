@@ -23,9 +23,9 @@ use nudgeling_desktop::{
     can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, HorizontalDirection, KeyUse,
-    LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState,
-    WindowId,
+    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, FoleySound, HorizontalDirection,
+    KeyUse, LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage,
+    VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -43,10 +43,13 @@ use crate::dance_pack;
 use crate::discretion::{self, Discretion};
 use crate::everyday::{Everyday, Mode};
 use crate::eyes::{Eyes, View as EyesView};
+use crate::figure_voices::FigureVoices;
+use crate::foley;
 use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
+use crate::narrowed;
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::playtime::{self, Playtime, Room};
@@ -54,7 +57,7 @@ use crate::plugins::Plugins;
 use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
-use crate::shortcuts::{Choosing, Chosen, Follower, Wanted};
+use crate::shortcuts::{Choosing, Chosen, Follower, OneShot, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
@@ -147,6 +150,8 @@ struct Ctx {
     /// The user asks for newer versions of the programs.
     wants_updates: Arc<Notify>,
     settings: SharedSettings,
+    /// Voice and pace of each figure.
+    figure_voices: FigureVoices,
     /// Speakers and microphone the user chose.
     audio: AudioSettings,
     /// At the place the user named.
@@ -190,6 +195,8 @@ struct VoiceNow {
     can_listen: bool,
     /// A language model answers.
     thinks: bool,
+    /// Not all models fit into the graphics memory.
+    is_cramped: bool,
 }
 
 impl VoiceNow {
@@ -199,6 +206,21 @@ impl VoiceNow {
             state,
             can_listen: false,
             thinks: false,
+            is_cramped: false,
+        }
+    }
+
+    /// The same without the devices that are not there.
+    fn with_devices(self, has_speakers: bool, has_microphone: bool) -> Self {
+        let speaks = self.state == VoiceState::Ready;
+        Self {
+            state: if speaks && !has_speakers {
+                VoiceState::Failed
+            } else {
+                self.state
+            },
+            can_listen: self.can_listen && has_microphone,
+            ..self
         }
     }
 }
@@ -241,7 +263,17 @@ impl Ctx {
         }
     }
 
+    /// How it is with the devices that are there right now.
     fn voice(&self) -> VoiceNow {
+        let devices = self.audio.choices();
+        self.voice_apart().with_devices(
+            devices.of(AudioUse::Output).is_there(),
+            devices.of(AudioUse::Input).is_there(),
+        )
+    }
+
+    /// How it would be with all devices.
+    fn voice_apart(&self) -> VoiceNow {
         *self.voice.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -250,11 +282,18 @@ impl Ctx {
             state,
             can_listen,
             thinks,
+            is_cramped,
         } = self.voice();
+        let problem = if state != self.voice_apart().state {
+            Some(VoiceProblem::NoSpeakers)
+        } else {
+            is_cramped.then_some(VoiceProblem::LittleMemory)
+        };
         self.hub.send(DaemonToStage::VoiceStatus {
             state,
             can_listen,
             thinks,
+            problem,
         });
     }
 
@@ -459,6 +498,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         state: VoiceState::Loading,
         can_listen: config.microphone,
         thinks: config.llm.enabled,
+        is_cramped: false,
     });
     let apps = AppList::load_or_create(&data_dir.join("apps.toml")).unwrap_or_else(|err| {
         tracing::warn!("no programs can be started: {err:#}");
@@ -521,11 +561,11 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         }
     };
     stack.conversation.set_volume(ctx.settings().volume);
+    stack.conversation.set_pace(ctx.settings().pace);
     if let Some(voice) = ctx.settings().figure_voice {
         stack.conversation.set_figure_voice(voice);
     }
-    // Muted it has one, too.
-    let has_voice = stack.conversation.has_voice();
+    let has_voice = stack.conversation.owns_voice();
     let _ = ctx.conversation.set(Arc::clone(&stack.conversation));
     ctx.mute(ctx.muted.load(Ordering::Relaxed));
     ctx.life.voice_settled();
@@ -554,15 +594,18 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         },
         can_listen: mic.is_some(),
         thinks: stack.conversation.thinks(),
+        is_cramped: stack.is_cramped(),
     };
     ctx.set_voice(now);
     tracing::info!(?now, "voice loop ready");
+    ctx.tell_if_cramped(stack.is_cramped());
     let (swaps, wanted) = tokio::sync::mpsc::channel(1);
     tokio::select! {
         () = ctx.shutdown.cancelled() => {}
         () = make_room_for_games(&ctx, &mut stack, now, wanted) => {}
         () = watch_for_updates(&ctx, config, data_dir, swaps) => {}
         () = know_itself(&ctx, &eyes) => {}
+        () = follow_devices(&ctx) => {}
     }
     drop(stack);
 }
@@ -783,6 +826,7 @@ async fn make_room_for_games(
 
 /// After the models were away. `ready`: how the voice is with all of them.
 fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
+    ctx.tell_if_cramped(stack.is_cramped() && !ready.is_cramped);
     let is_deaf = stack.lacks(voice::STT);
     ctx.set_deaf(is_deaf);
     ctx.set_voice(VoiceNow {
@@ -793,7 +837,29 @@ fn show_what_is_back(ctx: &Ctx, stack: &VoiceStack, ready: VoiceNow) {
         },
         can_listen: ready.can_listen && !is_deaf,
         thinks: stack.conversation.thinks(),
+        is_cramped: stack.is_cramped(),
     });
+}
+
+/// Tells the stage when speakers or a microphone come or go. Never ends.
+async fn follow_devices(ctx: &Ctx) {
+    let devices = ctx.audio.choices();
+    let mut speakers = devices.of(AudioUse::Output).presence();
+    let mut microphone = devices.of(AudioUse::Input).presence();
+    // What happened before counts, too.
+    ctx.send_voice();
+    loop {
+        let changed = tokio::select! {
+            changed = speakers.changed() => changed,
+            changed = microphone.changed() => changed,
+        };
+        if changed.is_err() {
+            return std::future::pending().await;
+        }
+        let (speakers, microphone) = (*speakers.borrow(), *microphone.borrow());
+        tracing::info!(speakers, microphone, "audio devices changed");
+        ctx.send_voice();
+    }
 }
 
 /// Looks for games: the models make room for them, and the figure watches.
@@ -834,7 +900,10 @@ impl Ctx {
         let (before, settings) = self.settings.change(change);
         self.hub
             .send(settings.for_stage(self.life.gifts(), self.starts_with_system()));
-        let shown = |s: &Settings| (s.talk_key, s.layer_key, s.is_behind, s.ui_language);
+        let shown = |s: &Settings| {
+            let keys = (s.talk_key, s.layer_key, s.hides_with());
+            (keys, s.is_behind, s.ui_language)
+        };
         if shown(&settings) != shown(&before) {
             self.send_shortcuts();
         }
@@ -858,10 +927,7 @@ impl Ctx {
             && let (Some(conversation), Some(voice)) =
                 (self.conversation.get(), settings.figure_voice)
         {
-            conversation.interrupt();
             conversation.set_figure_voice(voice);
-            // The user hears it at once.
-            self.life.confirm_language();
         }
         self.life
             .set_character(settings.temperament, settings.strict_needs);
@@ -871,6 +937,7 @@ impl Ctx {
         }
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
+            conversation.set_pace(settings.pace);
             if before.keeps_titles() && !settings.keeps_titles() {
                 conversation.forget_history();
             }
@@ -915,6 +982,59 @@ impl Ctx {
             self.life.drops_everything();
         }
         self.life.hidden().send_replace(hide);
+    }
+
+    /// The stage shows the figure of `file`: it speaks as the user chose for it.
+    async fn speak_as(&self, file: &str) -> anyhow::Result<()> {
+        let before = self.settings();
+        let mut settings = before;
+        let is_new = self.figure_voices.shown(file, &mut settings);
+        if settings != before {
+            self.change_settings(|s| {
+                s.figure_voice = settings.figure_voice;
+                s.pace = settings.pace;
+            })
+            .await?;
+        }
+        if is_new {
+            self.store_figure_voices().await?;
+        }
+        Ok(())
+    }
+
+    async fn store_figure_voices(&self) -> anyhow::Result<()> {
+        let voices = self.figure_voices.clone();
+        tokio::task::spawn_blocking(move || voices.store()).await?
+    }
+
+    /// The user chose another voice or pace: the figure keeps it, and is heard
+    /// at once.
+    async fn has_new_voice(&self) -> anyhow::Result<()> {
+        if let Some(conversation) = self.conversation.get() {
+            conversation.interrupt();
+            self.life.confirm_language();
+        }
+        if self.figure_voices.chosen(&self.settings()) {
+            self.store_figure_voices().await?;
+        }
+        Ok(())
+    }
+
+    /// Something the figure did makes a small sound, unless it would disturb.
+    fn play_foley(&self, sound: FoleySound) {
+        let settings = self.settings();
+        let moment = foley::Moment {
+            minute: Now::at(&Local::now()).minute,
+            is_hidden: self.is_hidden(),
+            is_muted: self.muted.load(Ordering::Relaxed) || !self.everyday.discretion().may_speak(),
+            is_talking: self.life.is_talking(),
+            user_talks: self.talks.load(Ordering::Relaxed),
+            is_screen_full: settings.foley && self.desktop.is_fullscreen_active().unwrap_or(false),
+        };
+        if foley::may_sound(&settings, moment) {
+            let device = self.audio.choices().of(AudioUse::Output);
+            self.life.foley().play(sound, settings.foley_volume, device);
+        }
     }
 
     /// Only writes from now on, or speaks again.
@@ -971,6 +1091,16 @@ impl Ctx {
         });
     }
 
+    /// Says why it is slower than usual.
+    fn tell_if_cramped(&self, is_cramped: bool) {
+        if is_cramped {
+            self.note((
+                "Auf der Grafikkarte ist gerade wenig Platz. Ich brauche deshalb länger zum Antworten.",
+                "There is little room on the graphics card right now, so my answers take longer.",
+            ));
+        }
+    }
+
     /// The keys that work everywhere, for the menu.
     fn send_shortcuts(&self) {
         if !can_watch_keys() {
@@ -983,6 +1113,7 @@ impl Ctx {
         self.hub.send(DaemonToStage::Shortcuts {
             talk: name(settings.talk_key),
             layer: name(settings.layer_key),
+            hide: name(settings.hides_with()),
             choosing: wanted.what,
             needs_modifier: wanted.needs_modifier,
             is_behind: settings.is_behind,
@@ -998,18 +1129,9 @@ impl Ctx {
         self.send_shortcuts();
     }
 
-    /// Takes `key` for `what`; it cannot be for both.
+    /// Takes `key` for `what`, and for nothing else any more.
     async fn assign_key(&self, what: KeyUse, key: Option<KeyChord>) {
-        let changed = self.change_settings(|s| {
-            let (this, other) = match what {
-                KeyUse::Talk => (&mut s.talk_key, &mut s.layer_key),
-                KeyUse::Layer => (&mut s.layer_key, &mut s.talk_key),
-            };
-            *this = key;
-            if *other == key {
-                *other = None;
-            }
-        });
+        let changed = self.change_settings(|s| s.assign_key(what, key));
         if let Err(err) = changed.await {
             tracing::warn!("key not stored: {err:#}");
         }
@@ -1643,11 +1765,17 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         Arc::clone(&conversation),
         life::load_companion(memory.as_deref(), config.temperament, seed),
     );
-    let runner = Arc::new(ActionRunner::new(
-        Arc::clone(&desktop),
-        hub.clone(),
-        ActionConfig::default(),
-    ));
+    let note = config.data_dir.join(narrowed::FILE);
+    {
+        // A window that is still narrow since a crash.
+        let (note, desktop) = (note.clone(), Arc::clone(&desktop));
+        let done = tokio::task::spawn_blocking(move || narrowed::recover(&note, desktop.as_ref()));
+        if let Err(err) = done.await {
+            tracing::warn!(%err, "no look at the window of the last run");
+        }
+    }
+    let runner = ActionRunner::new(Arc::clone(&desktop), hub.clone(), ActionConfig::default());
+    let runner = Arc::new(runner.with_notes(note));
     let voice_config = config
         .voice
         .then(|| VoiceConfig::load_or_create(&config.data_dir.join("voice.toml")));
@@ -1663,6 +1791,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
     let audio = AudioSettings::load(memory.clone());
+    let figure_voices = FigureVoices::load(memory.clone());
     let mut playtime = Playtime::default();
     let mut room = Room::default();
     let is_playing = playtime.first_look(desktop.as_ref());
@@ -1737,6 +1866,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         hub,
         mood,
         settings,
+        figure_voices,
         audio,
         weather,
         autostart: config.autostart.filter(Autostart::is_supported),
@@ -1897,16 +2027,22 @@ async fn watch_keys(ctx: Ctx) {
     /// While there is no key to look at.
     const IDLE: Duration = Duration::from_millis(200);
     let mut choosing: Option<Choosing> = None;
-    let (mut talk, mut layer) = (Follower::default(), Follower::default());
-    // Asking for the keys gets no answer while a program with more rights is
-    // in front, so the key for the layer is registered if that is possible.
+    let mut talk = Follower::default();
+    let (mut layer, mut hide) = (OneShot::default(), OneShot::default());
     let layer_pressed = Arc::new(tokio::sync::Notify::new());
-    let mut registered: Option<(KeyChord, Option<HotKey>)> = None;
+    let hide_pressed = Arc::new(tokio::sync::Notify::new());
+    let register = |key: KeyChord, pressed: &Arc<tokio::sync::Notify>| {
+        let pressed = Arc::clone(pressed);
+        HotKey::start(key, Box::new(move || pressed.notify_one()))
+            .inspect_err(|err| tracing::info!(%err, "a key is only watched"))
+            .ok()
+    };
     loop {
         let settings = ctx.settings();
         let is_idle = ctx.wanted_key.borrow().what.is_none()
             && settings.talk_key.is_none()
-            && settings.layer_key.is_none();
+            && settings.layer_key.is_none()
+            && settings.hides_with().is_none();
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             () = ctx.life.wants_front().notified() => {
@@ -1921,6 +2057,12 @@ async fn watch_keys(ctx: Ctx) {
                     && let Err(err) = ctx.put_behind(!settings.is_behind).await
                 {
                     tracing::warn!("place of the figure not stored: {err:#}");
+                }
+                continue;
+            }
+            () = hide_pressed.notified() => {
+                if choosing.is_none() {
+                    ctx.hide(!ctx.is_hidden());
                 }
                 continue;
             }
@@ -1953,30 +2095,19 @@ async fn watch_keys(ctx: Ctx) {
         }
         let settings = ctx.settings();
         // The key that is just being chosen does nothing yet.
-        let usable = |key: Option<KeyChord>| key.filter(|_| choosing.is_none());
-        if let Some(is_held) = talk.look(usable(settings.talk_key), nudgeling_desktop::is_held) {
+        let is_choosing = choosing.is_some();
+        let is_held = nudgeling_desktop::is_held;
+        if let Some(is_held) = talk.look(settings.talk_key.filter(|_| !is_choosing), is_held) {
             ctx.hold_to_talk(is_held);
         }
-        if registered.as_ref().map(|(key, _)| *key) != settings.layer_key {
-            // Given back first; the new one only once it was let go, choosing
-            // it does not use it.
-            registered = None;
-            if let Some(key) = usable(settings.layer_key)
-                && !nudgeling_desktop::is_held(key)
-            {
-                let pressed = Arc::clone(&layer_pressed);
-                let hot_key = HotKey::start(key, Box::new(move || pressed.notify_one()));
-                if let Err(err) = &hot_key {
-                    tracing::info!(%err, "the key for the layer is only watched");
-                }
-                registered = Some((key, hot_key.ok()));
-            }
+        if hide.look(settings.hides_with(), is_choosing, is_held, |key| {
+            register(key, &hide_pressed)
+        }) {
+            ctx.hide(!ctx.is_hidden());
         }
-        let is_registered = matches!(registered, Some((_, Some(_))));
-        let watched = usable(settings.layer_key).filter(|_| !is_registered);
-        let pressed = layer.look(watched, nudgeling_desktop::is_held);
-        if pressed == Some(true)
-            && let Err(err) = ctx.put_behind(!settings.is_behind).await
+        if layer.look(settings.layer_key, is_choosing, is_held, |key| {
+            register(key, &layer_pressed)
+        }) && let Err(err) = ctx.put_behind(!settings.is_behind).await
         {
             tracing::warn!("place of the figure not stored: {err:#}");
         }
@@ -2016,15 +2147,13 @@ async fn tray_loop(ctx: Ctx) {
             microphone: settings.microphone,
             can_listen: ctx.voice().can_listen,
             shortcut: settings.shortcut,
+            hide_key: settings.hide_key,
             behind: can_watch_keys().then_some(settings.is_behind),
             layer_key: settings.layer_key,
             public: settings.in_public,
             meeting: ctx.everyday.discretion().meeting,
             backups: all.borrow().clone(),
         };
-        if shown.as_ref().map(|v| v.shortcut) != Some(view.shortcut) {
-            tray.set_shortcut(view.shortcut);
-        }
         if shown.as_ref() != Some(&view) {
             tray.set_menu(view.entries());
         }
@@ -2040,7 +2169,7 @@ async fn tray_loop(ctx: Ctx) {
             }
         };
         let wish = match event {
-            TrayEvent::Clicked | TrayEvent::Shortcut => Some(Wish::Hide),
+            TrayEvent::Clicked => Some(Wish::Hide),
             // Of the menu that the user saw.
             TrayEvent::Chosen(id) => shown.as_ref().unwrap_or(&view).wish(id),
         };
@@ -2255,6 +2384,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 lean_graphics,
                 quiet_hours,
                 volume,
+                pace,
+                foley,
+                foley_volume,
                 figure_size,
                 barge_in,
                 needs_name,
@@ -2283,6 +2415,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     ctx.start_with_system(on);
                 }
                 let wore = ctx.settings().accessory;
+                let spoke = (ctx.settings().figure_voice, ctx.settings().pace);
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
@@ -2294,6 +2427,9 @@ async fn stage_event_loop(ctx: Ctx) {
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
                     s.volume = volume.unwrap_or(s.volume);
+                    s.pace = pace.unwrap_or(s.pace);
+                    s.foley = foley.unwrap_or(s.foley);
+                    s.foley_volume = foley_volume.unwrap_or(s.foley_volume);
                     s.figure_size = figure_size.unwrap_or(s.figure_size);
                     s.barge_in = barge_in.unwrap_or(s.barge_in);
                     s.needs_name = needs_name.unwrap_or(s.needs_name);
@@ -2321,6 +2457,15 @@ async fn stage_event_loop(ctx: Ctx) {
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
                 }
+                if (ctx.settings().figure_voice, ctx.settings().pace) != spoke
+                    && let Err(err) = ctx.has_new_voice().await
+                {
+                    tracing::warn!("voice of the figure not stored: {err:#}");
+                }
+                if foley.is_some() || foley_volume.is_some() {
+                    // So that the user hears how loud it is.
+                    ctx.play_foley(FoleySound::Cup);
+                }
                 if accessory.is_some()
                     && let Err(err) = ctx.wear(None).await
                 {
@@ -2330,6 +2475,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     ctx.life.dressed();
                 }
             }
+            StageToDaemon::Foley { sound } => ctx.play_foley(sound),
             StageToDaemon::AvatarChosen { file } => {
                 if let Err(err) = ctx.choose_avatar(file).await {
                     tracing::warn!("choice of the avatar not stored: {err:#}");
@@ -2347,6 +2493,9 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
             StageToDaemon::FigureShown { file, name, stamp } => {
                 ctx.identity.shown(&file, name.as_deref(), stamp);
+                if let Err(err) = ctx.speak_as(&file).await {
+                    tracing::warn!("voice of the figure not stored: {err:#}");
+                }
             }
             StageToDaemon::NameFigure { name } => ctx.identity.give(&name),
             StageToDaemon::Portrait { png } => ctx.identity.has_portrait(&png),

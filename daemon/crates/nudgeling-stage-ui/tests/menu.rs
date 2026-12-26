@@ -11,7 +11,7 @@ use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
     BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem,
     MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Temperament, Together,
-    UiLanguage, VoiceState, WeatherProblem,
+    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, Everyday, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife,
@@ -46,6 +46,7 @@ fn input() -> UiInput {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         }),
         audio: Some(AudioDevices {
             outputs: vec![AudioDevice {
@@ -288,11 +289,30 @@ fn every_voice_state_has_its_words() {
                 state,
                 can_listen: listens,
                 thinks: listens,
+                problem: None,
             });
             let h = open(input, Page::Voice);
             assert!(menu_rect(&h).height() > 200.0);
         }
     }
+}
+
+#[test]
+fn tells_what_is_wrong_with_the_voice() {
+    let with = |state, problem| {
+        let mut input = input();
+        input.voice = input.voice.map(|v| Voice {
+            state,
+            problem: Some(problem),
+            ..v
+        });
+        open(input, Page::Voice)
+    };
+    let h = with(VoiceState::Failed, VoiceProblem::NoSpeakers);
+    h.get_by_label_contains("gerade kein Wiedergabegerät");
+    assert!(h.query_by_label_contains("voice.toml").is_none());
+    let h = with(VoiceState::Ready, VoiceProblem::LittleMemory);
+    h.get_by_label_contains("Der Grafikspeicher war beim Laden zu voll");
 }
 
 #[test]
@@ -617,6 +637,32 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
     input.settings.figure_voice = None;
     let h = open(input, Page::Voice);
     assert!(h.query_by_label("Ono Anna").is_none());
+}
+
+#[test]
+fn quiet_sounds_have_a_switch_and_a_volume() {
+    let has_slider = |h: &Harness<'static, State>, label: &str| {
+        h.query_by_role_and_label(Role::Slider, label).is_some()
+    };
+    let mut h = open(input(), Page::Voice);
+    assert!(!has_slider(&h, "Lautstärke der Geräusche"));
+    switch(&mut h, "Leise Geräusche");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            foley: Some(true),
+            ..SettingsChange::default()
+        })]
+    );
+    let mut on = input();
+    on.settings.foley = true;
+    let h = open(on, Page::Voice);
+    assert!(has_slider(&h, "Lautstärke der Geräusche"));
+    assert!(has_slider(&h, "Sprechtempo"));
+    let mut mute = input();
+    mute.voice = None;
+    let h = open(mute, Page::Voice);
+    assert!(!has_slider(&h, "Sprechtempo"));
 }
 
 #[test]
@@ -1243,6 +1289,14 @@ fn a_key_is_chosen_and_removed() {
     h.run_ok();
     click(&mut h, "Taste entfernen: Hinter die Fenster und zurück");
     assert_eq!(events(&mut h), [UiEvent::KeyDropped(KeyUse::Layer)]);
+    // The one that hides the figure is on the same page.
+    choose(&mut h, Some(KeyUse::Hide), false);
+    assert_eq!(events(&mut h), [], "goes on choosing");
+    choose(&mut h, None, false);
+    h.get_by_label("Taste wählen").scroll_to_me();
+    h.run_ok();
+    click(&mut h, "Taste wählen");
+    assert_eq!(events(&mut h), [UiEvent::KeyWanted(KeyUse::Hide)]);
 }
 
 #[test]

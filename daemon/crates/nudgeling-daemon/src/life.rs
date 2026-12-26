@@ -48,6 +48,7 @@ use crate::conversation::Conversation;
 use crate::discretion::{self, Discretion};
 use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
+use crate::foley::Foley;
 use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
@@ -479,6 +480,8 @@ pub struct Life {
     carried: Arc<Mutex<Option<Instant>>>,
     /// Open while music plays.
     ears: Arc<Mutex<Option<BeatListener>>>,
+    /// Small sounds of what it does.
+    foley: Foley,
     /// With them it sees the game it watches.
     eyes: Arc<OnceLock<Eyes>>,
     /// A friend is there: it stays and starts nothing by itself.
@@ -554,6 +557,7 @@ impl Life {
             everyday: Everyday::load(SharedSettings::default(), Arc::clone(&companion), None),
             carried: Arc::default(),
             ears: Arc::default(),
+            foley: Foley::default(),
             eyes: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
@@ -1358,8 +1362,8 @@ impl Life {
     /// Dances as long as the computer plays music. Only how loud it is counts;
     /// nothing of it is kept.
     async fn hear_music(&self, now: Now, may_dance: bool) {
-        // Its own voice is no music.
-        let talks = self.is_talking();
+        // Its own voice is no music, and neither are its steps.
+        let talks = self.is_talking() || self.foley.is_sounding();
         let level = may_dance
             .then(|| self.desktop.output_level().ok())
             .flatten();
@@ -1435,6 +1439,11 @@ impl Life {
         };
         let reaction = lock(&self.companion).remarks_on(topic, &song);
         self.react_with(reaction, false);
+    }
+
+    /// Small sounds of what it does.
+    pub(crate) const fn foley(&self) -> &Foley {
+        &self.foley
     }
 
     fn lock_ears(&self) -> MutexGuard<'_, Option<BeatListener>> {
@@ -1831,7 +1840,7 @@ impl Life {
     }
 
     /// `true` while a turn or a fixed line is being prepared or spoken.
-    fn is_talking(&self) -> bool {
+    pub(crate) fn is_talking(&self) -> bool {
         self.conversation.get().is_some_and(|c| c.is_busy())
     }
 

@@ -2,7 +2,8 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceState,
+    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceProblem,
+    VoiceState,
 };
 
 use super::{Menu, Page, View, WIDTH};
@@ -548,9 +549,13 @@ impl Menu {
     pub(super) fn voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let voice = view.input.voice;
         let listens = voice.is_some_and(|v| v.can_listen);
+        let problem = voice.and_then(|v| v.problem);
         let help = match voice.map(|v| v.state) {
             Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
             Some(VoiceState::Resting) => Some((T::RestingHelp, DIM)),
+            Some(VoiceState::Failed) if problem == Some(VoiceProblem::NoSpeakers) => {
+                Some((T::NoSpeakers, BAD))
+            }
             Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
             Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
                 Some((T::FixedPhrasesHelp, DIM))
@@ -561,6 +566,11 @@ impl Menu {
         if let Some((help, color)) = help {
             let color: Color32 = color;
             widgets::card(ui, |ui| widgets::text(ui, view.t(help), color, SMALL_PX));
+        }
+        if problem == Some(VoiceProblem::LittleMemory) {
+            widgets::card(ui, |ui| {
+                widgets::text(ui, view.t(T::LittleMemory), DIM, SMALL_PX)
+            });
         }
         let settings = &view.settings;
         self.percent(
@@ -573,6 +583,41 @@ impl Menu {
         );
         self.device_link(ui, view, AudioUse::Output, events);
         self.figure_voice(ui, view, events);
+        if view.input.voice.is_some_and(|v| v.state != VoiceState::Off) {
+            self.percent(
+                ui,
+                events,
+                view.t(T::Pace),
+                settings.pace,
+                (75, 130, 5),
+                |change, value| change.pace = Some(value),
+            );
+        }
+        if widgets::switch(
+            ui,
+            view.t(T::Foley),
+            view.t(T::FoleyHelp),
+            settings.foley,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    foley: Some(!settings.foley),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        if settings.foley {
+            self.percent(
+                ui,
+                events,
+                view.t(T::FoleyVolume),
+                settings.foley_volume,
+                (0, 100, 5),
+                |change, value| change.foley_volume = Some(value),
+            );
+        }
         let mut change = SettingsChange::default();
         if widgets::switch(
             ui,
@@ -694,6 +739,7 @@ impl Menu {
         self.makes_room(ui, view, events);
         self.updates(ui, view, events);
         shortcut(ui, view, KeyUse::Layer, events);
+        shortcut(ui, view, KeyUse::Hide, events);
         let (_, open) = widgets::row(
             ui,
             view.t(T::DataFolder),
@@ -753,6 +799,7 @@ fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<U
     let (title, help, key) = match what {
         KeyUse::Talk => (T::TalkKey, T::TalkKeyHelp, &shortcuts.talk),
         KeyUse::Layer => (T::LayerKey, T::LayerKeyHelp, &shortcuts.layer),
+        KeyUse::Hide => (T::HideKey, T::HideKeyHelp, &shortcuts.hide),
     };
     let is_choosing = shortcuts.choosing == Some(what);
     let title = view.t(title);

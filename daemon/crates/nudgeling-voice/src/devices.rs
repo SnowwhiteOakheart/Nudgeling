@@ -8,22 +8,40 @@ use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait};
 use nudgeling_protocol::{AudioDevice, AudioUse};
+use tokio::sync::watch;
 
 use crate::audio::AudioError;
 
 /// While another device stands in, the chosen one is looked for this often.
 const LOOK_EVERY: Duration = Duration::from_secs(3);
 
+/// Without a device for this long there is none; Windows changes from one to
+/// another in between.
+const GIVES_UP_AFTER: Duration = Duration::from_secs(3);
+
 /// The device the user wants for one purpose; none = that of the system. Cheap
-/// to clone, a change reaches whoever has the device open.
-#[derive(Debug, Clone, Default)]
-pub struct DeviceChoice(Arc<Mutex<Option<AudioDevice>>>);
+/// to clone, a change reaches whoever has the device open, and whether there is
+/// one at all reaches everybody.
+#[derive(Debug, Clone)]
+pub struct DeviceChoice {
+    wanted: Arc<Mutex<Option<AudioDevice>>>,
+    is_there: Arc<watch::Sender<bool>>,
+}
+
+impl Default for DeviceChoice {
+    fn default() -> Self {
+        Self {
+            wanted: Arc::default(),
+            is_there: Arc::new(watch::Sender::new(true)),
+        }
+    }
+}
 
 impl DeviceChoice {
     /// What the user chose.
     #[must_use]
     pub fn get(&self) -> Option<AudioDevice> {
-        self.0
+        self.wanted
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -31,7 +49,33 @@ impl DeviceChoice {
 
     /// Uses `device` from now on.
     pub fn set(&self, device: Option<AudioDevice>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = device;
+        *self.wanted.lock().unwrap_or_else(PoisonError::into_inner) = device;
+    }
+
+    /// Whether there is any device, as far as anybody tried.
+    #[must_use]
+    pub fn is_there(&self) -> bool {
+        *self.is_there.borrow()
+    }
+
+    /// Tells when that changes.
+    #[must_use]
+    pub fn presence(&self) -> watch::Receiver<bool> {
+        self.is_there.subscribe()
+    }
+
+    pub(crate) fn found(&self, is_there: bool) {
+        self.is_there
+            .send_if_modified(|was| std::mem::replace(was, is_there) != is_there);
+    }
+
+    /// The same wish, for somebody whose luck with the device concerns nobody
+    /// else.
+    pub(crate) fn apart(&self) -> Self {
+        Self {
+            wanted: Arc::clone(&self.wanted),
+            ..Self::default()
+        }
     }
 
     fn id(&self) -> Option<String> {
@@ -108,6 +152,29 @@ struct Opened {
     next_look: Instant,
 }
 
+/// How it went with opening a device.
+#[derive(Debug, Default)]
+struct Luck {
+    had_one: bool,
+    failing_since: Option<Instant>,
+}
+
+impl Luck {
+    /// Whether there is a device; `None` = too early to tell.
+    fn tried(&mut self, is_open: bool, now: Instant) -> Option<bool> {
+        if is_open {
+            *self = Self {
+                had_one: true,
+                failing_since: None,
+            };
+            return Some(true);
+        }
+        let since = *self.failing_since.get_or_insert(now);
+        let is_over = !self.had_one || now.duration_since(since) >= GIVES_UP_AFTER;
+        is_over.then_some(false)
+    }
+}
+
 /// Opens the device of a [`DeviceChoice`] and tells when it is time for another.
 /// Lives on the thread of the stream.
 #[derive(Debug)]
@@ -115,6 +182,7 @@ pub(crate) struct Follower {
     what: AudioUse,
     choice: DeviceChoice,
     opened: RefCell<Opened>,
+    luck: RefCell<Luck>,
 }
 
 impl Follower {
@@ -127,12 +195,25 @@ impl Follower {
                 is_missing: false,
                 next_look: Instant::now(),
             }),
+            luck: RefCell::default(),
         }
     }
 
     /// Lets `open` have the chosen device, or that of the system if the chosen
     /// one is not there or does not work.
     pub(crate) fn open<S>(
+        &self,
+        open: impl Fn(&cpal::Device) -> Result<S, AudioError>,
+    ) -> Result<S, AudioError> {
+        let opened = self.open_any(open);
+        let luck = self.luck.borrow_mut().tried(opened.is_ok(), Instant::now());
+        if let Some(is_there) = luck {
+            self.choice.found(is_there);
+        }
+        opened
+    }
+
+    fn open_any<S>(
         &self,
         open: impl Fn(&cpal::Device) -> Result<S, AudioError>,
     ) -> Result<S, AudioError> {
@@ -210,6 +291,27 @@ mod tests {
         assert!(!follower.is_outdated_at(later(9), |_| true), "has it");
         choice.set(None);
         assert!(follower.is_outdated_at(later(0), |_| true));
+    }
+
+    #[test]
+    fn tells_whether_there_is_a_device() {
+        let now = Instant::now();
+        let later = |s| now + Duration::from_secs(s);
+        let mut luck = Luck::default();
+        assert_eq!(luck.tried(false, now), Some(false), "none at the start");
+        assert_eq!(luck.tried(true, later(5)), Some(true), "plugged in");
+        assert_eq!(luck.tried(false, later(9)), None, "maybe it changes");
+        assert_eq!(luck.tried(false, later(12)), Some(false));
+        assert_eq!(luck.tried(true, later(20)), Some(true));
+
+        let choice = DeviceChoice::default();
+        let (seen, apart) = (choice.presence(), choice.apart());
+        apart.found(false);
+        assert!(choice.is_there() && !apart.is_there());
+        choice.found(true);
+        assert!(!seen.has_changed().expect("open"), "nothing new");
+        choice.set(device("a"));
+        assert_eq!(apart.get(), device("a"));
     }
 
     #[test]

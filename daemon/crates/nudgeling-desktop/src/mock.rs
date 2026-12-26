@@ -1,6 +1,6 @@
 //! In-memory [`DesktopAdapter`] for tests and headless development.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -27,6 +27,7 @@ struct MockState {
     excluded: HashSet<u32>,
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
+    started: HashMap<u32, u64>,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -63,6 +64,11 @@ impl MockDesktop {
     /// No window gets narrower than this.
     pub fn set_min_width(&self, width: i32) {
         self.lock().min_width = width;
+    }
+
+    /// The process `id` started then.
+    pub fn set_process_started(&self, id: u32, started: u64) {
+        self.lock().started.insert(id, started);
     }
 
     /// Sets the reported cursor position.
@@ -234,6 +240,15 @@ impl DesktopAdapter for MockDesktop {
 
     fn power(&self) -> Result<Option<Power>> {
         Ok(self.lock().power)
+    }
+
+    fn process_started(&self, process_id: u32) -> Result<u64> {
+        let started = self.lock().started.get(&process_id).copied();
+        started.ok_or(DesktopError::Unsupported {
+            backend: BackendKind::Mock,
+            operation: "process_started",
+            hint: "nobody said when",
+        })
     }
 
     fn processor_time(&self) -> Result<ProcessorTime> {

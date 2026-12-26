@@ -53,12 +53,15 @@ fn input(language: UiLanguage) -> UiInput {
             makes_room: MakesRoom::Auto,
             starts_with_system: Some(false),
             figure_voice: Some(FigureVoice::Vivian),
+            foley: true,
+            foley_volume: 50,
             ..Settings::default()
         },
         voice: Some(Voice {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         }),
         accessories: vec![Accessory::None, Accessory::Glasses],
         weather: WeatherPlace::default(),
@@ -88,6 +91,7 @@ fn input(language: UiLanguage) -> UiInput {
         }),
         shortcuts: Some(Shortcuts {
             layer: Some(language.pick("Strg+Alt+U", "Ctrl+Alt+U").into()),
+            hide: Some(language.pick("Strg+Alt+N", "Ctrl+Alt+N").into()),
             ..Shortcuts::default()
         }),
         figures: vec![FigureEntry {

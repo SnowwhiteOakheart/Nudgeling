@@ -14,6 +14,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Nach einem Tanz beim Besuch wirst du manchmal gefragt, wer schöner getanzt hat.
 - Mit einem Sprachmodell denken sich deine Figur und ihr Besuch kurze Gespräche selbst aus. Das Modell erfährt dafür nichts von dem, was du gesagt hast.
 - An deinem Geburtstag und rund um Neujahr kommen Freunde mit Partyhut, wenn du Besuch erlaubst.
+- Wähle die Taste, die deine Figur versteckt und zurückholt, in den Einstellungen unter System selbst aus. Bis dahin bleibt es Strg+Alt+N.
+- Jede Figur behält ihre eigene Stimme, und in den Einstellungen unter Stimme wählst du, wie schnell sie spricht.
+- Auf Wunsch hörst du leise, was deine Figur tut: Schritte, Umblättern, Tippen, Hämmern, die Teetasse oder ein Platschen beim Angeln. Schalte das in den Einstellungen unter Stimme ein, dort hat es auch eine eigene Lautstärke.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
 - Erinnerungen können wiederkommen: an gewählten Wochentagen, werktags oder alle paar Stunden. Sag „Erinner mich alle zwei Stunden ans Trinken“ oder stell sie im Menü unter Zusammen ein. Beim Trinken und Strecken macht deine Figur selbst mit.
@@ -23,6 +26,15 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wenn du magst, nennt dir die erste Begrüßung des Tages Wetter, Termine und offene Aufgaben, und abends fragt deine Figur, wie dein Tag war. Beides ist anfangs aus und steht in den Einstellungen unter Verhalten.
 - Sag „Bleib auf diesem Monitor“ oder schalte es unter Verhalten ein, dann wechselt deine Figur den Monitor nicht mehr von selbst. Trägst du sie auf einen anderen, bleibt sie dort.
 - Für Streams und Vorträge gibt es Vor Publikum, in den Einstellungen und neben der Uhr: Erinnerungen, Fenstertitel, Tagebuch und Termine behält deine Figur dann für sich, und wenn du magst, bleibt sie dabei an ihrem Platz.
+
+### Changed
+
+- Ist der Grafikspeicher zu voll für alle Modelle, sagt deine Figur das und lässt einen Teil auf dem Prozessor rechnen. Bisher konnten Stimme oder Sprachmodell dann fehlen.
+
+### Fixed
+
+- Deine Figur findet ihre Stimme von selbst, wenn du Kopfhörer oder Lautsprecher erst nach dem Start anschließt. Das gilt auch für das Mikrofon.
+- Ein Fenster, das deine Figur schmaler gemacht hat, bekommt beim nächsten Start seine Größe zurück, falls das Programm unerwartet endete. Hast du das Fenster seitdem verändert, bleibt es, wie es ist.
 
 ## [0.7.0] - 2026-12-25
 

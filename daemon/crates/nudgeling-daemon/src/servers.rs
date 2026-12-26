@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use tokio::process::{Child, Command};
 
+use crate::card_room::Fit;
 use crate::voice_config::{EmbeddingConfig, LlmServerConfig, SpeechServerConfig};
 
 /// A started (or adopted) server.
@@ -192,11 +193,8 @@ async fn spawn(
     Ok(ManagedServer { name, url, child })
 }
 
-/// Starts llama-server.
-///
-/// # Errors
-/// Spawn failure or health timeout.
-pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<ManagedServer> {
+/// `layers`: so many of the model go to the graphics card, `None` = all.
+fn llm_args(cfg: &LlmServerConfig, layers: Option<u32>) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "-m".into(),
         cfg.model.clone(),
@@ -205,7 +203,7 @@ pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<
         "--parallel".into(),
         "1".into(),
         "-ngl".into(),
-        "99".into(),
+        layers.unwrap_or(99).to_string(),
         "-fa".into(),
         "on".into(),
         "--cache-type-k".into(),
@@ -220,10 +218,27 @@ pub async fn start_llm(cfg: &LlmServerConfig, log_dir: &Path) -> anyhow::Result<
     ];
     if !cfg.mmproj.is_empty() {
         args.extend(["--mmproj".into(), cfg.mmproj.clone()]);
+        if layers == Some(0) {
+            // Its eyes would go to the card all the same.
+            args.push("--no-mmproj-offload".into());
+        }
     }
     if cfg.n_cpu_moe > 0 {
         args.extend(["--n-cpu-moe".into(), cfg.n_cpu_moe.to_string()]);
     }
+    args
+}
+
+/// Starts llama-server, with as much of it on the graphics card as `fit` says.
+///
+/// # Errors
+/// Spawn failure or health timeout.
+pub async fn start_llm(
+    cfg: &LlmServerConfig,
+    fit: &Fit,
+    log_dir: &Path,
+) -> anyhow::Result<ManagedServer> {
+    let args = llm_args(cfg, fit.llm_layers);
     spawn(
         "llm",
         Program {
@@ -279,18 +294,13 @@ pub async fn start_embedding(
     spawn("embedding", program, &args, cfg.port, log_dir, timeout).await
 }
 
-/// Starts a CrispASR server (TTS or STT depending on `cfg.backend`).
-///
-/// # Errors
-/// Spawn failure or health timeout.
-pub async fn start_speech(
-    name: &'static str,
+/// `is_off_card`: it runs on the processor.
+fn speech_args(
     cfg: &SpeechServerConfig,
     language: &str,
-    data_dir: &Path,
-) -> anyhow::Result<ManagedServer> {
-    let voice_dir: PathBuf = data_dir.join("voices");
-    std::fs::create_dir_all(&voice_dir)?;
+    voice_dir: &Path,
+    is_off_card: bool,
+) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "--server".into(),
         "--host".into(),
@@ -310,6 +320,27 @@ pub async fn start_speech(
         // STT: language hint for whisper.
         args.extend(["-l".into(), language.to_owned()]);
     }
+    if is_off_card {
+        args.push("--no-gpu".into());
+    }
+    args
+}
+
+/// Starts a CrispASR server (TTS or STT depending on `cfg.backend`), on the
+/// graphics card if `fit` says so.
+///
+/// # Errors
+/// Spawn failure or health timeout.
+pub async fn start_speech(
+    name: &'static str,
+    cfg: &SpeechServerConfig,
+    fit: &Fit,
+    language: &str,
+    data_dir: &Path,
+) -> anyhow::Result<ManagedServer> {
+    let voice_dir: PathBuf = data_dir.join("voices");
+    std::fs::create_dir_all(&voice_dir)?;
+    let args = speech_args(cfg, language, &voice_dir, fit.is_off_card(name));
     spawn(
         name,
         Program {
@@ -323,4 +354,31 @@ pub async fn start_speech(
         Duration::from_secs(120),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voice_config::VoiceConfig;
+
+    #[test]
+    fn asks_for_the_card_unless_there_is_no_room() {
+        let config = VoiceConfig::default();
+        let layers = |layers| {
+            let args = llm_args(&config.llm, layers);
+            let at = args.iter().position(|a| a == "-ngl").expect("layers");
+            args[at + 1].clone()
+        };
+        assert_eq!((layers(None), layers(Some(12))), ("99".into(), "12".into()));
+        let mut seeing = config.llm.clone();
+        seeing.mmproj = "eyes.gguf".into();
+        let eyes_stay_off =
+            |layers| llm_args(&seeing, layers).contains(&"--no-mmproj-offload".to_owned());
+        assert!(eyes_stay_off(Some(0)) && !eyes_stay_off(Some(12)) && !eyes_stay_off(None));
+        let has_no_card = |is_off| {
+            let args = speech_args(&config.tts, "de", Path::new("voices"), is_off);
+            args.contains(&"--no-gpu".to_owned())
+        };
+        assert!(has_no_card(true) && !has_no_card(false));
+    }
 }

@@ -8,7 +8,7 @@ use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage,
     FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame,
-    StageToDaemon, TaskItem, Thing, VoiceState, WeatherProblem,
+    StageToDaemon, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -103,6 +103,7 @@ pub struct AudioDevices {
 pub struct Shortcuts {
     pub talk: Option<String>,
     pub layer: Option<String>,
+    pub hide: Option<String>,
     pub choosing: Option<KeyUse>,
     pub needs_modifier: bool,
 }
@@ -158,6 +159,7 @@ pub struct Voice {
     pub state: VoiceState,
     pub can_listen: bool,
     pub thinks: bool,
+    pub problem: Option<VoiceProblem>,
 }
 
 /// See [`DaemonToStage::InnerLife`].

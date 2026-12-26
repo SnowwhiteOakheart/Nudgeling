@@ -163,11 +163,13 @@ impl Stage {
                 state,
                 can_listen,
                 thinks,
+                problem,
             } => {
                 self.ui.voice = Some(Voice {
                     state,
                     can_listen,
                     thinks,
+                    problem,
                 })
             }
             M::StartActivity {
@@ -365,6 +367,7 @@ impl Stage {
             M::Shortcuts {
                 talk,
                 layer,
+                hide,
                 choosing,
                 needs_modifier,
                 is_behind,
@@ -373,6 +376,7 @@ impl Stage {
                 self.ui.shortcuts = Some(Shortcuts {
                     talk,
                     layer,
+                    hide,
                     choosing,
                     needs_modifier,
                 });

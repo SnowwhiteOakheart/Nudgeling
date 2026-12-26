@@ -490,7 +490,7 @@ impl Menu {
         let choosing = view.input.shortcuts.as_ref().and_then(|s| s.choosing);
         let chooses_here = match page {
             Page::Voice => choosing == Some(KeyUse::Talk),
-            Page::System => choosing == Some(KeyUse::Layer),
+            Page::System => matches!(choosing, Some(KeyUse::Layer | KeyUse::Hide)),
             _ => false,
         };
         if choosing.is_some() && !chooses_here {
@@ -730,6 +730,7 @@ mod tests {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+            problem: None,
         });
         assert_eq!(describe_voice(true, ready, &settings).0, T::ListensForName);
         let without = ready.map(|v| Voice { thinks: false, ..v });

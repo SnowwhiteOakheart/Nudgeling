@@ -61,7 +61,7 @@ pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
-pub use tray::{OnTrayEvent, SHORTCUT_DE, SHORTCUT_EN, Tray, TrayEntry, TrayEvent};
+pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
 pub use types::{
     BackendKind, Capabilities, DesktopIcon, Playing, Power, ProcessorTime, WindowInfo,
 };
@@ -368,6 +368,25 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "icon_picture",
             hint: "the buddy does not see icons here",
+        })
+    }
+
+    /// When the process started, as a number that only ever compares equal for
+    /// the same process: ids are used again.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the system does not tell, or the
+    /// process is gone or belongs to somebody else.
+    fn process_started(&self, process_id: u32) -> Result<u64> {
+        #[cfg(target_os = "linux")]
+        if let Some(started) = linux::process_started(process_id) {
+            return Ok(started);
+        }
+        let _ = process_id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "process_started",
+            hint: "a window that is narrow when the program crashes stays so",
         })
     }
 

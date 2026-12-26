@@ -25,6 +25,7 @@ use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event, Fate};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
+use crate::foley::Foley;
 use crate::geom::{Rect, to_point};
 use crate::groove::Groove;
 use crate::hands::HandGame;
@@ -124,6 +125,7 @@ pub struct Stage {
     meal: Meal,
     icon_play: IconPlay,
     pastime: Pastime,
+    foley: Foley,
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
@@ -203,6 +205,7 @@ impl Stage {
             meal: Meal::default(),
             icon_play: IconPlay::default(),
             pastime: Pastime::default(),
+            foley: Foley::default(),
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
@@ -808,6 +811,7 @@ impl Stage {
         let c = &mut self.controller;
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
+        self.tell_sound(delta);
 
         self.update_ui();
         let is_lively = self.controller.is_lively()
@@ -852,6 +856,19 @@ impl Stage {
         if !self.ui.online {
             // Nobody hears it.
             self.outgoing.clear();
+        }
+    }
+
+    /// Tells the daemon what makes a small sound, if the user wants to hear it.
+    fn tell_sound(&mut self, delta: f32) {
+        let is_wanted = !self.options.guest
+            && matches!(
+                self.ui.settings,
+                Some(DaemonToStage::StageSettings { foley: true, .. })
+            );
+        if is_wanted && let Some(sound) = self.foley.listen(delta, &self.controller, &self.pastime)
+        {
+            self.outgoing.push(StageToDaemon::Foley { sound });
         }
     }
 

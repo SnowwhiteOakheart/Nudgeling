@@ -74,7 +74,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
 * **Behavior:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
-* **Voice:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`), microphone, a key to talk, answering only to its name, interrupting it.
+* **Voice:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "About Nudgeling" shows the version and what is new in it.
 
@@ -87,13 +87,14 @@ Ctrl, Alt or Windows; the cross removes the key again.
   otherwise, and your companion needs no name and falls silent at once. A pause does not end your sentence, letting go does. At most 30 seconds.
 * **Behind the windows and back** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
   only, or comes back. Its menu, its questions and carrying it bring it in front meanwhile, an alarm for good.
+* **Hide and bring back** (page System, Ctrl+Alt+N at first): the figure goes away completely or comes back, see below.
 
-A key keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
+A key is only for one of these: chosen for another one, it changes over. It keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
 is in front, Windows does not tell Nudgeling about keys. Windows only.
 
 ### The icon beside the clock
 
-A left click hides the figure or brings it back, just like **Ctrl+Alt+N** from anywhere. Hidden, it closes the microphone and starts
+A left click hides the figure or brings it back, just like **Ctrl+Alt+N** (or the key you chose) from anywhere. Hidden, it closes the microphone and starts
 nothing by itself; an alarm brings it back. Windows 11 puts new icons behind the little arrow; drag it out to keep it in
 sight. A right click opens a menu:
 
@@ -101,7 +102,7 @@ sight. A right click opens a menu:
 * **Mute:** it only writes, until you switch it off again or move the volume
 * **Microphone:** opens and closes it
 * **Back up memories now** and **Restore a backup:** see below
-* **Open logs**, **Shortcut** (switches Ctrl+Alt+N on and off) and **Quit**
+* **Open logs**, **Shortcut** (switches the key that hides it on and off) and **Quit**
 
 ### Backups
 

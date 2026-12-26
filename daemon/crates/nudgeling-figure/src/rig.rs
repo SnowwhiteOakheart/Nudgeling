@@ -172,6 +172,12 @@ pub trait Rig {
         Affine3A::from_translation(self.position() + Vec3::new(x, 0.72, 0.17) * h)
     }
 
+    /// Left and right ankle as posed by the last `update`, world space, if it
+    /// has any.
+    fn feet(&self) -> Option<[Vec3; 2]> {
+        None
+    }
+
     /// Where nobody wants to be stroked: middles and radii, world space.
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
         let h = self.height();

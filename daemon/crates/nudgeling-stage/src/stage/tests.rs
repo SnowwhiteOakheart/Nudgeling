@@ -64,6 +64,9 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         lean_graphics: false,
         quiet_hours: QuietHours { from: 0, to: 0 },
         volume: 80,
+        pace: 100,
+        foley: false,
+        foley_volume: 50,
         figure_size,
         barge_in: false,
         needs_name: false,
@@ -101,6 +104,30 @@ fn push(action_id: u64) -> DaemonToStage {
         duration_ms: 1500,
         effort: 0.5,
     })
+}
+
+#[test]
+fn small_sounds_are_only_told_if_somebody_wants_them() {
+    let mut stage = stage();
+    let read = DaemonToStage::StartActivity {
+        activity: nudgeling_protocol::Activity::Read,
+        at: None,
+    };
+    stage.on_message(read);
+    let pages = |stage: &mut Stage| {
+        run(stage, 20.0);
+        let page = StageToDaemon::Foley {
+            sound: nudgeling_protocol::FoleySound::Page,
+        };
+        told(stage).iter().filter(|m| **m == page).count()
+    };
+    assert_eq!(pages(&mut stage), 0);
+    let mut wanted = settings(100, None);
+    if let DaemonToStage::StageSettings { foley, .. } = &mut wanted {
+        *foley = true;
+    }
+    stage.on_message(wanted);
+    assert_eq!(pages(&mut stage), 2);
 }
 
 #[test]
@@ -233,6 +260,7 @@ fn stays_behind_the_windows_unless_it_is_needed() {
     let shortcuts = |choosing| DaemonToStage::Shortcuts {
         talk: None,
         layer: None,
+        hide: None,
         choosing,
         needs_modifier: false,
         is_behind: true,

@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::interpolator::{self, Easing, PushError, PushOutcome, PushPlan};
 use crate::ipc::{StageEvent, StageHub};
+use crate::narrowed::{Note, Notebook};
 
 /// Push (avatar behind the window) or pull (avatar in front, dragging).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +152,8 @@ pub struct ActionRunner {
     busy: AtomicBool,
     screens: std::sync::Mutex<Vec<ScreenRect>>,
     borrowed: std::sync::Mutex<Option<Borrowed>>,
+    /// Remembers a squeezed window beyond a crash.
+    notes: Option<Notebook>,
 }
 
 /// Clears the busy flag on drop.
@@ -164,6 +167,8 @@ impl Drop for BusyGuard<'_> {
 
 /// After this a window is where it was last put.
 const SETTLES: Duration = Duration::from_millis(60);
+/// While it is squeezed, its size is noted this often.
+const NOTES_EVERY: Duration = Duration::from_millis(40);
 /// How long a squeezed window stays narrow.
 const KEEPS_ROOM: Duration = Duration::from_secs(60);
 /// A window is never squeezed below this width.
@@ -313,7 +318,15 @@ impl ActionRunner {
             busy: AtomicBool::new(false),
             screens: std::sync::Mutex::new(Vec::new()),
             borrowed: std::sync::Mutex::default(),
+            notes: None,
         }
+    }
+
+    /// Notes squeezed windows in `file`, for [`crate::narrowed::recover`].
+    #[must_use]
+    pub fn with_notes(mut self, file: std::path::PathBuf) -> Self {
+        self.notes = Some(Notebook::new(file));
+        self
     }
 
     /// Sets the monitors windows must stay on, as reported by the stage.
@@ -489,6 +502,21 @@ impl ActionRunner {
             tracing::info!(action_id, "no stage connected, moving window headless");
         }
 
+        let notes = self.notes.as_ref().filter(|_| squeezes);
+        let note = match notes {
+            Some(notes) => {
+                let note = Note::of(self.desktop.as_ref(), &info);
+                if let Some(note) = &note {
+                    // On the disk before the window is touched.
+                    notes.write(note.clone());
+                    notes.flush().await;
+                }
+                note
+            }
+            None => None,
+        };
+        let mut noted = tokio::time::Instant::now();
+
         // Phase 3: strain — move the real window, stream positions.
         let cancel = CancellationToken::new();
         let watcher = tokio::spawn(watch_interrupts(events, action_id, cancel.clone()));
@@ -526,6 +554,12 @@ impl ActionRunner {
         let mut result = interpolator::run_push(&plan, self.desktop.as_ref(), &cancel, |tick| {
             ticks = ticks.saturating_add(1);
             last = rect_at(tick.position, tick.progress);
+            if let (Some(notes), Some(note)) = (notes, &note)
+                && noted.elapsed() >= NOTES_EVERY
+            {
+                noted = tokio::time::Instant::now();
+                notes.write(note.moved_to(last));
+            }
             hub.send(DaemonToStage::WindowMoved {
                 action_id,
                 window: action.window,
@@ -566,6 +600,15 @@ impl ActionRunner {
                 Ok(PushOutcome::Completed { position })
             };
             last = rect;
+        }
+        if let Some(notes) = notes {
+            // As the window itself says: it may have rounded.
+            let now = self.desktop.window_info(action.window);
+            let now = now.ok().map(|now| now.rect).filter(|r| is_near(r, &last));
+            match (note, now) {
+                (Some(note), Some(now)) if last != size => notes.write(note.left_at(now)),
+                _ => notes.clear(),
+            }
         }
         if squeezes && last != size {
             let stays = matches!(result, Ok(PushOutcome::Completed { .. }));
@@ -641,6 +684,13 @@ impl ActionRunner {
         let Some(borrowed) = self.lock_borrowed().take_if(due) else {
             return;
         };
+        self.give_back_window(&borrowed);
+        if let Some(notes) = &self.notes {
+            notes.clear();
+        }
+    }
+
+    fn give_back_window(&self, borrowed: &Borrowed) {
         let is_untouched = self
             .desktop
             .window_info(borrowed.window)
@@ -803,6 +853,41 @@ mod tests {
             r.give_back(true);
             assert_eq!(desk.window_info(id).expect("window").rect, own);
         }
+    }
+
+    #[tokio::test]
+    async fn a_squeezed_window_gets_its_size_back_after_a_crash() {
+        let folder = std::env::temp_dir().join(format!("nudgeling-crashed-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let file = folder.join(crate::narrowed::FILE);
+        let desk = Arc::new(MockDesktop::new());
+        desk.set_process_started(1, 77);
+        let mut info = window(false);
+        info.rect.width = 900;
+        let (id, was) = (info.id, info.rect);
+        desk.insert_window(info);
+        let rect = || desk.window_info(id).expect("window").rect;
+        let squeeze = WindowAction {
+            kind: InteractionKind::Squeeze,
+            direction: HorizontalDirection::Left,
+            ..push(200)
+        };
+        let r = runner(Arc::clone(&desk)).with_notes(file.clone());
+        r.execute(squeeze).await.expect("squeeze");
+        // Ends without giving it back.
+        drop(r);
+        assert_eq!(rect().width, 700);
+        crate::narrowed::recover(&file, desk.as_ref());
+        assert_eq!(rect(), was);
+
+        // Given back in time there is nothing left to do.
+        let r = runner(Arc::clone(&desk)).with_notes(file.clone());
+        r.execute(squeeze).await.expect("squeeze");
+        r.give_back(true);
+        assert_eq!(rect(), was);
+        drop(r);
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[tokio::test(start_paused = true)]

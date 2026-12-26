@@ -110,6 +110,54 @@ impl Follower {
     }
 }
 
+/// A key that does one thing when it goes down.
+///
+/// Asking for the keys gets no answer while a program with more rights is in
+/// front, so it is registered with the system if that is possible, and only
+/// watched otherwise. `K` keeps it registered.
+#[derive(Debug)]
+pub struct OneShot<K> {
+    registered: Option<(KeyChord, Option<K>)>,
+    follower: Follower,
+}
+
+impl<K> Default for OneShot<K> {
+    fn default() -> Self {
+        Self {
+            registered: None,
+            follower: Follower::default(),
+        }
+    }
+}
+
+impl<K> OneShot<K> {
+    /// Follows the choice of `key`. Returns whether a watched one was pressed;
+    /// a registered one tells by itself. While the user `is_choosing` a key,
+    /// none does anything.
+    pub fn look(
+        &mut self,
+        key: Option<KeyChord>,
+        is_choosing: bool,
+        is_held: impl Fn(KeyChord) -> bool,
+        register: impl FnOnce(KeyChord) -> Option<K>,
+    ) -> bool {
+        let usable = key.filter(|_| !is_choosing);
+        if self.registered.as_ref().map(|(key, _)| *key) != key {
+            // Given back first; the new one only once it was let go, choosing
+            // it does not use it.
+            self.registered = None;
+            if let Some(key) = usable
+                && !is_held(key)
+            {
+                self.registered = Some((key, register(key)));
+            }
+        }
+        let is_registered = matches!(self.registered, Some((_, Some(_))));
+        let watched = usable.filter(|_| !is_registered);
+        self.follower.look(watched, is_held) == Some(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +215,23 @@ mod tests {
         assert_eq!(look(Some(MOUSE), false), Some(false));
         assert_eq!(look(Some(MOUSE), true), Some(true));
         assert_eq!(look(None, true), Some(false), "taken away while held");
+    }
+
+    #[test]
+    fn is_registered_or_watched() {
+        let mut key = OneShot::default();
+        let none = |_| -> Option<()> { panic!("not now") };
+        assert!(!key.look(Some(MOUSE), true, |_| false, none), "choosing");
+        assert!(!key.look(Some(MOUSE), false, |_| true, none), "still held");
+        assert!(!key.look(Some(MOUSE), false, |_| false, |_| Some(())));
+        assert!(
+            !key.look(Some(MOUSE), false, |_| true, none),
+            "tells itself"
+        );
+        // Another one, which is taken by some program.
+        assert!(!key.look(Some(RIGHT_CTRL), false, |_| false, |_| None));
+        assert!(key.look(Some(RIGHT_CTRL), false, |_| true, none));
+        assert!(!key.look(Some(RIGHT_CTRL), false, |_| true, none), "once");
+        assert!(!key.look(None, false, |_| true, none));
     }
 }

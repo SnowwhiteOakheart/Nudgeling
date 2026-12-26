@@ -15,6 +15,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - After a dance during a visit you are sometimes asked who danced better.
 - With a language model your companion and its visitor make up short talks of their own. The model hears nothing of what you said for that.
 - On your birthday and around New Year friends come wearing a party hat, if you allow visitors.
+- Choose the key that hides your companion and brings it back yourself, under System in the settings. It is Ctrl+Alt+N until you change it.
+- Every figure keeps its own voice, and under Voice in the settings you choose how fast it speaks.
+- On request you hear quietly what your companion does: steps, turning pages, typing, hammering, the teacup or a splash while fishing. Switch it on under Voice in the settings, where it has a volume of its own.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 - Reminders can come back: on chosen days of the week, on weekdays, or every few hours. Say "Remind me every two hours to drink", or set them in the menu under Together. For drinking and stretching your companion joins in itself.
@@ -24,6 +27,15 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If you like, the first greeting of the day tells you the weather, your appointments and open tasks, and in the evening your companion asks how your day was. Both are off at first, under Behavior in the settings.
 - Say "Stay on this monitor" or switch it on under Behavior, and your companion no longer changes monitor by itself. If you carry it to another one, it stays there.
 - For streams and presentations there is Others are watching, in the settings and beside the clock: your companion then keeps memories, window titles, diary and appointments to itself, and stays where it is if you like.
+
+### Changed
+
+- If the graphics memory is too full for all models, your companion tells you and runs part of them on the processor. Before, voice or language model could be missing then.
+
+### Fixed
+
+- Your companion finds its voice by itself when headphones or speakers are only plugged in after the start. The same goes for the microphone.
+- A window that your companion made narrower gets its size back at the next start if the program ended unexpectedly. If you changed the window since, it stays as it is.
 
 ## [0.7.0] - 2026-12-25
 

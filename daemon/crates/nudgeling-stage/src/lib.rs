@@ -18,6 +18,7 @@ pub mod controller;
 pub mod corner;
 pub mod doorway;
 pub mod figures;
+pub mod foley;
 pub mod geom;
 pub mod groove;
 pub mod hands;

@@ -5,7 +5,7 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
     CatchItem, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
     MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
+    Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -80,6 +80,12 @@ settings!(
     quiet_hours: Hours,
     /// Percent.
     volume: u8,
+    /// Percent of its usual pace.
+    pace: u8,
+    /// Small sounds of what it does.
+    foley: bool,
+    /// Percent.
+    foley_volume: u8,
     /// Percent.
     figure_size: u8,
     /// May be interrupted.
@@ -141,6 +147,9 @@ impl Default for Settings {
             lean_graphics: false,
             quiet_hours: Hours::default(),
             volume: 100,
+            pace: 100,
+            foley: false,
+            foley_volume: 100,
             figure_size: 100,
             barge_in: false,
             needs_name: false,
@@ -177,6 +186,8 @@ pub struct Voice {
     pub can_listen: bool,
     /// Whether a language model answers.
     pub thinks: bool,
+    /// What the user should know about it.
+    pub problem: Option<VoiceProblem>,
 }
 
 /// How it is (`inner_life`).
@@ -331,6 +342,8 @@ pub struct Shortcuts {
     pub talk: Option<String>,
     /// Name of the key that puts the figure behind the windows and back.
     pub layer: Option<String>,
+    /// Name of the key that hides the figure and lets it come back.
+    pub hide: Option<String>,
     /// The next key pressed is for this.
     pub choosing: Option<KeyUse>,
     /// The last key pressed is needed to type.
@@ -633,6 +646,9 @@ mod tests {
             lean_graphics: false,
             quiet_hours: QuietHours { from: 1, to: 2 },
             volume: 80,
+            pace: 90,
+            foley: true,
+            foley_volume: 60,
             figure_size: 100,
             barge_in: false,
             needs_name: true,

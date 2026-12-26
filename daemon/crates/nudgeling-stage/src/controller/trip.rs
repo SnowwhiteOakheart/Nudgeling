@@ -59,6 +59,16 @@ impl Controller {
         self.perch.state = Perch::Explore;
     }
 
+    pub(super) fn walks_on_window(&self) -> bool {
+        (self.trip.trip.as_ref()).is_some_and(LedgeTrip::is_walking)
+    }
+
+    /// The hammer hit the peg within the last `delta` seconds.
+    #[must_use]
+    pub fn hammers(&self, delta: f32) -> bool {
+        self.visible && (self.trip.trip.as_ref()).is_some_and(|trip| trip.hits(delta))
+    }
+
     pub(super) fn update_trip(&mut self, delta: f32) {
         let Some(mut trip) = self.trip.trip.take() else {
             return;
