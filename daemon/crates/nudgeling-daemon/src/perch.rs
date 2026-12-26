@@ -181,6 +181,26 @@ fn find_seat(
     Some((index, ledge.from + along as i32))
 }
 
+/// Two seats `apart` from each other on one edge, the left one first. Like
+/// [`find_seat`] preferably not on the active window.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn find_two(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    apart: i32,
+    roll: f32,
+) -> Option<(usize, i32, i32)> {
+    let edges = (0..windows.len()).filter_map(|index| {
+        let ledges = ledges(windows, index, screens, HEADROOM_PX).into_iter();
+        let longest = ledges.max_by_key(|l| l.to - l.from)?;
+        (longest.to - longest.from >= apart).then_some((index, longest))
+    });
+    let (index, ledge) = edges.min_by_key(|(index, _)| windows[*index].is_foreground)?;
+    let spare = (ledge.to - ledge.from - apart) as f32 * roll.clamp(0.0, 1.0);
+    let left = ledge.from + spare as i32;
+    Some((index, left, left + apart))
+}
+
 /// The nearest seat to `x` on another window than `current`.
 fn find_next(
     windows: &[WindowInfo],
@@ -383,6 +403,42 @@ impl Percher {
         self.sit_where(stay, false, |windows, screens| {
             find_seat(windows, screens, wanted, roll)
         })
+    }
+
+    /// Sits down beside `other`, `apart` from it, on any window with room for
+    /// two; `is_left`: on the left. Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`]; then neither sits down.
+    pub(crate) fn sit_beside(
+        &self,
+        other: &Self,
+        is_left: bool,
+        apart: i32,
+        roll: f32,
+        stay: Duration,
+    ) -> Result<(), PerchError> {
+        let windows = self.desktop.get_visible_windows()?;
+        let (index, left, right) =
+            find_two(&windows, &self.screens(), apart, roll).ok_or(PerchError::NoSeat)?;
+        let window = windows[index].id;
+        let (mine, theirs) = if is_left {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        let find = |x| {
+            move |windows: &[WindowInfo], _: &[ScreenRect]| {
+                let index = windows.iter().position(|w| w.id == window)?;
+                Some((index, x))
+            }
+        };
+        self.sit_where(stay, false, find(mine))?;
+        if let Err(err) = other.sit_where(stay, false, find(theirs)) {
+            self.leave();
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// Sits down on the nearest window but the one it sits on. `x` is where it
@@ -695,6 +751,19 @@ mod tests {
             Some((1, 760))
         );
         assert_eq!(find_seat(&windows, &[SCREEN], None, 0.0), Some((0, 360)));
+    }
+
+    #[test]
+    fn finds_room_for_two() {
+        let mut active = window(1, ScreenRect::new(0, 300, 900, 500));
+        active.is_foreground = true;
+        let narrow = window(2, ScreenRect::new(1000, 400, 300, 300));
+        let two = find_two(&[active.clone(), narrow], &[SCREEN], 170, 0.0);
+        assert_eq!(two, Some((0, 60, 230)));
+        let other = window(3, ScreenRect::new(1000, 400, 700, 300));
+        let two = find_two(&[active, other], &[SCREEN], 170, 1.0);
+        assert_eq!(two, Some((1, 1280, 1450)), "not where the user works");
+        assert_eq!(find_two(&[], &[SCREEN], 170, 0.5), None);
     }
 
     #[test]
