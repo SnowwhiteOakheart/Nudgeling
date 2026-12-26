@@ -68,6 +68,8 @@ struct State {
     own_name: Option<String>,
     /// Another one if the file was changed.
     stamp: u64,
+    /// Of the figure on screen, 0 = unknown.
+    height_cm: u16,
     /// From `voice.toml`.
     configured: String,
     wake_words: Vec<String>,
@@ -217,6 +219,17 @@ impl Identity {
         drop(state);
         self.tell_calls();
         self.tell_stage();
+    }
+
+    /// How tall the figure on screen is in its file; 0 = unknown.
+    pub fn is_tall(&self, height_cm: u16) {
+        self.state().height_cm = height_cm;
+    }
+
+    /// See [`Self::is_tall`].
+    #[must_use]
+    pub fn height_cm(&self) -> u16 {
+        self.state().height_cm
     }
 
     /// Tells the menu what the user calls it.

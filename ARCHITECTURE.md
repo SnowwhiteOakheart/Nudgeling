@@ -251,7 +251,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wardrobe_changed` | the user took off or put on something of the figure's file: file name and all that differs from it |
 | `garments` | what the figure's file offers to put on or take off, what is on and what has to stay on; after connecting and on change. With what the bond and content folders brought it is the closet (`closet.rs`): the model reads it in the context of each turn and changes it with the tool `change_clothes`; plain requests ("Setz die Krone auf") work without the model |
-| `figure_shown` | which file the figure is from, the name in it (`meta.name` of VRM 1.0, `meta.title` of VRM 0.x, for others the file name) and a stamp that changes with the file |
+| `figure_shown` | which file the figure is from, the name in it (`meta.name` of VRM 1.0, `meta.title` of VRM 0.x, for others the file name), a stamp that changes with the file and `height_cm`, how tall the figure is in it |
 | `name_figure` | the user named the figure in the menu; empty: the name in its file counts again |
 | `portrait` | the figure as PNG in Base64, answers `request_portrait` |
 | `photo` / `remove_photo` | the PNG `take_photo` asked for / the user removes a picture from the album |
@@ -803,7 +803,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   answer about today, and about every 45 min by day while it has its hands free, from what it knows already (nothing is asked for that).
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
-  `StageHub` of its own, so messages never get mixed up. It walks in over the right edge (`doorway.rs`) and they wave; if both
+  `StageHub` of its own, so messages never get mixed up. It is shown as tall as
+  the figure, however tall it is in its file (`as_tall`), also when the user changes the size meanwhile. It walks in over the right edge (`doorway.rs`) and they wave; if both
   stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. Meanwhile the
   figure starts nothing by itself. A visit takes a few minutes; on a right-click, in the quiet hours or for a fullscreen app it
   is over at once. `Identity::visit_note` tells the language model who is there and what they said last, and for three hours who

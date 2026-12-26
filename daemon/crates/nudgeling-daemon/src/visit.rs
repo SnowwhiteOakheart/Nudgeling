@@ -14,6 +14,7 @@ mod stay;
 #[cfg(test)]
 mod tests;
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -103,6 +104,8 @@ struct Arrived {
 struct Who {
     file: String,
     name: Option<String>,
+    /// See [`StageToDaemon::FigureShown`].
+    height_cm: u16,
 }
 
 /// What the visitor's stage told.
@@ -110,6 +113,8 @@ struct Who {
 struct Seen {
     place: watch::Sender<Option<Stand>>,
     who: watch::Sender<Option<Who>>,
+    /// The size it was told last, percent.
+    size: AtomicU8,
 }
 
 /// Why a visit did not come about.
@@ -221,18 +226,49 @@ impl Visits {
         if self.desktop.set_overlay_takes_clicks(process, true).is_ok() {
             self.guests.send(DaemonToStage::ClickSwitchReady);
         }
-        // It knows nothing of the friendship and wears nothing, but a hat if
-        // there is something to celebrate.
-        let mut settings = self.settings.get().for_stage(Gifts::default(), None);
-        if let DaemonToStage::StageSettings { accessory, .. } = &mut settings
-            && matches!(occasion, Some(Fits::Birthday | Fits::NewYear))
-        {
-            *accessory = Accessory::PartyHat;
-        }
-        self.guests.send(settings);
+        self.dress(self.settings.get().figure_size, occasion);
         self.guests.send(DaemonToStage::LookAt {
             target: LookTarget::Cursor,
         });
+    }
+
+    /// It knows nothing of the friendship and wears nothing, but a hat if there
+    /// is something to celebrate.
+    fn dress(&self, size: u8, occasion: Option<Fits>) {
+        let mut settings = self.settings.get().for_stage(Gifts::default(), None);
+        if let DaemonToStage::StageSettings {
+            accessory,
+            figure_size,
+            ..
+        } = &mut settings
+        {
+            *figure_size = size;
+            if matches!(occasion, Some(Fits::Birthday | Fits::NewYear)) {
+                *accessory = Accessory::PartyHat;
+            }
+        }
+        self.guests.send(settings);
+    }
+
+    /// Makes the visitor as tall as the figure that lives here, if it is not.
+    fn fit(&self, seen: &Seen, occasion: Option<Fits>) {
+        let guest = seen.who.borrow().as_ref().map_or(0, |who| who.height_cm);
+        let size = as_tall(
+            self.settings.get().figure_size,
+            self.identity.height_cm(),
+            guest,
+        );
+        if seen.size.swap(size, Ordering::Relaxed) != size {
+            self.dress(size, occasion);
+        }
+    }
+
+    /// The user may choose another size or figure during the visit.
+    async fn stays_as_tall(&self, seen: &Seen, occasion: Option<Fits>) {
+        loop {
+            sleep(WATCH_EVERY).await;
+            self.fit(seen, occasion);
+        }
     }
 
     /// From the door until it is time to go.
@@ -250,7 +286,8 @@ impl Visits {
         let record: Mutex<Option<Visit>> = Mutex::default();
         let sat = self.life.percher().is_sitting();
         let end = tokio::select! {
-            () = self.attend(events, arrived.process, &seen, &percher) => Ok(()),
+            () = self.attend(events, arrived.process, &seen, &percher, occasion) => Ok(()),
+            () = self.stays_as_tall(&seen, occasion) => Ok(()),
             () = self.must_go(invited) => Err(NoVisit::BadMoment),
             end = self.come_in(&seen, &percher, invited, occasion, &record) => end,
         };
@@ -342,6 +379,7 @@ impl Visits {
         process: u32,
         seen: &Seen,
         percher: &Percher,
+        occasion: Option<Fits>,
     ) {
         let mut poked = 0_u8;
         while let Some(message) = next(&mut events).await {
@@ -356,9 +394,20 @@ impl Visits {
                     seen.place.send_replace(Some(Stand { at: anchor, height }));
                     percher.stage_seated(seated_on);
                 }
-                StageToDaemon::FigureShown { file, name, .. } => {
+                StageToDaemon::FigureShown {
+                    file,
+                    name,
+                    height_cm,
+                    ..
+                } => {
                     self.identity.visitor_shown(&file, name.as_deref());
-                    seen.who.send_replace(Some(Who { file, name }));
+                    seen.who.send_replace(Some(Who {
+                        file,
+                        name,
+                        height_cm,
+                    }));
+                    // Before it is asked in: nobody sees it grow.
+                    self.fit(seen, occasion);
                 }
                 StageToDaemon::TakesClicks { on } => {
                     if let Err(err) = self.desktop.set_overlay_takes_clicks(process, on) {
@@ -404,6 +453,17 @@ fn knocks(name: Option<&str>, language: UiLanguage) -> String {
             "Knock, knock! {name} would like to visit. May {name} come in? (No means: not today.)"
         ),
     }
+}
+
+/// Size of the visitor in percent, so that it looks as tall as the `host` at
+/// `size`. Their files differ: some figures are a metre tall, others almost two.
+fn as_tall(size: u8, host_cm: u16, guest_cm: u16) -> u8 {
+    if host_cm == 0 || guest_cm == 0 {
+        return size;
+    }
+    let percent = (f32::from(size) * f32::from(host_cm) / f32::from(guest_cm)).round();
+    // What the stage can show.
+    percent.clamp(30.0, 255.0) as u8
 }
 
 /// Neither sits on a window, and no step is between them.

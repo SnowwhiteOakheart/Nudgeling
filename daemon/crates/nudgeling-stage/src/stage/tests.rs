@@ -1213,6 +1213,7 @@ fn takes_a_portrait_once_it_stands_there() {
         file: "mira_falk.vrm".into(),
         name: Some("Mira Falk".into()),
         stamp: 0,
+        height_cm: (stage.controller.rig().height() * 100.0).round() as u16,
     };
     assert!(stage.take_outgoing().contains(&shown));
     let takes = |stage: &mut Stage| stage.take_requests().contains(&Request::TakePortrait);

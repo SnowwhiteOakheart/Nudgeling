@@ -1173,6 +1173,7 @@ impl Stage {
             file: file.into_owned(),
             name: (!name.is_empty()).then(|| name.clone()),
             stamp: stamp_of(path),
+            height_cm: (self.controller.rig().height() * 100.0).round() as u16,
         };
         self.ui.own_name = name;
         self.outgoing.push(message);

@@ -43,6 +43,42 @@ fn meets_between_the_two() {
 }
 
 #[test]
+fn the_visitor_is_as_tall_as_the_host() {
+    assert_eq!(as_tall(100, 164, 164), 100);
+    assert_eq!(as_tall(100, 164, 102), 161, "a small one grows");
+    assert_eq!(as_tall(150, 102, 184), 83, "a tall one shrinks");
+    assert_eq!((as_tall(80, 0, 120), as_tall(80, 164, 0)), (80, 80));
+    assert_eq!(as_tall(160, 300, 50), 255);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_visitor_follows_the_size_of_the_figure() {
+    let home = home(1);
+    home.visits.identity.is_tall(180);
+    let settings = home.visits.settings.clone();
+    let user = tokio::spawn(async move {
+        sleep(Duration::from_secs(20)).await;
+        settings.change(|s| s.figure_size = 80);
+    });
+    let (_, seen) = visit(&home, true, None).await;
+    user.await.expect("the user");
+    let is_move = |m: &DaemonToStage| matches!(m, DaemonToStage::MoveAvatar { .. });
+    let entered = seen.guest.iter().position(is_move).expect("it came in");
+    let sizes: Vec<(usize, u8)> = seen
+        .guest
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| match m {
+            DaemonToStage::StageSettings { figure_size, .. } => Some((i, *figure_size)),
+            _ => None,
+        })
+        .collect();
+    // Rin measures 1.20 m, the figure 1.80 m.
+    assert_eq!(sizes.iter().map(|s| s.1).collect::<Vec<_>>(), [150, 120]);
+    assert!(sizes[0].0 < entered, "before anybody sees it");
+}
+
+#[test]
 fn rolls_within_bounds() {
     assert_eq!(roll(0), 0);
     assert!(roll(3) < 3);
@@ -212,6 +248,7 @@ async fn visit(home: &Home, invited: bool, answer: Option<bool>) -> (Result<(), 
         file: RIN.into(),
         name: Some("Rin".into()),
         stamp: 0,
+        height_cm: 120,
     });
     let arrived = Arrived {
         process: 7,
@@ -321,6 +358,7 @@ async fn knocks_before_it_comes_in() {
     seen.who.send_replace(Some(Who {
         file: RIN.into(),
         name: Some("Rin".into()),
+        height_cm: 120,
     }));
     let guests = home.visits.guests.clone();
     let mut to_guest = guests.subscribe_commands();

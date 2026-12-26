@@ -1973,6 +1973,9 @@ pub enum StageToDaemon {
         /// Another one if the file was changed.
         #[serde(default)]
         stamp: u64,
+        /// How tall it is in its file, centimetres; 0 = not told.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        height_cm: u16,
     },
 
     /// The user names the figure on screen.
@@ -2654,4 +2657,9 @@ impl StageToDaemon {
             _ => None,
         }
     }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde wants a reference
+const fn is_zero(number: &u16) -> bool {
+    *number == 0
 }

@@ -2607,8 +2607,14 @@ async fn stage_event_loop(ctx: Ctx) {
                 }
             }
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
-            StageToDaemon::FigureShown { file, name, stamp } => {
+            StageToDaemon::FigureShown {
+                file,
+                name,
+                stamp,
+                height_cm,
+            } => {
                 ctx.identity.shown(&file, name.as_deref(), stamp);
+                ctx.identity.is_tall(height_cm);
                 ctx.life.figure_moves_in(&file);
                 if let Err(err) = ctx.speak_as(&file).await {
                     tracing::warn!("voice of the figure not stored: {err:#}");

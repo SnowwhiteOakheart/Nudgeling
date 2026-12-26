@@ -1742,8 +1742,9 @@ fn name_and_looks_of_the_figure() {
             file: "mira.vrm".into(),
             name: Some("Mira Falk".into()),
             stamp: 7,
+            height_cm: 164,
         },
-        json!({"type": "figure_shown", "file": "mira.vrm", "name": "Mira Falk", "stamp": 7}),
+        json!({"type": "figure_shown", "file": "mira.vrm", "name": "Mira Falk", "stamp": 7, "height_cm": 164}),
     );
     assert_stage(
         &StageToDaemon::NameFigure {

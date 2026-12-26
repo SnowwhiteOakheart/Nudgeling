@@ -501,6 +501,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         file: "rin.vrm".into(),
         name: Some("Rin".into()),
         stamp: 0,
+        height_cm: 0,
     };
     send(&mut guest, &shown).await;
     let goal = loop {
