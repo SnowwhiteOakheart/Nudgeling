@@ -4,6 +4,7 @@
 use chrono::{Datelike, NaiveDate};
 use nudgeling_protocol::{Expression, Gesture};
 
+use super::character::words::Moment;
 use super::diary::joined;
 use super::lines::{self, Topic, fill};
 use super::presence::Greeting;
@@ -170,8 +171,14 @@ impl Companion {
                 }),
             _ => {
                 let days = self.state.bond.days;
-                self.lines()
-                    .greeting(greeting, punctual, days, &mut self.speaker)
+                let line = self
+                    .lines()
+                    .greeting(greeting, punctual, days, &mut self.speaker);
+                let Greeting::LongAway { days } = greeting else {
+                    return line;
+                };
+                let line = self.in_character(Moment::LongAway, line);
+                fill(&line, &[("{days}", &days.to_string())])
             }
         }
     }

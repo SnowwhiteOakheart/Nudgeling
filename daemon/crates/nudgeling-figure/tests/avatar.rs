@@ -178,24 +178,42 @@ fn raises_the_arm_it_is_asked_for() {
     }
 }
 
-#[test]
-fn every_gesture_gives_a_sound_pose_in_every_state() {
+/// Every other gesture from `first` on, so that the tests share the work.
+fn gestures_give_sound_poses(state: BodyState, first: usize) {
     for (name, mut avatar) in avatars() {
-        for state in [BodyState::Idle, BodyState::Sit] {
-            avatar.set_body_state(state);
-            for kind in Gesture::ALL {
-                let h = avatar.height();
-                gesture(&mut avatar, *kind, |a, t| {
-                    assert!(finite(a), "{name}: {kind:?} at {t}");
-                    // A cartwheel goes a way.
-                    let most = if kind.wheels_to() == 0.0 { 1.6 } else { 2.3 };
-                    for b in [B::LeftHand, B::RightHand, B::Head, B::LeftFoot] {
-                        assert!(at(a, b).length() < most * h, "{name}: {kind:?} at {t}");
-                    }
-                });
-            }
+        avatar.set_body_state(state);
+        for kind in Gesture::ALL.iter().skip(first).step_by(2) {
+            let h = avatar.height();
+            gesture(&mut avatar, *kind, |a, t| {
+                assert!(finite(a), "{name}: {kind:?} at {t}");
+                // A cartwheel goes a way.
+                let most = if kind.wheels_to() == 0.0 { 1.6 } else { 2.3 };
+                for b in [B::LeftHand, B::RightHand, B::Head, B::LeftFoot] {
+                    assert!(at(a, b).length() < most * h, "{name}: {kind:?} at {t}");
+                }
+            });
         }
     }
+}
+
+#[test]
+fn every_gesture_gives_a_sound_pose_standing() {
+    gestures_give_sound_poses(BodyState::Idle, 0);
+}
+
+#[test]
+fn every_other_gesture_gives_a_sound_pose_standing() {
+    gestures_give_sound_poses(BodyState::Idle, 1);
+}
+
+#[test]
+fn every_gesture_gives_a_sound_pose_sitting() {
+    gestures_give_sound_poses(BodyState::Sit, 0);
+}
+
+#[test]
+fn every_other_gesture_gives_a_sound_pose_sitting() {
+    gestures_give_sound_poses(BodyState::Sit, 1);
 }
 
 #[test]

@@ -46,6 +46,7 @@ impl Controller {
             return;
         }
         self.stop_gesture();
+        self.sit_up();
         self.trip.trip = Some(LedgeTrip::new(
             self.perch.seat.x - plan.seat.x,
             self.rig.seat_height() * self.space.pixels_per_meter(),

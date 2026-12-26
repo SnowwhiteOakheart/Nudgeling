@@ -124,6 +124,18 @@ impl Keepsakes {
     }
 }
 
+/// The lantern, to read by: `shown` of it, at a place in the world.
+pub(crate) fn lantern_at(at: Vec3, height: f32, shown: f32) -> Vec<Prop> {
+    let size = height * shown.max(0.01);
+    let mut all = Vec::new();
+    lantern(&mut Parts {
+        place: Affine3A::from_scale_rotation_translation(Vec3::splat(size), Quat::IDENTITY, at),
+        size,
+        all: &mut all,
+    });
+    all
+}
+
 /// Puts a thing together, in body heights from its place on the floor.
 struct Parts<'a> {
     place: Affine3A,

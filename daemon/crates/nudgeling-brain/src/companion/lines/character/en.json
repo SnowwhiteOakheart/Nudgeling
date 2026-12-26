@@ -75,6 +75,14 @@
       "affectionate": ["Ouch … Will you help me up?", "That wasn't very nice of you."],
       "shy": ["Oh … I should have held on better.", "Did anybody see that?"]
     },
+    "support_lost": {
+      "cheeky": ["Hey, I was leaning on that!", "Just wait. Next time I'll lean on you!"],
+      "cocky": ["That was a stunt rehearsal. Obviously.", "Did you see how elegantly I landed?"],
+      "proud": ["Outrageous! That was my spot!", "One does not simply pull a window away from me!"],
+      "moody": ["Great. I had just got comfortable.", "Hey! I was still using that!"],
+      "affectionate": ["Ouch … you didn't see me there, did you?", "Oof! It's all right, nothing happened."],
+      "shy": ["Oh … sorry, I wasn't paying attention.", "I'm sorry … was I in the way?"]
+    },
     "tapped": {
       "cheeky": ["Yes? Entry costs extra.", "Behind you! … No? Pity."],
       "proud": ["You have my attention. Use it wisely.", "Yes, please?"],
@@ -149,7 +157,54 @@
       "affectionate": ["I'll tidy it up, promise.", "There, everything back in its place."],
       "shy": ["I'll put it back right away!", "There … as if nothing happened."],
       "proud": ["I am putting that back. Voluntarily.", "It wasn't bad before, either."]
+    },
+    "long_away": {
+      "cheeky": ["Well, look who shows up again! {days} days!", "{days} days! I was about to charge rent for your screen."],
+      "proud": ["{days} days. Naturally, I was not waiting.", "So you are back. After {days} days. Do take a seat."],
+      "moody": ["{days} days. Just like that. Great.", "Oh. You still exist? After {days} days?"],
+      "affectionate": ["There you are at last! {days} days were far too long!", "{days} days! Come here, I missed you so much!"],
+      "shy": ["Oh … you are back. {days} days … I was a little worried.", "Hello … after {days} days. I thought you might not come anymore."]
+    },
+    "stays_up_late": {
+      "cheeky": ["Do you know what time it is? I do. It's hilarious.", "Only owls are up at this hour. And you. Hoo-hoo!"],
+      "cocky": ["Night shift? I can easily outlast you.", "Bet you fall asleep before I do?"],
+      "moody": ["The middle of the night. And I'm supposed to be cheerful?", "Turn off the light. Some of us want to sleep."],
+      "affectionate": ["You're still up … Promise me you'll go to bed soon, okay?", "Up so late? I'll stay with you, but then off to bed."],
+      "shy": ["It's pretty late already … are you all right?", "Um … shouldn't you get some sleep soon?"]
+    },
+    "rematch": {
+      "cheeky": ["So, do you dare to play again? Today I'll win!", "About the other day: I only let you win. Rematch?"],
+      "cocky": ["I have been training. Rematch. Now.", "Your lucky streak ends today. Shall we play?"],
+      "proud": ["I cannot let those defeats stand. I demand a rematch.", "My honor calls for a rematch."],
+      "moody": ["I'm still thinking about our last game. Sadly. Again!", "Rematch. And this time, don't give me that look."],
+      "affectionate": ["Will you play with me again? I'd like to win for once.", "Rematch? Losing is fun with you too, but winning would be nice."],
+      "shy": ["Um … may I try again? That game from the other day?", "I practiced a little … will you play with me again?"]
+    },
+    "finally_won": {
+      "cheeky": ["Ha! I won! I'm framing this and hanging it on your screen!", "So, how does losing taste? Tell me, I've already forgotten!"],
+      "cocky": ["I won! Everything before that was pure tactics!", "Bow to the legend! I also give autographs."],
+      "proud": ["Order is restored at last. I won!", "Remember this day. I shall have it celebrated."],
+      "moody": ["I won. I WON! Ha! Today isn't such a bad day after all.", "It was about time!"],
+      "affectionate": ["I won! I really won! Come here, let me hug you!", "I won! Thank you for playing with me again and again!"],
+      "shy": ["I … won? Really, me? Yay!", "Oh! I won! You didn't let me win, did you?"]
     }
+  },
+  "threads": {
+    "book_begins": ["I picked a really thick book. I'll read it to the end, promise!", "New plan: I'll get through that thick book. In a few days."],
+    "book_goes_on": ["Another chapter done. It's getting exciting!", "My book is getting thinner. The part that's left, I mean."],
+    "book_stuck": ["Now I've read the same page three times …", "Phew, this chapter drags on."],
+    "book_done": ["Done! I read the whole thick book! Down to the last page!", "The end! Finished! And what do I do now without the people in it?"],
+    "handstand_begins": ["I've made up my mind: a really long handstand without falling over!", "From today on I practice handstands. A little every day."],
+    "handstand_goes_on": ["Did you see that? My handstand is coming along!", "Much steadier than yesterday. Practice helps!"],
+    "handstand_stuck": ["Oh man … it worked yesterday.", "Fell over again. Tomorrow it will work for sure."],
+    "handstand_done": ["Yes! I've got the handstand! Days of practice, and now I can do it!", "I did it! No wobbling, no falling! Did you see that?"],
+    "fish_begins": ["Somewhere down there swims a golden carp. I'll catch it, even if it takes days!", "I heard about a legendary golden carp. Soon it will be mine!"],
+    "fish_goes_on": ["Not the golden carp, but I saw it glitter!", "I'm getting closer. The golden carp is getting nervous."],
+    "fish_stuck": ["I almost had it! And then the line snapped …", "The golden carp laughed at me. I saw it clearly."],
+    "fish_done": ["I've got it! The golden carp! I waited days for it!", "The golden carp! It's huge! … There, now it may swim again."],
+    "late": ["It's the middle of the night. Don't you want to go to bed soon?", "You're not usually here this late. Don't stay up too long."],
+    "rematch": ["I lost so often the other day. Will you give me a rematch?", "How about a rematch? This time I'll pay more attention."],
+    "finally_won": ["I won! At last! After all those defeats!", "I won! My losing streak is over!"]
   },
   "chemistry": {
     "clash": [

@@ -27,6 +27,8 @@ const GRIP_WIDTH: f32 = 0.1;
 const GRIP_DEPTH: f32 = 0.06;
 /// Turned a little to the side while sitting, so that the legs are visible.
 pub(super) const SEAT_FACING: f32 = 0.22;
+/// Lying it is seen from the side.
+const LYING_FACING: f32 = 0.86;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(super) enum Perch {
@@ -44,12 +46,14 @@ pub(super) enum Perch {
     Explore,
     /// Hides behind it (`peek.rs`).
     Peek,
+    /// Leans against its side or is on the way there (`lean.rs`).
+    Lean,
 }
 
 impl Perch {
     /// Off the floor and not just sitting.
     pub fn is_acrobatic(self) -> bool {
-        self > Self::Approach && self != Self::Seated
+        self > Self::Approach && !matches!(self, Self::Seated | Self::Lean)
     }
 }
 
@@ -59,6 +63,8 @@ pub(super) struct Perching {
     pub window: WindowId,
     /// Point on the upper edge of the window.
     pub seat: Vec2,
+    /// On its belly instead of sitting.
+    pub lies: bool,
     /// When the window it sits on last moved.
     pub moved_at: f64,
     pub jump_from: Vec2,
@@ -74,6 +80,7 @@ impl Default for Perching {
             state: Perch::None,
             window: WindowId(0),
             seat: Vec2::ZERO,
+            lies: false,
             moved_at: f64::NEG_INFINITY,
             jump_from: Vec2::ZERO,
             jump_time: 0.0,
@@ -84,8 +91,9 @@ impl Default for Perching {
 }
 
 impl Controller {
-    /// Goes to the point `seat` on the upper edge of a window and sits down there.
-    pub fn sit_on(&mut self, window: WindowId, seat: Vec2) {
+    /// Goes to the point `seat` on the upper edge of a window and sits down
+    /// there, or `lies` down.
+    pub fn sit_on(&mut self, window: WindowId, seat: Vec2, lies: bool) {
         if !self.busy && matches!(self.carry.state, Carry::Falling | Carry::Tumbling) {
             self.drop_onto(window, seat);
             return;
@@ -96,6 +104,7 @@ impl Controller {
         self.stop_gesture();
         self.perch.window = window;
         self.perch.seat = seat;
+        self.perch.lies = lies;
         let layout = &self.space.layout;
         if self.perch.state == Perch::Seated
             || self.anchor.y < layout.floor_at(self.anchor) - 1.0
@@ -113,6 +122,7 @@ impl Controller {
     fn drop_onto(&mut self, window: WindowId, seat: Vec2) {
         self.perch.window = window;
         self.perch.seat = seat;
+        self.perch.lies = false;
         self.perch.jump_from = self.anchor;
         if self.carry.state == Carry::Tumbling {
             self.carry.state = Carry::Falling;
@@ -145,8 +155,11 @@ impl Controller {
         self.anchor - self.seat_drop()
     }
 
-    /// From the seat down to the feet.
+    /// From the seat down to the feet. Lying down there is nothing below it.
     fn seat_drop(&self) -> Vec2 {
+        if self.perch.lies && self.perch.state != Perch::None {
+            return Vec2::ZERO;
+        }
         vec2(0.0, self.rig.seat_height() * self.space.pixels_per_meter())
     }
 
@@ -185,8 +198,10 @@ impl Controller {
     /// The window it sits on or walks around on.
     #[must_use]
     pub fn seated_on(&self) -> Option<WindowId> {
-        (matches!(self.perch.state, Perch::Seated | Perch::Explore) || self.is_up_behind())
-            .then_some(self.perch.window)
+        (matches!(self.perch.state, Perch::Seated | Perch::Explore)
+            || self.is_up_behind()
+            || self.leans())
+        .then_some(self.perch.window)
     }
 
     /// Just sits there, on a window.
@@ -199,6 +214,12 @@ impl Controller {
     #[must_use]
     pub fn is_seat_bound(&self) -> bool {
         self.perch.state != Perch::None
+    }
+
+    /// Still walks below or beside its window.
+    #[must_use]
+    pub fn is_on_the_way(&self) -> bool {
+        self.perch.state == Perch::Approach || self.perch.state == Perch::Lean
     }
 
     /// Root position with the seat at its place.
@@ -266,7 +287,7 @@ impl Controller {
                 self.hold_edge(GRIP_WIDTH, 1.0 - smoothstep(0.8, 1.0, lift));
                 // The legs are up before the hands let go.
                 if lift >= 0.55 && before < 0.55 * PULL_UP_TIME {
-                    self.rig.set_body_state(BodyState::Sit);
+                    self.rig.set_body_state(self.seated_state());
                 }
                 if lift >= 1.0 {
                     self.sit();
@@ -318,11 +339,47 @@ impl Controller {
     pub(super) fn sit(&mut self) {
         self.perch.state = Perch::Seated;
         let is_from_left = self.perch.jump_from.x <= self.perch.seat.x;
-        self.rig.set_facing(if is_from_left {
-            SEAT_FACING
+        let facing = if self.perch.lies {
+            LYING_FACING
         } else {
-            -SEAT_FACING
-        });
-        self.rig.set_body_state(BodyState::Sit);
+            SEAT_FACING
+        };
+        self.rig
+            .set_facing(if is_from_left { facing } else { -facing });
+        self.rig.set_body_state(self.seated_state());
+    }
+
+    const fn seated_state(&self) -> BodyState {
+        if self.perch.lies {
+            BodyState::LieOnBelly
+        } else {
+            BodyState::Sit
+        }
+    }
+
+    /// Lies on its belly on a window.
+    #[must_use]
+    pub fn lies_on_window(&self) -> bool {
+        self.perch.lies && self.perch.state == Perch::Seated
+    }
+
+    /// Where its head is while it lies: -1 left, 1 right.
+    #[must_use]
+    pub fn lies_towards(&self) -> f32 {
+        if self.perch.jump_from.x <= self.perch.seat.x {
+            1.0
+        } else {
+            -1.0
+        }
+    }
+
+    /// Its hands or its balance are needed: from its belly it sits up.
+    pub fn sit_up(&mut self) {
+        if self.lies_on_window() {
+            self.perch.lies = false;
+            self.sit();
+            self.anchor = self.seat_anchor();
+            self.sync_position();
+        }
     }
 }

@@ -151,6 +151,9 @@ impl Companion {
         let pause = (least + (most - least) * self.speaker.roll()) as i64;
         self.next_thought_ms = now.ms + pause;
         self.dirty = true;
+        if let Some(goal) = self.sets_a_goal(now) {
+            return Some(goal);
+        }
         if self.discreet {
             // Neither questions nor what it knows about the user.
             return Some(self.muses(now));
@@ -410,7 +413,11 @@ impl Companion {
                 self.words(Pastime::of(activity).ends)
             }
         };
-        (share >= 1.0).then(|| says(Expression::Happy, line))
+        if share < 1.0 {
+            return None;
+        }
+        self.worked_on_goal(now, activity)
+            .or_else(|| Some(says(Expression::Happy, line)))
     }
 
     /// It danced, `to_music` or just so.

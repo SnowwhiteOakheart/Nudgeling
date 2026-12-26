@@ -150,6 +150,11 @@ impl Wishes {
         Some(wish)
     }
 
+    /// It wishes for this from now on, whatever it wanted before.
+    pub(super) fn wants(&mut self, now_ms: i64, wish: Wish) {
+        self.current = Some((wish, now_ms + LASTS_MS));
+    }
+
     /// The user did `deed`; `true` if that was the wish.
     pub(super) fn grant(&mut self, now_ms: i64, deed: Wish) -> bool {
         let granted = self

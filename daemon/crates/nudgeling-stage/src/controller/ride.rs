@@ -163,6 +163,7 @@ impl Controller {
         let (weight, how) = (ride.weight, ride.how);
         if weight > 0.0 {
             self.stop_gesture();
+            self.sit_up();
             #[allow(clippy::cast_possible_truncation)]
             let time = (self.time % 100.0) as f32;
             let seat = self.seat_px();

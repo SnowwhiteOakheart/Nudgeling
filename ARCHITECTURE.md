@@ -158,6 +158,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
@@ -178,6 +179,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
 | `set_ride` | `clings`, `balances` or `enjoys`: how it takes it when its window is shaken |
+| `set_light` | `evening` 0..1: how soft and warm the light around it is |
 | `chase_pointer` | runs after the pointer for `seconds`; `swats`: shoves it away once it has it |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
 | `charades` / `charades_over` | the answers to choose from in a round of charades, those already wrong, round and score / take them away |
@@ -217,6 +219,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
+| `support_lost` | the window it leaned or lay on was taken away and it fell over |
 | `pointer_waved` | the pointer goes to and fro in front of its nose |
 | `chase` | `caught` or `escaped`: how `chase_pointer` ended |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
@@ -343,6 +346,15 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   end-to-end `demo-sit --down <way>`.
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
   end-to-end test `demo-sit` (`--dropped`: let go above it).
+* **Lying and leaning** (`perch.rs` `How`): `sit_on_window` with `lies` puts it on its belly, which needs a longer edge.
+  `Percher::lean` finds the nearest side of a window that is there at the height of its back or shoulder, with free floor
+  beside it (`find_side`), and sends `lean_on_window`. A window that comes closer pushes it along; one that goes away more
+  than 8 px, is minimized, maximized or closed sends `leave_seat` with `window_gone`, and `Controller::lose_support` lets it
+  fall over as a ragdoll and answers `support_lost`. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
+  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. Console `rest <belly|floor|beside>`.
+* **Shadows and light**: `shadows.rs` puts soft ellipses (`PropShape::Soft`) just behind the figure where it touches
+  something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the
+  dark. The daemon takes the hour and, on Windows, whether apps are set to dark (`DesktopAdapter::prefers_dark`).
 
 ### 4.3 Peeking and making room
 
@@ -713,6 +725,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   balances, enjoys, falls off), `seat_shaken` comes back. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
 * **Pranks** (setting `mischief`, off at first): pointer, front, icons; at least 14 minutes apart, never in quiet hours, full screen, a
   meeting or before others. What the user does within 90 s is the answer (`answers_prank`) and shapes its traits; a shy figure tidies up.
+* **Threads over days** (`threads.rs`): each figure may have one goal (`Goals` in its `Nature`: book, handstand, fish; the traits weigh
+  the choice), at most two turns a day and five to eight good ones until it is reached, then two days without. `practises` uses a free
+  moment for it, `worked_on` takes real handstands, reading and fishing. `Habits::hours` counts on which days the user was there in which
+  hour, so `take_late` speaks up once a night only if that is unusual (silent in quiet hours). `Rivalry` counts lost games in a row; from
+  three on it wants a rematch on a later day. All of it stands in the context of the model; without the words of a language it stays silent.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.

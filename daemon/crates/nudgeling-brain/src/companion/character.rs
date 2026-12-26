@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use super::friends::Manner;
 use super::needs::{Character as _, Taste, Temperament};
 use super::pastimes::PASTIMES;
+use super::threads::Goals;
 use super::{Companion, Now};
 use crate::mood::XorShift;
 use words::{Chemistry, Moment, Words};
@@ -87,7 +88,7 @@ impl Trait {
 
 /// How strong each trait is, 0..1, in the order of [`Trait::ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Traits([f32; 6]);
+pub struct Traits(pub(super) [f32; 6]);
 
 impl Traits {
     /// How strong it is, 0..1.
@@ -236,6 +237,8 @@ pub struct Nature {
     fed_on: [Option<NaiveDate>; FOODS],
     /// The same for what it does for minutes.
     pastimes: [f32; PASTIMES.len()],
+    /// What it wants to achieve.
+    pub(super) goals: Goals,
 }
 
 impl Nature {
@@ -281,11 +284,11 @@ pub struct Characters {
 }
 
 impl Characters {
-    fn nature(&self) -> Option<&Nature> {
+    pub(super) fn nature(&self) -> Option<&Nature> {
         self.known.get(&self.now)
     }
 
-    fn nature_mut(&mut self) -> Option<&mut Nature> {
+    pub(super) fn nature_mut(&mut self) -> Option<&mut Nature> {
         if self.now.is_empty() {
             return None;
         }

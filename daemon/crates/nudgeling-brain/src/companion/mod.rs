@@ -34,6 +34,7 @@ pub mod recurrence;
 pub mod routine;
 mod speaker;
 pub mod tasks;
+pub mod threads;
 pub mod touch;
 pub mod will;
 pub mod wishes;
@@ -204,6 +205,8 @@ pub struct CompanionState {
     pub evening: Evening,
     /// Alarms whose words it kept to itself while others watched.
     pub withheld: Vec<String>,
+    /// How the games against the user went.
+    pub rivalry: threads::Rivalry,
 }
 
 /// It falls asleep or wakes up.
@@ -481,6 +484,7 @@ impl Companion {
                 self.greeting = Some((now.ms, greeting, punctual));
             }
         }
+        self.state.habits.sees(now.day, now.hour());
         // Stored about once a minute, that is precise enough.
         if now.ms - self.state.seen_ms >= 60_000 {
             self.state.seen_ms = now.ms;
@@ -1127,8 +1131,8 @@ impl Companion {
         }
         let line = self.lines().board(result, &mut self.speaker);
         let line = match result {
-            BoardResult::AvatarWon => self.has_won(now, line),
-            BoardResult::UserWon => self.has_lost(now, line),
+            BoardResult::AvatarWon => self.match_over(now, false, line),
+            BoardResult::UserWon => self.match_over(now, true, line),
             BoardResult::Draw => line,
         };
         let (stimulus, gesture, face) = match result {
@@ -1191,6 +1195,9 @@ impl Companion {
                 action: IdleAction::Prank(prank),
                 need: Need::Play,
             });
+        }
+        if let Some(idea) = self.practises(now) {
+            return Some(idea);
         }
         if now.ms >= self.next_corner_ms && self.rng.next_f32() < CORNER_CHANCE {
             return Some(Idea {
@@ -1374,6 +1381,10 @@ impl Companion {
             note.push(' ');
             note.push_str(&character);
         }
+        if let Some(goal) = self.goal_note(language) {
+            note.push(' ');
+            note.push_str(&goal);
+        }
         if self.discreet {
             note.push(' ');
             note.push_str(language.pick(
@@ -1381,6 +1392,10 @@ impl Companion {
                 "Others are watching: say nothing private about the user, not even when asked.",
             ));
             return note;
+        }
+        if let Some(rhythm) = self.rhythm_note(at, language) {
+            note.push(' ');
+            note.push_str(&rhythm);
         }
         let about: Vec<String> = self
             .state

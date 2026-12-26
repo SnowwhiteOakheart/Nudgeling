@@ -35,6 +35,7 @@ impl Stage {
                 | M::PushWindow(_)
                 | M::PullWindow(_)
                 | M::SitOnWindow { .. }
+                | M::LeanOnWindow { .. }
                 | M::PeekOverWindow { .. }
                 | M::Avatar { .. }
         ) {
@@ -46,6 +47,7 @@ impl Stage {
                 | M::PushWindow(_)
                 | M::PullWindow(_)
                 | M::SitOnWindow { .. }
+                | M::LeanOnWindow { .. }
                 | M::PeekOverWindow { .. }
                 | M::PlayWithIcon { .. }
                 | M::PlayBall { .. }
@@ -93,7 +95,13 @@ impl Stage {
             M::ReleaseWindow { action_id, outcome } => {
                 self.interaction.release(action_id, outcome, c)
             }
-            M::SitOnWindow { window, seat } => c.sit_on(window, from_point(seat)),
+            M::SitOnWindow { window, seat, lies } => c.sit_on(window, from_point(seat), lies),
+            M::LeanOnWindow {
+                window,
+                at,
+                side,
+                sits,
+            } => c.lean_on(window, from_point(at), side, sits),
             M::SeatMoved { window, seat } => c.move_seat(window, from_point(seat)),
             M::ExploreWindow {
                 window,
@@ -114,7 +122,7 @@ impl Stage {
             }
             M::LeaveSeat {
                 window_gone: true, ..
-            } => c.leave_seat(),
+            } => c.lose_support(),
             M::LeaveSeat { .. } => c.stop_peeking(),
             M::PlayWithIcon {
                 side,
@@ -373,6 +381,7 @@ impl Stage {
                 self.coin.start(heads, &mut self.closeup, c);
             }
             M::RollDice { numbers } => self.dice.start(&numbers),
+            M::SetLight { evening } => self.light.set(evening),
             M::SetRide { how } => c.set_ride(how),
             M::ChasePointer { seconds, swats } => self.chase.start(seconds, swats, c),
             M::PlayBall { skill } => {

@@ -8,6 +8,7 @@ use crate::doll_pose::{self, DollPose};
 use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
 use crate::gesture::{Gesture, side};
+use crate::lounge::Lounge;
 use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::{Hands, Posture};
 use crate::ragdoll::Points;
@@ -41,11 +42,11 @@ pub const CROUCH: (f32, f32) = (0.21, 0.07);
 const PITCH: Vec3 = Vec3::X;
 const ROLL: Vec3 = Vec3::Z;
 
-const ARMS: [[B; 3]; 2] = [
+pub(crate) const ARMS: [[B; 3]; 2] = [
     [B::RightUpperArm, B::RightLowerArm, B::RightHand],
     [B::LeftUpperArm, B::LeftLowerArm, B::LeftHand],
 ];
-const LEGS: [[B; 3]; 2] = [
+pub(crate) const LEGS: [[B; 3]; 2] = [
     [B::RightUpperLeg, B::RightLowerLeg, B::RightFoot],
     [B::LeftUpperLeg, B::LeftLowerLeg, B::LeftFoot],
 ];
@@ -79,6 +80,8 @@ pub(crate) struct Ik {
     /// Where it touches a friend it greets, world space.
     pub(crate) meeting: Option<Vec3>,
     pub(crate) posture: Posture,
+    /// Sits on the floor, leans or lies on its belly.
+    pub(crate) lounge: Lounge,
     /// How far the legs dangle (1 = sitting) and the time for it.
     pub(crate) dangle: f32,
     pub(crate) dangle_time: f32,
@@ -111,6 +114,7 @@ impl Ik {
             gesture_time: 0.0,
             meeting: None,
             posture: Posture::default(),
+            lounge: Lounge::default(),
             dangle: 0.0,
             dangle_time: 0.0,
             grounded: 0.0,
@@ -151,6 +155,7 @@ impl Ik {
         self.raise_leg(skeleton);
         self.stand_on_hands(skeleton);
         self.move_legs(skeleton);
+        self.lounge.lay(skeleton, self.height);
         if self.soles.weight > 0.001 {
             solve_leg(
                 skeleton,
@@ -168,8 +173,11 @@ impl Ik {
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
         let looks = self.look_weight * self.gesture.map_or(1.0, |g| g.gaze(t));
-        let gaze = if looks > 0.001 {
-            self.look(skeleton, to_model.transform_point3(self.look_target), looks)
+        let target = to_model.transform_point3(self.look_target);
+        let gaze = if let Some(gaze) = self.lounge.look(skeleton, target, looks) {
+            gaze
+        } else if looks > 0.001 {
+            self.look(skeleton, target, looks)
         } else {
             (0.0, 0.0)
         };
@@ -191,6 +199,9 @@ impl Ik {
             }
         } else {
             self.pose_idle_hands(skeleton);
+            if self.gesture.is_none() {
+                self.lounge.hands(skeleton, self.height);
+            }
             if let Some(gesture) = self.gesture {
                 self.pose_hands(skeleton, gesture, to_model);
             }
@@ -552,7 +563,7 @@ impl Ik {
 }
 
 /// Degrees to the left (+X) and down.
-fn yaw_pitch(direction: Vec3) -> (f32, f32) {
+pub(crate) fn yaw_pitch(direction: Vec3) -> (f32, f32) {
     let flat = direction.x.hypot(direction.z);
     (
         direction.x.atan2(direction.z).to_degrees(),
@@ -597,7 +608,13 @@ fn hand_turn(skeleton: &Skeleton, is_left: bool, fingers: Vec3, palm: Vec3) -> O
 
 /// Turns the hand from its rest (T-pose, palm down) to where fingers and palm
 /// should point. The forearm takes half of the twist, as a real one does.
-fn aim_hand(skeleton: &mut Skeleton, is_left: bool, fingers: Vec3, palm: Vec3, weight: f32) {
+pub(crate) fn aim_hand(
+    skeleton: &mut Skeleton,
+    is_left: bool,
+    fingers: Vec3,
+    palm: Vec3,
+    weight: f32,
+) {
     let [_, lower, hand] = ARMS[usize::from(is_left)];
     let (Some(lower), Some(hand), Some(wanted)) = (
         skeleton.bone(lower),
@@ -625,7 +642,13 @@ fn solve_leg(skeleton: &mut Skeleton, is_left: bool, target: Vec3, weight: f32) 
     skeleton.set_turn(foot, before);
 }
 
-fn solve_limb(skeleton: &mut Skeleton, bones: [B; 3], target: Vec3, weight: f32, pole_hint: Vec3) {
+pub(crate) fn solve_limb(
+    skeleton: &mut Skeleton,
+    bones: [B; 3],
+    target: Vec3,
+    weight: f32,
+    pole_hint: Vec3,
+) {
     let [Some(upper), Some(lower), Some(end)] = bones.map(|b| skeleton.bone(b)) else {
         return;
     };

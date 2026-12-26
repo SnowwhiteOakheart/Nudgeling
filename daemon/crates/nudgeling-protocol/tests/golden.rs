@@ -1118,7 +1118,11 @@ fn memories() {
 fn sitting_on_windows() {
     let (window, seat) = (WindowId(4242), ScreenPoint::new(640, 300));
     assert_daemon(
-        &DaemonToStage::SitOnWindow { window, seat },
+        &DaemonToStage::SitOnWindow {
+            window,
+            seat,
+            lies: false,
+        },
         json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}}),
     );
     assert_daemon(
@@ -1138,6 +1142,38 @@ fn sitting_on_windows() {
             window_gone: true,
         },
         json!({"type": "leave_seat", "window": 4242, "window_gone": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::SitOnWindow {
+            window,
+            seat,
+            lies: true,
+        },
+        json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}, "lies": true}),
+    );
+    for (sits, wire) in [
+        (
+            false,
+            json!({"type": "lean_on_window", "window": 4242, "at": {"x": 640, "y": 300}, "side": "left"}),
+        ),
+        (
+            true,
+            json!({"type": "lean_on_window", "window": 4242, "at": {"x": 640, "y": 300}, "side": "left", "sits": true}),
+        ),
+    ] {
+        assert_daemon(
+            &DaemonToStage::LeanOnWindow {
+                window,
+                at: seat,
+                side: HorizontalDirection::Left,
+                sits,
+            },
+            wire,
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::SetLight { evening: 0.5 },
+        json!({"type": "set_light", "evening": 0.5}),
     );
     assert_daemon(
         &DaemonToStage::PlayWithIcon {
@@ -1755,6 +1791,7 @@ fn playing_without_a_menu() {
             json!({"type": "seat_shaken", "how": name}),
         );
     }
+    assert_stage(&StageToDaemon::SupportLost, json!({"type": "support_lost"}));
     assert_stage(
         &StageToDaemon::PointerWaved,
         json!({"type": "pointer_waved"}),

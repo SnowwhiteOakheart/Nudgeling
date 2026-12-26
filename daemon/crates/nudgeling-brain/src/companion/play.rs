@@ -124,6 +124,29 @@ impl Companion {
         }
     }
 
+    /// The window it leaned or lay on was taken away and it fell over. Shy it is
+    /// embarrassed, otherwise indignant.
+    pub fn support_lost(&mut self, now: Now) -> Reaction {
+        self.user_active(now);
+        self.postpone_idle(now);
+        let traits = self.traits();
+        let gentle = traits.of(Trait::Shy).max(traits.of(Trait::Affectionate));
+        let bold = [Trait::Cheeky, Trait::Cocky, Trait::Proud, Trait::Moody]
+            .map(|t| traits.of(t))
+            .into_iter()
+            .fold(0.0, f32::max);
+        Reaction {
+            stimulus: Some(Stimulus::Startled),
+            face: Some(if gentle > bold {
+                (Expression::Blush, 3200)
+            } else {
+                (Expression::Angry, 2600)
+            }),
+            gesture: None,
+            line: self.character_words(Moment::SupportLost, 2.0),
+        }
+    }
+
     /// Somebody taps it on the shoulder: it turns and asks. `None`: too often,
     /// now that is a poke.
     pub fn tapped(&mut self, now: Now) -> Option<Reaction> {

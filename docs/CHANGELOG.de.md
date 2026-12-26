@@ -40,6 +40,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Klick auf eine freie Stelle des Desktops oder die obere Kante eines Fensters, und deine Figur kommt nachsehen. Wedle mit dem Mauszeiger vor ihrer Nase, und sie rennt ihm nach oder schlägt ihn weg.
 - Deine Figur unterscheidet Berührungen: Tippst du ihr auf die Schulter, wendet sie sich dir zu, ein Pieks in die Seite kitzelt, und langsames Streicheln über den Kopf beruhigt sie.
 - Wenn du es erlaubst, spielt deine Figur harmlose Streiche: Sie schubst den Mauszeiger weg, stellt sich vor dein Fenster oder vertauscht zwei Symbole auf dem Desktop, die von selbst zurückkommen. Ob du lachst oder schimpfst, sie antwortet auf ihre Art und merkt es sich. Anfangs aus, in den Einstellungen unter Verhalten.
+- Deine Figur macht es sich an deinen Fenstern bequem: Sie sitzt mit dem Rücken an einem auf dem Boden, lehnt lässig an seiner Seite oder liegt oben auf dem Bauch, das Kinn in den Händen, und wippt mit den Füßen. Ziehst du ihr das Fenster weg, kippt sie um und hat etwas dazu zu sagen.
+- Weiche Schatten zeigen, wo deine Figur den Boden oder ein Fenster berührt. Abends, oder wenn dein Desktop dunkel eingestellt ist, wird ihr Licht sanfter und wärmer, und zum Lesen stellt sie eine kleine Laterne auf.
+- Deine Figur nimmt sich selbst etwas vor, das Tage dauert: ein dickes Buch zu Ende lesen, einen Handstand ohne Umfallen schaffen oder einen Goldkarpfen fangen. Du siehst sie üben, seufzen, wenn es hakt, und jubeln, wenn es geschafft ist.
+- Sie merkt, wenn du ungewöhnlich spät noch wach bist, und nach Tagen ohne dich begrüßt dich jede Figur auf ihre Art, von überglücklich bis vorwurfsvoll.
+- Verliert sie mehrere Spiele hintereinander, bittet sie an einem anderen Tag um Revanche, und ihr erster Sieg danach wird gefeiert.
 
 ### Changed
 

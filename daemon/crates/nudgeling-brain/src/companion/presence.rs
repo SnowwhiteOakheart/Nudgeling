@@ -48,6 +48,12 @@ impl Presence {
         now - self.last_active < PAUSE_MS
     }
 
+    /// How long the user has been there without a pause.
+    #[must_use]
+    pub const fn stays_ms(&self, now: i64) -> i64 {
+        now - self.working_since
+    }
+
     /// Time for a break suggestion? Counts it as given.
     pub fn break_due(&mut self, now: i64) -> bool {
         let due = self.is_present(now)

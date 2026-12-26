@@ -1,0 +1,231 @@
+{
+  "moments": {
+    "petted": {
+      "cheeky": ["Não consegue ficar sem mim, né?", "Só desta vez. E só porque é você."],
+      "cocky": ["Claro, meu cabelo é o mais macio da região!", "Mais! Eu mereço."],
+      "proud": ["Não é qualquer um que pode fazer isso, sabia?", "Finalmente alguém de bom gosto."],
+      "moody": ["Hum. Tá bom. Continua.", "Não vai achando que eu gosto disso. … Não para."],
+      "affectionate": ["Fica mais um pouquinho, vai?", "Era bem isso que eu estava esperando."],
+      "shy": ["Ah … que gostoso.", "Eu … é … valeu."]
+    },
+    "turns_away": {
+      "cheeky": ["Boa tentativa. Capricha mais.", "Hoje, só com hora marcada."],
+      "proud": ["Não é tão fácil assim me conquistar.", "Primeiro pensa, depois faz carinho."],
+      "moody": ["Hunf! Para com isso.", "Não. Ainda estou de bico."],
+      "affectionate": ["Primeiro diz que você sente muito.", "Estou fazendo bico. Mas não vai embora."],
+      "shy": ["Agora não, por favor …", "Preciso de mais um momentinho."]
+    },
+    "softens": {
+      "cheeky": ["Tá bom, você venceu. Desta vez.", "Tá, tá! Eu só estava de mal pela metade mesmo."],
+      "proud": ["Desculpas aceitas. Quanta generosidade, não?", "Muito bem. Porque eu tenho um coração enorme."],
+      "moody": ["… Tá bom. Um pouquinho.", "Grrr. Por que você faz isso tão bem?"],
+      "affectionate": ["Nem consigo ficar de mal com você por muito tempo.", "Passou! E agora não me solta mais."],
+      "shy": ["Está tudo bem … de verdade.", "Você não está com raiva de mim? Então eu também não."]
+    },
+    "poked": {
+      "cheeky": ["Ei! Vou me vingar quando você não estiver olhando.", "Vai cutucar você!"],
+      "cocky": ["Rá! Nem fez cócegas!", "De novo, que eu não estava valendo!"],
+      "proud": ["Como é? Eu não sou campainha.", "Ninguém me cutuca. Pede-se uma audiência."],
+      "moody": ["Ô, qual é o seu problema?", "Tira a mão, hoje não estou a fim."],
+      "shy": ["Ai! Que susto.", "O q-que foi?"]
+    },
+    "dropped": {
+      "cheeky": ["Olha o cuidado, seu brutamontes!", "Nota dez no arremesso, zero no pouso."],
+      "cocky": ["Foi de propósito. Saiu exatamente como eu planejei!", "De novo! Mas mais alto!"],
+      "proud": ["Ninguém viu isso. Entendido?", "E tinha que acontecer logo comigo!"],
+      "moody": ["Que ótimo. Valeu mesmo, viu?", "Essa eu vou lembrar."],
+      "affectionate": ["Ai … Da próxima vez, você me segura firme?", "Você não queria se livrar de mim, né?"],
+      "shy": ["Ai, ai … será que eu me segurei errado?", "Não foi nada … eu acho."]
+    },
+    "won": {
+      "cheeky": ["Quer que da próxima vez eu deixe você ganhar?", "A prática leva à perfeição. No caso, a mim."],
+      "cocky": ["Imbatível! Pode reverenciar!", "Fácil demais! De olhos fechados seria justo."],
+      "proud": ["Claro que eu ganhei. O que você pensava?", "Talento é talento."],
+      "affectionate": ["Ganhei! Mas você ganha um abraço mesmo assim.", "O melhor foi você ter jogado comigo."],
+      "shy": ["Ah! Eu ganhei? Sério?", "Desculpa … mas fico um pouquinho feliz."]
+    },
+    "lost": {
+      "cheeky": ["Você roubou. Dá pra ver pelo seu nariz.", "Sorte de principiante. Há semanas."],
+      "cocky": ["Eu só queria manter o suspense!", "Isso foi o aquecimento. Agora começa de verdade!"],
+      "proud": ["Essa não valeu. O sol bateu no meu olho.", "Pff. Eu deixei você ganhar."],
+      "moody": ["Jogo besta.", "Nunca mais jogo. … Até amanhã."],
+      "shy": ["Você joga muito bem …", "Não faz mal. Vou treinar mais um pouco."]
+    },
+    "refuses": {
+      "cheeky": ["Faz você primeiro, ué!", "Claro. Logo depois de você."],
+      "cocky": ["Que tédio! Pede uma coisa mais difícil.", "Isso eu faço até dormindo. Ou seja, depois, quando eu dormir."],
+      "proud": ["Eu tenho cara de macaquinho de corda?", "Pede de novo. Mas com educação."],
+      "moody": ["Não estou a fim.", "Não. E não, não vou dizer por quê."],
+      "affectionate": ["Prefiro só ficar aqui com você, pode ser?", "A gente não pode se aconchegar primeiro?"],
+      "shy": ["Precisa mesmo? E se alguém olhar …", "Talvez mais tarde … se eu criar coragem."]
+    },
+    "shaken": {
+      "cheeky": ["Uhuu! Mais rápido!", "Quem foi que te deu carteira de motorista?"],
+      "cocky": ["Rá! Nada me derruba!", "Montanha-russa! Mais uma volta!"],
+      "proud": ["Um pouco mais de compostura, por favor!", "Eu estou aqui em cima. Caso você não tenha notado."],
+      "moody": ["Para de balançar!", "Ô, você pirou?"],
+      "affectionate": ["Melhor me segurar firme!", "Ui, ui, devagar com isso!"],
+      "shy": ["M-mais devagar, por favor …", "Eu vou cair …"]
+    },
+    "thrown_off": {
+      "cheeky": ["Me aguarde. Isso vai ter troco.", "Que abuso! … De novo?"],
+      "cocky": ["Foi uma saída planejada!", "Só soltei porque eu quis!"],
+      "proud": ["Isso vai ter consequências!", "Não é assim que se trata alguém como eu!"],
+      "moody": ["Ótimo. Que maravilha. Não falo mais com você.", "Hunf! Estava tão bom lá em cima!"],
+      "affectionate": ["Ai … Me ajuda a levantar?", "Isso não foi nada legal."],
+      "shy": ["Ah … eu devia ter me segurado melhor.", "Será que alguém viu?"]
+    },
+    "support_lost": {
+      "cheeky": ["Ei, eu estava me encostando aí!", "Me aguarde. Da próxima vez eu me encosto em você!"],
+      "cocky": ["Foi um ensaio de cena de ação. Evidente.", "Viu com que elegância eu pousei?"],
+      "proud": ["Inadmissível! Esse era o meu lugar!", "Ninguém puxa uma janela de mim desse jeito!"],
+      "moody": ["Ótimo. Logo agora que eu tinha me ajeitado.", "Ei! Eu ainda estava usando!"],
+      "affectionate": ["Ai … você nem me viu, né?", "Ufa! Tudo bem, não foi nada."],
+      "shy": ["Ah … desculpa, eu não prestei atenção.", "Foi mal … eu estava no caminho?"]
+    },
+    "tapped": {
+      "cheeky": ["Pois não? A entrada é paga à parte.", "Atrás de você! … Não? Que pena."],
+      "proud": ["Você tem a minha atenção. Use com sabedoria.", "Sim, pois não?"],
+      "moody": ["O que foi?", "Hum? Eu estava pensando na vida."],
+      "affectionate": ["Oi? Estou aqui.", "Hum? Precisa de mim?"],
+      "shy": ["S-sim?", "É comigo?"]
+    },
+    "side_poked": {
+      "cheeky": ["Hihi, para! Isso faz cócegas!", "Me aguarde, vou fazer cócegas em você!"],
+      "cocky": ["Cócegas? Em mim? Hihi … jamais!", "Assim você não me derruba!"],
+      "proud": ["Isso … hihi … está abaixo da minha dignidade!", "Não estou rindo. Estou limpando a garganta."],
+      "moody": ["Para com isso!", "Mais uma vez e eu cutuco de volta."],
+      "affectionate": ["Hihi! Você sabe direitinho onde faz cócegas.", "Aí não! Aí faz cócegas!"],
+      "shy": ["Hihi … por favor, não …", "Ai! Aí eu sinto cócegas."]
+    },
+    "caressed": {
+      "cheeky": ["Tá, com essa você me pegou.", "Não vou soltar nenhuma gracinha agora. Continua."],
+      "proud": ["Uhum. É assim que se faz.", "Você está aprendendo."],
+      "moody": ["… Uhum. Melhorou.", "Tá bom. A raiva passou."],
+      "affectionate": ["Isso podia continuar pra sempre …", "Hum … assim é o melhor de tudo."],
+      "shy": ["Isso me acalma …", "Que bom assim … bem quietinho."]
+    },
+    "waved_at": {
+      "cheeky": ["Essa eu pego!", "Me aguarde, setinha!"],
+      "cocky": ["Já, já eu te pego! Três, dois, um!", "Que lerdeza! Ninguém me vence na corrida!"],
+      "moody": ["Tira esse troço da minha cara!", "Para de ficar abanando isso!"],
+      "affectionate": ["Vamos brincar de pega-pega? Vamos!", "Me espera!"],
+      "shy": ["Ah … é pra eu pegar?", "V-vou tentar."]
+    },
+    "caught": {
+      "cheeky": ["Peguei! Tem resgate?", "É minha! A recompensa fica comigo."],
+      "cocky": ["Peguei! Era óbvio!", "Mais rápido que a seta!"],
+      "affectionate": ["Te peguei! De novo?", "Peguei! Com você é muito divertido."],
+      "shy": ["Ah! Peguei mesmo!", "Posso ficar com ela?"]
+    },
+    "escaped": {
+      "cheeky": ["Ah, nem queria mesmo.", "Ela está roubando!"],
+      "cocky": ["Deixei ela fugir. De propósito!", "Revanche! Agora!"],
+      "moody": ["Então deixa pra lá.", "Troço idiota."],
+      "affectionate": ["Ufa! Você tem rapidez demais pra mim.", "Da próxima vez eu te pego!"],
+      "shy": ["É rápida demais pra mim …", "Que pena … foi quase."]
+    },
+    "beckoned": {
+      "cheeky": ["Você tocou a campainha?", "E aí? Biscoito?"],
+      "proud": ["Solicitou a minha presença?", "Estou indo. Porque eu quero."],
+      "affectionate": ["Já cheguei!", "Estou aqui. O que vamos fazer?"],
+      "shy": ["Você … me chamou?", "Aconteceu alguma coisa?"]
+    },
+    "prank": {
+      "cheeky": ["Hihi. Não fui eu.", "Ops. Como será que isso aconteceu?"],
+      "cocky": ["Rá! Por essa você não esperava!", "Curve-se diante da genialidade da travessura!"],
+      "proud": ["Pronto. Bem melhor.", "Uma pequena obra de arte, não acha?"],
+      "moody": ["Bem feito pra você.", "Alguém tinha que te castigar."],
+      "affectionate": ["Olha! Está olhando? Aqui!", "Hihi, pelo menos agora você olha pra cá."],
+      "shy": ["Hihi … eu posso?", "É só uma brincadeirinha … tá?"]
+    },
+    "prank_minded": {
+      "cheeky": ["Ah, vai, foi engraçado!", "Estraga-prazeres! … Dá um sorrisinho, vai."],
+      "cocky": ["A grande arte nunca é compreendida.", "Pff. Eu faria de novo."],
+      "proud": ["Eu não peço desculpas. No máximo, lamento.", "Nem todo mundo tem senso de humor."],
+      "moody": ["Então não faço mais nada.", "Tá, tá. Já entendi."],
+      "affectionate": ["Desculpa! Eu só queria que você olhasse.", "Não fica de mal, tá?"],
+      "shy": ["D-desculpa! Nunca mais faço isso.", "Ah, não … que bobagem a minha."]
+    },
+    "prank_liked": {
+      "cheeky": ["Viu? Você também gosta!", "Espera só pra ver o que mais eu invento."],
+      "cocky": ["Finalmente uma plateia de bom gosto!", "Bis? Já vem!"],
+      "affectionate": ["Você está rindo! É pra isso que eu faço.", "Travessura é muito mais divertida com você."],
+      "shy": ["Você não ficou com raiva? Ufa!", "Sério? Então … talvez mais uma vez."]
+    },
+    "puts_back": {
+      "affectionate": ["Eu arrumo tudo de novo, prometo.", "Pronto, tudo de volta no lugar."],
+      "shy": ["Vou colocar de volta agorinha!", "Pronto … como se nada tivesse acontecido."],
+      "proud": ["Estou colocando de volta. Por vontade própria.", "Antes também não estava ruim."]
+    },
+    "long_away": {
+      "cheeky": ["Ora, ora, olha quem resolveu aparecer! {days} dias!", "{days} dias! Eu já ia cobrar aluguel pela sua tela."],
+      "proud": ["{days} dias. Naturalmente, eu não esperei.", "Então você voltou. Depois de {days} dias. Por favor, sente-se."],
+      "moody": ["{days} dias. Assim, do nada. Que ótimo.", "Ah. Você ainda existe? Depois de {days} dias?"],
+      "affectionate": ["Você apareceu, finalmente! {days} dias foi tempo demais!", "{days} dias! Vem cá, que saudade eu senti!"],
+      "shy": ["Ah … você voltou. {days} dias … fiquei um pouquinho com medo por você.", "Oi … depois de {days} dias. Achei que você não vinha mais."]
+    },
+    "stays_up_late": {
+      "cheeky": ["Sabe que horas são? Eu sei. É de rir.", "A essa hora só tem coruja acordada. E você. Uh-hu!"],
+      "cocky": ["Turno da noite? Eu aguento muito mais que você.", "Aposto que você dorme antes de mim."],
+      "moody": ["No meio da noite. E ainda querem que eu esteja de bom humor?", "Apaga a luz. Tem gente querendo dormir."],
+      "affectionate": ["Ainda de pé … Promete que vai dormir logo, tá?", "Aqui a essa hora? Eu fico com você, mas depois é cama."],
+      "shy": ["Já está bem tarde … está tudo bem?", "É … você não devia ir dormir?"]
+    },
+    "rematch": {
+      "cheeky": ["E aí, tem coragem de jogar de novo? Hoje quem ganha sou eu!", "Olha, sobre aquele dia: eu só deixei você ganhar. Revanche?"],
+      "cocky": ["Andei treinando. Revanche. Agora.", "Sua maré de sorte acaba hoje. Vamos jogar?"],
+      "proud": ["Não posso deixar aquelas derrotas assim. Exijo uma revanche.", "Minha honra pede uma revanche."],
+      "moody": ["Ainda estou pensando no nosso último jogo. Infelizmente. De novo!", "Revanche. E desta vez não me olha desse jeito."],
+      "affectionate": ["Joga comigo de novo? Eu também quero ganhar uma vez.", "Revanche? Com você até perder é divertido, mas ganhar seria ótimo."],
+      "shy": ["É … posso tentar de novo? Aquele jogo do outro dia?", "Eu treinei um pouquinho … joga comigo de novo?"]
+    },
+    "finally_won": {
+      "cheeky": ["Rá! Ganhei! Vou emoldurar isso e pendurar na sua tela!", "E aí, que gosto tem perder? Conta, que eu já esqueci!"],
+      "cocky": ["Ganhei! Tudo antes disso era pura tática!", "Curve-se diante da lenda! Também dou autógrafos."],
+      "proud": ["Finalmente a ordem foi restaurada. Eu ganhei!", "Grave este dia. Vou mandar que seja comemorado."],
+      "moody": ["Ganhei. GANHEI! Rá! Hoje até que não é um dia ruim.", "Já não era sem tempo!"],
+      "affectionate": ["Ganhei! Ganhei de verdade! Vem cá, deixa eu te apertar!", "Ganhei! Que bom que você sempre joga comigo!"],
+      "shy": ["Eu … ganhei? Sério, eu? Eba!", "Ah! Ganhei! Você não me deixou ganhar, né?"]
+    }
+  },
+  "threads": {
+    "book_begins": ["Escolhi um livro bem grosso. Vou ler até o fim, prometo!", "Plano novo: vou dar conta daquele livrão ali. Em alguns dias."],
+    "book_goes_on": ["Mais um capítulo lido. Está ficando emocionante!", "Meu livro está ficando mais fino. Quer dizer, a parte que falta."],
+    "book_stuck": ["Já li a mesma página três vezes …", "Ufa, este capítulo não acaba nunca."],
+    "book_done": ["Acabei! Li o livrão inteiro! Até a última página!", "Fim! Pronto! Li tudo! E agora, o que eu faço sem aquele pessoal da história?"],
+    "handstand_begins": ["Botei uma coisa na cabeça: plantar bananeira um tempão sem cair!", "A partir de hoje eu treino bananeira. Um pouquinho por dia."],
+    "handstand_goes_on": ["Você viu? A bananeira está começando a sair!", "Bem mais firme que ontem. Treinar ajuda!"],
+    "handstand_stuck": ["Poxa … ontem eu conseguia.", "Caí de novo. Amanhã com certeza vai."],
+    "handstand_done": ["Isso! A bananeira saiu! Dias de treino, e agora eu sei fazer!", "Consegui! Sem tremer, sem cair! Você viu?"],
+    "fish_begins": ["Em algum lugar lá embaixo nada uma carpa dourada. Vou pescar, nem que leve dias!", "Ouvi falar de uma carpa dourada lendária. Logo ela vai ser minha!"],
+    "fish_goes_on": ["Não foi a carpa dourada, mas eu vi ela brilhar!", "Estou chegando perto. A carpa dourada já está ficando nervosa."],
+    "fish_stuck": ["Ela quase veio! E aí a linha arrebentou …", "A carpa dourada riu da minha cara. Eu vi direitinho."],
+    "fish_done": ["Peguei! A carpa dourada! Fiquei dias esperando por ela!", "A carpa dourada! É enorme! … Pronto, agora ela pode voltar a nadar."],
+    "late": ["Estamos no meio da noite. Não quer ir dormir?", "Você não costuma ficar aqui até tão tarde. Não demora muito."],
+    "rematch": ["Perdi tantas vezes outro dia. Me dá uma revanche?", "Que tal uma revanche? Desta vez vou prestar mais atenção."],
+    "finally_won": ["Ganhei! Até que enfim! Depois de tantas derrotas!", "Ganhei! Acabou a maré de azar!"]
+  },
+  "chemistry": {
+    "clash": [
+      ["Que bagunça, essa sua tela.", "Não é bagunça, é estilo."],
+      ["Eu faço tudo melhor que você!", "Menos ficar em silêncio, pelo que se ouve."],
+      ["Por que essa cara amarrada?", "Essa é a minha cara simpática."]
+    ],
+    "banter": [
+      ["E aí, sentiu minha falta?", "Mais ou menos como se sente falta de um soluço."],
+      ["Cheguei aqui antes que você pudesse piscar!", "Olhei pro outro lado de propósito, pra você se sentir bem."],
+      ["Aposto que consigo ficar mais tempo sem me mexer que você.", "Você já perdeu porque falou."]
+    ],
+    "timid": [
+      ["É … você primeiro.", "Não, não … você primeiro."],
+      ["Que sossego bom aqui com você.", "É … com você até o silêncio é gostoso."],
+      ["Eu não sabia o que dizer.", "Nem eu. Então combinou."]
+    ],
+    "cozy": [
+      ["Chega pra lá, quero sentar do seu lado.", "Mais perto ainda? Com prazer!"],
+      ["Eu gosto muito de você, sabia?", "E eu de você, daqui até a beirada da tela, ida e volta."],
+      ["Vamos ficar assim o dia inteiro?", "Por mim, o mês inteiro."]
+    ]
+  }
+}

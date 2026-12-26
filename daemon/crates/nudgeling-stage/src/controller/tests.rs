@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
+use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::{
-    Descent, Locomotion, MoodLabel, ScreenRect, Viseme, VisemeFrame, WindowId,
+    Descent, HorizontalDirection, Locomotion, MoodLabel, ScreenRect, Viseme, VisemeFrame, WindowId,
 };
 
 use super::carry::Carry;
@@ -108,7 +109,7 @@ fn sits_on_windows() {
     let (mut c, seen) = controller_and_rig();
     let sunk = vec2(0.0, c.rig().seat_height() * 190.0);
     let hangs_at = 700.0 + 1.6 * REACH * 190.0;
-    c.sit_on(WINDOW, vec2(1500.0, 700.0));
+    c.sit_on(WINDOW, vec2(1500.0, 700.0), false);
     assert_eq!(c.seated_on(), None, "has to get there first");
     let mut hung = false;
     for _ in 0..540 {
@@ -144,7 +145,7 @@ fn sits_on_windows() {
     );
 
     let seat = vec2(-1000.0, 500.0);
-    c.sit_on(WINDOW, seat);
+    c.sit_on(WINDOW, seat, false);
     run(&mut c, 11.0);
     assert!(
         c.seated_on().is_some() && c.anchor.x == -1000.0,
@@ -158,7 +159,7 @@ fn sits_on_windows() {
         "hops down before it walks on"
     );
 
-    c.sit_on(WINDOW, vec2(-1000.0, 1100.0));
+    c.sit_on(WINDOW, vec2(-1000.0, 1100.0), false);
     run(&mut c, 9.0);
     assert!(
         c.seated_on().is_some() && !c.perch.climbs,
@@ -170,14 +171,14 @@ fn sits_on_windows() {
     run(&mut c, 3.0);
     c.move_to(vec2(-300.0, 1290.0), Locomotion::Walk, 100.0);
     run(&mut c, 0.5);
-    c.sit_on(WINDOW, seat);
+    c.sit_on(WINDOW, seat, false);
     run(&mut c, 0.5);
     c.leave_seat();
     run(&mut c, 1.0);
     assert!(!c.is_seat_bound(), "changes its mind in the air");
     assert_eq!(c.anchor.y, 1290.0);
     run(&mut c, 1.0);
-    c.sit_on(WINDOW, vec2(-1800.0, 500.0));
+    c.sit_on(WINDOW, vec2(-1800.0, 500.0), false);
     run(&mut c, 0.5);
     assert_eq!(c.perch.state, Perch::Approach);
     c.leave_seat();
@@ -194,7 +195,7 @@ fn is_interrupted_on_the_way_up() {
     c.teleport(vec2(-900.0, 1290.0));
     for state in [Perch::Jump, Perch::Hang, Perch::PullUp] {
         for grabbed in [false, true] {
-            c.sit_on(WINDOW, vec2(-1000.0, 500.0));
+            c.sit_on(WINDOW, vec2(-1000.0, 500.0), false);
             for _ in 0..720 {
                 c.update(DT);
                 if c.perch.state == state {
@@ -241,7 +242,7 @@ fn is_dropped_onto_a_window() {
             run(&mut c, 1.5);
             c.take_events();
             c.let_go();
-            c.sit_on(WINDOW, seat);
+            c.sit_on(WINDOW, seat, false);
             run(&mut c, 3.0);
             assert!(
                 c.seated_on().is_some() && near(c.anchor, seat + sunk),
@@ -256,7 +257,7 @@ fn is_dropped_onto_a_window() {
     c.ragdoll_falls = false;
     c.pick_up(c.anchor);
     c.let_go();
-    c.sit_on(WINDOW, vec2(-1000.0, 1100.0));
+    c.sit_on(WINDOW, vec2(-1000.0, 1100.0), false);
     c.leave_seat();
     run(&mut c, 3.0);
     assert!(
@@ -266,7 +267,7 @@ fn is_dropped_onto_a_window() {
 }
 
 fn seat_at(c: &mut Controller, seat: Vec2) {
-    c.sit_on(WINDOW, seat);
+    c.sit_on(WINDOW, seat, false);
     for _ in 0..1200 {
         c.update(DT);
         if c.seated_on().is_some() {
@@ -882,7 +883,7 @@ fn knows_when_there_is_nothing_below_its_feet() {
     c.fall_to_floor();
     run(&mut c, 3.0);
     assert!(!seen.borrow().airborne, "down again");
-    c.sit_on(WINDOW, vec2(1500.0, 700.0));
+    c.sit_on(WINDOW, vec2(1500.0, 700.0), false);
     run(&mut c, 9.0);
     assert_eq!(c.seated_on(), Some(WINDOW));
     assert!(!seen.borrow().airborne, "sits on something");
@@ -904,4 +905,51 @@ fn what_it_feels_stays_in_its_face() {
     assert!(c.felt(Expression::Angry) > 0.0);
     c.set_posture(Posture::Natural);
     assert!(c.felt(Expression::Happy) > 0.0, "back to the mood");
+}
+
+#[test]
+fn leans_on_a_window_until_it_is_taken_away() {
+    for (sits, state) in [(true, BodyState::SitOnFloor), (false, BodyState::LeanLeft)] {
+        let (mut c, seen) = controller_and_rig();
+        let wall = c.anchor.x + 400.0;
+        let foot = vec2(wall, c.anchor.y);
+        c.lean_on(WINDOW, foot, HorizontalDirection::Right, sits);
+        run(&mut c, 0.2);
+        assert!(c.seated_on().is_none() && !c.is_free(), "on its way");
+        run(&mut c, 8.0);
+        assert_eq!(c.seated_on(), Some(WINDOW));
+        assert_eq!(seen.borrow().state, state);
+        let gap = wall - c.anchor.x;
+        assert!(gap > 0.0 && gap < 0.3 * c.height_px(), "{gap}");
+        assert!(c.leans_at().is_some());
+        // Pushed along by the window.
+        c.lean_on(
+            WINDOW,
+            foot - vec2(60.0, 0.0),
+            HorizontalDirection::Right,
+            sits,
+        );
+        run(&mut c, 1.0);
+        assert!((wall - 60.0 - c.anchor.x - gap).abs() < 1.0);
+        c.lose_support();
+        assert!(c.seated_on().is_none());
+        let told = c.take_events();
+        assert!(told.contains(&Event::SupportLost), "{told:?}");
+        run(&mut c, 8.0);
+        assert!(c.is_free(), "on its feet again");
+    }
+}
+
+#[test]
+fn lies_on_a_window_and_sits_up() {
+    let (mut c, seen) = controller_and_rig();
+    let seat = vec2(1500.0, 700.0);
+    c.sit_on(WINDOW, seat, true);
+    run(&mut c, 12.0);
+    assert!(c.lies_on_window() && c.is_at_rest());
+    assert_eq!(seen.borrow().state, BodyState::LieOnBelly);
+    assert_eq!(c.anchor, seat, "nothing hangs down");
+    c.sit_up();
+    assert_eq!(seen.borrow().state, BodyState::Sit);
+    assert!(c.anchor.y > seat.y && c.seat_px() == seat);
 }

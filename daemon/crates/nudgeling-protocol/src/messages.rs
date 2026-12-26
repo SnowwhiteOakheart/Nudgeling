@@ -84,6 +84,24 @@ pub enum DaemonToStage {
         window: WindowId,
         /// Place on its upper edge.
         seat: ScreenPoint,
+        /// It lies there on its belly, the chin in its hands.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lies: bool,
+    },
+
+    /// Walk to the side of a window and lean on it until `leave_seat`. Sent
+    /// again when the window comes closer and pushes it along. The stage names
+    /// the window as its seat in [`StageToDaemon::AvatarState`] once it leans.
+    LeanOnWindow {
+        /// Window to lean on.
+        window: WindowId,
+        /// Where the side of the window meets the floor.
+        at: ScreenPoint,
+        /// Where the window is, seen from the avatar.
+        side: HorizontalDirection,
+        /// It sits on the floor with its back to the window instead of standing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        sits: bool,
     },
 
     /// The window below the seated avatar moved.
@@ -117,9 +135,10 @@ pub enum DaemonToStage {
 
     /// Get up from the window and return to the floor.
     LeaveSeat {
-        /// Window it sits on or peeks over.
+        /// Window it sits on, leans on or peeks over.
         window: WindowId,
-        /// The window is closed: nothing left to hide behind.
+        /// The window is closed, or no longer where it was: nothing left to hide
+        /// behind, and who leans or lies there loses the balance.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         window_gone: bool,
     },
@@ -160,6 +179,12 @@ pub enum DaemonToStage {
 
     /// Current mood, drives idle animation set and default expression.
     SetMood(MoodSnapshot),
+
+    /// How the light around it is. Sent after connecting and on change.
+    SetLight {
+        /// `0.0` broad daylight ..= `1.0` a warm, dim evening.
+        evening: f32,
+    },
 
     /// How it takes it when somebody shakes the window it sits on. Sent after
     /// connecting and on change.
@@ -1840,6 +1865,9 @@ pub enum StageToDaemon {
         /// How much.
         how: Shake,
     },
+
+    /// The window it leaned or lay on was taken away and it fell over.
+    SupportLost,
 
     /// The mouse pointer is waved to and fro right in front of it.
     PointerWaved,

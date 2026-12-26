@@ -46,6 +46,7 @@ use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     MonitorFromWindow,
 };
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
@@ -62,7 +63,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, ShowWindowAsync, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_THICKFRAME, WindowFromPoint,
 };
-use windows::core::BOOL;
+use windows::core::{BOOL, w};
 
 pub use test_window::TestWindow;
 
@@ -480,6 +481,26 @@ impl DesktopAdapter for Win32Desktop {
             });
         }
         Ok(key_presses::KeyCounter::count())
+    }
+
+    fn prefers_dark(&self) -> Result<bool> {
+        let mut light = 1_u32;
+        let mut size = size_of::<u32>() as u32;
+        // SAFETY: `light` has room for the `size` bytes of a number, both live
+        // until the call is over.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+                w!("AppsUseLightTheme"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some((&raw mut light).cast()),
+                Some(&raw mut size),
+            )
+        };
+        // Nobody has ever chosen: light.
+        Ok(status.is_ok() && light == 0)
     }
 
     fn idle_time(&self) -> Result<Duration> {

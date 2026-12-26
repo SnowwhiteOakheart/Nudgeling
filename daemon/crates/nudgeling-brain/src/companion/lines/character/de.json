@@ -75,6 +75,14 @@
       "affectionate": ["Aua … Hilfst du mir hoch?", "Das war aber nicht nett von dir."],
       "shy": ["Oh … ich hätte mich besser festhalten müssen.", "Hat das jemand gesehen?"]
     },
+    "support_lost": {
+      "cheeky": ["Hey, ich hab mich da angelehnt!", "Na warte. Beim nächsten Mal lehne ich mich an dich!"],
+      "cocky": ["Das war eine Stuntprobe. Ganz klar.", "Hast du gesehen, wie elegant ich gelandet bin?"],
+      "proud": ["Unerhört! Das war mein Platz!", "Mir zieht man nicht einfach das Fenster weg!"],
+      "moody": ["Toll. Ich hatte es gerade bequem.", "Hey! Da war ich noch dran!"],
+      "affectionate": ["Autsch … du hast mich gar nicht gesehen, oder?", "Uff! Schon gut, nichts passiert."],
+      "shy": ["Oh … Entschuldigung, ich hab nicht aufgepasst.", "Tut mir leid … stand ich im Weg?"]
+    },
     "tapped": {
       "cheeky": ["Ja? Eintritt kostet extra.", "Hinter dir! … Nein? Schade."],
       "proud": ["Du hast meine Aufmerksamkeit. Nutze sie weise.", "Ja, bitte?"],
@@ -149,7 +157,54 @@
       "affectionate": ["Ich räum's wieder auf, versprochen.", "So, alles wieder an seinem Platz."],
       "shy": ["Ich stell's sofort zurück!", "So … als wäre nichts gewesen."],
       "proud": ["Ich stelle das zurück. Freiwillig.", "Vorher war es auch nicht schlecht."]
+    },
+    "long_away": {
+      "cheeky": ["Ach, schau an, wer sich auch mal wieder blicken lässt! {days} Tage!", "{days} Tage! Ich hab schon Miete für deinen Bildschirm verlangt."],
+      "proud": ["{days} Tage. Ich habe selbstverständlich nicht gewartet.", "Du bist also wieder da. Nach {days} Tagen. Bitte, nimm Platz."],
+      "moody": ["{days} Tage. Einfach so. Na toll.", "Ach. Dich gibt es noch? Nach {days} Tagen?"],
+      "affectionate": ["Da bist du ja endlich! {days} Tage waren viel zu lang!", "{days} Tage! Komm her, ich hab dich so vermisst!"],
+      "shy": ["Oh … du bist wieder da. {days} Tage … ich hab mir ein bisschen Sorgen gemacht.", "Hallo … nach {days} Tagen. Ich hab schon gedacht, du kommst nicht mehr."]
+    },
+    "stays_up_late": {
+      "cheeky": ["Weißt du, wie spät es ist? Ich schon. Es ist zum Lachen.", "Um diese Zeit sind nur Eulen wach. Und du. Huhu!"],
+      "cocky": ["Nachtschicht? Ich halte locker länger durch als du.", "Wetten, dass du vor mir einschläfst?"],
+      "moody": ["Mitten in der Nacht. Und ich soll dabei gut gelaunt sein?", "Mach das Licht aus. Manche wollen schlafen."],
+      "affectionate": ["Du bist ja noch wach … Versprich mir, dass du bald schlafen gehst, ja?", "So spät noch? Ich bleib bei dir, aber dann ab ins Bett."],
+      "shy": ["Es ist schon ganz schön spät … geht es dir gut?", "Ähm … solltest du nicht langsam schlafen?"]
+    },
+    "rematch": {
+      "cheeky": ["Na, traust du dich noch mal? Heute gewinne ich!", "Du, wegen neulich: Ich hab dich nur gewinnen lassen. Revanche?"],
+      "cocky": ["Ich habe trainiert. Revanche. Jetzt.", "Deine Glückssträhne endet heute. Spielen wir?"],
+      "proud": ["Diese Niederlagen kann ich so nicht stehen lassen. Ich fordere Revanche.", "Meine Ehre verlangt eine Revanche."],
+      "moody": ["Ich denke immer noch an unser letztes Spiel. Leider. Noch mal!", "Revanche. Und diesmal guckst du nicht so."],
+      "affectionate": ["Spielst du noch mal mit mir? Ich möchte auch einmal gewinnen.", "Revanche? Verlieren macht mit dir auch Spaß, aber gewinnen wäre schön."],
+      "shy": ["Ähm … darf ich es noch mal versuchen? Das Spiel von neulich?", "Ich hab ein bisschen geübt … spielst du noch mal mit mir?"]
+    },
+    "finally_won": {
+      "cheeky": ["Ha! Gewonnen! Das hänge ich mir gerahmt an deinen Bildschirm!", "Und, wie schmeckt Verlieren? Erzähl mal, ich hab es schon vergessen!"],
+      "cocky": ["Gewonnen! Die Serie davor war reine Taktik!", "Verneige dich vor der Legende! Ich nehme auch Autogrammwünsche an."],
+      "proud": ["Na endlich ist die Ordnung wiederhergestellt. Ich habe gewonnen!", "Merk dir diesen Tag. Ich werde ihn feiern lassen."],
+      "moody": ["Gewonnen. GEWONNEN! Ha! Heute ist doch kein schlechter Tag.", "Das wurde auch Zeit!"],
+      "affectionate": ["Ich hab gewonnen! Ich hab wirklich gewonnen! Komm, lass dich drücken!", "Gewonnen! Danke, dass du immer wieder mit mir spielst!"],
+      "shy": ["Ich … hab gewonnen? Wirklich ich? Juhu!", "Oh! Gewonnen! Du hast mich doch nicht gewinnen lassen, oder?"]
     }
+  },
+  "threads": {
+    "book_begins": ["Ich hab mir ein richtig dickes Buch vorgenommen. Das lese ich zu Ende, versprochen!", "Neues Vorhaben: Dieses dicke Buch da schaffe ich. In ein paar Tagen."],
+    "book_goes_on": ["Wieder ein Kapitel geschafft. Es wird gerade spannend!", "Mein Buch wird dünner. Also, der Teil, der noch fehlt."],
+    "book_stuck": ["Jetzt hab ich dieselbe Seite dreimal gelesen …", "Puh, dieses Kapitel zieht sich."],
+    "book_done": ["Fertig! Ich hab das ganze dicke Buch gelesen! Bis zur letzten Seite!", "Ende! Aus! Durchgelesen! Und was mache ich jetzt ohne die Leute darin?"],
+    "handstand_begins": ["Ich hab mir was vorgenommen: einen richtig langen Handstand, ohne umzufallen!", "Ab heute übe ich Handstand. Jeden Tag ein bisschen."],
+    "handstand_goes_on": ["Hast du gesehen? Das wird langsam was mit dem Handstand!", "Schon viel sicherer als gestern. Üben hilft!"],
+    "handstand_stuck": ["Och Mann … gestern ging das noch.", "Wieder umgekippt. Morgen klappt es bestimmt."],
+    "handstand_done": ["Ja! Der Handstand sitzt! Tagelang geübt, und jetzt kann ich ihn!", "Geschafft! Kein Wackeln, kein Umfallen! Hast du das gesehen?"],
+    "fish_begins": ["Irgendwo da unten schwimmt ein Goldkarpfen. Den fange ich, und wenn es Tage dauert!", "Ich hab von einem sagenhaften Goldkarpfen gehört. Der gehört bald mir!"],
+    "fish_goes_on": ["Nicht der Goldkarpfen, aber ich hab ihn blinken sehen!", "Ich komme ihm näher. Der Goldkarpfen wird schon nervös."],
+    "fish_stuck": ["Er war fast dran! Und dann ist die Schnur gerissen …", "Der Goldkarpfen hat mich ausgelacht. Ich hab es genau gesehen."],
+    "fish_done": ["Ich hab ihn! Der Goldkarpfen! Tagelang hab ich auf ihn gewartet!", "Der Goldkarpfen! Er ist riesig! … So, und jetzt darf er wieder schwimmen."],
+    "late": ["Es ist mitten in der Nacht. Willst du nicht langsam schlafen gehen?", "So spät bist du sonst nicht hier. Mach nicht mehr zu lange."],
+    "rematch": ["Ich hab neulich so oft verloren. Gibst du mir eine Revanche?", "Lust auf eine Revanche? Diesmal passe ich besser auf."],
+    "finally_won": ["Gewonnen! Endlich! Nach all den Niederlagen!", "Ich hab gewonnen! Die Pechsträhne ist vorbei!"]
   },
   "chemistry": {
     "clash": [

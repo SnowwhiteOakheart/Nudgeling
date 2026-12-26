@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use chrono::Timelike as _;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
+use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::recurrence::Repeat;
 use nudgeling_protocol::{Descent, Expression, Gesture, HorizontalDirection, LookTarget};
 
@@ -30,6 +31,7 @@ commands:
            touch_nose|finger_to_lips|touch_cheeks|touch_ears|cover_eyes|touch_head|
            touch_belly|touch_shoulders|touch_knees|hands_on_hips|thumbs_up|victory>
   sit [title...]                            sit down on a window
+  rest <belly|floor|beside>                 lie on a window, or sit or stand against its side
   stand                                     get up from it
   peek                                      hide behind a window and look over it
   corner                                    look in from a corner with a giant head
@@ -129,6 +131,8 @@ pub enum ConsoleCommand {
     Ragdoll(bool),
     /// Allow pushing windows unasked, or tell what holds it back.
     Nudges(Option<bool>),
+    /// Lie down on a window or lean against one.
+    Lounge(Lounge),
     /// Hide behind a window and peek over its edge.
     Peek,
     /// Play with an icon of the desktop.
@@ -272,6 +276,12 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["climb"] => ExploreWish::Down(Some(Descent::Climb)),
             ["rope"] => ExploreWish::Down(Some(Descent::Rope)),
             _ => return err("usage: explore [down|jump|climb|rope]"),
+        }),
+        "rest" => ConsoleCommand::Lounge(match rest.as_slice() {
+            ["belly"] => Lounge::Belly,
+            ["floor"] => Lounge::Floor,
+            ["beside"] => Lounge::Beside,
+            _ => return err("usage: rest <belly|floor|beside>"),
         }),
         "peek" => ConsoleCommand::Peek,
         "icon" => ConsoleCommand::Icon,
@@ -592,6 +602,11 @@ mod tests {
                 if title == "my editor"
         ));
         assert_eq!(parse("peek").expect("ok"), Some(ConsoleCommand::Peek));
+        assert_eq!(
+            parse("rest floor").expect("ok"),
+            Some(ConsoleCommand::Lounge(Lounge::Floor))
+        );
+        assert!(parse("rest").is_err());
         assert_eq!(parse("icon").expect("ok"), Some(ConsoleCommand::Icon));
         assert_eq!(parse("corner").expect("ok"), Some(ConsoleCommand::Corner));
         assert_eq!(

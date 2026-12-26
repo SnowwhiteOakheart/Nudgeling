@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
 use super::bond::Care;
@@ -23,6 +24,12 @@ const PUNCTUAL: i32 = 45;
 /// A favourite thing: done this often and clearly more than the rest.
 const DONE_KNOWN: u32 = 8;
 const DONE_LEAD: f64 = 1.3;
+/// The hours of the user fade by this with every day.
+const HOURS_FADE: f32 = 0.93;
+/// They are used to an hour from this many days on ...
+const HOUR_KNOWN: f32 = 3.0;
+/// ... and this share of the days with the most usual one.
+const HOUR_SHARE: f32 = 0.35;
 const DAY_MIN: i32 = 24 * 60;
 
 /// Picked-up habits.
@@ -35,6 +42,12 @@ pub struct Habits {
     pub arrivals: Vec<u16>,
     /// How often they did what together.
     pub done: BTreeMap<Care, u32>,
+    /// On about how many of the last days the user was there in each hour.
+    pub hours: [f32; 24],
+    /// The day and hour that were counted last.
+    pub seen: Option<(NaiveDate, u16)>,
+    /// The last night on which it said that it is late.
+    pub late_on: Option<NaiveDate>,
 }
 
 /// From `a` to `b` around the clock, -720..720.
@@ -74,6 +87,30 @@ impl Habits {
         self.arrivals.push(minute);
         let excess = self.arrivals.len().saturating_sub(ARRIVALS);
         self.arrivals.drain(..excess);
+    }
+
+    /// The user is there in this hour.
+    pub fn sees(&mut self, day: NaiveDate, hour: u16) {
+        if self.seen == Some((day, hour)) {
+            return;
+        }
+        if self.seen.is_none_or(|(then, _)| then != day) {
+            for hour in &mut self.hours {
+                *hour *= HOURS_FADE;
+            }
+        }
+        self.seen = Some((day, hour));
+        if let Some(count) = self.hours.get_mut(usize::from(hour)) {
+            *count += 1.0;
+        }
+    }
+
+    /// The user is often there in this hour.
+    #[must_use]
+    pub fn is_used_to(&self, hour: u16) -> bool {
+        let count = self.hours.get(usize::from(hour)).copied().unwrap_or(0.0);
+        let most = self.hours.iter().copied().fold(0.0, f32::max);
+        count >= HOUR_KNOWN && count >= HOUR_SHARE * most
     }
 
     /// Minute of the day the user usually comes.

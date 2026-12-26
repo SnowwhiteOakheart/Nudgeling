@@ -47,6 +47,8 @@ pub(crate) struct Props {
     sphere: std::ops::Range<u32>,
     cylinder: std::ops::Range<u32>,
     cube: std::ops::Range<u32>,
+    /// Its shape is made by the shader.
+    soft: std::ops::Range<u32>,
     tube_vertices: Cached,
     tube_indices: Cached,
     instances: Cached,
@@ -60,6 +62,7 @@ impl Props {
         let sphere = mesh.add(Mesh::sphere);
         let cylinder = mesh.add(Mesh::cylinder);
         let cube = mesh.add(Mesh::cube);
+        let soft = mesh.add(Mesh::square);
         let buffer = |contents, usage| {
             device.create_buffer_init(&BufferInitDescriptor {
                 label: Some("shapes"),
@@ -73,6 +76,7 @@ impl Props {
             sphere,
             cylinder,
             cube,
+            soft,
             tube_vertices: Cached::new(device, "tubes", BufferUsages::VERTEX, 0),
             tube_indices: Cached::new(device, "tubes", BufferUsages::INDEX, 0),
             instances: Cached::new(device, "props", BufferUsages::VERTEX, 0),
@@ -89,6 +93,7 @@ impl Props {
                 PropShape::Sphere => (false, self.sphere.clone(), transform.w_axis.truncate()),
                 PropShape::Cylinder => (false, self.cylinder.clone(), transform.w_axis.truncate()),
                 PropShape::Cube => (false, self.cube.clone(), transform.w_axis.truncate()),
+                PropShape::Soft => (false, self.soft.clone(), transform.w_axis.truncate()),
                 PropShape::Mesh(mesh) => {
                     let centre = transform.w_axis.truncate();
                     (true, tubes.add(|m| m.copy(mesh)), centre)
@@ -103,14 +108,21 @@ impl Props {
                 continue;
             }
             let [r, g, b, a] = p.color;
+            let is_soft = matches!(p.shape, PropShape::Soft);
             self.draws.push(Draw {
                 tube,
                 indices,
-                blended: a < 0.999,
+                blended: is_soft || a < 0.999,
                 depth: centre.distance_squared(eye),
                 instance: Instance {
                     transform: transform.to_cols_array_2d(),
-                    color: [linear(r), linear(g), linear(b), a.min(1.0)],
+                    // Below zero: soft, see the shader.
+                    color: [
+                        linear(r),
+                        linear(g),
+                        linear(b),
+                        if is_soft { -a.min(1.0) } else { a.min(1.0) },
+                    ],
                 },
             });
         }
@@ -254,6 +266,13 @@ impl Mesh {
         }
     }
 
+    /// Faces +z.
+    fn square(&mut self) {
+        let [a, b, c, d] = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+            .map(|(x, y)| self.push(Vec3::new(x, y, 0.0), Vec3::Z));
+        self.indices.extend([a, b, c, a, c, d]);
+    }
+
     fn cube(&mut self) {
         for (n, u) in [
             (Vec3::X, Vec3::Y),
@@ -334,6 +353,7 @@ mod tests {
         check(Mesh::sphere);
         check(Mesh::cylinder);
         check(Mesh::cube);
+        check(Mesh::square);
         check(|m| {
             m.tube(
                 &[Vec3::ZERO, Vec3::Y, Vec3::Y, Vec3::new(1.0, 1.5, 0.2)],

@@ -33,6 +33,8 @@ pub enum Moment {
     Shaken,
     /// Shaken off.
     ThrownOff,
+    /// The window it leaned or lay on was taken away.
+    SupportLost,
     /// Tapped on the shoulder.
     Tapped,
     /// Poked in its side.
@@ -55,11 +57,19 @@ pub enum Moment {
     PrankLiked,
     /// It puts back what it moved.
     PutsBack,
+    /// The user is back after days.
+    LongAway,
+    /// The user is still up in the middle of the night.
+    StaysUpLate,
+    /// Lost too often, it wants a rematch.
+    Rematch,
+    /// Won at last.
+    FinallyWon,
 }
 
 impl Moment {
     /// All of them.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 26] = [
         Self::Petted,
         Self::TurnsAway,
         Self::Softens,
@@ -70,6 +80,7 @@ impl Moment {
         Self::Refuses,
         Self::Shaken,
         Self::ThrownOff,
+        Self::SupportLost,
         Self::Tapped,
         Self::SidePoked,
         Self::Caressed,
@@ -81,6 +92,53 @@ impl Moment {
         Self::PrankMinded,
         Self::PrankLiked,
         Self::PutsBack,
+        Self::LongAway,
+        Self::StaysUpLate,
+        Self::Rematch,
+        Self::FinallyWon,
+    ];
+}
+
+/// What it says about something that goes on for days, whoever it is.
+#[allow(missing_docs)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Thread {
+    BookBegins,
+    BookGoesOn,
+    BookStuck,
+    BookDone,
+    HandstandBegins,
+    HandstandGoesOn,
+    HandstandStuck,
+    HandstandDone,
+    FishBegins,
+    FishGoesOn,
+    FishStuck,
+    FishDone,
+    Late,
+    Rematch,
+    FinallyWon,
+}
+
+impl Thread {
+    /// All of them.
+    pub const ALL: [Self; 15] = [
+        Self::BookBegins,
+        Self::BookGoesOn,
+        Self::BookStuck,
+        Self::BookDone,
+        Self::HandstandBegins,
+        Self::HandstandGoesOn,
+        Self::HandstandStuck,
+        Self::HandstandDone,
+        Self::FishBegins,
+        Self::FishGoesOn,
+        Self::FishStuck,
+        Self::FishDone,
+        Self::Late,
+        Self::Rematch,
+        Self::FinallyWon,
     ];
 }
 
@@ -107,6 +165,7 @@ impl Chemistry {
 #[derive(Debug, Default, Deserialize)]
 pub struct Words {
     moments: BTreeMap<Moment, BTreeMap<Trait, Vec<String>>>,
+    threads: BTreeMap<Thread, Vec<String>>,
     /// What the visitor says and the answer.
     chemistry: BTreeMap<Chemistry, Vec<(String, String)>>,
 }
@@ -132,14 +191,26 @@ impl Words {
             .map_or(&[], Vec::as_slice)
     }
 
+    pub(in crate::companion) fn thread(&self, thread: Thread) -> &[String] {
+        self.threads.get(&thread).map_or(&[], Vec::as_slice)
+    }
+
     pub(super) fn pairs(&self, chemistry: Chemistry) -> &[(String, String)] {
         self.chemistry.get(&chemistry).map_or(&[], Vec::as_slice)
     }
 }
 
-const FILES: [(Language, &str); 2] = [
+const FILES: [(Language, &str); 10] = [
     (Language::De, include_str!("../lines/character/de.json")),
     (Language::En, include_str!("../lines/character/en.json")),
+    (Language::Es, include_str!("../lines/character/es.json")),
+    (Language::Fr, include_str!("../lines/character/fr.json")),
+    (Language::It, include_str!("../lines/character/it.json")),
+    (Language::Ja, include_str!("../lines/character/ja.json")),
+    (Language::Ko, include_str!("../lines/character/ko.json")),
+    (Language::Pt, include_str!("../lines/character/pt.json")),
+    (Language::Ru, include_str!("../lines/character/ru.json")),
+    (Language::Zh, include_str!("../lines/character/zh.json")),
 ];
 
 #[cfg(test)]
@@ -169,6 +240,11 @@ mod tests {
                     assert_eq!(places(a), places(b), "{:?} {moment:?} {what:?}", file.0);
                     assert!(b.iter().all(|line| !line.trim().is_empty()));
                 }
+            }
+            for thread in Thread::ALL {
+                let lines = words.thread(thread);
+                assert!(lines.len() >= 2, "{:?} {thread:?}", file.0);
+                assert_eq!(lines.len(), first.thread(thread).len(), "{thread:?}");
             }
             for chemistry in Chemistry::ALL {
                 assert!(words.pairs(chemistry).len() >= 2, "{:?}", file.0);

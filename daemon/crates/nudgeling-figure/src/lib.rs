@@ -26,6 +26,7 @@ pub mod gesture;
 mod ik;
 pub mod inspect;
 pub mod load;
+pub mod lounge;
 pub mod model;
 pub mod mood;
 mod moves;

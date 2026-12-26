@@ -400,6 +400,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
                 s.play(8.0);
             }
+            // Relaxed: "belly", "lean", "lean_left", "floor"; "_gone": the window is
+            // taken away.
+            "belly" | "belly_gone" => {
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}, "lies": true}))?;
+                s.play(8.0);
+            }
+            "lean" | "lean_other" | "lean_gone" | "floor" | "floor_other" | "floor_gone" => {
+                let side = if name.ends_with("_other") { "left" } else { "right" };
+                let sits = name.starts_with("floor");
+                s.tell(json!({"type": "lean_on_window", "window": 7, "at": {"x": 1000, "y": 1040}, "side": side, "sits": sits}))?;
+                s.play(7.0);
+            }
+            "evening" => s.tell(json!({"type": "set_light", "evening": 1.0}))?,
+            "read_dark" => {
+                s.tell(json!({"type": "set_light", "evening": 1.0}))?;
+                s.tell(json!({"type": "start_activity", "activity": "read"}))?;
+                s.play(5.2);
+            }
             "icon" => {
                 let pixels: Vec<u32> = (0..64 * 64)
                     .map(|i| if (i / 64 / 8 + i % 64 / 8) % 2 == 0 { 0xFFFF_8000 } else { 0xFF20_60FF })
@@ -628,6 +646,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
  s.play(at.parse::<f32>()?);
  }
             }
+        }
+        if name.ends_with("_gone") {
+            s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true}))?;
+            s.play(0.35);
+            s.save(&folder.join(format!("{name}_falls.png")))?;
+            s.play(4.0);
         }
         if !name.contains('@') {
             s.play(1.1);

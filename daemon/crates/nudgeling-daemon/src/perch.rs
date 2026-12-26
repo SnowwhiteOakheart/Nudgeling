@@ -1,4 +1,5 @@
-//! Lets the buddy sit on the title bar of a window.
+//! Lets the buddy sit or lie on the title bar of a window, or lean against its
+//! side.
 //!
 //! The daemon picks the seat, keeps an eye on the window and streams the seat
 //! while the user moves it. The stage floats there, sits down and reports the
@@ -17,10 +18,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError, WindowInfo};
-use nudgeling_protocol::{DaemonToStage, Descent, ScreenPoint, ScreenRect, WindowId};
+use nudgeling_protocol::{
+    DaemonToStage, Descent, HorizontalDirection, ScreenPoint, ScreenRect, WindowId,
+};
 use tokio::time::Instant;
 
 use crate::ipc::StageHub;
+use crate::life::Stand;
 
 /// How often the seat follows the window.
 const FOLLOW_TICK: Duration = Duration::from_millis(16);
@@ -50,6 +54,19 @@ const CATCH_BELOW_PX: i32 = 90;
 /// Minimize, maximize and close stay free if the edge is long enough.
 const BUTTONS_PX: i32 = 190;
 
+/// Lying it needs this much more of the edge to each side.
+const LYING_PX: i32 = 100;
+/// Moved away this far, a window holds nobody up any more.
+const SLIPS_PX: i32 = 8;
+/// Beside the window it leans on, in percent of its height: while it sits, legs
+/// included, and while it stands.
+const SITTING_ROOM: i32 = 65;
+const STANDING_ROOM: i32 = 45;
+/// Heights between which the side of the window has to be there, in percent of
+/// its height above the floor.
+const BACK_REST: (i32, i32) = (18, 46);
+const SHOULDER_REST: (i32, i32) = (62, 82);
+
 /// Why the buddy cannot sit down.
 #[derive(Debug, thiserror::Error)]
 pub enum PerchError {
@@ -71,6 +88,9 @@ pub enum PerchError {
     /// Other windows or the monitor's border are in the way.
     #[error("no free corner of the window")]
     NoCorner,
+    /// No window comes down far enough beside free floor.
+    #[error("no window to lean on")]
+    NothingToLeanOn,
 }
 
 /// A free stretch of a window's upper edge.
@@ -281,11 +301,115 @@ fn find_landing(
         .map(|(_, index, x)| (index, x))
 }
 
+/// How it makes use of a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// On its upper edge.
+    Sits,
+    /// There as well, on its belly.
+    Lies,
+    /// Behind it, looking over the edge.
+    Peeks,
+    /// Against its side.
+    Leans {
+        /// Where the window is, seen from the buddy.
+        side: HorizontalDirection,
+        /// On the floor instead of standing.
+        sits: bool,
+        /// Heights on the screen where the side has to be there.
+        rest: (i32, i32),
+    },
+}
+
+impl How {
+    const fn is_on_edge(self) -> bool {
+        matches!(self, Self::Sits | Self::Lies)
+    }
+
+    /// Without the window it falls over.
+    const fn needs_support(self) -> bool {
+        matches!(self, Self::Lies | Self::Leans { .. })
+    }
+}
+
+/// Which side of `rect` a buddy leans on that has the window on its `side`.
+const fn leaned_x(rect: ScreenRect, side: HorizontalDirection) -> i32 {
+    match side {
+        HorizontalDirection::Right => rect.x,
+        HorizontalDirection::Left => rect.right(),
+    }
+}
+
+/// Is that side of `windows[index]` there and in front at these heights?
+fn holds(
+    windows: &[WindowInfo],
+    index: usize,
+    side: HorizontalDirection,
+    rest: (i32, i32),
+) -> bool {
+    let window = &windows[index];
+    let x = leaned_x(window.rect, side);
+    let is_there = window.rect.y <= rest.0 && window.rect.bottom() >= rest.1;
+    let covered = windows[..index].iter().map(|w| w.rect).any(|w| {
+        w.x < x + STRIP_PX && w.right() > x - STRIP_PX && w.y < rest.1 && w.bottom() > rest.0
+    });
+    is_there && !window.is_maximized && !covered
+}
+
+/// The nearest side of a window to lean on for a buddy at `stand`: the window,
+/// where it is seen from there, and the heights that carry it.
+fn find_side(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    stand: Stand,
+    sits: bool,
+) -> Option<(usize, HorizontalDirection, (i32, i32))> {
+    let screen = screens
+        .iter()
+        .find(|s| s.x <= stand.at.x && stand.at.x < s.right())?;
+    let part = |percent: i32| stand.height * percent / 100;
+    let (low, high) = if sits { BACK_REST } else { SHOULDER_REST };
+    let rest = (stand.at.y - part(high), stand.at.y - part(low));
+    let room = part(if sits { SITTING_ROOM } else { STANDING_ROOM });
+    (0..windows.len())
+        .flat_map(|index| {
+            [HorizontalDirection::Left, HorizontalDirection::Right].map(|side| (index, side))
+        })
+        .filter(|&(index, side)| {
+            let x = leaned_x(windows[index].rect, side);
+            let outside = x - side.sign() * room;
+            screen.x <= x.min(outside)
+                && x.max(outside) <= screen.right()
+                && holds(windows, index, side, rest)
+        })
+        .min_by_key(|&(index, side)| (leaned_x(windows[index].rect, side) - stand.at.x).abs())
+        .map(|(index, side)| (index, side, rest))
+}
+
+/// Like [`find_seat`] with enough room to lie down.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn find_couch(windows: &[WindowInfo], screens: &[ScreenRect], roll: f32) -> Option<(usize, i32)> {
+    (0..windows.len())
+        .filter_map(|index| {
+            ledges(windows, index, screens, HEADROOM_PX)
+                .into_iter()
+                .map(|l| (l.from + LYING_PX, l.to - LYING_PX))
+                .filter(|(from, to)| from <= to)
+                .max_by_key(|(from, to)| to - from)
+                .map(|(from, to)| (index, from + ((to - from) as f32 * roll) as i32))
+        })
+        .min_by_key(|(index, _)| windows[*index].is_foreground)
+}
+
+/// Minimized windows are put far away.
+const fn is_put_away(rect: ScreenRect) -> bool {
+    rect.x <= -30_000 && rect.y <= -30_000
+}
+
 /// The current seat.
 #[derive(Debug, Clone, Copy)]
 struct Sitting {
-    /// Hides behind the window and peeks over its edge instead of sitting on it.
-    peeks: bool,
+    how: How,
     /// Visible frame of the window when the stage was last told.
     rect: ScreenRect,
     /// Tells an old follower that its seat was given up.
@@ -308,11 +432,26 @@ struct Sitting {
 }
 
 impl Sitting {
-    const fn peek(&self) -> DaemonToStage {
-        DaemonToStage::PeekOverWindow {
-            window: self.window,
-            rect: self.rect,
-            spot: self.seat,
+    /// Sends it there.
+    const fn message(&self) -> DaemonToStage {
+        let window = self.window;
+        match self.how {
+            How::Peeks => DaemonToStage::PeekOverWindow {
+                window,
+                rect: self.rect,
+                spot: self.seat,
+            },
+            How::Leans { side, sits, .. } => DaemonToStage::LeanOnWindow {
+                window,
+                at: self.seat,
+                side,
+                sits,
+            },
+            How::Sits | How::Lies => DaemonToStage::SitOnWindow {
+                window,
+                seat: self.seat,
+                lies: matches!(self.how, How::Lies),
+            },
         }
     }
 }
@@ -398,7 +537,9 @@ impl Percher {
     /// Does it sit already, not only on its way?
     #[must_use]
     pub fn has_arrived(&self) -> bool {
-        self.lock().sitting.is_some_and(|s| s.arrived && !s.peeks)
+        self.lock()
+            .sitting
+            .is_some_and(|s| s.arrived && s.how.is_on_edge())
     }
 
     /// Sits down on `wanted` or any suitable window for `stay`. Returns the
@@ -412,7 +553,7 @@ impl Percher {
         roll: f32,
         stay: Duration,
     ) -> Result<WindowInfo, PerchError> {
-        self.sit_where(stay, false, |windows, screens| {
+        self.sit_where(stay, How::Sits, |windows, screens| {
             find_seat(windows, screens, wanted, roll)
         })
     }
@@ -445,8 +586,8 @@ impl Percher {
                 Some((index, x))
             }
         };
-        self.sit_where(stay, false, find(mine))?;
-        if let Err(err) = other.sit_where(stay, false, find(theirs)) {
+        self.sit_where(stay, How::Sits, find(mine))?;
+        if let Err(err) = other.sit_where(stay, How::Sits, find(theirs)) {
             self.leave();
             return Err(err);
         }
@@ -460,7 +601,7 @@ impl Percher {
     /// See [`PerchError`].
     pub fn sit_on_next(&self, x: Option<i32>, stay: Duration) -> Result<WindowInfo, PerchError> {
         let current = self.lock().sitting.map(|s| s.window);
-        self.sit_where(stay, false, |windows, screens| {
+        self.sit_where(stay, How::Sits, |windows, screens| {
             let x = x.or_else(|| screens.first().map(|s| s.x + s.width / 2));
             find_next(windows, screens, current, x?)
         })
@@ -473,15 +614,60 @@ impl Percher {
     /// # Errors
     /// See [`PerchError`].
     pub fn catch(&self, at: ScreenPoint, stay: Duration) -> Result<WindowInfo, PerchError> {
-        self.sit_where(stay, false, |windows, screens| {
+        self.sit_where(stay, How::Sits, |windows, screens| {
             find_landing(windows, screens, at)
         })
+    }
+
+    /// Lies down on its belly on any suitable window for `stay`. Returns the
+    /// window. Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn lie_down(&self, roll: f32, stay: Duration) -> Result<WindowInfo, PerchError> {
+        self.sit_where(stay, How::Lies, |windows, screens| {
+            find_couch(windows, screens, roll)
+        })
+    }
+
+    /// Leans against the nearest side of a window from where it stands;
+    /// `sits`: on the floor with its back to it. Returns the window. Must be
+    /// called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn lean(
+        &self,
+        stand: Stand,
+        sits: bool,
+        stay: Duration,
+    ) -> Result<WindowInfo, PerchError> {
+        if self.hub.connected_stages() == 0 {
+            return Err(PerchError::NoStage);
+        }
+        if self.is_sitting() {
+            return Err(PerchError::OnItsWay);
+        }
+        let mut windows = self.desktop.get_visible_windows()?;
+        let mut state = self.lock();
+        let (index, side, rest) =
+            find_side(&windows, &state.screens, stand, sits).ok_or(PerchError::NothingToLeanOn)?;
+        let window = windows.swap_remove(index);
+        let at = ScreenPoint::new(leaned_x(window.rect, side), stand.at.y);
+        self.settle(
+            &mut state,
+            &window,
+            How::Leans { side, sits, rest },
+            at,
+            stay,
+        );
+        Ok(window)
     }
 
     fn sit_where(
         &self,
         stay: Duration,
-        peeks: bool,
+        how: How,
         find: impl FnOnce(&[WindowInfo], &[ScreenRect]) -> Option<(usize, i32)>,
     ) -> Result<WindowInfo, PerchError> {
         if self.hub.connected_stages() == 0 {
@@ -491,15 +677,29 @@ impl Percher {
         let mut state = self.lock();
         let (index, x) = find(&windows, &state.screens).ok_or(PerchError::NoSeat)?;
         let window = windows.swap_remove(index);
+        let seat = ScreenPoint::new(x, window.rect.y);
+        self.settle(&mut state, &window, how, seat, stay);
+        Ok(window)
+    }
+
+    /// Sends it to `seat` and keeps an eye on the window.
+    fn settle(
+        &self,
+        state: &mut State,
+        window: &WindowInfo,
+        how: How,
+        seat: ScreenPoint,
+        stay: Duration,
+    ) {
         let now = Instant::now();
         state.turns += 1;
         let sitting = Sitting {
-            peeks,
+            how,
             rect: window.rect,
             turn: state.turns,
             window: window.id,
-            offset: x - window.rect.x,
-            seat: ScreenPoint::new(x, window.rect.y),
+            offset: seat.x - window.rect.x,
+            seat,
             until: now + stay,
             arrive_by: now + ARRIVE_WITHIN,
             arrived: false,
@@ -509,17 +709,8 @@ impl Percher {
             width: None,
         };
         state.sitting = Some(sitting);
-        self.hub.send(if peeks {
-            sitting.peek()
-        } else {
-            DaemonToStage::SitOnWindow {
-                window: window.id,
-                seat: sitting.seat,
-            }
-        });
-        drop(state);
+        self.hub.send(sitting.message());
         tokio::spawn(self.clone().follow(sitting.turn));
-        Ok(window)
     }
 
     /// Hides it behind a window; it peeks over the edge for `stay`. `roll`
@@ -531,7 +722,7 @@ impl Percher {
         if self.is_sitting() {
             return Err(PerchError::OnItsWay);
         }
-        self.sit_where(stay, true, |windows, screens| {
+        self.sit_where(stay, How::Peeks, |windows, screens| {
             find_seat(windows, screens, None, roll)
         })
     }
@@ -539,7 +730,9 @@ impl Percher {
     /// Whether it looks over the edge of a window right now.
     #[must_use]
     pub fn is_peeking(&self) -> bool {
-        self.lock().sitting.is_some_and(|s| s.peeks && s.arrived)
+        self.lock()
+            .sitting
+            .is_some_and(|s| s.how == How::Peeks && s.arrived)
     }
 
     /// `true` once after it has sat long enough: somebody has to decide how it
@@ -576,7 +769,7 @@ impl Percher {
         } = &mut *state;
         let sitting = sitting
             .as_mut()
-            .filter(|s| s.arrived && !s.peeks)
+            .filter(|s| s.arrived && s.how.is_on_edge())
             .ok_or(PerchError::NotSitting)?;
         let now = Instant::now();
         if sitting.trip_until.is_some_and(|until| now < until) {
@@ -620,11 +813,16 @@ impl Percher {
 
     /// Gets up; `false` if it was not sitting.
     pub fn leave(&self) -> bool {
+        self.gets_up(false)
+    }
+
+    /// `is_gone`: the window is no longer where it was.
+    fn gets_up(&self, is_gone: bool) -> bool {
         let was = self.lock().sitting.take();
         if let Some(sitting) = was {
             self.hub.send(DaemonToStage::LeaveSeat {
                 window: sitting.window,
-                window_gone: self.desktop.window_info(sitting.window).is_err(),
+                window_gone: is_gone || self.desktop.window_info(sitting.window).is_err(),
             });
         }
         was.is_some()
@@ -644,6 +842,11 @@ impl Percher {
                     self.leave();
                     return;
                 }
+                Keep::Falls(reason) => {
+                    tracing::info!(reason, "loses its support");
+                    self.gets_up(true);
+                    return;
+                }
                 Keep::Gone => return,
             }
         }
@@ -656,7 +859,7 @@ impl Percher {
         };
         let now = Instant::now();
         if now >= sitting.until {
-            if !sitting.arrived || sitting.asked || sitting.peeks {
+            if !sitting.arrived || sitting.asked || !sitting.how.is_on_edge() {
                 return Keep::Leave("sat long enough");
             }
             // Nobody decides how it gets down? Then it hops.
@@ -673,6 +876,12 @@ impl Percher {
         let Ok(window) = self.desktop.window_info(sitting.window) else {
             return Keep::Leave("window closed");
         };
+        if sitting.how.needs_support() && (is_put_away(window.rect) || window.is_maximized) {
+            return Keep::Falls("window minimized or maximized");
+        }
+        if let How::Leans { side, rest, .. } = sitting.how {
+            return self.keep_leaning(turn, &window, (side, rest), look_around);
+        }
         if sitting.width.is_some_and(|w| w != window.rect.width) {
             return Keep::Leave("window resized");
         }
@@ -695,11 +904,11 @@ impl Percher {
         }
         match &mut state.sitting {
             Some(current) if current.turn == turn => {
-                if current.peeks {
+                if current.how == How::Peeks {
                     if seat != current.seat || window.rect != current.rect {
                         current.seat = seat;
                         current.rect = window.rect;
-                        self.hub.send(current.peek());
+                        self.hub.send(current.message());
                     }
                 } else if seat != current.seat {
                     current.seat = seat;
@@ -713,6 +922,52 @@ impl Percher {
             _ => Keep::Gone,
         }
     }
+
+    /// It leans on the `side` of `window`: pushed along it goes with it, but if
+    /// the window goes away it falls.
+    fn keep_leaning(
+        &self,
+        turn: u64,
+        window: &WindowInfo,
+        (side, rest): (HorizontalDirection, (i32, i32)),
+        look_around: bool,
+    ) -> Keep {
+        let x = leaned_x(window.rect, side);
+        if window.rect.y > rest.0 || window.rect.bottom() < rest.1 {
+            return Keep::Falls("window moved up or down");
+        }
+        if look_around {
+            let Ok(all) = self.desktop.get_visible_windows() else {
+                return Keep::Leave("windows unknown");
+            };
+            match all.iter().position(|w| w.id == window.id) {
+                None => return Keep::Falls("window hidden"),
+                Some(index) if !holds(&all, index, side, rest) => {
+                    return Keep::Leave("window covered");
+                }
+                Some(_) => {}
+            }
+        }
+        let mut state = self.lock();
+        let screens = state.screens.clone();
+        let Some(current) = state.sitting.as_mut().filter(|s| s.turn == turn) else {
+            return Keep::Gone;
+        };
+        // How far the window went away from it; below zero it pushes.
+        let away = (x - current.seat.x) * side.sign();
+        if away > SLIPS_PX {
+            return Keep::Falls("window pulled away");
+        }
+        if away < 0 {
+            let body = x - side.sign() * HALF_WIDTH_PX;
+            if !screens.iter().any(|s| s.x <= body && body < s.right()) {
+                return Keep::Leave("no room");
+            }
+            current.seat.x = x;
+            self.hub.send(current.message());
+        }
+        Keep::Stay
+    }
 }
 
 /// What to do after a look at the window.
@@ -720,6 +975,8 @@ impl Percher {
 enum Keep {
     Stay,
     Leave(&'static str),
+    /// What it leaned or lay on is gone.
+    Falls(&'static str),
     /// Somebody else already ended it.
     Gone,
 }
@@ -853,7 +1110,7 @@ mod tests {
     fn seat(percher: &Percher) {
         let now = Instant::now();
         percher.lock().sitting = Some(Sitting {
-            peeks: false,
+            how: How::Sits,
             rect: ScreenRect::default(),
             turn: 1,
             window: WindowId(1),
@@ -875,7 +1132,7 @@ mod tests {
         seat(&percher);
         assert!(percher.peek(0.5, Duration::from_secs(9)).is_err(), "sits");
         if let Some(sitting) = &mut percher.lock().sitting {
-            sitting.peeks = true;
+            sitting.how = How::Peeks;
         }
         assert!(!percher.is_peeking(), "on its way");
         percher.stage_seated(Some(WindowId(1)));
@@ -999,6 +1256,84 @@ mod tests {
             &[SCREEN]
         ));
         assert!(is_free(&[back, front], WindowId(1), on, &[SCREEN]));
+    }
+
+    #[test]
+    fn finds_a_side_to_lean_on() {
+        let stand = Stand {
+            at: ScreenPoint::new(400, 1040),
+            height: 300,
+        };
+        let low = window(1, ScreenRect::new(700, 500, 600, 500));
+        let side = |windows: &[WindowInfo], sits| {
+            find_side(windows, &[SCREEN], stand, sits).map(|(i, side, _)| (i, side))
+        };
+        let right = Some((0, HorizontalDirection::Right));
+        let all = [low.clone()];
+        assert_eq!(side(&all, true), right);
+        assert_eq!(side(&all, false), right);
+        let high = [window(1, ScreenRect::new(700, 300, 600, 600))];
+        assert_eq!(side(&high, true), None, "nothing behind its back");
+        assert_eq!(side(&high, false), right, "but beside its shoulder");
+        let at_the_border = [window(1, ScreenRect::new(100, 500, 600, 500))];
+        assert_eq!(
+            side(&at_the_border, true),
+            Some((0, HorizontalDirection::Left)),
+            "no room on its left"
+        );
+        let front = window(2, ScreenRect::new(650, 700, 200, 380));
+        let both = [front, low];
+        assert_ne!(side(&both, true).map(|s| s.0), Some(1), "covered there");
+        let mut maximized = window(1, ScreenRect::new(700, 500, 600, 500));
+        maximized.is_maximized = true;
+        assert_eq!(side(&[maximized], false), None);
+    }
+
+    #[test]
+    fn needs_a_longer_edge_to_lie_down() {
+        let narrow = window(1, ScreenRect::new(0, 400, 300, 400));
+        let wide = window(2, ScreenRect::new(400, 500, 900, 400));
+        let found = find_couch(&[narrow, wide], &[SCREEN], 0.0);
+        assert_eq!(found, Some((1, 400 + HALF_WIDTH_PX + LYING_PX)));
+    }
+
+    #[tokio::test]
+    async fn falls_when_the_window_is_taken_away() {
+        let (percher, desktop) = percher();
+        let leans = || {
+            desktop.insert_window(window(1, ScreenRect::new(200, 400, 800, 500)));
+            seat(&percher);
+            if let Some(sitting) = &mut percher.lock().sitting {
+                sitting.how = How::Leans {
+                    side: HorizontalDirection::Left,
+                    sits: true,
+                    rest: (700, 850),
+                };
+                sitting.seat = ScreenPoint::new(1000, 1040);
+            }
+        };
+        let moved = |x, y| {
+            let to = ScreenPoint::new(x, y);
+            desktop.set_window_position(WindowId(1), to).expect("move");
+            percher.keep_seat(1, true)
+        };
+        leans();
+        assert_eq!(percher.keep_seat(1, true), Keep::Stay);
+        assert_eq!(moved(260, 400), Keep::Stay, "it is pushed along");
+        let at = percher.lock().sitting.map(|s| s.seat.x);
+        assert_eq!(at, Some(1060));
+        assert!(matches!(moved(255, 400), Keep::Stay), "hardly moved");
+        assert!(matches!(moved(251, 400), Keep::Falls(_)), "bit by bit");
+        leans();
+        assert!(matches!(moved(200, 100), Keep::Falls(_)), "up and away");
+        leans();
+        assert!(matches!(moved(-32_000, -32_000), Keep::Falls(_)));
+        seat(&percher);
+        if let Some(sitting) = &mut percher.lock().sitting {
+            sitting.how = How::Lies;
+        }
+        assert!(matches!(percher.keep_seat(1, false), Keep::Falls(_)));
+        assert!(percher.gets_up(true) && !percher.is_sitting());
     }
 
     #[tokio::test]

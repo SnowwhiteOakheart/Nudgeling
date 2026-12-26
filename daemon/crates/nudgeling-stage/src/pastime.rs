@@ -88,6 +88,12 @@ impl Pastime {
         self.doing
     }
 
+    /// It has a book in its hands.
+    #[must_use]
+    pub fn is_reading(&self) -> bool {
+        self.doing == Some(Activity::Read) && self.out > 0.0
+    }
+
     /// Book, cup, rod, laptop, popcorn and cushion.
     #[must_use]
     pub fn props(&self) -> &[Prop] {
@@ -105,6 +111,13 @@ impl Pastime {
     /// `is_blocked`: the figure plays something else.
     pub fn update(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
         self.props.clear();
+        if self.doing.is_some() && !is_blocked {
+            // It needs its hands.
+            c.sit_up();
+            if c.leans() {
+                c.leave_seat();
+            }
+        }
         let on_window = c.seated_on().is_some() && !c.is_walking() && c.is_at_rest();
         let has_time = c.visible && !is_blocked && (on_window || c.is_free() && !c.is_walking());
         let active = self.doing.filter(|_| has_time);

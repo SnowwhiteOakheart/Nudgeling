@@ -533,7 +533,7 @@ fn asks_where_it_is_if_it_cannot_go_to_a_corner() {
     let mut stage = stage();
     stage
         .controller
-        .sit_on(nudgeling_protocol::WindowId(7), vec2(1500.0, 700.0));
+        .sit_on(nudgeling_protocol::WindowId(7), vec2(1500.0, 700.0), false);
     run(&mut stage, 8.0);
     let _ = stage.take_ui_commands();
     stage.on_ui(UiEvent::QuitWanted);
@@ -1226,6 +1226,7 @@ fn shaken_on_its_window_it_holds_on_and_falls_off() {
     stage.on_message(DaemonToStage::SitOnWindow {
         window,
         seat: seat(0),
+        lies: false,
     });
     run(&mut stage, 12.0);
     assert_eq!(stage.controller.seated_on(), Some(window));

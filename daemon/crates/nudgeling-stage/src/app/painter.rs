@@ -141,7 +141,7 @@ impl Painter {
             screen_height: size.1 as f32 * 2.0 * seen.near * HALF_FOV.tan() / seen.size.y,
         };
         let pose = visible.then(|| rig.pose());
-        let lights = Lights::default();
+        let lights = stage.lights();
         self.renderer
             .draw(&mut encoder, target, &camera, pose, &props, &lights);
 

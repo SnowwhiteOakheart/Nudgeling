@@ -14,13 +14,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use chrono::{Local, NaiveDate};
+use chrono::{DateTime, Local, NaiveDate, Timelike as _};
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::hello::{News, Wants};
 use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
-use nudgeling_brain::companion::needs::{IdleAction, Temperament};
+use nudgeling_brain::companion::needs::{IdleAction, Lounge, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::{First, Skill};
 use nudgeling_brain::companion::recurrence::Habit;
@@ -209,6 +209,21 @@ fn place_to_watch(screens: &[ScreenRect], game: ScreenRect, at: ScreenPoint) -> 
     Place::Over(ScreenPoint::new(x, next.bottom()))
 }
 
+/// How much it is evening, `0.0..=1.0` in steps nobody sees. Who has set the
+/// desktop to dark gets softer light all day.
+fn evening(time: &DateTime<Local>, is_dark: bool) -> f32 {
+    const DARK_DESKTOP: f32 = 0.6;
+    const STEPS: f32 = 20.0;
+    #[allow(clippy::cast_precision_loss)]
+    let hour = time.num_seconds_from_midnight() as f32 / 3600.0;
+    let morning = 1.0 - ((hour - 6.5) / 2.0).clamp(0.0, 1.0);
+    let night = ((hour - 18.0) / 2.5).clamp(0.0, 1.0);
+    let most = morning
+        .max(night)
+        .max(if is_dark { DARK_DESKTOP } else { 0.0 });
+    (most * STEPS).round() / STEPS
+}
+
 /// Where an avatar stands and how large it is, desktop pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stand {
@@ -287,6 +302,11 @@ impl StageView {
     /// Where it stands, desktop pixels.
     pub(crate) fn x(&self) -> Option<i32> {
         self.stand.map(|stand| stand.at.x)
+    }
+
+    /// Where it stands and how tall it is.
+    pub(crate) const fn stand(&self) -> Option<Stand> {
+        self.stand
     }
 
     /// Where it may go: the whole desktop or its monitor.
@@ -503,7 +523,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 9]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 10]>>,
     /// The pictures in its album.
     photos: Arc<OnceLock<Photos>>,
     /// What the stage knows of its keepsakes.
@@ -1277,12 +1297,12 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 9];
+        *self.lock_shown() = [const { None }; 10];
         *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 9]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 10]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1318,6 +1338,9 @@ impl Life {
             };
             let ride = DaemonToStage::SetRide {
                 how: companion.ride(),
+            };
+            let light = DaemonToStage::SetLight {
+                evening: evening(&time, self.desktop.prefers_dark().unwrap_or(false)),
             };
             let clocks = DaemonToStage::Clocks {
                 alarms: state
@@ -1355,7 +1378,7 @@ impl Life {
                 photos.stick_into(&mut album);
             }
             [
-                inner, character, posture, ride, clocks, day, tasks, album, fitness,
+                inner, character, posture, ride, light, clocks, day, tasks, album, fitness,
             ]
         };
         let mut shown = self.lock_shown();
@@ -1620,7 +1643,13 @@ impl Life {
             self.photographs();
         } else {
             // One learns from the failed ones too.
-            lock(&self.companion).exercised();
+            let went_well = state == HandstandState::Down;
+            let about = lock(&self.companion).handstand_over(Now::at(&Local::now()), went_well);
+            if let Some(reaction) = about {
+                self.lock_stage().stunt = None;
+                self.react(reaction);
+                return;
+            }
         }
         if matches!(state, HandstandState::Failed | HandstandState::Fell) {
             let line = lock(&self.companion).words(Topic::HandstandLost);
@@ -2432,7 +2461,12 @@ impl Life {
             // Without a figure nobody would see it.
             let may_greet = is_there && has_stage;
             let greeting = may_greet
-                .then(|| lock(&self.companion).take_greeting(now, &news))
+                .then(|| {
+                    let mut companion = lock(&self.companion);
+                    companion
+                        .take_greeting(now, &news)
+                        .or_else(|| companion.take_late(now))
+                })
                 .flatten();
             if let Some(greeting) = greeting {
                 self.greets_quietly(&greeting);
@@ -2457,7 +2491,8 @@ impl Life {
                 .or_else(|| companion.take_greeting(now, &news))
                 .or_else(|| companion.take_level_up())
                 .or_else(|| companion.take_skill_up())
-                .or_else(|| companion.take_occasion(now));
+                .or_else(|| companion.take_occasion(now))
+                .or_else(|| companion.take_late(now));
             // Whoever types is thinking.
             if reaction.is_none() && !typing {
                 let evening = settings.evening_chat && has_stage;
@@ -2466,6 +2501,7 @@ impl Life {
                     .flatten()
                     .or_else(|| companion.take_break_hint(now))
                     .or_else(|| companion.take_complaint(now))
+                    .or_else(|| companion.take_rematch(now))
                     .or_else(|| companion.take_wish(now));
                 if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
                     reaction = companion.take_thought(now);
@@ -2891,6 +2927,10 @@ impl Life {
         };
         let held = self.everyday.discretion();
         match action {
+            // There is no room for that up there.
+            IdleAction::Gesture(Gesture::Handstand) if !lively || self.percher.is_sitting() => {
+                false
+            }
             IdleAction::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 if let Some(noise) = Noise::with(gesture) {
@@ -2939,7 +2979,9 @@ impl Life {
                 true
             }
             IdleAction::Pastime { activity, seconds } => self.pass_time(activity, seconds),
-            IdleAction::Stroll { .. } | IdleAction::Sit { .. } if self.percher.is_sitting() => {
+            IdleAction::Stroll { .. } | IdleAction::Sit { .. } | IdleAction::Lounge { .. }
+                if self.percher.is_sitting() =>
+            {
                 match self.explore(false, None) {
                     Ok(_) => true,
                     Err(err) => {
@@ -2949,6 +2991,18 @@ impl Life {
                 }
             }
             IdleAction::Sit { share, seconds } => self.sit_down(share, seconds),
+            IdleAction::Lounge { how, seconds } => {
+                match self.lounge(how, Duration::from_secs(u64::from(seconds))) {
+                    Ok(window) => {
+                        tracing::info!(window = %window.id, ?how, seconds, "gets comfortable");
+                        true
+                    }
+                    Err(err) => {
+                        tracing::debug!(%err, ?how, "sits down instead");
+                        self.sit_down(0.5, seconds)
+                    }
+                }
+            }
             IdleAction::Stroll { share } => {
                 let Some(target) = stage.point(share) else {
                     return false;
@@ -2998,6 +3052,14 @@ impl Life {
         wanted: Option<Descent>,
     ) -> Result<Option<Descent>, PerchError> {
         self.body().explore(must, wanted)
+    }
+
+    /// Lies down on a window or leans against one for `stay`.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn lounge(&self, how: Lounge, stay: Duration) -> Result<WindowInfo, PerchError> {
+        self.body().lounge(how, stay)
     }
 
     /// Sits down on a window, or stretches if there is none to sit on.
@@ -3741,6 +3803,21 @@ mod tests {
         assert_eq!(lock(life.companion()).state().tasks.iter().len(), 0);
     }
 
+    #[test]
+    fn evenings_come_and_go_slowly() {
+        use chrono::TimeZone as _;
+        let at = |hour, minute, dark| {
+            let time = Local.with_ymd_and_hms(2026, 3, 10, hour, minute, 0);
+            evening(&time.single().expect("a time"), dark)
+        };
+        assert_eq!(at(12, 0, false), 0.0);
+        assert_eq!(at(23, 0, false), 1.0);
+        assert_eq!(at(3, 0, true), 1.0);
+        assert!((0.3..0.7).contains(&at(19, 15, false)));
+        assert!(at(7, 0, false) > at(8, 0, false));
+        assert_eq!(at(12, 0, true), 0.6, "a dark desktop");
+    }
+
     #[tokio::test]
     async fn a_need_stays_if_nothing_came_of_it() {
         let life = life(Arc::new(MockDesktop::new()), memory());
@@ -3752,6 +3829,10 @@ mod tests {
                 seconds: 60,
             },
             IdleAction::Stroll { share: 0.5 },
+            IdleAction::Lounge {
+                how: Lounge::Floor,
+                seconds: 60,
+            },
             IdleAction::Pastime {
                 activity: Activity::Fish,
                 seconds: 60,

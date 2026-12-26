@@ -41,6 +41,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Click a free spot on the desktop or the upper edge of a window, and your companion comes to look. Wave the pointer in front of its nose, and it runs after it or swats it away.
 - Your companion tells touches apart: a tap on the shoulder makes it turn to you, a poke in the side tickles, and slow strokes over its head calm it down.
 - If you allow it, your companion plays harmless pranks: it shoves the mouse pointer away, steps in front of your window or swaps two icons on the desktop, which go back by themselves. Laugh or scold, it answers in its own way and remembers. Off at first, under Behavior in the settings.
+- Your companion makes itself comfortable at your windows: it sits on the floor with its back against one, leans casually on its side or lies on top with its chin in its hands and swings its feet. Take the window away, and it falls over and has its say.
+- Soft shadows show where your companion touches the floor or a window. In the evening, or if your desktop is set to dark, its light is softer and warmer, and it reads by a small lantern.
+- Your companion sets itself goals of its own that take days: finishing a thick book, a handstand without falling over, or catching a golden carp. You see it practise, sigh when it gets stuck and celebrate when it is done.
+- It notices when you are up unusually late, and after days away each figure greets you in its own way, from overjoyed to reproachful.
+- If it loses several games in a row, it asks for a rematch on another day, and its first win after that is something to celebrate.
 
 ### Changed
 

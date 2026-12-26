@@ -33,12 +33,25 @@ const FAVORITE_SHARE: f32 = 0.4;
 const SIT_TO_REST: f32 = 0.5;
 const SIT_TO_LOOK: f32 = 0.25;
 
-/// A sit of one to four minutes somewhere on the edge.
+/// One to four minutes of sitting somewhere on the edge, lying there or leaning
+/// against a window.
 fn sit(rng: &mut XorShift) -> IdleAction {
     let share = rng.next_f32();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let seconds = (60.0 + 180.0 * rng.next_f32()) as u16;
-    IdleAction::Sit { share, seconds }
+    match rng.next_f32() {
+        roll if roll < 0.4 => IdleAction::Sit { share, seconds },
+        roll => IdleAction::Lounge {
+            how: if roll < 0.62 {
+                Lounge::Belly
+            } else if roll < 0.84 {
+                Lounge::Floor
+            } else {
+                Lounge::Beside
+            },
+            seconds,
+        },
+    }
 }
 
 /// How a snack goes down.
@@ -278,6 +291,13 @@ pub enum IdleAction {
         /// How long, in seconds.
         seconds: u16,
     },
+    /// Makes itself comfortable at a window for a while.
+    Lounge {
+        /// How.
+        how: Lounge,
+        /// How long, in seconds.
+        seconds: u16,
+    },
     /// Does this for some minutes.
     Pastime {
         /// What.
@@ -285,6 +305,17 @@ pub enum IdleAction {
         /// How long, in seconds.
         seconds: u16,
     },
+}
+
+/// How it makes itself comfortable at a window, other than sitting on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lounge {
+    /// On its belly on the title bar, the chin in its hands.
+    Belly,
+    /// Standing, a shoulder against the side.
+    Beside,
+    /// On the floor with its back against the side.
+    Floor,
 }
 
 /// Something it wants to do, and why.
@@ -567,7 +598,7 @@ impl Needs {
         let by = match (idea.action, idea.need) {
             // Counts when it is over.
             (IdleAction::Pastime { .. }, _) => return,
-            (IdleAction::Sit { .. }, _) => 0.4,
+            (IdleAction::Sit { .. } | IdleAction::Lounge { .. }, _) => 0.4,
             (_, Need::Rest | Need::Curiosity) => 0.3,
             (_, Need::Closeness) => 0.1,
             (_, Need::Play) => 0.25,
@@ -748,6 +779,7 @@ mod tests {
                     busy += 1;
                 }
                 IdleAction::Gesture(g) => assert_ne!(g, Gesture::Heart, "needs a closer bond"),
+                IdleAction::Lounge { seconds, .. } => assert!((60..=240).contains(&seconds)),
                 IdleAction::Sit { share, seconds } => {
                     assert!((0.0..=1.0).contains(&share) && (60..=240).contains(&seconds));
                 }

@@ -141,7 +141,7 @@ async fn plays_stage(hub: StageHub, life: Option<Life>, answer: Option<bool>, he
         let mut seated = None;
         match message {
             DaemonToStage::MoveAvatar { target, .. } => at = floor(target.x),
-            DaemonToStage::SitOnWindow { window, seat } => (at, seated) = (seat, Some(window)),
+            DaemonToStage::SitOnWindow { window, seat, .. } => (at, seated) = (seat, Some(window)),
             DaemonToStage::PeekOverWindow { window, spot, .. } => {
                 (at, seated) = (spot, Some(window));
             }

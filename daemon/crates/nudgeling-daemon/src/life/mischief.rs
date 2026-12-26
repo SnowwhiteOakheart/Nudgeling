@@ -164,6 +164,15 @@ impl Life {
         self.react(reaction);
     }
 
+    /// Its window was taken away and it fell over.
+    pub(crate) fn support_lost(&self) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        self.makes(Noise::Oof);
+        let reaction = lock(&self.companion).support_lost(now);
+        self.react(reaction);
+    }
+
     fn is_occupied(&self) -> bool {
         self.pastimes.doing().is_some() || self.acts_charades()
     }

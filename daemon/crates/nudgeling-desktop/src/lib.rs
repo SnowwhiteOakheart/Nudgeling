@@ -218,6 +218,18 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// Whether the user has set the desktop to dark colors.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot tell (default).
+    fn prefers_dark(&self) -> Result<bool> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "prefers_dark",
+            hint: "the light around the buddy only follows the time of day",
+        })
+    }
+
     /// Starts or stops counting key presses for [`Self::key_presses`]. Off until
     /// somebody asks for it.
     ///

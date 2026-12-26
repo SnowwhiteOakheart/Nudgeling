@@ -27,6 +27,14 @@ pub enum BodyState {
     Climb,
     /// Lies in bed, see [`Rig::set_tilt`].
     Lie,
+    /// Sits on the floor, its back against something.
+    SitOnFloor,
+    /// Stands with crossed arms and ankles, its left or right shoulder against
+    /// something; [`Rig::set_tilt`] leans it there.
+    LeanLeft,
+    LeanRight,
+    /// Lies on its belly, the chin in its hands, the head where it faces.
+    LieOnBelly,
 }
 
 /// One frame of the figure, ready to be drawn.
@@ -293,6 +301,9 @@ pub enum PropShape {
     Sphere,
     Cylinder,
     Cube,
+    /// A disc that faces the viewer and fades to its rim, without light or
+    /// shade: shadows and glows.
+    Soft,
     /// A tube along these points (world space, `transform` is ignored).
     Tube {
         points: Vec<Vec3>,

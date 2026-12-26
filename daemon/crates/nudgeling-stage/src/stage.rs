@@ -38,12 +38,14 @@ use crate::inspecting::{self, Job};
 use crate::interaction::{Interaction, Phase};
 use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
+use crate::light::Ambience;
 use crate::meal::Meal;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::photos::Photos;
 use crate::ring::Ring;
+use crate::shadows;
 use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
@@ -135,6 +137,7 @@ pub struct Stage {
     caress: Caress,
     emotes: Emotes,
     keepsakes: Keepsakes,
+    light: Ambience,
     photos: Photos,
     shove: Shove,
     chase: Chase,
@@ -221,6 +224,7 @@ impl Stage {
             caress: Caress::default(),
             emotes: Emotes::default(),
             keepsakes: Keepsakes::default(),
+            light: Ambience::default(),
             photos: Photos::default(),
             shove: Shove::default(),
             chase: Chase::default(),
@@ -358,7 +362,18 @@ impl Stage {
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
         props.extend(self.keepsakes.props(&self.controller));
+        props.extend(self.light.props(&self.controller));
+        // In bed and leaning in from a corner it stands nowhere.
+        if !self.bedtime.is_playing() && !self.corner.is_playing() && !self.closeup.is_playing() {
+            props.extend(shadows::props(&self.controller, self.light.evening()));
+        }
         props
+    }
+
+    /// The light the figure is seen in.
+    #[must_use]
+    pub fn lights(&self) -> nudgeling_render::Lights {
+        self.light.lights()
     }
 
     /// How much of figure and things is left, `0.0..=1.0`: asleep it fades.
@@ -961,6 +976,8 @@ impl Stage {
             && !self.doorway.is_crossing()
             && !self.game.is_playing();
         self.keepsakes.update(delta, has_room, c);
+        let reads = has_room && self.pastime.is_reading();
+        self.light.update(delta, reads);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);
@@ -985,6 +1002,7 @@ impl Stage {
             || self.doorway.is_crossing()
             || self.corner.is_playing()
             || self.keepsakes.is_moving()
+            || self.light.is_changing()
             || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
@@ -1046,6 +1064,7 @@ impl Stage {
                         drop_px,
                     });
                 }
+                Event::SupportLost => self.outgoing.push(StageToDaemon::SupportLost),
                 Event::Shaken(how) => self.outgoing.push(StageToDaemon::SeatShaken { how }),
                 Event::MealOver { finished } => {
                     self.outgoing.extend(

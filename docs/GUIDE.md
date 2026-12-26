@@ -33,6 +33,7 @@ says no and may gently push your pointer aside. Annoyed, it flings it to the edg
 A tap on the shoulder makes it turn to you, a poke in the side tickles, slow strokes over its head calm it.
 **Play with it** without any menu: shake the window it sits on, wave the pointer in front of its nose, or click a free spot of the
 desktop or the upper edge of a window, and it comes to look.
+It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it falls over.
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
 sends, Shift+Enter starts a new line, and "More" unfolds the menu with everything else.

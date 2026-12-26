@@ -5,6 +5,7 @@
 mod carry;
 mod face;
 mod gesture;
+mod lean;
 mod locomotion;
 mod peek;
 mod perch;
@@ -40,6 +41,8 @@ pub enum Event {
     Arrived,
     /// Its window is shaken.
     Shaken(nudgeling_protocol::Shake),
+    /// What it leaned or lay on is gone, and it fell over.
+    SupportLost,
     /// Back on the floor after the user carried it; height of the fall in pixels.
     Landed(f32),
     /// Turned into another model.
@@ -92,6 +95,7 @@ pub struct Controller {
     perch: perch::Perching,
     trip: trip::Exploring,
     riding: ride::Riding,
+    lean: lean::Leaning,
     peek: peek::Peeking,
 }
 
@@ -139,6 +143,7 @@ impl Controller {
             perch: perch::Perching::default(),
             trip: trip::Exploring::default(),
             riding: ride::Riding::default(),
+            lean: lean::Leaning::default(),
             peek: peek::Peeking::default(),
         };
         controller.space.aim(anchor, None);
@@ -309,6 +314,7 @@ impl Controller {
         self.update_model();
         self.update_locomotion(delta);
         self.update_perch(delta);
+        self.update_lean(delta);
         self.update_ride(delta);
         self.update_carry(delta);
         self.space.aim(self.anchor, Some(delta));

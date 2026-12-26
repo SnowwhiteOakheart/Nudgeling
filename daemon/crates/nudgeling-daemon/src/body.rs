@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 use chrono::Local;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::lines::{self, Topic};
+use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::play::Prank;
 use nudgeling_brain::companion::progress::{Skill, Skills};
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
-use nudgeling_desktop::DesktopAdapter;
+use nudgeling_desktop::{DesktopAdapter, WindowInfo};
 use nudgeling_protocol::{
     Activity, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion, MoodLabel,
     Posture, ScreenPoint, StageGame, UiLanguage,
@@ -78,6 +79,8 @@ pub enum Move {
     GetDown,
     /// Sits down on a window.
     Sit,
+    /// Lies down on a window or leans against one.
+    Lounge(Lounge),
     /// Does this for some minutes.
     Pastime(Activity),
     /// Throws a ball to the user.
@@ -211,7 +214,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 104] = [
+pub const ABILITIES: [Ability; 107] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -281,6 +284,9 @@ pub const ABILITIES: [Ability; 104] = [
     going("jump_to_next_window", Move::NextWindow, "springst auf das nächste Fenster und setzt dich darauf", "jump onto the next window and sit down on it"),
     going("get_down", Move::GetDown, "kommst vom Fenster herunter", "get down from the window"),
     going("sit_down", Move::Sit, "setzt dich auf eine Fensterkante", "sit down on the edge of a window"),
+    going("lie_on_window", Move::Lounge(Lounge::Belly), "legst dich bäuchlings auf ein Fenster und stützt das Kinn in die Hände", "lie on your belly on a window with your chin in your hands"),
+    going("lean_on_window", Move::Lounge(Lounge::Beside), "lehnst dich im Stehen lässig an die Seite eines Fensters", "lean casually against the side of a window"),
+    going("sit_on_floor", Move::Lounge(Lounge::Floor), "setzt dich auf den Boden und lehnst den Rücken an ein Fenster", "sit on the floor with your back against a window"),
     pastime("read_a_book", Activity::Read, "liest eine Weile in einem Buch", "read a book for a while"),
     pastime("drink_tea", Activity::Tea, "trinkst eine Tasse Tee", "drink a cup of tea"),
     pastime("go_fishing", Activity::Fish, "angelst von einer Fensterkante", "fish from the edge of a window"),
@@ -586,7 +592,9 @@ impl Body {
     fn can(&self, what: Move) -> Result<(), &'static str> {
         let sits = self.percher.is_sitting();
         match what {
-            Move::Sit if sits => Err("you are sitting on a window already"),
+            Move::Sit | Move::Lounge(_) if sits => {
+                Err("you are sitting on a window or leaning on one already")
+            }
             Move::GetDown if !sits => Err("you are standing on the floor already"),
             Move::Chase if sits => Err("you are sitting on a window and have to get down first"),
             Move::Prank(_) => self.life.as_ref().map_or(Err(NO_LIFE), |l| l.may_prank()),
@@ -657,6 +665,17 @@ impl Body {
                 })?;
                 Ok(())
             }
+            Move::Lounge(how) => self.lounge(how, STAY).map(|_| ()).map_err(|err| {
+                tracing::debug!(%err, ?how, "no place for that");
+                match how {
+                    Lounge::Belly => {
+                        "there is no window with a free upper edge that is long enough"
+                    }
+                    Lounge::Beside | Lounge::Floor => {
+                        "there is no window beside you that comes down far enough to lean on"
+                    }
+                }
+            }),
             Move::Pastime(activity) => self.pass_time(activity),
             Move::Ball => {
                 self.play_ball();
@@ -881,6 +900,23 @@ impl Body {
         Ok(())
     }
 
+    /// Lies down on a window or leans against one for `stay`.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn lounge(&self, how: Lounge, stay: Duration) -> Result<WindowInfo, PerchError> {
+        let sits = match how {
+            Lounge::Belly => {
+                let roll = life::lock(&self.companion).roll();
+                return self.percher.lie_down(roll, stay);
+            }
+            Lounge::Beside => false,
+            Lounge::Floor => true,
+        };
+        let stand = self.view().stand().ok_or(PerchError::NoStage)?;
+        self.percher.lean(stand, sits, stay)
+    }
+
     /// Walks around on its window; how it gets down is up to its mood, or
     /// `wanted`. `must`: it does not stay.
     ///
@@ -1073,6 +1109,7 @@ const LEFT_DE: &[&str] = &["linken", "linke", "linkes"];
 /// The first one that fits counts: special ones before general ones.
 #[rustfmt::skip]
 const GERMAN: &[Phrase] = &[
+    phrase("lie_on_window", &["leg", "lege"], &["legen", "hinlegen"], &[&["dich"], &["bauch"]]),
     phrase("backflip", MAKE_DE, MAKING_DE, &[BACKFLIP_DE]),
     phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE, BACKWARDS_DE]),
     Phrase { most: 3, ..phrase("backflip", BACKFLIP_DE, BACKFLIP_DE, &[]) },
@@ -1177,6 +1214,8 @@ const GERMAN: &[Phrase] = &[
     phrase("bow", &["verbeug", "verbeuge"], &["verbeugen"], &[]),
     phrase("stretch", &["streck", "strecke"], &["strecken"], &[]),
     phrase("cheer", &["jubel", "juble"], &["jubeln"], &[]),
+    phrase("sit_on_floor", &["setz", "setze"], &["setzen"], &[&["boden"]]),
+    phrase("lean_on_window", &["lehn", "lehne"], &["anlehnen", "lehnen"], &[&["an", "anlehnen", "fenster"]]),
     phrase("sit_down", &["setz", "setze"], &["setzen", "hinsetzen"], &[&["dich", "hin"]]),
     phrase("sit_down", &["nimm"], &["nehmen"], &[&["platz"]]),
     Phrase { most: 2, ..phrase("sit_down", &["sitz", "platz"], &[], &[]) },
@@ -1312,6 +1351,9 @@ const ENGLISH: &[Phrase] = &[
     phrase("bow", &["bow"], &["bow"], &[]),
     phrase("stretch", &["stretch"], &["stretch"], &[]),
     phrase("cheer", &["cheer"], &["cheer"], &[]),
+    phrase("sit_on_floor", &["sit"], &["sit"], &[&["floor", "ground"]]),
+    phrase("lean_on_window", &["lean"], &["lean"], &[&["window", "against", "on"]]),
+    phrase("lie_on_window", &["lie", "lay"], &["lie"], &[&["belly", "stomach", "tummy"]]),
     phrase("sit_down", &["sit", "take"], &["sit", "take"], &[&["down", "seat"]]),
     Phrase { most: 4, ..phrase("get_down", &["stand", "get"], &["stand"], &[&["up"]]) },
     phrase("read_a_book", &["read"], &["read"], &[&["book"]]),
@@ -1667,6 +1709,9 @@ mod tests {
             ("Schlag ein Rad", "cartwheel"),
             ("Setz dich", "sit_down"),
             ("Setz dich mal hin", "sit_down"),
+            ("Setz dich auf den Boden", "sit_on_floor"),
+            ("Lehn dich mal an", "lean_on_window"),
+            ("Leg dich auf den Bauch", "lie_on_window"),
             ("Steh auf", "get_down"),
             ("Lies ein Buch", "read_a_book"),
             ("Lies mal was", "read_a_book"),
@@ -1765,6 +1810,9 @@ mod tests {
             ("Shake your head", "shake_head"),
             ("Go to the left", "walk_left"),
             ("Sit down, please", "sit_down"),
+            ("Sit on the floor", "sit_on_floor"),
+            ("Lean against the window", "lean_on_window"),
+            ("Lie on your belly", "lie_on_window"),
             ("Can you read a book?", "read_a_book"),
             ("Go fishing", "go_fishing"),
             ("Have some tea", "drink_tea"),

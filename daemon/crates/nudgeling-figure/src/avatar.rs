@@ -20,6 +20,7 @@ use crate::faces::Faces;
 use crate::flow::Flows;
 use crate::gesture::{Gesture, toes};
 use crate::ik::{Ik, Reach};
+use crate::lounge::Lounging;
 use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
 use crate::ragdoll::{Joint, Ragdoll};
@@ -248,6 +249,7 @@ impl Avatar {
                 Quat::from_rotation_x(self.prone),
                 Vec3::Y * self.height * toes(self.prone),
             )
+            * self.ik.lounge.root(self.hips_height(), self.height)
     }
 
     fn play(&mut self) {
@@ -267,7 +269,12 @@ impl Avatar {
             BodyState::Jump => Role::Jump,
             BodyState::Sit => Role::Sit,
             // Hands and feet are placed by the controller.
-            BodyState::Climb | BodyState::Lie => Role::Idle,
+            BodyState::Climb
+            | BodyState::Lie
+            | BodyState::SitOnFloor
+            | BodyState::LeanLeft
+            | BodyState::LeanRight
+            | BodyState::LieOnBelly => Role::Idle,
         };
         self.body.play(role);
     }
@@ -286,7 +293,11 @@ impl Avatar {
             | BodyState::Strain
             | BodyState::Sit
             | BodyState::Climb
-            | BodyState::Lie => Some(Wish::Folded),
+            | BodyState::Lie
+            | BodyState::SitOnFloor
+            | BodyState::LeanLeft
+            | BodyState::LeanRight
+            | BodyState::LieOnBelly => Some(Wish::Folded),
             // In the way of a friend's arms.
             BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
             BodyState::Idle if self.prone > 0.1 || self.tumble != Tumble::default() => {
@@ -340,22 +351,29 @@ impl Avatar {
         let gesture = self.ik.gesture;
         let quiet = !self.talking || self.ik.posture.is_meant();
         let hands_free = idle && quiet && gesture.is_none();
-        let stays = idle || sits;
+        let lounges = Lounging::of(self.state);
+        self.ik.lounge.update(lounges, self.facing, delta);
+        let stays = idle || sits || lounges.is_some();
         self.ik.posture.update(delta, hands_free, stays);
         self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
         self.ik.dangle_time = (self.ik.dangle_time + delta) % (PI * 2000.0);
         let dances = gesture == Some(Gesture::Dance);
         let on_ground = matches!(
             self.state,
-            BodyState::Idle | BodyState::Walk | BodyState::Strain
+            BodyState::Idle
+                | BodyState::Walk
+                | BodyState::Strain
+                | BodyState::LeanLeft
+                | BodyState::LeanRight
         ) && !dances;
         self.ik.grounded = move_toward(
             self.ik.grounded,
             if on_ground { 1.0 } else { 0.0 },
             delta * 4.0,
         );
-        let calm =
-            (idle && !self.talking && !dances && gesture != Some(Gesture::TurnAround)) || sits;
+        let calm = (idle && !self.talking && !dances && gesture != Some(Gesture::TurnAround))
+            || sits
+            || lounges.is_some();
         if self.state == BodyState::Walk {
             (self.walk_speed / self.clip_walk_speed).clamp(WALK_TEMPO.0, WALK_TEMPO.1)
         } else if calm {
@@ -391,6 +409,10 @@ impl Rig for Avatar {
 
     fn world_aabb(&self) -> Aabb {
         let h = self.height;
+        if let Some(low) = self.ik.lounge.bounds(h, self.yaw) {
+            let corners = low.corners().map(|p| self.position + p);
+            return Aabb::of(&corners).unwrap_or(low);
+        }
         let upright = Aabb {
             min: Vec3::new(-h * 0.2, 0.0, -h * 0.1),
             max: Vec3::new(h * 0.2, h, h * 0.1),
@@ -675,10 +697,11 @@ impl Rig for Avatar {
             .write(&mut self.pose.morphs, &mut self.pose.materials);
         self.flows.update(delta, &mut self.pose.materials);
         let wish = self.wing_wish();
+        let seated = self.ik.dangle.max(self.ik.lounge.seated());
         if let Some(costume) = &mut self.costume {
             let idle = self.state == BodyState::Idle && !self.talking && self.ik.gesture.is_none();
             let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
-            costume.sit(&mut self.skeleton, self.ik.dangle, free);
+            costume.sit(&mut self.skeleton, seated, free);
             costume.spread(&mut self.skeleton, delta, wish, idle);
         }
         self.constraints.apply(&mut self.skeleton);
@@ -691,7 +714,7 @@ impl Rig for Avatar {
         self.springs
             .update(&mut self.skeleton, &root, &upright, whirl, delta);
         if let Some(costume) = &self.costume {
-            costume.drape(&mut self.skeleton, self.ik.dangle);
+            costume.drape(&mut self.skeleton, seated);
         }
         // Something went very wrong (a target of NaN): better stiff than gone.
         if self.skeleton.globals.iter().any(|g| !g.is_finite()) {

@@ -2601,6 +2601,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
+            StageToDaemon::SupportLost => ctx.life.support_lost(),
             StageToDaemon::PointerWaved => ctx.life.waved_at(),
             StageToDaemon::Chase { state } => ctx.life.chased(state),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
@@ -3076,6 +3077,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
                 Err(err) => format!("error: {err}"),
             }
         }
+        ConsoleCommand::Lounge(how) => match ctx.life.lounge(how, SIT_ON_COMMAND) {
+            Ok(window) => format!("makes itself comfortable at '{}'", window.title),
+            Err(err) => format!("error: {err}"),
+        },
         ConsoleCommand::Icon => match ctx.life.play_with_icon().await {
             Ok(()) => "plays with an icon".to_owned(),
             Err(why) => format!("error: {why}"),

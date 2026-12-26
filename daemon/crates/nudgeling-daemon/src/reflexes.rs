@@ -795,8 +795,14 @@ impl Reflexes {
             let mut companion = life::lock(&self.companion);
             companion.played(Now::at(&Local::now()));
             match round.user_won().filter(|_| is_last) {
-                Some(true) => companion.words(Topic::RpsGameLost),
-                Some(false) => companion.words(Topic::RpsGameWon),
+                Some(user_won) => {
+                    let line = companion.words(if user_won {
+                        Topic::RpsGameLost
+                    } else {
+                        Topic::RpsGameWon
+                    });
+                    companion.match_over(Now::at(&Local::now()), user_won, line)
+                }
                 None => companion.round_over(Now::at(&Local::now()), round.user_won()),
             }
         };

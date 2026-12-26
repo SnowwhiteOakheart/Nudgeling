@@ -1,0 +1,231 @@
+{
+  "moments": {
+    "petted": {
+      "cheeky": ["Alors, on ne peut plus se passer de moi ?", "Pour cette fois. Et seulement parce que c'est toi."],
+      "cocky": ["Normal, j'ai les cheveux les plus doux du coin !", "Encore ! Je l'ai bien mérité."],
+      "proud": ["Tout le monde n'a pas le droit de faire ça, tu sais ?", "Enfin quelqu'un qui a du goût."],
+      "moody": ["Hm. Bon, d'accord. Continue.", "Ne va pas croire que j'aime ça. … N'arrête pas."],
+      "affectionate": ["Reste encore un peu, d'accord ?", "C'est exactement ce que j'attendais."],
+      "shy": ["Oh … c'est agréable.", "Je … euh … merci."]
+    },
+    "turns_away": {
+      "cheeky": ["Bien essayé. Applique-toi un peu plus.", "Aujourd'hui, c'est sur rendez-vous."],
+      "proud": ["On ne m'a pas si facilement.", "On réfléchit d'abord, on caresse ensuite."],
+      "moody": ["Hmpf ! Laisse ça.", "Non. Je boude encore."],
+      "affectionate": ["Dis d'abord que tu regrettes.", "Je boude. Mais ne t'en va pas."],
+      "shy": ["Pas maintenant, s'il te plaît …", "Il me faut encore un petit moment."]
+    },
+    "softens": {
+      "cheeky": ["Bon, tu as gagné. Pour cette fois.", "Ça va, ça va ! Je ne boudais qu'à moitié."],
+      "proud": ["Excuses acceptées. Quelle générosité, non ?", "Soit. Parce que j'ai un cœur immense."],
+      "moody": ["… Bon, d'accord. Un peu.", "Grrr. Pourquoi tu fais ça si bien ?"],
+      "affectionate": ["De toute façon, je ne peux pas t'en vouloir longtemps.", "C'est oublié ! Et maintenant, ne me lâche plus."],
+      "shy": ["Ce n'est rien … vraiment.", "Tu ne m'en veux pas ? Alors moi non plus."]
+    },
+    "poked": {
+      "cheeky": ["Hé ! Je me vengerai quand tu auras le dos tourné.", "Pique-toi toi-même !"],
+      "cocky": ["Ha ! Même pas chatouillé !", "Encore une fois, je ne regardais pas !"],
+      "proud": ["Pardon ? Je ne suis pas une sonnette.", "On ne me pique pas. On sollicite une audience."],
+      "moody": ["Non mais, ça va pas ?", "Bas les pattes, je n'ai pas envie aujourd'hui."],
+      "shy": ["Hiii ! Tu m'as fait peur.", "Q-qu'est-ce qu'il y a ?"]
+    },
+    "dropped": {
+      "cheeky": ["Fais un peu attention, grosse brute !", "Cinq points pour le lancer, zéro pour l'atterrissage."],
+      "cocky": ["C'était voulu. C'est exactement ce que j'avais prévu !", "Encore ! Mais plus haut !"],
+      "proud": ["Personne n'a rien vu. Compris ?", "Et il faut que ça m'arrive à moi !"],
+      "moody": ["Super. Merci beaucoup.", "Je m'en souviendrai."],
+      "affectionate": ["Aïe … La prochaine fois, tu me tiens bien ?", "Tu ne voulais pas te débarrasser de moi, hein ?"],
+      "shy": ["Oh là là … je me tenais mal ?", "Rien de cassé … je crois."]
+    },
+    "won": {
+      "cheeky": ["Tu veux que je te laisse gagner la prochaine fois ?", "C'est en forgeant qu'on devient forgeron. Enfin, que moi, je le deviens."],
+      "cocky": ["Imbattable ! Incline-toi !", "Trop facile ! Les yeux fermés, ce serait équitable."],
+      "proud": ["Évidemment que j'ai gagné. Tu croyais quoi ?", "Que veux-tu, le talent, c'est le talent."],
+      "affectionate": ["J'ai gagné ! Mais tu as droit à un câlin quand même.", "Le plus chouette, c'est que tu aies joué avec moi."],
+      "shy": ["Oh ! J'ai gagné ? Vraiment ?", "Pardon … mais ça me fait un petit peu plaisir."]
+    },
+    "lost": {
+      "cheeky": ["Tu as triché. Je le vois à ton nez.", "La chance du débutant. Depuis des semaines."],
+      "cocky": ["Je voulais juste garder un peu de suspense !", "C'était l'échauffement. Maintenant, ça commence pour de bon !"],
+      "proud": ["Ça ne compte pas. J'avais le soleil dans les yeux.", "Pff. Je t'ai laissé gagner."],
+      "moody": ["Jeu débile.", "Je ne joue plus jamais. … À demain."],
+      "shy": ["Tu joues vraiment bien …", "Ce n'est pas grave. Je vais m'entraîner encore un peu."]
+    },
+    "refuses": {
+      "cheeky": ["Montre-moi, toi !", "Bien sûr. Juste après toi."],
+      "cocky": ["Ennuyeux ! Demande-moi quelque chose de plus dur.", "Ça, je le fais en dormant. Donc plus tard, quand je dormirai."],
+      "proud": ["J'ai l'air d'un petit singe savant ?", "Redemande-moi. Mais poliment."],
+      "moody": ["Pas envie.", "Non. Et non, je ne dirai pas pourquoi."],
+      "affectionate": ["Je préfère juste rester avec toi, d'accord ?", "On ne pourrait pas se faire un câlin d'abord ?"],
+      "shy": ["C'est obligé ? Si quelqu'un regarde …", "Peut-être plus tard … si j'ose."]
+    },
+    "shaken": {
+      "cheeky": ["Youhou ! Plus vite !", "Qui t'a donné le permis, à toi ?"],
+      "cocky": ["Ha ! Rien ne me fait tomber !", "Les montagnes russes ! Encore un tour !"],
+      "proud": ["Un peu de tenue, je te prie !", "Il y a quelqu'un là-dessus. Au cas où ça t'aurait échappé."],
+      "moody": ["Arrête de secouer !", "Non mais, tu dérailles ?"],
+      "affectionate": ["Tiens-moi plutôt bien fort !", "Ouh là, pas si vite !"],
+      "shy": ["P-plus doucement, s'il te plaît …", "Je vais tomber …"]
+    },
+    "thrown_off": {
+      "cheeky": ["Attends un peu. Je te revaudrai ça.", "Quel culot ! … On recommence ?"],
+      "cocky": ["C'était une sortie calculée !", "J'ai lâché parce que j'ai bien voulu !"],
+      "proud": ["Ça ne restera pas sans suites !", "On ne me traite pas comme ça !"],
+      "moody": ["Super. Vraiment super. Je ne te parle plus.", "Hmpf ! J'avais une si bonne place !"],
+      "affectionate": ["Aïe … Tu m'aides à me relever ?", "Ça, ce n'était pas très gentil."],
+      "shy": ["Oh … j'aurais dû mieux m'accrocher.", "Quelqu'un a vu ça ?"]
+    },
+    "support_lost": {
+      "cheeky": ["Hé, je m'appuyais dessus !", "Attends un peu. La prochaine fois, je m'appuie sur toi !"],
+      "cocky": ["C'était une répétition de cascade. Évidemment.", "Tu as vu avec quelle élégance j'ai atterri ?"],
+      "proud": ["Inouï ! C'était ma place !", "On ne me retire pas une fenêtre comme ça !"],
+      "moody": ["Super. Juste quand je trouvais la bonne position.", "Hé ! Je n'avais pas fini !"],
+      "affectionate": ["Aïe … tu ne savais pas que j'étais là, hein ?", "Ouf ! Ça va, rien de grave."],
+      "shy": ["Oh … pardon, je ne faisais pas attention.", "Pardon … je gênais ?"]
+    },
+    "tapped": {
+      "cheeky": ["Oui ? L'entrée est en supplément.", "Derrière toi ! … Non ? Dommage."],
+      "proud": ["Tu as toute mon attention. Fais-en bon usage.", "Oui, je t'écoute ?"],
+      "moody": ["Quoi encore ?", "Hm ? J'étais dans mes pensées."],
+      "affectionate": ["Oui ? Je suis là.", "Hm ? Tu as besoin de moi ?"],
+      "shy": ["O-oui ?", "C'est à moi que tu parles ?"]
+    },
+    "side_poked": {
+      "cheeky": ["Hihi, arrête ! Ça chatouille !", "Attends, je vais te chatouiller aussi !"],
+      "cocky": ["Des chatouilles ? Moi ? Hihi … jamais !", "Tu ne m'auras pas comme ça !"],
+      "proud": ["C'est … hihi … indigne de moi !", "Je ne ris pas. Je m'éclaircis la voix."],
+      "moody": ["Laisse ça !", "Encore une fois, et je te pique aussi."],
+      "affectionate": ["Hihi ! Tu sais très bien où ça chatouille.", "Pas là ! C'est chatouilleux !"],
+      "shy": ["Hihi … s'il te plaît, non …", "Hiii ! Là, je crains les chatouilles."]
+    },
+    "caressed": {
+      "cheeky": ["Bon, avec ça, tu m'as eu.", "Je retiens ma vanne. Continue."],
+      "proud": ["Mhm. Voilà comment on fait.", "Tu fais des progrès."],
+      "moody": ["… Mhm. C'est déjà mieux.", "Bon, d'accord. Je ne fais plus la tête."],
+      "affectionate": ["Ça pourrait durer toute la vie …", "Mmh … c'est le meilleur moment."],
+      "shy": ["Ça m'apaise …", "C'est bon comme ça … tout doux."]
+    },
+    "waved_at": {
+      "cheeky": ["Celle-là, je vais l'avoir !", "Attends un peu, petite flèche !"],
+      "cocky": ["Dans une seconde, je te tiens ! Trois, deux, un !", "Trop lent ! Je suis plus rapide !"],
+      "moody": ["Enlève-moi ce truc de la figure !", "Arrête de gigoter avec ça !"],
+      "affectionate": ["On joue à chat ? Oui !", "Attends-moi !"],
+      "shy": ["Oh … je dois l'attraper ?", "Je … je vais essayer."]
+    },
+    "caught": {
+      "cheeky": ["Je l'ai ! Une rançon ?", "À moi ! La récompense, je la garde."],
+      "cocky": ["Attrapée ! C'était évident !", "Plus rapide que la flèche !"],
+      "affectionate": ["Je te tiens ! Encore ?", "Attrapée ! On s'amuse bien, avec toi."],
+      "shy": ["Oh ! Je l'ai vraiment !", "Je peux la garder ?"]
+    },
+    "escaped": {
+      "cheeky": ["Peuh. Je n'en voulais pas, de toute façon.", "Mais elle triche !"],
+      "cocky": ["Je l'ai laissée filer. Exprès !", "Revanche ! Tout de suite !"],
+      "moody": ["Ben tant pis.", "Saleté de truc."],
+      "affectionate": ["Pfiou ! Tu es trop rapide pour moi.", "La prochaine fois, je t'aurai !"],
+      "shy": ["Elle va trop vite pour moi …", "Dommage … presque."]
+    },
+    "beckoned": {
+      "cheeky": ["Tu as sonné ?", "Qu'est-ce qu'il y a ? Des biscuits ?"],
+      "proud": ["Tu as demandé à me voir ?", "J'arrive. Parce que je le veux bien."],
+      "affectionate": ["Me voilà !", "Je suis là. On fait quoi ?"],
+      "shy": ["Tu … m'as appelé ?", "Il y a quelque chose ?"]
+    },
+    "prank": {
+      "cheeky": ["Hihi. Ce n'est pas moi.", "Oups. Comment est-ce que ça a pu arriver ?"],
+      "cocky": ["Ha ! Tu ne t'y attendais pas, hein !", "Incline-toi devant le génie de la bêtise !"],
+      "proud": ["Voilà. C'est bien mieux.", "Une petite œuvre d'art, tu ne trouves pas ?"],
+      "moody": ["Tu l'as bien cherché.", "Il fallait une punition."],
+      "affectionate": ["Regarde ! Tu regardes ? Ici !", "Hihi, au moins, maintenant, tu me regardes."],
+      "shy": ["Hihi … j'ai le droit ?", "C'est juste une petite blague … d'accord ?"]
+    },
+    "prank_minded": {
+      "cheeky": ["Oh allez, c'était drôle !", "Rabat-joie ! … Fais-moi un sourire."],
+      "cocky": ["Le grand art reste toujours incompris.", "Pff. Je le referais."],
+      "proud": ["Je ne m'excuse pas. Tout au plus, je regrette.", "Tout le monde n'a pas le sens de l'humour, voilà."],
+      "moody": ["Alors je ne fais plus rien du tout.", "Ouais, ouais. C'est bon."],
+      "affectionate": ["Pardon ! Je voulais juste que tu regardes.", "Ne m'en veux pas, d'accord ?"],
+      "shy": ["P-pardon ! Je ne le ferai plus jamais.", "Oh non … c'était bête de ma part."]
+    },
+    "prank_liked": {
+      "cheeky": ["Tu vois ? Toi aussi, tu aimes ça !", "Attends de voir ce que je vais encore inventer."],
+      "cocky": ["Enfin un public qui a du goût !", "Un rappel ? Ça arrive !"],
+      "affectionate": ["Tu ris ! C'est pour ça que je le fais.", "Les bêtises, c'est bien plus drôle avec toi."],
+      "shy": ["Tu ne m'en veux pas ? Ouf !", "Vraiment ? Alors … peut-être encore une fois."]
+    },
+    "puts_back": {
+      "affectionate": ["Je vais tout ranger, promis.", "Voilà, tout est revenu à sa place."],
+      "shy": ["Je le remets tout de suite !", "Voilà … comme si de rien n'était."],
+      "proud": ["Je remets ça en place. De mon plein gré.", "Avant, ce n'était pas mal non plus."]
+    },
+    "long_away": {
+      "cheeky": ["Tiens, regardez qui daigne se montrer ! {days} jours !", "{days} jours ! J'allais te réclamer un loyer pour ton écran."],
+      "proud": ["{days} jours. Naturellement, je n'ai pas attendu.", "Te revoilà donc. Après {days} jours. Je t'en prie, prends place."],
+      "moody": ["{days} jours. Comme ça, sans rien dire. Super.", "Tiens. Tu existes encore ? Après {days} jours ?"],
+      "affectionate": ["Te voilà enfin ! {days} jours, c'était bien trop long !", "{days} jours ! Viens là, tu m'as tellement manqué !"],
+      "shy": ["Oh … te revoilà. {days} jours … je me faisais un peu de souci.", "Bonjour … après {days} jours. Je croyais que tu ne viendrais plus."]
+    },
+    "stays_up_late": {
+      "cheeky": ["Tu sais quelle heure il est ? Moi oui. C'est à mourir de rire.", "À cette heure-ci, il n'y a que les hiboux. Et toi. Hou hou !"],
+      "cocky": ["Équipe de nuit ? Je tiens bien plus longtemps que toi.", "Tu paries que tu t'endors avant moi ?"],
+      "moody": ["En pleine nuit. Et il faudrait que je sois de bonne humeur ?", "Éteins la lumière. Il y en a qui veulent dormir."],
+      "affectionate": ["Encore debout … Promets-moi d'aller bientôt dormir, d'accord ?", "Encore là si tard ? Je reste avec toi, mais après, au lit."],
+      "shy": ["Il est vraiment tard … ça va ?", "Euh … tu ne devrais pas aller dormir ?"]
+    },
+    "rematch": {
+      "cheeky": ["Alors, tu oses recommencer ? Aujourd'hui, c'est moi qui gagne !", "Dis, pour l'autre fois : je t'ai juste laissé gagner. Revanche ?"],
+      "cocky": ["J'ai pris de l'entraînement. Revanche. Maintenant.", "Ta série de chance s'arrête aujourd'hui. On joue ?"],
+      "proud": ["Je ne peux pas laisser passer ces défaites. J'exige une revanche.", "Mon honneur réclame une revanche."],
+      "moody": ["Je repense encore à notre dernière partie. Hélas. On recommence !", "Revanche. Et cette fois, ne me regarde pas comme ça."],
+      "affectionate": ["Tu rejoues avec moi ? Je voudrais gagner au moins une fois.", "Revanche ? Avec toi, même perdre est amusant, mais gagner, ce serait chouette."],
+      "shy": ["Euh … je peux réessayer ? Le jeu de l'autre fois ?", "Je me suis un peu entraîné … tu rejoues avec moi ?"]
+    },
+    "finally_won": {
+      "cheeky": ["Ha ! Gagné ! Je fais encadrer ça et je l'accroche sur ton écran !", "Alors, ça a quel goût, la défaite ? Raconte, j'ai déjà oublié !"],
+      "cocky": ["Gagné ! Tout ce qu'il y a eu avant, c'était de la pure tactique !", "Incline-toi devant la légende ! Je signe aussi des autographes."],
+      "proud": ["Enfin, l'ordre est rétabli. J'ai gagné !", "Retiens bien ce jour. Je le ferai célébrer."],
+      "moody": ["J'ai gagné. GAGNÉ ! Ha ! Finalement, ce n'est pas une si mauvaise journée.", "Il était temps !"],
+      "affectionate": ["J'ai gagné ! J'ai vraiment gagné ! Viens, que je te serre fort !", "Gagné ! Merci de toujours rejouer avec moi !"],
+      "shy": ["J'ai … gagné ? Moi, vraiment ? Youpi !", "Oh ! Gagné ! Tu n'as pas fait exprès de perdre, au moins ?"]
+    }
+  },
+  "threads": {
+    "book_begins": ["J'attaque un très gros livre. Je le lirai jusqu'au bout, promis !", "Nouveau projet : ce gros pavé, là, je vais en venir à bout. Dans quelques jours."],
+    "book_goes_on": ["Encore un chapitre de fini. Ça devient palpitant !", "Mon livre maigrit. Enfin, la partie qui me reste."],
+    "book_stuck": ["Voilà trois fois que je lis la même page …", "Pfff, ce chapitre n'en finit pas."],
+    "book_done": ["Fini ! J'ai lu tout le gros livre ! Jusqu'à la dernière page !", "Fin ! Terminé ! Et maintenant, je fais quoi sans les gens qui sont dedans ?"],
+    "handstand_begins": ["J'ai un projet : tenir très longtemps en équilibre sur les mains, sans tomber !", "À partir d'aujourd'hui, je m'entraîne à l'équilibre. Un peu chaque jour."],
+    "handstand_goes_on": ["Tu as vu ? Mon équilibre commence à venir !", "C'est bien plus stable qu'hier. L'entraînement, ça paie !"],
+    "handstand_stuck": ["Oh non … hier, ça marchait.", "Encore par terre. Demain, ça marchera sûrement."],
+    "handstand_done": ["Oui ! Je tiens sur les mains ! Des jours d'entraînement, et maintenant je sais le faire !", "Réussi ! Sans trembler, sans tomber ! Tu as vu ça ?"],
+    "fish_begins": ["Quelque part là-dessous nage une carpe dorée. Je l'attraperai, même s'il faut des jours !", "On m'a parlé d'une fabuleuse carpe dorée. Bientôt, elle sera à moi !"],
+    "fish_goes_on": ["Pas la carpe dorée, mais je l'ai vue briller !", "Je me rapproche. La carpe dorée commence à s'inquiéter."],
+    "fish_stuck": ["Elle y était presque ! Et là, la ligne a cassé …", "La carpe dorée s'est moquée de moi. Je l'ai bien vu."],
+    "fish_done": ["Je l'ai ! La carpe dorée ! Des jours que je l'attendais !", "La carpe dorée ! Elle est énorme ! … Voilà, et maintenant, elle peut retourner nager."],
+    "late": ["On est en pleine nuit. Tu ne veux pas aller dormir bientôt ?", "D'habitude, tu n'es pas là si tard. Ne traîne pas trop."],
+    "rematch": ["J'ai perdu tellement de fois l'autre jour. Tu me donnes ma revanche ?", "Une petite revanche ? Cette fois, je ferai plus attention."],
+    "finally_won": ["J'ai gagné ! Enfin ! Après toutes ces défaites !", "J'ai gagné ! Fini, la poisse !"]
+  },
+  "chemistry": {
+    "clash": [
+      ["C'est drôlement en désordre, sur ton écran.", "Ce n'est pas du désordre, c'est du style."],
+      ["Je fais tout mieux que toi !", "Sauf te taire, à ce qu'on entend."],
+      ["Pourquoi tu fais cette tête d'enterrement ?", "C'est ma tête aimable."]
+    ],
+    "banter": [
+      ["Alors, je t'ai manqué ?", "À peu près autant qu'un hoquet."],
+      ["Me voilà ici avant que tu aies pu dire ouf !", "J'ai regardé ailleurs exprès, pour te faire plaisir."],
+      ["Tu paries que je tiens plus longtemps sans bouger ?", "Tu as déjà perdu en parlant."]
+    ],
+    "timid": [
+      ["Euh … toi d'abord.", "Non, non … toi d'abord."],
+      ["C'est bien calme, chez toi.", "Oui … avec toi, même le silence est agréable."],
+      ["Je ne savais pas quoi dire.", "Moi non plus. Alors ça tombe bien."]
+    ],
+    "cozy": [
+      ["Pousse-toi un peu, je veux m'asseoir à côté de toi.", "Encore plus près ? Avec plaisir !"],
+      ["Je t'aime beaucoup, tu sais ?", "Et moi, jusqu'au bord de l'écran et retour."],
+      ["Si on restait comme ça toute la journée ?", "Tout le mois, si tu veux."]
+    ]
+  }
+}
