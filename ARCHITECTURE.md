@@ -219,13 +219,13 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `window_contact_reached` | hands docked → daemon starts moving the window |
 | `action_interrupted` | user clicked avatar / unreachable / animation failure / shutdown |
 | `console` | in place of the first `hello`: the token of this run and a command of the developer console (`nudgeling-daemon send …`); answered with `console_answer` |
-| `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
+| `avatar_state` | anchor + screen bounds + busy + `in_menu` (only busy because the menu or the ring is open; what the user asks for there still works) + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
 | `support_lost` | the window it leaned or lay on was taken away and it fell over |
 | `pointer_waved` | the pointer goes to and fro in front of its nose |
-| `chase` | `caught` or `escaped`: how `chase_pointer` ended |
+| `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, once and while it goes on: it hops for the firefly in vain |
 | `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
 | `dropped` | the `path` of a file or folder the user dropped onto the figure |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
@@ -392,7 +392,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   itself. Only the prank uses it (`life/mischief.rs`): the way back is stored (fact `moved_icons`) before anything moves, and what
   really moved afterwards. They go back after 20 minutes, on request, when pranks are switched off, at the end and at the next start,
   except those the user moved since.
-* `primary_button` and `hit_at` notice a short click on the free desktop or the upper edge of a window (`Knock`), polled with the
+* `primary_button` and `hit_at` notice a short click on the free desktop or the title bar of a window, its buttons left out (`Knock`), polled with the
   pointer. Nothing is hooked, kept or logged but the kind of spot.
 
 ---
@@ -550,7 +550,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Charades** (`charades.rs`, words in `charades/*.json`): the daemon acts with `play_gesture` and `start_activity`, offers
   four answers (`charades`) and hears guesses after the number game; a sentence that names no act only counts once nothing
   else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
-  round and ends the game in a meeting or without a stage.
+  round and ends the game in a meeting or without a stage. What it says after a click or by itself is read aloud by
+  `Life::reads_aloud`, not in the quiet hours; an answer to a sentence of the user is spoken by the conversation.
 * **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
   names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage

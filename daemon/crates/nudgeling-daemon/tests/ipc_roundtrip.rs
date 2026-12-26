@@ -514,6 +514,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         anchor: goal,
         bounds: ScreenRect::new(goal.x - 50, 700, 100, 340),
         busy: false,
+        in_menu: false,
         seated_on: None,
     };
     send(&mut guest, &there).await;

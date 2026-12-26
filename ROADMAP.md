@@ -14,29 +14,23 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the wings, the acrobatics (somersaults, handstands that last or fail, cartwheel, pirouette) and the moves of head, hips and shoulders
 - touching nose, ears and so on; taking off the shoes and fetching them; being out of breath; eyes that follow the hand; loose sleeves; starting every game by voice, with and without a language model
 - the greeting at the start with real weather and real memories, aloud and in the quiet hours
-- the icon beside the clock with its shortcut
 - the list of figures to download, clicked through in the menu
 - the character: whether its growth over weeks feels right, its postures and the play of its face while it talks
-- the remaining sounds without words (after removing `Noise::Hum`) and the other quiet foley sounds besides reading, judged by ear
-- knocking (now on Windows too), waving the pointer in front of the face, side-poke reactions, and pointer/front-of-window pranks (desktop icon swapping worked)
-- lying on real windows and on the taskbar (new pose, phrases and place; leaning and falling over worked)
-- the firefly led by the pointer, and clicking to the beat of real music while it already dances
-- walking to another monitor on request, staying on one for the session, and flying where no way leads on foot
-- switching figures with a life of its own for each
-- climbing down from a window and then doing what was asked
+- the quiet foley sounds besides reading, judged by ear
+- knocking on a window's title bar (desktop knocking worked) and waving the pointer quickly in front of her face, both changed after the second test
+- typing into the open menu what she should do, lying down while she already sits, and commands in the language of the menus (pose visuals and floor lying worked)
+- her remark about a firefly held too high (pointer-led firefly chase and rhythm game while dancing worked)
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
-- the ring on the middle mouse button: the new wheel, keyboard focus after the click, clicks beside it, the middle button also as a shortcut
-- charades: buttons in the menu's language with an English-speaking figure, and guessing by voice
-- paper planes and little signs, timers in seconds, and the props for the weather
+- charades: guessing by voice, and her lines read aloud (German UI buttons worked)
+- paper planes and little signs, and the props for the weather
 
 **Music, weather and games**
 - telling songs from videos with many real titles (dancing to real music worked)
-- the location service of Windows for the weather
 - the gamepad and the comments beside a real game
 - making room on the graphics card beside a real game; starting on the monitor without one
 
 **Sound, voice and camera**
-- sound after the headset or microphone changes, and after choosing another device in the menu while it speaks
+- sound after the headset or microphone changes (device switching in the menu worked)
 - a live microphone with the Silero detector; echo with laptop speakers
 - being called by a name the user gave, and by names in Chinese, Japanese and Korean speech
 - the voices and the translated lines of the ten languages, judged by people who speak them

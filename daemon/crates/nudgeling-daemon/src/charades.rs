@@ -472,6 +472,10 @@ impl Game {
         if running.missed >= MOST_MISSED {
             let over = self.over(false);
             moves.send.extend(over.send);
+            if let (Some(line), Some(over)) = (&mut moves.line, over.line) {
+                line.push(' ');
+                line.push_str(&over);
+            }
         }
         moves
     }

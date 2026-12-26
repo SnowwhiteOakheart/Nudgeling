@@ -248,6 +248,17 @@ impl Companion {
         }
     }
 
+    /// It hops for the firefly in vain, the user holds it too high.
+    pub fn reaches_in_vain(&mut self, now: Now) -> Reaction {
+        self.user_active(now);
+        Reaction {
+            face: Some((Expression::Doubt, 2000)),
+            // However faint its character is, it does not keep that to itself.
+            line: self.character_words(Moment::TooHigh, f32::INFINITY),
+            ..Reaction::default()
+        }
+    }
+
     /// The user clicked along to the music: `hits` of `beats`, 0 = it heard no
     /// beat. `hears`: it may listen to the music.
     pub fn rhythm_over(&mut self, now: Now, hits: u8, beats: u8, hears: bool) -> Reaction {
@@ -454,6 +465,9 @@ mod tests {
             c.chased(at(70), true).face.map(|f| f.0),
             Some(Expression::Happy)
         );
+        for _ in 0..20 {
+            assert!(c.reaches_in_vain(at(75)).line.is_some());
+        }
         assert!(c.beckoned(at(80)).is_some() && c.beckoned(at(81)).is_none());
         c.scolded(at(100));
         assert_eq!(c.beckoned(at(120)), None, "it sulks");

@@ -125,6 +125,14 @@
       "affectionate": ["Puh! Du bist zu flink für mich.", "Beim nächsten Mal hab ich dich!"],
       "shy": ["Der ist mir zu schnell …", "Schade … fast."]
     },
+    "too_high": {
+      "cheeky": ["Hey, nicht so hoch, da komm ich nicht ran!", "Sehr witzig. Hol mir doch gleich eine Leiter!"],
+      "cocky": ["Das schaff ich! Gleich! … Okay, tiefer!", "Ich springe höher als jeder andere. Nur nicht SO hoch!"],
+      "proud": ["Ich hüpfe doch nicht wie ein Frosch. Tiefer, bitte.", "Das ist unter meiner Würde. Und leider über meinem Kopf."],
+      "moody": ["Zu hoch! Das macht so keinen Spaß.", "Tiefer! Oder fang es selbst."],
+      "affectionate": ["Hey, nicht so hoch! Ich will doch mitspielen!", "Hihi, das ist gemein! Komm ein bisschen runter!"],
+      "shy": ["Ähm … das ist zu hoch für mich …", "Kannst du es … ein bisschen tiefer halten?"]
+    },
     "beckoned": {
       "cheeky": ["Hast du geklingelt?", "Was gibt's? Kekse?"],
       "proud": ["Du hast nach mir verlangt?", "Ich komme. Weil ich es will."],

@@ -128,6 +128,7 @@ fn state(at: ScreenPoint, seated_on: Option<WindowId>) -> StageToDaemon {
         anchor: at,
         bounds: ScreenRect::new(at.x - 50, at.y - 300, 100, 300),
         busy: false,
+        in_menu: false,
         seated_on,
     }
 }

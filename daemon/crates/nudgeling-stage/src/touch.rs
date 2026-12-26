@@ -26,6 +26,15 @@ const SIDE_SHARE: f32 = 0.58;
 /// stays on the head.
 const WAVES_NEAR: Vec2 = Vec2::new(0.75, 0.32);
 const WAVES_SHARE: f32 = 0.22;
+/// Sideways faster than this it is waving even if it swings no wider than
+/// petting (body heights per second, and per swing).
+const WAVES_SPEED: f32 = 0.9;
+const QUICK_WAVES_SHARE: f32 = 0.1;
+/// That counts before its face, so far below the top of its head (body
+/// heights). On its hair it is petted, however fast.
+const FACE_BELOW: f32 = 0.06;
+/// The speed is taken over about this time (s).
+const SPEED_OVER_S: f32 = 0.15;
 /// Smallest petting swing, as a share of the body height.
 const STROKE_SWING_SHARE: f32 = 0.09;
 
@@ -42,6 +51,10 @@ pub struct Touch {
     slow: StrokeDetector,
     /// The pointer goes to and fro beside it.
     waves: StrokeDetector,
+    /// Where the pointer was before its nose and when, and how fast it goes
+    /// since, sideways and up or down (px/s).
+    before: Option<(Vec2, f64)>,
+    speed: Vec2,
     /// Around here the pointer moves back and forth.
     middle: Vec2,
     press: Option<Press>,
@@ -53,6 +66,8 @@ impl Default for Touch {
             stroke: StrokeDetector::new(36.0),
             slow: StrokeDetector::slow(36.0),
             waves: StrokeDetector::new(90.0),
+            before: None,
+            speed: Vec2::ZERO,
             middle: Vec2::ZERO,
             press: None,
         }
@@ -93,12 +108,37 @@ impl Touch {
         let is_near = from_head.abs().cmplt(WAVES_NEAR * height).all();
         if !is_near || self.is_pressed() {
             self.waves.reset();
+            self.before = None;
+            self.speed = Vec2::ZERO;
             return false;
         }
-        self.waves.min_swing = height * WAVES_SHARE;
+        if let Some((at, then)) = self.before.replace((c.pointer, now)) {
+            let passed = (now - then) as f32;
+            if passed > 0.0 {
+                let speed = (c.pointer - at).abs() / passed;
+                self.speed = self
+                    .speed
+                    .lerp(speed, (passed / SPEED_OVER_S).clamp(0.0, 1.0));
+            }
+        }
+        self.waves.min_swing = height
+            * if self.is_quick(c, c.pointer) {
+                QUICK_WAVES_SHARE
+            } else {
+                WAVES_SHARE
+            };
         // Up and down is petting.
         let at = Vec2::new(c.pointer.x, 0.0);
         self.waves.moved(at, now)
+    }
+
+    /// Before its face, too fast and too straight for petting.
+    fn is_quick(&self, c: &Controller, pointer: Vec2) -> bool {
+        let height = c.height_px();
+        let top = c.joint_px(nudgeling_figure::Joint::HeadTop).y;
+        pointer.y > top + height * FACE_BELOW
+            && self.speed.x > height * WAVES_SPEED
+            && self.speed.x > self.speed.y * 1.5
     }
 
     /// The pointer moved without a button; where it petted the figure, if it did.
@@ -112,7 +152,7 @@ impl Touch {
         if self.is_pressed() || !Self::is_on_figure(c, pointer) {
             return None;
         }
-        if self.waves.is_going_on(now) {
+        if self.waves.is_going_on(now) || self.is_quick(c, pointer) {
             self.stroke.reset();
             self.slow.reset();
             return None;

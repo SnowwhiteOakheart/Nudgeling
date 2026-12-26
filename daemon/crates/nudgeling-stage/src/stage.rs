@@ -128,7 +128,7 @@ pub enum Request {
 }
 
 /// What `avatar_state` says.
-type State = (ScreenPoint, ScreenRect, bool, Option<WindowId>);
+type State = (ScreenPoint, ScreenRect, bool, bool, Option<WindowId>);
 
 #[derive(Debug)]
 pub struct Stage {
@@ -1355,33 +1355,40 @@ impl Stage {
         }
         self.since_state = 0.0;
         let c = &self.controller;
-        let busy = c.busy
+        let acts = c.busy
             || c.is_carried()
             || c.is_eating()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
             || self.rhythm.is_playing()
-            || self.is_menu_open
-            || self.ring.is_open()
             || self.ui.charades.is_some()
             || self.asks_to_stay.is_some()
             || self.game.is_playing()
             || self.corner.is_playing()
             || self.closeup.is_playing()
             || self.dice.is_playing();
+        let has_menu = self.is_menu_open || self.ring.is_open();
+        let (busy, in_menu) = (acts || has_menu, has_menu && !acts);
         let is_elsewhere = self.corner.is_playing() || self.closeup.is_large();
         let state = match self.last_state {
             // For the daemon it stays where it was: it will be back there.
-            Some((at, bounds, _, _)) if is_elsewhere => (at, bounds, busy, None),
-            _ => (to_point(c.anchor), c.screen_bounds(), busy, c.seated_on()),
+            Some((at, bounds, ..)) if is_elsewhere => (at, bounds, busy, in_menu, None),
+            _ => (
+                to_point(c.anchor),
+                c.screen_bounds(),
+                busy,
+                in_menu,
+                c.seated_on(),
+            ),
         };
         if self.last_state != Some(state) {
             self.last_state = Some(state);
-            let (anchor, bounds, busy, seated_on) = state;
+            let (anchor, bounds, busy, in_menu, seated_on) = state;
             self.outgoing.push(StageToDaemon::AvatarState {
                 anchor,
                 bounds,
                 busy,
+                in_menu,
                 seated_on,
             });
         }

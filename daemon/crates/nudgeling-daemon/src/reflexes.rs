@@ -36,7 +36,7 @@ use crate::games::{self, Wish as GameWish};
 use crate::guessing::{self, Picked, Range, number_word};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
-use crate::life::{self, BLUSH, SharedCompanion};
+use crate::life::{self, BLUSH, Life, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
@@ -298,6 +298,17 @@ impl Reflexes {
         self.settings.get().figure_language
     }
 
+    /// What the user may speak or type to it: its own language, then that of
+    /// the menus.
+    fn languages(&self) -> [Language; 2] {
+        let settings = self.settings.get();
+        let menus = match settings.ui_language {
+            UiLanguage::De => Language::De,
+            UiLanguage::En => Language::En,
+        };
+        [settings.figure_language, menus]
+    }
+
     fn games(&self) -> MutexGuard<'_, Games> {
         self.games.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -399,14 +410,24 @@ impl Reflexes {
     /// Plays along or moves if `text` asks for it.
     pub fn play_or_move(&self, text: &str) -> Option<Handled> {
         let language = self.language();
-        let event = self.games().guessing.hear(text, language);
+        let languages = self.languages();
+        // English comes on top of German there.
+        let [.., widest] = languages;
+        let event = self.games().guessing.hear(
+            text,
+            if language == Language::De {
+                widest
+            } else {
+                language
+            },
+        );
         if let Some(event) = event {
             return Some(self.guessed(event));
         }
         if let Some(handled) = self.guesses_charades(text, false) {
             return Some(handled);
         }
-        if let Some(picked) = Picked::hear(text, language) {
+        if let Some(picked) = languages.iter().find_map(|l| Picked::hear(text, *l)) {
             return Some(self.picked(picked));
         }
         let (round, waits) = {
@@ -423,7 +444,7 @@ impl Reflexes {
                 line: self.invites_to_hands(),
             });
         }
-        if let Some(throw) = Throw::hear(text, language) {
+        if let Some(throw) = languages.iter().find_map(|l| Throw::hear(text, *l)) {
             return Some(self.threw(&throw));
         }
         match games::hear(&self.identity.called_as_usual(text)) {
@@ -441,9 +462,10 @@ impl Reflexes {
             }
             None => {}
         }
+        let called = self.identity.called_as_usual(text);
         let relief = self.body.as_ref().and_then(|b| b.hears_relief(text));
         relief
-            .or_else(|| body::hear(&self.identity.called_as_usual(text), language))
+            .or_else(|| languages.iter().find_map(|l| body::hear(&called, *l)))
             .and_then(|ability| self.asked(ability))
             .or_else(|| self.takes_name(text))
             .or_else(|| self.changes_clothes(text))
@@ -459,6 +481,10 @@ impl Reflexes {
     /// counts as `rest`, after everything else has had its turn.
     fn guesses_charades(&self, text: &str, rest: bool) -> Option<Handled> {
         let heard = self.games().charades.hear(text, rest)?;
+        if let Some(life) = self.life() {
+            // The answer to this is spoken by the conversation.
+            life.forgets_reading();
+        }
         let moves = self.games().charades.take(heard, Instant::now());
         let line = self.moved_on(moves)?;
         let note = match (heard, self.language().of_prompts()) {
@@ -490,15 +516,27 @@ impl Reflexes {
         moves.line
     }
 
-    /// A game of charades begins. Returns what it says.
-    pub fn starts_charades(&self) -> Option<String> {
+    fn life(&self) -> Option<&Life> {
+        self.body.as_ref()?.life.as_deref()
+    }
+
+    /// The same for a move that nobody talked about: it says its line aloud
+    /// itself. `cuts_in`: see [`Life::reads_aloud`].
+    fn moves_on_aloud(&self, moves: charades::Moves, cuts_in: bool) {
+        if let (Some(line), Some(life)) = (self.moved_on(moves), self.life()) {
+            life.reads_aloud(line, cuts_in);
+        }
+    }
+
+    /// A game of charades begins, from the menu.
+    pub fn starts_charades(&self) {
         if let Some(body) = &self.body {
             body.frees_hands();
         }
         let language = self.language();
         let shown = self.settings.get().ui_language;
         let moves = self.games().charades.start(language, shown, Instant::now());
-        self.moved_on(moves)
+        self.moves_on_aloud(moves, true);
     }
 
     /// The user pressed something beside the answers.
@@ -509,7 +547,7 @@ impl Reflexes {
             CharadesPick::Hint => self.games().charades.hint(),
             CharadesPick::Stop => self.games().charades.stop(),
         };
-        self.moved_on(moves);
+        self.moves_on_aloud(moves, true);
     }
 
     /// Lets time pass in charades. It ends without a word when nothing may be
@@ -524,7 +562,7 @@ impl Reflexes {
         } else {
             self.games().charades.tick(now)
         };
-        self.moved_on(moves);
+        self.moves_on_aloud(moves, false);
     }
 
     /// Runs as long as the program does.
@@ -660,7 +698,8 @@ impl Reflexes {
     fn changes_clothes(&self, text: &str) -> Option<Handled> {
         let closet = self.closet.as_ref()?;
         let language = self.language();
-        let (piece, on) = closet.hear(text, language)?;
+        let heard = self.languages();
+        let (piece, on) = heard.iter().find_map(|l| closet.hear(text, *l))?;
         let told = closet.told(&piece, on, language.of_prompts());
         // Nobody has to wait for it.
         drop(closet.wish(piece, on));
@@ -2047,6 +2086,44 @@ mod tests {
         assert!(hands.iter().any(|h| reply.line.starts_with(h)), "{reply:?}");
         assert!(!it.answer("Was hältst du von Rom?").understood);
         assert!(it.answer("Wie spät ist es?").line.contains("Uhr"));
+    }
+
+    #[test]
+    fn hears_the_language_of_the_menus_too() {
+        let it = reflexes();
+        let sees = |figure, menus, text: &str| {
+            it.settings.change(|s| {
+                s.figure_language = figure;
+                s.ui_language = menus;
+            });
+            let heard = it.languages();
+            heard
+                .iter()
+                .find_map(|l| body::hear(text, *l))
+                .map(|a| a.name)
+        };
+        let lies = Some("lie_on_window");
+        for (figure, menus, text, name) in [
+            (
+                Language::En,
+                UiLanguage::De,
+                "Leg dich auf ein Fenster",
+                lies,
+            ),
+            (Language::De, UiLanguage::En, "Lie on a window", lies),
+            (
+                Language::Ja,
+                UiLanguage::De,
+                "Leg dich auf ein Fenster",
+                lies,
+            ),
+            (Language::De, UiLanguage::De, "Lie on a window", None),
+        ] {
+            assert_eq!(sees(figure, menus, text), name, "{figure:?} {text}");
+        }
+        it.settings.change(|s| s.ui_language = UiLanguage::En);
+        assert!(it.play_or_move("Let's play guess the number").is_some());
+        assert!(it.play_or_move("Flip a coin").is_some());
     }
 
     #[test]

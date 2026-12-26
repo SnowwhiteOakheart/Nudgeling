@@ -299,6 +299,7 @@ fn avatar_state() {
             anchor: ScreenPoint::new(500, 1000),
             bounds: ScreenRect::new(450, 700, 100, 300),
             busy: false,
+            in_menu: false,
             seated_on: None,
         },
         json!({
@@ -310,13 +311,14 @@ fn avatar_state() {
         &StageToDaemon::AvatarState {
             anchor: ScreenPoint::new(500, 1000),
             bounds: ScreenRect::new(450, 700, 100, 300),
-            busy: false,
+            busy: true,
+            in_menu: true,
             seated_on: Some(WindowId(4242)),
         },
         json!({
             "type": "avatar_state", "anchor": {"x": 500, "y": 1000},
-            "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": false,
-            "seated_on": 4242
+            "bounds": {"x": 450, "y": 700, "width": 100, "height": 300}, "busy": true,
+            "in_menu": true, "seated_on": 4242
         }),
     );
 }
@@ -1825,6 +1827,7 @@ fn playing_without_a_menu() {
     for (state, name) in [
         (ChaseState::Caught, "caught"),
         (ChaseState::Escaped, "escaped"),
+        (ChaseState::TooHigh, "too_high"),
     ] {
         assert_stage(
             &StageToDaemon::Chase { state },

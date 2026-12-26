@@ -105,9 +105,17 @@ impl Controller {
             return;
         }
         self.stop_gesture();
+        let is_there = self.perch.state == Perch::Seated
+            && self.perch.window == window
+            && self.perch.seat.distance(seat) <= SEAT_NEAR_PX;
         self.perch.window = window;
         self.perch.seat = seat;
         self.perch.lies = lies;
+        if is_there {
+            // It only lies down there, or sits up.
+            self.sit();
+            return;
+        }
         let layout = &self.space.layout;
         if self.perch.state == Perch::Seated
             || self.anchor.y < layout.floor_at(self.anchor) - 1.0

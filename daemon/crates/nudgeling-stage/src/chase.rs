@@ -24,6 +24,8 @@ const ARM: f32 = 0.6;
 const SWATS_S: f32 = 0.9;
 /// Hops for a pointer above it this often (s).
 const HOPS_S: f32 = 1.5;
+/// After so many hops for the firefly it has its say.
+const COMPLAINS_AFTER: u8 = 2;
 /// The firefly lets itself be caught so often ...
 const CATCHES: u8 = 3;
 /// ... and darts away in between (s).
@@ -40,6 +42,8 @@ struct Running {
     time: f32,
     look_in: f32,
     hop_in: f32,
+    /// How often it hopped in vain, until it says so.
+    hops: u8,
     swats: bool,
     firefly: Option<Firefly>,
 }
@@ -76,6 +80,7 @@ impl Chase {
                 time: 0.0,
                 look_in: 0.0,
                 hop_in: 0.4,
+                hops: 0,
                 swats,
                 firefly: firefly.then(|| Firefly {
                     at: c.anchor - vec2(0.0, c.height_px() * 1.1),
@@ -171,6 +176,12 @@ impl Chase {
                 if !is_low && run.hop_in <= 0.0 {
                     run.hop_in = HOPS_S;
                     c.play(nudgeling_figure::Gesture::Jump);
+                    run.hops = run.hops.saturating_add(1);
+                    if run.hops == COMPLAINS_AFTER && run.firefly.is_some() {
+                        out.push(StageToDaemon::Chase {
+                            state: ChaseState::TooHigh,
+                        });
+                    }
                 }
             } else if run.look_in <= 0.0 {
                 run.look_in = LOOKS_S;
@@ -237,6 +248,25 @@ mod tests {
             assert!(off < c.height_px() * 0.1, "{off} px away");
         }
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn complains_once_about_a_firefly_too_high_up() {
+        let too_high = StageToDaemon::Chase {
+            state: ChaseState::TooHigh,
+        };
+        for (firefly, told) in [(true, vec![too_high]), (false, vec![])] {
+            let (mut c, mut chase, mut out) = (controller(), Chase::default(), Vec::new());
+            let high = c.anchor - vec2(0.0, c.height_px() * 1.8);
+            chase.start(40, false, firefly, &mut c);
+            for _ in 0..(12.0 / DT) as usize {
+                c.pointer = high;
+                run(&mut c, DT);
+                chase.update(DT, &mut c, &mut out);
+            }
+            assert!(chase.is_playing(), "it goes on");
+            assert_eq!(out, told);
+        }
     }
 
     #[test]

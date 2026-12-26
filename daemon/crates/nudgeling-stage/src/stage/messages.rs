@@ -398,16 +398,19 @@ impl Stage {
                     self.pastime.stop(c);
                 }
                 self.chase.start(seconds, swats, firefly, c);
+                self.closes_menu();
             }
             M::PlayRhythm => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.rhythm.start(c);
+                self.closes_menu();
             }
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.ball.start(skill, c, &mut self.outgoing);
+                self.closes_menu();
             }
             M::Fitness { skill } => c.set_fitness(skill),
             M::StartGame { game } => {
@@ -533,6 +536,11 @@ impl Stage {
         self.ball.stop(c, &mut self.outgoing);
         self.bedtime.stop(c);
         self.pastime.stop(c);
+        self.closes_menu();
+    }
+
+    /// The user typed there what is to be played, and now needs the pointer.
+    fn closes_menu(&mut self) {
         if self.is_menu_open {
             self.set_menu(false);
         }

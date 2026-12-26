@@ -239,6 +239,8 @@ pub(crate) struct StageView {
     home: Option<ScreenRect>,
     stand: Option<Stand>,
     busy: bool,
+    /// It is only busy because its menu is open.
+    in_menu: bool,
     /// It holds one leg up.
     pub(crate) one_leg: bool,
     /// What it says about its acrobatics.
@@ -289,14 +291,24 @@ impl StageView {
                 height: 300,
             }),
             busy,
+            in_menu: false,
             one_leg: false,
             stunt: None,
         }
     }
 
-    /// It does something that must not be cut short.
+    /// It does something that must not be cut short. An open menu is nothing
+    /// like that: the user types there what it is to do.
     pub(crate) const fn is_busy(&self) -> bool {
-        self.busy
+        self.busy && !self.in_menu
+    }
+
+    /// The same with its menu open.
+    #[cfg(test)]
+    pub(crate) const fn with_menu(mut self) -> Self {
+        self.busy = true;
+        self.in_menu = true;
+        self
     }
 
     /// Where it stands, desktop pixels.
@@ -533,6 +545,8 @@ pub struct Life {
     wants_front: Arc<Notify>,
     /// It runs after the pointer to shove it, as a prank.
     swats: Arc<Mutex<bool>>,
+    /// Counts the lines of games it reads aloud; only the latest one counts.
+    reading: Arc<AtomicU64>,
     /// The icons it moved.
     untidy: Arc<Mutex<mischief::Untidy>>,
 }
@@ -625,6 +639,7 @@ impl Life {
             nudges: None,
             notices: Arc::default(),
             swats: Arc::default(),
+            reading: Arc::default(),
             untidy: Arc::default(),
         }
     }
@@ -1911,6 +1926,54 @@ impl Life {
         let mut stage = self.lock_stage();
         stage.stand = Some(Stand { at: anchor, height });
         stage.busy = busy;
+    }
+
+    /// Whether it is only busy because its menu is open.
+    pub fn in_menu(&self, only: bool) {
+        self.lock_stage().in_menu = only;
+    }
+
+    /// Reads a line of a game aloud whose bubble is there already; not in the
+    /// quiet hours or a meeting. `cuts_in`: the user did something, so what it
+    /// is saying is out of date. Otherwise it finishes first.
+    pub(crate) fn reads_aloud(&self, line: String, cuts_in: bool) {
+        /// Later than that nobody knows any more what it is about.
+        const PATIENCE: Duration = Duration::from_secs(8);
+        let turn = self.forgets_reading();
+        let hours = self.settings().quiet_hours;
+        let minute = Now::at(&Local::now()).minute;
+        let may = self.everyday.discretion().may_speak()
+            && !is_quiet(minute, (hours.from, hours.to))
+            && !self.is_hidden();
+        let conversation = self.conversation.get();
+        let Some(conversation) = conversation.filter(|c| may && c.has_voice()).cloned() else {
+            return;
+        };
+        if cuts_in {
+            conversation.interrupt();
+        }
+        let reading = Arc::clone(&self.reading);
+        tokio::spawn(async move {
+            let since = Instant::now();
+            while conversation.is_busy() {
+                if since.elapsed() > PATIENCE {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if reading.load(Ordering::Relaxed) != turn {
+                return;
+            }
+            if let Err(err) = conversation.say_in_private(&line).await {
+                tracing::warn!("cannot read a line of a game aloud: {err:#}");
+            }
+        });
+    }
+
+    /// What still waits to be read aloud is out of date. Returns the turn of
+    /// what comes instead.
+    pub(crate) fn forgets_reading(&self) -> u64 {
+        self.reading.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// The user petted or poked the avatar.
@@ -3960,6 +4023,7 @@ mod tests {
                 height: 300,
             }),
             busy: false,
+            in_menu: false,
             one_leg: false,
             stunt: None,
         };

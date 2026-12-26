@@ -1543,6 +1543,9 @@ pub enum StageToDaemon {
         bounds: ScreenRect,
         /// `true` while an action is being performed.
         busy: bool,
+        /// `true` if it is only busy because its menu or ring is open.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        in_menu: bool,
         /// Window the avatar sits on, if any.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seated_on: Option<WindowId>,
@@ -1886,9 +1889,9 @@ pub enum StageToDaemon {
     /// The mouse pointer is waved to and fro right in front of it.
     PointerWaved,
 
-    /// How [`DaemonToStage::ChasePointer`] ended.
+    /// How [`DaemonToStage::ChasePointer`] goes or ended.
     Chase {
-        /// The end of it.
+        /// What happened.
         state: ChaseState,
     },
 
@@ -2258,7 +2261,7 @@ pub enum Shake {
     ThrownOff,
 }
 
-/// How a chase after the mouse pointer ended.
+/// How a chase after the mouse pointer goes or ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChaseState {
@@ -2266,6 +2269,8 @@ pub enum ChaseState {
     Caught,
     /// It gave up.
     Escaped,
+    /// Not over yet: it hops for the firefly, which is held too high. Told once.
+    TooHigh,
 }
 
 /// How the avatar gets down from a window.

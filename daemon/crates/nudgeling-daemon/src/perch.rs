@@ -405,17 +405,30 @@ fn find_side(
         .map(|(index, side)| (index, side, rest))
 }
 
+/// The seat on one of `ledges` that is nearest to `x`.
+fn nearest(ledges: Vec<Ledge>, x: i32) -> Option<i32> {
+    let seats = ledges.into_iter().map(|l| x.clamp(l.from, l.to));
+    seats.min_by_key(|seat| (seat - x).abs())
+}
+
+/// Those with enough room to lie down.
+fn couches(ledges: Vec<Ledge>) -> Vec<Ledge> {
+    let inner = ledges.into_iter().map(|l| Ledge {
+        from: l.from + LYING_PX,
+        to: l.to - LYING_PX,
+    });
+    inner.filter(|l| l.from <= l.to).collect()
+}
+
 /// Like [`find_seat`] with enough room to lie down.
 #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn find_couch(windows: &[WindowInfo], screens: &[ScreenRect], roll: f32) -> Option<(usize, i32)> {
     (0..windows.len())
         .filter_map(|index| {
-            ledges(windows, index, screens, HEADROOM_PX)
+            couches(ledges(windows, index, screens, HEADROOM_PX))
                 .into_iter()
-                .map(|l| (l.from + LYING_PX, l.to - LYING_PX))
-                .filter(|(from, to)| from <= to)
-                .max_by_key(|(from, to)| to - from)
-                .map(|(from, to)| (index, from + ((to - from) as f32 * roll) as i32))
+                .max_by_key(|l| l.to - l.from)
+                .map(|l| (index, l.from + ((l.to - l.from) as f32 * roll) as i32))
         })
         .min_by_key(|(index, _)| windows[*index].is_foreground)
 }
@@ -590,6 +603,31 @@ impl Percher {
         })
     }
 
+    /// Hops onto `window`, as near to `x` as there is room. Less room above it
+    /// will do: the user wants it there. Must be called inside the tokio
+    /// runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn sit_near(
+        &self,
+        window: WindowId,
+        x: i32,
+        stay: Duration,
+    ) -> Result<WindowInfo, PerchError> {
+        self.sit_where(stay, How::Sits, |windows, screens| {
+            let index = windows.iter().position(|w| w.id == window)?;
+            let seat = nearest(ledges(windows, index, screens, LEAST_HEADROOM_PX), x)?;
+            Some((index, seat))
+        })
+    }
+
+    /// Does it sit or lie on `window` or is it on its way there?
+    pub(crate) fn is_on(&self, window: WindowId) -> bool {
+        let sitting = self.lock().sitting;
+        sitting.is_some_and(|s| s.window == window && s.how.is_on_edge())
+    }
+
     /// Sits down beside `other`, `apart` from it, on any window with room for
     /// two; `is_left`: on the left. Must be called inside the tokio runtime.
     ///
@@ -671,14 +709,21 @@ impl Percher {
         })
     }
 
-    /// Lies down on its belly on any suitable window for `stay`. Returns the
-    /// window. Must be called inside the tokio runtime.
+    /// Lies down on its belly for `stay`, on the window it sits on if there is
+    /// room and otherwise on any suitable one. Returns the window. Must be called inside the tokio runtime.
     ///
     /// # Errors
     /// See [`PerchError`].
     pub fn lie_down(&self, roll: f32, stay: Duration) -> Result<WindowInfo, PerchError> {
+        let here = self.lock().sitting.filter(|s| s.how.is_on_edge());
+        let here = here.map(|s| (s.window, s.seat.x));
         self.sit_where(stay, How::Lies, |windows, screens| {
-            find_couch(windows, screens, roll)
+            here.and_then(|(window, x)| {
+                let index = windows.iter().position(|w| w.id == window)?;
+                let free = ledges(windows, index, screens, LEAST_HEADROOM_PX);
+                Some((index, nearest(couches(free), x)?))
+            })
+            .or_else(|| find_couch(windows, screens, roll))
         })
     }
 
@@ -1439,6 +1484,25 @@ mod tests {
         }
         assert!(matches!(percher.keep_seat(1, false), Keep::Falls(_)));
         assert!(percher.gets_up(true) && !percher.is_sitting());
+    }
+
+    #[tokio::test]
+    async fn lies_down_where_it_sits_and_comes_near_a_click() {
+        let (percher, desktop) = percher();
+        percher.hub.has_stage_for_test();
+        // Hardly any room above it.
+        desktop.insert_window(window(7, ScreenRect::new(200, 130, 1200, 500)));
+        let far = Duration::from_secs(60);
+        assert!(percher.sit(Some(WindowId(7)), 0.5, far).is_err());
+        let seat = || percher.lock().sitting.expect("sits").seat;
+        percher.sit_near(WindowId(7), 700, far).expect("room");
+        assert_eq!(seat(), ScreenPoint::new(700, 130));
+        assert!(percher.is_on(WindowId(7)) && !percher.is_on(WindowId(1)));
+        percher.lie_down(0.0, far).expect("room");
+        assert!(percher.lies(false) && percher.is_on(WindowId(7)));
+        assert_eq!(seat(), ScreenPoint::new(700, 130), "right there");
+        percher.sit_near(WindowId(7), 1390, far).expect("room");
+        assert_eq!(seat().x, 1400 - BUTTONS_PX - HALF_WIDTH_PX);
     }
 
     #[tokio::test]

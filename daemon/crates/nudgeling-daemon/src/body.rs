@@ -1534,6 +1534,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("lean_on_window", &["lean"], &["lean"], &[&["window", "against", "on"]]),
     phrase("lie_on_floor", &["lie", "lay"], &["lie", "lay"], &[FLOOR_EN]),
     phrase("lie_on_window", &["lie", "lay"], &["lie", "lay"], &[&["belly", "stomach", "tummy", "window", "windows"]]),
+    Phrase { most: 3, ..phrase("lie_on_window", &["lie", "lay"], &[], &[&["down"]]) },
     phrase("sit_down", &["sit", "take"], &["sit", "take"], &[&["down", "seat"]]),
     Phrase { most: 4, ..phrase("get_down", &["stand", "get"], &["stand"], &[&["up"]]) },
     phrase("read_a_book", &["read"], &["read"], &[&["book"]]),
@@ -2009,6 +2010,7 @@ mod tests {
             ("Lean against the window", "lean_on_window"),
             ("Lie on your belly", "lie_on_window"),
             ("Lie on a window", "lie_on_window"),
+            ("Lie down!", "lie_on_window"),
             ("Can you lie down on the window?", "lie_on_window"),
             ("Lie down on the taskbar", "lie_on_floor"),
             ("Lie on your belly on the floor", "lie_on_floor"),
@@ -2091,6 +2093,39 @@ mod tests {
         *body.stage.lock().expect("lock") =
             StageView::at(ScreenRect::new(-1000, 0, 2000, 800), 0, true);
         assert!(matches!(body.asked(get("nod")), Answer::Cannot(_)), "busy");
+    }
+
+    #[tokio::test]
+    async fn lies_down_from_its_seat_with_the_menu_open() {
+        let desktop = Arc::new(MockDesktop::new());
+        let body = body(Arc::clone(&desktop));
+        body.hub.has_stage_for_test();
+        let screen = ScreenRect::new(0, 0, 1920, 1080);
+        body.percher.stage_connected(screen, vec![screen]);
+        let window = nudgeling_protocol::WindowId(1);
+        desktop.insert_window(nudgeling_desktop::WindowInfo {
+            id: window,
+            title: "w".into(),
+            app_id: "test".into(),
+            process_id: 1,
+            rect: ScreenRect::new(300, 500, 1000, 500),
+            is_maximized: false,
+            is_foreground: true,
+        });
+        // The user types it into the menu.
+        *body.stage.lock().expect("lock") = StageView::at(screen, 700, false).with_menu();
+        for (name, on_floor) in [("lie_on_window", false), ("lie_on_floor", true)] {
+            let stay = Duration::from_secs(60);
+            body.percher.sit(Some(window), 0.5, stay).expect("sits");
+            body.percher.stage_seated(Some(window));
+            // It may say no, but only once.
+            let answer = match body.asked(get(name)) {
+                Answer::Refuses(_) => body.asked(get(name)),
+                answer => answer,
+            };
+            assert_eq!(answer, Answer::Does, "{name}");
+            assert!(body.percher.lies(on_floor), "{name}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -47,6 +47,8 @@ pub enum Moment {
     Caught,
     /// The pointer was too quick.
     Escaped,
+    /// The firefly is held too high for it.
+    TooHigh,
     /// The user knocked somewhere.
     Beckoned,
     /// It played a prank.
@@ -69,7 +71,7 @@ pub enum Moment {
 
 impl Moment {
     /// All of them.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Petted,
         Self::TurnsAway,
         Self::Softens,
@@ -87,6 +89,7 @@ impl Moment {
         Self::WavedAt,
         Self::Caught,
         Self::Escaped,
+        Self::TooHigh,
         Self::Beckoned,
         Self::Prank,
         Self::PrankMinded,

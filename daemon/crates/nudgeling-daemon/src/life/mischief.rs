@@ -27,8 +27,9 @@ const TIDIES_AFTER: Duration = Duration::from_secs(20 * 60);
 /// A click is that short, and the pointer rests meanwhile.
 const KNOCK_WITHIN: Duration = Duration::from_millis(400);
 const KNOCK_STILL_PX: i32 = 6;
-/// So close to the upper edge of a window it is the window that was meant.
-const EDGE_PX: i32 = 7;
+/// The title bar of a window, below its upper edge, and the buttons at its end.
+const TITLE_PX: i32 = 40;
+const BUTTONS_PX: i32 = 150;
 /// Below an icon there is its name.
 const NAME_PX: i32 = 44;
 const CHASES_S: u8 = 9;
@@ -86,19 +87,22 @@ impl Knock {
 enum Spot {
     /// On the free desktop.
     Desktop,
-    /// On the upper edge of a window.
-    Edge(WindowId),
+    /// On the title bar of a window.
+    Title(WindowId),
 }
 
 fn is_in(rect: &ScreenRect, at: ScreenPoint) -> bool {
     (rect.x..rect.right()).contains(&at.x) && (rect.y..rect.bottom()).contains(&at.y)
 }
 
-/// `at` is on the upper edge of the window `id`.
-fn is_edge(windows: &[WindowInfo], id: WindowId, at: ScreenPoint) -> bool {
-    windows
-        .iter()
-        .any(|w| w.id == id && !w.is_maximized && (0..EDGE_PX).contains(&(at.y - w.rect.y)))
+/// `at` is on the title bar of the window `id`, and not on its buttons.
+fn is_title(windows: &[WindowInfo], id: WindowId, at: ScreenPoint) -> bool {
+    windows.iter().any(|w| {
+        w.id == id
+            && !w.is_maximized
+            && (0..TITLE_PX).contains(&(at.y - w.rect.y))
+            && at.x < w.rect.right() - BUTTONS_PX
+    })
 }
 
 /// Two icons in sight that change places; `None` if there are no two.
@@ -208,9 +212,15 @@ impl Life {
         });
     }
 
-    /// How a chase after the pointer ended.
+    /// How a chase after the pointer goes or ended.
     pub(crate) fn chased(&self, state: ChaseState) {
         let now = Now::at(&Local::now());
+        if state == ChaseState::TooHigh {
+            self.lock_initiative().attention(now.ms);
+            let reaction = lock(&self.companion).reaches_in_vain(now);
+            self.react(reaction);
+            return;
+        }
         let was_prank =
             std::mem::take(&mut *self.swats.lock().unwrap_or_else(PoisonError::into_inner));
         let caught = state == ChaseState::Caught;
@@ -235,7 +245,7 @@ impl Life {
     }
 
     /// The user clicked somewhere beside it. On a free spot of the desktop or
-    /// the edge of a window it comes to look.
+    /// the title bar of a window it comes to look.
     pub(crate) async fn knocked(&self, at: ScreenPoint) {
         let now = Now::at(&Local::now());
         let stage = *self.lock_stage();
@@ -274,13 +284,17 @@ impl Life {
             }
             let windows = desktop.get_visible_windows().ok()?;
             match hit {
-                Hit::Window(id) if is_edge(&windows, id, at) => Some(Spot::Edge(id)),
+                Hit::Window(id) if is_title(&windows, id, at) => Some(Spot::Title(id)),
                 _ => None,
             }
         });
         let Some(spot) = spot.await.ok().flatten() else {
             return;
         };
+        if matches!(spot, Spot::Title(window) if self.percher.is_on(window)) {
+            // The user works with the window it sits on.
+            return;
+        }
         let Some(reaction) = lock(&self.companion).beckoned(now) else {
             return;
         };
@@ -288,11 +302,11 @@ impl Life {
         self.lock_initiative().attention(now.ms);
         self.glance(LookTarget::Screen { point: at }, Duration::from_secs(4));
         self.react(reaction);
-        if let Spot::Edge(window) = spot {
-            let share = 0.5;
+        if let Spot::Title(window) = spot {
             let stay = Duration::from_secs(120);
-            if self.percher.sit(Some(window), share, stay).is_ok() {
-                return;
+            match self.percher.sit_near(window, at.x, stay) {
+                Ok(_) => return,
+                Err(err) => tracing::info!(%err, "cannot get onto that window"),
             }
         }
         if self.percher.is_sitting() {
@@ -591,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn knows_the_edge_of_a_window() {
+    fn knows_the_title_bar_of_a_window() {
         let window = WindowInfo {
             id: WindowId(1),
             title: String::new(),
@@ -601,20 +615,21 @@ mod tests {
             is_maximized: false,
             is_foreground: false,
         };
-        let is = |y| {
-            is_edge(
+        let is = |x, y| {
+            is_title(
                 std::slice::from_ref(&window),
                 WindowId(1),
-                ScreenPoint::new(9, y),
+                ScreenPoint::new(x, y),
             )
         };
-        assert!(is(100) && is(105) && !is(99) && !is(120));
+        assert!(is(9, 100) && is(9, 130) && !is(9, 99) && !is(9, 150));
+        assert!(is(240, 110) && !is(380, 110), "its buttons");
         let filling = WindowInfo {
             is_maximized: true,
             ..window.clone()
         };
-        assert!(!is_edge(&[filling], WindowId(1), ScreenPoint::new(9, 101)));
-        assert!(!is_edge(&[window], WindowId(2), ScreenPoint::new(9, 101)));
+        assert!(!is_title(&[filling], WindowId(1), ScreenPoint::new(9, 101)));
+        assert!(!is_title(&[window], WindowId(2), ScreenPoint::new(9, 101)));
     }
 
     #[test]

@@ -125,6 +125,14 @@
       "affectionate": ["Phew! You are too quick for me.", "I'll get you next time!"],
       "shy": ["It's too fast for me …", "Pity … almost."]
     },
+    "too_high": {
+      "cheeky": ["Hey, not so high, I can't reach that!", "Very funny. Why not fetch me a ladder!"],
+      "cocky": ["I can do it! Any moment! … Okay, lower!", "Nobody jumps higher than me. Just not THAT high!"],
+      "proud": ["I am not a frog. Lower, please.", "This is beneath me. And sadly above my head."],
+      "moody": ["Too high! That's no fun.", "Lower! Or catch it yourself."],
+      "affectionate": ["Hey, not so high! I want to play too!", "Hihi, that's mean! Come down a little!"],
+      "shy": ["Um … that's too high for me …", "Could you hold it … a little lower?"]
+    },
     "beckoned": {
       "cheeky": ["Did you ring?", "What's up? Cookies?"],
       "proud": ["You asked for me?", "I'm coming. Because I want to."],

@@ -1280,6 +1280,50 @@ fn shaken_on_its_window_it_holds_on_and_falls_off() {
 }
 
 #[test]
+fn lies_down_where_it_sits() {
+    let mut stage = stage();
+    stage.on_connected();
+    run(&mut stage, 0.5);
+    let (window, seat) = (WindowId(3), ScreenPoint::new(900, 700));
+    let sit = |lies| DaemonToStage::SitOnWindow { window, seat, lies };
+    stage.on_message(sit(false));
+    run(&mut stage, 12.0);
+    assert!(!stage.controller.lies_on_window());
+    stage.on_message(sit(true));
+    assert!(stage.controller.lies_on_window(), "without a jump");
+    run(&mut stage, 0.5);
+    assert_eq!(to_point(stage.controller.anchor), seat);
+    stage.on_message(DaemonToStage::LieOnFloor {
+        at: ScreenPoint::new(900, 1000),
+    });
+    run(&mut stage, 6.0);
+    assert_eq!(stage.controller.seated_on(), Some(WindowId::FLOOR));
+    assert!(stage.controller.lies_on_window());
+}
+
+#[test]
+fn tells_that_it_is_only_busy_with_its_menu() {
+    let mut stage = stage();
+    stage.on_connected();
+    run(&mut stage, 1.0);
+    let last = |stage: &mut Stage| {
+        let all = stage.take_outgoing().into_iter();
+        all.filter_map(|m| match m {
+            StageToDaemon::AvatarState { busy, in_menu, .. } => Some((busy, in_menu)),
+            _ => None,
+        })
+        .next_back()
+    };
+    assert_eq!(last(&mut stage), Some((false, false)));
+    stage.on_ui(UiEvent::MenuWanted { settings: false });
+    run(&mut stage, 0.5);
+    assert_eq!(last(&mut stage), Some((true, true)));
+    stage.on_message(push(5));
+    run(&mut stage, 0.5);
+    assert_eq!(last(&mut stage), Some((true, false)), "it really is");
+}
+
+#[test]
 fn runs_after_the_pointer_and_shoves_it() {
     let mut stage = stage();
     run(&mut stage, 0.5);
@@ -1328,9 +1372,9 @@ fn sees_a_pointer_waved_before_its_nose() {
     let bounds = Rect::from(stage.controller.screen_bounds());
     let nose = bounds.center() - vec2(0.0, bounds.size().y * 0.4);
     // Waved and petted so often.
-    let wave = |stage: &mut Stage, at: Vec2, share: f32| {
+    let wave_at = |stage: &mut Stage, at: Vec2, share: f32, pace: f32| {
         for i in 0..100 {
-            let x = (i as f32 * DT * 12.0).sin() * bounds.size().y * share;
+            let x = (i as f32 * DT * pace).sin() * bounds.size().y * share;
             stage.on_pointer(PointerEvent::Moved, at + vec2(x, 0.0));
             stage.update(DT, Some(at + vec2(x, 0.0)));
         }
@@ -1341,7 +1385,11 @@ fn sees_a_pointer_waved_before_its_nose() {
             .filter(|m| matches!(m, StageToDaemon::AvatarTouched { .. }));
         (waved.count(), petted.count())
     };
+    let wave = |stage: &mut Stage, at: Vec2, share: f32| wave_at(stage, at, share, 12.0);
     assert_eq!(wave(&mut stage, nose, 0.35), (1, 0));
+    run(&mut stage, 3.0);
+    let quick = wave_at(&mut stage, nose, 0.08, 24.0);
+    assert_eq!(quick, (1, 0), "narrow, but too fast for petting");
     run(&mut stage, 3.0);
     assert_eq!(wave(&mut stage, nose, 0.15), (1, 0), "right before it");
     run(&mut stage, 3.0);

@@ -125,6 +125,14 @@
       "affectionate": ["¡Uf! Demasiada velocidad para mí.", "¡La próxima vez te pillo!"],
       "shy": ["Es demasiado rápida para mí …", "Qué pena … casi."]
     },
+    "too_high": {
+      "cheeky": ["¡Eh, no tan alto, que no llego!", "Muy gracioso. ¡Tráeme una escalera, ya puestos!"],
+      "cocky": ["¡Ya llego! ¡Casi! … Vale, ¡más abajo!", "Nadie salta más que yo. ¡Pero no TANTO!"],
+      "proud": ["No soy una rana. Más abajo, por favor.", "Esto no es digno de mí. Y encima me queda alto."],
+      "moody": ["¡Demasiado alto! Así no tiene gracia.", "¡Más abajo! O atrápala tú."],
+      "affectionate": ["¡Eh, no tan alto! ¡Yo también quiero jugar!", "¡Jiji, qué malicia! ¡Baja un poquito!"],
+      "shy": ["Eh … está demasiado alto para mí …", "¿Puedes ponerla … un poco más abajo?"]
+    },
     "beckoned": {
       "cheeky": ["¿Has llamado al timbre?", "¿Qué hay? ¿Galletas?"],
       "proud": ["¿Requerías mi presencia?", "Voy. Porque yo quiero."],

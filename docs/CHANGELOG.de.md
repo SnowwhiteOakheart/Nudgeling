@@ -20,7 +20,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wähle die Taste, die deine Figur versteckt und zurückholt, in den Einstellungen unter System selbst aus. Bis dahin bleibt es Strg+Alt+N.
 - Ein Klick mit der mittleren Maustaste auf deine Figur öffnet ein Rad mit den häufigsten Dingen: schreiben, füttern, spielen, ausruhen, hinter deine Fenster, Einstellungen und ausblenden. Das geht auch mit Pfeiltasten und Eingabetaste.
 - Eine neue Seite unter Figur, Dateien ansehen, zeigt, was deine Figurendateien und Inhaltsordner enthalten: Größe, Gesichtsausdrücke, Kleidung, Flügel, fehlende Knochen und warum etwas ausgelassen wird.
-- Spiel Scharade: Deine Figur spielt etwas vor und du rätst, getippt, gesprochen oder mit einem Klick auf eine von vier Antworten. Es gibt Tipps und Punkte, braucht kein Sprachmodell und geht in allen zehn Sprachen.
+- Spiel Scharade: Deine Figur spielt etwas vor und du rätst, getippt, gesprochen oder mit einem Klick auf eine von vier Antworten. Mit Stimme spricht sie dabei laut. Es gibt Tipps und Punkte, braucht kein Sprachmodell und geht in allen zehn Sprachen.
 - Jede Figur behält ihre eigene Stimme, und in den Einstellungen unter Stimme wählst du, wie schnell sie spricht.
 - Auf Wunsch hörst du leise, was deine Figur tut: Schritte, Umblättern, Tippen, Hämmern, die Teetasse oder ein Platschen beim Angeln. Schalte das in den Einstellungen unter Stimme ein, dort hat es auch eine eigene Lautstärke.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
@@ -38,7 +38,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Kränkst du deine Figur, dann schmollt sie. Einmal streicheln reicht dann nicht: Sie dreht den Kopf weg und gibt erst beim zweiten Versuch nach, bei ihrem Lieblingssnack oder wenn du dich entschuldigst.
 - Deine Figur gibt Laute ohne Worte von sich, mit ihrer eigenen Stimme: Sie kichert, seufzt, gähnt oder macht beleidigt „Hmpf!“. Schalter und eigene Lautstärke findest du unter „Stimme“.
 - Rüttle an einem Fenster, auf dem deine Figur sitzt, und sie klammert sich fest, balanciert oder genießt die Fahrt, jede auf ihre Art. Rüttelst du wild, fällt sie herunter und hat dazu etwas zu sagen.
-- Klick auf eine freie Stelle des Desktops oder die obere Kante eines Fensters, und deine Figur kommt nachsehen. Wedle mit dem Mauszeiger vor ihrem Gesicht hin und her, und sie rennt ihm nach oder schlägt ihn weg.
+- Klick auf eine freie Stelle des Desktops, und deine Figur kommt nachsehen. Klick auf die Titelleiste eines Fensters, und sie hüpft hinauf und setzt sich dorthin. Wedle mit dem Mauszeiger vor ihrem Gesicht hin und her, und sie rennt ihm nach oder schlägt ihn weg.
 - Deine Figur unterscheidet Berührungen: Tippst du ihr auf die Schulter, wendet sie sich dir zu, ein Pieks in die Seite kitzelt, und langsames Streicheln über den Kopf beruhigt sie.
 - Wenn du es erlaubst, spielt deine Figur harmlose Streiche: Sie schubst den Mauszeiger weg, stellt sich vor dein Fenster oder vertauscht zwei Symbole auf dem Desktop, die von selbst zurückkommen. Ob du lachst oder schimpfst, sie antwortet auf ihre Art und merkt es sich. Anfangs aus, in den Einstellungen unter Verhalten.
 - Deine Figur macht es sich an deinen Fenstern bequem: Sie sitzt mit dem Rücken an einem auf dem Boden, lehnt lässig an seiner Seite oder liegt oben auf dem Bauch, das Kinn in den Händen, und wippt mit den Füßen. Auf Wunsch legt sie sich auch auf die Taskleiste. Ziehst du ihr das Fenster weg, kippt sie um und hat etwas dazu zu sagen.
@@ -48,7 +48,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Verliert sie mehrere Spiele hintereinander, bittet sie an einem anderen Tag um Revanche, und ihr erster Sieg danach wird gefeiert.
 - Wechselst du die Figur, winkt die alte zum Abschied und verblasst, und die neue tritt auf und winkt.
 - Sitzt deine Figur auf einem Fenster, springt sie manchmal direkt auf ein anderes in der Nähe.
-- Glühwürmchen jagen: Deine Figur rennt einem kleinen Licht nach, das du mit dem Mauszeiger führst. Zweimal entwischt es ihr, dann hat sie es.
+- Glühwürmchen jagen: Deine Figur rennt einem kleinen Licht nach, das du mit dem Mauszeiger führst. Zweimal entwischt es ihr, dann hat sie es. Hältst du es zu hoch, beschwert sie sich.
 - Im Takt klicken: Läuft Musik, zieht sich neben deiner Figur ein Ring um einen Punkt zusammen, und du klickst, wenn sie sich treffen. Hört sie keinen Takt, sagt sie es. Beide Spiele stehen im Menü unter Zusammen, oder du fragst einfach danach.
 - Zieh Dateien auf deine Figur: In eine Figur (.vrm oder .glb) verwandelt sie sich sofort, Inhaltsordner behält sie für den nächsten Start, und zu einem Bild oder Text sagt sie etwas, wenn ihr Sprachmodell auf diesem Computer läuft. Deine Dateien bleiben, wie sie sind.
 
@@ -61,6 +61,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Schreib deiner Figur ins Menü, was sie mit ihrem Körper tun soll, und sie macht es. Solange das Menü offen war, sagte sie bisher, dass sie das nicht kann.
+- Deine Figur versteht gesprochene und getippte Wünsche auch in der Sprache der Menüs, nicht nur in ihrer eigenen.
 - Deine Figur findet ihre Stimme von selbst, wenn du Kopfhörer oder Lautsprecher erst nach dem Start anschließt. Das gilt auch für das Mikrofon.
 - Ein Fenster, das deine Figur schmaler gemacht hat, bekommt beim nächsten Start seine Größe zurück, falls das Programm unerwartet endete. Hast du das Fenster seitdem verändert, bleibt es, wie es ist.
 - Sag „Dreh dich nach links“ oder „Dreh dich nach rechts“, und deine Figur macht eine Vierteldrehung und bleibt so stehen, bis du etwas anderes sagst. Mit „Schau mich an“ dreht sie sich zurück.
