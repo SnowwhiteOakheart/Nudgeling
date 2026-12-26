@@ -2,29 +2,48 @@
 //! write, feed, play, rest, behind the windows, settings and hide, without
 //! opening the whole menu. Feed and play open a second ring.
 //!
-//! Only the buttons take clicks, the room between them stays with what lies
-//! below. Arrows or Tab choose, Enter or a digit does it, Escape goes back and
+//! It is a wheel with one slice for each button and a hole for the head. Only
+//! the slices take clicks. Arrows or Tab choose, Enter or a digit does it, Escape goes back and
 //! closes. When it goes away by itself is up to the stage.
 
 use egui::{
-    Align2, Area, Context, FontId, Id, Key, Modifiers, Order, Painter, Pos2, Rect, Sense, Stroke,
-    StrokeKind, Vec2, pos2, vec2,
+    Align2, Area, Color32, Context, FontId, Id, Key, Mesh, Modifiers, Order, Painter, Pos2, Rect,
+    Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
 use nudgeling_protocol::{Activity, Food, StageGame, Together, UiLanguage};
 
 use crate::draw;
 use crate::model::{UiEvent, UiInput};
-use crate::style::{ACCENT, BACK, CARD_HOVER, DIM, EDGE, HEART, RADIUS, TEXT};
+use crate::style::{ACCENT, ACCENT_HOVER, BACK, DIM, HEART, TEXT};
 use crate::text::{self, T};
 
-/// Size of one button, points.
-const BUTTON: Vec2 = vec2(84.0, 60.0);
-/// From the middle of the ring to the middle of a button, sideways and up:
-/// wider than high, so that the head stays free.
-const RADIUS_PT: Vec2 = vec2(142.0, 116.0);
-/// The band the buttons lie on: how wide it is, and points along an ellipse.
-const BAND: f32 = 46.0;
-const STEPS: usize = 96;
+/// The wheel, points: its hole and its rim.
+const INNER: f32 = 90.0;
+const OUTER: f32 = 178.0;
+/// Between two slices, and how round their corners are.
+const GAP: f32 = 5.0;
+const CORNER: f32 = 11.0;
+/// Points along one side of a slice.
+const STEPS: usize = 40;
+/// So far the chosen slice comes out.
+const LIFT: f32 = 6.0;
+/// The soft shadow around the wheel.
+const SHADOW: f32 = 20.0;
+/// So long it takes to open, and a slice to light up (s).
+const OPENS_S: f32 = 0.16;
+const LIGHTS_S: f32 = 0.12;
+/// A slice from the hole to the rim, as it is and when it is chosen.
+const SLICE: [Color32; 2] = [
+    Color32::from_rgb(0x20, 0x1c, 0x30),
+    Color32::from_rgb(0x38, 0x31, 0x56),
+];
+const LIT: [Color32; 2] = [
+    Color32::from_rgb(0x5a, 0x46, 0xd6),
+    Color32::from_rgb(0x9a, 0x6c, 0xf2),
+];
+/// Clicks are taken in small squares along the wheel: so many around it and
+/// from the hole to the rim.
+const CELLS: (usize, usize) = (36, 3);
 /// Room to the edge of the area.
 const MARGIN: f32 = 4.0;
 
@@ -60,7 +79,9 @@ pub(crate) struct Ring {
     level: Level,
     /// Chosen with the keyboard or the pointer.
     chosen: Option<usize>,
-    /// Buttons as they are on screen.
+    /// When it opened, in egui's time.
+    since: Option<f64>,
+    /// Where the slices take clicks.
     rects: Vec<Rect>,
 }
 
@@ -101,35 +122,51 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
     }
 }
 
-/// Where button `i` of `count` is, as an angle from the middle.
+/// The angle that each of `count` slices has.
 #[allow(clippy::cast_precision_loss)]
-fn angle(i: usize, count: usize) -> f32 {
-    let step = std::f32::consts::TAU / count.max(1) as f32;
-    step * (i as f32 + 0.5) - std::f32::consts::FRAC_PI_2
+fn share(count: usize) -> f32 {
+    std::f32::consts::TAU / count.max(1) as f32
 }
 
-/// Places for `count` buttons around `center`, going clockwise from just right
-/// of the top; moved as a whole so that all of them are inside `area`.
-pub(crate) fn places(count: usize, center: Pos2, area: Rect) -> Vec<Rect> {
-    let rects: Vec<Rect> = (0..count)
+/// Where the middle of slice `i` of `count` is, as an angle from the middle;
+/// clockwise, the first one just right of the top.
+#[allow(clippy::cast_precision_loss)]
+fn angle(i: usize, count: usize) -> f32 {
+    share(count) * (i as f32 + 0.5) - std::f32::consts::FRAC_PI_2
+}
+
+/// The slice at `at`, for a wheel around `middle`.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn slice_at(at: Pos2, middle: Pos2, count: usize) -> Option<usize> {
+    let way = at - middle;
+    if !(INNER..=OUTER + LIFT).contains(&way.length()) {
+        return None;
+    }
+    let turned = (way.angle() + std::f32::consts::FRAC_PI_2).rem_euclid(std::f32::consts::TAU);
+    Some(((turned / share(count)) as usize).min(count.checked_sub(1)?))
+}
+
+/// The middle of the wheel: `wanted`, moved so that all of it is inside
+/// `area`; the left and the upper side win if there is no room.
+fn middle(wanted: Pos2, area: Rect) -> Pos2 {
+    let room = MARGIN + OUTER + LIFT;
+    pos2(
+        wanted.x.min(area.right() - room).max(area.left() + room),
+        wanted.y.min(area.bottom() - room).max(area.top() + room),
+    )
+}
+
+/// Squares that cover the wheel, but neither its hole nor the corners around it.
+#[allow(clippy::cast_precision_loss)]
+fn cells(middle: Pos2) -> Vec<Rect> {
+    let deep = (OUTER - INNER) / CELLS.1 as f32;
+    (0..CELLS.0 * CELLS.1)
         .map(|i| {
-            let at = center + RADIUS_PT * Vec2::angled(angle(i, count));
-            Rect::from_center_size(at, BUTTON)
+            let far = INNER + deep * ((i % CELLS.1) as f32 + 0.5);
+            let at = std::f32::consts::TAU * (i / CELLS.1) as f32 / CELLS.0 as f32;
+            Rect::from_center_size(middle + far * Vec2::angled(at), Vec2::splat(deep))
         })
-        .collect();
-    let Some(all) = rects.iter().copied().reduce(Rect::union) else {
-        return rects;
-    };
-    let inner = area.shrink(MARGIN);
-    let shift = |low: f32, high: f32, from: f32, to: f32| {
-        // The lower side wins if there is no room for both.
-        (to - high).min(0.0).max(from - low)
-    };
-    let moved = vec2(
-        shift(all.left(), all.right(), inner.left(), inner.right()),
-        shift(all.top(), all.bottom(), inner.top(), inner.bottom()),
-    );
-    rects.into_iter().map(|r| r.translate(moved)).collect()
+        .collect()
 }
 
 impl Ring {
@@ -181,41 +218,59 @@ impl Ring {
         if !self.open {
             return;
         }
-        // Around its head, so that the band does not cover its face.
+        // Around its head, which looks through the hole.
         let body = input.body;
         let head = pos2(body.center().x, body.top() + body.height() * 0.2);
-        let rects = places(all.len(), head, input.area);
-        let Some(bounds) = rects.iter().copied().reduce(Rect::union) else {
-            return;
-        };
+        let middle = middle(head, input.area);
+        let now = ctx.input(|i| i.time);
+        #[allow(clippy::cast_possible_truncation)]
+        let opened = ((now - *self.since.get_or_insert(now)) as f32 / OPENS_S).clamp(0.0, 1.0);
+        if opened < 1.0 {
+            ctx.request_repaint();
+        }
+        // Fast at first, then slower.
+        let opened = 1.0 - (1.0 - opened).powi(3);
+        let wheel = Rect::from_center_size(middle, Vec2::splat(2.0 * (OUTER + LIFT)));
         Area::new(Id::unique("nudgeling-ring"))
             .order(Order::Foreground)
-            .fixed_pos(bounds.min)
+            .fixed_pos(wheel.min)
             .constrain(false)
             .fade_in(false)
             .show(ctx, |ui| {
-                // The ring may have moved away from the edge of the screen.
-                if let Some(first) = rects.first() {
-                    let middle = first.center() - RADIUS_PT * Vec2::angled(angle(0, all.len()));
-                    band(ui.painter(), middle, self.chosen, all.len());
+                let whole = ui.interact(wheel, ui.scope_id().with("wheel"), Sense::click());
+                let below = whole
+                    .hover_pos()
+                    .and_then(|at| slice_at(at, middle, all.len()));
+                if below.is_some() {
+                    self.chosen = below;
                 }
-                for (i, (&act, &rect)) in all.iter().zip(&rects).enumerate() {
-                    let id = ui.scope_id().with(("ring", self.level as u8, i));
-                    let button = ui.interact(rect, id, Sense::click());
+                if whole.clicked() {
+                    picked = below;
+                }
+                ui.set_opacity(opened);
+                let p = ui.painter();
+                let scale = 0.86 + 0.14 * opened;
+                halo(p, middle, scale);
+                let lift = |i: usize| {
+                    let id = Id::unique(("nudgeling-ring", self.level as u8, i));
+                    ctx.animate_bool_with_time(id, self.chosen == Some(i), LIGHTS_S)
+                };
+                let lifts: Vec<f32> = (0..all.len()).map(lift).collect();
+                for (i, &act) in all.iter().enumerate() {
                     let name = name(act, language);
-                    button
+                    let toward = Vec2::angled(angle(i, all.len()));
+                    let lit = lifts[i];
+                    slice(p, middle + toward * LIFT * lit, scale, (i, all.len()), lit);
+                    let at = middle + toward * (scale * f32::midpoint(INNER, OUTER) + LIFT * lit);
+                    label(p, at, act, name, lit);
+                    // For screen readers; the pointer is the wheel's.
+                    let id = ui.scope_id().with(("ring", self.level as u8, i));
+                    let spot = Rect::from_center_size(at, Vec2::splat(1.0));
+                    ui.interact(spot, id, Sense::hover())
                         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-                    if button.hovered() {
-                        self.chosen = Some(i);
-                    }
-                    let lit = self.chosen == Some(i);
-                    paint(ui.painter(), rect, act, name, lit);
-                    if button.clicked() {
-                        picked = Some(i);
-                    }
                 }
             });
-        self.rects = rects;
+        self.rects = cells(middle);
         if let Some(act) = picked.and_then(|i| all.get(i).copied()) {
             self.act(act, events);
             ctx.request_repaint();
@@ -310,50 +365,97 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
     .get(language)
 }
 
-/// The ring itself, behind the buttons; the part below `chosen` glows.
-fn band(p: &Painter, middle: Pos2, chosen: Option<usize>, count: usize) {
-    #[allow(clippy::cast_precision_loss)]
-    let arc = |wider: f32, from: f32, length: f32| -> Vec<Pos2> {
-        (0..STEPS)
-            .map(|i| {
-                let angle = from + length * i as f32 / STEPS as f32;
-                middle + (RADIUS_PT + Vec2::splat(wider)) * Vec2::angled(angle)
-            })
-            .collect()
-    };
-    let around = |wider: f32| arc(wider, 0.0, std::f32::consts::TAU);
-    let line = |wider: f32, stroke: Stroke| {
-        p.add(egui::Shape::closed_line(around(wider), stroke));
-    };
-    line(0.0, Stroke::new(BAND, BACK.gamma_multiply(0.62)));
-    line(BAND / 2.0, Stroke::new(1.5, ACCENT.gamma_multiply(0.75)));
-    line(-BAND / 2.0, Stroke::new(1.0, ACCENT.gamma_multiply(0.4)));
-    if let Some(chosen) = chosen.filter(|i| *i < count) {
+/// A color between two, `t` from 0 to 1.
+fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+    a.lerp_to_gamma(b, t)
+}
+
+/// Fills the strip between two lines of points, each with its color.
+fn strip(p: &Painter, points: impl Iterator<Item = [(Pos2, Color32); 2]>) {
+    let mut mesh = Mesh::default();
+    for (i, pair) in (0_u32..).zip(points) {
+        for (at, color) in pair {
+            mesh.colored_vertex(at, color);
+        }
+        if i > 0 {
+            let v = 2 * i;
+            mesh.add_triangle(v - 2, v - 1, v);
+            mesh.add_triangle(v - 1, v, v + 1);
+        }
+    }
+    p.add(Shape::mesh(mesh));
+}
+
+/// A soft shadow outside the wheel and into its hole.
+fn halo(p: &Painter, middle: Pos2, scale: f32) {
+    const AROUND: usize = 96;
+    let dark = Color32::from_black_alpha(110);
+    for (from, to) in [(OUTER - 6.0, OUTER + SHADOW), (INNER + 6.0, INNER - 12.0)] {
         #[allow(clippy::cast_precision_loss)]
-        let length = std::f32::consts::TAU / count as f32;
-        let part = arc(0.0, angle(chosen, count) - length / 2.0, length);
-        let glow = Stroke::new(BAND, ACCENT.gamma_multiply(0.3));
-        p.add(egui::Shape::line(part, glow));
+        let points = (0..=AROUND).map(|i| {
+            let way = Vec2::angled(std::f32::consts::TAU * i as f32 / AROUND as f32) * scale;
+            [
+                (middle + way * from, dark),
+                (middle + way * to, Color32::TRANSPARENT),
+            ]
+        });
+        strip(p, points);
     }
 }
 
-fn paint(p: &Painter, rect: Rect, act: Act, name: &str, lit: bool) {
-    p.add(crate::widgets::shadow().as_shape(rect, RADIUS));
-    p.rect_filled(rect, RADIUS, if lit { CARD_HOVER } else { BACK });
-    let edge = if lit {
-        Stroke::new(1.5, ACCENT)
-    } else {
-        Stroke::new(1.0, EDGE)
+/// One slice of the wheel with round corners; `lit` from 0 to 1.
+fn slice(p: &Painter, middle: Pos2, scale: f32, (i, count): (usize, usize), lit: f32) {
+    let (inner, outer) = (INNER * scale, OUTER * scale);
+    let half = share(count) / 2.0;
+    // How far the round corner is from the edge, `along` the side from its end.
+    let round = |along: f32| {
+        let left = (CORNER - along).max(0.0);
+        CORNER - (CORNER * CORNER - left * left).max(0.0).sqrt()
     };
-    p.rect_stroke(rect, RADIUS, edge, StrokeKind::Inside);
-    picture(p, pos2(rect.center().x, rect.top() + 21.0), act);
-    let at = pos2(rect.center().x, rect.bottom() - 11.0);
-    p.with_clip_rect(rect.shrink(2.0)).text(
-        at,
+    #[allow(clippy::cast_precision_loss)]
+    let sides: Vec<[Pos2; 2]> = (0..=STEPS)
+        .map(|step| {
+            // Closer together at the corners.
+            let t = -(std::f32::consts::PI * step as f32 / STEPS as f32).cos();
+            let at = |radius: f32, inwards: f32| {
+                // The gap is as wide at the hole as at the rim.
+                let reach = half - GAP / 2.0 / radius;
+                let along = reach * radius * (1.0 - t.abs());
+                let way = Vec2::angled(angle(i, count) + reach * t);
+                middle + way * (radius + inwards * round(along))
+            };
+            [at(inner, 1.0), at(outer, -1.0)]
+        })
+        .collect();
+    let [near, far] = [0, 1].map(|k| mix(SLICE[k], LIT[k], lit));
+    strip(p, sides.iter().map(|s| [(s[0], near), (s[1], far)]));
+    let outline: Vec<Pos2> = (sides.iter().map(|s| s[1]))
+        .chain(sides.iter().rev().map(|s| s[0]))
+        .collect();
+    let edge = mix(
+        ACCENT.gamma_multiply(0.45),
+        Color32::from_white_alpha(170),
+        lit,
+    );
+    p.add(Shape::closed_line(
+        outline,
+        Stroke::new(1.0 + 0.5 * lit, edge),
+    ));
+}
+
+/// The picture on its disc and the name below.
+fn label(p: &Painter, at: Pos2, act: Act, name: &str, lit: f32) {
+    let disc = at - vec2(0.0, 9.0);
+    p.circle_filled(disc, 21.0, BACK);
+    let rim = mix(ACCENT.gamma_multiply(0.35), ACCENT_HOVER, lit);
+    p.circle_stroke(disc, 21.0, Stroke::new(1.0 + 0.5 * lit, rim));
+    picture(p, disc, act);
+    p.text(
+        at + vec2(0.0, 22.0),
         Align2::CENTER_CENTER,
         name,
         FontId::proportional(12.5),
-        TEXT,
+        mix(TEXT.gamma_multiply(0.88), Color32::WHITE, lit),
     );
 }
 
@@ -478,19 +580,28 @@ mod tests {
     }
 
     #[test]
-    fn stays_inside_the_area_without_overlapping() {
+    fn stays_inside_the_area_and_leaves_the_hole_free() {
         let area = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
-        let corners = [(0.0, 0.0), (1280.0, 0.0), (0.0, 720.0), (640.0, 360.0)];
-        for (x, y) in corners {
-            for count in [5, 7] {
-                let rects = places(count, pos2(x, y), area);
-                assert!(rects.iter().all(|r| area.contains_rect(*r)), "{rects:?}");
-                for (i, a) in rects.iter().enumerate() {
-                    for b in &rects[i + 1..] {
-                        assert!(!a.intersects(*b), "{a:?} {b:?}");
-                    }
-                }
+        for (x, y) in [(0.0, 0.0), (1280.0, 0.0), (0.0, 720.0), (640.0, 360.0)] {
+            let middle = middle(pos2(x, y), area);
+            for cell in cells(middle) {
+                assert!(area.contains_rect(cell), "{cell:?}");
+                assert!(!cell.contains(middle));
             }
+        }
+    }
+
+    #[test]
+    fn finds_the_slice_below_the_pointer() {
+        let middle = pos2(300.0, 300.0);
+        let far = f32::midpoint(INNER, OUTER);
+        for count in [5, 6, 7] {
+            for i in 0..count {
+                let at = middle + far * Vec2::angled(angle(i, count));
+                assert_eq!(slice_at(at, middle, count), Some(i));
+                assert!(cells(middle).iter().any(|c| c.contains(at)));
+            }
+            assert_eq!(slice_at(middle, middle, count), None);
         }
     }
 

@@ -25,7 +25,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - switching figures with a life of its own for each
 - climbing down from a window and then doing what was asked
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
-- the ring on the middle mouse button: the new band, keyboard focus after the click, clicks beside it, the middle button also as a shortcut
+- the ring on the middle mouse button: the new wheel, keyboard focus after the click, clicks beside it, the middle button also as a shortcut
 - charades: buttons in the menu's language with an English-speaking figure, and guessing by voice
 - paper planes and little signs, timers in seconds, and the props for the weather
 
