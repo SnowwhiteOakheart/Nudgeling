@@ -41,6 +41,7 @@ use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
 use crate::discretion::{self, Discretion};
+use crate::drops::{self, Kind};
 use crate::everyday::{Everyday, Mode};
 use crate::eyes::{Eyes, View as EyesView};
 use crate::figure_voices::FigureVoices;
@@ -134,6 +135,12 @@ struct Ctx {
     offered_figures: Arc<Mutex<Vec<Offer>>>,
     /// One is being asked about or on its way.
     loading_figures: Arc<AtomicBool>,
+    /// Folder of the content folders.
+    packs: PathBuf,
+    /// It looks at what the user dropped onto it.
+    has_drop: Arc<AtomicBool>,
+    /// Sees once the models are up.
+    eyes: Eyes,
     /// Dances and things to wear from content folders.
     pack_dances: Arc<[String]>,
     things: Arc<[Thing]>,
@@ -506,7 +513,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         tracing::warn!("no programs can be started: {err:#}");
         AppList::default()
     });
-    let eyes = Eyes::default();
+    let eyes = ctx.eyes.clone();
     let can_see = !config.llm.mmproj.is_empty();
     if can_see && ctx.desktop.capabilities().capture {
         ctx.life.gets_eyes(eyes.clone());
@@ -1705,6 +1712,98 @@ impl Ctx {
         }
     }
 
+    /// The user dropped this onto the figure.
+    async fn gets_file(&self, path: PathBuf) {
+        let language = self.settings().ui_language;
+        let looked = path.clone();
+        let Ok(kind) = tokio::task::spawn_blocking(move || Kind::of(&looked)).await else {
+            return;
+        };
+        tracing::info!(?kind, "got a file");
+        let done = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            done = self.takes(kind, path) => done,
+        };
+        if let Err(err) = done {
+            tracing::warn!(?kind, "nothing came of the file: {err:#}");
+            self.say_briefly(language.pick(
+                "Damit komme ich gerade nicht zurecht.",
+                "I cannot manage that right now.",
+            ));
+        }
+    }
+
+    async fn takes(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
+        let ui = self.settings().ui_language;
+        let language = life::lock(self.life.companion()).language();
+        let thinks = || {
+            self.hub.send(DaemonToStage::PlayGesture {
+                gesture: nudgeling_protocol::Gesture::Think,
+            });
+        };
+        let line = match kind {
+            Kind::Figure => {
+                let figures = self.figures.clone();
+                let kept = tokio::task::spawn_blocking(move || drops::keep_figure(&path, &figures));
+                return self.choose_avatar(kept.await??).await;
+            }
+            Kind::Pack => {
+                let packs = self.packs.clone();
+                tokio::task::spawn_blocking(move || drops::keep_pack(&path, &packs)).await??;
+                self.say_briefly(ui.pick(
+                    "Danke! Den Inhalt kenne ich ab dem nächsten Start.",
+                    "Thanks! I will know what is in it from the next start on.",
+                ));
+                return Ok(());
+            }
+            Kind::Unknown => {
+                self.say_briefly(ui.pick(
+                    "Damit kann ich nichts anfangen. Figuren, Bilder und Texte mag ich!",
+                    "I cannot do anything with that. I like figures, pictures and texts!",
+                ));
+                return Ok(());
+            }
+            Kind::Picture if !self.eyes.are_open() => {
+                self.say_briefly(ui.pick(
+                    "Bilder kann ich mir gerade nicht ansehen.",
+                    "I cannot look at pictures right now.",
+                ));
+                return Ok(());
+            }
+            Kind::Picture => {
+                thinks();
+                let picture =
+                    tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
+                let question = language.of_prompts().pick(
+                    "Was ist auf dem Bild, und was fällt dir dazu ein?",
+                    "What is in the picture, and what comes to your mind?",
+                );
+                self.eyes
+                    .look(EyesView::File, picture, question, language)
+                    .await?
+            }
+            Kind::Text => {
+                let llm = self.conversation.get().and_then(|c| c.local_llm());
+                let Some(llm) = llm else {
+                    self.say_briefly(ui.pick(
+                        "Texte kann ich gerade nicht lesen.",
+                        "I cannot read texts right now.",
+                    ));
+                    return Ok(());
+                };
+                thinks();
+                let text = tokio::task::spawn_blocking(move || drops::read_text(&path)).await??;
+                drops::remark(llm.as_ref(), &text, language).await?
+            }
+        };
+        let reaction = Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        };
+        self.life.react_with(reaction, false);
+        Ok(())
+    }
+
     fn say_briefly(&self, text: &str) {
         self.hub.send(DaemonToStage::ShowBubble {
             text: text.to_owned(),
@@ -1853,6 +1952,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         confirmer: Confirmer::new(hub.clone()),
         dances: dance_pack::folder(&config.data_dir),
         figures: config.data_dir.join("avatars"),
+        packs: config.data_dir.join("packs"),
+        has_drop: Arc::default(),
+        eyes: Eyes::default(),
         offered_figures: Arc::default(),
         loading_figures: Arc::default(),
         pack_dances: packs.dances.into(),
@@ -2601,6 +2703,16 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
+            StageToDaemon::Dropped { path } => {
+                if !ctx.has_drop.swap(true, Ordering::Relaxed) {
+                    let ctx = ctx.clone();
+                    tokio::spawn(async move {
+                        ctx.gets_file(PathBuf::from(path)).await;
+                        ctx.has_drop.store(false, Ordering::Relaxed);
+                    });
+                }
+            }
+            StageToDaemon::Rhythm { hits, beats } => ctx.life.rhythm_over(hits, beats),
             StageToDaemon::SupportLost => ctx.life.support_lost(),
             StageToDaemon::PointerWaved => ctx.life.waved_at(),
             StageToDaemon::Chase { state } => ctx.life.chased(state),

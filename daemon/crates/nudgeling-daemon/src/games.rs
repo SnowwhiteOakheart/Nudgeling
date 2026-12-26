@@ -28,7 +28,7 @@ struct Known {
     names: &'static [&'static str],
 }
 
-const GAMES: [Known; 7] = [
+const GAMES: [Known; 9] = [
     Known {
         ability: "play_rock_paper_scissors",
         german: "Schere, Stein, Papier",
@@ -96,6 +96,18 @@ const GAMES: [Known; 7] = [
         german: "Ball",
         english: "ball",
         names: &["ball", "fangen", "catch"],
+    },
+    Known {
+        ability: "chase_firefly",
+        german: "Glühwürmchen jagen",
+        english: "firefly chase",
+        names: &["glühwürmchen", "firefly", "fireflies"],
+    },
+    Known {
+        ability: "play_rhythm",
+        german: "Rhythmusspiel (zu Musik)",
+        english: "rhythm game (to music)",
+        names: &["rhythmusspiel", "rhythmus spiel", "rhythm game"],
     },
 ];
 

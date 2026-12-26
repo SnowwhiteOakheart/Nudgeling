@@ -45,6 +45,7 @@ mod datebook;
 pub mod dice;
 pub mod discretion;
 pub mod download;
+pub mod drops;
 pub mod everyday;
 pub mod eyes;
 pub mod figure_voices;

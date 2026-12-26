@@ -769,7 +769,7 @@ impl Conversation {
     }
 
     /// The one on this machine, if it is there right now.
-    fn local_llm(&self) -> Option<Arc<dyn LlmProvider>> {
+    pub(crate) fn local_llm(&self) -> Option<Arc<dyn LlmProvider>> {
         self.local_llm.clone().filter(|_| !self.rests())
     }
 

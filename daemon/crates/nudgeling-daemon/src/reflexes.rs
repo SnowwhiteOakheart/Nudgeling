@@ -1091,7 +1091,12 @@ impl Reflexes {
         // Something else to do ends the guessing.
         if matches!(
             what,
-            Together::Hands | Together::ShowHand { .. } | Together::GuessNumber | Together::Ball
+            Together::Hands
+                | Together::ShowHand { .. }
+                | Together::GuessNumber
+                | Together::Ball
+                | Together::Firefly
+                | Together::Rhythm
         ) {
             let moves = self.games().charades.end();
             self.moved_on(moves);
@@ -1139,6 +1144,8 @@ impl Reflexes {
                 });
             }
             Together::Ball => return self.moves("play_ball"),
+            Together::Firefly => return self.moves("chase_firefly"),
+            Together::Rhythm => return self.moves("play_rhythm"),
             // The daemon starts the visitor itself.
             Together::Invite => return None,
         };

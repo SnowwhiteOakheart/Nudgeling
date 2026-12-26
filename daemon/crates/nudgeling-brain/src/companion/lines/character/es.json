@@ -204,7 +204,10 @@
     "fish_done": ["¡La tengo! ¡La carpa dorada! ¡Días esperándola!", "¡La carpa dorada! ¡Es enorme! … Hala, y ahora que siga nadando."],
     "late": ["Es plena noche. ¿No quieres irte ya a dormir?", "No sueles estar aquí tan tarde. No alargues mucho más."],
     "rematch": ["El otro día perdí un montón de veces. ¿Me das la revancha?", "¿Te apetece una revancha? Esta vez pondré más atención."],
-    "finally_won": ["¡He ganado! ¡Por fin! ¡Después de tantas derrotas!", "¡He ganado! ¡Se acabó la mala racha!"]
+    "finally_won": ["¡He ganado! ¡Por fin! ¡Después de tantas derrotas!", "¡He ganado! ¡Se acabó la mala racha!"],
+    "rhythm_no_music": ["Para eso necesitamos música. ¡Pon algo!", "Sin música no hay ritmo. ¿Qué canción ponemos?"],
+    "rhythm_good": ["¡{hits} de {beats}! ¡Llevas el ritmo en la sangre!", "¡Vaya, has acertado {hits} de {beats}!"],
+    "rhythm_bad": ["{hits} de {beats}. ¡Hay que practicarlo otra vez!", "{hits} de {beats} … Es que ese ritmo tenía trampa."]
   },
   "chemistry": {
     "clash": [

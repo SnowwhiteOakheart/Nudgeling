@@ -1778,8 +1778,28 @@ fn playing_without_a_menu() {
         &DaemonToStage::ChasePointer {
             seconds: 9,
             swats: true,
+            firefly: false,
         },
         json!({"type": "chase_pointer", "seconds": 9, "swats": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::ChasePointer {
+            seconds: 45,
+            swats: false,
+            firefly: true,
+        },
+        json!({"type": "chase_pointer", "seconds": 45, "swats": false, "firefly": true}),
+    );
+    assert_stage(
+        &StageToDaemon::Dropped {
+            path: "C:\\mia.vrm".into(),
+        },
+        json!({"type": "dropped", "path": "C:\\mia.vrm"}),
+    );
+    assert_daemon(&DaemonToStage::PlayRhythm, json!({"type": "play_rhythm"}));
+    assert_stage(
+        &StageToDaemon::Rhythm { hits: 9, beats: 16 },
+        json!({"type": "rhythm", "hits": 9, "beats": 16}),
     );
     for (how, name) in [
         (Shake::Rocks, "rocks"),

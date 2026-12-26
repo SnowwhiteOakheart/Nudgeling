@@ -260,6 +260,7 @@ impl Running {
             | WindowEvent::Moved(_) => {
                 self.placed = None;
             }
+            WindowEvent::DroppedFile(path) => self.stage.on_drop(path),
             WindowEvent::CloseRequested => event_loop.exit(),
             _ => {}
         }

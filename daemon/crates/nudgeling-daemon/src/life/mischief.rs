@@ -200,6 +200,7 @@ impl Life {
             Tease::Chases => DaemonToStage::ChasePointer {
                 seconds: CHASES_S,
                 swats: false,
+                firefly: false,
             },
             Tease::Swats => DaemonToStage::PlayGesture {
                 gesture: Gesture::PushAway,
@@ -221,6 +222,14 @@ impl Life {
         }
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).chased(now, caught);
+        self.react(reaction);
+    }
+
+    /// They clicked along to the music, or there was none (`beats` = 0).
+    pub(crate) fn rhythm_over(&self, hits: u8, beats: u8) {
+        let now = Now::at(&Local::now());
+        self.lock_initiative().attention(now.ms);
+        let reaction = lock(&self.companion).rhythm_over(now, hits, beats);
         self.react(reaction);
     }
 
@@ -355,6 +364,7 @@ impl Life {
         self.hub.send(DaemonToStage::ChasePointer {
             seconds: CHASES_S,
             swats: true,
+            firefly: false,
         });
         Ok(())
     }

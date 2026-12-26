@@ -204,7 +204,10 @@
     "fish_done": ["Ich hab ihn! Der Goldkarpfen! Tagelang hab ich auf ihn gewartet!", "Der Goldkarpfen! Er ist riesig! … So, und jetzt darf er wieder schwimmen."],
     "late": ["Es ist mitten in der Nacht. Willst du nicht langsam schlafen gehen?", "So spät bist du sonst nicht hier. Mach nicht mehr zu lange."],
     "rematch": ["Ich hab neulich so oft verloren. Gibst du mir eine Revanche?", "Lust auf eine Revanche? Diesmal passe ich besser auf."],
-    "finally_won": ["Gewonnen! Endlich! Nach all den Niederlagen!", "Ich hab gewonnen! Die Pechsträhne ist vorbei!"]
+    "finally_won": ["Gewonnen! Endlich! Nach all den Niederlagen!", "Ich hab gewonnen! Die Pechsträhne ist vorbei!"],
+    "rhythm_no_music": ["Dafür brauchen wir Musik. Mach mal was an!", "Ohne Musik kein Takt. Welches Lied nehmen wir?"],
+    "rhythm_good": ["{hits} von {beats}! Du hast den Takt im Blut!", "Wow, {hits} von {beats} getroffen!"],
+    "rhythm_bad": ["{hits} von {beats}. Das üben wir noch mal!", "{hits} von {beats} … Der Takt war aber auch gemein."]
   },
   "chemistry": {
     "clash": [

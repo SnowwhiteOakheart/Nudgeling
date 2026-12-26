@@ -51,6 +51,12 @@ impl Groove {
         self.period = Some(period);
     }
 
+    /// Beats so far and seconds from one to the next.
+    #[must_use]
+    pub fn beat(&self) -> Option<(f32, f32)> {
+        self.period.map(|period| (self.beats, period))
+    }
+
     #[must_use]
     pub fn is_playing(&self) -> bool {
         self.weight > 0.0

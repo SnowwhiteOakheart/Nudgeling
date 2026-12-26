@@ -81,6 +81,10 @@ pub enum Move {
     Sit,
     /// Lies down on a window or leans against one.
     Lounge(Lounge),
+    /// Chases a firefly that the pointer leads around.
+    Firefly,
+    /// Lets the user click along to the music.
+    Rhythm,
     /// Does this for some minutes.
     Pastime(Activity),
     /// Throws a ball to the user.
@@ -214,7 +218,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 107] = [
+pub const ABILITIES: [Ability; 109] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -293,6 +297,8 @@ pub const ABILITIES: [Ability; 107] = [
     pastime("sleep", Activity::Sleep, "legst dich schlafen", "go to sleep"),
     pastime("work_along", Activity::Work, "arbeitest an deinem kleinen Laptop mit", "work along on your small laptop"),
     going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
+    going("chase_firefly", Move::Firefly, "jagst ein Glühwürmchen, das der Nutzer mit dem Mauszeiger führt", "chase a firefly that the user leads around with the mouse pointer"),
+    going("play_rhythm", Move::Rhythm, "spielst mit dem Nutzer das Rhythmusspiel: er klickt im Takt der Musik, die gerade läuft", "play the rhythm game with the user: they click to the beat of the music that is playing"),
     game("play_rock_paper_scissors", Game::Hands, "spielst mit dem Nutzer Schere, Stein, Papier (er zeigt oder sagt seine Hand)", "play rock, paper, scissors with the user (they show or say their hand)"),
     game("guess_the_number", Game::Guessing, "denkst dir eine geheime Zahl von 1 bis 100 aus, die der Nutzer raten soll", "think of a secret number from 1 to 100 for the user to guess"),
     game("play_charades", Game::Charades, "spielst Scharade: du spielst etwas vor, der Nutzer rät. Verrate nicht, was du vorspielst", "play charades: you act something out, the user guesses. Do not give away what you act"),
@@ -731,7 +737,20 @@ impl Body {
                 self.hub.send(DaemonToStage::ChasePointer {
                     seconds: 10,
                     swats: false,
+                    firefly: false,
                 });
+                Ok(())
+            }
+            Move::Firefly => {
+                self.plays_on_the_floor(DaemonToStage::ChasePointer {
+                    seconds: 45,
+                    swats: false,
+                    firefly: true,
+                });
+                Ok(())
+            }
+            Move::Rhythm => {
+                self.plays_on_the_floor(DaemonToStage::PlayRhythm);
                 Ok(())
             }
             Move::Walk(way) => self.walk(way),
@@ -811,9 +830,7 @@ impl Body {
         self.percher.leave();
     }
 
-    /// Gets down from its window first if it sits on one.
     fn play_ball(&self) {
-        const PATIENCE: Duration = Duration::from_secs(12);
         let skill = {
             let companion = life::lock(&self.companion);
             companion.state().skills.level(Skill::Ball)
@@ -822,8 +839,15 @@ impl Body {
         let ball = DaemonToStage::PlayBall {
             skill: skill as f32 / Skills::TOP as f32,
         };
+        self.plays_on_the_floor(ball);
+    }
+
+    /// Sends the start of a game; gets down from its window first if it sits on
+    /// one.
+    fn plays_on_the_floor(&self, game: DaemonToStage) {
+        const PATIENCE: Duration = Duration::from_secs(12);
         if !self.percher.is_sitting() {
-            self.hub.send(ball);
+            self.hub.send(game);
             return;
         }
         self.percher.leave();
@@ -840,7 +864,7 @@ impl Body {
                     return;
                 }
             }
-            body.hub.send(ball);
+            body.hub.send(game);
         });
     }
 
@@ -1225,6 +1249,7 @@ const GERMAN: &[Phrase] = &[
     phrase("drink_tea", &["trink", "trinke"], &["trinken"], &[&["tee"]]),
     phrase("go_fishing", GO_DE, &["angeln", "fischen"], &[&["angeln", "fischen"]]),
     Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
+    phrase("chase_firefly", &["jag", "jage", "fang", "spiel", "spiele"], &["jagen", "fangen", "spielen"], &[&["glühwürmchen"]]),
     phrase("play_ball", &["spiel", "spiele", "wirf", "fang", "hol"], &["spielen", "werfen", "fangen"], &[&["ball"]]),
     phrase("peek_from_corner", &["schau", "schaue", "guck", "gucke", "kuck"], &["schauen", "reinschauen", "hereinschauen", "gucken", "reingucken"], &[&["ecke"]]),
     phrase("work_along", &["hol", "hole", "nimm"], &["holen"], &[&["laptop"]]),
@@ -1361,6 +1386,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("drink_tea", &["drink", "have"], &["drink", "have"], &[&["tea"]]),
     phrase("go_fishing", GO_EN, GO_EN, &[&["fishing"]]),
     phrase("go_fishing", &["fish"], &["fish"], &[]),
+    phrase("chase_firefly", &["chase", "catch", "play"], &["chase", "catch", "play"], &[&["firefly", "fireflies"]]),
     phrase("play_ball", &["play", "throw", "catch", "get"], &["play", "throw", "catch"], &[&["ball", "catch"]]),
     phrase("peek_from_corner", &["peek", "look"], &["peek", "look"], &[&["corner"]]),
     phrase("work_along", &["get", "take"], &["get"], &[&["laptop"]]),
@@ -1711,6 +1737,7 @@ mod tests {
             ("Setz dich mal hin", "sit_down"),
             ("Setz dich auf den Boden", "sit_on_floor"),
             ("Lehn dich mal an", "lean_on_window"),
+            ("Fang das Glühwürmchen!", "chase_firefly"),
             ("Leg dich auf den Bauch", "lie_on_window"),
             ("Steh auf", "get_down"),
             ("Lies ein Buch", "read_a_book"),
@@ -1813,6 +1840,7 @@ mod tests {
             ("Sit on the floor", "sit_on_floor"),
             ("Lean against the window", "lean_on_window"),
             ("Lie on your belly", "lie_on_window"),
+            ("Catch the firefly!", "chase_firefly"),
             ("Can you read a book?", "read_a_book"),
             ("Go fishing", "go_fishing"),
             ("Have some tea", "drink_tea"),

@@ -39,6 +39,21 @@ fn run(stage: &mut Stage, seconds: f32) {
     }
 }
 
+#[test]
+fn passes_on_what_is_dropped_onto_the_figure() {
+    let mut stage = stage();
+    told(&mut stage);
+    stage.on_drop(Path::new("C:/mia.vrm"));
+    let dropped = StageToDaemon::Dropped {
+        path: "C:/mia.vrm".into(),
+    };
+    assert_eq!(told(&mut stage), [dropped]);
+    stage.on_disconnected();
+    told(&mut stage);
+    stage.on_drop(Path::new("C:/mia.vrm"));
+    assert_eq!(told(&mut stage), [], "nobody there to take it");
+}
+
 /// Everything but the regular reports.
 fn told(stage: &mut Stage) -> Vec<StageToDaemon> {
     let mut all = stage.take_outgoing();
@@ -1275,6 +1290,7 @@ fn runs_after_the_pointer_and_shoves_it() {
     stage.on_message(DaemonToStage::ChasePointer {
         seconds: 9,
         swats: true,
+        firefly: false,
     });
     let mut shoved = false;
     for _ in 0..(6.0 / DT) as i32 {
@@ -1293,6 +1309,7 @@ fn runs_after_the_pointer_and_shoves_it() {
     stage.on_message(DaemonToStage::ChasePointer {
         seconds: 3,
         swats: false,
+        firefly: false,
     });
     let high = feet + vec2(-300.0, -900.0);
     for _ in 0..(4.0 / DT) as i32 {

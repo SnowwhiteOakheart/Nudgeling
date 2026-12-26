@@ -44,6 +44,8 @@ use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
 use crate::photos::Photos;
+use crate::relay::Relay;
+use crate::rhythm::RhythmGame;
 use crate::ring::Ring;
 use crate::shadows;
 use crate::shoes::{Next, Shoes};
@@ -149,6 +151,7 @@ pub struct Stage {
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
+    rhythm: RhythmGame,
     closeup: Closeup,
     hands: HandGame,
     coin: CoinToss,
@@ -156,6 +159,7 @@ pub struct Stage {
     /// The size the user wants, 1.0 = as usual.
     size_share: f32,
     doorway: Doorway,
+    relay: Relay,
     corner: Corner,
     clicks: ClickSwitch,
     /// The daemon switches the window for clicks.
@@ -236,12 +240,14 @@ impl Stage {
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
+            rhythm: RhythmGame::default(),
             closeup: Closeup::default(),
             hands: HandGame::default(),
             coin: CoinToss::default(),
             dice: DiceRoll::default(),
             size_share: 1.0,
             doorway: Doorway::default(),
+            relay: Relay::default(),
             corner: Corner::default(),
             clicks: ClickSwitch::default(),
             tells_clicks: false,
@@ -358,6 +364,8 @@ impl Stage {
         props.extend_from_slice(self.bedtime.props());
         props.extend_from_slice(self.ball.props());
         props.extend_from_slice(self.hands.props());
+        props.extend(self.rhythm.props(&self.controller));
+        props.extend(self.chase.props(&self.controller));
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
@@ -379,7 +387,10 @@ impl Stage {
     /// How much of figure and things is left, `0.0..=1.0`: asleep it fades.
     #[must_use]
     pub fn opacity(&self) -> f32 {
-        self.bedtime.opacity() * self.corner.opacity() * self.closeup.opacity()
+        self.bedtime.opacity()
+            * self.corner.opacity()
+            * self.closeup.opacity()
+            * self.relay.opacity()
     }
 
     /// The figure lies below a blanket to the left of this x, in the world.
@@ -450,6 +461,19 @@ impl Stage {
 
     // --- The user ---------------------------------------------------------------
 
+    /// The user dropped a file or a folder onto the figure.
+    pub fn on_drop(&mut self, path: &std::path::Path) {
+        // Another figure would not find its way back from there.
+        let is_away =
+            self.game.is_playing() || self.corner.is_playing() || self.closeup.is_playing();
+        let Some(path) = path.to_str().filter(|_| self.ui.online && !is_away) else {
+            return;
+        };
+        self.outgoing.push(StageToDaemon::Dropped {
+            path: path.to_owned(),
+        });
+    }
+
     /// A mouse event that the UI did not use, `at` in desktop pixels.
     pub fn on_pointer(&mut self, event: PointerEvent, at: Vec2) {
         self.touch_with(event, at);
@@ -503,7 +527,7 @@ impl Stage {
                     self.commands.push_back(UiCommand::CloseRing);
                 }
                 if button == MouseButton::Left {
-                    if self.ball.hit(at, c) {
+                    if self.ball.hit(at, c) || self.rhythm.click(self.groove.beat()) {
                         return;
                     }
                     if self.game.is_playing() {
@@ -802,7 +826,22 @@ impl Stage {
 
     /// Answers [`Request::LoadModel`]; `None` if the file cannot be used.
     pub fn model_loaded(&mut self, path: &Path, rig: Option<Box<dyn Rig>>) {
+        /// Right after the start it simply is the figure the user chose.
+        const RELAYS_AFTER_S: f64 = 10.0;
+        let is_there = rig.is_some();
         self.controller.model_loaded(path, rig);
+        let c = &mut self.controller;
+        if self.relay.is_playing()
+            || (is_there
+                && self.time > RELAYS_AFTER_S
+                && self.ui.online
+                && !self.options.guest
+                && !self.is_occupied
+                && c.visible
+                && c.is_free())
+        {
+            self.relay.begin(c);
+        }
     }
 
     /// The monitors as they are now; call it about every two seconds or when
@@ -937,8 +976,11 @@ impl Stage {
         self.handle_events();
         let c = &mut self.controller;
         self.doorway.update(delta, c);
+        self.relay.update(delta, c);
         self.corner.update(delta, c);
         self.ball.update(delta, c, &mut self.outgoing);
+        self.rhythm
+            .update(delta, self.groove.beat(), c, &mut self.outgoing);
         if self.is_menu_open || self.pastime.doing().is_some() || self.bedtime.is_playing() {
             self.chase.stop();
         }
@@ -997,9 +1039,11 @@ impl Stage {
             || self.icon_play.is_playing()
             || self.chase.is_playing()
             || self.ball.is_playing()
+            || self.rhythm.is_playing()
             || self.closeup.is_playing()
             || self.dice.is_playing()
             || self.doorway.is_crossing()
+            || self.relay.is_playing()
             || self.corner.is_playing()
             || self.keepsakes.is_moving()
             || self.light.is_changing()
@@ -1274,6 +1318,7 @@ impl Stage {
         let hands = self.hands.targets(&self.controller);
         let panels: Vec<Rect> = (self.panels.iter().copied())
             .chain(ball)
+            .chain(self.rhythm.target(&self.controller))
             .chain(hands)
             .collect();
         let told = self.clicks.update(
@@ -1295,6 +1340,7 @@ impl Stage {
             || self.corner.is_playing()
             || self.closeup.is_playing()
             || self.ball.is_playing()
+            || self.rhythm.is_playing()
             || self.ring.is_open();
         let is_free = c.visible && !plays && self.clicks.is_on_figure(c, &self.panels);
         let is_pressed = self.touch.is_pressed();
@@ -1314,6 +1360,7 @@ impl Stage {
             || c.is_eating()
             || self.icon_play.is_playing()
             || self.ball.is_playing()
+            || self.rhythm.is_playing()
             || self.is_menu_open
             || self.ring.is_open()
             || self.ui.charades.is_some()

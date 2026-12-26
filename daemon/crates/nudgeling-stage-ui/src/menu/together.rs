@@ -51,6 +51,10 @@ impl Menu {
                     (view.t(T::PlayBall), Together::Ball),
                 ],
                 &[
+                    (view.t(T::Firefly), Together::Firefly),
+                    (view.t(T::Rhythm), Together::Rhythm),
+                ],
+                &[
                     (view.t(T::Charades), Together::Charades),
                     (view.t(T::Invite), Together::Invite),
                 ],

@@ -2004,7 +2004,7 @@ impl Life {
     }
 
     /// `model_may_know`: the language model hears of what it said.
-    fn react_with(&self, reaction: Reaction, model_may_know: bool) {
+    pub(crate) fn react_with(&self, reaction: Reaction, model_may_know: bool) {
         if self.is_hidden() {
             if let Some(stimulus) = reaction.stimulus {
                 self.apply_mood(stimulus);
@@ -2982,6 +2982,18 @@ impl Life {
             IdleAction::Stroll { .. } | IdleAction::Sit { .. } | IdleAction::Lounge { .. }
                 if self.percher.is_sitting() =>
             {
+                /// Now and then it changes the window instead of getting down.
+                const HOPS: f32 = 0.35;
+                const STAYS: Duration = Duration::from_secs(150);
+                if lock(&self.companion).roll() < HOPS {
+                    match self.percher.hop(STAYS) {
+                        Ok(window) => {
+                            tracing::info!(window = %window.id, "jumps to another window");
+                            return true;
+                        }
+                        Err(err) => tracing::debug!(%err, "no window to jump to"),
+                    }
+                }
                 match self.explore(false, None) {
                     Ok(_) => true,
                     Err(err) => {

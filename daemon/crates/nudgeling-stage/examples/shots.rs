@@ -412,6 +412,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "lean_on_window", "window": 7, "at": {"x": 1000, "y": 1040}, "side": side, "sits": sits}))?;
                 s.play(7.0);
             }
+            "firefly" => {
+                s.tell(json!({"type": "chase_pointer", "seconds": 40, "firefly": true}))?;
+                s.play(1.2);
+            }
+            // Early and close to the beat.
+            "rhythm" | "rhythm_near" => {
+                s.tell(json!({"type": "music", "beat": {"period_ms": 1000, "next_ms": 500}}))?;
+                s.tell(json!({"type": "play_rhythm"}))?;
+                s.play(if name == "rhythm" { 2.7 } else { 2.4 });
+            }
             "evening" => s.tell(json!({"type": "set_light", "evening": 1.0}))?,
             "read_dark" => {
                 s.tell(json!({"type": "set_light", "evening": 1.0}))?;

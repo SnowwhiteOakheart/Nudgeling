@@ -180,7 +180,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
 | `set_ride` | `clings`, `balances` or `enjoys`: how it takes it when its window is shaken |
 | `set_light` | `evening` 0..1: how soft and warm the light around it is |
-| `chase_pointer` | runs after the pointer for `seconds`; `swats`: shoves it away once it has it |
+| `chase_pointer` | runs after the pointer for `seconds`; `swats`: shoves it away once it has it; `firefly`: after a light that the pointer leads around, which gets away twice |
+| `play_rhythm` | the user clicks to the beat of `music` (`rhythm.rs`) |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
 | `charades` / `charades_over` | the answers to choose from in a round of charades, those already wrong, round and score / take them away |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
@@ -222,6 +223,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `support_lost` | the window it leaned or lay on was taken away and it fell over |
 | `pointer_waved` | the pointer goes to and fro in front of its nose |
 | `chase` | `caught` or `escaped`: how `chase_pointer` ended |
+| `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
+| `dropped` | the `path` of a file or folder the user dropped onto the figure |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -256,7 +259,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
 | `charades` | the user chose an answer, wants a hint or stops |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, a pastime, inviting a friend |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, chasing a firefly, clicking to the beat, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -346,6 +349,12 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   end-to-end `demo-sit --down <way>`.
 * Idle life sits down to rest or look around; console `sit [title]` / `stand`, voice tool `sit`,
   end-to-end test `demo-sit` (`--dropped`: let go above it).
+* **Hops**: sitting on a window, idle life sometimes looks for another free edge nearby (`find_hop`) and `Percher::hop` sends an
+  ordinary `sit_on_window`; the stage then makes a higher arc.
+* **Dropped files** (`drops.rs`): figures and content folders are copied, never over something that is there, and only the kinds
+  of files that belong to them. Pictures and texts go to the model on this machine in a request without tools; the answer
+  reaches neither the conversation nor the diary. Nothing dropped is run, moved or changed.
+* **Hand-off** (`relay.rs`): when the figure changes, the old one waves and fades, then the new one steps in and waves.
 * **Lying and leaning** (`perch.rs` `How`): `sit_on_window` with `lies` puts it on its belly, which needs a longer edge.
   `Percher::lean` finds the nearest side of a window that is there at the height of its back or shoulder, with free floor
   beside it (`find_side`), and sends `lean_on_window`. A window that comes closer pushes it along; one that goes away more

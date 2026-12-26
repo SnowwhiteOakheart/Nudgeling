@@ -83,6 +83,8 @@ pub struct Controller {
     wanted_model: Option<PathBuf>,
     /// Waits until the figure stands still.
     next_rig: Option<Box<dyn Rig>>,
+    /// The next figure waits until it is let in (`relay.rs`).
+    pub holds_model: bool,
     events: Vec<Event>,
     /// See [`Self::offset`].
     offset: Vec3,
@@ -133,6 +135,7 @@ impl Controller {
             model,
             wanted_model: None,
             next_rig: None,
+            holds_model: false,
             events: Vec::new(),
             offset: Vec3::ZERO,
             time: 0.0,
@@ -202,8 +205,8 @@ impl Controller {
         self.next_rig = rig;
     }
 
-    fn update_model(&mut self) {
-        if self.next_rig.is_none() || !self.is_free() {
+    pub(crate) fn update_model(&mut self) {
+        if self.holds_model || self.next_rig.is_none() || !self.is_free() {
             return;
         }
         let (Some(rig), Some(path)) = (self.next_rig.take(), self.wanted_model.take()) else {

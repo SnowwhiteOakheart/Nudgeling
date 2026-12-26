@@ -4,8 +4,11 @@
 
 use nudgeling_protocol::{Expression, Gesture, Ride, Shake};
 
-use super::character::words::Moment;
+use super::character::words::{Moment, Thread};
 use super::character::{Lesson, Trait};
+use super::lines::fill;
+use super::progress::Skill;
+use super::wishes::Wish;
 use super::{Companion, Now, Reaction};
 use crate::mood::Stimulus;
 
@@ -242,6 +245,36 @@ impl Companion {
             face: Some((face, 2500)),
             gesture: Some(gesture),
             line: line.or(answer.and_then(|answer| answer.line)),
+        }
+    }
+
+    /// The user clicked along to the music: `hits` of `beats`, 0 = there is no
+    /// music.
+    pub fn rhythm_over(&mut self, now: Now, hits: u8, beats: u8) -> Reaction {
+        self.user_active(now);
+        if beats == 0 {
+            return Reaction {
+                face: Some((Expression::Doubt, 2500)),
+                gesture: Some(Gesture::Shrug),
+                line: self.thread_words(Thread::RhythmNoMusic),
+                ..Reaction::default()
+            };
+        }
+        self.played_together(now, Wish::Play);
+        self.practised(Skill::Games);
+        let is_good = u16::from(hits) * 3 >= u16::from(beats) * 2;
+        let (thread, gesture) = if is_good {
+            (Thread::RhythmGood, Gesture::Cheer)
+        } else {
+            (Thread::RhythmBad, Gesture::Clap)
+        };
+        let (hits, beats) = (hits.to_string(), beats.to_string());
+        let line = self.thread_words(thread);
+        Reaction {
+            stimulus: Some(Stimulus::Petted),
+            face: Some((Expression::Happy, 2500)),
+            gesture: Some(gesture),
+            line: line.map(|line| fill(&line, &[("{hits}", &hits), ("{beats}", &beats)])),
         }
     }
 

@@ -51,6 +51,7 @@ impl Stage {
                 | M::PeekOverWindow { .. }
                 | M::PlayWithIcon { .. }
                 | M::PlayBall { .. }
+                | M::PlayRhythm
                 | M::Avatar { .. }
                 | M::StartActivity { .. }
                 | M::PeekFromCorner
@@ -61,6 +62,7 @@ impl Stage {
             }
             self.cancel_closeup();
             self.chase.stop();
+            self.rhythm.stop(&mut self.outgoing);
         }
         let c = &mut self.controller;
         match message {
@@ -383,7 +385,22 @@ impl Stage {
             M::RollDice { numbers } => self.dice.start(&numbers),
             M::SetLight { evening } => self.light.set(evening),
             M::SetRide { how } => c.set_ride(how),
-            M::ChasePointer { seconds, swats } => self.chase.start(seconds, swats, c),
+            M::ChasePointer {
+                seconds,
+                swats,
+                firefly,
+            } => {
+                if firefly {
+                    self.bedtime.stop(c);
+                    self.pastime.stop(c);
+                }
+                self.chase.start(seconds, swats, firefly, c);
+            }
+            M::PlayRhythm => {
+                self.bedtime.stop(c);
+                self.pastime.stop(c);
+                self.rhythm.start(self.groove.beat(), c, &mut self.outgoing);
+            }
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

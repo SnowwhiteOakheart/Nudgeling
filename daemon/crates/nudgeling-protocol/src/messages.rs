@@ -201,7 +201,13 @@ pub enum DaemonToStage {
         /// It shoves the pointer away once it has it.
         #[serde(default)]
         swats: bool,
+        /// Not the pointer itself: a firefly that the pointer leads around.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        firefly: bool,
     },
+
+    /// Click along to the music; answered with [`StageToDaemon::Rhythm`].
+    PlayRhythm,
 
     /// How it holds itself from now on. Sent after connecting and on change.
     SetPosture {
@@ -1878,6 +1884,20 @@ pub enum StageToDaemon {
         state: ChaseState,
     },
 
+    /// The user dropped a file or a folder onto the figure.
+    Dropped {
+        /// Full path.
+        path: String,
+    },
+
+    /// How [`DaemonToStage::PlayRhythm`] ended.
+    Rhythm {
+        /// Beats the user hit.
+        hits: u8,
+        /// Beats there were; 0 = there is no music to click to.
+        beats: u8,
+    },
+
     /// Its acrobatics were too much: it rests its hands on its knees and pants.
     OnOutOfBreath,
 
@@ -2086,6 +2106,10 @@ pub enum Together {
     GuessNumber,
     /// Plays charades, see [`DaemonToStage::Charades`].
     Charades,
+    /// Chases a firefly, see [`DaemonToStage::ChasePointer`].
+    Firefly,
+    /// Clicks along to the music, see [`DaemonToStage::PlayRhythm`].
+    Rhythm,
     /// Dances.
     Dance,
     /// Plays ball.

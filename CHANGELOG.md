@@ -46,6 +46,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion sets itself goals of its own that take days: finishing a thick book, a handstand without falling over, or catching a golden carp. You see it practise, sigh when it gets stuck and celebrate when it is done.
 - It notices when you are up unusually late, and after days away each figure greets you in its own way, from overjoyed to reproachful.
 - If it loses several games in a row, it asks for a rematch on another day, and its first win after that is something to celebrate.
+- When you switch figures, the old one waves goodbye and fades, and the new one steps in and waves.
+- While it sits on a window, your companion sometimes jumps straight over to another one nearby.
+- Chase a firefly: your companion runs after a small light that you lead around with the mouse pointer. It slips away twice before it is caught.
+- Click to the beat: while music is playing, a ring closes in on a dot beside your companion, and you click when they meet. Both games are in the menu under Together, or just ask for them.
+- Drop files onto your companion: it changes into a figure (.vrm or .glb) at once, keeps content folders for the next start, and says something about a picture or a text if its language model on this computer is running. Your files stay as they are.
 
 ### Changed
 

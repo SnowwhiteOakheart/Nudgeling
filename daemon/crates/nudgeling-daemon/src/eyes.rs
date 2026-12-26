@@ -48,6 +48,8 @@ pub enum View {
     Mirror,
     /// The game that the figure watches the user play.
     Game,
+    /// A file the user gave it.
+    File,
 }
 
 impl View {
@@ -61,6 +63,12 @@ impl View {
                 "Du siehst ein Bild vom ganzen Bildschirm des Nutzers. Die kleine Figur darauf \
                  bist du selbst.",
                 "You see a picture of the user's whole screen. The small figure on it is you.",
+            ),
+            Self::File => language.pick(
+                "Der Nutzer hat dir, einer kleinen Figur auf dem Desktop, ein Bild gegeben. Sag nie, \
+                 wer eine Person ist, und urteile nicht über ihr Aussehen.",
+                "The user gave you, a small figure on the desktop, a picture. Never say who a \
+                 person is and do not judge their looks.",
             ),
             Self::Camera => language.pick(
                 "Du siehst ein Bild der Webcam des Nutzers. Sag nie, wer eine Person ist, und \
@@ -104,7 +112,7 @@ impl View {
     const fn max_side(self) -> u32 {
         match self {
             Self::Screen => MAX_SIDE_SCREEN,
-            Self::Window | Self::Camera | Self::Mirror | Self::Game => MAX_SIDE,
+            Self::Window | Self::Camera | Self::Mirror | Self::Game | Self::File => MAX_SIDE,
         }
     }
 
@@ -113,6 +121,7 @@ impl View {
         match self {
             Self::Window | Self::Screen | Self::Camera => (0.2, 200),
             Self::Mirror => (0.2, 300),
+            Self::File => (0.5, 200),
             Self::Game => (0.8, 80),
         }
     }
@@ -197,7 +206,8 @@ impl Eyes {
     }
 }
 
-async fn answer(llm: &dyn LlmProvider, request: ChatRequest) -> anyhow::Result<String> {
+/// All that the model says, in one line.
+pub(crate) async fn answer(llm: &dyn LlmProvider, request: ChatRequest) -> anyhow::Result<String> {
     let mut stream = llm.stream_chat(request).await?;
     let mut text = String::new();
     while let Some(chunk) = stream.next().await {

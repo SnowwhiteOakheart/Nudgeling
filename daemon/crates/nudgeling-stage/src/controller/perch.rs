@@ -69,6 +69,8 @@ pub(super) struct Perching {
     pub moved_at: f64,
     pub jump_from: Vec2,
     jump_time: f32,
+    /// The jump goes from one window to another.
+    pub leaps: bool,
     /// The jump ends hanging from the edge.
     pub climbs: bool,
     pub hands_on_edge: bool,
@@ -84,6 +86,7 @@ impl Default for Perching {
             moved_at: f64::NEG_INFINITY,
             jump_from: Vec2::ZERO,
             jump_time: 0.0,
+            leaps: false,
             climbs: false,
             hands_on_edge: false,
         }
@@ -243,6 +246,7 @@ impl Controller {
 
     fn jump(&mut self) {
         self.walk.is_moving = false;
+        self.perch.leaps = self.perch.state == Perch::Seated;
         self.perch.climbs = self.hang_anchor().y < self.anchor.y - 1.0;
         self.perch.state = Perch::Jump;
         self.perch.jump_from = self.anchor;
@@ -317,7 +321,12 @@ impl Controller {
         let arc = if self.perch.climbs {
             0.0
         } else {
-            (share * std::f32::consts::PI).sin() * (way * 0.25).min(70.0)
+            let height = if self.perch.leaps {
+                (way * 0.35).min(self.height_px() * 0.7)
+            } else {
+                (way * 0.25).min(70.0)
+            };
+            (share * std::f32::consts::PI).sin() * height
         };
         self.anchor = self.perch.jump_from.lerp(to, smoothstep(0.0, 1.0, share)) - vec2(0.0, arc);
         self.sync_position();

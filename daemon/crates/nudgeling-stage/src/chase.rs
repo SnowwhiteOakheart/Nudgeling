@@ -1,10 +1,13 @@
 //! Runs after the mouse pointer until it has it or gives up. The pointer itself
 //! is left alone; what is said about it comes from the daemon.
 
+use glam::{Vec2, vec2};
+use nudgeling_figure::rig::{Prop, PropShape};
 use nudgeling_protocol::{ChaseState, Locomotion, LookTarget, StageToDaemon};
 
 use crate::controller::Controller;
-use crate::geom::to_point;
+use crate::geom::{Rect, to_point};
+use crate::rhythm::marker;
 
 /// Faster than it ever walks (px/s at a height of 300 px).
 const SPEED: f32 = 1.7;
@@ -21,6 +24,14 @@ const ARM: f32 = 0.6;
 const SWATS_S: f32 = 0.9;
 /// Hops for a pointer above it this often (s).
 const HOPS_S: f32 = 1.5;
+/// The firefly lets itself be caught so often ...
+const CATCHES: u8 = 3;
+/// ... and darts away in between (s).
+const FLEES_S: f32 = 1.4;
+/// It stays this close to the figure, so that it can be seen, in body heights.
+const LEADS: Vec2 = vec2(0.62, 0.35);
+/// Follows its goal at this pace (1/s).
+const FOLLOWS: f32 = 4.5;
 
 #[derive(Debug, Clone, Copy)]
 struct Running {
@@ -29,6 +40,17 @@ struct Running {
     look_in: f32,
     hop_in: f32,
     swats: bool,
+    firefly: Option<Firefly>,
+}
+
+/// A glowing dot the pointer leads around.
+#[derive(Debug, Clone, Copy)]
+struct Firefly {
+    at: Vec2,
+    /// Gets away in this direction for so long (s).
+    flees: (f32, f32),
+    /// How often it was caught already.
+    caught: u8,
 }
 
 #[derive(Debug, Default)]
@@ -45,7 +67,7 @@ impl Chase {
     }
 
     /// Off it goes, unless it is busy.
-    pub fn start(&mut self, seconds: u8, swats: bool, c: &mut Controller) {
+    pub fn start(&mut self, seconds: u8, swats: bool, firefly: bool, c: &mut Controller) {
         if self.running.is_none() && c.is_free() {
             c.stop_gesture();
             self.running = Some(Running {
@@ -54,6 +76,11 @@ impl Chase {
                 look_in: 0.0,
                 hop_in: 0.4,
                 swats,
+                firefly: firefly.then(|| Firefly {
+                    at: c.anchor - vec2(0.0, c.height_px() * 1.1),
+                    flees: (0.0, 0.0),
+                    caught: 0,
+                }),
             });
         }
     }
@@ -63,6 +90,34 @@ impl Chase {
     pub fn reaches(&self, c: &Controller) -> bool {
         let way = c.pointer - c.anchor;
         self.swat > 0.0 && way.x.abs() < c.height_px() * ARM
+    }
+
+    /// The firefly, glowing on and off.
+    #[must_use]
+    pub fn props(&self, c: &Controller) -> Vec<Prop> {
+        let Some((run, firefly)) = self.running.and_then(|run| Some((run, run.firefly?))) else {
+            return Vec::new();
+        };
+        let glow = 0.75 + 0.25 * (run.time * 5.0).sin();
+        let height = c.height_px();
+        vec![
+            marker(
+                PropShape::Soft,
+                firefly.at,
+                height * 0.2 * glow,
+                0.2,
+                [1.0, 0.85, 0.35, 0.7],
+                c,
+            ),
+            marker(
+                PropShape::Sphere,
+                firefly.at,
+                height * 0.022,
+                0.21,
+                [1.0, 0.97, 0.7, 1.0],
+                c,
+            ),
+        ]
     }
 
     /// Something else is going on.
@@ -85,10 +140,28 @@ impl Chase {
         run.look_in -= delta;
         run.hop_in -= delta;
         let height = c.height_px();
-        let way = c.pointer - c.anchor;
+        let target = match &mut run.firefly {
+            Some(firefly) => {
+                firefly.fly(delta, run.time, c);
+                firefly.at
+            }
+            None => c.pointer,
+        };
+        let way = target - c.anchor;
         let is_beside = way.x.abs() < height * REACH;
         let is_low = way.y > -height * REACH_UP;
         let state = if is_beside && is_low && run.time > LEAST_S {
+            if let Some(firefly) = &mut run.firefly {
+                firefly.caught += 1;
+                if firefly.caught < CATCHES {
+                    // Through its fingers.
+                    let side = if way.x > 0.0 { -1.0 } else { 1.0 };
+                    firefly.flees = (side, FLEES_S);
+                    run.time = 0.0;
+                    c.play(nudgeling_figure::Gesture::Clap);
+                    return false;
+                }
+            }
             ChaseState::Caught
         } else if run.left <= 0.0 {
             ChaseState::Escaped
@@ -101,9 +174,9 @@ impl Chase {
             } else if run.look_in <= 0.0 {
                 run.look_in = LOOKS_S;
                 c.set_look_target(LookTarget::Screen {
-                    point: to_point(c.pointer),
+                    point: to_point(target),
                 });
-                c.move_to(c.pointer, Locomotion::Walk, height * SPEED);
+                c.move_to(target, Locomotion::Walk, height * SPEED);
             }
             return false;
         };
@@ -116,5 +189,56 @@ impl Chase {
             self.swat = SWATS_S;
         }
         swats
+    }
+}
+
+impl Firefly {
+    /// Between the figure and the pointer, or away from it for a moment.
+    fn fly(&mut self, delta: f32, time: f32, c: &Controller) {
+        let height = c.height_px();
+        let chest = c.anchor - vec2(0.0, height * 0.75);
+        self.flees.1 -= delta;
+        let way = if self.flees.1 > 0.0 {
+            vec2(self.flees.0, -1.0) * LEADS * height
+        } else {
+            let most = LEADS * height;
+            (c.pointer - chest).clamp(-most, most)
+        };
+        let flutter = vec2((time * 7.0).sin(), (time * 9.3).cos()) * height * 0.03;
+        // Where the figure cannot go, it could never be caught.
+        let screens = c.space.layout.screens();
+        let screen = screens[c.space.layout.index_at(c.anchor)].rect;
+        let screen = Rect::from(screen);
+        let goal = (chest + way + flutter).clamp(screen.min, screen.max);
+        self.at += (goal - self.at) * (FOLLOWS * delta).min(1.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_rig::{DT, controller, run};
+
+    #[test]
+    fn the_firefly_gets_away_twice() {
+        let (mut c, mut chase, mut out) = (controller(), Chase::default(), Vec::new());
+        // Beyond the edge of the screen.
+        c.pointer = c.anchor + vec2(700.0, -100.0);
+        chase.start(40, false, true, &mut c);
+        assert_eq!(chase.props(&c).len(), 2);
+        let from = c.anchor.x;
+        let mut seconds = 0.0;
+        while chase.is_playing() && seconds < 60.0 {
+            run(&mut c, DT);
+            chase.update(DT, &mut c, &mut out);
+            seconds += DT;
+        }
+        assert!(c.anchor.x > from + 200.0, "led to the pointer");
+        let caught = StageToDaemon::Chase {
+            state: ChaseState::Caught,
+        };
+        assert_eq!(out, [caught]);
+        assert!(seconds > 3.0 * LEAST_S, "{seconds}");
+        assert!(chase.props(&c).is_empty());
     }
 }

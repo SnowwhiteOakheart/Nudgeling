@@ -45,6 +45,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur nimmt sich selbst etwas vor, das Tage dauert: ein dickes Buch zu Ende lesen, einen Handstand ohne Umfallen schaffen oder einen Goldkarpfen fangen. Du siehst sie üben, seufzen, wenn es hakt, und jubeln, wenn es geschafft ist.
 - Sie merkt, wenn du ungewöhnlich spät noch wach bist, und nach Tagen ohne dich begrüßt dich jede Figur auf ihre Art, von überglücklich bis vorwurfsvoll.
 - Verliert sie mehrere Spiele hintereinander, bittet sie an einem anderen Tag um Revanche, und ihr erster Sieg danach wird gefeiert.
+- Wechselst du die Figur, winkt die alte zum Abschied und verblasst, und die neue tritt auf und winkt.
+- Sitzt deine Figur auf einem Fenster, springt sie manchmal direkt auf ein anderes in der Nähe.
+- Glühwürmchen jagen: Deine Figur rennt einem kleinen Licht nach, das du mit dem Mauszeiger führst. Zweimal entwischt es ihr, dann hat sie es.
+- Im Takt klicken: Läuft Musik, zieht sich neben deiner Figur ein Ring um einen Punkt zusammen, und du klickst, wenn sie sich treffen. Beide Spiele stehen im Menü unter Zusammen, oder du fragst einfach danach.
+- Zieh Dateien auf deine Figur: In eine Figur (.vrm oder .glb) verwandelt sie sich sofort, Inhaltsordner behält sie für den nächsten Start, und zu einem Bild oder Text sagt sie etwas, wenn ihr Sprachmodell auf diesem Computer läuft. Deine Dateien bleiben, wie sie sind.
 
 ### Changed
 

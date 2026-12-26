@@ -204,7 +204,10 @@
     "fish_done": ["Je l'ai ! La carpe dorée ! Des jours que je l'attendais !", "La carpe dorée ! Elle est énorme ! … Voilà, et maintenant, elle peut retourner nager."],
     "late": ["On est en pleine nuit. Tu ne veux pas aller dormir bientôt ?", "D'habitude, tu n'es pas là si tard. Ne traîne pas trop."],
     "rematch": ["J'ai perdu tellement de fois l'autre jour. Tu me donnes ma revanche ?", "Une petite revanche ? Cette fois, je ferai plus attention."],
-    "finally_won": ["J'ai gagné ! Enfin ! Après toutes ces défaites !", "J'ai gagné ! Fini, la poisse !"]
+    "finally_won": ["J'ai gagné ! Enfin ! Après toutes ces défaites !", "J'ai gagné ! Fini, la poisse !"],
+    "rhythm_no_music": ["Il nous faut de la musique. Mets quelque chose !", "Pas de musique, pas de rythme. On prend quelle chanson ?"],
+    "rhythm_good": ["{hits} sur {beats} ! Tu as le rythme dans la peau !", "Waouh, {hits} sur {beats} !"],
+    "rhythm_bad": ["{hits} sur {beats}. On s'entraîne encore !", "{hits} sur {beats} … Il faut dire que ce rythme était vache."]
   },
   "chemistry": {
     "clash": [

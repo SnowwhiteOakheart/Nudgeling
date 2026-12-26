@@ -204,7 +204,10 @@
     "fish_done": ["I've got it! The golden carp! I waited days for it!", "The golden carp! It's huge! … There, now it may swim again."],
     "late": ["It's the middle of the night. Don't you want to go to bed soon?", "You're not usually here this late. Don't stay up too long."],
     "rematch": ["I lost so often the other day. Will you give me a rematch?", "How about a rematch? This time I'll pay more attention."],
-    "finally_won": ["I won! At last! After all those defeats!", "I won! My losing streak is over!"]
+    "finally_won": ["I won! At last! After all those defeats!", "I won! My losing streak is over!"],
+    "rhythm_no_music": ["We need music for that. Put something on!", "No music, no beat. Which song shall we take?"],
+    "rhythm_good": ["{hits} out of {beats}! You've got rhythm!", "Wow, you hit {hits} out of {beats}!"],
+    "rhythm_bad": ["{hits} out of {beats}. Let's practice that again!", "{hits} out of {beats} … That beat was mean, though."]
   },
   "chemistry": {
     "clash": [

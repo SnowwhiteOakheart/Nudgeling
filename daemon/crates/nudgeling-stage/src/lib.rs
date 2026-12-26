@@ -38,6 +38,8 @@ pub mod options;
 pub mod pastime;
 pub mod paths;
 pub mod photos;
+pub mod relay;
+pub mod rhythm;
 pub mod ring;
 pub mod shadows;
 pub mod shoes;

@@ -235,7 +235,7 @@ fn with(face: Expression, gesture: Option<Gesture>, line: Option<String>) -> Rea
 impl Companion {
     /// One of the lines about what goes on for days; `None` in a language that
     /// has none.
-    fn thread_words(&mut self, thread: Thread) -> Option<String> {
+    pub(super) fn thread_words(&mut self, thread: Thread) -> Option<String> {
         let lines = Words::of(self.language)?.thread(thread);
         lines.get(self.rng.next_index(lines.len().max(1))).cloned()
     }

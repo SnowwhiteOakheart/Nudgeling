@@ -21,6 +21,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - its sounds without words and the quiet sounds of what it does, judged by ear
 - shaking a window it sits on, knocking, waving the pointer, telling touches apart, and pranks with real desktop icons (they snap to a grid)
 - leaning on real windows, lying on them and falling over when they go away; shadows and evening light on real desktops
+- jumping between real windows, the hand-off when switching figures, and dropping real files onto the figure (on Wayland the window library does not report them)
+- the firefly, and clicking to the beat of real music
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 - the ring on the middle mouse button: keyboard focus after the click, clicks beside it, the middle button also as a shortcut
 - charades: whether its acts can be guessed, and guessing by voice
@@ -64,13 +66,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
 
 **Desktop and physical life**
-- Window-to-window movement: jump or swing directly between nearby title bars instead of climbing down first
-- Drag and drop onto the figure: drop `.vrm`/`.glb` files or content packs to load and try them directly (works without a language model), or drop images and text to comment on them or turn them into a note or task (with vision/LLM)
-
-**Games and personality**
-- Rhythm mini-game built on the existing beat detection
-- Laser pointer / firefly chase: the figure chases or pounces at a spot of light on the cursor (it already chases the waved pointer)
-- Smooth hand-off when switching figures (the current one waves, the next one walks in)
+- Turning a text or picture dropped onto the figure into a note or a task; so far it only talks about it
+- Using a dropped content folder without a restart
 
 ## Known limits
 

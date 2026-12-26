@@ -65,12 +65,17 @@ you talked about only gets in if it may remember conversations.
 * charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers, over five
   rounds. "Hint" helps, "stop" ends it. It works without a language model, in all ten languages; it also ends by itself
   after two rounds without a right answer, or when a meeting begins.
+* chasing a firefly that you lead around with the mouse pointer, and clicking to the beat of the music that is playing
 * timer, pomodoro (with a goal, if you like) and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reminders that come back ("Remind me every two hours to drink", "Remind me every Monday at 8 to take out the bins")
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
 * reading, tea, fishing, working along, dancing
 * inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk, play, dance or have tea
+
+**Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
+([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With the language model on this computer it says
+something about a text, and with one that can see also about a `.png` or `.jpg`; neither gets into its diary.
 
 **Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Behavior" → "Weather", or press
 "Find my location automatically" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions

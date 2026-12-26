@@ -64,6 +64,10 @@ const SITTING_ROOM: i32 = 65;
 const STANDING_ROOM: i32 = 45;
 /// Heights between which the side of the window has to be there, in percent of
 /// its height above the floor.
+/// How far it jumps from one window to another: to the side, up and down.
+const HOP_PX: i32 = 700;
+const HOP_UP_PX: i32 = 380;
+const HOP_DOWN_PX: i32 = 560;
 const BACK_REST: (i32, i32) = (18, 46);
 const SHOULDER_REST: (i32, i32) = (62, 82);
 
@@ -236,6 +240,19 @@ fn find_next(
                 .map(move |ledge| (index, x.clamp(ledge.from, ledge.to)))
         })
         .min_by_key(|(_, seat)| (seat - x).abs())
+}
+
+/// Another window that can be reached with one jump from `seat` on `current`.
+fn find_hop(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    current: WindowId,
+    seat: ScreenPoint,
+) -> Option<(usize, i32)> {
+    find_next(windows, screens, Some(current), seat.x).filter(|&(index, x)| {
+        let way = ScreenPoint::new(x - seat.x, windows[index].rect.y - seat.y);
+        way.x.abs() <= HOP_PX && (-HOP_UP_PX..=HOP_DOWN_PX).contains(&way.y)
+    })
 }
 
 /// A corner of the window where one can look and get down.
@@ -604,6 +621,26 @@ impl Percher {
         self.sit_where(stay, How::Sits, |windows, screens| {
             let x = x.or_else(|| screens.first().map(|s| s.x + s.width / 2));
             find_next(windows, screens, current, x?)
+        })
+    }
+
+    /// Jumps from the window it sits on straight to another one nearby and stays
+    /// there for `stay`. Returns the window. Must be called inside the tokio
+    /// runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn hop(&self, stay: Duration) -> Result<WindowInfo, PerchError> {
+        let sitting = self.lock().sitting;
+        let now = Instant::now();
+        let sitting = sitting
+            .filter(|s| s.arrived && s.how.is_on_edge())
+            .ok_or(PerchError::NotSitting)?;
+        if sitting.trip_until.is_some_and(|until| now < until) {
+            return Err(PerchError::OnItsWay);
+        }
+        self.sit_where(stay, How::Sits, |windows, screens| {
+            find_hop(windows, screens, sitting.window, sitting.seat)
         })
     }
 
@@ -1287,6 +1324,30 @@ mod tests {
         let mut maximized = window(1, ScreenRect::new(700, 500, 600, 500));
         maximized.is_maximized = true;
         assert_eq!(side(&[maximized], false), None);
+    }
+
+    #[test]
+    fn jumps_only_to_windows_nearby() {
+        let here = window(1, ScreenRect::new(100, 500, 400, 400));
+        let seat = ScreenPoint::new(300, 500);
+        let hop = |other: ScreenRect| {
+            let windows = [here.clone(), window(2, other)];
+            find_hop(&windows, &[SCREEN], WindowId(1), seat).map(|(index, _)| index)
+        };
+        assert_eq!(hop(ScreenRect::new(600, 400, 500, 400)), Some(1));
+        assert_eq!(hop(ScreenRect::new(1300, 400, 500, 400)), None, "too far");
+        let low = ScreenRect::new(600, 850, 500, 200);
+        assert_eq!(hop(low), Some(1), "down is easy");
+        let near = [
+            window(1, ScreenRect::new(100, 950, 400, 100)),
+            window(2, ScreenRect::new(600, 400, 500, 400)),
+        ];
+        let seat = ScreenPoint::new(300, 950);
+        assert_eq!(
+            find_hop(&near, &[SCREEN], WindowId(1), seat),
+            None,
+            "too high"
+        );
     }
 
     #[test]

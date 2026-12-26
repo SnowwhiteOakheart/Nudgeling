@@ -119,11 +119,14 @@ pub enum Thread {
     Late,
     Rematch,
     FinallyWon,
+    RhythmNoMusic,
+    RhythmGood,
+    RhythmBad,
 }
 
 impl Thread {
     /// All of them.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::BookBegins,
         Self::BookGoesOn,
         Self::BookStuck,
@@ -139,6 +142,9 @@ impl Thread {
         Self::Late,
         Self::Rematch,
         Self::FinallyWon,
+        Self::RhythmNoMusic,
+        Self::RhythmGood,
+        Self::RhythmBad,
     ];
 }
 
