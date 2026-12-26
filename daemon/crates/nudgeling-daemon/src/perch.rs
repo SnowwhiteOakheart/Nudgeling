@@ -757,7 +757,7 @@ mod tests {
     fn finds_room_for_two() {
         let mut active = window(1, ScreenRect::new(0, 300, 900, 500));
         active.is_foreground = true;
-        let narrow = window(2, ScreenRect::new(1000, 400, 300, 300));
+        let narrow = window(2, ScreenRect::new(1000, 400, 250, 300));
         let two = find_two(&[active.clone(), narrow], &[SCREEN], 170, 0.0);
         assert_eq!(two, Some((0, 60, 230)));
         let other = window(3, ScreenRect::new(1000, 400, 700, 300));
