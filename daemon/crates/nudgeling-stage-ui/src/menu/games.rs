@@ -1,16 +1,16 @@
 //! The games on a board: tic-tac-toe and four in a row.
 
-use egui::{Rect, Sense, Stroke, pos2, vec2};
+use egui::{Rect, Sense, pos2, vec2};
 use nudgeling_protocol::BoardResult;
 
-use super::{Menu, View, WIDTH};
-use crate::draw;
-use crate::four::{COLUMNS, Four, ROWS};
+use super::{Menu, View};
+
+use crate::four::{COLUMNS, ROWS};
 use crate::model::UiEvent;
 use crate::random::Random;
-use crate::style::{ACCENT_HOVER, CARD, CARD_HOVER, HEART, TEXT};
+use crate::style::BACK;
 use crate::text::T;
-use crate::tictactoe::{Board, Rules, Sign};
+use crate::tictactoe::{Rules, Sign};
 use crate::widgets::{self, Kind};
 
 /// The figure thinks this long about its move (s).
@@ -24,6 +24,7 @@ pub(super) struct Table<R> {
     avatar_starts: bool,
     thinking: bool,
     since: Option<f64>,
+    last: Option<(usize, f64)>,
 }
 
 impl<R: Rules + Default> Table<R> {
@@ -39,15 +40,20 @@ impl<R: Rules + Default> Table<R> {
         }
         if let Some(field) = self.board.choose(random.unit(), random.unit()) {
             self.board.put(field, Sign::Avatar);
+            self.last = Some((field, now));
         }
         self.thinking = false;
         (0.0, self.board.result())
     }
 
     fn user_moves(&mut self, field: usize, now: f64) -> Option<BoardResult> {
-        if self.thinking || !self.board.put(field, Sign::User) {
+        if self.last.is_some_and(|(_, t)| now - t < PLAY)
+            || self.thinking
+            || !self.board.put(field, Sign::User)
+        {
             return None;
         }
+        self.last = Some((field, now));
         let result = self.board.result();
         self.thinking = result.is_none();
         self.since = Some(now);
@@ -64,38 +70,44 @@ impl<R: Rules + Default> Table<R> {
         }
     }
 
-    /// Whose turn it is, the board and the button for the next round.
-    fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        view: &View<'_>,
-        events: &mut Vec<UiEvent>,
-        draw: impl FnOnce(&mut egui::Ui, &R) -> Option<usize>,
-    ) {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        ui.vertical_centered(|ui| ui.label(view.t(self.status())));
-        if let Some(field) = draw(ui, &self.board) {
-            let result = self.user_moves(field, view.now);
-            events.extend(result.map(UiEvent::BoardGameOver));
-            ui.ctx().request_repaint();
-        }
-        let again = ui.vertical_centered(|ui| {
-            widgets::Button::new(view.t(T::NewRound), Kind::Normal).show(ui)
-        });
-        if again.inner.clicked() {
-            // They take turns in starting.
-            let avatar_starts = !self.avatar_starts;
-            *self = Self {
-                board: R::default(),
-                avatar_starts,
-                thinking: avatar_starts,
-                since: Some(view.now),
-            };
-            ui.ctx().request_repaint();
-        }
+    fn motion(&self, now: f64) -> Option<(usize, f32)> {
+        #[allow(clippy::cast_possible_truncation)]
+        self.last
+            .map(|(i, t)| (i, ((now - t) / PLAY) as f32))
+            .filter(|(_, p)| *p < 1.)
+    }
+    fn again(&mut self, now: f64) {
+        let avatar_starts = !self.avatar_starts;
+        *self = Self {
+            avatar_starts,
+            thinking: avatar_starts,
+            since: Some(now),
+            ..Self::default()
+        };
     }
 }
+const PLAY: f64 = 0.64;
 
+/// The physical board, with the same bounds as its accessible buttons.
+#[derive(Debug, Clone)]
+pub struct BoardScene {
+    /// Grid in overlay points, excluding the stand.
+    pub grid: Rect,
+    /// Contents of the current game.
+    pub pieces: Pieces,
+    /// Field or column and fraction of the current stroke or drop.
+    pub motion: Option<(usize, f32)>,
+    /// Field or column under the pointer.
+    pub hover: Option<usize>,
+}
+/// The two board layouts.
+#[derive(Debug, Clone)]
+pub enum Pieces {
+    /// Row major, starting at the top.
+    Ink([Sign; 9]),
+    /// Columns from the bottom up, and the winning line.
+    Discs([[Sign; ROWS]; COLUMNS], Option<[(usize, usize); 4]>),
+}
 const fn mark(sign: Sign) -> &'static str {
     match sign {
         Sign::Nobody => "",
@@ -105,98 +117,150 @@ const fn mark(sign: Sign) -> &'static str {
 }
 
 impl Menu {
-    pub(super) fn board(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        self.board
-            .show(ui, view, events, |ui, board| nine(ui, view, board));
-    }
-
-    pub(super) fn four(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        self.four
-            .show(ui, view, events, |ui, board| columns(ui, view, board));
-    }
-}
-
-fn nine(ui: &mut egui::Ui, view: &View<'_>, board: &Board) -> Option<usize> {
-    let (cell, gap) = (76.0, 6.0);
-    let mut chosen = None;
-    for row in 0..3 {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            ui.add_space((WIDTH - 3.0 * cell - 2.0 * gap) / 2.0 - gap);
-            for (field, sign) in board.fields.into_iter().enumerate().skip(row * 3).take(3) {
-                let name = format!("{} {}{}", view.t(T::Field), field + 1, mark(sign));
-                let size = vec2(cell, cell);
-                let button =
-                    widgets::icon_button(ui, &name, Kind::Normal, size, |p, r| match sign {
-                        Sign::User => {
-                            draw::cross(p, r.center(), 15.0, Stroke::new(4.0, ACCENT_HOVER));
-                        }
-                        Sign::Avatar => {
-                            p.circle_stroke(r.center(), 17.0, Stroke::new(4.0, HEART));
-                        }
-                        Sign::Nobody => {}
+    pub(super) fn play(&mut self, ctx: &egui::Context, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let four = self.page == super::Page::Four;
+        let area = view.input.area;
+        let body = view.input.body;
+        const WIDTH: f32 = 356.;
+        let day = &view.input.everyday;
+        let extra = 60. * (f32::from(day.meeting.is_some()) + f32::from(day.in_public));
+        // Reserve both control rows below the feet, and include the
+        // incoming disc above the rack on small screens.
+        let controls = 108. + extra;
+        let (above, below, max_cell) = if four {
+            (4.1, 4.65, 40.0_f32)
+        } else {
+            (1.8, 2.24, 80.0_f32)
+        };
+        let cell = max_cell.min((area.height() - controls - 10.).max(1.) / (above + below));
+        let stand = (above + below) * cell + 10.;
+        let size = vec2(WIDTH, stand + controls);
+        let mut at = super::place(size, body, area);
+        at.y = (body.bottom() - size.y).clamp(area.top(), (area.bottom() - size.y).max(area.top()));
+        let panel = Rect::from_min_size(at, size);
+        self.rect = Some(panel);
+        let (cols, rows): (u8, u8) = if four { (7, 6) } else { (3, 3) };
+        let grid = Rect::from_center_size(
+            pos2(panel.center().x, panel.top() + above * cell),
+            vec2(f32::from(cols) * cell, f32::from(rows) * cell),
+        );
+        let now = view.now;
+        let (status, motion, pieces) = if four {
+            (
+                self.four.status(),
+                self.four.motion(now),
+                Pieces::Discs(self.four.board.fields, self.four.board.line()),
+            )
+        } else {
+            (
+                self.board.status(),
+                self.board.motion(now),
+                Pieces::Ink(self.board.board.fields),
+            )
+        };
+        let status = if motion.is_some() && matches!(status, T::YourTurn) {
+            T::Thinking
+        } else {
+            status
+        };
+        let mut hover = None;
+        egui::Area::new(egui::Id::unique("board-controls"))
+            .fixed_pos(at)
+            .fade_in(false)
+            .movable(false)
+            .constrain(false)
+            .show(ctx, |ui| {
+                ui.set_min_size(size);
+                ui.add_space(stand);
+                egui::Frame::new()
+                    .fill(BACK)
+                    .corner_radius(14)
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        ui.set_width(WIDTH - 16.);
+                        self.header(ui, view, events);
+                        super::modes(ui, view, events);
                     });
-                if button.clicked() {
-                    chosen = Some(field);
+                for i in 0..if four { 7_u16 } else { 9 } {
+                    let n = usize::from(i);
+                    let (x, y, height, name) = if four {
+                        let signs: String =
+                            self.four.board.fields[n].iter().map(|s| mark(*s)).collect();
+                        (
+                            i,
+                            0,
+                            grid.height(),
+                            format!("{} {}{signs}", view.t(T::Column), n + 1),
+                        )
+                    } else {
+                        (
+                            i % 3,
+                            i / 3,
+                            cell,
+                            format!(
+                                "{} {}{}",
+                                view.t(T::Field),
+                                n + 1,
+                                mark(self.board.board.fields[n])
+                            ),
+                        )
+                    };
+                    let rect = Rect::from_min_size(
+                        grid.min + vec2(f32::from(x), f32::from(y)) * cell,
+                        vec2(cell, height),
+                    );
+                    let b = ui.interact(rect, ui.make_persistent_id((four, i)), Sense::click());
+                    b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                    if b.hovered() || b.has_focus() {
+                        hover = Some(n);
+                    }
+                    if b.clicked() {
+                        let result = if four {
+                            self.four.user_moves(n, now)
+                        } else {
+                            self.board.user_moves(n, now)
+                        };
+                        events.extend(result.map(UiEvent::BoardGameOver));
+                        ctx.request_repaint();
+                    }
                 }
-            }
+
+                egui::Frame::new()
+                    .fill(BACK)
+                    .corner_radius(14)
+                    .inner_margin(6)
+                    .show(ui, |ui| {
+                        ui.set_width(WIDTH - 12.);
+                        ui.horizontal(|ui| {
+                            ui.label(view.t(if four && matches!(status, T::YourTurn) {
+                                T::YourDisc
+                            } else {
+                                status
+                            }));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if widgets::Button::new(view.t(T::NewRound), Kind::Normal)
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        if four {
+                                            self.four.again(now);
+                                        } else {
+                                            self.board.again(now);
+                                        }
+                                        ctx.request_repaint();
+                                    }
+                                },
+                            );
+                        });
+                    });
+            });
+        self.scene = Some(BoardScene {
+            grid,
+            pieces,
+            motion,
+            hover,
         });
     }
-    chosen
-}
-
-/// Every column is one button.
-fn columns(ui: &mut egui::Ui, view: &View<'_>, board: &Four) -> Option<usize> {
-    const CELL: f32 = 40.0;
-    const GAP: f32 = 3.0;
-    #[allow(clippy::cast_precision_loss)]
-    let (wide, high) = (COLUMNS as f32, ROWS as f32);
-    let size = vec2(CELL, CELL * high);
-    let line = board.line().unwrap_or([(COLUMNS, ROWS); 4]);
-    let mut chosen = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = GAP;
-        ui.add_space((WIDTH - wide * CELL - (wide - 1.0) * GAP) / 2.0 - GAP);
-        for (number, column) in board.fields.iter().enumerate() {
-            let (rect, button) = ui.allocate_exact_size(size, Sense::click());
-            let signs: String = column.iter().map(|s| mark(*s)).collect();
-            let name = format!("{} {}{signs}", view.t(T::Column), number + 1);
-            button.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &name)
-            });
-            let lit = button.hovered() || button.has_focus();
-            let painter = ui.painter();
-            painter.rect_filled(rect, 10.0, if lit { CARD_HOVER } else { CARD });
-            let mut bottom = rect.bottom();
-            for (row, sign) in column.iter().enumerate() {
-                let cell = Rect::from_min_max(
-                    pos2(rect.left(), bottom - CELL),
-                    pos2(rect.right(), bottom),
-                );
-                bottom -= CELL;
-                let (center, radius) = (cell.center(), CELL * 0.38);
-                match sign {
-                    Sign::Nobody => {
-                        let hole = egui::Color32::from_black_alpha(70);
-                        painter.circle_filled(center, radius, hole);
-                    }
-                    Sign::User => {
-                        painter.circle_filled(center, radius, ACCENT_HOVER);
-                        draw::cross(painter, center, 5.0, Stroke::new(2.5, TEXT));
-                    }
-                    Sign::Avatar => {
-                        painter.circle_filled(center, radius, HEART);
-                        painter.circle_stroke(center, 5.5, Stroke::new(2.5, TEXT));
-                    }
-                }
-                if line.contains(&(number, row)) {
-                    painter.circle_stroke(center, radius, Stroke::new(2.5, TEXT));
-                }
-            }
-            if button.clicked() {
-                chosen = Some(number);
-            }
-        }
-    });
-    chosen
 }

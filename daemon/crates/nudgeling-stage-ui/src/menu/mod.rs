@@ -7,6 +7,7 @@ mod album;
 mod bond;
 mod day;
 mod games;
+pub use games::{BoardScene, Pieces};
 mod inspector;
 mod pages;
 mod photos;
@@ -271,6 +272,7 @@ pub(crate) struct Menu {
     /// Sent, and not contradicted by the daemon yet.
     sent: SettingsChange,
     reported: Settings,
+    pub(crate) scene: Option<BoardScene>,
     board: games::Table<Board>,
     four: games::Table<Four>,
     new_task: String,
@@ -307,6 +309,7 @@ impl Menu {
             pauses: false,
             sent: SettingsChange::default(),
             reported: Settings::default(),
+            scene: None,
             board: games::Table::default(),
             four: games::Table::default(),
             new_task: String::new(),
@@ -484,6 +487,7 @@ impl Menu {
 
     pub(crate) fn show(&mut self, ctx: &Context, input: &UiInput, events: &mut Vec<UiEvent>) {
         let now = ctx.input(|i| i.time);
+        self.scene = None;
         self.tick(ctx, input, now, events);
         if !self.open {
             return;
@@ -507,6 +511,10 @@ impl Menu {
         self.think(ctx, now, events);
 
         let view = self.view(input, now);
+        if matches!(self.page, Page::Board | Page::Four) {
+            self.play(ctx, &view, events);
+            return;
+        }
         let size = self
             .size
             .unwrap_or(vec2(width(self.page) + 2.0 * MARGIN.x, 360.0));
@@ -639,9 +647,9 @@ impl Menu {
                 Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
-                Page::Board => self.board(ui, view, events),
+                Page::Board => {}
                 Page::Timer => self.timer(ui, view, events),
-                Page::Four => self.four(ui, view, events),
+                Page::Four => {}
                 Page::Album => self.album(ui, view, events),
                 Page::Diary => self.diary(ui, view, events),
                 Page::Reminders => self.reminders(ui, view, events),

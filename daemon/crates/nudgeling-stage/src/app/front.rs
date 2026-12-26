@@ -97,6 +97,7 @@ impl Front {
             }
         }
         let points = output.pixels_per_point;
+        stage.board_scene(self.ui.board_scene(), points);
         let rects = self.ui.rects();
         let panels = rects.iter().map(|r| Rect {
             min: glam::vec2(r.min.x, r.min.y) * points,

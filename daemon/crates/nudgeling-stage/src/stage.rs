@@ -1,6 +1,7 @@
 //! Ties everything together: routes the messages of the daemon, the mouse and
 //! what the user does in the menu, and reports back.
 
+mod boards;
 mod messages;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -151,6 +152,7 @@ pub struct Stage {
     icon_play: IconPlay,
     pastime: Pastime,
     foley: Foley,
+    board: boards::Stand,
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
@@ -240,6 +242,7 @@ impl Stage {
             icon_play: IconPlay::default(),
             pastime: Pastime::default(),
             foley: Foley::default(),
+            board: boards::Stand::default(),
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
@@ -358,6 +361,13 @@ impl Stage {
         self.controller.hidden_by()
     }
 
+    pub(crate) fn board_scene(
+        &mut self,
+        scene: Option<nudgeling_stage_ui::BoardScene>,
+        scale: f32,
+    ) {
+        self.board.set(scene, scale);
+    }
     /// The figure's things: peg, hammer and rope, the blossom, a book ...
     #[must_use]
     pub fn props(&self) -> Vec<Prop> {
@@ -365,6 +375,7 @@ impl Stage {
         props.extend_from_slice(self.controller.props());
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
+        self.board.draw(&self.controller, &mut props);
         props.extend_from_slice(self.ball.props());
         props.extend_from_slice(self.hands.props());
         props.extend(self.rhythm.props(&self.controller));
@@ -1035,6 +1046,7 @@ impl Stage {
         self.keepsakes.update(delta, has_room, c);
         let reads = has_room && self.pastime.is_reading();
         self.light.update(delta, reads);
+        self.board.pose(c, delta, has_room);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);

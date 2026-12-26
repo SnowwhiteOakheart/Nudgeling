@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "text" | "timer" | "figure" | "behaviour" | "daily" | "privacy" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
+            "menu" | "text" | "timer" | "figure" | "behaviour" | "daily" | "privacy" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "board" | "four" | "more_figures" | "inspector" | "figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -173,6 +173,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "diary" => s.stage.on_ui(UiEvent::MenuWanted(Page::Diary)),
                     "wardrobe" => s.stage.on_ui(UiEvent::MenuWanted(Page::Wardrobe)),
                     "tasks" => s.stage.on_ui(UiEvent::MenuWanted(Page::Tasks)),
+                    "board" => s.stage.on_ui(UiEvent::MenuWanted(Page::Board)),
                     "four" => s.stage.on_ui(UiEvent::MenuWanted(Page::Four)),
                     "more_figures" => {
                         let figure = |title: &str, fan: bool| json!({"id": title, "title": title, "megabytes": 15, "is_fan_made": fan});
@@ -472,6 +473,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "play_ball", "skill": 1.0}))?;
                 s.play(if name == "ball" { 0.0 } else { 0.9 });
             }
+            "cup" | "rod" => {
+                let activity = if name == "cup" { "tea" } else { "fish" };
+                s.tell(json!({"type":"start_activity","activity":activity}))?;
+                s.play(if name == "cup" { 1.0 } else { 16.9 });
+            }
             "read" | "tea" | "work" => {
                 s.tell(json!({"type": "start_activity", "activity": name}))?;
                 s.play(5.2);
@@ -565,6 +571,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.play(0.35);
             save(&mut s, &folder.join(format!("{name}_falls.png")))?;
             s.play(4.0);
+        }
+        if matches!(name.as_str(), "board" | "four") {
+            s.play(0.7);
+            s.click_ui(427., 395.);
         }
         if !name.contains('@') {
             s.play(1.1);

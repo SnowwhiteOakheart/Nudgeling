@@ -8,6 +8,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
+- Your companion now sits in a padded armchair and reads a gold-stamped book with a ribbon bookmark.
+- Each time your companion starts working, it randomly picks a laptop with the Doll logo, a bitten pear or a capybara.
+- The cup now has a gold rim and a matching saucer, and the fishing rod has a reel, line guides and a red and white float.
+- The controls for tic-tac-toe and four in a row now sit below the board so you can see both hands.
+- Your companion now sleeps under a quilt in a carved wooden bed, draws on a freestanding whiteboard for tic-tac-toe and drops discs into a tabletop board for four in a row.
 - A right click now opens the wheel around your companion, just like the middle button, and you can type below it at once. Everything from the old menu is in the wheel: food, games, pastimes, tasks, reminders, appointments and timers, the album and the settings.
 - What you have begun to write is still there when you open the wheel again.
 - How close you two are and how your companion feels now stands on top of the album. A yellow dot at “Feed” shows that it is hungry.

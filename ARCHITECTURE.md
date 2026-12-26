@@ -232,7 +232,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
-| `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row in the menu is over |
+| `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row beside the figure is over |
 | `on_one_leg` | `stands`, `wobbles` (it asks whether it may put the leg down), `down`, `fell` |
 | `on_handstand` | `up`, `failed`, `fell`, `down`, and for how many seconds it was up |
 | `on_out_of_breath` | too much acrobatics: it rests its hands on its knees |
@@ -403,6 +403,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   window has to be. It knows neither window nor card, so tests and the example `shots` play whole scenes without them.
 * **Program** (`app/`): `window.rs` runs winit's loop: connection → behaviour → window → UI → picture. It sleeps until the
   next frame (`Stage::frame_time`, longer when nothing happens). `headless.rs` does the same without a window.
+* **Board games** (`stage/boards.rs`): the UI owns the rules, move timing and accessible buttons. Each frame the stage
+  projects the same grid into world space for the easel or tabletop, steers the hands through the rig and draws the
+  marker from the posed hand to the current stroke. Discs drop behind a perforated front plate.
 * **Files:** GLB, also with the VRM 0.x or 1.0 extension. Plain files say who is who by bone names and custom properties
   (docs/FIGURES.md). Textures are halved down to 1024 px, points no triangle uses are dropped.
 * **Order in the figure** (`Avatar`): clips with cross-fades → breathing, gestures, posture → IK (two bones per limb, look-at,

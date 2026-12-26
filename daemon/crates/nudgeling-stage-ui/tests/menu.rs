@@ -1106,6 +1106,18 @@ fn without_a_daemon_only_quitting_is_left() {
 }
 
 #[test]
+fn both_game_controls_clear_the_stand() {
+    for (page, cols, feet) in [(Page::Board, 3., 2.21), (Page::Four, 7., 4.56)] {
+        let h = open(input(), page);
+        let grid = h.state().ui.board_scene().expect("board").grid;
+        let bottom = grid.center().y + feet * grid.width() / cols;
+        for label in ["Zurück", "Neue Runde"] {
+            assert!(h.get_by_role_and_label(Role::Button, label).rect().top() > bottom);
+        }
+    }
+}
+
+#[test]
 fn tic_tac_toe_is_played_to_its_end() {
     let mut h = open(input(), Page::Board);
     for _ in 0..9 {

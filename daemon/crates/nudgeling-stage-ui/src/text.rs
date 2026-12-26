@@ -305,6 +305,7 @@ texts! {
     Draw: "Unentschieden.", "It's a draw.";
     NewRound: "Neue Runde", "New round";
     Thinking: "Hm, lass mich überlegen …", "Hm, let me think …";
+    YourDisc: "Du bist dran (Gold)", "Your turn (gold)";
     YourTurn: "Du bist dran (×)", "Your turn (×)";
     Field: "Feld", "Field";
     AddFigures: "Eigene Figuren hinzufügen …", "Add your own figures …";

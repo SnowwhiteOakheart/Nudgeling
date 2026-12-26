@@ -56,11 +56,11 @@ const ROOM: f32 = 0.2;
 /// Lying it turns a little to the user.
 const FACING: f32 = -0.6;
 
-const WOOD: [f32; 4] = [0.55, 0.36, 0.22, 1.0];
-const WOOD_LIGHT: [f32; 4] = [0.68, 0.47, 0.3, 1.0];
+const WOOD: [f32; 4] = [0.38, 0.19, 0.18, 1.0];
+const WOOD_LIGHT: [f32; 4] = [0.69, 0.39, 0.23, 1.0];
 const SHEET: [f32; 4] = [0.95, 0.95, 0.98, 1.0];
 const PILLOW: [f32; 4] = [0.99, 0.98, 1.0, 1.0];
-const COVER: [f32; 4] = [0.42, 0.4, 0.72, 1.0];
+const COVER: [f32; 4] = [0.32, 0.23, 0.57, 1.0];
 const STRIPE: [f32; 4] = [0.82, 0.8, 0.96, 1.0];
 const LETTER: [f32; 4] = [0.93, 0.93, 1.0, 1.0];
 const LETTER_EDGE: [f32; 4] = [0.24, 0.22, 0.42, 1.0];
@@ -439,7 +439,7 @@ impl Bedtime {
         let whole = Affine3A::from_translation(self.at(c, Vec3::ZERO))
             * Affine3A::from_scale(Vec3::splat(height));
         let sign = self.side.sign();
-        let mut props = Vec::with_capacity(24);
+        let mut props = Vec::with_capacity(104);
         // The shapes are symmetric: it is enough to mirror where and how they are.
         let mut add = |shape, size: Vec3, turn: Quat, at: Vec3, color: [f32; 4]| {
             let at = vec3(at.x * sign, at.y, at.z);
@@ -451,8 +451,48 @@ impl Bedtime {
         };
         let flat = Quat::IDENTITY;
         let end = LENGTH * 0.5;
+        let brass = [0.99, 0.73, 0.34, 1.];
+        let velvet = [0.53, 0.4, 0.79, 1.];
+        let blush = [0.98, 0.67, 0.75, 1.];
+        add(
+            PropShape::Soft,
+            vec3(1.58, 0.12, 1.),
+            flat,
+            vec3(0., 0.035, -0.25),
+            [0.09, 0.05, 0.18, 0.45],
+        );
         for (x, high) in [(end, 0.52), (-end, 0.36)] {
             let board = vec3(0.035, high - 0.05, DEPTH);
+            add(
+                PropShape::Cube,
+                vec3(0.057, 0.033, DEPTH),
+                flat,
+                vec3(x, high, 0.),
+                WOOD_LIGHT,
+            );
+            add(
+                PropShape::Sphere,
+                vec3(0.06, 0.18, DEPTH * 0.94),
+                flat,
+                vec3(x, high - 0.025, 0.),
+                WOOD,
+            );
+            add(
+                PropShape::Sphere,
+                vec3(0.076, 0.18, DEPTH * 0.84),
+                flat,
+                vec3(x, high - 0.048, 0.),
+                velvet,
+            );
+            for z in [-0.095, 0., 0.095] {
+                add(
+                    PropShape::Sphere,
+                    vec3(0.086, 0.022, 0.022),
+                    flat,
+                    vec3(x, high - 0.042, z),
+                    brass,
+                );
+            }
             add(
                 PropShape::Cube,
                 board,
@@ -469,18 +509,47 @@ impl Bedtime {
                     vec3(x, high * 0.5, z),
                     WOOD_LIGHT,
                 );
-                let knob = Vec3::splat(0.06);
+                for level in [0.035, high - 0.055, high] {
+                    add(
+                        PropShape::Cylinder,
+                        vec3(0.062, 0.018, 0.062),
+                        flat,
+                        vec3(x, level, z),
+                        brass,
+                    );
+                }
+                let knob = Vec3::splat(0.072);
                 add(
                     PropShape::Sphere,
                     knob,
                     flat,
-                    vec3(x, high + 0.015, z),
+                    vec3(x, high + 0.035, z),
                     WOOD_LIGHT,
                 );
             }
         }
         let frame = vec3(LENGTH, 0.07, DEPTH);
         add(PropShape::Cube, frame, flat, Vec3::Y * 0.13, WOOD);
+        for z in [-0.235, 0.235] {
+            for level in [0.1, 0.176] {
+                add(
+                    PropShape::Cube,
+                    vec3(LENGTH, 0.019, 0.026),
+                    flat,
+                    vec3(0., level, z),
+                    WOOD_LIGHT,
+                );
+            }
+            for x in [-0.55, -0.48, 0.48, 0.55] {
+                add(
+                    PropShape::Sphere,
+                    Vec3::splat(0.025),
+                    flat,
+                    vec3(x, 0.136, z),
+                    brass,
+                );
+            }
+        }
         let mattress = vec3(LENGTH - 0.05, 0.11, DEPTH - 0.02);
         add(
             PropShape::Cube,
@@ -489,7 +558,7 @@ impl Bedtime {
             Vec3::Y * (MATTRESS - 0.055),
             SHEET,
         );
-        let pillow = vec3(0.24, 0.12, DEPTH * 0.8);
+        let pillow = vec3(0.29, 0.125, DEPTH * 0.92);
         let tipped = Quat::from_rotation_z(0.25 * sign);
         add(
             PropShape::Sphere,
@@ -499,6 +568,13 @@ impl Bedtime {
             PILLOW,
         );
 
+        add(
+            PropShape::Sphere,
+            vec3(0.31, 0.083, 0.44),
+            tipped,
+            vec3(end - 0.145, MATTRESS + 0.007, 0.),
+            blush,
+        );
         // The blanket: a long round hill, a little higher with every breath.
         let breath = 1.0 + 0.035 * (self.time * TAU / 4.6).sin();
         let (from, to) = (BLANKET.0, self.blanket_end());
@@ -512,8 +588,45 @@ impl Bedtime {
             vec3((from + to) * 0.5, y, 0.0),
             COVER,
         );
+        // Padded channels follow the changing length and the sleeping figure's breath.
+        let span = (to - from - 0.063) / 6.;
+        for i in 0..6u8 {
+            let x = from + span * (0.5 + f32::from(i));
+            let tint = if i % 2 == 0 {
+                velvet
+            } else {
+                [0.47, 0.35, 0.72, 1.]
+            };
+            add(
+                PropShape::Cylinder,
+                vec3(hill.x + 0.018, span * 0.96, hill.z + 0.018),
+                along,
+                vec3(x, y, 0.),
+                tint,
+            );
+            for z in [-1., 1.] {
+                let drop = 0.142 + 0.012 * (f32::from(i) * 2.4).sin();
+                add(
+                    PropShape::Sphere,
+                    vec3(span * 1.36, drop * 1.6, 0.078),
+                    flat,
+                    vec3(x, y - 0.022, z * 0.225),
+                    tint,
+                );
+                let star = vec3(x, y + 0.016, z * 0.265);
+                for a in [0., FRAC_PI_2] {
+                    add(
+                        PropShape::Sphere,
+                        vec3(span * 0.095, span * 0.43, 0.009),
+                        Quat::from_rotation_z(a),
+                        star,
+                        if i % 2 == 0 { brass } else { STRIPE },
+                    );
+                }
+            }
+        }
         // The feet stick up below it.
-        let toes = vec3(0.2, hill.x + 0.05, hill.z * 0.75);
+        let toes = vec3(0.2, hill.x + 0.012, hill.z * 0.75);
         add(
             PropShape::Sphere,
             toes,
@@ -523,7 +636,14 @@ impl Bedtime {
         );
         let foot = vec3(0.09, hill.x, hill.z);
         add(PropShape::Sphere, foot, flat, vec3(from, y, 0.0), COVER);
-        let hem = vec3(hill.x + 0.012, 0.055, hill.z + 0.012);
+        add(
+            PropShape::Cylinder,
+            vec3(hill.x + 0.034, 0.014, hill.z + 0.034),
+            along,
+            vec3(to - 0.061, y, 0.),
+            blush,
+        );
+        let hem = vec3(hill.x + 0.039, 0.055, hill.z + 0.039);
         add(
             PropShape::Cylinder,
             hem,

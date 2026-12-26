@@ -42,6 +42,12 @@ impl Default for Ui {
 }
 
 impl Ui {
+    /// Current board for the stage.
+    #[must_use]
+    pub fn board_scene(&self) -> Option<crate::BoardScene> {
+        self.menu.scene.clone()
+    }
+
     /// Nothing on screen.
     #[must_use]
     pub fn new() -> Self {

@@ -7,6 +7,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Deine Figur sitzt jetzt in einem gepolsterten Sessel und liest ein Buch mit goldener Prägung und Lesebändchen.
+- Jedes Mal, wenn deine Figur zu arbeiten beginnt, nimmt sie zufällig einen Laptop mit Doll-Logo, angebissener Birne oder Capybara.
+- Die Tasse hat jetzt einen Goldrand und eine passende Untertasse, und die Angel hat eine Rolle, Schnurringe und einen rot-weißen Schwimmer.
+- Bei Tic-Tac-Toe und Vier gewinnt stehen die Bedienelemente unter dem Spielbrett, damit die Hände deiner Figur sichtbar bleiben.
+- Deine Figur schläft jetzt unter einer Steppdecke im verzierten Holzbett, zeichnet bei Tic-Tac-Toe auf einem Whiteboard und lässt bei Vier gewinnt die Spielsteine in ein Brett auf dem Tisch fallen.
 - Ein Rechtsklick öffnet jetzt wie die mittlere Maustaste das Rad um deine Figur, und du kannst darunter sofort lostippen. Alles aus dem alten Menü steckt im Rad: Essen, Spiele, Beschäftigungen, Aufgaben, Erinnerungen, Termine und Timer, das Album und die Einstellungen.
 - Was du angefangen hast zu schreiben, ist noch da, wenn du das Rad wieder öffnest.
 - Wie vertraut ihr seid und wie es deiner Figur geht, steht jetzt oben im Album. Ein gelber Punkt bei „Füttern“ zeigt, dass sie Hunger hat.

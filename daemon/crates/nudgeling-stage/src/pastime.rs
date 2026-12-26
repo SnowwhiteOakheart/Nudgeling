@@ -1,7 +1,7 @@
 //! What the figure does for minutes: reads, drinks tea, fishes, types, watches
 //! a game with popcorn or plays along (sleeping is in `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
-//! sits already, on the floor there is a cushion), holds its things and lets
+//! sits already, on the floor there is an armchair), holds its things and lets
 //! go of them while it has something else to do.
 
 use std::f32::consts::PI;
@@ -16,8 +16,8 @@ use crate::geom::{lerp, move_toward, smoothstep, to_point};
 
 /// Takes its things out or puts them away within this time (s).
 const TAKE_S: f32 = 0.45;
-/// The cushion appears a little faster than it sits down (s).
-const CUSHION_S: f32 = 0.3;
+/// The armchair appears a little faster than it sits down (s).
+const CHAIR_S: f32 = 0.3;
 /// Turned a little to the side, so that the legs are visible.
 const FACING: f32 = 0.22;
 /// So far it turns to what it watches at the most.
@@ -25,31 +25,34 @@ const TURNS_TO: f32 = 0.42;
 /// How far the feet of the sitting figure are below its place (body heights).
 const FEET_HANG: f32 = 0.1;
 
-const COVER: [f32; 4] = [0.66, 0.26, 0.24, 1.0];
+const BRASS: [f32; 4] = [1., 0.74, 0.32, 1.];
+const COVER: [f32; 4] = [0.12, 0.22, 0.36, 1.0];
 const PAPER: [f32; 4] = [0.97, 0.94, 0.86, 1.0];
 const CUP: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
 const TEA: [f32; 4] = [0.62, 0.36, 0.14, 1.0];
 const ROD: [f32; 4] = [0.66, 0.45, 0.24, 1.0];
 const LINE: [f32; 4] = [0.92, 0.94, 0.97, 0.9];
 const FLOAT: [f32; 4] = [0.9, 0.22, 0.2, 1.0];
-const CUSHION: [f32; 4] = [0.4, 0.35, 0.52, 1.0];
+const CUSHION: [f32; 4] = [0.39, 0.25, 0.56, 1.0];
 
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
+    laptop_badge: badge::Badge,
+    rng: crate::geom::Rng,
     /// What it watches, on the desktop.
     watched: Option<Vec2>,
     /// Since it has its things in its hands (s).
     time: f32,
     /// How far they are out, `0.0..=1.0`.
     out: f32,
-    /// How large the cushion is, `0.0..=1.0`, and where it lies.
-    cushion: f32,
+    /// How large the armchair is, `0.0..=1.0`, and where it lies.
+    chair: f32,
     place: Vec3,
-    /// It put the figure onto the cushion.
+    /// It put the figure onto the armchair.
     is_sitting: bool,
     has_hands: bool,
-    /// The cushion lifts the figure.
+    /// The armchair lifts the figure.
     is_raised: bool,
     props: Vec<Prop>,
 }
@@ -70,6 +73,9 @@ impl Pastime {
     pub fn start(&mut self, activity: Activity, watched: Option<Vec2>, c: &mut Controller) {
         if self.doing != Some(activity) {
             self.stop(c);
+            if activity == Activity::Work {
+                self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
+            }
             self.time = 0.0;
         }
         self.doing = Some(activity);
@@ -94,7 +100,7 @@ impl Pastime {
         self.doing == Some(Activity::Read) && self.out > 0.0
     }
 
-    /// Book, cup, rod, laptop, popcorn and cushion.
+    /// Book, cup, rod, laptop, popcorn and armchair.
     #[must_use]
     pub fn props(&self) -> &[Prop] {
         &self.props
@@ -135,13 +141,13 @@ impl Pastime {
         } else {
             self.stand_up(c);
         }
-        let cushion = if self.is_sitting { 1.0 } else { 0.0 };
-        self.cushion = move_toward(self.cushion, cushion, delta / CUSHION_S);
-        let share = smoothstep(0.0, 1.0, self.cushion);
-        if self.cushion > 0.0 || self.is_raised {
-            self.is_raised = self.cushion > 0.0;
+        let chair = if self.is_sitting { 1.0 } else { 0.0 };
+        self.chair = move_toward(self.chair, chair, delta / CHAIR_S);
+        let share = smoothstep(0.0, 1.0, self.chair);
+        if self.chair > 0.0 || self.is_raised {
+            self.is_raised = self.chair > 0.0;
             c.offset(Vec3::Y * share * FEET_HANG * c.rig().height());
-            self.props.extend(cushion_at(self.place, share, c));
+            self.props.extend(armchair(self.place, share, c));
         }
         // A gesture needs the hands.
         let holds = active.is_some() && !c.is_gesturing();
@@ -174,7 +180,9 @@ impl Pastime {
                 let floor = self.is_sitting.then_some(self.place.y);
                 self.props.extend(rod(&body, self.time, out, floor));
             }
-            Activity::Work => self.props.extend(laptop(&body, self.time, out)),
+            Activity::Work => self
+                .props
+                .extend(laptop(&body, self.time, out, self.laptop_badge)),
             Activity::Watch => {
                 // One shrinks away before the other grows.
                 let pad = pads(self.time) * 2.0 - 1.0;
@@ -294,7 +302,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
             let cup = cup_at(time);
             Pose {
                 left: SAUCER - Vec3::Y * 0.022,
-                right: cup.transform_point3(vec3(-0.034, -0.005, 0.0)),
+                right: cup.transform_point3(vec3(-0.043, 0., 0.0)),
                 // The mouth meets the cup.
                 looks_at: (sips(time) > 0.0).then_some(Vec3::Z),
                 lean: 0.0,
@@ -340,7 +348,7 @@ const BEND: f32 = 0.3;
 
 /// The open book lies in its xy plane, the reader is on the side of -z.
 fn book_at() -> Affine3A {
-    part(Vec3::ONE, Quat::from_rotation_x(0.75), BOOK)
+    part(Vec3::ONE, Quat::from_rotation_x(0.61), BOOK)
 }
 
 fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
@@ -350,15 +358,68 @@ fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         let turned = part(Vec3::ONE, Quat::from_rotation_y(angle), Vec3::Z * -lift);
         body.prop(PropShape::Cube, whole * turned * half, color)
     };
-    let mut props = Vec::with_capacity(5);
-    for angle in [BEND, PI - BEND] {
-        props.push(leaf(angle, vec3(0.088, 0.13, 0.005), 0.0, COVER));
-        props.push(leaf(angle, vec3(0.081, 0.12, 0.009), 0.005, PAPER));
+    let mut props = Vec::with_capacity(40);
+    for (angle, front) in [(BEND, 1.), (PI - BEND, -1.)] {
+        props.push(leaf(angle, vec3(0.098, 0.144, 0.006), 0., COVER));
+        props.push(leaf(angle, vec3(0.092, 0.136, 0.012), 0.009, PAPER));
+        let cover = whole * Affine3A::from_rotation_y(angle);
+        let mut detail = |x, y, z: f32, w, h, rotation, color| {
+            props.push(body.prop(
+                PropShape::Cube,
+                cover
+                    * part(
+                        vec3(w, h, 0.0015),
+                        Quat::from_rotation_z(rotation),
+                        vec3(x, y, z * front),
+                    ),
+                color,
+            ));
+        };
+        for side in [-1., 1.] {
+            detail(0.05, side * 0.062, 0.004, 0.078, 0.0035, 0., BRASS);
+            detail(0.05 + side * 0.039, 0., 0.004, 0.003, 0.125, 0., BRASS);
+        }
+        detail(0.05, 0., 0.004, 0.037, 0.037, PI * 0.25, BRASS);
+        detail(0.05, 0., 0.006, 0.028, 0.028, PI * 0.25, COVER);
+        detail(0.05, 0., 0.008, 0.009, 0.029, 0., PAPER);
+        detail(0.05, 0., 0.008, 0.022, 0.007, 0., PAPER);
+        for n in 0..5u8 {
+            detail(
+                0.048,
+                0.04 - f32::from(n) * 0.019,
+                -0.017,
+                if n == 4 { 0.041 } else { 0.065 },
+                0.003,
+                0.,
+                [0.38, 0.26, 0.22, 1.],
+            );
+        }
     }
+    for (y, h, r, color) in [
+        (0., 0.146, 0.016, COVER),
+        (-0.054, 0.008, 0.018, BRASS),
+        (0.054, 0.008, 0.018, BRASS),
+    ] {
+        props.push(body.prop(
+            PropShape::Cylinder,
+            whole * part(vec3(r, h, r), Quat::IDENTITY, Vec3::Y * y),
+            color,
+        ));
+    }
+    props.push(body.prop(
+        PropShape::Cube,
+        whole
+            * part(
+                vec3(0.014, 0.045, 0.003),
+                Quat::from_rotation_z(-0.13),
+                vec3(0.025, -0.079, -0.016),
+            ),
+        [0.95, 0.19, 0.29, 1.],
+    ));
     let turning = (time % PAGE_S - (PAGE_S - TURN_S)) / TURN_S;
     if turning > 0.0 {
         let angle = lerp(BEND, PI - BEND, smoothstep(0.0, 1.0, turning));
-        props.push(leaf(angle, vec3(0.08, 0.118, 0.001), 0.008, PAPER));
+        props.push(leaf(angle, vec3(0.091, 0.135, 0.001), 0.017, PAPER));
     }
     props
 }
@@ -382,7 +443,7 @@ fn cup_at(time: f32) -> Affine3A {
     part(
         Vec3::ONE,
         Quat::from_rotation_x(-tilt),
-        (SAUCER + Vec3::Y * 0.026).lerp(MOUTH, up),
+        (SAUCER + Vec3::Y * 0.032).lerp(MOUTH, up),
     )
 }
 
@@ -394,26 +455,54 @@ fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         body.prop(PropShape::Cylinder, whole * at, color)
     };
     let saucer = part(Vec3::ONE, Quat::IDENTITY, SAUCER) * grown;
-    let handle = (0..=8_u8).map(|i| {
-        let (sin, cos) = (PI * f32::from(i) / 8.0).sin_cos();
-        cup.transform_point3(vec3(-0.024 - 0.014 * sin, 0.012 * cos, 0.0))
+    let indigo = [0.22, 0.16, 0.42, 1.];
+    let handle = (0..=16u8).map(|i| {
+        let (sin, cos) = (PI * f32::from(i) / 16.).sin_cos();
+        cup.transform_point3(vec3(-0.026 - 0.019 * sin, 0.017 * cos, 0.))
     });
     let mut props = vec![
-        round(saucer, vec3(0.085, 0.005, 0.085), 0.0, CUP),
-        round(cup, vec3(0.05, 0.044, 0.05), 0.0, CUP),
-        round(cup, vec3(0.043, 0.002, 0.043), 0.0222, TEA),
-        body.tube(handle, 0.003, CUP),
+        round(saucer, vec3(0.105, 0.006, 0.105), 0., indigo),
+        round(saucer, vec3(0.106, 0.003, 0.106), 0.003, BRASS),
+        round(saucer, vec3(0.095, 0.003, 0.095), 0.004, CUP),
+        round(cup, vec3(0.045, 0.008, 0.045), -0.023, BRASS),
+        body.prop(
+            PropShape::Sphere,
+            cup * part(vec3(0.063, 0.048, 0.063), Quat::IDENTITY, Vec3::Y * -0.002),
+            indigo,
+        ),
+        round(cup, vec3(0.063, 0.025, 0.063), 0.011, indigo),
+        round(cup, vec3(0.066, 0.005, 0.066), 0.024, BRASS),
+        round(cup, vec3(0.060, 0.002, 0.060), 0.026, CUP),
+        round(cup, vec3(0.052, 0.001, 0.052), 0.027, TEA),
+        body.tube(handle, 0.0045 * out, BRASS),
     ];
-    // Steam while the cup stands.
-    for puff in 0..3_u8 {
-        let age = (time * 0.4 + f32::from(puff) / 3.0).fract();
-        let at = SAUCER + vec3(0.008 * (age * 9.0).sin(), 0.055 + 0.07 * age, 0.0);
-        let size = Vec3::splat(0.012 + 0.016 * age);
-        let still = 1.0 - smoothstep(4.2, 4.6, time % SIP_S);
-        let alpha = 0.22 * (age * PI).sin() * still * out;
+    for angle in [0., PI * 0.5] {
+        props.push(body.prop(
+            PropShape::Sphere,
+            cup * part(
+                vec3(0.009, 0.032, 0.005),
+                Quat::from_rotation_z(angle),
+                vec3(0., 0.002, 0.031),
+            ),
+            BRASS,
+        ));
+    }
+    // Steam rises from the moving cup and dissipates before it reaches the face.
+    let origin = cup.transform_point3(Vec3::Y * 0.028);
+    for i in 0..2u8 {
+        let phase = time * 2.5 + PI * f32::from(i);
+        let alpha = (1. - sips(time)) * out * (0.29 + 0.09 * phase.cos());
         if alpha > 0.01 {
-            let steam = [1.0, 1.0, 1.0, alpha];
-            props.push(body.prop(PropShape::Sphere, part(size, Quat::IDENTITY, at), steam));
+            let trail = (0..=12u8).map(|n| {
+                let t = f32::from(n) / 12.;
+                origin
+                    + vec3(
+                        0.019 * (f32::from(i) - 0.5) + 0.006 * (phase - 7. * t).sin(),
+                        0.067 * t,
+                        0.,
+                    ) * out
+            });
+            props.push(body.tube(trail, 0.0028 * out, [1., 0.97, 0.92, alpha]));
         }
     }
     props
@@ -426,7 +515,9 @@ const LAPTOP: Vec3 = vec3(0.0, -0.315, 0.235);
 const THINKS_S: f32 = 8.6;
 /// How fast the hands tap (rad/s).
 const TAPS: f32 = 11.0;
-const CASE: [f32; 4] = [0.72, 0.74, 0.79, 1.0];
+mod badge;
+const CASE: [f32; 4] = [0.20, 0.21, 0.31, 1.0];
+const RIM: [f32; 4] = [0.68, 0.71, 0.82, 1.];
 const KEYS: [f32; 4] = [0.22, 0.23, 0.28, 1.0];
 const SCREEN: [f32; 4] = [0.62, 0.84, 1.0, 1.0];
 const TEXT: [f32; 4] = [0.2, 0.33, 0.55, 1.0];
@@ -436,7 +527,7 @@ fn laptop_at() -> Affine3A {
     part(Vec3::ONE, Quat::from_rotation_x(-0.12), LAPTOP)
 }
 
-fn laptop(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+fn laptop(body: &Body, time: f32, out: f32, badge: badge::Badge) -> Vec<Prop> {
     let whole = laptop_at() * Affine3A::from_scale(Vec3::splat(out));
     let cube = |of: Affine3A, size: Vec3, at: Vec3, color| {
         body.prop(PropShape::Cube, of * part(size, Quat::IDENTITY, at), color)
@@ -450,24 +541,71 @@ fn laptop(body: &Body, time: f32, out: f32) -> Vec<Prop> {
             vec3(0.0, 0.004, 0.066),
         );
     let mut props = vec![
-        base(vec3(0.2, 0.008, 0.132), Vec3::ZERO, CASE),
+        base(vec3(0.224, 0.009, 0.142), Vec3::ZERO, RIM),
         base(vec3(0.172, 0.003, 0.066), vec3(0.0, 0.004, 0.018), KEYS),
         base(vec3(0.05, 0.002, 0.03), vec3(0.0, 0.0045, -0.042), KEYS),
-        cube(lid, vec3(0.2, 0.13, 0.005), vec3(0.0, 0.065, 0.0), CASE),
+        cube(lid, vec3(0.224, 0.142, 0.006), vec3(0.0, 0.071, 0.0), RIM),
         cube(
             lid,
-            vec3(0.184, 0.112, 0.002),
-            vec3(0.0, 0.066, -0.003),
+            vec3(0.21, 0.126, 0.002),
+            vec3(0.0, 0.071, -0.0035),
             SCREEN,
         ),
     ];
+    props.push(cube(
+        lid,
+        vec3(0.216, 0.134, 0.003),
+        vec3(0., 0.071, 0.004),
+        CASE,
+    ));
+    props.push(base(vec3(0.216, 0.004, 0.136), vec3(0., -0.006, 0.), KEYS));
+    for side in [-1., 1.] {
+        props.push(body.prop(
+            PropShape::Cylinder,
+            whole
+                * part(
+                    vec3(0.014, 0.044, 0.014),
+                    Quat::from_rotation_z(PI * 0.5),
+                    vec3(side * 0.076, 0.003, 0.067),
+                ),
+            KEYS,
+        ));
+        for n in 0..3u8 {
+            props.push(base(
+                vec3(0.002, 0.003, 0.012),
+                vec3(side * 0.112, 0., 0.044 - f32::from(n) * 0.018),
+                KEYS,
+            ));
+        }
+    }
+    for col in 0..11u8 {
+        props.push(base(
+            vec3(0.0025, 0.002, 0.066),
+            vec3(f32::from(col) * 0.014 - 0.07, 0.005, 0.018),
+            RIM,
+        ));
+    }
+    for row in 0..4u8 {
+        props.push(base(
+            vec3(0.172, 0.002, 0.0025),
+            vec3(0., 0.005, -0.002 + f32::from(row) * 0.013),
+            RIM,
+        ));
+    }
+    props.push(cube(
+        lid,
+        vec3(0.016, 0.004, 0.001),
+        vec3(0.086, 0.014, 0.006),
+        [0.36, 1., 0.85, 1.],
+    ));
+    badge::attach(body, lid, badge, &mut props);
     // Lines of text grow while it types.
     let written = (time * 0.55) % 5.0;
     for line in 0..5_u8 {
         let done = (written - f32::from(line)).clamp(0.0, 1.0);
         if done > 0.02 {
             let long = 0.13 * done * (0.65 + 0.35 * f32::from(line * 3 % 5) / 4.0);
-            let at = vec3(0.075 - long * 0.5, 0.106 - 0.019 * f32::from(line), -0.0045);
+            let at = vec3(0.075 - long * 0.5, 0.106 - 0.019 * f32::from(line), -0.005);
             props.push(cube(lid, vec3(long, 0.007, 0.001), at, TEXT));
         }
     }
@@ -702,53 +840,249 @@ fn rod_tip(time: f32) -> Vec3 {
 
 /// `floor`: the line ends above it (world height).
 fn rod(body: &Body, time: f32, out: f32, floor: Option<f32>) -> Vec<Prop> {
-    let end = GRIP - ROD_WAY.normalize() * 0.12;
-    let tip = end.lerp(rod_tip(time), out);
-    // It bends a little under its own weight.
-    let bow = |share: f32| end.lerp(tip, share) + Vec3::Y * 0.05 * out * (share * PI).sin();
-    let stick = (0..=10_u8).map(|i| bow(f32::from(i) / 10.0));
-    let mut length = LINE_LENGTH;
-    if let Some(floor) = floor {
-        length = length.min((body.at(tip).y - floor) / body.height - 0.03);
+    let graphite = [0.10, 0.15, 0.22, 1.];
+    let teal = [0.07, 0.52, 0.55, 1.];
+    let pull = bite(time);
+    let axis = ROD_WAY.normalize();
+    let grip = part(
+        Vec3::splat(out),
+        Quat::from_rotation_arc(Vec3::Y, axis),
+        GRIP,
+    );
+    let mut props = Vec::with_capacity(40);
+    // The cork handle stays straight between the two hand targets.
+    for (y, d, length, color) in [
+        (-0.04, 0.027, 0.178, ROD),
+        (-0.128, 0.032, 0.016, graphite),
+        (-0.115, 0.03, 0.009, BRASS),
+        (0.037, 0.03, 0.01, BRASS),
+        (0.059, 0.02, 0.034, graphite),
+    ] {
+        props.push(body.prop(
+            PropShape::Cylinder,
+            grip * part(vec3(d, length, d), Quat::IDENTITY, Vec3::Y * y),
+            color,
+        ));
     }
-    let sway = vec3(0.012 * (time * 0.9).sin(), 0.0, 0.0);
-    let drop = length.max(0.05) * out + 0.02 * bite(time);
-    let float = tip + sway - Vec3::Y * drop;
-    let line = [tip, tip.lerp(float, 0.5) + sway * 0.3, float];
-    let ball = |y: f32, color| {
-        let at = float + Vec3::Y * y;
-        let size = vec3(0.024, 0.02, 0.024) * out;
-        body.prop(PropShape::Sphere, part(size, Quat::IDENTITY, at), color)
-    };
-    vec![
-        body.tube(stick, 0.005, ROD),
-        body.tube(line, 0.0014, LINE),
-        ball(0.0, FLOAT),
-        ball(0.007, CUP),
-    ]
+    let reel = GRIP + vec3(0.043, -0.039, 0.012) * out;
+    props.push(body.tube([GRIP + axis * 0.021 * out, reel], 0.006 * out, graphite));
+    for (z, d, depth, color) in [
+        (0., 0.074, 0.034, graphite),
+        (0.018, 0.067, 0.007, BRASS),
+        (0.022, 0.052, 0.006, teal),
+        (0.027, 0.024, 0.009, graphite),
+    ] {
+        props.push(body.prop(
+            PropShape::Cylinder,
+            part(
+                vec3(d, depth, d) * out,
+                Quat::from_rotation_x(PI * 0.5),
+                reel + Vec3::Z * z * out,
+            ),
+            color,
+        ));
+    }
+    let hub = reel + Vec3::Z * 0.032 * out;
+    let crank = hub + Quat::from_rotation_z(0.55 + pull * 2.) * Vec3::X * 0.043 * out;
+    props.push(body.tube([hub, crank], 0.004 * out, BRASS));
+    props.push(body.prop(
+        PropShape::Sphere,
+        part(Vec3::splat(0.019 * out), Quat::IDENTITY, crank),
+        graphite,
+    ));
+    // Taper the shaft and flex the tip when the fish pulls.
+    let base = GRIP + axis * 0.07 * out;
+    let tip = GRIP.lerp(rod_tip(time), out);
+    let bow = |t: f32| base.lerp(tip, t) + Vec3::Y * (0.036 + 0.027 * pull) * out * (PI * t).sin();
+    let mut line = vec![reel];
+    for i in 0..5u8 {
+        let t = f32::from(i) * 0.2;
+        let shaft = (0..=5u8).map(|n| bow(t + f32::from(n) * 0.04));
+        props.push(body.tube(
+            shaft,
+            (0.008 - 0.0045 * t) * out,
+            if i % 2 == 0 { graphite } else { teal },
+        ));
+        let guide = bow(t + 0.2);
+        props.push(body.tube([bow(t + 0.18), guide], (0.009 - 0.004 * t) * out, BRASS));
+        let radius = (0.011 - 0.005 * t) * out;
+        let center = guide - Vec3::Y * radius;
+        let ring = (0..=12u8).map(|j| {
+            let (y, x) = (f32::from(j) * PI / 6.).sin_cos();
+            center + vec3(x, y, 0.) * radius
+        });
+        props.push(body.tube(ring, 0.0028 * out, graphite));
+        line.push(center);
+    }
+    let origin = bow(1.) - Vec3::Y * 0.007 * out;
+    let mut drop = (LINE_LENGTH + 0.022 * pull) * out;
+    if let Some(floor) = floor {
+        drop = drop.min(((body.at(origin).y - floor) / body.height - 0.042 * out).max(0.));
+    }
+    let sway = Vec3::X * 0.016 * (time * 0.9).sin() * out;
+    let float = origin + sway - Vec3::Y * drop;
+    line.extend([origin.lerp(float, 0.5) + sway * 0.3, float]);
+    props.push(body.tube(line, 0.0016 * out, LINE));
+    for (y, d, h, color) in [
+        (0., 0.036, 0.061, FLOAT),
+        (0.011, 0.037, 0.032, CUP),
+        (0.033, 0.009, 0.043, graphite),
+        (0.054, 0.014, 0.021, FLOAT),
+    ] {
+        props.push(body.prop(
+            PropShape::Sphere,
+            part(
+                vec3(d, h, d) * out,
+                Quat::IDENTITY,
+                float + Vec3::Y * y * out,
+            ),
+            color,
+        ));
+    }
+    props
 }
 
-// --- Cushion --------------------------------------------------------------------
+// --- Armchair -------------------------------------------------------------------
 
-/// A pouf on the floor, as high as the figure sits.
-fn cushion_at(place: Vec3, share: f32, c: &Controller) -> [Prop; 2] {
-    let (height, seat) = (c.rig().height(), c.rig().seat_height());
-    let high = (seat + FEET_HANG * height) * 0.84 * share;
-    let wide = height * 0.27 * share;
-    let place = place - Vec3::Z * height * 0.04;
-    let prop = |shape, size: Vec3, y: f32| Prop {
-        shape,
-        transform: part(size, Quat::IDENTITY, place + Vec3::Y * y),
-        color: CUSHION,
+/// The seat follows the rig's seated height. Its legs stay on the ground
+/// throughout the transition, even for figures with very short legs.
+fn armchair(place: Vec3, share: f32, c: &Controller) -> Vec<Prop> {
+    let rig = c.rig();
+    let h = rig.height();
+    let top = (rig.seat_height() / h + FEET_HANG) * 0.84;
+    let (_, turn, _) = rig.pose().root.to_scale_rotation_translation();
+    let frame = part(Vec3::splat(h * share), turn, place - Vec3::Z * h * 0.04);
+    let walnut = [0.32, 0.15, 0.14, 1.];
+    let piping = [0.92, 0.67, 0.47, 1.];
+    let velvet = [0.54, 0.37, 0.72, 1.];
+    let mut props = Vec::with_capacity(48);
+    let mut add = |shape, size, rotation, pos, color| {
+        props.push(Prop {
+            shape,
+            transform: frame * part(size, rotation, pos),
+            color,
+        })
     };
-    [
-        prop(PropShape::Cylinder, vec3(wide, high, wide), high * 0.5),
-        prop(
+    let flat = Quat::IDENTITY;
+    let leg = (top - 0.148).max(0.01);
+    for side in [-1., 1.] {
+        for end in [-1., 1.] {
+            let foot = vec3(side * 0.136, 0., end * 0.105);
+            add(
+                PropShape::Cylinder,
+                vec3(0.042, leg, 0.042),
+                flat,
+                foot + Vec3::Y * (leg * 0.5),
+                walnut,
+            );
+            for y in [0.012, leg - 0.024] {
+                add(
+                    PropShape::Cylinder,
+                    vec3(0.047, 0.016, 0.047),
+                    flat,
+                    foot + Vec3::Y * y,
+                    BRASS,
+                );
+            }
+        }
+    }
+    for (y, height, width, tint) in [
+        (-0.151, 0.035, 0.358, walnut),
+        (-0.133, 0.007, 0.36, BRASS),
+        (-0.074, 0.112, 0.35, CUSHION),
+    ] {
+        add(
+            PropShape::Cube,
+            vec3(width, height, 0.277),
+            flat,
+            vec3(0., top + y, 0.),
+            tint,
+        );
+    }
+    add(
+        PropShape::Sphere,
+        vec3(0.37, 0.087, 0.326),
+        flat,
+        vec3(0., top - 0.004, 0.),
+        velvet,
+    );
+    for i in -3i8..=3 {
+        add(
             PropShape::Sphere,
-            vec3(wide, height * 0.08 * share, wide),
-            high,
-        ),
-    ]
+            Vec3::splat(0.011),
+            flat,
+            vec3(f32::from(i) * 0.044, top - 0.1, 0.139),
+            BRASS,
+        );
+    }
+    // Fan-shaped back with a double roll on either side.
+    let tilt = Quat::from_rotation_x(-0.13);
+    add(
+        PropShape::Sphere,
+        vec3(0.425, 0.49, 0.106),
+        tilt,
+        vec3(0., top + 0.128, -0.13),
+        CUSHION,
+    );
+    for i in -2i8..=2 {
+        let x = f32::from(i);
+        add(
+            PropShape::Sphere,
+            vec3(0.113, 0.39 - 0.032 * x.abs(), 0.101),
+            tilt * Quat::from_rotation_z(-0.09 * x),
+            vec3(x * 0.071, top + 0.158, -0.106),
+            velvet,
+        );
+    }
+    let forward = Quat::from_rotation_x(PI * 0.5);
+    for s in [-1., 1.] {
+        let x = s * 0.165;
+        add(
+            PropShape::Sphere,
+            vec3(0.06, 0.302, 0.104),
+            tilt,
+            vec3(x, top + 0.133, -0.095),
+            CUSHION,
+        );
+        add(
+            PropShape::Cube,
+            vec3(0.054, 0.15, 0.241),
+            flat,
+            vec3(x, top + 0.003, 0.003),
+            CUSHION,
+        );
+        let roll = vec3(x, top + 0.085, 0.);
+        add(
+            PropShape::Cylinder,
+            vec3(0.084, 0.28, 0.084),
+            forward,
+            roll,
+            velvet,
+        );
+        for (z, d, tint) in [
+            (0.14, 0.085, piping),
+            (0.146, 0.073, CUSHION),
+            (0.152, 0.026, BRASS),
+        ] {
+            add(
+                PropShape::Cylinder,
+                vec3(d, 0.008, d),
+                forward,
+                roll + Vec3::Z * z,
+                tint,
+            );
+        }
+        for y in [-0.048, -0.012, 0.024] {
+            add(
+                PropShape::Sphere,
+                Vec3::splat(0.011),
+                flat,
+                vec3(x, top + y, 0.125),
+                BRASS,
+            );
+        }
+    }
+    props
 }
 
 #[cfg(test)]
@@ -778,7 +1112,10 @@ mod tests {
             play(&mut p, &mut c, 30.0);
             assert_eq!(seen.borrow().state, BodyState::Sit, "{activity:?}");
             assert!((seen.borrow().hands.2 - 1.0).abs() < 1e-3);
-            assert!(p.props().len() > 2, "more than the cushion");
+            assert!(
+                p.props().len() > armchair(Vec3::ZERO, 1., &c).len(),
+                "more than the armchair"
+            );
             for prop in p.props() {
                 assert!(prop.transform.is_finite());
             }
@@ -822,7 +1159,7 @@ mod tests {
         c.let_go();
         play(&mut p, &mut c, 6.0);
         assert_eq!(seen.borrow().state, BodyState::Sit);
-        assert!(p.props().len() > 2);
+        assert!(p.props().len() > armchair(Vec3::ZERO, 1., &c).len());
     }
 
     #[test]
@@ -860,6 +1197,57 @@ mod tests {
         assert_eq!(sound, Some(FoleySound::Key));
         assert!((10..=25).contains(&keys), "{keys}");
         assert_eq!(count(Activity::Watch, 20.0), (0, None));
+    }
+
+    #[test]
+    fn one_laptop_per_session() {
+        let (mut c, _) = controller_and_rig();
+        let mut p = Pastime {
+            rng: crate::geom::Rng::new(42),
+            ..Pastime::default()
+        };
+        let mut seen = Vec::new();
+        for _ in 0..24 {
+            p.start(Activity::Work, None, &mut c);
+            let picked = p.laptop_badge;
+            play(&mut p, &mut c, 0.6);
+            p.start(Activity::Work, None, &mut c);
+            assert_eq!(picked, p.laptop_badge);
+            seen.push(picked);
+            p.stop(&mut c);
+        }
+        assert!(badge::ALL.iter().all(|b| seen.contains(b)));
+    }
+
+    #[test]
+    fn badges_fit_the_lid_even_while_opening() {
+        let body = Body {
+            frame: Affine3A::IDENTITY,
+            height: 1.,
+        };
+        for badge in badge::ALL {
+            for scale in [0.2, 1.] {
+                let mut props = Vec::new();
+                let lid = Affine3A::from_scale(Vec3::splat(scale));
+                badge::attach(&body, lid, badge, &mut props);
+                assert!(!props.is_empty());
+                let inside = |p: Vec3| {
+                    let p = p / scale;
+                    p.x.abs() < 0.108 && (0.004..0.138).contains(&p.y) && p.z > 0.005
+                };
+                for prop in props {
+                    if let PropShape::Tube { points, radius } = prop.shape {
+                        assert!(radius > 0. && points.into_iter().all(inside));
+                    } else {
+                        for sign in [-1., 1.] {
+                            assert!(inside(
+                                prop.transform.transform_point3(Vec3::splat(sign * 0.5))
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
