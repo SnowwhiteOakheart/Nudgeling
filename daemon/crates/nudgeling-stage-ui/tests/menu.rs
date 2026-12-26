@@ -634,8 +634,11 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
 
 #[test]
 fn quiet_sounds_have_a_switch_and_a_volume() {
+    let has_slider = |h: &Harness<'static, State>, label: &str| {
+        h.query_by_role_and_label(Role::Slider, label).is_some()
+    };
     let mut h = open(input(), Page::Voice);
-    assert!(h.query_by_label("Lautstärke der Geräusche").is_none());
+    assert!(!has_slider(&h, "Lautstärke der Geräusche"));
     switch(&mut h, "Leise Geräusche");
     assert_eq!(
         events(&mut h),
@@ -647,12 +650,12 @@ fn quiet_sounds_have_a_switch_and_a_volume() {
     let mut on = input();
     on.settings.foley = true;
     let h = open(on, Page::Voice);
-    assert!(h.query_by_label("Lautstärke der Geräusche").is_some());
-    assert!(h.query_by_label("Sprechtempo").is_some());
+    assert!(has_slider(&h, "Lautstärke der Geräusche"));
+    assert!(has_slider(&h, "Sprechtempo"));
     let mut mute = input();
     mute.voice = None;
     let h = open(mute, Page::Voice);
-    assert!(h.query_by_label("Sprechtempo").is_none());
+    assert!(!has_slider(&h, "Sprechtempo"));
 }
 
 #[test]
