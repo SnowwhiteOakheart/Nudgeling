@@ -46,6 +46,7 @@ pub mod shoes;
 pub mod shove;
 pub mod space;
 pub mod stage;
+pub mod starter;
 #[cfg(test)]
 mod test_rig;
 pub mod throws;

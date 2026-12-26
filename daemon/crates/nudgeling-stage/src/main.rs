@@ -2,7 +2,7 @@
 //! command line. Writes its log to the standard error output.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use nudgeling_stage::{Options, app};
+use nudgeling_stage::{Options, app, starter};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> anyhow::Result<()> {
@@ -15,6 +15,9 @@ fn main() -> anyhow::Result<()> {
         .with_ansi(false)
         .with_writer(std::io::stderr)
         .init();
+    if cfg!(feature = "shipped") && !starter::is_nudgeling() {
+        anyhow::bail!("this program belongs to Nudgeling, start that one instead");
+    }
     let options = Options::parse(std::env::args().skip(1));
     if options.guest && options.start_model().is_none() {
         anyhow::bail!("there is no other figure that could visit");

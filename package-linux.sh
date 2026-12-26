@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do
 done
 # Figures to put in, if their licence allows it.
 avatars=(snowwhite_oakheart finn_flinkfuss nia_quill lyra_sternenhain leo_winter)
-programs=(nudgeling nudgeling-stage nudgeling-setup nudgeling-daemon)
+programs=(nudgeling nudgeling-stage nudgeling-setup)
 
 # Compilers write the paths of the sources into the program, and with them the name of the user account. They become
 # neutral here, in a folder of its own, so that this build and the others do not throw away each other's results.
@@ -37,7 +37,8 @@ done
     export CARGO_ENCODED_RUSTFLAGS
     export CFLAGS="${CFLAGS:-} ${maps[*]}" CXXFLAGS="${CXXFLAGS:-} ${maps[*]}"
     cargo build --release --locked "${jobs[@]}" --target "$machine" --target-dir "$target" \
-        --manifest-path "$root/daemon/Cargo.toml" -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup
+        --manifest-path "$root/daemon/Cargo.toml" -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup \
+        --features nudgeling-stage/shipped
 )
 built=$target/$machine/release
 # Whoever gets the program does not learn who built it.

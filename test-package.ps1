@@ -1,4 +1,4 @@
-# Checks dist/Nudgeling without showing anything on the desktop: it starts, a second
+# Checks dist/Nudgeling without showing anything on the desktop: the figure does not start alone, it starts, a second
 # start is refused, the memory is backed up, a visitor comes when invited, and "Beenden" in the menu ends all of it.
 param(
     [int]$Port = 47990,
@@ -20,6 +20,13 @@ function Get-Stage { Get-CimInstance Win32_Process -Filter "ParentProcessId=$($a
 # Built first, so that the time limits below only measure the program.
 cargo build -q --release --manifest-path (Join-Path $PSScriptRoot "daemon\Cargo.toml") -p nudgeling-stage --example quit
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+
+Test-That (-not (Test-Path (Join-Path $Dist 'Nudgeling\nudgeling-daemon.exe'))) 'no console for developers in it'
+$alone = Start-Process (Join-Path $Dist 'Nudgeling\nudgeling-stage.exe') -ArgumentList '--headless', "--port=$Port" -PassThru -WindowStyle Hidden
+$null = $alone.Handle
+$ended = $alone.WaitForExit(5000)
+Test-That ($ended -and $alone.ExitCode -eq 1) 'the figure does not start without Nudgeling'
+if (-not $ended) { Stop-Process -Id $alone.Id }
 
 $app = Start-Process $exe -ArgumentList $options -PassThru
 try {

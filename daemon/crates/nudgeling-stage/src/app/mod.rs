@@ -8,6 +8,8 @@ mod platform;
 pub mod portrait;
 pub mod window;
 
+pub use platform::parent_program;
+
 use std::path::Path;
 
 use nudgeling_figure::avatar::Avatar;

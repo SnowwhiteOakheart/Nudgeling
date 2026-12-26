@@ -28,7 +28,7 @@ $trims = @($cargoHome, $PSScriptRoot | ForEach-Object { $files.GetFolder($_).Sho
 $env:CFLAGS = "$env:CFLAGS $trims".Trim()
 $env:CXXFLAGS = "$env:CXXFLAGS $trims".Trim()
 try {
-    cargo build --release --target-dir $target --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup
+    cargo build --release --target-dir $target --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup --features nudgeling-stage/shipped
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 } finally {
     foreach ($name in $before.Keys) { Set-Item "env:$name" $before[$name] }
@@ -37,7 +37,7 @@ try {
 New-Item -ItemType Directory -Force (Join-Path $Out 'avatars') | Out-Null
 $built = Join-Path $target 'release'
 # Whoever gets the program does not learn who built it.
-foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup', 'nudgeling-daemon') {
+foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup') {
     $bytes = [IO.File]::ReadAllText((Join-Path $built "$name.exe"), [Text.Encoding]::GetEncoding(28591))
     if ($bytes.IndexOf("\Users\$env:USERNAME\", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$name.exe names the user account" }
     # A name that ends with a zero is a library it loads, not a text.
@@ -48,8 +48,8 @@ Copy-Item (Join-Path $built 'nudgeling-stage.exe') $Out -Force
 # The assistant for models and settings.
 $assistant = Join-Path $built 'nudgeling-setup.exe'
 Copy-Item $assistant $Out -Force
-# Console and set-key.
-Copy-Item (Join-Path $built 'nudgeling-daemon.exe') $Out -Force
+# The console is only for developers. Earlier versions had it here.
+Remove-Item (Join-Path $Out 'nudgeling-daemon.exe') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $PSScriptRoot 'LICENSE') $Out -Force
 Copy-Item (Join-Path $PSScriptRoot 'avatars\README.md') (Join-Path $Out 'avatars') -Force
 # From daemon/, where cargo finds the workspace.

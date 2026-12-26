@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# For `package.ps1` and `package-linux.sh`: only the program beside it may start it.
+shipped = []
+
 [dependencies]
 nudgeling-figure = { workspace = true }
 nudgeling-protocol = { workspace = true }
@@ -30,6 +34,8 @@ serde = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }

@@ -50,11 +50,25 @@ pub use imp::{
     sink,
 };
 
+/// The program that started this one; `None` if it is gone or cannot be told.
+#[must_use]
+pub fn parent_program() -> Option<std::path::PathBuf> {
+    imp::parent_program()
+}
+
 #[cfg(windows)]
 mod imp {
     use super::{CLASS, MonitorHandle, Vec2, Window, WindowAttributes};
     use windows::Win32::Foundation::{COLORREF, HWND, POINT};
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
     };
@@ -64,6 +78,10 @@ mod imp {
         SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
         SetWindowPos, WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
+
+    use windows::core::{Owned, PWSTR};
+
+    use std::os::windows::ffi::OsStringExt as _;
 
     use egui_winit::winit::platform::windows::{
         MonitorHandleExtWindows, WindowAttributesExtWindows,
@@ -198,6 +216,44 @@ mod imp {
             .spawn()
             .map(drop)
     }
+
+    pub fn parent_program() -> Option<std::path::PathBuf> {
+        let parent = parent_id(std::process::id())?;
+        let mut name = [0_u16; 1024];
+        let mut length = u32::try_from(name.len()).ok()?;
+        // SAFETY: the handle is owned and closed at the end; `name` is as long
+        // as `length` says and outlives the call.
+        unsafe {
+            let process =
+                Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, parent).ok()?);
+            QueryFullProcessImageNameW(
+                *process,
+                PROCESS_NAME_WIN32,
+                PWSTR(name.as_mut_ptr()),
+                &raw mut length,
+            )
+            .ok()?;
+        }
+        let name = name.get(..length as usize)?;
+        Some(std::ffi::OsString::from_wide(name).into())
+    }
+
+    fn parent_id(of: u32) -> Option<u32> {
+        let mut entry = PROCESSENTRY32W {
+            dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).ok()?,
+            ..Default::default()
+        };
+        // SAFETY: the snapshot is owned and closed at the end; `entry` knows its
+        // size and outlives the calls.
+        unsafe {
+            let processes = Owned::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?);
+            Process32FirstW(*processes, &raw mut entry).ok()?;
+            while entry.th32ProcessID != of {
+                Process32NextW(*processes, &raw mut entry).ok()?;
+            }
+        }
+        Some(entry.th32ParentProcessID)
+    }
 }
 
 #[cfg(not(windows))]
@@ -253,6 +309,14 @@ mod imp {
             .arg(path)
             .spawn()
             .map(drop)
+    }
+
+    pub fn parent_program() -> Option<std::path::PathBuf> {
+        let id = std::os::unix::process::parent_id();
+        let program = std::fs::read_link(format!("/proc/{id}/exe")).ok()?;
+        // So it is called once an update has replaced it while it runs.
+        let name = program.to_str().and_then(|p| p.strip_suffix(" (deleted)"));
+        Some(name.map_or_else(|| program.clone(), Into::into))
     }
 
     #[cfg(target_os = "linux")]

@@ -1,7 +1,8 @@
 //! `nudgeling`: the program for users. Starts figure and daemon together,
 //! without a terminal; "Nudgeling beenden" in the menu ends both.
 //!
-//! `nudgeling-daemon` does the same with a console and developer commands.
+//! `nudgeling-daemon` does the same with a console and developer commands and
+//! is not in the package for users.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

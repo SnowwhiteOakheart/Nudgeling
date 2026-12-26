@@ -50,7 +50,9 @@ without touching AI code, and the daemon can run headless.
 For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal) runs the daemon and starts the stage
 as a child. "Beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
 model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
-`Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
+`Nudgeling.exe`, `nudgeling-stage.exe`, `nudgeling-setup.exe` and `avatars/`, without `nudgeling-daemon.exe`, the console for developers.
+It builds the stage with the feature `shipped`: that one ends at once unless `Nudgeling.exe` beside it started it (`starter.rs`),
+which keeps people from starting the wrong program and is no protection against attacks. `StageCommand::find` looks for the stage beside the program or one
 folder above it (examples and tests of a checkout). `package-linux.sh` packs the same programs, `avatars/`, licences,
 a desktop entry and `add-to-menu.sh` (files in `packaging/linux/`) into a `tar.gz`. There is no AppImage: its program runs from a
 mount that changes with every start, which the autostart entry cannot name.

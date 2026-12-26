@@ -20,6 +20,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Die Einstellungen sehen neu aus: links sechs Bereiche mit dem Porträt deiner Figur darüber, Überschriften für das, was zusammengehört, und eine Suche, die jede Einstellung findet.
 - Alles, was deine Figur bemerkt, sich merkt oder im Internet nachsieht, steht jetzt gemeinsam unter „Privatsphäre“. Wetter und Ruhezeit sind nach „Tagesablauf“ gezogen.
 - Erklärungen in den Einstellungen sind jetzt kurz, ein kleiner Pfeil klappt den Rest auf. Wo du etwas zustimmst, ist der ganze Text immer zu sehen.
+- Im Programmordner liegt die Konsole für Entwickler nicht mehr, und die Figur startet nur noch über Nudgeling selbst.
 
 ### Fixed
 

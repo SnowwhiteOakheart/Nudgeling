@@ -21,7 +21,8 @@ $ErrorActionPreference = 'Stop'
 $Names = @($Names -split ',' | Where-Object { $_ })
 $root = Split-Path $PSScriptRoot
 $program = Join-Path $root 'dist\Nudgeling'
-$daemon = Join-Path $program 'nudgeling-daemon.exe'
+# Not in the package, but package.ps1 builds it too.
+$daemon = Join-Path $root 'daemon\target\package\release\nudgeling-daemon.exe'
 $mine = Join-Path $env:LOCALAPPDATA 'Nudgeling'
 $Work = [IO.Path]::GetFullPath($Work)
 foreach ($name in 'raw', 'look', 'cut', 'voice') { New-Item -ItemType Directory -Force (Join-Path $Work $name) | Out-Null }

@@ -309,7 +309,7 @@ cargo run -p nudgeling-daemon                                   # add `-- run --
 windows when it is bored. The program that is running takes the same commands from a terminal, for debugging:
 
 ```powershell
-dist\Nudgeling\nudgeling-daemon.exe send nudge squeeze
+cargo run -p nudgeling-daemon -- send nudge squeeze
 ```
 
 `run --temperament <curious|lazy|playful|cuddly|shy>` picks the pace at which the first figure starts.

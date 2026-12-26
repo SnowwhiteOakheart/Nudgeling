@@ -21,6 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - The settings have a new look: six areas on the left with your companion's portrait above them, headings that group what belongs together, and a search that finds every setting.
 - Everything your companion notices, remembers or looks up on the internet now stands together under “Privacy”. The weather and the quiet hours moved to “Daily life”.
 - Explanations in the settings are short now; a small arrow unfolds the rest. Where you agree to something, all of the text is always visible.
+- The program folder no longer holds the console for developers, and the figure only starts through Nudgeling itself.
 
 ### Fixed
 
