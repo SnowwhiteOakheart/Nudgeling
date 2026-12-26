@@ -731,15 +731,15 @@ pub async fn self_test(
         };
         let llm = llm.as_ref();
         let language = stack.conversation.language();
-        let now = chrono::Local::now();
-        let written = recollection::write_episode(llm, memory, &talk, now, language).await?;
+        let now = jiff::ZonedDateTime::now();
+        let written = recollection::write_episode(llm, memory, &talk, now.date(), language).await?;
         let facts = "- Einer meiner Wünsche ging in Erfüllung. (zum ersten Mal!)\n- Wir haben Ball \
                      gespielt. (3-mal)\n- Es gab etwas zu essen.";
-        let today = now.date_naive();
+        let today = now.date();
         let own = Some(Arc::clone(memory));
         let page = recollection::page(llm, own, today, facts, language).await?;
         println!("\nits page: {page:?}");
-        let yesterday = today - chrono::Days::new(1);
+        let yesterday = today - jiff::ToSpan::days(1);
         let mut pages: Vec<_> = page.into_iter().map(|page| (yesterday, page)).collect();
         for m in memory.recall(&MemoryQuery::default())? {
             pages.push((yesterday, m.content));

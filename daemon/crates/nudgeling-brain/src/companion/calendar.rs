@@ -1,7 +1,9 @@
 //! What a day and an hour are good for: small talk about the season, holidays
 //! and days together worth a word.
 
-use chrono::{Datelike, NaiveDate, Weekday};
+use jiff::civil::{Date, Weekday};
+
+use crate::dates;
 
 use super::lines::Topic;
 
@@ -9,7 +11,7 @@ use super::lines::Topic;
 const DAYS_TOGETHER: [u32; 8] = [7, 30, 50, 100, 200, 365, 500, 1000];
 
 /// What it may think aloud about at this time, besides everything else.
-pub(super) fn thoughts(day: NaiveDate, minute: u16) -> Vec<Topic> {
+pub(super) fn thoughts(day: Date, minute: u16) -> Vec<Topic> {
     let hour = minute / 60;
     let mut topics = vec![match day.month() {
         12 | 1 | 2 => Topic::MuseWinter,
@@ -24,15 +26,15 @@ pub(super) fn thoughts(day: NaiveDate, minute: u16) -> Vec<Topic> {
         _ => None,
     });
     topics.extend(match day.weekday() {
-        Weekday::Mon => Some(Topic::MuseMonday),
-        Weekday::Fri => Some(Topic::MuseFriday),
-        Weekday::Sat | Weekday::Sun => Some(Topic::MuseWeekend),
+        Weekday::Monday => Some(Topic::MuseMonday),
+        Weekday::Friday => Some(Topic::MuseFriday),
+        Weekday::Saturday | Weekday::Sunday => Some(Topic::MuseWeekend),
         _ => None,
     });
     topics
 }
 
-pub(super) fn holiday(day: NaiveDate) -> Option<Topic> {
+pub(super) fn holiday(day: Date) -> Option<Topic> {
     match (day.month(), day.day()) {
         (1, 1) => Some(Topic::NewYear),
         (10, 31) => Some(Topic::Halloween),
@@ -42,13 +44,13 @@ pub(super) fn holiday(day: NaiveDate) -> Option<Topic> {
 }
 
 /// Born on the 29th of February they celebrate on the 28th in other years.
-pub(super) fn is_birthday(day: NaiveDate, (month, date): (u32, u32)) -> bool {
-    let date = if (month, date) == (2, 29) && !day.leap_year() {
+pub(super) fn is_birthday(day: Date, (month, date): (u32, u32)) -> bool {
+    let of_month = if (month, date) == (2, 29) && !day.in_leap_year() {
         28
     } else {
         date
     };
-    (day.month(), day.day()) == (month, date)
+    dates::date(day.year().into(), month, of_month) == Some(day)
 }
 
 pub(super) fn is_anniversary(days: u32) -> bool {
@@ -59,8 +61,8 @@ pub(super) fn is_anniversary(days: u32) -> bool {
 mod tests {
     use super::*;
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).expect("date")
+    fn day(y: i32, m: u32, d: u32) -> Date {
+        dates::date(y, m, d).expect("date")
     }
 
     #[test]

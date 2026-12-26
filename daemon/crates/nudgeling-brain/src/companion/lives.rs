@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::Days;
+use jiff::ToSpan as _;
 use nudgeling_protocol::Food;
 use serde::{Deserialize, Serialize};
 
@@ -67,7 +67,7 @@ impl Companion {
         let mut life = self.state.lives.remove(&new).unwrap_or_default();
         // Nothing grew while it was away, and it does not feel left alone.
         life.needs.at_ms = 0;
-        let yesterday = now.day - Days::new(1);
+        let yesterday = now.day - 1.days();
         life.bond.last_day = life.bond.last_day.map(|day| day.max(yesterday));
         life.bond.keeps_gifts_of(&self.state.bond);
 
@@ -116,7 +116,7 @@ impl Companion {
 mod tests {
     use super::super::{CompanionState, Temperament};
     use super::*;
-    use chrono::{Duration, Local, TimeZone};
+    use crate::dates::moment;
 
     const MOOD: MoodVector = MoodVector {
         energy: 0.2,
@@ -130,8 +130,7 @@ mod tests {
     };
 
     fn at(day: i64) -> Now {
-        let first = Local.with_ymd_and_hms(2026, 3, 1, 15, 0, 0);
-        Now::at(&(first.single().expect("time") + Duration::days(day)))
+        Now::at(&(moment(3, 1, 15, 0) + day.days()))
     }
 
     /// What an older version stored: one life for all.

@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::friends::words::{Fits, Say, Words};
 use nudgeling_brain::companion::friends::{Deed, Friend, Manner, Score, Visit, moments};
 use nudgeling_brain::companion::lines::{self, fill};
@@ -297,7 +297,9 @@ impl Stay<'_> {
         let report = timeout(SKY_WITHIN, self.visits.weather.report()).await;
         match report.ok()?.ok()?.sky {
             // At night the clear sky is no sunshine.
-            Sky::Clear if (7..=18).contains(&Now::at(&Local::now()).hour()) => Some(Fits::Sun),
+            Sky::Clear if (7..=18).contains(&Now::at(&ZonedDateTime::now()).hour()) => {
+                Some(Fits::Sun)
+            }
             Sky::Rain => Some(Fits::Rain),
             Sky::Snow => Some(Fits::Snow),
             Sky::Storm => Some(Fits::Storm),
@@ -345,7 +347,7 @@ impl Stay<'_> {
         sleep(Duration::from_secs(3)).await;
         self.greets().await;
         let friend = &self.friend;
-        let today = Now::at(&Local::now()).day;
+        let today = Now::at(&ZonedDateTime::now()).day;
         let game = |score: Score| Words::of(self.language()).game(score.game).to_owned();
         let name = self.name.as_deref();
         let recalls = self.roll() < 0.7;
@@ -434,7 +436,7 @@ impl Stay<'_> {
     /// `special`, or whatever fits the hour, the season and the weather.
     async fn talks(&self, special: Option<Fits>, sky: Option<Fits>) -> Done {
         self.is_free().await?;
-        let mut usual = moments(Now::at(&Local::now()));
+        let mut usual = moments(Now::at(&ZonedDateTime::now()));
         usual.extend(sky);
         usual.push(Fits::Any);
         let special: Vec<Fits> = special.into_iter().collect();
@@ -449,7 +451,7 @@ impl Stay<'_> {
     /// The visitor asks how the day was, then they talk.
     async fn tells_and_talks(&self, sky: Option<Fits>) -> Done {
         self.line(Side::Guest, Say::HowWasDay).await?;
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let told = {
             let mut companion = lock(self.visits.life.companion());
             let mut told = companion.tells_of_its_day(now, sky, 2);

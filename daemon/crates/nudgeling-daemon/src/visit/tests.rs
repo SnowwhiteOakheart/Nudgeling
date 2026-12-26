@@ -278,7 +278,7 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
         let window_rect = ScreenRect::new(300, 500, 900, 400);
         home.desktop.insert_window(window(1, window_rect));
         {
-            let now = Now::at(&Local::now());
+            let now = Now::at(&ZonedDateTime::now());
             let mut companion = lock(home.visits.life.companion());
             companion.add_task(SECRETS[1]);
             companion.write_page(now.day, SECRETS[2]);
@@ -397,7 +397,7 @@ async fn the_second_visit_knows_the_first() {
         brought: Some(2),
         ..Visit::default()
     };
-    lock(home.visits.life.companion()).was_visited(Now::at(&Local::now()), &first);
+    lock(home.visits.life.companion()).was_visited(Now::at(&ZonedDateTime::now()), &first);
     let (_, seen) = visit(&home, true, None).await;
     let friend = lock(home.visits.life.companion()).friend(RIN);
     assert_eq!((friend.visits, friend.owes_for), (2, None));

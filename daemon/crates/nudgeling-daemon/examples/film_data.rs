@@ -46,7 +46,7 @@ fn main() -> anyhow::Result<()> {
     memory.set_fact("settings", &serde_json::to_string(&settings)?)?;
     memory.set_fact("avatar", "snowwhite_oakheart.vrm")?;
     // Good friends for a while: things to wear, and handstands that last.
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::ZonedDateTime::now().date();
     let state: CompanionState = serde_json::from_value(json!({
         "bond": {"points": 900, "best": 900, "days": 42, "last_day": today,
             "told_of_blossom": true, "told_of_colors": true},

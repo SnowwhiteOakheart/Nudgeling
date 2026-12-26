@@ -1,7 +1,7 @@
 //! What it says when the user comes or it starts: a greeting that fits the
 //! hour, then the weather or the season, then something from the days before.
 
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use nudgeling_protocol::{Expression, Gesture};
 
 use super::character::words::Moment;
@@ -53,8 +53,8 @@ pub struct News {
 /// How long ago something was, as an index into [`lines::Lines::when`]; `None`
 /// if it is no news or too old.
 #[must_use]
-pub fn how_long_ago(day: NaiveDate, today: NaiveDate) -> Option<usize> {
-    match (today - day).num_days() {
+pub fn how_long_ago(day: Date, today: Date) -> Option<usize> {
+    match crate::dates::days_since(today, day) {
         1 => Some(0),
         2..=6 => Some(1),
         7..=13 => Some(2),
@@ -62,7 +62,7 @@ pub fn how_long_ago(day: NaiveDate, today: NaiveDate) -> Option<usize> {
     }
 }
 
-const fn season(month: u32) -> Topic {
+const fn season(month: i8) -> Topic {
     match month {
         12 | 1 | 2 => Topic::GreetWinter,
         3..=5 => Topic::GreetSpring,
@@ -235,20 +235,19 @@ mod tests {
     use super::super::CompanionState;
     use super::super::needs::Temperament;
     use super::*;
-    use chrono::{DateTime, TimeDelta, TimeZone, Utc};
+    use crate::dates::moment;
+    use jiff::{ToSpan as _, ZonedDateTime};
     use nudgeling_protocol::Language;
 
-    fn time(day: u32, hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, day, hour, 0, 0)
-            .single()
-            .expect("time")
+    fn time(day: u32, hour: u32) -> ZonedDateTime {
+        moment(3, day, hour, 0)
     }
 
     /// Starts with `state` at `at` and greets the user.
     fn start(
         state: CompanionState,
         seed: u64,
-        at: DateTime<Utc>,
+        at: ZonedDateTime,
         news: &News,
     ) -> (String, CompanionState) {
         let now = Now::at(&at);
@@ -277,7 +276,7 @@ mod tests {
         let nothing = News::default();
         let (first, state) = start(CompanionState::default(), 7, time(1, 9), &nothing);
         assert_eq!(first, lines::of(Language::De).first_words());
-        let soon = time(1, 9) + TimeDelta::minutes(3);
+        let soon = time(1, 9) + 3.minutes();
         let (again, _) = start(state.clone(), 7, soon, &nothing);
         assert!(is_one_of(&again, Topic::GreetAgain), "{again}");
         for (hour, topic) in [

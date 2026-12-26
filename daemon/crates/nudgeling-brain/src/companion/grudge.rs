@@ -172,12 +172,12 @@ impl Companion {
 mod tests {
     use super::*;
     use crate::companion::CompanionState;
-    use chrono::{Duration, Local, TimeZone};
+    use crate::dates::moment;
+    use jiff::ToSpan as _;
     use nudgeling_protocol::{Food, Temperament};
 
     fn at(seconds: i64) -> Now {
-        let first = Local.with_ymd_and_hms(2026, 3, 1, 15, 0, 0);
-        Now::at(&(first.single().expect("time") + Duration::seconds(seconds)))
+        Now::at(&(moment(3, 1, 15, 0) + seconds.seconds()))
     }
 
     fn figure(file: &str) -> Companion {

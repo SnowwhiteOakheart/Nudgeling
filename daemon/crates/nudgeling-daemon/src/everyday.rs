@@ -4,12 +4,13 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, Local, TimeZone};
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::appointments::{
     Appointment, AppointmentError, AppointmentWish, Appointments,
 };
 use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::routine::DayAhead;
+use nudgeling_brain::dates;
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_protocol::{AppointmentItem, DaemonToStage, Language, UiLanguage};
 
@@ -91,7 +92,7 @@ impl Everyday {
     /// What holds it back right now.
     #[must_use]
     pub fn discretion(&self) -> Discretion {
-        self.discretion_at(Local::now().timestamp_millis())
+        self.discretion_at(ZonedDateTime::now().timestamp().as_millisecond())
     }
 
     // --- Appointments -----------------------------------------------------------
@@ -100,10 +101,10 @@ impl Everyday {
     ///
     /// # Errors
     /// See [`AppointmentError`].
-    pub fn add<Tz: TimeZone>(
+    pub fn add(
         &self,
         wish: &AppointmentWish,
-        now: &DateTime<Tz>,
+        now: &ZonedDateTime,
     ) -> Result<Appointment, AppointmentError> {
         let added = self.lock().add(wish, now)?;
         self.store();
@@ -111,7 +112,7 @@ impl Everyday {
     }
 
     /// The same, with what it says about it.
-    pub fn notes<Tz: TimeZone>(&self, wish: &AppointmentWish, now: &DateTime<Tz>) -> String {
+    pub fn notes(&self, wish: &AppointmentWish, now: &ZonedDateTime) -> String {
         match self.add(wish, now) {
             Ok(added) => {
                 let language = self.language();
@@ -159,10 +160,10 @@ impl Everyday {
 
     /// Those that are not over, for the language model.
     #[must_use]
-    pub fn described<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Vec<String> {
+    pub fn described(&self, now: &ZonedDateTime) -> Vec<String> {
         let language = lines_for(self.language().of_prompts());
         self.lock()
-            .ahead(now.timestamp_millis())
+            .ahead(now.timestamp().as_millisecond())
             .map(|a| {
                 let meeting = if a.is_meeting { " (meeting)" } else { "" };
                 format!("Nr. {}: {}{meeting}", a.id, a.describe(now, language))
@@ -171,10 +172,10 @@ impl Everyday {
     }
 
     /// Says what is in the calendar; keeps it to itself if others watch.
-    pub fn says_appointments<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+    pub fn says_appointments(&self, now: &ZonedDateTime) -> String {
         /// More nobody wants to hear.
         const MOST: usize = 5;
-        let now_ms = now.timestamp_millis();
+        let now_ms = now.timestamp().as_millisecond();
         if !self.discretion_at(now_ms).may_tell_private() {
             return self.words(Topic::NotInPublic);
         }
@@ -196,7 +197,7 @@ impl Everyday {
 
     /// What the day brings, for the first greeting.
     #[must_use]
-    pub fn day_ahead<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> DayAhead {
+    pub fn day_ahead(&self, now: &ZonedDateTime) -> DayAhead {
         let language = self.language();
         let list = self.lock();
         DayAhead {
@@ -206,8 +207,8 @@ impl Everyday {
     }
 
     /// The appointment that begins soon and its reminder, once.
-    pub fn take_reminder<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Option<(u32, String)> {
-        let now_ms = now.timestamp_millis();
+    pub fn take_reminder(&self, now: &ZonedDateTime) -> Option<(u32, String)> {
+        let now_ms = now.timestamp().as_millisecond();
         let due = self.lock().take_reminder(now_ms)?;
         self.store();
         let language = self.language();
@@ -282,10 +283,10 @@ impl Everyday {
 
     /// All of it for the menu.
     #[must_use]
-    pub fn for_stage<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> DaemonToStage {
+    pub fn for_stage(&self, now: &ZonedDateTime) -> DaemonToStage {
         let settings = self.settings.get();
         let language = lines_for(settings.ui_language);
-        let now_ms = now.timestamp_millis();
+        let now_ms = now.timestamp().as_millisecond();
         let list = self.lock();
         DaemonToStage::Everyday {
             appointments: list
@@ -296,8 +297,8 @@ impl Everyday {
                 })
                 .collect(),
             meeting: list.meeting(now_ms).and_then(|a| {
-                let end = now.timezone().timestamp_millis_opt(a.ends_ms).earliest()?;
-                Some(end.naive_local().format("%H:%M").to_string())
+                let end = dates::local(a.ends_ms, now.time_zone())?;
+                Some(end.strftime("%H:%M").to_string())
             }),
             morning_summary: settings.morning_summary,
             evening_chat: settings.evening_chat,
@@ -350,22 +351,21 @@ const fn lines_for(language: UiLanguage) -> Language {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{FixedOffset, NaiveDate};
+    use jiff::ToSpan as _;
     use nudgeling_brain::companion::alarms::ClockTime;
     use nudgeling_brain::companion::needs::Temperament;
     use nudgeling_brain::memory::SqliteMemoryStore;
 
-    fn at(hour: u32, minute: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 3, 2, hour, minute, 0)
-            .single()
+    fn at(hour: i8, minute: i8) -> ZonedDateTime {
+        jiff::civil::date(2026, 3, 2)
+            .at(hour, minute, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("time")
     }
 
     fn wish(hour: u32, title: &str) -> AppointmentWish {
         AppointmentWish {
-            day: NaiveDate::from_ymd_opt(2026, 3, 2).expect("day"),
+            day: dates::date(2026, 3, 2).expect("day"),
             clock: ClockTime { hour, minute: 0 },
             minutes: None,
             title: title.into(),
@@ -394,7 +394,7 @@ mod tests {
         it.stored().await;
         let again = everyday(Some(Arc::clone(&memory)));
         assert_eq!(again.described(&at(9, 0)).len(), 2);
-        let now_ms = at(9, 0).timestamp_millis();
+        let now_ms = at(9, 0).timestamp().as_millisecond();
         assert!(again.cancels("Zahnarzt", now_ms).contains("Zahnarzt"));
         again.stored().await;
         let left = memory.appointments().expect("read");
@@ -406,7 +406,7 @@ mod tests {
     fn a_meeting_makes_it_silent_until_it_ends() {
         let it = everyday(None);
         it.add(&wish(14, "Meeting"), &at(9, 0)).expect("add");
-        let ms = |hour, minute| at(hour, minute).timestamp_millis();
+        let ms = |hour, minute| at(hour, minute).timestamp().as_millisecond();
         assert!(it.discretion_at(ms(13, 59)).may_speak());
         assert!(!it.discretion_at(ms(14, 0)).may_speak());
         let DaemonToStage::Everyday { meeting, .. } = it.for_stage(&at(14, 0)) else {
@@ -443,7 +443,7 @@ mod tests {
         it.add(&wish(14, "Kino"), &at(9, 0)).expect("add");
         let today = it.day_ahead(&at(9, 0));
         assert!(today.appointments[0].contains("Kino"));
-        let tomorrow = at(9, 0) + chrono::TimeDelta::days(1);
+        let tomorrow = at(9, 0) + 1.days();
         let day = it.day_ahead(&tomorrow);
         assert!(day.appointments.is_empty());
         assert_eq!(day.yesterday.as_deref(), Some("Kino"));

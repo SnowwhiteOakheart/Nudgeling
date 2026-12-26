@@ -186,7 +186,6 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
 
     fn choices(entries: &[TrayEntry]) -> Vec<(u16, &str)> {
         entries
@@ -203,9 +202,9 @@ mod tests {
     fn every_entry_means_something() {
         let backup = |day| Backup {
             name: format!("{day}"),
-            made: NaiveDate::from_ymd_opt(2026, 12, day)
-                .and_then(|d| d.and_hms_opt(9, 5, 0))
-                .expect("time"),
+            made: nudgeling_brain::dates::date(2026, 12, day)
+                .expect("day")
+                .at(9, 5, 0, 0),
         };
         let mut view = View {
             language: UiLanguage::De,

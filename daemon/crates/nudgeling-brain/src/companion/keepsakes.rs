@@ -57,7 +57,6 @@ pub fn of(state: &CompanionState) -> Vec<Keepsake> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
 
     use super::*;
 
@@ -65,7 +64,7 @@ mod tests {
     fn gathers_a_few_things_over_time() {
         let mut state = CompanionState::default();
         assert_eq!(of(&state), []);
-        let day = NaiveDate::from_ymd_opt(2026, 5, 1).expect("date");
+        let day = crate::dates::date(2026, 5, 1).expect("date");
         state.album.note(First::Friends, day);
         assert_eq!(of(&state), [Keepsake::Plant]);
         while state.skills.level(Skill::Reading) < READS_FROM {

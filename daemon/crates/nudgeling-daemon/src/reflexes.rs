@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Datelike as _, Local, TimeZone, Timelike as _};
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::companion::hearing;
 use nudgeling_brain::companion::lines::{self, Topic, fill};
@@ -511,7 +511,7 @@ impl Reflexes {
             self.hub.send(message);
         }
         if moves.finished {
-            life::lock(&self.companion).played(Now::at(&Local::now()));
+            life::lock(&self.companion).played(Now::at(&ZonedDateTime::now()));
         }
         moves.line
     }
@@ -596,7 +596,9 @@ impl Reflexes {
 
     fn mode(&self, meaning: &str) -> Option<String> {
         Some(match meaning {
-            "meeting_over" => self.everyday.ends_meeting(Local::now().timestamp_millis()),
+            "meeting_over" => self
+                .everyday
+                .ends_meeting(ZonedDateTime::now().timestamp().as_millisecond()),
             "stay_here" => self.everyday.stays_for_now(),
             "stay_free" => self.everyday.switch(Mode::Stay, false),
             "stream_on" => self.everyday.switch(Mode::Public, true),
@@ -607,7 +609,7 @@ impl Reflexes {
 
     /// What a pomodoro is for, or that this is done.
     fn pomodoro_goal(&self, text: &str) -> Option<Handled> {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let (runs, waits) = {
             let companion = life::lock(&self.companion);
             let runs = companion.state().pomodoro.is_some();
@@ -643,7 +645,7 @@ impl Reflexes {
 
     /// How the day was, if it asked for that.
     fn hears_evening(&self, text: &str) -> Option<Handled> {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         if !life::lock(&self.companion).waits_for_evening(now) || hear(text).is_some() {
             return None;
         }
@@ -740,7 +742,7 @@ impl Reflexes {
                 },
             ),
             TaskWish::Done(text) => {
-                let reaction = companion.finish_task_called(Now::at(&Local::now()), &text);
+                let reaction = companion.finish_task_called(Now::at(&ZonedDateTime::now()), &text);
                 (
                     reaction.line.unwrap_or_default(),
                     if german {
@@ -759,7 +761,7 @@ impl Reflexes {
 
     /// Something about the user, told by the way or as an answer.
     fn listens(&self, text: &str) -> Option<Handled> {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let mut companion = life::lock(&self.companion);
         let language = companion.language();
         let text = if companion.asked(now).is_some() {
@@ -806,7 +808,7 @@ impl Reflexes {
         let bubble = event.bubble(language);
         self.show(event.gesture(), bubble.clone());
         if matches!(event, guessing::Event::Found { .. }) {
-            life::lock(&self.companion).played(Now::at(&Local::now()));
+            life::lock(&self.companion).played(Now::at(&ZonedDateTime::now()));
         }
         Handled {
             for_model: ForModel::Note(event.note(language)),
@@ -835,7 +837,7 @@ impl Reflexes {
         self.stages(picture, Shown::Hands, None);
         let result = {
             let mut companion = life::lock(&self.companion);
-            companion.played(Now::at(&Local::now()));
+            companion.played(Now::at(&ZonedDateTime::now()));
             match round.user_won().filter(|_| is_last) {
                 Some(user_won) => {
                     let line = companion.words(if user_won {
@@ -843,9 +845,9 @@ impl Reflexes {
                     } else {
                         Topic::RpsGameWon
                     });
-                    companion.match_over(Now::at(&Local::now()), user_won, line)
+                    companion.match_over(Now::at(&ZonedDateTime::now()), user_won, line)
                 }
-                None => companion.round_over(Now::at(&Local::now()), round.user_won()),
+                None => companion.round_over(Now::at(&ZonedDateTime::now()), round.user_won()),
             }
         };
         Handled {
@@ -885,7 +887,7 @@ impl Reflexes {
 
     /// Alarms, questions and small talk.
     fn obey(&self, text: &str) -> Option<String> {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         if let Some(wish) = datebook::hear(text, &now) {
             return Some(self.appointment(wish, &now));
         }
@@ -899,7 +901,7 @@ impl Reflexes {
     }
 
     /// Does or answers what `text` means.
-    fn understand(&self, text: &str, now: &DateTime<Local>) -> Option<String> {
+    fn understand(&self, text: &str, now: &ZonedDateTime) -> Option<String> {
         let meaning = self.meaning(text)?;
         tracing::debug!(meaning, "understood without a model");
         self.answer_to(meaning, text, now)
@@ -912,16 +914,18 @@ impl Reflexes {
             .find_map(|language| hearing::meaning(text, language))
     }
 
-    fn appointment(&self, wish: datebook::Wish, now: &DateTime<Local>) -> String {
+    fn appointment(&self, wish: datebook::Wish, now: &ZonedDateTime) -> String {
         match wish {
             datebook::Wish::Note(wish) => self.everyday.notes(&wish, now),
             datebook::Wish::Unclear => self.words(Topic::AppointmentFailed),
             datebook::Wish::List => self.everyday.says_appointments(now),
-            datebook::Wish::Cancel(title) => self.everyday.cancels(&title, now.timestamp_millis()),
+            datebook::Wish::Cancel(title) => self
+                .everyday
+                .cancels(&title, now.timestamp().as_millisecond()),
         }
     }
 
-    fn answer_to(&self, meaning: &str, text: &str, now: &DateTime<Local>) -> Option<String> {
+    fn answer_to(&self, meaning: &str, text: &str, now: &ZonedDateTime) -> Option<String> {
         // Others hear it as well.
         if !self.everyday.discretion().may_tell_private()
             && matches!(meaning, "tasks_are" | "know_name" | "about_user")
@@ -973,7 +977,7 @@ impl Reflexes {
         self.follow(order, now)
     }
 
-    fn follow(&self, order: Order, now: &DateTime<Local>) -> Option<String> {
+    fn follow(&self, order: Order, now: &ZonedDateTime) -> Option<String> {
         let line = match order {
             Order::Alarm { wish, text } => self.set_alarm(wish, &text, now),
             Order::UnclearAlarm => self.words(Topic::AlarmFailed),
@@ -1029,7 +1033,7 @@ impl Reflexes {
         Some(line)
     }
 
-    fn set_alarm<Tz: TimeZone>(&self, wish: AlarmWish, text: &str, now: &DateTime<Tz>) -> String {
+    fn set_alarm(&self, wish: AlarmWish, text: &str, now: &ZonedDateTime) -> String {
         let mut companion = life::lock(&self.companion);
         match companion.add_alarm(wish, text, now) {
             Ok(alarm) => {
@@ -1051,7 +1055,7 @@ impl Reflexes {
         }
     }
 
-    fn list_alarms<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+    fn list_alarms(&self, now: &ZonedDateTime) -> String {
         if !self.everyday.discretion().may_tell_private() {
             return self.words(Topic::NotInPublic);
         }
@@ -1091,7 +1095,7 @@ impl Reflexes {
         let mut companion = life::lock(&self.companion);
         if on {
             companion.stop_pomodoro();
-            companion.start_pomodoro_for(Now::at(&Local::now()), "")
+            companion.start_pomodoro_for(Now::at(&ZonedDateTime::now()), "")
         } else {
             companion.stop_pomodoro();
             companion.words(Topic::PomodoroOff)
@@ -1104,18 +1108,18 @@ impl Reflexes {
         if !runs && let Some(body) = &self.body {
             body.works_along(WORK_PHASE);
         }
-        life::lock(&self.companion).start_pomodoro_for(Now::at(&Local::now()), goal)
+        life::lock(&self.companion).start_pomodoro_for(Now::at(&ZonedDateTime::now()), goal)
     }
 
     /// The user set a reminder in the menu.
     pub fn reminds(&self, wish: AlarmWish, text: &str) -> Reaction {
-        says(self.set_alarm(wish, text, &Local::now()))
+        says(self.set_alarm(wish, text, &ZonedDateTime::now()))
     }
 
     /// Reacts to praise and harsh words; what it says about them is up to the
     /// caller.
     pub fn hear_tone(&self, text: &str) -> Option<Reaction> {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let tone = tone(&words(&text.to_lowercase()))?;
         if tone == Tone::Praise {
             self.hub.send(BLUSH);
@@ -1149,7 +1153,7 @@ impl Reflexes {
                 return None;
             }
             Together::Timer { minutes } => {
-                self.set_alarm(AlarmWish::in_minutes(minutes), "", &Local::now())
+                self.set_alarm(AlarmWish::in_minutes(minutes), "", &ZonedDateTime::now())
             }
             Together::CancelAlarm { id } => {
                 life::lock(&self.companion).cancel_alarm(id);
@@ -1929,7 +1933,7 @@ mod tests {
                 "Erinnere mich jeden Montag um 8 an den Müll",
                 8,
                 0,
-                Repeat::On([chrono::Weekday::Mon].into_iter().collect()),
+                Repeat::On([jiff::civil::Weekday::Monday].into_iter().collect()),
                 "den Müll",
             ),
             (
@@ -2031,7 +2035,7 @@ mod tests {
             if body::ability(meaning).is_some() || meaning == "ball" {
                 continue;
             }
-            let line = it.answer_to(meaning, "", &Local::now());
+            let line = it.answer_to(meaning, "", &ZonedDateTime::now());
             let line = line.unwrap_or_default();
             assert!(!line.is_empty() && !line.contains('{'), "{meaning}: {line}");
         }

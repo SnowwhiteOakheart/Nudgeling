@@ -18,7 +18,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use chrono::{Local, NaiveDate};
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::friends::words::{Fits, Say};
@@ -143,16 +144,16 @@ impl Visits {
         let started = Instant::now();
         let mut next = started + FIRST_AFTER + part_of(FIRST_AFTER);
         // The user wants nobody on this day.
-        let mut declined: Option<NaiveDate> = None;
+        let mut declined: Option<Date> = None;
         // Somebody came or wanted to come because of it.
-        let mut celebrated: Option<NaiveDate> = None;
+        let mut celebrated: Option<Date> = None;
         loop {
             let invited = tokio::select! {
                 () = shutdown.cancelled() => return,
                 () = self.invitation.notified() => true,
                 () = sleep(LOOK_EVERY) => false,
             };
-            let now = Now::at(&Local::now());
+            let now = Now::at(&ZonedDateTime::now());
             let is_party = celebrated != Some(now.day)
                 && started.elapsed() >= OCCASION_AFTER
                 && self.is_occasion(now);
@@ -196,7 +197,8 @@ impl Visits {
             }
             _ = child.wait() => return Err(NoVisit::NobodyCame),
         };
-        let occasion = lock(self.life.companion()).visiting_occasion(Now::at(&Local::now()));
+        let occasion =
+            lock(self.life.companion()).visiting_occasion(Now::at(&ZonedDateTime::now()));
         self.let_in(arrived.process, occasion);
         tracing::info!(
             process = arrived.process,
@@ -301,7 +303,7 @@ impl Visits {
         if !sat {
             self.life.percher().leave();
         }
-        lock(self.life.companion()).was_visited(Now::at(&Local::now()), &record);
+        lock(self.life.companion()).was_visited(Now::at(&ZonedDateTime::now()), &record);
         self.identity.visitor_left();
         // It was there, even if not for long.
         Ok(())

@@ -1,7 +1,7 @@
 //! What goes on for days: something it wants to achieve, how the user's hours
 //! run, and who keeps losing at games.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::{Activity, Expression, Gesture, UiLanguage};
 use serde::{Deserialize, Serialize};
 
@@ -120,16 +120,16 @@ pub struct Project {
     done: u8,
     needed: u8,
     /// How often it worked on it on that day.
-    last: (NaiveDate, u8),
+    last: (Date, u8),
 }
 
 impl Project {
-    fn turns_on(&self, day: NaiveDate) -> u8 {
+    fn turns_on(&self, day: Date) -> u8 {
         if self.last.0 == day { self.last.1 } else { 0 }
     }
 
     /// Works on it; `None` if that was enough for the day.
-    fn turn(&mut self, day: NaiveDate, went_well: bool) -> Option<Turn> {
+    fn turn(&mut self, day: Date, went_well: bool) -> Option<Turn> {
         let today = self.turns_on(day);
         if today >= TIMES_A_DAY {
             return None;
@@ -153,12 +153,12 @@ impl Project {
 pub struct Goals {
     now: Option<Project>,
     /// What it reached last, and when.
-    reached: Option<(Goal, NaiveDate)>,
+    reached: Option<(Goal, Date)>,
 }
 
 impl Goals {
-    fn begin(&mut self, day: NaiveDate, traits: Traits, rng: &mut XorShift) -> Option<Goal> {
-        let rests = |(_, then): (Goal, NaiveDate)| (day - then).num_days() < RESTS_DAYS;
+    fn begin(&mut self, day: Date, traits: Traits, rng: &mut XorShift) -> Option<Goal> {
+        let rests = |(_, then): (Goal, Date)| crate::dates::days_since(day, then) < RESTS_DAYS;
         if self.now.is_some() || self.reached.is_some_and(rests) {
             return None;
         }
@@ -190,13 +190,13 @@ impl Goals {
 pub struct Rivalry {
     /// How often it lost in a row.
     losses: u8,
-    lost_on: Option<NaiveDate>,
-    asked_on: Option<NaiveDate>,
+    lost_on: Option<Date>,
+    asked_on: Option<Date>,
 }
 
 impl Rivalry {
     /// Lost again.
-    fn lost(&mut self, day: NaiveDate) {
+    fn lost(&mut self, day: Date) {
         self.losses = self.losses.saturating_add(1);
         self.lost_on = Some(day);
     }
@@ -206,20 +206,20 @@ impl Rivalry {
         std::mem::take(self).losses >= RANKLES
     }
 
-    fn rankles(&self, day: NaiveDate) -> bool {
+    fn rankles(&self, day: Date) -> bool {
         self.losses >= RANKLES
             && self
                 .lost_on
-                .is_some_and(|then| (day - then).num_days() <= FORGETS_DAYS)
+                .is_some_and(|then| crate::dates::days_since(day, then) <= FORGETS_DAYS)
     }
 
     /// It sleeps on it first.
-    fn wants_rematch(&self, day: NaiveDate) -> bool {
+    fn wants_rematch(&self, day: Date) -> bool {
         self.rankles(day)
             && self.lost_on.is_some_and(|then| then < day)
             && self
                 .asked_on
-                .is_none_or(|then| (day - then).num_days() >= ASKS_AGAIN_DAYS)
+                .is_none_or(|then| crate::dates::days_since(day, then) >= ASKS_AGAIN_DAYS)
     }
 }
 
@@ -438,15 +438,14 @@ mod tests {
     use super::*;
     use crate::companion::CompanionState;
     use crate::companion::needs::Temperament;
-    use chrono::Datelike as _;
     use nudgeling_protocol::Language;
 
     const MIN: i64 = 60_000;
 
     fn at(day: u32, hour: u16) -> Now {
-        let day = NaiveDate::from_ymd_opt(2026, 3, day).expect("date");
+        let day = crate::dates::date(2026, 3, day).expect("date");
         Now {
-            ms: i64::from(day.num_days_from_ce()) * 86_400_000 + i64::from(hour) * 60 * MIN,
+            ms: crate::dates::number_of(day) * 86_400_000 + i64::from(hour) * 60 * MIN,
             day,
             minute: hour * 60,
         }

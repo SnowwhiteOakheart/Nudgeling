@@ -259,7 +259,9 @@ impl Worker {
             models,
             card,
         };
-        let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
+        let stamp = jiff::ZonedDateTime::now()
+            .strftime("%Y-%m-%d-%H%M%S")
+            .to_string();
         outcome.write(before, &order.data_dir, &stamp)?;
         Ok(true)
     }

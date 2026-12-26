@@ -9,7 +9,7 @@ pub mod words;
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::{Activity, Food, UiLanguage};
 use serde::{Deserialize, Serialize};
 
@@ -228,13 +228,13 @@ pub struct Nature {
     /// How far each trait is from its origin.
     shift: [f32; 6],
     /// How far they went on this day.
-    today: Option<(NaiveDate, [f32; 6])>,
+    today: Option<(Date, [f32; 6])>,
     /// What the user chose for it when that could still be chosen.
     temperament: Option<Temperament>,
     /// How much it got to like each food, in the order of [`Food`], and
     /// the days it last did.
     foods: [f32; FOODS],
-    fed_on: [Option<NaiveDate>; FOODS],
+    fed_on: [Option<Date>; FOODS],
     /// The same for what it does for minutes.
     pastimes: [f32; PASTIMES.len()],
     /// What it wants to achieve.
@@ -252,7 +252,7 @@ impl Nature {
         traits
     }
 
-    fn learn(&mut self, lesson: Lesson, day: NaiveDate) {
+    fn learn(&mut self, lesson: Lesson, day: Date) {
         let (of, mut today) = self.today.unwrap_or((day, [0.0; 6]));
         if of != day {
             today = [0.0; 6];

@@ -339,7 +339,7 @@ pub struct Needs {
     /// As of this time (ms since the epoch, 0 = not begun).
     pub at_ms: i64,
     /// Day the counts below belong to.
-    pub day: Option<chrono::NaiveDate>,
+    pub day: Option<jiff::civil::Date>,
     /// Times petted that day.
     pub petted: u32,
     /// Times dropped from high up that day.
@@ -679,7 +679,7 @@ mod tests {
     fn at(ms: i64) -> Now {
         Now {
             ms,
-            day: chrono::NaiveDate::from_ymd_opt(2026, 3, 2).expect("date"),
+            day: crate::dates::date(2026, 3, 2).expect("date"),
             minute: 600,
         }
     }

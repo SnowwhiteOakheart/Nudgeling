@@ -18,11 +18,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{Datelike as _, Local, Weekday};
+use jiff::ZonedDateTime;
+use jiff::civil::Weekday;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::companion::appointments::{self, AppointmentWish, LEAD_MS};
 use nudgeling_brain::companion::recurrence::{LEAST_MINUTES, MOST_MINUTES, Repeat, Weekdays};
+use nudgeling_brain::dates;
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{Camera, DesktopAdapter, Picture, Playing, WindowInfo, has_start_menu};
@@ -102,7 +104,7 @@ const NOT_IN_PUBLIC: &str = "not done: others are watching the screen right now,
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 fn weekday(name: &Value) -> Option<Weekday> {
-    name.as_str()?.parse().ok()
+    dates::weekday(name.as_str()?)
 }
 
 /// What the model wants to know about a picture.
@@ -686,7 +688,7 @@ impl DesktopTools {
             let seconds = seconds.ceil() as u32;
             AlarmWish::In { seconds }
         };
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let mut companion = life::lock(companion);
         let language = companion.language().of_prompts();
         match companion.add_alarm(wish, text, &now) {
@@ -696,7 +698,7 @@ impl DesktopTools {
     }
 
     fn list_alarms(companion: &SharedCompanion) -> String {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let companion = life::lock(companion);
         let language = companion.language().of_prompts();
         let list: Vec<String> = companion
@@ -731,7 +733,7 @@ impl DesktopTools {
         match args.get("action").and_then(Value::as_str) {
             Some("start") => {
                 let goal = args.get("goal").and_then(Value::as_str).unwrap_or_default();
-                let now = Now::at(&Local::now());
+                let now = Now::at(&ZonedDateTime::now());
                 // Its words are for those who have no model.
                 let _ = companion.start_pomodoro_for(now, goal);
                 "started: 25 minutes of work, then 5 minutes of break, repeating".into()
@@ -808,14 +810,14 @@ impl DesktopTools {
 
     fn add_appointment(everyday: &Everyday, args: &Value) -> String {
         let text = |name| args.get(name).and_then(Value::as_str).map(str::trim);
-        let now = Local::now();
-        let today = now.date_naive();
+        let now = ZonedDateTime::now();
+        let today = now.date();
         let day = match text("date").unwrap_or_default() {
             "today" | "" => Some(today),
-            "tomorrow" => today.succ_opt(),
-            date => match date.parse::<Weekday>() {
-                Ok(day) => today.iter_days().skip(1).find(|d| d.weekday() == day),
-                Err(_) => date.parse().ok(),
+            "tomorrow" => today.tomorrow().ok(),
+            date => match dates::weekday(date) {
+                Some(day) => today.nth_weekday(1, day).ok(),
+                None => date.parse().ok(),
             },
         };
         let clock = text("time").and_then(ClockTime::parse);
@@ -841,7 +843,7 @@ impl DesktopTools {
     }
 
     fn list_appointments(everyday: &Everyday) -> String {
-        let list = everyday.described(&Local::now());
+        let list = everyday.described(&ZonedDateTime::now());
         if list.is_empty() {
             "no appointments".into()
         } else {
@@ -953,7 +955,7 @@ impl DesktopTools {
                     if let (ActionOutcome::Completed, Some(companion)) =
                         (report.outcome, &companion)
                     {
-                        life::lock(companion).played(Now::at(&Local::now()));
+                        life::lock(companion).played(Now::at(&ZonedDateTime::now()));
                     }
                 }
                 Err(e) => tracing::warn!(window = %id, "voice window action failed: {e}"),
@@ -1142,7 +1144,7 @@ impl DesktopTools {
                 "Today is {}. Answer the user's question in ONE or TWO short sentences, only with \
                  what is written here; if the answer is not in it, say so. Read no addresses \
                  aloud. Results:\n- {}",
-                Local::now().format("%Y-%m-%d"),
+                ZonedDateTime::now().strftime("%Y-%m-%d"),
                 found.join("\n- ")
             ),
             Err(err) => {

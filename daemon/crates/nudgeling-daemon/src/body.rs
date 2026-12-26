@@ -10,7 +10,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::lines::{self, Topic};
 use nudgeling_brain::companion::needs::Lounge;
@@ -533,7 +533,7 @@ impl Body {
         if let Err(why) = self.can(ability.what) {
             return Answer::Cannot(why);
         }
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let grumpy = {
             let mood = self.mood.lock().unwrap_or_else(PoisonError::into_inner);
             mood.snapshot().label == MoodLabel::Grumpy
@@ -733,7 +733,7 @@ impl Body {
                 Ok(())
             }
             Move::Pose(posture) => {
-                let now = Now::at(&Local::now());
+                let now = Now::at(&ZonedDateTime::now());
                 life::lock(&self.companion).poses(now, posture);
                 self.hub.send(DaemonToStage::SetPosture { posture });
                 Ok(())
@@ -932,7 +932,7 @@ impl Body {
         let seconds = {
             let mut companion = life::lock(&self.companion);
             if activity == Activity::Sleep {
-                companion.lie_down(Now::at(&Local::now()));
+                companion.lie_down(Now::at(&ZonedDateTime::now()));
             }
             companion.pastime_length(activity)
         };
@@ -1053,7 +1053,7 @@ impl Body {
             life::lock(&self.companion).at_the_edge(high, must, wanted)
         })?;
         if descent.is_some() {
-            life::lock(&self.companion).climbed(Now::at(&Local::now()));
+            life::lock(&self.companion).climbed(Now::at(&ZonedDateTime::now()));
         }
         tracing::info!(?descent, "walks around on the window");
         Ok(descent)

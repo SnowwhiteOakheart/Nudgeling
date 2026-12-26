@@ -1,12 +1,12 @@
 use super::super::CompanionState;
 use super::*;
-use chrono::{Duration, Local, TimeZone};
+use crate::dates::moment;
+use jiff::ToSpan as _;
 
 const NIA: &str = "C:/figures/Nia_Quill.vrm";
 
 fn at(day: i64) -> Now {
-    let first = Local.with_ymd_and_hms(2026, 3, 1, 15, 0, 0);
-    Now::at(&(first.single().expect("time") + Duration::days(day)))
+    Now::at(&(moment(3, 1, 15, 0) + day.days()))
 }
 
 fn figure(file: &str) -> Companion {

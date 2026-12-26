@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
-use chrono::Local;
+use jiff::tz::TimeZone;
+use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::companion::appointments::AppointmentWish;
 use nudgeling_brain::companion::lines;
@@ -16,6 +17,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
 use nudgeling_brain::companion::{Now, Reaction};
+use nudgeling_brain::dates;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{
@@ -246,7 +248,7 @@ impl Ctx {
                 });
             }
             None => {
-                life::lock(self.life.companion()).talked(Now::at(&Local::now()));
+                life::lock(self.life.companion()).talked(Now::at(&ZonedDateTime::now()));
                 self.apply_mood(Stimulus::ConversationTurn);
                 let tone = self.reflexes.hear_tone(&text);
                 if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
@@ -394,12 +396,8 @@ async fn audit_text(ctx: &Ctx) -> String {
             .iter()
             .rev()
             .map(|r| {
-                let time = chrono::DateTime::from_timestamp_millis(r.ts_ms)
-                    .map(|t| {
-                        t.with_timezone(&chrono::Local)
-                            .format("%d.%m. %H:%M:%S")
-                            .to_string()
-                    })
+                let time = dates::local(r.ts_ms, &TimeZone::system())
+                    .map(|t| t.strftime("%d.%m. %H:%M:%S").to_string())
                     .unwrap_or_default();
                 format!(
                     "{time}  {} {} [{}: {}] {}",
@@ -725,11 +723,12 @@ async fn watch_for_updates(
                 || ctx.is_hidden()
                 || ctx.life.must_be_alone(false)
                 || !ctx.life.may_chat();
-            let today = Local::now().date_naive();
+            let today = ZonedDateTime::now().date();
             let looked = ctx.fact(UPDATES_LOOKED).await;
-            let looked = looked.and_then(|day| day.parse::<chrono::NaiveDate>().ok());
+            let looked = looked.and_then(|day| day.parse::<jiff::civil::Date>().ok());
             // A clock that was wrong does not stop it for years.
-            let is_recent = looked.is_some_and(|day| (0..DAYS).contains(&(today - day).num_days()));
+            let is_recent =
+                looked.is_some_and(|day| (0..DAYS).contains(&dates::days_since(today, day)));
             if is_bad_moment || is_recent {
                 continue;
             }
@@ -748,7 +747,7 @@ async fn watch_for_updates(
                 false
             });
         if is_settled {
-            let today = Local::now().date_naive().to_string();
+            let today = ZonedDateTime::now().date().to_string();
             ctx.store_fact(UPDATES_LOOKED, today).await;
         } else {
             not_before = Some(std::time::Instant::now() + RETRY);
@@ -1033,7 +1032,7 @@ impl Ctx {
     fn play_foley(&self, sound: FoleySound) {
         let settings = self.settings();
         let moment = foley::Moment {
-            minute: Now::at(&Local::now()).minute,
+            minute: Now::at(&ZonedDateTime::now()).minute,
             is_hidden: self.is_hidden(),
             is_muted: self.muted.load(Ordering::Relaxed) || !self.everyday.discretion().may_speak(),
             is_talking: self.life.is_talking(),
@@ -1159,15 +1158,17 @@ impl Ctx {
 
     /// The user is done with the meeting earlier.
     fn ends_meeting(&self) {
-        let line = self.everyday.ends_meeting(Local::now().timestamp_millis());
+        let line = self
+            .everyday
+            .ends_meeting(ZonedDateTime::now().timestamp().as_millisecond());
         self.set_silent();
         self.life.confirms(line);
     }
 
     /// Notes an appointment from the menu, `in_days` from today.
     fn add_appointment(&self, in_days: u16, wish: AppointmentWish) {
-        let now = Local::now();
-        let day = wish.day + chrono::Days::new(in_days.into());
+        let now = ZonedDateTime::now();
+        let day = wish.day + i64::from(in_days).days();
         let wish = AppointmentWish { day, ..wish };
         self.life.confirms(self.everyday.notes(&wish, &now));
     }
@@ -1539,7 +1540,7 @@ impl Ctx {
     /// talks: then it tries again later.
     async fn write_diary(&self) {
         let settings = self.settings();
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let (notes, facts, plain) = {
             let mut companion = life::lock(self.life.companion());
             let Some(notes) = companion.journal_due(now, settings.quiet_hours.from) else {
@@ -2654,7 +2655,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 });
             }
             StageToDaemon::RemoveDiaryPage { id } => {
-                let day = id.parse::<chrono::NaiveDate>().ok();
+                let day = id.parse::<jiff::civil::Date>().ok();
                 if day.is_some_and(|day| life::lock(ctx.life.companion()).tear_out(day)) {
                     ctx.backups.forget();
                 }
@@ -2760,7 +2761,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 is_meeting,
             } => {
                 let wish = AppointmentWish {
-                    day: Local::now().date_naive(),
+                    day: ZonedDateTime::now().date(),
                     clock: clock_at(at_minute),
                     minutes: Some(minutes),
                     title,
@@ -3080,7 +3081,7 @@ fn find_window(desktop: &dyn DesktopAdapter, needle: &str) -> anyhow::Result<Win
 }
 
 fn describe_alarms(life: &Life) -> String {
-    let now = Local::now();
+    let now = ZonedDateTime::now();
     let companion = life::lock(life.companion());
     let list: Vec<String> = companion
         .state()
@@ -3137,7 +3138,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             format!("gesture {gesture:?}")
         }
         ConsoleCommand::Alarm { wish, text } => {
-            let now = Local::now();
+            let now = ZonedDateTime::now();
             let mut companion = life::lock(ctx.life.companion());
             match companion.add_alarm(wish, &text, &now) {
                 Ok(alarm) => alarm.describe(&now, companion.language().of_prompts()),
@@ -3155,7 +3156,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
         ConsoleCommand::Pomodoro(start) => {
             let mut companion = life::lock(ctx.life.companion());
             if start {
-                companion.start_pomodoro(Now::at(&Local::now()));
+                companion.start_pomodoro(Now::at(&ZonedDateTime::now()));
                 "pomodoro started".to_owned()
             } else if companion.stop_pomodoro() {
                 "pomodoro stopped".to_owned()

@@ -74,8 +74,8 @@ rpassword = "8"
 # Audio
 cpal = "0.18"
 
-# Local time (alarms, days together)
-chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+# Local time and calendar (alarms, days together)
+jiff = { version = "1.1", features = ["serde"] }
 
 # Config
 toml = "1.2"
@@ -101,6 +101,8 @@ pollster = "1"
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wayland", "wgpu", "x11"] }
 rfd = "0.18"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Windows itself; each crate names the features it needs.
+windows = "0.101"
 windows-registry = "0.101"
 
 # Errors & diagnostics

@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use super::bond::Care;
@@ -45,9 +45,9 @@ pub struct Habits {
     /// On about how many of the last days the user was there in each hour.
     pub hours: [f32; 24],
     /// The day and hour that were counted last.
-    pub seen: Option<(NaiveDate, u16)>,
+    pub seen: Option<(Date, u16)>,
     /// The last night on which it said that it is late.
-    pub late_on: Option<NaiveDate>,
+    pub late_on: Option<Date>,
 }
 
 /// From `a` to `b` around the clock, -720..720.
@@ -90,7 +90,7 @@ impl Habits {
     }
 
     /// The user is there in this hour.
-    pub fn sees(&mut self, day: NaiveDate, hour: u16) {
+    pub fn sees(&mut self, day: Date, hour: u16) {
         if self.seen == Some((day, hour)) {
             return;
         }

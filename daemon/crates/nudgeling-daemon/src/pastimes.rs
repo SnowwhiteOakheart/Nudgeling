@@ -142,7 +142,7 @@ impl Pastimes {
             // Asleep it rests all the time, not only at the end.
             if current.activity != Activity::Sleep {
                 let share = begun.elapsed().as_secs_f32() / current.length.as_secs_f32().max(1.0);
-                let now = Now::at(&chrono::Local::now());
+                let now = Now::at(&jiff::ZonedDateTime::now());
                 words = life::lock(&self.companion).pastime_done(now, current.activity, share);
             }
         }

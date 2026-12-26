@@ -2,7 +2,7 @@
 //! the first greeting, the chat in the evening, and what it keeps to itself
 //! while others watch.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::{Expression, Gesture};
 use serde::{Deserialize, Serialize};
 
@@ -31,9 +31,9 @@ const MOST_WITHHELD: usize = 20;
 #[serde(default)]
 pub struct Evening {
     /// The last day it asked.
-    pub asked: Option<NaiveDate>,
+    pub asked: Option<Date>,
     /// The day and the user's words, until they are in the diary.
-    pub told: Option<(NaiveDate, String)>,
+    pub told: Option<(Date, String)>,
 }
 
 /// What it says about the day after the first greeting.
@@ -241,7 +241,7 @@ impl Companion {
 
     /// The user's words about `day`, for its page in the diary.
     #[must_use]
-    pub fn told_about(&self, day: NaiveDate) -> Option<&str> {
+    pub fn told_about(&self, day: Date) -> Option<&str> {
         let (then, words) = self.state.evening.told.as_ref()?;
         (*then == day).then_some(words)
     }
@@ -251,14 +251,10 @@ impl Companion {
 mod tests {
     use super::super::{CompanionState, needs::Temperament};
     use super::*;
-    use chrono::{DateTime, FixedOffset, TimeZone};
+    use crate::dates::moment;
 
     fn at(hour: u32, minute: u32) -> Now {
-        let time: DateTime<FixedOffset> = FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 3, 2, hour, minute, 0)
-            .single()
-            .expect("time");
+        let time = moment(3, 2, hour, minute);
         Now::at(&time)
     }
 

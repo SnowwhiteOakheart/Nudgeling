@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::play::{Prank, Tease};
 use nudgeling_desktop::{DesktopIcon, Hit, WindowInfo};
@@ -160,7 +160,7 @@ fn going_back(moved: &[Moved], icons: &[DesktopIcon]) -> Vec<(String, ScreenPoin
 impl Life {
     /// The user shakes the window it sits on.
     pub(crate) fn shaken(&self, how: Shake) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         self.makes(if how == Shake::ThrownOff {
             Noise::Oof
@@ -173,7 +173,7 @@ impl Life {
 
     /// Its window was taken away and it fell over.
     pub(crate) fn support_lost(&self) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         self.makes(Noise::Oof);
         let reaction = lock(&self.companion).support_lost(now);
@@ -186,7 +186,7 @@ impl Life {
 
     /// The pointer is waved in front of its nose.
     pub(crate) fn waved_at(&self) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         if self.lock_stage().busy || self.is_talking() || self.is_occupied() {
             return;
         }
@@ -217,7 +217,7 @@ impl Life {
 
     /// How a chase after the pointer goes or ended.
     pub(crate) fn chased(&self, state: ChaseState) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         if state == ChaseState::TooHigh {
             self.lock_initiative().attention(now.ms);
             self.complains_too_high();
@@ -251,7 +251,7 @@ impl Life {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
             if life.reaches.swap(false, Ordering::Relaxed) {
-                let now = Now::at(&Local::now());
+                let now = Now::at(&ZonedDateTime::now());
                 let reaction = lock(&life.companion).reaches_in_vain(now);
                 life.react(reaction);
             }
@@ -260,7 +260,7 @@ impl Life {
 
     /// They clicked along to the music, or it heard none (`beats` = 0).
     pub(crate) fn rhythm_over(&self, hits: u8, beats: u8) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let hears = self.settings().dances_along;
         let reaction = lock(&self.companion).rhythm_over(now, hits, beats, hears);
@@ -270,7 +270,7 @@ impl Life {
     /// The user clicked somewhere beside it. On a free spot of the desktop or
     /// the title bar of a window it comes to look.
     pub(crate) async fn knocked(&self, at: ScreenPoint) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let stage = *self.lock_stage();
         if self.hub.connected_stages() == 0
             || stage.busy
@@ -356,7 +356,7 @@ impl Life {
         let held = self.everyday.discretion();
         if !self.settings().mischief {
             Err("the user has not allowed pranks in the settings")
-        } else if !self.may_be_lively(Now::at(&Local::now()))
+        } else if !self.may_be_lively(Now::at(&ZonedDateTime::now()))
             || !held.may_wander()
             || !held.may_speak()
             || held.public
@@ -444,7 +444,7 @@ impl Life {
     fn did_prank(&self, prank: Prank) {
         tracing::info!(?prank, "played a prank");
         self.makes(Noise::Giggle);
-        let reaction = lock(&self.companion).pranked(Now::at(&Local::now()), prank);
+        let reaction = lock(&self.companion).pranked(Now::at(&ZonedDateTime::now()), prank);
         self.react(reaction);
     }
 

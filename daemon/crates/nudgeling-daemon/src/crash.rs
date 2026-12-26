@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use chrono::Local;
+use jiff::ZonedDateTime;
 
 /// File name in the folder of the logs.
 pub const FILE: &str = "crash.log";
@@ -39,7 +39,7 @@ pub fn record(logs: &Path, who: &str, what: &str) -> std::io::Result<()> {
     } else {
         ""
     };
-    let time = Local::now().format("%Y-%m-%d %H:%M:%S");
+    let time = ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S");
     // In one go, so that entries of two threads do not mix.
     let entry = format!(
         "{head}\n=== {time}  {who} {}  {} {}\n{}\n",

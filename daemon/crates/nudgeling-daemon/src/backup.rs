@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{Local, NaiveDate, NaiveDateTime};
+use jiff::civil::{Date, DateTime};
+use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_brain::memory::{MemoryError, MemoryStore, SqliteMemoryStore};
 use nudgeling_protocol::UiLanguage;
 use tokio::sync::{Mutex, Notify, watch};
@@ -37,12 +38,12 @@ pub struct Backup {
     /// File name.
     pub name: String,
     /// When it was made.
-    pub made: NaiveDateTime,
+    pub made: DateTime,
 }
 
 impl Backup {
     fn of(name: &str) -> Option<Self> {
-        let made = NaiveDateTime::parse_from_str(name, NAME).ok()?;
+        let made = DateTime::strptime(NAME, name).ok()?;
         Some(Self {
             name: name.to_owned(),
             made,
@@ -53,7 +54,7 @@ impl Backup {
     #[must_use]
     pub fn label(&self, language: UiLanguage) -> String {
         let pattern = language.pick("%d.%m.%Y, %H:%M Uhr", "%Y-%m-%d, %H:%M");
-        self.made.format(pattern).to_string()
+        self.made.strftime(pattern).to_string()
     }
 }
 
@@ -69,7 +70,7 @@ fn list(folder: &Path) -> Vec<Backup> {
 
 /// Those of `all` (newest first) that are not kept.
 fn superfluous(all: &[Backup]) -> Vec<&Backup> {
-    let mut days: Vec<NaiveDate> = Vec::new();
+    let mut days: Vec<Date> = Vec::new();
     let mut drop = Vec::new();
     for (i, backup) in all.iter().enumerate() {
         let day = backup.made.date();
@@ -94,13 +95,9 @@ fn delete(folder: &Path, backup: &Backup) {
 fn make(folder: &Path, memory: &dyn MemoryStore) -> Result<String, MemoryError> {
     std::fs::create_dir_all(folder)?;
     // A second one within a second must not replace the first.
-    let now = Local::now();
-    let name = (0..)
-        .map(|s| {
-            (now + chrono::TimeDelta::seconds(s))
-                .format(NAME)
-                .to_string()
-        })
+    let now = ZonedDateTime::now();
+    let name = (0_i32..)
+        .map(|s| (&now + i64::from(s).seconds()).strftime(NAME).to_string())
         .find(|name| !folder.join(name).exists())
         .ok_or_else(|| std::io::Error::other("no free name"))?;
     memory.back_up(&folder.join(&name))?;
@@ -208,7 +205,7 @@ impl Backups {
         }
         loop {
             let newest = self.all.borrow().first().map(|b| b.made.date());
-            if newest != Some(Local::now().date_naive())
+            if newest != Some(ZonedDateTime::now().date())
                 && let Err(err) = self.make().await
             {
                 tracing::warn!("no backup of the memory: {err:#}");
@@ -282,7 +279,7 @@ fn parts(file: &Path) -> [PathBuf; 3] {
 
 /// Moves the database `file` out of the way, under a name with the time.
 fn set_aside(file: &Path) -> std::io::Result<()> {
-    let time = Local::now().format("%Y-%m-%d_%H%M%S");
+    let time = ZonedDateTime::now().strftime("%Y-%m-%d_%H%M%S");
     let aside = file.with_file_name(format!("memory-damaged-{time}.sqlite3"));
     for (from, to) in parts(file).iter().zip(parts(&aside)) {
         match std::fs::rename(from, to) {

@@ -5,10 +5,12 @@
 
 use std::ops::Range;
 
-use chrono::{DateTime, Datelike as _, Days, NaiveDate, TimeZone, Timelike as _, Weekday};
+use jiff::civil::{Date, Time, Weekday};
+use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::companion::appointments::AppointmentWish;
 use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
+use nudgeling_brain::dates;
 use nudgeling_protocol::Language;
 
 use crate::reflexes::{any_phrase, clock, duration, has, number, words};
@@ -42,7 +44,10 @@ pub(crate) fn every(words: &[&str]) -> Option<(AlarmWish, Range<usize>)> {
 
 /// The weekday a word names, and whether it means every one of them ("montags").
 fn weekday(word: &str) -> Option<(Weekday, bool)> {
-    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    use Weekday::{
+        Friday as Fri, Monday as Mon, Saturday as Sat, Sunday as Sun, Thursday as Thu,
+        Tuesday as Tue, Wednesday as Wed,
+    };
     #[rustfmt::skip]
     const NAMES: [(Weekday, &str, &str, &str); 8] = [
         (Mon, "montag", "montags", "monday"), (Tue, "dienstag", "dienstags", "tuesday"),
@@ -118,7 +123,7 @@ const APPOINTMENT: &[&str] = &[
 const MEETING: &[&str] = &["meeting", "meetings", "besprechung", "besprechungen"];
 
 /// What the user wants, if this is about appointments.
-pub(crate) fn hear<Tz: TimeZone>(text: &str, now: &DateTime<Tz>) -> Option<Wish> {
+pub(crate) fn hear(text: &str, now: &ZonedDateTime) -> Option<Wish> {
     let lower = text.to_lowercase();
     let words = words(&lower);
     let is_named = has(&words, APPOINTMENT);
@@ -189,14 +194,21 @@ const CANCELS: &[&str] = &[
     "canceled",
 ];
 
+fn clock_of(time: Time) -> ClockTime {
+    ClockTime {
+        hour: time.hour().unsigned_abs().into(),
+        minute: time.minute().unsigned_abs().into(),
+    }
+}
+
 /// Day, time and length; the words this takes are marked.
-fn when<Tz: TimeZone>(words: &[&str], now: &DateTime<Tz>) -> Option<(AppointmentWish, Vec<bool>)> {
+fn when(words: &[&str], now: &ZonedDateTime) -> Option<(AppointmentWish, Vec<bool>)> {
     let mut used = vec![false; words.len()];
     let mark = |used: &mut Vec<bool>, range: Range<usize>| {
         let end = range.end.min(used.len());
         used[range.start.min(end)..end].fill(true);
     };
-    let today = now.naive_local().date();
+    let today = now.date();
     let day = day(words, today).map(|(day, range)| {
         mark(&mut used, range);
         day
@@ -227,11 +239,8 @@ fn when<Tz: TimeZone>(words: &[&str], now: &DateTime<Tz>) -> Option<(Appointment
             return None;
         }
         mark(&mut used, before..range.end);
-        let at = now.naive_local() + chrono::TimeDelta::minutes(minutes.into());
-        let clock = ClockTime {
-            hour: at.hour(),
-            minute: at.minute(),
-        };
+        let at = now.datetime() + i64::from(minutes).minutes();
+        let clock = clock_of(at.time());
         let length = duration(&rest(&used)).map(|(minutes, range)| {
             mark(&mut used, range);
             minutes
@@ -270,8 +279,9 @@ fn when<Tz: TimeZone>(words: &[&str], now: &DateTime<Tz>) -> Option<(Appointment
         })
     };
     let day = day.unwrap_or_else(|| {
-        let is_over = (clock.hour, clock.minute) <= (now.hour(), now.minute());
-        if is_over { today + Days::new(1) } else { today }
+        let time = clock_of(now.time());
+        let is_over = (clock.hour, clock.minute) <= (time.hour, time.minute);
+        if is_over { today + 1.days() } else { today }
     });
     Some((wish(day, clock, minutes), used))
 }
@@ -316,8 +326,8 @@ fn span(words: &[&str]) -> Option<(ClockTime, ClockTime, Range<usize>)> {
 }
 
 /// "morgen", "am Freitag", "am 24.12.", "3. Januar", "in drei Tagen".
-fn day(words: &[&str], today: NaiveDate) -> Option<(NaiveDate, Range<usize>)> {
-    let after = |days: u64| today.checked_add_days(Days::new(days));
+fn day(words: &[&str], today: Date) -> Option<(Date, Range<usize>)> {
+    let after = |days: i64| today.checked_add(days.days()).ok();
     if let Some(i) = words.windows(4).position(|w| {
         w == ["day", "after", "tomorrow", ""] || w[..3] == ["day", "after", "tomorrow"]
     }) {
@@ -339,8 +349,7 @@ fn day(words: &[&str], today: NaiveDate) -> Option<(NaiveDate, Range<usize>)> {
             _ => {}
         }
         if let Some((day, _)) = weekday(word) {
-            let ahead =
-                (7 + day.num_days_from_monday() - today.weekday().num_days_from_monday()) % 7;
+            let ahead = day.since(today.weekday());
             let ahead = if ahead == 0 { 7 } else { ahead };
             return Some((after(ahead.into())?, from..i + 1));
         }
@@ -354,7 +363,7 @@ fn day(words: &[&str], today: NaiveDate) -> Option<(NaiveDate, Range<usize>)> {
                 _ => 0,
             };
             if unit > 0 && count <= 365 {
-                return Some((after(u64::from(count) * unit)?, i - 1..i + 2));
+                return Some((after(i64::from(count) * unit)?, i - 1..i + 2));
             }
         }
         if let Some(date) = dotted(word, from < i, today) {
@@ -378,7 +387,7 @@ fn day(words: &[&str], today: NaiveDate) -> Option<(NaiveDate, Range<usize>)> {
 
 /// "24.12" or "24.12.2026". Without a year it looks like a time, so it needs an
 /// "am" before it.
-fn dotted(word: &str, is_led: bool, today: NaiveDate) -> Option<NaiveDate> {
+fn dotted(word: &str, is_led: bool, today: Date) -> Option<Date> {
     let mut parts = word.split('.');
     let day = parts.next()?.parse().ok()?;
     let month = parts.next()?.parse().ok()?;
@@ -386,7 +395,7 @@ fn dotted(word: &str, is_led: bool, today: NaiveDate) -> Option<NaiveDate> {
         Some(year) => {
             let year: i32 = year.parse().ok()?;
             let year = if year < 100 { year + 2000 } else { year };
-            NaiveDate::from_ymd_opt(year, month, day)
+            dates::date(year, month, day)
         }
         None if is_led => coming(day, month, today),
         None => None,
@@ -394,10 +403,10 @@ fn dotted(word: &str, is_led: bool, today: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// The next time it is that day.
-fn coming(day: u32, month: u32, today: NaiveDate) -> Option<NaiveDate> {
+fn coming(day: u32, month: u32, today: Date) -> Option<Date> {
     // Leap days wait longest.
     (0..=8)
-        .filter_map(|years| NaiveDate::from_ymd_opt(today.year() + years, month, day))
+        .filter_map(|years| dates::date(i32::from(today.year()) + years, month, day))
         .find(|date| *date >= today)
 }
 
@@ -518,14 +527,12 @@ pub(crate) fn is_done(text: &str, language: Language) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::FixedOffset;
 
     /// Monday, 2 March 2026, 9:00.
-    fn now() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 3, 2, 9, 0, 0)
-            .single()
+    fn now() -> ZonedDateTime {
+        jiff::civil::date(2026, 3, 2)
+            .at(9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("time")
     }
 
@@ -550,7 +557,7 @@ mod tests {
 
     #[test]
     fn hears_on_which_days() {
-        use Weekday::{Fri, Mon, Thu};
+        use Weekday::{Friday as Fri, Monday as Mon, Thursday as Thu};
         let on = |days: &[Weekday]| Repeat::On(days.iter().copied().collect());
         for (text, wanted) in [
             ("um 8", Repeat::Once),

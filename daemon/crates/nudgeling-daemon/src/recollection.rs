@@ -9,9 +9,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context as _;
-use chrono::{DateTime, Local, NaiveDate};
 use futures_util::StreamExt as _;
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use nudgeling_brain::companion::hello::how_long_ago;
+use nudgeling_brain::dates;
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
 use nudgeling_brain::memory::{Memory, MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_protocol::{Language, UiLanguage};
@@ -194,7 +197,7 @@ pub async fn write_episode(
     llm: &dyn LlmProvider,
     memory: &Arc<dyn MemoryStore>,
     talk: &[Exchange],
-    when: DateTime<Local>,
+    day: Date,
     language: Language,
 ) -> anyhow::Result<bool> {
     let prompts = language.of_prompts();
@@ -211,7 +214,7 @@ pub async fn write_episode(
     let Some(summary) = ask(llm, &task, text).await? else {
         return Ok(false);
     };
-    let date = when.format(prompts.pick("Am %d.%m.%Y", "%Y-%m-%d"));
+    let date = day.strftime(prompts.pick("Am %d.%m.%Y", "%Y-%m-%d"));
     let episode = NewMemory {
         kind: MemoryKind::Episode,
         content: format!("{date}: {summary}"),
@@ -225,7 +228,7 @@ pub async fn write_episode(
 
 /// What its talks were about, by day, oldest first, as far as that was written
 /// down. Blocks.
-fn talks(memory: &dyn MemoryStore) -> Vec<(NaiveDate, String)> {
+fn talks(memory: &dyn MemoryStore) -> Vec<(Date, String)> {
     let episodes = memory.recall(&MemoryQuery {
         text: None,
         kinds: vec![MemoryKind::Episode],
@@ -235,17 +238,18 @@ fn talks(memory: &dyn MemoryStore) -> Vec<(NaiveDate, String)> {
     let mut episodes = episodes.unwrap_or_default();
     episodes.retain(|e| e.tags.iter().any(|t| t == "gespräch"));
     episodes.sort_by_key(|e| (e.created_at_ms, e.id));
+    let zone = TimeZone::system();
     episodes
         .into_iter()
         .filter_map(|e| {
-            let at = DateTime::from_timestamp_millis(e.created_at_ms)?;
-            Some((at.with_timezone(&Local).date_naive(), e.content))
+            let at = dates::local(e.created_at_ms, &zone)?;
+            Some((at.date(), e.content))
         })
         .collect()
 }
 
 /// What the talks of `day` were about. Blocks.
-fn talks_of(memory: &dyn MemoryStore, day: NaiveDate) -> Vec<String> {
+fn talks_of(memory: &dyn MemoryStore, day: Date) -> Vec<String> {
     let mut talks = talks(memory);
     talks.retain(|(of, _)| *of == day);
     talks.into_iter().map(|(_, content)| content).collect()
@@ -253,13 +257,13 @@ fn talks_of(memory: &dyn MemoryStore, day: NaiveDate) -> Vec<String> {
 
 /// What a greeting on `today` could pick up: the latest day with something in
 /// `notes`, and something from last week.
-fn material(notes: &[(NaiveDate, String)], today: NaiveDate, prompts: UiLanguage) -> String {
+fn material(notes: &[(Date, String)], today: Date, prompts: UiLanguage) -> String {
     let words = [
         prompts.pick("Gestern", "Yesterday"),
         prompts.pick("Vor ein paar Tagen", "A few days ago"),
         prompts.pick("Letzte Woche", "Last week"),
     ];
-    let mut known: Vec<(NaiveDate, usize, &str)> = notes
+    let mut known: Vec<(Date, usize, &str)> = notes
         .iter()
         .filter_map(|(day, text)| Some((*day, how_long_ago(*day, today)?, text.as_str())))
         .collect();
@@ -286,8 +290,8 @@ fn material(notes: &[(NaiveDate, String)], today: NaiveDate, prompts: UiLanguage
 pub async fn picks_up(
     llm: &dyn LlmProvider,
     memory: Arc<dyn MemoryStore>,
-    pages: Vec<(NaiveDate, String)>,
-    today: NaiveDate,
+    pages: Vec<(Date, String)>,
+    today: Date,
     language: Language,
 ) -> anyhow::Result<Option<String>> {
     let mut notes = tokio::task::spawn_blocking(move || talks(memory.as_ref())).await?;
@@ -310,7 +314,7 @@ pub async fn picks_up(
 pub async fn page(
     llm: &dyn LlmProvider,
     memory: Option<Arc<dyn MemoryStore>>,
-    day: NaiveDate,
+    day: Date,
     facts: &str,
     language: Language,
 ) -> anyhow::Result<Option<String>> {
@@ -399,7 +403,7 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
     let llm = llm.as_ref();
     let language = conversation.language();
     let work = async {
-        if write_episode(llm, memory, &talk, Local::now(), language).await? {
+        if write_episode(llm, memory, &talk, ZonedDateTime::now().date(), language).await? {
             tracing::info!("wrote down what the conversation was about");
             condense(llm, memory, language).await?;
         }
@@ -429,6 +433,7 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::ToSpan as _;
     use nudgeling_brain::llm::{Locality, ProviderDescriptor, ScriptedProvider};
     use nudgeling_brain::memory::SqliteMemoryStore;
 
@@ -496,25 +501,28 @@ mod tests {
             user: "Ich baue ein Regal.".into(),
             buddy: "Schön!".into(),
         }];
-        let now = Local::now();
+        let today = ZonedDateTime::now().date();
         assert!(
-            !write_episode(&says("NICHTS."), &memory, &talk, now, Language::De)
+            !write_episode(&says("NICHTS."), &memory, &talk, today, Language::De)
                 .await
                 .expect("ok")
         );
         assert!(
-            !write_episode(&says("Nothing."), &memory, &talk, now, Language::Ja)
+            !write_episode(&says("Nothing."), &memory, &talk, today, Language::Ja)
                 .await
                 .expect("ok")
         );
         assert!(stored(&memory, MemoryKind::Episode).is_empty());
         let llm = says("Der Nutzer baut\n ein Regal.");
         assert!(
-            write_episode(&llm, &memory, &talk, now, Language::De)
+            write_episode(&llm, &memory, &talk, today, Language::De)
                 .await
                 .expect("ok")
         );
-        let expected = format!("Am {}: Der Nutzer baut ein Regal.", now.format("%d.%m.%Y"));
+        let expected = format!(
+            "Am {}: Der Nutzer baut ein Regal.",
+            today.strftime("%d.%m.%Y")
+        );
         assert_eq!(stored(&memory, MemoryKind::Episode)[0].content, expected);
     }
 
@@ -531,16 +539,16 @@ mod tests {
                 })
                 .expect("insert");
         }
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         assert_eq!(talks_of(memory.as_ref(), today), ["Regal"]);
-        let yesterday = today - chrono::Days::new(1);
+        let yesterday = today - 1.days();
         assert!(talks_of(memory.as_ref(), yesterday).is_empty());
     }
 
     #[tokio::test]
     async fn a_greeting_picks_up_the_latest_day_and_last_week() {
-        let today = NaiveDate::from_ymd_opt(2026, 12, 26).expect("day");
-        let ago = |days| today - chrono::Days::new(days);
+        let today = dates::date(2026, 12, 26).expect("day");
+        let ago = |days: i64| today - days.days();
         let note = |days, text: &str| (ago(days), text.to_owned());
         let notes = [
             note(0, "eben"),
@@ -558,7 +566,7 @@ mod tests {
             "- Yesterday: shelf"
         );
 
-        let asks = async |answer: &str, pages: Vec<(NaiveDate, String)>| {
+        let asks = async |answer: &str, pages: Vec<(Date, String)>| {
             picks_up(&says(answer), memory(), pages, today, Language::De)
                 .await
                 .expect("ok")

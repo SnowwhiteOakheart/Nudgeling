@@ -40,7 +40,8 @@ pub mod touch;
 pub mod will;
 pub mod wishes;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
+use jiff::civil::Date;
+use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_protocol::{
     Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Keepsake, Language,
     MoodLabel, NeedBars, Posture, UiLanguage,
@@ -121,7 +122,7 @@ pub struct Now {
     /// Milliseconds since the Unix epoch.
     pub ms: i64,
     /// Day together (local calendar day, starting at 4 a.m.).
-    pub day: NaiveDate,
+    pub day: Date,
     /// Local minute of the day, `0..1440`.
     pub minute: u16,
 }
@@ -129,12 +130,12 @@ pub struct Now {
 impl Now {
     /// Reads a zoned time.
     #[must_use]
-    pub fn at<Tz: TimeZone>(time: &DateTime<Tz>) -> Self {
-        let local = time.naive_local();
+    pub fn at(time: &ZonedDateTime) -> Self {
+        let local = time.datetime();
         Self {
-            ms: time.timestamp_millis(),
-            day: (local - Duration::hours(DAY_STARTS_HOUR)).date(),
-            minute: u16::try_from(local.hour() * 60 + local.minute()).unwrap_or(0),
+            ms: time.timestamp().as_millisecond(),
+            day: (local - DAY_STARTS_HOUR.hours()).date(),
+            minute: crate::dates::minute_of_day(local.time()),
         }
     }
 
@@ -185,9 +186,9 @@ pub struct CompanionState {
     /// What it knows about the user.
     pub profile: Profile,
     /// Last day it asked the user something.
-    pub asked_on: Option<NaiveDate>,
+    pub asked_on: Option<Date>,
     /// What it congratulated on, on which day (one bit each).
-    pub celebrated: Option<(NaiveDate, u8)>,
+    pub celebrated: Option<(Date, u8)>,
     /// The user's tasks.
     pub tasks: TaskList,
     /// What it practises.
@@ -1262,11 +1263,11 @@ impl Companion {
     ///
     /// # Errors
     /// [`AlarmError`] if the list is full or the time makes no sense.
-    pub fn add_alarm<Tz: TimeZone>(
+    pub fn add_alarm(
         &mut self,
         wish: AlarmWish,
         text: &str,
-        now: &DateTime<Tz>,
+        now: &ZonedDateTime,
     ) -> Result<Alarm, AlarmError> {
         let alarm = self.state.alarms.add(wish, text, now)?;
         self.dirty = true;
@@ -1282,14 +1283,10 @@ impl Companion {
 
     /// The alarm that is due, if any (one per call). `quiet`: these are the
     /// quiet hours, see [`AlarmList::take_due`].
-    pub fn take_due_alarm<Tz: TimeZone>(
-        &mut self,
-        now: &DateTime<Tz>,
-        quiet: bool,
-    ) -> Option<Alarm> {
+    pub fn take_due_alarm(&mut self, now: &ZonedDateTime, quiet: bool) -> Option<Alarm> {
         let next = self.state.alarms.iter().next()?.at_ms;
         // Even if none of them rings they moved on.
-        self.dirty |= next <= now.timestamp_millis();
+        self.dirty |= next <= now.timestamp().as_millisecond();
         self.state.alarms.take_due(now, quiet)
     }
 
@@ -1343,7 +1340,7 @@ impl Companion {
     /// Its state in a few sentences for the per-turn context note, in the
     /// language of the prompts.
     #[must_use]
-    pub fn prompt_note<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+    pub fn prompt_note(&self, now: &ZonedDateTime) -> String {
         const WEEKDAYS: [&str; 7] = [
             "Montag",
             "Dienstag",
@@ -1356,14 +1353,14 @@ impl Companion {
         let language = self.language.of_prompts();
         let german = language == UiLanguage::De;
         let at = Now::at(now);
-        let local = now.naive_local();
-        let time = local.format("%Y-%m-%d, %H:%M");
+        let local = now.datetime();
+        let time = local.strftime("%Y-%m-%d, %H:%M");
         let (title, days) = (self.state.bond.title(language), self.state.bond.days.max(1));
         let mut note = if german {
-            let weekday = WEEKDAYS[local.weekday().num_days_from_monday() as usize];
+            let weekday = WEEKDAYS[local.weekday().to_monday_zero_offset() as usize];
             format!("Es ist {weekday}, {time} Uhr. Ihr seid {title} (Tag {days} zusammen).")
         } else {
-            let weekday = local.format("%A");
+            let weekday = local.strftime("%A");
             format!("It is {weekday}, {time}. You two are {title} (day {days} together).")
         };
         if let Some(needs) = self.state.needs.prompt_note(at, language) {
@@ -1468,17 +1465,13 @@ impl Companion {
 mod tests {
     use super::hello::News;
     use super::*;
-    use chrono::{FixedOffset, TimeDelta};
+    use crate::dates::moment;
 
-    fn time(day: u32, hour: u32, minute: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 3, day, hour, minute, 0)
-            .single()
-            .expect("time")
+    fn time(day: u32, hour: u32, minute: u32) -> ZonedDateTime {
+        moment(3, day, hour, minute)
     }
 
-    fn companion(now: &DateTime<FixedOffset>) -> Companion {
+    fn companion(now: &ZonedDateTime) -> Companion {
         Companion::new(
             CompanionState::default(),
             Temperament::Curious,
@@ -1522,12 +1515,12 @@ mod tests {
 
         // Working on: no greeting.
         for m in 1..30 {
-            let now = start + TimeDelta::minutes(m);
+            let now = &start + m.minutes();
             c.user_active(Now::at(&now));
             assert_eq!(c.take_greeting(Now::at(&now), &News::default()), None);
         }
         // Back after an hour.
-        let back = start + TimeDelta::minutes(95);
+        let back = &start + 95.minutes();
         c.user_active(Now::at(&back));
         assert!(c.take_greeting(Now::at(&back), &News::default()).is_some());
         assert_eq!(c.state().bond.days, 1);
@@ -1542,7 +1535,7 @@ mod tests {
         let state = c.take_unsaved().expect("changed");
         assert_eq!(c.take_unsaved(), None);
 
-        let later = start + TimeDelta::minutes(3);
+        let later = start + 3.minutes();
         let mut again = Companion::new(state, Temperament::Curious, 7, Now::at(&later));
         again.user_active(Now::at(&later));
         assert!(
@@ -1559,7 +1552,7 @@ mod tests {
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
         c.take_greeting(Now::at(&start), &News::default());
-        let late = start + TimeDelta::minutes(16);
+        let late = &start + 16.minutes();
         c.user_active(Now::at(&late));
         assert_eq!(c.state().bond.days, 1);
         assert_eq!(c.take_greeting(Now::at(&late), &News::default()), None);
@@ -1571,7 +1564,7 @@ mod tests {
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
         assert_eq!(
-            c.take_greeting(Now::at(&(start + TimeDelta::minutes(11))), &News::default()),
+            c.take_greeting(Now::at(&(&start + 11.minutes())), &News::default()),
             None
         );
     }
@@ -1613,7 +1606,7 @@ mod tests {
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
         for i in 0..40 {
-            let now = start + TimeDelta::seconds(i * 10);
+            let now = &start + (i * 10).seconds();
             c.touched(Now::at(&now), true, false, Some(0.75));
         }
         // 10 for the day, care capped at 60.
@@ -1653,9 +1646,7 @@ mod tests {
         let mut c = companion(&start);
         let mut actions = 0;
         for s in 0..3600 {
-            if c.take_idle(Now::at(&(start + TimeDelta::seconds(s))), 0.5)
-                .is_some()
-            {
+            if c.take_idle(Now::at(&(&start + s.seconds())), 0.5).is_some() {
                 actions += 1;
             }
         }
@@ -1668,7 +1659,7 @@ mod tests {
         let mut c = companion(&start);
         let mut minutes = Vec::new();
         for m in 0..8 * 60 {
-            let idea = c.take_idle(Now::at(&(start + TimeDelta::minutes(m))), 0.5);
+            let idea = c.take_idle(Now::at(&(&start + m.minutes())), 0.5);
             if let Some(idea) = idea.filter(|i| i.action == IdleAction::PeekFromCorner) {
                 c.did(idea);
                 minutes.push(m);
@@ -1727,7 +1718,7 @@ mod tests {
         c.user_active(Now::at(&start));
         let mut now = Now::at(&start);
         for m in 1..60 {
-            now = Now::at(&(start + TimeDelta::minutes(m)));
+            now = Now::at(&(&start + m.minutes()));
             c.user_active(now);
             if let Some(asks) = c.take_wish(now) {
                 assert!(asks.line.is_some());
@@ -1754,7 +1745,7 @@ mod tests {
     fn some_places_are_no_way_to_its_heart() {
         let start = time(2, 12, 0);
         let mut c = companion(&start);
-        let at = |s: i64| Now::at(&(start + TimeDelta::seconds(s)));
+        let at = |s: i64| Now::at(&(&start + s.seconds()));
         // The first contact of a day counts by itself.
         c.user_active(at(0));
         let points = c.state().bond.points;
@@ -1780,7 +1771,7 @@ mod tests {
     fn sleeps_when_it_is_late_or_nobody_is_there() {
         let start = time(2, 23, 0);
         let mut c = companion(&start);
-        let at = |m: i64| Now::at(&(start + TimeDelta::minutes(m)));
+        let at = |m: i64| Now::at(&(&start + m.minutes()));
         c.user_active(at(0));
         assert_eq!(c.take_slumber(at(1), true, 0), None, "only just started");
         assert_eq!(c.take_slumber(at(4), false, 60_000), None);
@@ -1807,7 +1798,7 @@ mod tests {
             c.set_strict(strict);
             let mut said = 0;
             for m in 0..600 {
-                let now = Now::at(&(start + TimeDelta::minutes(m)));
+                let now = Now::at(&(&start + m.minutes()));
                 c.user_active(now);
                 c.drift(now);
                 said += usize::from(c.take_complaint(now).is_some());
@@ -1820,7 +1811,7 @@ mod tests {
         let (mut harsh, said) = run(true);
         assert!(said > 5, "{said}");
         assert!(harsh.state().bond.points < 10 && harsh.is_exhausted());
-        let now = Now::at(&(start + TimeDelta::minutes(600)));
+        let now = Now::at(&(&start + 600.minutes()));
         harsh.fed(now, Food::Onigiri);
         assert!(!harsh.is_exhausted() && !harsh.is_asleep());
         harsh.set_strict(false);

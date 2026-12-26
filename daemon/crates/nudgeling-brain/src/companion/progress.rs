@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
@@ -331,17 +331,17 @@ impl First {
 /// First times and their days.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Album(BTreeMap<First, NaiveDate>);
+pub struct Album(BTreeMap<First, Date>);
 
 impl Album {
     /// When it happened.
     #[must_use]
-    pub fn day(&self, first: First) -> Option<NaiveDate> {
+    pub fn day(&self, first: First) -> Option<Date> {
         self.0.get(&first).copied()
     }
 
     /// `true` if it is new.
-    pub(super) fn note(&mut self, first: First, day: NaiveDate) -> bool {
+    pub(super) fn note(&mut self, first: First, day: Date) -> bool {
         let mut is_new = false;
         self.0.entry(first).or_insert_with(|| {
             is_new = true;
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_first_time_is_only_once() {
-        let day = |d| NaiveDate::from_ymd_opt(2026, 3, d).expect("date");
+        let day = |d| crate::dates::date(2026, 3, d).expect("date");
         let mut album = Album::default();
         assert!(album.note(First::Fed, day(1)));
         assert!(!album.note(First::Fed, day(2)));

@@ -7,7 +7,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use chrono::{Local, NaiveDate};
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::memory::{MemoryError, MemoryStore};
 use nudgeling_desktop::{Location, LocationError, Locator, SystemLocator};
@@ -325,7 +326,7 @@ impl Forecast {
 struct Known {
     at: Instant,
     /// "Tomorrow" is another day after midnight.
-    day: NaiveDate,
+    day: Date,
     spot: Spot,
     report: Report,
 }
@@ -337,7 +338,7 @@ struct State {
     wishes: u64,
     known: Option<Known>,
     /// The day it last thought about the weather unasked.
-    thought_on: Option<NaiveDate>,
+    thought_on: Option<Date>,
     /// Unasked not again before this.
     next_try: Option<Instant>,
 }
@@ -520,7 +521,7 @@ impl Weather {
     /// [`WeatherError`].
     pub async fn report(&self) -> Result<Report, WeatherError> {
         let spot = self.lock().spot.clone().ok_or(WeatherError::NoPlace)?;
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         if let Some(known) = &self.lock().known
             && known.spot == spot
             && known.day == today
@@ -571,7 +572,7 @@ impl Weather {
 
     /// How it takes the weather of `day`, as far as it knows it already.
     #[must_use]
-    pub fn feels(&self, day: NaiveDate) -> Option<Stir> {
+    pub fn feels(&self, day: Date) -> Option<Stir> {
         let state = self.lock();
         let known = state.known.as_ref()?;
         let is_now = known.day == day && Some(&known.spot) == state.spot.as_ref();
@@ -587,7 +588,7 @@ impl Weather {
             state.spot = Some(Spot::Here);
             state.known = Some(Known {
                 at: Instant::now(),
-                day: Local::now().date_naive(),
+                day: ZonedDateTime::now().date(),
                 spot: Spot::Here,
                 report: Report {
                     place: None,
@@ -604,7 +605,7 @@ impl Weather {
     /// Whether it may think about the weather of `day` by itself: once a day,
     /// and after a failure not right again. `true` counts as a try.
     #[must_use]
-    pub fn is_curious(&self, day: NaiveDate) -> bool {
+    pub fn is_curious(&self, day: Date) -> bool {
         let mut state = self.lock();
         let may = state.spot.is_some()
             && state.thought_on != Some(day)
@@ -616,7 +617,7 @@ impl Weather {
     }
 
     /// It knows the weather of `day`, so that is enough for the day.
-    pub async fn thought_about(&self, day: NaiveDate) {
+    pub async fn thought_about(&self, day: Date) {
         self.lock().thought_on = Some(day);
         if let Err(err) = self.store(DAY_KEY, day.to_string()).await {
             tracing::warn!("the day is not stored: {err}");
@@ -687,7 +688,7 @@ mod tests {
     #[test]
     fn it_thinks_of_it_once_a_day() {
         let weather = Weather::default();
-        let day = NaiveDate::from_ymd_opt(2026, 12, 25).expect("a day");
+        let day = nudgeling_brain::dates::date(2026, 12, 25).expect("a day");
         assert!(!weather.is_curious(day), "without a place never");
         weather.lock().spot = Some(Spot::Here);
         assert!(weather.is_curious(day));
@@ -697,6 +698,6 @@ mod tests {
         state.thought_on = Some(day);
         drop(state);
         assert!(!weather.is_curious(day), "it knows already");
-        assert!(weather.is_curious(day.succ_opt().expect("tomorrow")));
+        assert!(weather.is_curious(day.tomorrow().expect("tomorrow")));
     }
 }

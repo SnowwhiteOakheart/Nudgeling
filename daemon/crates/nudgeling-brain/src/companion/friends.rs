@@ -9,7 +9,7 @@ pub mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use nudgeling_protocol::{Keepsake, UiLanguage};
 use serde::{Deserialize, Serialize};
 
@@ -201,7 +201,7 @@ pub struct Friend {
     /// How often it was there.
     pub visits: u32,
     closeness: u32,
-    last: Option<NaiveDate>,
+    last: Option<Date>,
     did: Vec<Deed>,
     /// Their last contest with a winner.
     pub score: Option<Score>,
@@ -218,9 +218,9 @@ impl Friend {
 
     /// It was not there for long.
     #[must_use]
-    pub fn was_long_gone(&self, today: NaiveDate) -> bool {
+    pub fn was_long_gone(&self, today: Date) -> bool {
         self.last
-            .is_some_and(|last| (today - last).num_days() >= LONG_DAYS)
+            .is_some_and(|last| crate::dates::days_since(today, last) >= LONG_DAYS)
     }
 
     /// What they do this time, in this order. They always talk first.
@@ -342,7 +342,7 @@ impl Friends {
         file.to_lowercase()
     }
 
-    fn note(&mut self, visit: &Visit, day: NaiveDate) {
+    fn note(&mut self, visit: &Visit, day: Date) {
         let friend = self.known.entry(Self::key(&visit.file)).or_default();
         friend.name = visit.name.clone().unwrap_or_default();
         friend.visits = friend.visits.saturating_add(1);
@@ -366,7 +366,7 @@ impl Friends {
 
     /// The user tore that day out of the diary: what they did then is gone
     /// from here as well. `true` if there was something.
-    pub(super) fn forget_day(&mut self, day: NaiveDate) -> bool {
+    pub(super) fn forget_day(&mut self, day: Date) -> bool {
         let mut forgot = false;
         for friend in self.known.values_mut().filter(|f| f.last == Some(day)) {
             friend.did.clear();
@@ -410,7 +410,7 @@ fn checksum(text: &str) -> u32 {
 
 /// A day on which friends come by, if today is one.
 #[must_use]
-pub fn occasion(day: NaiveDate, birthday: Option<(u32, u32)>) -> Option<Fits> {
+pub fn occasion(day: Date, birthday: Option<(u32, u32)>) -> Option<Fits> {
     if birthday.is_some_and(|date| calendar::is_birthday(day, date)) {
         return Some(Fits::Birthday);
     }
@@ -480,7 +480,7 @@ impl Companion {
 
     /// Whether somebody was there on this day already.
     #[must_use]
-    pub fn had_visit_on(&self, day: NaiveDate) -> bool {
+    pub fn had_visit_on(&self, day: Date) -> bool {
         let friends = &self.state.friends;
         friends.known.values().any(|f| f.last == Some(day))
     }
@@ -554,7 +554,7 @@ impl Companion {
         let words = Words::of(self.language);
         let lines = super::lines::of(self.language);
         let mut told: Vec<String> = Vec::new();
-        let days = [Some(now.day), now.day.pred_opt()];
+        let days = [Some(now.day), now.day.yesterday().ok()];
         let did: BTreeSet<Tell> = days
             .into_iter()
             .flatten()
@@ -630,7 +630,8 @@ impl Companion {
             .filter(|(file, _)| Some(*file) != except.as_ref())
             .map(|(_, friend)| friend)
             .filter(|friend| {
-                let is_recent = |last: NaiveDate| (now.day - last).num_days() <= FORGETS_AFTER_DAYS;
+                let is_recent =
+                    |last: Date| crate::dates::days_since(now.day, last) <= FORGETS_AFTER_DAYS;
                 !friend.name.is_empty() && friend.last.is_some_and(is_recent)
             })
             .collect();
@@ -641,7 +642,7 @@ impl Companion {
     /// Thinks aloud of a friend: what they did, or that it misses them.
     pub(super) fn thinks_of_a_friend(&mut self, now: Now) -> Option<String> {
         let friend = self.lately(now, None)?;
-        let days = (now.day - friend.last?).num_days();
+        let days = crate::dates::days_since(now.day, friend.last?);
         let words = Words::of(self.language);
         let recalled = friend.did.get(self.rng.next_index(friend.did.len()));
         let line = match recalled.and_then(|deed| words.deed(*deed)) {
@@ -686,12 +687,11 @@ mod tests {
     use super::super::needs::Temperament;
     use super::super::profile::{About, Heard};
     use super::*;
-    use chrono::{Local, TimeZone};
+    use crate::dates::moment;
     use nudgeling_protocol::Language;
 
     fn now(day: u32) -> Now {
-        let time = Local.with_ymd_and_hms(2026, 3, day, 15, 0, 0);
-        Now::at(&time.single().expect("time"))
+        Now::at(&moment(3, day, 15, 0))
     }
 
     fn companion(seed: u64) -> Companion {
@@ -890,7 +890,7 @@ mod tests {
 
     #[test]
     fn knows_the_days_to_come_by() {
-        let day = |m, d| NaiveDate::from_ymd_opt(2026, m, d).expect("date");
+        let day = |m, d| crate::dates::date(2026, m, d).expect("date");
         assert_eq!(occasion(day(12, 31), None), Some(Fits::NewYear));
         assert_eq!(occasion(day(5, 4), Some((5, 4))), Some(Fits::Birthday));
         assert_eq!(occasion(day(5, 5), Some((5, 4))), None);

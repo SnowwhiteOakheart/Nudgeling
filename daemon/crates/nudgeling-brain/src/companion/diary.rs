@@ -1,7 +1,7 @@
 //! What makes tomorrow different from today: small talk by day and hour,
 //! getting to know the user, the list of tasks, practice and first times.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::{Activity, Expression, Gesture, MoodLabel};
 
 use super::bond::Care;
@@ -349,14 +349,14 @@ impl Companion {
     }
 
     /// Writes a page into its diary.
-    pub fn write_page(&mut self, day: NaiveDate, text: &str) {
+    pub fn write_page(&mut self, day: Date, text: &str) {
         self.state.journal.write(day, text);
         self.state.evening.told.take_if(|(then, _)| *then <= day);
         self.dirty = true;
     }
 
     /// Removes a page of its diary; `false` if there is none.
-    pub fn tear_out(&mut self, day: NaiveDate) -> bool {
+    pub fn tear_out(&mut self, day: Date) -> bool {
         let was_there = self.state.journal.tear_out(day);
         self.dirty |= self.state.friends.forget_day(day) || was_there;
         was_there
@@ -471,15 +471,12 @@ impl Companion {
 mod tests {
     use super::super::CompanionState;
     use super::*;
-    use chrono::{DateTime, FixedOffset, TimeDelta, TimeZone as _};
+    use crate::dates::moment;
+    use jiff::{ToSpan as _, ZonedDateTime};
     use std::collections::BTreeSet;
 
-    fn time(month: u32, day: u32, hour: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, month, day, hour, 0, 0)
-            .single()
-            .expect("time")
+    fn time(month: u32, day: u32, hour: u32) -> ZonedDateTime {
+        moment(month, day, hour, 0)
     }
 
     fn companion(at: Now) -> Companion {
@@ -510,7 +507,7 @@ mod tests {
         let mut asked = 0;
         let mut thoughts = 0;
         for minute in 0..8 * 60 {
-            let now = Now::at(&(start + TimeDelta::minutes(minute)));
+            let now = Now::at(&(&start + minute.minutes()));
             c.user_active(now);
             thoughts += usize::from(c.take_thought(now).is_some());
             if c.asked(now) == Some(About::Name) && asked == 0 {

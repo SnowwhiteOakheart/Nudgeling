@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +43,7 @@ fn evening(quiet_from: u16) -> u16 {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Notes {
     /// The day.
-    pub day: NaiveDate,
+    pub day: Date,
     counts: BTreeMap<First, u32>,
     /// Who came to visit.
     #[serde(default)]
@@ -54,7 +54,7 @@ pub struct Notes {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JournalPage {
     /// The day it is about.
-    pub day: NaiveDate,
+    pub day: Date,
     /// What it wrote.
     pub text: String,
 }
@@ -67,16 +67,16 @@ pub struct Journal {
     /// A day that ended before it could write.
     late: Option<Notes>,
     /// Its last day with a page, even if the user removed that.
-    written: Option<NaiveDate>,
+    written: Option<Date>,
     /// Newest last.
     pages: Vec<JournalPage>,
     /// What happened on the last days, for a greeting. Goes with the page.
-    past: BTreeMap<NaiveDate, BTreeSet<First>>,
+    past: BTreeMap<Date, BTreeSet<First>>,
 }
 
 impl Journal {
     /// `what` happened, maybe not for the first time.
-    pub(super) fn note(&mut self, what: First, day: NaiveDate) {
+    pub(super) fn note(&mut self, what: First, day: Date) {
         if self.written == Some(day) {
             return;
         }
@@ -86,11 +86,11 @@ impl Journal {
         *count = count.saturating_add(1);
         self.past.entry(day).or_default().insert(what);
         self.past
-            .retain(|then, _| (day - *then).num_days() < PAST_DAYS);
+            .retain(|then, _| crate::dates::days_since(day, *then) < PAST_DAYS);
     }
 
     /// `guest` was there.
-    pub(super) fn visited(&mut self, guest: Guest, day: NaiveDate) {
+    pub(super) fn visited(&mut self, guest: Guest, day: Date) {
         if self.written == Some(day) {
             return;
         }
@@ -100,12 +100,12 @@ impl Journal {
     }
 
     /// What happened on `day`.
-    pub(super) fn of_day(&self, day: NaiveDate) -> impl Iterator<Item = First> {
+    pub(super) fn of_day(&self, day: Date) -> impl Iterator<Item = First> {
         self.past.get(&day).into_iter().flatten().copied()
     }
 
     /// Notes of another day are late.
-    fn turn(&mut self, day: NaiveDate) {
+    fn turn(&mut self, day: Date) {
         if self.notes.as_ref().is_some_and(|notes| notes.day != day) {
             self.late = self.notes.take();
         }
@@ -115,11 +115,11 @@ impl Journal {
     /// it about, which is always worth a page.
     pub(super) fn due(
         &mut self,
-        day: NaiveDate,
+        day: Date,
         minute: u16,
         quiet_from: u16,
         album: &Album,
-        told: Option<NaiveDate>,
+        told: Option<Date>,
     ) -> Option<Notes> {
         self.turn(day);
         let is_worth_it = |notes: &Notes| {
@@ -145,7 +145,7 @@ impl Journal {
         self.written != Some(now.day) && now.minute + ASKS_BEFORE >= evening(quiet_from)
     }
 
-    pub(super) fn write(&mut self, day: NaiveDate, text: &str) {
+    pub(super) fn write(&mut self, day: Date, text: &str) {
         for notes in [&mut self.notes, &mut self.late] {
             notes.take_if(|notes| notes.day == day);
         }
@@ -159,7 +159,7 @@ impl Journal {
     }
 
     /// `true` if there was one.
-    pub(super) fn tear_out(&mut self, day: NaiveDate) -> bool {
+    pub(super) fn tear_out(&mut self, day: Date) -> bool {
         self.past.remove(&day);
         let before = self.pages.len();
         self.pages.retain(|page| page.day != day);
@@ -168,7 +168,7 @@ impl Journal {
 
     /// What happened on the days before `today`: the latest day first, and of
     /// each day what is worth most.
-    pub(super) fn past(&self, today: NaiveDate) -> impl Iterator<Item = (NaiveDate, First)> {
+    pub(super) fn past(&self, today: Date) -> impl Iterator<Item = (Date, First)> {
         self.past.range(..today).rev().flat_map(|(day, all)| {
             let mut all: Vec<First> = all.iter().copied().collect();
             all.sort_by_key(|what| std::cmp::Reverse(rarity(*what)));
@@ -183,7 +183,7 @@ impl Journal {
 }
 
 impl Notes {
-    const fn of(day: NaiveDate) -> Self {
+    const fn of(day: Date) -> Self {
         Self {
             day,
             counts: BTreeMap::new(),
@@ -316,11 +316,12 @@ const fn sentence(what: First, language: UiLanguage) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::ToSpan as _;
 
     const NIGHT: u16 = 22 * 60;
 
-    fn day(day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 3, day).expect("date")
+    fn day(day: u32) -> Date {
+        crate::dates::date(2026, 3, day).expect("date")
     }
 
     #[test]
@@ -408,8 +409,8 @@ mod tests {
     #[test]
     fn keeps_the_latest_pages() {
         let mut journal = Journal::default();
-        for n in 0..70 {
-            journal.write(day(1) + chrono::Days::new(n), &n.to_string());
+        for n in 0..70_i64 {
+            journal.write(day(1) + n.days(), &n.to_string());
         }
         assert_eq!(journal.pages().count(), PAGES);
         assert_eq!(journal.pages().next().expect("page").text, "69");

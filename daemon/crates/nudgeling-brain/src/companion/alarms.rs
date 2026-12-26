@@ -1,10 +1,11 @@
 //! The user's alarms and timers, and the pomodoro.
 
-use chrono::{
-    DateTime, Datelike, LocalResult, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike,
-};
+use jiff::ZonedDateTime;
+use jiff::civil::{Date, Time};
 use nudgeling_protocol::{Language, UiLanguage};
 use serde::{Deserialize, Serialize};
+
+use crate::dates;
 
 use super::lines::{self, Lines};
 use super::recurrence::{self, Habit, Repeat, next_at};
@@ -75,8 +76,8 @@ impl ClockTime {
         clock.time().map(|_| clock)
     }
 
-    pub(super) fn time(self) -> Option<NaiveTime> {
-        NaiveTime::from_hms_opt(self.hour, self.minute, 0)
+    pub(super) fn time(self) -> Option<Time> {
+        dates::time(self.hour, self.minute)
     }
 }
 
@@ -212,12 +213,11 @@ impl From<Alarm> for Stored {
 }
 
 /// `"heute um 07:30"`, `"morgen um 07:30"`, `"am 3.5. um 07:30"`.
-pub(super) fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) -> String {
-    let Some(at) = now.timezone().timestamp_millis_opt(at_ms).earliest() else {
+pub(super) fn when(at_ms: i64, now: &ZonedDateTime, lines: &Lines) -> String {
+    let Some(at) = dates::local(at_ms, now.time_zone()) else {
         return lines.sometime.clone();
     };
-    let at = at.naive_local();
-    let line = match (at.date() - now.naive_local().date()).num_days() {
+    let line = match dates::days_since(at.date(), now.date()) {
         -1 => &lines.yesterday,
         0 => &lines.today,
         1 => &lines.tomorrow,
@@ -236,9 +236,9 @@ pub(super) fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) 
 impl Alarm {
     /// When it rings, as the figure says it.
     #[must_use]
-    pub fn when<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+    pub fn when(&self, now: &ZonedDateTime, language: Language) -> String {
         let lines = lines::of(language);
-        let left = self.at_ms - now.timestamp_millis();
+        let left = self.at_ms - now.timestamp().as_millisecond();
         if self.is_timer() && (1..IN_SECONDS_MS).contains(&left) {
             let seconds = (left + 999) / 1000;
             return lines::fill(&lines.in_seconds, &[("{n}", &seconds.to_string())]);
@@ -252,8 +252,8 @@ impl Alarm {
     }
 
     /// How long a timer still runs, exactly: nobody should have to guess.
-    fn time_left<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> Option<String> {
-        let left = self.at_ms - now.timestamp_millis();
+    fn time_left(&self, now: &ZonedDateTime, language: UiLanguage) -> Option<String> {
+        let left = self.at_ms - now.timestamp().as_millisecond();
         if !self.is_timer() || left <= 0 {
             return None;
         }
@@ -277,7 +277,7 @@ impl Alarm {
     /// Short description for lists and the language model, with the time that is
     /// left of a timer.
     #[must_use]
-    pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
+    pub fn describe(&self, now: &ZonedDateTime, language: UiLanguage) -> String {
         let number = language.pick("Nr.", "No.");
         let summary = self.summary(now, language);
         match self.time_left(now, language) {
@@ -288,7 +288,7 @@ impl Alarm {
 
     /// The same without its number.
     #[must_use]
-    pub fn summary<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
+    pub fn summary(&self, now: &ZonedDateTime, language: UiLanguage) -> String {
         let lines = lines::of(match language {
             UiLanguage::De => Language::De,
             UiLanguage::En => Language::En,
@@ -314,7 +314,7 @@ impl Alarm {
 
     /// What is said when it rings.
     #[must_use]
-    pub fn words<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+    pub fn words(&self, now: &ZonedDateTime, language: Language) -> String {
         let lines = lines::of(language);
         let text = match (self.text.as_str(), self.clock) {
             ("", Some(c)) => {
@@ -324,7 +324,7 @@ impl Alarm {
             ("", None) => lines.time_is_up.clone(),
             (text, _) => text.to_owned(),
         };
-        if now.timestamp_millis() - self.at_ms <= LATE_MS {
+        if now.timestamp().as_millisecond() - self.at_ms <= LATE_MS {
             return text;
         }
         let what = if self.text.is_empty() {
@@ -352,21 +352,11 @@ pub(super) fn clean(text: &str) -> String {
 }
 
 /// `clock` on `date` in the zone of `now`; a time skipped by a clock change
-/// rings an hour later.
-pub(super) fn on_date<Tz: TimeZone>(
-    date: NaiveDate,
-    clock: NaiveTime,
-    now: &DateTime<Tz>,
-) -> Option<i64> {
-    let zone = now.timezone();
-    let local = date.and_time(clock);
-    match zone.from_local_datetime(&local) {
-        LocalResult::Single(t) | LocalResult::Ambiguous(t, _) => Some(t.timestamp_millis()),
-        LocalResult::None => zone
-            .from_local_datetime(&(local + TimeDelta::hours(1)))
-            .earliest()
-            .map(|t| t.timestamp_millis()),
-    }
+/// rings an hour later, one that comes twice rings the first time.
+pub(super) fn on_date(date: Date, clock: Time, now: &ZonedDateTime) -> Option<i64> {
+    let local = date.to_datetime(clock);
+    let at = now.time_zone().to_zoned_datetime(local).ok()?;
+    Some(at.timestamp().as_millisecond())
 }
 
 /// Alarms, soonest first.
@@ -396,18 +386,18 @@ impl AlarmList {
     ///
     /// # Errors
     /// [`AlarmError`] if the list is full or the time makes no sense.
-    pub fn add<Tz: TimeZone>(
+    pub fn add(
         &mut self,
         wish: AlarmWish,
         text: &str,
-        now: &DateTime<Tz>,
+        now: &ZonedDateTime,
     ) -> Result<Alarm, AlarmError> {
         if self.0.len() >= MAX_ALARMS {
             return Err(AlarmError::Full);
         }
         let (at_ms, clock, repeat) = match wish {
             AlarmWish::In { seconds } if (1..=MAX_SECONDS).contains(&seconds) => (
-                now.timestamp_millis() + i64::from(seconds) * 1000,
+                now.timestamp().as_millisecond() + i64::from(seconds) * 1000,
                 None,
                 Repeat::Once,
             ),
@@ -421,7 +411,7 @@ impl AlarmList {
                 if (recurrence::LEAST_MINUTES..=recurrence::MOST_MINUTES).contains(&minutes) =>
             {
                 (
-                    now.timestamp_millis() + i64::from(minutes) * MIN_MS,
+                    now.timestamp().as_millisecond() + i64::from(minutes) * MIN_MS,
                     None,
                     Repeat::Every(minutes),
                 )
@@ -449,8 +439,8 @@ impl AlarmList {
     /// Takes the first due alarm. One that repeats moves on to its next time
     /// and rings once, however many days have passed. What comes back every
     /// few hours is silent while it is `quiet`, and nobody needs a late one.
-    pub fn take_due<Tz: TimeZone>(&mut self, now: &DateTime<Tz>, quiet: bool) -> Option<Alarm> {
-        let now_ms = now.timestamp_millis();
+    pub fn take_due(&mut self, now: &ZonedDateTime, quiet: bool) -> Option<Alarm> {
+        let now_ms = now.timestamp().as_millisecond();
         while self.0.first()?.at_ms <= now_ms {
             let due = self.0.remove(0);
             let next = match (due.repeat, due.clock) {
@@ -566,14 +556,11 @@ impl Pomodoro {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::FixedOffset;
+    use crate::dates::moment;
+    use jiff::ToSpan as _;
 
-    fn time(day: u32, hour: u32, minute: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(7200)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 5, day, hour, minute, 0)
-            .single()
-            .expect("time")
+    fn time(day: u32, hour: u32, minute: u32) -> ZonedDateTime {
+        moment(5, day, hour, minute)
     }
 
     fn at(clock: &str, daily: bool) -> AlarmWish {
@@ -610,7 +597,7 @@ mod tests {
             assert_eq!(parse_seconds(text), None, "{text}");
         }
         let now = time(3, 8, 0);
-        let later = |seconds| now + TimeDelta::seconds(seconds);
+        let later = |seconds: i64| &now + seconds.seconds();
         let mut list = AlarmList::default();
         let timer = list
             .add(AlarmWish::In { seconds: 10 }, "", &now)
@@ -657,9 +644,9 @@ mod tests {
         let now = time(3, 8, 0);
         let mut list = AlarmList::default();
         let today = list.add(at("9:15", false), "", &now).expect("add");
-        assert_eq!(today.at_ms, time(3, 9, 15).timestamp_millis());
+        assert_eq!(today.at_ms, time(3, 9, 15).timestamp().as_millisecond());
         let tomorrow = list.add(at("8:00", false), "", &now).expect("add");
-        assert_eq!(tomorrow.at_ms, time(4, 8, 0).timestamp_millis());
+        assert_eq!(tomorrow.at_ms, time(4, 8, 0).timestamp().as_millisecond());
         assert_eq!(
             tomorrow.describe(&now, UiLanguage::De),
             "Nr. 2, morgen um 08:00"
@@ -668,6 +655,21 @@ mod tests {
             tomorrow.describe(&now, UiLanguage::En),
             "No. 2, tomorrow at 08:00"
         );
+    }
+
+    #[test]
+    fn a_clock_change_costs_no_alarm() {
+        let zone = jiff::tz::TimeZone::get("Europe/Berlin").expect("zone");
+        let rings = |month, day, before| {
+            let date = dates::date(2026, month, day).expect("day");
+            let now = moment(month, before, 12, 0).with_time_zone(zone.clone());
+            on_date(date, dates::time(2, 30).expect("time"), &now)
+        };
+        // In March there is no half past two, in October there are two.
+        let spring = moment(3, 29, 2, 30).timestamp().as_millisecond();
+        assert_eq!(rings(3, 29, 28), Some(spring), "03:30 summer time");
+        let autumn = moment(10, 25, 1, 30).timestamp().as_millisecond();
+        assert_eq!(rings(10, 25, 24), Some(autumn), "the first one");
     }
 
     #[test]
@@ -706,7 +708,7 @@ mod tests {
         assert_eq!(list.take_due(&now, false), None);
         assert_eq!(
             list.iter().next().map(|a| a.at_ms),
-            Some(time(10, 7, 0).timestamp_millis())
+            Some(time(10, 7, 0).timestamp().as_millisecond())
         );
         // Nobody heard it: once more, without a second daily one.
         list.put_back(due);
@@ -732,9 +734,15 @@ mod tests {
         assert_eq!(list.iter().count(), 1);
         let next = |list: &AlarmList| list.iter().next().map(|a| a.at_ms);
         assert_eq!(list.take_due(&time(3, 10, 0), true), None, "quiet hours");
-        assert_eq!(next(&list), Some(time(3, 11, 0).timestamp_millis()));
+        assert_eq!(
+            next(&list),
+            Some(time(3, 11, 0).timestamp().as_millisecond())
+        );
         assert_eq!(list.take_due(&time(4, 8, 30), false), None, "a day late");
-        assert_eq!(next(&list), Some(time(4, 9, 30).timestamp_millis()));
+        assert_eq!(
+            next(&list),
+            Some(time(4, 9, 30).timestamp().as_millisecond())
+        );
         // Something else that is due does not wait for it.
         list.add(at("9:30", false), "Zahnarzt", &time(4, 9, 0))
             .expect("add");

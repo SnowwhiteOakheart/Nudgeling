@@ -9,12 +9,14 @@
 //!   implementation with versioned schema migrations and FTS5 recall.
 //! * [`companion`] — the life with the user: bond, habits, needs, presence,
 //!   touch and alarms.
+//! * [`dates`] — small helpers for days and times.
 //! * [`initiative`] — the gates before it does something unasked.
 //! * [`mood`] — the [`mood::MoodEngine`] trait and a default engine with
 //!   baseline decay, stimuli, random mood swings and label hysteresis.
 
 pub mod anthropic;
 pub mod companion;
+pub mod dates;
 pub mod embedding;
 pub mod gemini;
 mod http;

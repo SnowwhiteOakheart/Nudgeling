@@ -408,7 +408,7 @@ fn day_and_month(text: &str) -> Option<(u32, u32)> {
         }
     };
     // A leap year, for the 29th of February.
-    chrono::NaiveDate::from_ymd_opt(2024, month, day).map(|_| (month, day))
+    crate::dates::date(2024, month, day).map(|_| (month, day))
 }
 
 #[cfg(test)]

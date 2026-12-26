@@ -1,7 +1,8 @@
 //! How often a reminder comes back: every day, on some days of the week or
 //! every few minutes or hours.
 
-use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Weekday};
+use jiff::civil::{Date, Weekday};
+use jiff::{ToSpan as _, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use super::alarms::{ClockTime, on_date};
@@ -29,7 +30,7 @@ impl Weekdays {
     /// The same days and `day`.
     #[must_use]
     pub fn with(self, day: Weekday) -> Self {
-        Self(self.0 | 1 << day.num_days_from_monday())
+        Self(self.0 | 1 << day.to_monday_zero_offset())
     }
 
     /// Bit 0 is Monday; anything beyond Sunday is ignored.
@@ -41,7 +42,7 @@ impl Weekdays {
     /// Whether `day` is one of them.
     #[must_use]
     pub fn has(self, day: Weekday) -> bool {
-        self.0 & (1 << day.num_days_from_monday()) != 0
+        self.0 & (1 << day.to_monday_zero_offset()) != 0
     }
 
     /// No day at all.
@@ -89,7 +90,7 @@ impl Repeat {
     }
 
     /// Whether it rings on `date`.
-    fn fits(self, date: NaiveDate) -> bool {
+    fn fits(self, date: Date) -> bool {
         match self {
             Self::On(days) => days.has(date.weekday()),
             _ => true,
@@ -129,20 +130,15 @@ impl Repeat {
 
 /// Next time after `now` that it is `clock` on a day that fits. Counted in
 /// calendar days, so a clock change does not shift it.
-pub(super) fn next_at<Tz: TimeZone>(
-    clock: ClockTime,
-    repeat: Repeat,
-    now: &DateTime<Tz>,
-) -> Option<i64> {
+pub(super) fn next_at(clock: ClockTime, repeat: Repeat, now: &ZonedDateTime) -> Option<i64> {
     let time = clock.time()?;
     // A week and a day: today's time may be over.
-    now.naive_local()
-        .date()
-        .iter_days()
+    now.date()
+        .series(1_i64.days())
         .take(8)
         .filter(|date| repeat.fits(*date))
         .filter_map(|date| on_date(date, time, now))
-        .find(|at| *at > now.timestamp_millis())
+        .find(|at| *at > now.timestamp().as_millisecond())
 }
 
 /// A habit it joins in, so that a reminder is more than words.
@@ -204,22 +200,18 @@ impl Habit {
 mod tests {
     use super::super::lines;
     use super::*;
-    use chrono::{FixedOffset, TimeDelta};
+    use crate::dates::moment;
     use nudgeling_protocol::Language;
 
     /// May 2026 begins on a Friday.
-    fn time(day: u32, hour: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(7200)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 5, day, hour, 0, 0)
-            .single()
-            .expect("time")
+    fn time(day: u32, hour: u32) -> ZonedDateTime {
+        moment(5, day, hour, 0)
     }
 
-    fn next(repeat: Repeat, now: &DateTime<FixedOffset>) -> DateTime<FixedOffset> {
+    fn next(repeat: Repeat, now: &ZonedDateTime) -> ZonedDateTime {
         let clock = ClockTime { hour: 9, minute: 0 };
         let at = next_at(clock, repeat, now).expect("some day");
-        *now + TimeDelta::milliseconds(at - now.timestamp_millis())
+        now + (at - now.timestamp().as_millisecond()).milliseconds()
     }
 
     #[test]
@@ -227,7 +219,7 @@ mod tests {
         let workdays = Repeat::On(Weekdays::WORKDAYS);
         assert_eq!(next(workdays, &time(1, 8)), time(1, 9));
         assert_eq!(next(workdays, &time(1, 9)), time(4, 9), "over the weekend");
-        let fridays = Repeat::on([Weekday::Fri].into_iter().collect());
+        let fridays = Repeat::on([Weekday::Friday].into_iter().collect());
         assert_eq!(next(fridays, &time(1, 9)), time(8, 9), "a week later");
         assert_eq!(next(Repeat::Daily, &time(1, 9)), time(2, 9));
         assert_eq!(Repeat::on(Weekdays::ALL), Repeat::Daily);
@@ -236,7 +228,7 @@ mod tests {
 
     #[test]
     fn says_how_often() {
-        let days = [Weekday::Wed, Weekday::Mon, Weekday::Fri];
+        let days = [Weekday::Wednesday, Weekday::Monday, Weekday::Friday];
         for (repeat, german, english) in [
             (Repeat::Once, "", ""),
             (Repeat::Daily, "jeden Tag", "every day"),

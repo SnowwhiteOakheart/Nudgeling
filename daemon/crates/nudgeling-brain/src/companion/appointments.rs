@@ -3,8 +3,11 @@
 //! ([`MemoryStore::appointments`](crate::memory::MemoryStore::appointments));
 //! this is the list the program works with.
 
-use chrono::{DateTime, Duration, NaiveDate, TimeZone};
+use jiff::civil::Date;
+use jiff::{ToSpan as _, ZonedDateTime};
 use nudgeling_protocol::Language;
+
+use crate::dates;
 
 use super::alarms::{ClockTime, clean, on_date, when};
 use super::lines::{self, Lines};
@@ -39,7 +42,7 @@ pub enum AppointmentError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppointmentWish {
     /// The day.
-    pub day: NaiveDate,
+    pub day: Date,
     /// Local time.
     pub clock: ClockTime,
     /// How long; missing = [`USUAL_MINUTES`].
@@ -81,13 +84,13 @@ impl Appointment {
 
     /// `"morgen um 14:00"`.
     #[must_use]
-    pub fn when<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+    pub fn when(&self, now: &ZonedDateTime, language: Language) -> String {
         when(self.starts_ms, now, lines::of(language))
     }
 
     /// `"morgen um 14:00 (Zahnarzt)"`, for lists that are read out.
     #[must_use]
-    pub fn summary<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+    pub fn summary(&self, now: &ZonedDateTime, language: Language) -> String {
         let when = self.when(now, language);
         if self.title.is_empty() {
             return when;
@@ -97,10 +100,10 @@ impl Appointment {
 
     /// The same with its end, for the menu and the language model.
     #[must_use]
-    pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
+    pub fn describe(&self, now: &ZonedDateTime, language: Language) -> String {
         let mut out = self.when(now, language);
-        if let Some(end) = now.timezone().timestamp_millis_opt(self.ends_ms).earliest() {
-            out.push_str(&format!("–{}", end.naive_local().format("%H:%M")));
+        if let Some(end) = dates::local(self.ends_ms, now.time_zone()) {
+            out.push_str(&format!("–{}", end.strftime("%H:%M")));
         }
         if !self.title.is_empty() {
             out.push_str(&format!(", „{}“", self.title));
@@ -108,9 +111,8 @@ impl Appointment {
         out
     }
 
-    fn day<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Option<NaiveDate> {
-        let at = now.timezone().timestamp_millis_opt(self.starts_ms);
-        Some(at.earliest()?.naive_local().date())
+    fn day(&self, now: &ZonedDateTime) -> Option<Date> {
+        dates::local(self.starts_ms, now.time_zone()).map(|at| at.date())
     }
 
     const fn runs(&self, now_ms: i64) -> bool {
@@ -172,12 +174,12 @@ impl Appointments {
     ///
     /// # Errors
     /// [`AppointmentError`] if the list is full or the time makes no sense.
-    pub fn add<Tz: TimeZone>(
+    pub fn add(
         &mut self,
         wish: &AppointmentWish,
-        now: &DateTime<Tz>,
+        now: &ZonedDateTime,
     ) -> Result<Appointment, AppointmentError> {
-        let now_ms = now.timestamp_millis();
+        let now_ms = now.timestamp().as_millisecond();
         if self.ahead(now_ms).count() >= MOST {
             return Err(AppointmentError::Full);
         }
@@ -271,19 +273,16 @@ impl Appointments {
     }
 
     /// Those that begin on the day of `now` and are not over.
-    pub fn today<'a, Tz: TimeZone>(
-        &'a self,
-        now: &'a DateTime<Tz>,
-    ) -> impl Iterator<Item = &'a Appointment> {
-        let today = now.naive_local().date();
-        self.ahead(now.timestamp_millis())
+    pub fn today<'a>(&'a self, now: &'a ZonedDateTime) -> impl Iterator<Item = &'a Appointment> {
+        let today = now.date();
+        self.ahead(now.timestamp().as_millisecond())
             .filter(move |a| a.day(now) == Some(today))
     }
 
     /// The last one of the day before, if it has a title to ask about.
     #[must_use]
-    pub fn yesterday<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Option<&Appointment> {
-        let yesterday = now.naive_local().date() - Duration::days(1);
+    pub fn yesterday(&self, now: &ZonedDateTime) -> Option<&Appointment> {
+        let yesterday = now.date() - 1.days();
         self.0
             .iter()
             .rfind(|a| !a.title.is_empty() && a.day(now) == Some(yesterday))
@@ -300,19 +299,15 @@ impl Appointments {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::FixedOffset;
+    use crate::dates::moment;
 
-    fn time(day: u32, hour: u32, minute: u32) -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(3600)
-            .expect("offset")
-            .with_ymd_and_hms(2026, 3, day, hour, minute, 0)
-            .single()
-            .expect("time")
+    fn time(day: u32, hour: u32, minute: u32) -> ZonedDateTime {
+        moment(3, day, hour, minute)
     }
 
     fn wish(day: u32, hour: u32, title: &str) -> AppointmentWish {
         AppointmentWish {
-            day: NaiveDate::from_ymd_opt(2026, 3, day).expect("day"),
+            day: crate::dates::date(2026, 3, day).expect("day"),
             clock: ClockTime { hour, minute: 0 },
             minutes: None,
             title: title.to_owned(),
@@ -331,7 +326,7 @@ mod tests {
             dentist.describe(&now, Language::De),
             "morgen um 14:00–15:00, „Zahnarzt“"
         );
-        let at = |hour, minute| time(3, hour, minute).timestamp_millis();
+        let at = |hour, minute| time(3, hour, minute).timestamp().as_millisecond();
         assert_eq!(all.take_reminder(at(13, 49)), None);
         assert!(all.take_reminder(at(13, 50)).is_some());
         assert_eq!(all.take_reminder(at(13, 51)), None);
@@ -348,7 +343,7 @@ mod tests {
         let mut all = Appointments::default();
         all.add(&wish(2, 10, "Team-Meeting"), &now).expect("add");
         all.add(&wish(2, 10, "Zahnarzt"), &now).expect("add");
-        let at = |hour, minute| time(2, hour, minute).timestamp_millis();
+        let at = |hour, minute| time(2, hour, minute).timestamp().as_millisecond();
         assert_eq!(all.meeting(at(9, 59)), None);
         let runs = all.meeting(at(10, 0)).expect("runs");
         assert_eq!(runs.title, "Team-Meeting");
@@ -371,7 +366,7 @@ mod tests {
     #[test]
     fn finds_the_one_that_is_meant() {
         let now = time(2, 9, 0);
-        let now_ms = now.timestamp_millis();
+        let now_ms = now.timestamp().as_millisecond();
         let mut all = Appointments::default();
         assert_eq!(all.meant("", now_ms), None);
         all.add(&wish(3, 14, "Zahnarzt"), &now).expect("add");
@@ -388,13 +383,13 @@ mod tests {
         let mut all = Appointments::default();
         all.add(&wish(2, 14, "Kino"), &time(2, 9, 0)).expect("add");
         let today = time(3, 9, 0);
-        assert!(!all.clear_past(today.timestamp_millis()));
+        assert!(!all.clear_past(today.timestamp().as_millisecond()));
         assert_eq!(all.today(&today).count(), 0);
         assert_eq!(
             all.yesterday(&today).map(|a| a.title.as_str()),
             Some("Kino")
         );
-        assert!(all.clear_past(time(4, 16, 0).timestamp_millis()));
+        assert!(all.clear_past(time(4, 16, 0).timestamp().as_millisecond()));
         assert!(all.all().is_empty());
     }
 

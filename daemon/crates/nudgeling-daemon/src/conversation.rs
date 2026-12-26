@@ -14,8 +14,8 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use chrono::Local;
 use futures_util::StreamExt;
+use jiff::ZonedDateTime;
 use nudgeling_brain::companion::character::Trait;
 use nudgeling_brain::companion::{Now, lines};
 use nudgeling_brain::llm::{
@@ -1058,7 +1058,7 @@ impl Conversation {
         let prompts = language.of_prompts();
         let mut note = String::from(prompts.pick("[Kontext: ", "[Context: "));
         if let Some(companion) = &self.companion {
-            note.push_str(&life::lock(companion).prompt_note(&Local::now()));
+            note.push_str(&life::lock(companion).prompt_note(&ZonedDateTime::now()));
             note.push(' ');
         }
         note.push_str(&hint);
@@ -1302,7 +1302,7 @@ impl Conversation {
         let started = Instant::now();
         self.feel(Stimulus::ConversationTurn);
         if let Some(companion) = &self.companion {
-            life::lock(companion).talked(Now::at(&Local::now()));
+            life::lock(companion).talked(Now::at(&ZonedDateTime::now()));
         }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,

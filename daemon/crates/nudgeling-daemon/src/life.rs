@@ -14,7 +14,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use chrono::{DateTime, Local, NaiveDate, Timelike as _};
+use jiff::ZonedDateTime;
+use jiff::civil::Date;
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::hello::{News, Wants};
@@ -100,7 +101,7 @@ const COMES_WITHIN: Duration = Duration::from_secs(15);
 /// Running number of the day, for the windows in use.
 #[must_use]
 pub fn today() -> i64 {
-    i64::from(chrono::Datelike::num_days_from_ce(&Local::now()))
+    nudgeling_brain::dates::number_of(ZonedDateTime::now().date())
 }
 
 /// Locks the companion; a poisoned lock is still usable.
@@ -135,7 +136,7 @@ pub fn load_companion(
         state,
         temperament,
         seed,
-        Now::at(&Local::now()),
+        Now::at(&ZonedDateTime::now()),
     )))
 }
 
@@ -211,11 +212,10 @@ fn place_to_watch(screens: &[ScreenRect], game: ScreenRect, at: ScreenPoint) -> 
 
 /// How much it is evening, `0.0..=1.0` in steps nobody sees. Who has set the
 /// desktop to dark gets softer light all day.
-fn evening(time: &DateTime<Local>, is_dark: bool) -> f32 {
+fn evening(time: &ZonedDateTime, is_dark: bool) -> f32 {
     const DARK_DESKTOP: f32 = 0.6;
     const STEPS: f32 = 20.0;
-    #[allow(clippy::cast_precision_loss)]
-    let hour = time.num_seconds_from_midnight() as f32 / 3600.0;
+    let hour = f32::from(time.hour()) + f32::from(time.minute()) / 60.0;
     let morning = 1.0 - ((hour - 6.5) / 2.0).clamp(0.0, 1.0);
     let night = ((hour - 18.0) / 2.5).clamp(0.0, 1.0);
     let most = morning
@@ -405,7 +405,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
             .map(|first| FirstItem {
                 title: first.title(language).to_owned(),
                 day: state.album.day(first).map(|day| {
-                    day.format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                    day.strftime(language.pick("%d.%m.%Y", "%Y-%m-%d"))
                         .to_string()
                 }),
                 photo: None,
@@ -418,7 +418,7 @@ fn album(state: &CompanionState, language: UiLanguage) -> DaemonToStage {
                 id: page.day.to_string(),
                 day: page
                     .day
-                    .format(language.pick("%d.%m.%Y", "%Y-%m-%d"))
+                    .strftime(language.pick("%d.%m.%Y", "%Y-%m-%d"))
                     .to_string(),
                 text: page.text.clone(),
             })
@@ -577,7 +577,7 @@ struct Senses {
     /// It is on its way back to its monitor; not again before this.
     next_way_home: Option<Instant>,
     /// The weather it wants to mention, on that day.
-    sky: Option<(NaiveDate, Stir)>,
+    sky: Option<(Date, Stir)>,
     /// When it shows again how the weather feels (ms).
     feels_at: Option<i64>,
     /// It said so already; not again before this.
@@ -637,7 +637,9 @@ impl Life {
             notes: Arc::default(),
             voice_wait: Arc::default(),
             news: Arc::default(),
-            initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
+            initiative: Arc::new(Mutex::new(Initiative::new(
+                Now::at(&ZonedDateTime::now()).ms,
+            ))),
             nudges: None,
             notices: Arc::default(),
             swats: Arc::default(),
@@ -824,7 +826,7 @@ impl Life {
     /// # Errors
     /// What holds it back.
     pub fn may_nudge(&self) -> Result<(), Gate> {
-        self.check_gates(Now::at(&Local::now()))
+        self.check_gates(Now::at(&ZonedDateTime::now()))
     }
 
     fn check_gates(&self, now: Now) -> Result<(), Gate> {
@@ -868,7 +870,7 @@ impl Life {
     /// Seeks attention whatever holds it back, for debugging; as it likes, or
     /// `how`. `true` if it starts.
     pub fn seek_attention_now(&self, how: Option<Attention>) -> bool {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         match how {
             Some(Attention::Push) => self.push_a_window(now),
             Some(Attention::Squeeze) => self.squeeze_a_window(now),
@@ -1350,11 +1352,11 @@ impl Life {
         let language = self.settings().ui_language;
         let mood = self.lock_mood().snapshot().label;
         let doing = self.pastimes.doing();
-        let day = self.everyday.for_stage(&Local::now());
+        let day = self.everyday.for_stage(&ZonedDateTime::now());
         let news = {
             let companion = lock(&self.companion);
             let state = companion.state();
-            let time = Local::now();
+            let time = ZonedDateTime::now();
             let inner = DaemonToStage::InnerLife {
                 needs: companion.need_bars(),
                 feeling: companion
@@ -1494,7 +1496,7 @@ impl Life {
             let engine = self.lock_mood();
             (engine.vector(), engine.baseline())
         };
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         let its_mood = lock(&self.companion).moves_in(file, now, mood, resting);
         if let Some(mood) = its_mood {
             let snapshot = self.lock_mood().set(mood);
@@ -1505,7 +1507,7 @@ impl Life {
 
     /// The user chose something to do together in the menu.
     pub fn do_together(&self, reflexes: &Reflexes, what: Together) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         lock(&self.companion).rouse(now);
         if let Some(reaction) = reflexes.together(what) {
@@ -1640,7 +1642,7 @@ impl Life {
 
     /// The ball came back, or they stopped playing.
     pub fn played_ball(&self, state: BallState) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let reaction = {
             let mut companion = lock(&self.companion);
@@ -1689,12 +1691,13 @@ impl Life {
             HandstandState::Down | HandstandState::Failed | HandstandState::Fell => None,
         };
         if state == HandstandState::Up {
-            lock(&self.companion).upside_down(Now::at(&Local::now()));
+            lock(&self.companion).upside_down(Now::at(&ZonedDateTime::now()));
             self.photographs();
         } else {
             // One learns from the failed ones too.
             let went_well = state == HandstandState::Down;
-            let about = lock(&self.companion).handstand_over(Now::at(&Local::now()), went_well);
+            let about =
+                lock(&self.companion).handstand_over(Now::at(&ZonedDateTime::now()), went_well);
             if let Some(reaction) = about {
                 self.lock_stage().stunt = None;
                 self.react(reaction);
@@ -1744,7 +1747,8 @@ impl Life {
 
     /// The user sees how a throw or a round ended; now it talks about it.
     pub fn shown(&self, reflexes: &Reflexes, what: Shown) {
-        self.lock_initiative().attention(Now::at(&Local::now()).ms);
+        self.lock_initiative()
+            .attention(Now::at(&ZonedDateTime::now()).ms);
         let Some(reaction) = reflexes.shown(what) else {
             return;
         };
@@ -1782,7 +1786,7 @@ impl Life {
     /// The visitor has to go; an invited one may stay in the quiet hours.
     pub(crate) fn must_be_alone(&self, invited: bool) -> bool {
         let hours = self.settings().quiet_hours;
-        let minute = Now::at(&Local::now()).minute;
+        let minute = Now::at(&ZonedDateTime::now()).minute;
         (!invited && is_quiet(minute, (hours.from, hours.to)))
             || self.hub.connected_stages() == 0
             || !self.everyday.discretion().may_begin()
@@ -1810,7 +1814,7 @@ impl Life {
         self.has_visitor.store(visitor, Ordering::Relaxed);
         if visitor {
             // Also out of bed, if the user invited somebody in the night.
-            lock(&self.companion).rouse(Now::at(&Local::now()));
+            lock(&self.companion).rouse(Now::at(&ZonedDateTime::now()));
             self.wake_up();
             self.pastimes.stop();
         }
@@ -1821,7 +1825,7 @@ impl Life {
         tracing::info!("welcomes the visitor");
         let reaction = {
             let mut companion = lock(&self.companion);
-            companion.first(Now::at(&Local::now()), First::Visit);
+            companion.first(Now::at(&ZonedDateTime::now()), First::Visit);
             companion.remarks(Topic::FriendComes)
         };
         self.photographs();
@@ -1861,7 +1865,7 @@ impl Life {
     pub fn dressed(&self) {
         let reaction = {
             let mut companion = lock(&self.companion);
-            companion.first(Now::at(&Local::now()), First::Dressed);
+            companion.first(Now::at(&ZonedDateTime::now()), First::Dressed);
             companion.remarks(Topic::WearsNew)
         };
         self.react(reaction);
@@ -1891,7 +1895,7 @@ impl Life {
             let mut companion = lock(&self.companion);
             let is_discreet = companion.is_discreet();
             let all_right = &lines::of(companion.language()).all_right;
-            let reaction = companion.finish_task(Now::at(&Local::now()), id);
+            let reaction = companion.finish_task(Now::at(&ZonedDateTime::now()), id);
             reaction.map(|reaction| Reaction {
                 line: if is_discreet {
                     Some(all_right.clone())
@@ -1944,7 +1948,7 @@ impl Life {
         const PATIENCE: Duration = Duration::from_secs(8);
         let turn = self.forgets_reading();
         let hours = self.settings().quiet_hours;
-        let minute = Now::at(&Local::now()).minute;
+        let minute = Now::at(&ZonedDateTime::now()).minute;
         let may = self.everyday.discretion().may_speak()
             && !is_quiet(minute, (hours.from, hours.to))
             && !self.is_hidden();
@@ -1985,7 +1989,7 @@ impl Life {
         let mood = self.lock_mood().snapshot().label;
         let sleepy = mood == MoodLabel::Sleepy;
         let spot = self.lock_stage().spot();
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let (reaction, blushes) = {
             let mut companion = lock(&self.companion);
@@ -2018,7 +2022,7 @@ impl Life {
 
     /// It finished a snack from the user.
     pub fn fed(&self, food: Food) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let reaction = {
             let mut companion = lock(&self.companion);
@@ -2030,7 +2034,7 @@ impl Life {
 
     /// They play hide and seek.
     pub fn hid(&self, state: HideState) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         self.pastimes.stop();
         let reaction = lock(&self.companion).hid(now, state);
@@ -2039,7 +2043,7 @@ impl Life {
 
     /// A game on the board in the menu is over.
     pub fn finished_board(&self, result: BoardResult) {
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).finished_board(now, result);
         self.react(reaction);
@@ -2048,7 +2052,7 @@ impl Life {
     /// The user carries the avatar around or let go of it.
     pub fn carried(&self, state: CarryState, drop_px: u32) {
         let spot = self.lock_stage().spot();
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         *self.lock_carried() = Some(Instant::now());
         // The user may put it anywhere.
@@ -2158,7 +2162,7 @@ impl Life {
     pub(crate) fn makes(&self, noise: Noise) {
         let settings = self.settings();
         let hours = settings.quiet_hours;
-        let minute = Now::at(&Local::now()).minute;
+        let minute = Now::at(&ZonedDateTime::now()).minute;
         let held = self.everyday.discretion();
         let may = settings.noises
             && settings.noises_volume > 0
@@ -2227,7 +2231,7 @@ impl Life {
             return self.whispers(reaction);
         }
         self.come_out().await;
-        lock(&self.companion).rouse(Now::at(&Local::now()));
+        lock(&self.companion).rouse(Now::at(&ZonedDateTime::now()));
         self.wake_up();
         self.show(reaction);
         let line = reaction.line.as_deref().unwrap_or_default();
@@ -2271,7 +2275,10 @@ impl Life {
                 None if !held.may_tell_private() && !alarm.text.is_empty() => {
                     (companion.words(Topic::AlarmDiscreet), true)
                 }
-                None => (alarm.words(&Local::now(), companion.language()), false),
+                None => (
+                    alarm.words(&ZonedDateTime::now(), companion.language()),
+                    false,
+                ),
             }
         };
         let told = self
@@ -2369,7 +2376,7 @@ impl Life {
             runner.give_back(true);
         }
         self.puts_icons_back().await;
-        self.feel_typing(Now::at(&Local::now()), false);
+        self.feel_typing(Now::at(&ZonedDateTime::now()), false);
         let ears = self.lock_ears().take();
         drop(ears);
         // Shut down before the user was told: it rings after the restart.
@@ -2381,7 +2388,7 @@ impl Life {
 
     async fn tick(&self, bell: &mut Bell) {
         self.comments_on_stunt();
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         // Without idle detection the user counts as there; only touching or
         // talking then counts as an arrival.
         let idle = self.desktop.idle_time().ok();
@@ -2421,7 +2428,7 @@ impl Life {
             return; // Nobody could notice anything; alarms wait.
         }
         if Instant::now() >= bell.next {
-            let due = lock(&self.companion).take_due_alarm(&Local::now(), quiet);
+            let due = lock(&self.companion).take_due_alarm(&ZonedDateTime::now(), quiet);
             if let Some(alarm) = due {
                 bell.ringing = Some(alarm.clone());
                 if !self.ring(alarm).await {
@@ -2438,7 +2445,7 @@ impl Life {
                 self.announce(&reaction).await;
                 return;
             }
-            if let Some((id, line)) = self.everyday.take_reminder(&Local::now()) {
+            if let Some((id, line)) = self.everyday.take_reminder(&ZonedDateTime::now()) {
                 if !self.reminds(id, line).await {
                     bell.next = Instant::now() + RETRY_AFTER;
                 }
@@ -2716,7 +2723,9 @@ impl Life {
             let _ = tell.send(News {
                 weather: weather.filter(|_| wants.weather),
                 past: past.filter(|_| wants.past),
-                day: wants.day.then(|| life.everyday.day_ahead(&Local::now())),
+                day: wants
+                    .day
+                    .then(|| life.everyday.day_ahead(&ZonedDateTime::now())),
             });
         });
         None
@@ -2739,7 +2748,7 @@ impl Life {
         if report.today.stirs().is_some() && report.today.sky == report.sky {
             self.lock_senses().feels_at = Some(now.ms + FEELS_EVERY_MS);
             // The day of the figure begins later than that of the weather.
-            let today = Local::now().date_naive();
+            let today = ZonedDateTime::now().date();
             self.weather.thought_about(today).await;
         }
         topic
@@ -2929,7 +2938,7 @@ impl Life {
             let pomodoro = companion.state().pomodoro.as_ref();
             pomodoro
                 .filter(|p| p.phase == Phase::Work)
-                .map(|p| p.minutes_left(Now::at(&Local::now()).ms))
+                .map(|p| p.minutes_left(Now::at(&ZonedDateTime::now()).ms))
         };
         match left.and_then(|minutes| u64::try_from(minutes).ok()) {
             Some(minutes) => self.body().works_along(Duration::from_secs(minutes * 60)),
@@ -2943,7 +2952,7 @@ impl Life {
         if !may_talk || now.minute >= EVENING {
             return None;
         }
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         let seen = self.lock_senses().sky.take();
         // What it did not get to say yesterday is no news any more.
         if let Some((_, stir)) = seen.filter(|(day, _)| *day == today) {
@@ -2972,7 +2981,7 @@ impl Life {
         if !may || now.minute >= EVENING {
             return None;
         }
-        let stir = self.weather.feels(Local::now().date_naive())?;
+        let stir = self.weather.feels(ZonedDateTime::now().date())?;
         let mut senses = self.lock_senses();
         let is_time = senses.feels_at.is_some_and(|at| now.ms >= at);
         if is_time || senses.feels_at.is_none() {
@@ -3140,7 +3149,7 @@ impl Life {
         let words = {
             let mut companion = lock(&self.companion);
             if activity == Activity::Sleep {
-                companion.lie_down(Now::at(&Local::now()));
+                companion.lie_down(Now::at(&ZonedDateTime::now()));
             }
             let tells = companion.roll() < TELLS;
             tells.then(|| companion.remarks(Pastime::of(activity).begins))
@@ -3219,6 +3228,7 @@ fn store(memory: &dyn MemoryStore, state: &CompanionState) -> anyhow::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jiff::ToSpan as _;
     use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
     use nudgeling_brain::companion::play::Prank;
     use nudgeling_brain::memory::SqliteMemoryStore;
@@ -3251,7 +3261,7 @@ mod tests {
         let first = life(Arc::new(MockDesktop::new()), Arc::clone(&memory));
         first.touched(TouchKind::Tap, TouchZone::Head);
         lock(first.companion())
-            .add_alarm(AlarmWish::in_minutes(5), "Tee", &Local::now())
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &ZonedDateTime::now())
             .expect("alarm");
         let before = lock(first.companion()).state().clone();
         assert!(first.save().await);
@@ -3320,7 +3330,7 @@ mod tests {
         let at = |minutes: i64, minute| Now {
             ms: minutes * 60_000,
             minute,
-            ..Now::at(&Local::now())
+            ..Now::at(&ZonedDateTime::now())
         };
         assert_eq!(life.feel_weather(at(0, 600), true), None, "not at once");
         assert_eq!(life.feel_weather(at(46, 600), false), None, "typing");
@@ -3328,12 +3338,12 @@ mod tests {
         assert_eq!(life.feel_weather(at(46, 600), true), Some(stir));
         assert_eq!(life.feel_weather(at(47, 600), true), None);
 
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         life.weather.thought_about(today).await;
         life.lock_senses().sky = Some((today, stir));
         assert_eq!(life.mention_weather(at(48, 600), true), Some(stir));
         assert_eq!(life.mention_weather(at(49, 600), true), None, "once");
-        let yesterday = today.pred_opt().expect("day");
+        let yesterday = today.yesterday().expect("day");
         life.lock_senses().sky = Some((yesterday, stir));
         assert_eq!(life.mention_weather(at(50, 600), true), None);
     }
@@ -3441,7 +3451,7 @@ mod tests {
             playfulness: 0.8,
         });
 
-        let mut later = Now::at(&Local::now());
+        let mut later = Now::at(&ZonedDateTime::now());
         later.ms += 31 * 60_000;
         assert_eq!(
             life.check_gates(later),
@@ -3465,7 +3475,7 @@ mod tests {
         desktop.insert_window(window(2, 0, true));
         let memory = memory();
         let life = life(desktop, Arc::clone(&memory));
-        let mut now = Now::at(&Local::now());
+        let mut now = Now::at(&ZonedDateTime::now());
         let day = today();
         let kept = || memory.windows_of(day, 9).expect("windows");
         memory.note_window(day, "alt", "x", 1).expect("note");
@@ -3491,7 +3501,7 @@ mod tests {
     #[tokio::test]
     async fn alarms_wait_until_somebody_can_notice() {
         let life = life(Arc::new(MockDesktop::new()), memory());
-        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        let past = ZonedDateTime::now() - 10.minutes();
         lock(life.companion())
             .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
@@ -3500,7 +3510,7 @@ mod tests {
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
         // Even if it was already taken.
         let alarm = lock(life.companion())
-            .take_due_alarm(&Local::now(), false)
+            .take_due_alarm(&ZonedDateTime::now(), false)
             .expect("due");
         assert!(!life.ring(alarm).await);
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
@@ -3512,7 +3522,7 @@ mod tests {
         life.hidden().send_replace(true);
         life.tick(&mut Bell::new()).await;
         assert!(life.is_hidden(), "nothing to tell");
-        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        let past = ZonedDateTime::now() - 10.minutes();
         lock(life.companion())
             .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
@@ -3529,18 +3539,18 @@ mod tests {
             Arc::clone(life.companion()),
             None,
         );
-        let starts = Local::now() - chrono::TimeDelta::minutes(1);
+        let starts = ZonedDateTime::now() - 1.minutes();
         let wish = nudgeling_brain::companion::appointments::AppointmentWish {
-            day: starts.date_naive(),
+            day: starts.date(),
             clock: ClockTime {
-                hour: chrono::Timelike::hour(&starts),
-                minute: chrono::Timelike::minute(&starts),
+                hour: u32::try_from(starts.hour()).expect("hour"),
+                minute: u32::try_from(starts.minute()).expect("minute"),
             },
             minutes: Some(60),
             title: "Planung".into(),
             is_meeting: Some(true),
         };
-        let before = starts - chrono::TimeDelta::minutes(2);
+        let before = &starts - 2.minutes();
         everyday.add(&wish, &before).expect("appointment");
         life.with_everyday(everyday)
     }
@@ -3550,12 +3560,12 @@ mod tests {
         let life = in_a_meeting(life(Arc::new(MockDesktop::new()), memory()));
         life.hub.pretend_stage();
         let mut sent = life.hub.subscribe_commands();
-        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        let past = ZonedDateTime::now() - 10.minutes();
         lock(life.companion())
             .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         let alarm = lock(life.companion())
-            .take_due_alarm(&Local::now(), false)
+            .take_due_alarm(&ZonedDateTime::now(), false)
             .expect("due");
         assert!(life.ring(alarm).await);
         let mut bubbles = 0;
@@ -3579,12 +3589,12 @@ mod tests {
         let life = in_a_meeting(life(Arc::new(MockDesktop::new()), memory()));
         life.hub.pretend_stage();
         life.hidden().send_replace(true);
-        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        let past = ZonedDateTime::now() - 10.minutes();
         lock(life.companion())
             .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         let alarm = lock(life.companion())
-            .take_due_alarm(&Local::now(), false)
+            .take_due_alarm(&ZonedDateTime::now(), false)
             .expect("due");
         assert!(!life.ring(alarm).await);
         assert!(life.is_hidden(), "it does not come out");
@@ -3671,10 +3681,10 @@ mod tests {
 
     /// Reaches the point where a greeting on a new day is due.
     fn comes_on_a_new_day(life: &Life) -> Now {
-        let before = Now::at(&Local::now());
+        let before = Now::at(&ZonedDateTime::now());
         let mut next = before;
         next.ms += 24 * 3_600_000;
-        next.day = before.day.succ_opt().expect("day");
+        next.day = before.day.tomorrow().expect("day");
         let mut companion = lock(life.companion());
         companion.user_active(before);
         companion.take_greeting(before, &News::default());
@@ -3694,7 +3704,7 @@ mod tests {
         let life = life(Arc::new(MockDesktop::new()), memory());
         let life = life.with_weather(Weather::knowing(snow));
         let nothing = Some(News::default());
-        let now = Now::at(&Local::now());
+        let now = Now::at(&ZonedDateTime::now());
         assert_eq!(life.news_for_greeting(now), nothing, "nobody came");
         let now = comes_on_a_new_day(&life);
         assert_eq!(life.news_for_greeting(now), None, "looks out first");
@@ -3710,7 +3720,7 @@ mod tests {
         .expect("an answer");
         assert_eq!(news.weather, Some(Topic::GreetSnow));
         assert_eq!(news.past, None, "without a language model");
-        let today = Local::now().date_naive();
+        let today = ZonedDateTime::now().date();
         assert!(!life.weather.is_curious(today), "said so already");
         let greeting = lock(life.companion()).take_greeting(now, &news);
         assert!(greeting.and_then(|g| g.line).is_some());
@@ -3752,7 +3762,7 @@ mod tests {
     #[tokio::test]
     async fn sleeps_in_the_quiet_hours_until_it_is_touched() {
         let life = life(Arc::new(MockDesktop::new()), memory());
-        let mut now = Now::at(&Local::now());
+        let mut now = Now::at(&ZonedDateTime::now());
         now.ms += 4 * 60_000;
         assert!(!life.sleep_or_wake(now, false, Some(Duration::ZERO)));
         assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
@@ -3766,7 +3776,7 @@ mod tests {
     #[tokio::test]
     async fn gets_up_for_a_visitor() {
         let life = life(Arc::new(MockDesktop::new()), memory());
-        let mut now = Now::at(&Local::now());
+        let mut now = Now::at(&ZonedDateTime::now());
         now.ms += 4 * 60_000;
         assert!(life.sleep_or_wake(now, true, Some(Duration::ZERO)));
         life.receives(true);
@@ -3781,7 +3791,7 @@ mod tests {
     async fn counts_keys_only_if_the_user_wants_it() {
         let desktop = Arc::new(MockDesktop::new());
         let life = life(Arc::clone(&desktop), memory());
-        let mut now = Now::at(&Local::now());
+        let mut now = Now::at(&ZonedDateTime::now());
         life.feel_typing(now, true);
         desktop.press_keys(5);
         now.ms += 1000;
@@ -3796,7 +3806,7 @@ mod tests {
     async fn notices_the_battery() {
         let desktop = Arc::new(MockDesktop::new());
         let life = life(Arc::clone(&desktop), memory());
-        let mut now = Now::at(&Local::now());
+        let mut now = Now::at(&ZonedDateTime::now());
         desktop.set_power(Some(nudgeling_desktop::Power {
             percent: 9,
             is_plugged_in: false,
@@ -3884,7 +3894,7 @@ mod tests {
     #[tokio::test]
     async fn gets_its_laptop_for_work_and_puts_it_away() {
         let life = life(Arc::new(MockDesktop::new()), memory());
-        lock(life.companion()).start_pomodoro(Now::at(&Local::now()));
+        lock(life.companion()).start_pomodoro(Now::at(&ZonedDateTime::now()));
         life.follow_pomodoro();
         assert_eq!(life.pastimes.doing(), Some(Activity::Work));
         lock(life.companion()).stop_pomodoro();
@@ -3916,10 +3926,11 @@ mod tests {
 
     #[test]
     fn evenings_come_and_go_slowly() {
-        use chrono::TimeZone as _;
+        use jiff::tz::TimeZone;
         let at = |hour, minute, dark| {
-            let time = Local.with_ymd_and_hms(2026, 3, 10, hour, minute, 0);
-            evening(&time.single().expect("a time"), dark)
+            let time = jiff::civil::date(2026, 3, 10).at(hour, minute, 0, 0);
+            let time = time.to_zoned_datetime(TimeZone::system());
+            evening(&time.expect("a time"), dark)
         };
         assert_eq!(at(12, 0, false), 0.0);
         assert_eq!(at(23, 0, false), 1.0);

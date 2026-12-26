@@ -1,7 +1,7 @@
 //! The bond: grows with days together and with care. It only ever drops with
 //! strict needs, which are off by default.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use nudgeling_protocol::{Accessory, UiLanguage};
 use serde::{Deserialize, Serialize};
 
@@ -115,9 +115,9 @@ pub struct Bond {
     /// Days together.
     pub days: u32,
     /// Last day counted.
-    pub last_day: Option<NaiveDate>,
+    pub last_day: Option<Date>,
     /// Day the care points below belong to.
-    pub care_day: Option<NaiveDate>,
+    pub care_day: Option<Date>,
     /// Care points of that day.
     pub care_points: u32,
     /// The user has been told about the blossom.
@@ -193,12 +193,14 @@ impl Bond {
     }
 
     /// The user is here on `day`; a new day counts once.
-    pub fn visit(&mut self, day: NaiveDate) -> Visit {
+    pub fn visit(&mut self, day: Date) -> Visit {
         // A clock set back must not count days twice.
         if self.last_day.is_some_and(|last| day <= last) {
             return Visit::default();
         }
-        let days_away = self.last_day.map_or(0, |last| (day - last).num_days());
+        let days_away = self
+            .last_day
+            .map_or(0, |last| crate::dates::days_since(day, last));
         self.last_day = Some(day);
         self.days = self.days.saturating_add(1);
         Visit {
@@ -209,7 +211,7 @@ impl Bond {
     }
 
     /// Care given on `day`; returns the new level if it rose.
-    pub fn care(&mut self, day: NaiveDate, care: Care) -> Option<usize> {
+    pub fn care(&mut self, day: Date, care: Care) -> Option<usize> {
         if self.care_day != Some(day) {
             self.care_day = Some(day);
             self.care_points = 0;
@@ -238,8 +240,8 @@ mod tests {
         }
     }
 
-    fn day(d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 3, d).expect("date")
+    fn day(d: u32) -> Date {
+        crate::dates::date(2026, 3, d).expect("date")
     }
 
     #[test]

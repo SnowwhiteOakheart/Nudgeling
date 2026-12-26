@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use chrono::Timelike as _;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes, parse_seconds};
 use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::recurrence::Repeat;
@@ -440,8 +439,8 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
 }
 
 fn minute_of_day(text: &str) -> Option<u16> {
-    let time = chrono::NaiveTime::parse_from_str(text, "%H:%M").ok()?;
-    u16::try_from(time.hour() * 60 + time.minute()).ok()
+    let time = jiff::civil::Time::strptime("%H:%M", text).ok()?;
+    Some(nudgeling_brain::dates::minute_of_day(time))
 }
 
 #[cfg(test)]
