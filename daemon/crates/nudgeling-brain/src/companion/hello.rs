@@ -8,6 +8,7 @@ use super::diary::joined;
 use super::lines::{self, Topic, fill};
 use super::presence::Greeting;
 use super::progress::First;
+use super::routine::DayAhead;
 use super::{Companion, Now, Reaction};
 use crate::mood::Stimulus;
 
@@ -32,6 +33,8 @@ pub struct Wants {
     pub weather: bool,
     /// What they did on the days before.
     pub past: bool,
+    /// It is the first greeting of the day: the look at what is ahead fits.
+    pub day: bool,
 }
 
 /// What it knows for a greeting.
@@ -42,6 +45,8 @@ pub struct News {
     /// A sentence about what they talked about; without it something from its
     /// diary takes the place.
     pub past: Option<String>,
+    /// If the user wants to hear what is ahead.
+    pub day: Option<DayAhead>,
 }
 
 /// How long ago something was, as an index into [`lines::Lines::when`]; `None`
@@ -95,11 +100,13 @@ impl Companion {
             Greeting::LongAway { .. } if self.strict => Wants::default(),
             Greeting::LongAway { .. } | Greeting::Morning | Greeting::NewDay => Wants {
                 weather: true,
-                past: true,
+                past: !self.discreet,
+                day: !self.discreet,
             },
             Greeting::Later => Wants {
                 weather: true,
                 past: false,
+                day: false,
             },
             Greeting::First | Greeting::Back | Greeting::Again => Wants::default(),
         })
@@ -124,7 +131,11 @@ impl Companion {
         let past = wants
             .past
             .then(|| news.past.clone().or_else(|| self.remembers(now)));
-        for more in [weather, past].into_iter().flatten().flatten() {
+        let day = news.day.as_ref().filter(|_| wants.day);
+        // One question about the day before is enough.
+        let past = past.filter(|_| day.is_none_or(|day| day.yesterday.is_none()));
+        let day = day.map(|day| Some(self.looks_ahead(day)));
+        for more in [weather, past, day].into_iter().flatten().flatten() {
             line = joined(&line, &more);
         }
         Some(Reaction {
@@ -277,7 +288,7 @@ mod tests {
     fn knows_the_weather_and_what_they_did() {
         let news = News {
             weather: Some(Topic::GreetRain),
-            past: None,
+            ..News::default()
         };
         let state = acquainted();
         let (line, _) = start(state.clone(), 3, time(2, 9), &news);
@@ -296,6 +307,30 @@ mod tests {
         let (line, _) = start(state, 3, time(2, 9), &news);
         assert!(line.ends_with("Wie lief gestern die Prüfung?"), "{line}");
         assert!(!line.contains("Ball"), "{line}");
+    }
+
+    #[test]
+    fn looks_at_the_day_in_the_same_breath_and_only_once_a_day() {
+        let ahead = |appointments: &[&str], yesterday: Option<&str>| News {
+            day: Some(DayAhead {
+                appointments: appointments.iter().map(|&a| a.to_owned()).collect(),
+                yesterday: yesterday.map(str::to_owned),
+            }),
+            ..News::default()
+        };
+        let mut state = acquainted();
+        state.tasks.add("Müll rausbringen");
+        let news = ahead(&["heute um 14:00 (Zahnarzt)"], Some("Kino"));
+        let (line, state) = start(state, 3, time(2, 9), &news);
+        for part in ["14:00 (Zahnarzt)", "Müll rausbringen", "gestern", "Kino"] {
+            assert!(line.contains(part), "{part}: {line}");
+        }
+        assert!(!line.contains("Ball"), "one look back is enough: {line}");
+        // Later on the same day it is only a greeting.
+        let (line, _) = start(state.clone(), 3, time(2, 14), &news);
+        assert!(!line.contains("Zahnarzt"), "{line}");
+        let (line, _) = start(state, 3, time(3, 9), &ahead(&[], None));
+        assert!(is_one_of(&line, Topic::DayFree), "{line}");
     }
 
     #[test]

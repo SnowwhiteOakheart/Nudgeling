@@ -319,6 +319,8 @@ impl Sitting {
 
 #[derive(Debug, Default)]
 struct State {
+    /// All monitors, and those with windows it may sit on.
+    all: Vec<ScreenRect>,
     screens: Vec<ScreenRect>,
     sitting: Option<Sitting>,
     turns: u64,
@@ -353,14 +355,24 @@ impl Percher {
             screens.push(overlay);
         }
         let mut state = self.lock();
-        if state.screens != screens {
-            state.screens = screens;
-        }
+        state.screens.clone_from(&screens);
+        state.all = screens;
     }
 
-    /// The monitors.
+    /// The monitors it may go to.
     pub(crate) fn screens(&self) -> Vec<ScreenRect> {
         self.lock().screens.clone()
+    }
+
+    /// All monitors.
+    pub(crate) fn all_screens(&self) -> Vec<ScreenRect> {
+        self.lock().all.clone()
+    }
+
+    /// Only sits on windows of the monitor `home` from now on, or on any.
+    pub(crate) fn stays_on(&self, home: Option<ScreenRect>) {
+        let mut state = self.lock();
+        state.screens = home.map_or_else(|| state.all.clone(), |home| vec![home]);
     }
 
     /// What the stage says it sits on.

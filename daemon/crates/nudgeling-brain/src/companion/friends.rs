@@ -504,10 +504,12 @@ impl Companion {
         self.dirty = true;
     }
 
-    /// Today is a day on which friends come by.
+    /// Today is a day on which friends come by. The user's birthday is none
+    /// while others watch.
     #[must_use]
     pub fn visiting_occasion(&self, now: Now) -> Option<Fits> {
-        occasion(now.day, self.state.profile.birthday())
+        let birthday = self.state.profile.birthday();
+        occasion(now.day, birthday.filter(|_| !self.is_discreet()))
     }
 
     /// One of the lines for `what`.

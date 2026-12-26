@@ -60,6 +60,8 @@ impl Kind {
 #[must_use]
 pub struct Button<'a> {
     label: &'a str,
+    /// For screen readers, if the caption is only a short form.
+    name: Option<&'a str>,
     kind: Kind,
     enabled: bool,
     selected: Option<bool>,
@@ -72,12 +74,18 @@ impl<'a> Button<'a> {
     pub fn new(label: &'a str, kind: Kind) -> Self {
         Self {
             label,
+            name: None,
             kind,
             enabled: true,
             selected: None,
             size: TEXT_PX,
             color: None,
         }
+    }
+
+    pub fn named(mut self, name: &'a str) -> Self {
+        self.name = Some(name);
+        self
     }
 
     pub fn enabled(mut self, enabled: bool) -> Self {
@@ -153,7 +161,8 @@ impl<'a> Button<'a> {
             FontId::proportional(self.size),
             color.gamma_multiply(fade),
         );
-        info(&response, self.enabled, self.selected, self.label);
+        let name = self.name.unwrap_or(self.label);
+        info(&response, self.enabled, self.selected, name);
         response
     }
 }

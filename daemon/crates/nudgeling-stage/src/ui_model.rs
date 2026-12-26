@@ -6,9 +6,9 @@
 
 use glam::Vec2;
 use nudgeling_protocol::{
-    Accessory, AlarmItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food,
-    KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon,
-    TaskItem, Thing, VoiceState, WeatherProblem,
+    Accessory, AlarmItem, AppointmentItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage,
+    FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame,
+    StageToDaemon, TaskItem, Thing, VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -38,6 +38,7 @@ pub struct UiModel {
     pub bond: Option<Bond>,
     pub inner: Option<InnerLife>,
     pub alarms: Vec<AlarmItem>,
+    pub everyday: Everyday,
     pub tasks: Vec<TaskItem>,
     pub weather: WeatherPlace,
     /// Missing until the menu asked for them.
@@ -65,6 +66,18 @@ pub struct UiModel {
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.
     pub offers_dances: bool,
+}
+
+/// See [`DaemonToStage::Everyday`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Everyday {
+    pub appointments: Vec<AppointmentItem>,
+    pub meeting: Option<String>,
+    pub morning_summary: bool,
+    pub evening_chat: bool,
+    pub stays_on_monitor: bool,
+    pub in_public: bool,
+    pub still_in_public: bool,
 }
 
 /// See [`DaemonToStage::WeatherPlace`].

@@ -25,6 +25,10 @@ pub struct View {
     pub behind: Option<bool>,
     /// Puts it there and back.
     pub layer_key: Option<KeyChord>,
+    /// Others watch: it keeps private things to itself.
+    pub public: bool,
+    /// A meeting keeps it silent.
+    pub meeting: bool,
     /// Copies of the memory, newest first.
     pub backups: Vec<Backup>,
 }
@@ -40,6 +44,10 @@ pub enum Wish {
     Mute,
     /// Open or close the microphone.
     Microphone,
+    /// Others watch, or not any more.
+    Public,
+    /// The meeting is over.
+    EndMeeting,
     /// Copy the memory now.
     BackUp,
     /// Go back to this copy.
@@ -60,6 +68,8 @@ const LOGS: u16 = 5;
 const SHORTCUT: u16 = 6;
 const QUIT: u16 = 7;
 const BEHIND: u16 = 8;
+const PUBLIC: u16 = 9;
+const END_MEETING: u16 = 10;
 /// The first copy; the others follow.
 const PUT_BACK: u16 = 100;
 
@@ -90,6 +100,14 @@ impl View {
             behind = format!("{behind}\t{name}");
         }
         let copies = (PUT_BACK..).zip(&self.backups);
+        let public = if self.public {
+            t(
+                "Stream und Präsentation: nichts Privates",
+                "Stream and presentation: nothing private",
+            )
+        } else {
+            t("Stream und Präsentation", "Stream and presentation")
+        };
         vec![
             choice(HIDE, hide, false, true),
             choice(
@@ -104,6 +122,13 @@ impl View {
                 t("Mikrofon", "Microphone"),
                 self.microphone && self.can_listen,
                 self.can_listen,
+            ),
+            choice(PUBLIC, public, self.public, true),
+            choice(
+                END_MEETING,
+                t("Besprechung beenden", "End the meeting"),
+                false,
+                self.meeting,
             ),
             TrayEntry::Line,
             choice(
@@ -139,6 +164,8 @@ impl View {
             BEHIND => Wish::Behind,
             MUTE => Wish::Mute,
             MICROPHONE => Wish::Microphone,
+            PUBLIC => Wish::Public,
+            END_MEETING => Wish::EndMeeting,
             BACK_UP => Wish::BackUp,
             LOGS => Wish::Logs,
             SHORTCUT => Wish::Shortcut,
@@ -184,6 +211,8 @@ mod tests {
             shortcut: true,
             behind: Some(false),
             layer_key: Some(KeyChord::only(5)),
+            public: false,
+            meeting: false,
             backups: vec![backup(24), backup(23)],
         };
         let entries = view.entries();
@@ -195,6 +224,14 @@ mod tests {
         assert_eq!(all[0].1, "Verstecken\tStrg+Alt+N");
         assert_eq!(all[1].1, "Hinter den Fenstern\tMaustaste 4");
         assert!(all.iter().any(|(_, text)| *text == "23.12.2026, 09:05 Uhr"));
+        let is_checked = |view: &View| {
+            view.entries().iter().any(
+                |e| matches!(e, TrayEntry::Choice { id: PUBLIC, checked: true, text, .. } if text.contains("Privates")),
+            )
+        };
+        assert!(!is_checked(&view));
+        view.public = true;
+        assert!(is_checked(&view), "one sees that it is on");
         assert_eq!((view.wish(0), view.wish(102)), (None, None));
         (view.hidden, view.shortcut, view.language) = (true, false, UiLanguage::En);
         assert_eq!(choices(&view.entries())[0].1, "Show");

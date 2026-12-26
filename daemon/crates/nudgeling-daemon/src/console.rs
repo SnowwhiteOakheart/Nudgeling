@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use chrono::Timelike as _;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
+use nudgeling_brain::companion::recurrence::Repeat;
 use nudgeling_protocol::{Descent, Expression, Gesture, HorizontalDirection, LookTarget};
 
 use crate::actions::InteractionKind;
@@ -210,13 +211,21 @@ pub fn parse_gesture(name: &str) -> Option<Gesture> {
 }
 
 fn parse_alarm(words: &[&str]) -> Result<ConsoleCommand, ParseError> {
-    const USAGE: &str = "usage: alarm <minutes>|[daily] <HH:MM> [text...] | alarm cancel <number>";
+    const USAGE: &str =
+        "usage: alarm <minutes>|[daily] <HH:MM>|every <minutes> [text...] | alarm cancel <number>";
     let (daily, words) = match words {
         ["cancel", id] => {
             return id
                 .parse()
                 .map(ConsoleCommand::CancelAlarm)
                 .map_err(|_| ParseError(format!("invalid alarm number '{id}'")));
+        }
+        ["every", time, text @ ..] => {
+            let minutes = parse_minutes(time).ok_or_else(|| ParseError(USAGE.to_owned()))?;
+            return Ok(ConsoleCommand::Alarm {
+                wish: AlarmWish::Every { minutes },
+                text: text.join(" "),
+            });
         }
         ["daily", rest @ ..] => (true, rest),
         _ => (false, words),
@@ -226,7 +235,10 @@ fn parse_alarm(words: &[&str]) -> Result<ConsoleCommand, ParseError> {
     };
     let clock = time.contains(':').then(|| ClockTime::parse(time)).flatten();
     let wish = match (clock, parse_minutes(time)) {
-        (Some(clock), _) => AlarmWish::At { clock, daily },
+        (Some(clock), _) => AlarmWish::At {
+            clock,
+            repeat: if daily { Repeat::Daily } else { Repeat::Once },
+        },
         (None, Some(minutes)) if !daily && !time.contains(':') => AlarmWish::In { minutes },
         _ => return err(USAGE),
     };
@@ -488,16 +500,29 @@ mod tests {
                         hour: 7,
                         minute: 30
                     },
-                    daily: true
+                    repeat: Repeat::Daily
                 },
                 text: String::new(),
+            })
+        );
+        assert_eq!(
+            parse("alarm every 90 Trinken").expect("ok"),
+            Some(ConsoleCommand::Alarm {
+                wish: AlarmWish::Every { minutes: 90 },
+                text: "Trinken".into(),
             })
         );
         assert_eq!(
             parse("alarm cancel 2").expect("ok"),
             Some(ConsoleCommand::CancelAlarm(2))
         );
-        for bad in ["alarm", "alarm 25:00", "alarm daily 25", "alarm cancel x"] {
+        for bad in [
+            "alarm",
+            "alarm 25:00",
+            "alarm daily 25",
+            "alarm every",
+            "alarm cancel x",
+        ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
         assert_eq!(

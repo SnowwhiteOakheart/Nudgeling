@@ -286,6 +286,9 @@ mod tests {
             ("Oggi sono molto stanco", Language::It, "user_tired"),
             ("今天我真的好累", Language::Zh, "user_tired"),
             ("ちょっと疲れたよ", Language::Ja, "user_tired"),
+            ("Bleib bitte auf diesem Monitor", Language::De, "stay_here"),
+            ("Das Meeting ist jetzt vorbei", Language::De, "meeting_over"),
+            ("I'm sharing my screen now", Language::En, "stream_on"),
         ] {
             assert_eq!(meaning(text, language), Some(wanted), "{text}");
         }
@@ -303,6 +306,9 @@ mod tests {
             "Ich habe heute ein Buch gekauft",
             "Wo ist mein Handy?",
             "Was kostet eigentlich ein neues Fahrrad?",
+            "Der Monitor flackert",
+            "Das Meeting beginnt um drei",
+            "Welche Streams sind gerade beliebt?",
             "",
             "…",
         ] {

@@ -10,6 +10,7 @@
 //! same author, relicensed under MIT.
 
 pub mod alarms;
+pub mod appointments;
 pub mod bond;
 mod calendar;
 mod diary;
@@ -25,6 +26,8 @@ pub mod pastimes;
 pub mod presence;
 pub mod profile;
 pub mod progress;
+pub mod recurrence;
+pub mod routine;
 mod speaker;
 pub mod tasks;
 pub mod touch;
@@ -51,6 +54,7 @@ use pastimes::Pastime;
 use presence::{Greeting, Presence};
 use profile::{About, Profile};
 use progress::{Album, Collection, First, Skill, Skills};
+use routine::Evening;
 use speaker::Speaker;
 use tasks::TaskList;
 use touch::{TouchMemory, TouchReaction};
@@ -181,6 +185,10 @@ pub struct CompanionState {
     pub album: Album,
     /// Its diary.
     pub journal: Journal,
+    /// The chat in the evening.
+    pub evening: Evening,
+    /// Alarms whose words it kept to itself while others watched.
+    pub withheld: Vec<String>,
 }
 
 /// It falls asleep or wakes up.
@@ -257,6 +265,10 @@ pub struct Companion {
     /// Its last question and when it asked.
     asked: Option<(About, i64)>,
     skill_up: Option<(Skill, usize)>,
+    /// See [`Self::set_discreet`].
+    discreet: bool,
+    /// When it asked how the day was.
+    evening_ms: Option<i64>,
 }
 
 impl Companion {
@@ -291,6 +303,8 @@ impl Companion {
             next_thought_ms: now.ms + FIRST_THOUGHT_MS,
             asked: None,
             skill_up: None,
+            discreet: false,
+            evening_ms: None,
         }
     }
 
@@ -1153,11 +1167,17 @@ impl Companion {
         removed
     }
 
-    /// The alarm that is due, if any (one per call).
-    pub fn take_due_alarm<Tz: TimeZone>(&mut self, now: &DateTime<Tz>) -> Option<Alarm> {
-        let due = self.state.alarms.take_due(now)?;
-        self.dirty = true;
-        Some(due)
+    /// The alarm that is due, if any (one per call). `quiet`: these are the
+    /// quiet hours, see [`AlarmList::take_due`].
+    pub fn take_due_alarm<Tz: TimeZone>(
+        &mut self,
+        now: &DateTime<Tz>,
+        quiet: bool,
+    ) -> Option<Alarm> {
+        let next = self.state.alarms.iter().next()?.at_ms;
+        // Even if none of them rings they moved on.
+        self.dirty |= next <= now.timestamp_millis();
+        self.state.alarms.take_due(now, quiet)
     }
 
     /// The alarm could not be told to anybody: it rings again later.
@@ -1223,7 +1243,7 @@ impl Companion {
         let german = language == UiLanguage::De;
         let at = Now::at(now);
         let local = now.naive_local();
-        let time = local.format("%H:%M");
+        let time = local.format("%Y-%m-%d, %H:%M");
         let (title, days) = (self.state.bond.title(language), self.state.bond.days.max(1));
         let mut note = if german {
             let weekday = WEEKDAYS[local.weekday().num_days_from_monday() as usize];
@@ -1243,6 +1263,14 @@ impl Companion {
                 "Right now you wish"
             };
             note.push_str(&format!(" {label}: {}.", wish.name(language)));
+        }
+        if self.discreet {
+            note.push(' ');
+            note.push_str(language.pick(
+                "Andere schauen gerade zu: Sag nichts Privates über den Nutzer, auch nicht auf Nachfrage.",
+                "Others are watching: say nothing private about the user, not even when asked.",
+            ));
+            return note;
         }
         let about: Vec<String> = self
             .state
@@ -1280,6 +1308,10 @@ impl Companion {
         }
         if let Some(pomodoro) = &self.state.pomodoro {
             let left = pomodoro.minutes_left(at.ms);
+            if !pomodoro.goal.is_empty() {
+                let label = language.pick("Ziel des Pomodoros", "Goal of the pomodoro");
+                note.push_str(&format!(" {label}: {}.", pomodoro.goal));
+            }
             note.push_str(&match (german, pomodoro.phase) {
                 (true, Phase::Work) => {
                     format!(" Pomodoro läuft: Arbeitsphase, noch {left} Minuten.")
@@ -1534,13 +1566,13 @@ mod tests {
         c.add_alarm(AlarmWish::In { minutes: 25 }, "Tee", &start)
             .expect("alarm");
         let note = c.prompt_note(&start);
-        assert!(note.contains("Montag, 14:05 Uhr"), "{note}");
+        assert!(note.contains("Montag, 2026-03-02, 14:05 Uhr"), "{note}");
         assert!(note.contains("Tag 1"), "{note}");
         assert!(note.contains("14:30") && note.contains("Tee"), "{note}");
         c.set_language(Language::Fr);
         assert_eq!(
             c.prompt_note(&start),
-            "It is Monday, 14:05. You two are new to each other (day 1 together). \
+            "It is Monday, 2026-03-02, 14:05. You two are new to each other (day 1 together). \
              Next alarm: No. 1, today at 14:30, „Tee“."
         );
         let hello = c

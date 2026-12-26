@@ -43,6 +43,12 @@ play_hide_and_seek|숨바꼭질 하자|숨어 봐
 play_tic_tac_toe|틱택토 하자
 play_four_in_a_row|사목 두자
 tasks_are|내 목록에 뭐 있어|할 일 보여 줘|아직 뭐 해야 해
+appointments_are|내 일정이 뭐야|달력에 뭐가 있어|내 일정 보여 줘
+meeting_over|회의 끝났어|회의가 끝났어|이제 말해도 돼
+stay_here|이 모니터에 있어|이 화면에 머물러|이제 모니터 바꾸지 마
+stay_free|다시 모니터를 옮겨도 돼|다른 모니터로 가도 돼|이 모니터에만 있지 않아도 돼
+stream_on|지금 방송 중이야|방송 모드 켜 줘|발표 모드 시작해|화면을 공유하고 있어
+stream_off|방송 끝났어|방송 모드 꺼 줘|발표 모드 끝내 줘|이제 화면 공유 안 해
 work_along|나랑 같이 일하자|노트북 꺼내
 know_name|내 이름이 뭐야|내 이름 알아|내가 누구야
 about_user|나에 대해 뭐 알아|나에 대해 기억하는 거 있어

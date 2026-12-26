@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use nudgeling_desktop::KeyChord;
 use nudgeling_protocol::{
     Accessory, BlossomColor, DaemonToStage, FigureVoice, Language, MakesRoom, QuietHours,
-    Temperament, UiLanguage,
+    ScreenRect, Temperament, UiLanguage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -95,6 +95,21 @@ pub struct Settings {
     pub layer_key: Option<KeyChord>,
     /// The figure is behind the windows.
     pub is_behind: bool,
+    /// A meeting put it there; it comes back afterwards.
+    pub behind_for_meeting: bool,
+    /// The first greeting of a day says what is ahead. Off unless the user
+    /// wants it.
+    pub morning_summary: bool,
+    /// It asks in the evening how the day was. Off unless the user wants it.
+    pub evening_chat: bool,
+    /// It does not change to another monitor by itself.
+    pub stays_on_monitor: bool,
+    /// The monitor it stays on; `None` until it knows where it stands.
+    pub home: Option<ScreenRect>,
+    /// Others watch, as in a stream or a presentation.
+    pub in_public: bool,
+    /// While others watch it stays where it is.
+    pub still_in_public: bool,
 }
 
 /// Ctrl+Alt+U, "under" the windows.
@@ -171,6 +186,13 @@ impl Default for Settings {
             talk_key: None,
             layer_key: Some(LAYER_KEY),
             is_behind: false,
+            behind_for_meeting: false,
+            morning_summary: false,
+            evening_chat: false,
+            stays_on_monitor: false,
+            home: None,
+            in_public: false,
+            still_in_public: false,
         }
     }
 }
@@ -180,6 +202,14 @@ impl Settings {
     #[must_use]
     pub const fn keeps_titles(&self) -> bool {
         self.reads_titles && self.remembers_titles
+    }
+
+    /// It stays on the monitor where it stands now, or goes where it likes.
+    pub const fn stay(&mut self, on: bool) {
+        if !(on && self.stays_on_monitor) {
+            self.home = None;
+        }
+        self.stays_on_monitor = on;
     }
 
     /// What counts as long as the user has not changed anything in the menu:
@@ -359,6 +389,13 @@ mod tests {
             talk_key: Some(KeyChord::only(5)),
             layer_key: None,
             is_behind: true,
+            behind_for_meeting: true,
+            morning_summary: true,
+            evening_chat: true,
+            stays_on_monitor: true,
+            home: Some(ScreenRect::new(-1920, 0, 1920, 1080)),
+            in_public: true,
+            still_in_public: true,
         };
         on.save(&memory).expect("save");
         assert_eq!(load(), on);

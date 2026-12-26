@@ -7,6 +7,7 @@ use nudgeling_protocol::{Language, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::{self, Lines};
+use super::recurrence::{self, Habit, Repeat, next_at};
 
 /// Most alarms at once.
 pub const MAX_ALARMS: usize = 20;
@@ -32,6 +33,9 @@ pub enum AlarmError {
     /// Not a time of day.
     #[error("not a time of day")]
     Clock,
+    /// Too often or too rarely.
+    #[error("a reminder repeats every {least} to {most} minutes", least = recurrence::LEAST_MINUTES, most = recurrence::MOST_MINUTES)]
+    Repeat,
 }
 
 /// A local time of day.
@@ -68,7 +72,7 @@ impl ClockTime {
         clock.time().map(|_| clock)
     }
 
-    fn time(self) -> Option<NaiveTime> {
+    pub(super) fn time(self) -> Option<NaiveTime> {
         NaiveTime::from_hms_opt(self.hour, self.minute, 0)
     }
 }
@@ -112,13 +116,19 @@ pub enum AlarmWish {
     At {
         /// Local time.
         clock: ClockTime,
-        /// Every day.
-        daily: bool,
+        /// Once, or on which days.
+        repeat: Repeat,
+    },
+    /// Again and again.
+    Every {
+        /// Minutes in between.
+        minutes: u32,
     },
 }
 
 /// One alarm.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Stored", into = "Stored")]
 pub struct Alarm {
     /// Small number the user can name.
     pub id: u32,
@@ -126,14 +136,56 @@ pub struct Alarm {
     pub at_ms: i64,
     /// Set for a time of day, `None` for a timer.
     pub clock: Option<ClockTime>,
-    /// Rings every day.
-    pub daily: bool,
+    /// Whether and when it rings again.
+    pub repeat: Repeat,
     /// What to say, may be empty.
     pub text: String,
 }
 
+/// An alarm in the file. Before there was `repeat` an alarm was daily or not;
+/// versions of that time still need `daily`.
+#[derive(Clone, Serialize, Deserialize)]
+struct Stored {
+    id: u32,
+    at_ms: i64,
+    clock: Option<ClockTime>,
+    daily: bool,
+    #[serde(default)]
+    repeat: Repeat,
+    text: String,
+}
+
+impl From<Stored> for Alarm {
+    fn from(stored: Stored) -> Self {
+        Self {
+            id: stored.id,
+            at_ms: stored.at_ms,
+            clock: stored.clock,
+            repeat: if stored.daily {
+                Repeat::Daily
+            } else {
+                stored.repeat
+            },
+            text: stored.text,
+        }
+    }
+}
+
+impl From<Alarm> for Stored {
+    fn from(alarm: Alarm) -> Self {
+        Self {
+            id: alarm.id,
+            at_ms: alarm.at_ms,
+            clock: alarm.clock,
+            daily: alarm.repeat == Repeat::Daily,
+            repeat: alarm.repeat,
+            text: alarm.text,
+        }
+    }
+}
+
 /// `"heute um 07:30"`, `"morgen um 07:30"`, `"am 3.5. um 07:30"`.
-fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) -> String {
+pub(super) fn when<Tz: TimeZone>(at_ms: i64, now: &DateTime<Tz>, lines: &Lines) -> String {
     let Some(at) = now.timezone().timestamp_millis_opt(at_ms).earliest() else {
         return lines.sometime.clone();
     };
@@ -171,18 +223,27 @@ impl Alarm {
     /// The same without its number.
     #[must_use]
     pub fn summary<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
-        let (language, daily) = match language {
-            UiLanguage::De => (Language::De, "täglich"),
-            UiLanguage::En => (Language::En, "daily"),
-        };
-        let mut out = when(self.at_ms, now, lines::of(language));
-        if self.daily {
-            out.push_str(&format!(", {daily}"));
+        let lines = lines::of(match language {
+            UiLanguage::De => Language::De,
+            UiLanguage::En => Language::En,
+        });
+        let mut out = when(self.at_ms, now, lines);
+        let repeat = self.repeat.words(lines);
+        if !repeat.is_empty() {
+            out.push_str(&format!(", {repeat}"));
         }
         if !self.text.is_empty() {
             out.push_str(&format!(", „{}“", self.text));
         }
         out
+    }
+
+    /// What it does along when this rings: only what comes back is a habit.
+    #[must_use]
+    pub fn habit(&self) -> Option<Habit> {
+        (self.repeat != Repeat::Once)
+            .then(|| Habit::of(&self.text))
+            .flatten()
     }
 
     /// What is said when it rings.
@@ -214,7 +275,7 @@ impl Alarm {
 }
 
 /// One line that is safe to show and speak.
-fn clean(text: &str) -> String {
+pub(super) fn clean(text: &str) -> String {
     let kept: String = text
         .chars()
         .filter(|c| !"[]*_\\`~<>".contains(*c))
@@ -226,7 +287,11 @@ fn clean(text: &str) -> String {
 
 /// `clock` on `date` in the zone of `now`; a time skipped by a clock change
 /// rings an hour later.
-fn on_date<Tz: TimeZone>(date: NaiveDate, clock: NaiveTime, now: &DateTime<Tz>) -> Option<i64> {
+pub(super) fn on_date<Tz: TimeZone>(
+    date: NaiveDate,
+    clock: NaiveTime,
+    now: &DateTime<Tz>,
+) -> Option<i64> {
     let zone = now.timezone();
     let local = date.and_time(clock);
     match zone.from_local_datetime(&local) {
@@ -236,18 +301,6 @@ fn on_date<Tz: TimeZone>(date: NaiveDate, clock: NaiveTime, now: &DateTime<Tz>) 
             .earliest()
             .map(|t| t.timestamp_millis()),
     }
-}
-
-/// Next time it is this late. Counted in calendar days, so a clock change
-/// does not shift a daily alarm.
-fn next_at<Tz: TimeZone>(clock: ClockTime, now: &DateTime<Tz>) -> Option<i64> {
-    let time = clock.time()?;
-    let today = now.naive_local().date();
-    [Some(today), today.succ_opt()]
-        .into_iter()
-        .flatten()
-        .filter_map(|date| on_date(date, time, now))
-        .find(|at| *at > now.timestamp_millis())
 }
 
 /// Alarms, soonest first.
@@ -286,24 +339,34 @@ impl AlarmList {
         if self.0.len() >= MAX_ALARMS {
             return Err(AlarmError::Full);
         }
-        let (at_ms, clock, daily) = match wish {
+        let (at_ms, clock, repeat) = match wish {
             AlarmWish::In { minutes } if (1..=MAX_MINUTES).contains(&minutes) => (
                 now.timestamp_millis() + i64::from(minutes) * MIN_MS,
                 None,
-                false,
+                Repeat::Once,
             ),
             AlarmWish::In { .. } => return Err(AlarmError::Duration),
-            AlarmWish::At { clock, daily } => (
-                next_at(clock, now).ok_or(AlarmError::Clock)?,
+            AlarmWish::At { clock, repeat } => (
+                next_at(clock, repeat, now).ok_or(AlarmError::Clock)?,
                 Some(clock),
-                daily,
+                repeat,
             ),
+            AlarmWish::Every { minutes }
+                if (recurrence::LEAST_MINUTES..=recurrence::MOST_MINUTES).contains(&minutes) =>
+            {
+                (
+                    now.timestamp_millis() + i64::from(minutes) * MIN_MS,
+                    None,
+                    Repeat::Every(minutes),
+                )
+            }
+            AlarmWish::Every { .. } => return Err(AlarmError::Repeat),
         };
         let alarm = Alarm {
             id: self.free_id(),
             at_ms,
             clock,
-            daily,
+            repeat,
             text: clean(text),
         };
         self.insert(alarm.clone());
@@ -317,25 +380,45 @@ impl AlarmList {
         self.0.len() < before
     }
 
-    /// Takes the first due alarm. A daily one moves on to its next day and
-    /// rings once, however many days have passed.
-    pub fn take_due<Tz: TimeZone>(&mut self, now: &DateTime<Tz>) -> Option<Alarm> {
-        if self.0.first()?.at_ms > now.timestamp_millis() {
-            return None;
+    /// Takes the first due alarm. One that repeats moves on to its next time
+    /// and rings once, however many days have passed. What comes back every
+    /// few hours is silent while it is `quiet`, and nobody needs a late one.
+    pub fn take_due<Tz: TimeZone>(&mut self, now: &DateTime<Tz>, quiet: bool) -> Option<Alarm> {
+        let now_ms = now.timestamp_millis();
+        while self.0.first()?.at_ms <= now_ms {
+            let due = self.0.remove(0);
+            let next = match (due.repeat, due.clock) {
+                (Repeat::Once, _) => None,
+                (Repeat::Every(minutes), _) => {
+                    let pause = i64::from(minutes.max(1)) * MIN_MS;
+                    // After a long gap it counts from now.
+                    Some(due.at_ms + pause)
+                        .filter(|at| *at > now_ms)
+                        .or(Some(now_ms + pause))
+                }
+                (repeat, clock) => clock.and_then(|clock| next_at(clock, repeat, now)),
+            };
+            if let Some(at_ms) = next {
+                self.insert(Alarm {
+                    at_ms,
+                    ..due.clone()
+                });
+            }
+            let is_frequent = matches!(due.repeat, Repeat::Every(_));
+            if !(is_frequent && (quiet || now_ms - due.at_ms > LATE_MS)) {
+                return Some(due);
+            }
         }
-        let due = self.0.remove(0);
-        if let (true, Some(at_ms)) = (due.daily, due.clock.and_then(|c| next_at(c, now))) {
-            self.insert(Alarm {
-                at_ms,
-                ..due.clone()
-            });
-        }
-        Some(due)
+        None
     }
 
     /// Rings `alarm` again as a one-off with its old time.
     pub fn put_back(&mut self, mut alarm: Alarm) {
-        alarm.daily = false;
+        if matches!(alarm.repeat, Repeat::Every(_)) {
+            // The next one comes soon enough.
+            return;
+        }
+        alarm.repeat = Repeat::Once;
         if self.0.iter().any(|a| a.id == alarm.id) {
             alarm.id = self.free_id();
         }
@@ -360,6 +443,12 @@ pub struct Pomodoro {
     pub phase: Phase,
     /// Its end (ms since the epoch).
     pub ends_ms: i64,
+    /// What the user wants to get done, may be empty.
+    #[serde(default)]
+    pub goal: String,
+    /// When it asked in this break how it goes (ms since the epoch).
+    #[serde(default)]
+    pub checked_ms: Option<i64>,
 }
 
 impl Pomodoro {
@@ -369,7 +458,19 @@ impl Pomodoro {
         Self {
             phase: Phase::Work,
             ends_ms: now_ms + WORK_MIN * MIN_MS,
+            goal: String::new(),
+            checked_ms: None,
         }
+    }
+
+    /// Beginning of the current phase (ms since the epoch).
+    #[must_use]
+    pub const fn began_ms(&self) -> i64 {
+        let minutes = match self.phase {
+            Phase::Work => WORK_MIN,
+            Phase::Break => BREAK_MIN,
+        };
+        self.ends_ms - minutes * MIN_MS
     }
 
     /// The phase that just ended, if any. After a long gap the next one starts
@@ -385,6 +486,7 @@ impl Pomodoro {
         };
         self.phase = next;
         self.ends_ms = now_ms + minutes * MIN_MS;
+        self.checked_ms = None;
         Some(finished)
     }
 
@@ -411,7 +513,7 @@ mod tests {
     fn at(clock: &str, daily: bool) -> AlarmWish {
         AlarmWish::At {
             clock: ClockTime::parse(clock).expect("clock"),
-            daily,
+            repeat: if daily { Repeat::Daily } else { Repeat::Once },
         }
     }
 
@@ -479,11 +581,17 @@ mod tests {
             .expect("add");
         list.add(AlarmWish::In { minutes: 5 }, "a", &now)
             .expect("add");
-        assert_eq!(list.take_due(&now), None);
+        assert_eq!(list.take_due(&now, false), None);
         let later = time(3, 8, 11);
-        assert_eq!(list.take_due(&later).map(|a| a.text), Some("a".into()));
-        assert_eq!(list.take_due(&later).map(|a| a.text), Some("b".into()));
-        assert_eq!(list.take_due(&later), None);
+        assert_eq!(
+            list.take_due(&later, false).map(|a| a.text),
+            Some("a".into())
+        );
+        assert_eq!(
+            list.take_due(&later, false).map(|a| a.text),
+            Some("b".into())
+        );
+        assert_eq!(list.take_due(&later, false), None);
     }
 
     #[test]
@@ -491,7 +599,7 @@ mod tests {
         let mut list = AlarmList::default();
         list.add(at("7:00", true), "", &time(3, 8, 0)).expect("add");
         let now = time(9, 12, 0);
-        let due = list.take_due(&now).expect("due");
+        let due = list.take_due(&now, false).expect("due");
         assert_eq!(
             due.words(&now, Language::De),
             "Etwas verspätet, eigentlich am 4.5. um 07:00: dein Wecker"
@@ -500,16 +608,59 @@ mod tests {
             due.words(&now, Language::Ja),
             "ちょっと遅くなったけど、5月4日の07:00の予定だったよ。アラーム"
         );
-        assert_eq!(list.take_due(&now), None);
+        assert_eq!(list.take_due(&now, false), None);
         assert_eq!(
             list.iter().next().map(|a| a.at_ms),
             Some(time(10, 7, 0).timestamp_millis())
         );
         // Nobody heard it: once more, without a second daily one.
         list.put_back(due);
-        assert_eq!(list.iter().filter(|a| a.daily).count(), 1);
-        assert!(list.take_due(&now).is_some());
+        assert_eq!(list.iter().filter(|a| a.repeat == Repeat::Daily).count(), 1);
+        assert!(list.take_due(&now, false).is_some());
         assert_eq!(list.iter().count(), 1);
+    }
+
+    #[test]
+    fn frequent_reminders_are_quiet_at_night_and_never_late() {
+        let mut list = AlarmList::default();
+        let every = |minutes| AlarmWish::Every { minutes };
+        assert_eq!(
+            list.add(every(5), "", &time(3, 8, 0)),
+            Err(AlarmError::Repeat)
+        );
+        list.add(every(60), "trinken", &time(3, 8, 0)).expect("add");
+        let due = list.take_due(&time(3, 9, 0), false).expect("due");
+        assert_eq!(due.habit(), Some(Habit::Drink));
+        assert_eq!(list.take_due(&time(3, 9, 0), false), None);
+        // Nobody heard it: the next one will do.
+        list.put_back(due);
+        assert_eq!(list.iter().count(), 1);
+        let next = |list: &AlarmList| list.iter().next().map(|a| a.at_ms);
+        assert_eq!(list.take_due(&time(3, 10, 0), true), None, "quiet hours");
+        assert_eq!(next(&list), Some(time(3, 11, 0).timestamp_millis()));
+        assert_eq!(list.take_due(&time(4, 8, 30), false), None, "a day late");
+        assert_eq!(next(&list), Some(time(4, 9, 30).timestamp_millis()));
+        // Something else that is due does not wait for it.
+        list.add(at("9:30", false), "Zahnarzt", &time(4, 9, 0))
+            .expect("add");
+        let due = list.take_due(&time(4, 9, 30), true).expect("due");
+        assert_eq!(due.text, "Zahnarzt");
+    }
+
+    #[test]
+    fn reads_alarms_of_older_versions() {
+        let old = r#"[
+            {"id":1,"at_ms":5,"clock":{"hour":7,"minute":0},"daily":true,"text":"a"},
+            {"id":2,"at_ms":6,"clock":null,"daily":false,"text":""}
+        ]"#;
+        let mut list: AlarmList = serde_json::from_str(old).expect("readable");
+        let repeats: Vec<Repeat> = list.iter().map(|a| a.repeat).collect();
+        assert_eq!(repeats, [Repeat::Daily, Repeat::Once]);
+        list.add(AlarmWish::Every { minutes: 90 }, "", &time(3, 8, 0))
+            .expect("add");
+        let json = serde_json::to_string(&list).expect("json");
+        assert!(json.contains(r#""daily":true"#), "for an older version");
+        assert_eq!(serde_json::from_str::<AlarmList>(&json).ok(), Some(list));
     }
 
     #[test]

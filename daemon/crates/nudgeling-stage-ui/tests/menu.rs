@@ -8,14 +8,14 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
-    DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars,
-    OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceState,
-    WeatherProblem,
+    Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
+    BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem,
+    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Temperament, Together,
+    UiLanguage, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page,
-    Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
+    Album, AudioDevices, Bond, Everyday, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife,
+    Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -83,6 +83,13 @@ fn input() -> UiInput {
             id: 4,
             text: "10:30 Pizza aus dem Ofen holen".into(),
         }],
+        everyday: Everyday {
+            appointments: vec![AppointmentItem {
+                id: 9,
+                text: "morgen, 14:00–15:00: Zahnarzt".into(),
+            }],
+            ..Everyday::default()
+        },
         tasks: vec![TaskItem {
             id: 7,
             text: "Milch kaufen".into(),
@@ -1026,6 +1033,141 @@ fn tasks_are_added_ticked_off_and_dropped() {
     // Nothing is no task.
     click(&mut h, "Aufgabe hinzufügen");
     assert_eq!(events(&mut h), []);
+}
+
+/// Writes into the only field of the page.
+fn write(h: &mut Harness<'static, State>, words: &str) {
+    h.get_by_role(Role::TextInput).focus();
+    h.run_ok();
+    h.get_by_role(Role::TextInput).type_text(words);
+    h.run_ok();
+}
+
+#[test]
+fn reminders_come_at_a_time_on_some_days_or_again_and_again() {
+    let mut h = open(input(), Page::Together);
+    click(&mut h, "Erinnerungen und Wecker: 1");
+    assert_eq!(h.state().ui.page(), Page::Reminders);
+    write(&mut h, " Müll ");
+    for button in [
+        "Eine Stunde früher",
+        "Fünf Minuten früher",
+        "Montag",
+        "Dienstag",
+        "Donnerstag",
+        "Dienstag",
+        "Erinnerung stellen",
+    ] {
+        click(&mut h, button);
+    }
+    write(&mut h, "Trinken");
+    click(&mut h, "Immer wieder");
+    click(&mut h, "Öfter");
+    click(&mut h, "Erinnerung stellen");
+    let reminder = |text: &str, at_minute, days, every_minutes| {
+        UiEvent::Everyday(StageToDaemon::AddReminder {
+            text: text.into(),
+            at_minute,
+            days,
+            every_minutes,
+        })
+    };
+    assert_eq!(
+        events(&mut h),
+        [
+            reminder("Müll", Some(7 * 60 + 55), 0b1001, None),
+            reminder("Trinken", None, 0, Some(90)),
+        ]
+    );
+}
+
+#[test]
+fn appointments_are_noted_and_deleted() {
+    let mut h = open(input(), Page::Together);
+    click(&mut h, "Termine: 1");
+    click(&mut h, "Termin löschen: morgen, 14:00–15:00: Zahnarzt");
+    write(&mut h, "Planung");
+    for button in ["Einen Tag später", "Eine Stunde später", "Kürzer"] {
+        click(&mut h, button);
+    }
+    switch(&mut h, "Besprechung");
+    click(&mut h, "Termin eintragen");
+    assert_eq!(
+        events(&mut h),
+        [
+            UiEvent::Everyday(StageToDaemon::CancelAppointment { id: 9 }),
+            UiEvent::Everyday(StageToDaemon::AddAppointment {
+                title: "Planung".into(),
+                in_days: 2,
+                at_minute: 15 * 60,
+                minutes: 45,
+                is_meeting: true,
+            }),
+        ]
+    );
+}
+
+#[test]
+fn a_pomodoro_may_have_a_goal() {
+    let mut h = open(input(), Page::Together);
+    write(&mut h, "Steuer");
+    switch(&mut h, "Pomodoro");
+    let goal = "Steuer".into();
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::Everyday(StageToDaemon::StartPomodoro { goal })]
+    );
+}
+
+#[test]
+fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
+    let quiet = || {
+        let mut input = input();
+        input.everyday.meeting = Some("15:00".into());
+        input.everyday.in_public = true;
+        input
+    };
+    for page in Page::ALL {
+        let h = open(quiet(), page);
+        h.get_by_label("Besprechung bis 15:00");
+        h.get_by_label("Privates behält es für sich.");
+    }
+    let mut h = open(quiet(), Page::Talk);
+    click(&mut h, "Beenden");
+    click(&mut h, "Ausschalten");
+    let told = events(&mut h);
+    let [
+        UiEvent::Everyday(StageToDaemon::EndMeeting),
+        UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+            in_public: Some(false),
+            still_in_public: None,
+            stays_on_monitor: None,
+            morning_summary: None,
+            evening_chat: None,
+        }),
+    ] = told.as_slice()
+    else {
+        panic!("{told:?}");
+    };
+}
+
+#[test]
+fn a_switch_of_the_day_sends_only_itself() {
+    let mut h = open(input(), Page::Behaviour);
+    switch(&mut h, "Auf diesem Monitor bleiben");
+    let told = events(&mut h);
+    let [
+        UiEvent::Everyday(StageToDaemon::ChangeEveryday {
+            stays_on_monitor: Some(true),
+            in_public: None,
+            still_in_public: None,
+            morning_summary: None,
+            evening_chat: None,
+        }),
+    ] = told.as_slice()
+    else {
+        panic!("{told:?}");
+    };
 }
 
 #[test]

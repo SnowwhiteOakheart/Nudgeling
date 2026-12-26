@@ -44,6 +44,52 @@ texts! {
     Pomodoro: "Pomodoro", "Pomodoro";
     PomodoroHelp: "25 Minuten arbeiten, 5 Minuten Pause, und wieder von vorn.", "Work for 25 minutes, rest for 5, and again.";
     CancelAlarm: "Wecker löschen", "Delete the alarm";
+    PomodoroGoal: "Ziel, wenn du magst …", "A goal, if you like …";
+    Reminders: "Erinnerungen und Wecker", "Reminders and alarms";
+    RemindOf: "Woran? Zum Beispiel: Wasser trinken", "What about? For example: drink water";
+    AtATime: "Zu einer Uhrzeit", "At a time";
+    AgainAndAgain: "Immer wieder", "Again and again";
+    EveryDaysHelp: "Ohne Tag klingelt es nur einmal.", "Without a day it rings only once.";
+    EveryHelp: "In der Ruhezeit bleibt es still. Bei Trinken oder Strecken macht es selbst mit.", "It stays silent in quiet hours. For drinking or stretching it joins in itself.";
+    SetReminder: "Erinnerung stellen", "Set the reminder";
+    RemindersHelp: "Du kannst auch einfach sagen: „Erinner mich alle zwei Stunden ans Trinken“.", "You can also just say: “remind me every two hours to drink”.";
+    HourEarlier: "Eine Stunde früher", "One hour earlier";
+    HourLater: "Eine Stunde später", "One hour later";
+    MinutesEarlier: "Fünf Minuten früher", "Five minutes earlier";
+    MinutesLater: "Fünf Minuten später", "Five minutes later";
+    MoreOften: "Öfter", "More often";
+    LessOften: "Seltener", "Less often";
+    Appointments: "Termine", "Appointments";
+    NewAppointment: "Was? Zum Beispiel: Zahnarzt", "What? For example: dentist";
+    DropAppointment: "Termin löschen", "Delete the appointment";
+    NoAppointments: "Kein Termin steht an.", "No appointment is coming up.";
+    DayEarlier: "Einen Tag früher", "One day earlier";
+    DayLater: "Einen Tag später", "One day later";
+    Shorter: "Kürzer", "Shorter";
+    Longer: "Länger", "Longer";
+    When: "Wann", "When";
+    AtOclock: "Um", "At";
+    HowLong: "Wie lange", "How long";
+    HowOften: "Alle", "Every";
+    IsMeeting: "Besprechung", "Meeting";
+    IsMeetingHelp: "So lange ist es still und bleibt hinter den Fenstern. Erinnerungen zeigt es nur stumm an.", "Meanwhile it is silent and stays behind the windows. Reminders only show up without sound.";
+    AddAppointment: "Termin eintragen", "Add the appointment";
+    AppointmentsHelp: "Zehn Minuten vorher erinnert es dich. Du kannst auch einfach sagen: „Ich habe morgen um 14 Uhr eine Stunde Meeting“.", "It reminds you ten minutes before. You can also just say: “I have a meeting tomorrow at 14:00 for an hour”.";
+    MeetingUntil: "Besprechung bis", "Meeting until";
+    MeetingNow: "Es ist still und bleibt aus dem Weg.", "It is silent and out of the way.";
+    EndMeeting: "Beenden", "End it";
+    InPublic: "Vor Publikum", "Others are watching";
+    InPublicHelp: "Für Streams und Vorträge: Erinnerungen, Fenstertitel, Tagebuch und Termine behält es für sich. Das Menü selbst zeigt sie weiter.", "For streams and talks: it keeps memories, window titles, diary and appointments to itself. The menu itself still shows them.";
+    InPublicNow: "Privates behält es für sich.", "It keeps private things to itself.";
+    EndPublic: "Ausschalten", "Switch off";
+    StillInPublic: "Dabei am Platz bleiben", "Stay put meanwhile";
+    StillInPublicHelp: "Vor Publikum läuft es nicht von selbst herum.", "While others are watching it does not wander about.";
+    StayHere: "Auf diesem Monitor bleiben", "Stay on this monitor";
+    StayHereHelp: "Es wechselt den Monitor nicht mehr von selbst. Trägst du es auf einen anderen, bleibt es dort.", "It no longer changes monitor by itself. If you carry it to another one, it stays there.";
+    MorningSummary: "Überblick am Morgen", "Morning summary";
+    MorningSummaryHelp: "Zur ersten Begrüßung des Tages sagt es Wetter, Termine und offene Aufgaben.", "With the first greeting of the day it tells the weather, appointments and open tasks.";
+    EveningChat: "Plausch am Abend", "Evening chat";
+    EveningChatHelp: "Abends fragt es einmal, wie dein Tag war. Die Antwort kommt ins Tagebuch.", "In the evening it asks once how your day was. The answer goes into the diary.";
     PlayARound: "Eine Runde spielen", "Play a round";
     Hands: "Schere, Stein, Papier", "Rock, paper, scissors";
     Coin: "Münze", "Coin";
@@ -454,6 +500,61 @@ pub fn clock(language: UiLanguage, minutes: u16) -> String {
     }
 }
 
+/// A time of day.
+#[must_use]
+pub fn time(minutes: u16) -> String {
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// How long something takes.
+#[must_use]
+pub fn length(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+/// A day from today on.
+#[must_use]
+pub fn day(language: UiLanguage, ahead: u16) -> String {
+    match (language, ahead) {
+        (UiLanguage::De, 0) => "heute".to_owned(),
+        (UiLanguage::De, 1) => "morgen".to_owned(),
+        (UiLanguage::De, 2) => "übermorgen".to_owned(),
+        (UiLanguage::De, days) => format!("in {days} Tagen"),
+        (UiLanguage::En, 0) => "today".to_owned(),
+        (UiLanguage::En, 1) => "tomorrow".to_owned(),
+        (UiLanguage::En, days) => format!("in {days} days"),
+    }
+}
+
+/// Short and full names of the days, Monday first.
+#[must_use]
+pub const fn weekdays(language: UiLanguage) -> [(&'static str, &'static str); 7] {
+    match language {
+        UiLanguage::De => [
+            ("Mo", "Montag"),
+            ("Di", "Dienstag"),
+            ("Mi", "Mittwoch"),
+            ("Do", "Donnerstag"),
+            ("Fr", "Freitag"),
+            ("Sa", "Samstag"),
+            ("So", "Sonntag"),
+        ],
+        UiLanguage::En => [
+            ("Mon", "Monday"),
+            ("Tue", "Tuesday"),
+            ("Wed", "Wednesday"),
+            ("Thu", "Thursday"),
+            ("Fri", "Friday"),
+            ("Sat", "Saturday"),
+            ("Sun", "Sunday"),
+        ],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -480,5 +581,10 @@ mod tests {
         assert_eq!(together(UiLanguage::En, "", 2), " · 2 days together");
         assert_eq!(clock(UiLanguage::De, 1320), "22 Uhr");
         assert_eq!(clock(UiLanguage::En, 480), "8:00");
+        assert_eq!(time(485), "08:05");
+        assert_eq!((length(45), length(60)), ("45 min".into(), "1 h".into()));
+        assert_eq!(length(90), "1 h 30 min");
+        assert_eq!(day(UiLanguage::De, 1), "morgen");
+        assert_eq!(day(UiLanguage::En, 3), "in 3 days");
     }
 }

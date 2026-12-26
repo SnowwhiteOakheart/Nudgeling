@@ -67,6 +67,8 @@ pub struct Controller {
     pub visible: bool,
     /// Hangs and falls as a ragdoll instead of dangling and landing on its feet.
     pub ragdoll_falls: bool,
+    /// Sleeps and hides on the monitor it stands on, if there is a choice.
+    pub stays_on_monitor: bool,
     /// Where the mouse is, desktop pixels.
     pub pointer: Vec2,
     rig: Box<dyn Rig>,
@@ -117,6 +119,7 @@ impl Controller {
             busy: false,
             visible: true,
             ragdoll_falls: false,
+            stays_on_monitor: false,
             pointer: anchor,
             rig,
             model,

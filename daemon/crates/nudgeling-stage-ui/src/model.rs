@@ -2,8 +2,8 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    Accessory, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
-    DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
+    Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
+    CatchItem, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
     MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
     Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
 };
@@ -281,6 +281,25 @@ pub struct WeatherPlace {
     pub problem: Option<WeatherProblem>,
 }
 
+/// Last `everyday`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Everyday {
+    /// Those that are not over.
+    pub appointments: Vec<AppointmentItem>,
+    /// Until when a meeting keeps the figure silent.
+    pub meeting: Option<String>,
+    /// The first greeting of a day says what is ahead.
+    pub morning_summary: bool,
+    /// It asks in the evening how the day was.
+    pub evening_chat: bool,
+    /// It does not change to another monitor by itself.
+    pub stays_on_monitor: bool,
+    /// Others watch: private things stay private.
+    pub in_public: bool,
+    /// Then it also stays where it is.
+    pub still_in_public: bool,
+}
+
 /// Last `audio_devices`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AudioDevices {
@@ -359,6 +378,8 @@ pub struct UiInput {
     pub album: Album,
     /// The alarms that are set.
     pub alarms: Vec<AlarmItem>,
+    /// Appointments and what it does around the day.
+    pub everyday: Everyday,
     /// How the pomodoro stands, if one runs.
     pub pomodoro: Option<String>,
     /// Last `memories`.
@@ -403,6 +424,7 @@ impl Default for UiInput {
             shortcuts: None,
             album: Album::default(),
             alarms: Vec::new(),
+            everyday: Everyday::default(),
             pomodoro: None,
             memories: Vec::new(),
             figures: Vec::new(),
@@ -464,6 +486,9 @@ pub enum UiEvent {
     FoodServed(Food),
     /// Wants to play hide and seek.
     HideAndSeek,
+    /// Reminders, appointments, a pomodoro with a goal and the switches of
+    /// [`Everyday`], as the daemon wants to hear it.
+    Everyday(StageToDaemon),
     /// Puts something on the list of tasks.
     TaskAdded(String),
     /// Gives the figure a name; empty: the one in its file again.

@@ -8,8 +8,8 @@
 //! never maximized, clamped to the screen, one at a time), read window
 //! titles, ask one fixed service for the weather at the place the user chose,
 //! search the web with a few words (never opening a page),
-//! store a memory about the user, keep the user's alarms (which only
-//! make the buddy say something), change its clothes, take a name, look at the
+//! store a memory about the user, keep the user's alarms and appointments
+//! (which only make the buddy say something or hold its tongue), change its clothes, take a name, look at the
 //! figure alone or move its own body. Nothing closes windows,
 //! types or reads files.
 
@@ -18,9 +18,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::Local;
+use chrono::{Datelike as _, Local, Weekday};
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::appointments::{self, AppointmentWish, LEAD_MS};
+use nudgeling_brain::companion::recurrence::{LEAST_MINUTES, MOST_MINUTES, Repeat, Weekdays};
 use nudgeling_brain::llm::ToolSpec;
 use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{Camera, DesktopAdapter, Picture, Playing, WindowInfo, has_start_menu};
@@ -34,6 +36,7 @@ use crate::backup::Backups;
 use crate::body::{self, Body};
 use crate::closet::{self, Closet};
 use crate::confirm::Lasting;
+use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
@@ -68,6 +71,7 @@ pub struct DesktopTools {
     plugins: Plugins,
     settings: SharedSettings,
     weather: Weather,
+    everyday: Option<Everyday>,
     library: Library,
     search: Search,
     /// When it moved windows and when it started programs lately.
@@ -83,6 +87,23 @@ const MOVES_WITHIN: Duration = Duration::from_secs(60);
 /// Longest text for the clipboard (letters).
 const MOST_COPIED: usize = 20_000;
 const TOO_MANY_MOVES: &str = "not done: you moved enough windows for now, take a break";
+
+/// What reads something the user would not show to others.
+const IN_PRIVATE: &[&str] = &[
+    "forget",
+    "list_windows",
+    "list_alarms",
+    "cancel_alarm",
+    "list_appointments",
+];
+const NOT_IN_PUBLIC: &str = "not done: others are watching the screen right now, so you keep \
+    private things to yourself; tell the user that you do it afterwards";
+/// Names of the days for the model.
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+fn weekday(name: &Value) -> Option<Weekday> {
+    name.as_str()?.parse().ok()
+}
 
 /// What the model wants to know about a picture.
 fn question_in(args: &Value, otherwise: &str) -> String {
@@ -137,6 +158,7 @@ impl DesktopTools {
             plugins: Plugins::default(),
             settings: SharedSettings::default(),
             weather: Weather::default(),
+            everyday: None,
             library: Library::default(),
             search: Search::default(),
             moves: Mutex::default(),
@@ -156,6 +178,19 @@ impl DesktopTools {
     pub fn with_weather(mut self, weather: Weather) -> Self {
         self.weather = weather;
         self
+    }
+
+    /// The user's appointments are there, and what holds the figure back.
+    #[must_use]
+    pub fn with_everyday(mut self, everyday: Everyday) -> Self {
+        self.everyday = Some(everyday);
+        self
+    }
+
+    /// Others watch: nothing private for the model.
+    fn is_public(&self) -> bool {
+        let everyday = self.everyday.as_ref();
+        everyday.is_some_and(|e| !e.discretion().may_tell_private())
     }
 
     /// Songs are looked up there.
@@ -614,15 +649,31 @@ impl DesktopTools {
             let Some(clock) = ClockTime::parse(time) else {
                 return format!("error: 'time' must be HH:MM, got '{time}'");
             };
+            let days = match args.get("days").and_then(Value::as_array) {
+                Some(names) => match names.iter().map(weekday).collect::<Option<Weekdays>>() {
+                    Some(days) => days,
+                    None => return "error: 'days' are 'mon' to 'sun'".into(),
+                },
+                None => Weekdays::default(),
+            };
             let daily = args.get("daily").and_then(Value::as_bool).unwrap_or(false);
-            AlarmWish::At { clock, daily }
+            let repeat = if daily {
+                Repeat::Daily
+            } else {
+                Repeat::on(days)
+            };
+            AlarmWish::At { clock, repeat }
+        } else if let Some(minutes) = args.get("every_minutes").and_then(Value::as_u64) {
+            AlarmWish::Every {
+                minutes: u32::try_from(minutes).unwrap_or(u32::MAX),
+            }
         } else {
             let minutes = args
                 .get("minutes")
                 .and_then(Value::as_f64)
                 .filter(|m| (0.0..=100_000.0).contains(m));
             let Some(minutes) = minutes else {
-                return "error: give either 'minutes' or 'time'".into();
+                return "error: give either 'minutes', 'time' or 'every_minutes'".into();
             };
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             let minutes = minutes.ceil() as u32;
@@ -672,7 +723,10 @@ impl DesktopTools {
         let mut companion = life::lock(companion);
         match args.get("action").and_then(Value::as_str) {
             Some("start") => {
-                companion.start_pomodoro(Now::at(&Local::now()));
+                let goal = args.get("goal").and_then(Value::as_str).unwrap_or_default();
+                let now = Now::at(&Local::now());
+                // Its words are for those who have no model.
+                let _ = companion.start_pomodoro_for(now, goal);
                 "started: 25 minutes of work, then 5 minutes of break, repeating".into()
             }
             Some("stop") if companion.stop_pomodoro() => "stopped".into(),
@@ -698,7 +752,7 @@ impl DesktopTools {
             ToolSpec {
                 name: "set_alarm".into(),
                 description: "Set a timer, alarm or reminder for the user. You will tell them \
-                    when it is time. Give either 'minutes' or 'time'."
+                    when it is time. Give either 'minutes', 'time' or 'every_minutes'."
                     .into(),
                 parameters: json!({
                     "type": "object",
@@ -706,6 +760,8 @@ impl DesktopTools {
                         "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Minutes from now"},
                         "time": {"type": "string", "description": "Local time of day, 24 h, 'HH:MM'"},
                         "daily": {"type": "boolean", "description": "Every day at 'time'"},
+                        "days": {"type": "array", "items": {"type": "string", "enum": DAYS}, "description": "Every week on these days at 'time'"},
+                        "every_minutes": {"type": "integer", "minimum": LEAST_MINUTES, "maximum": MOST_MINUTES, "description": "Again and again after so many minutes, silent in the night"},
                         "text": {"type": "string", "description": what_to_say}
                     }
                 }),
@@ -729,10 +785,110 @@ impl DesktopTools {
                 description: "Start or stop a pomodoro (25 min work, 5 min break).".into(),
                 parameters: json!({
                     "type": "object",
-                    "properties": {"action": {"type": "string", "enum": ["start", "stop"]}},
+                    "properties": {
+                        "action": {"type": "string", "enum": ["start", "stop"]},
+                        "goal": {"type": "string", "description": "What the user wants to get done, a few words, if they said so"}
+                    },
                     "required": ["action"]
                 }),
             },
+        ]
+    }
+
+    fn add_appointment(everyday: &Everyday, args: &Value) -> String {
+        let text = |name| args.get(name).and_then(Value::as_str).map(str::trim);
+        let now = Local::now();
+        let today = now.date_naive();
+        let day = match text("date").unwrap_or_default() {
+            "today" | "" => Some(today),
+            "tomorrow" => today.succ_opt(),
+            date => match date.parse::<Weekday>() {
+                Ok(day) => today.iter_days().skip(1).find(|d| d.weekday() == day),
+                Err(_) => date.parse().ok(),
+            },
+        };
+        let clock = text("time").and_then(ClockTime::parse);
+        let (Some(day), Some(clock)) = (day, clock) else {
+            return "error: 'date' must be YYYY-MM-DD and 'time' HH:MM".into();
+        };
+        let minutes = args.get("minutes").and_then(Value::as_u64);
+        let wish = AppointmentWish {
+            day,
+            clock,
+            minutes: minutes.map(|m| u32::try_from(m).unwrap_or(u32::MAX)),
+            title: text("title").unwrap_or_default().to_owned(),
+            is_meeting: args.get("is_meeting").and_then(Value::as_bool),
+        };
+        match everyday.add(&wish, &now) {
+            Ok(added) => format!(
+                "noted: {}; you will remind the user {} minutes before",
+                added.describe(&now, Language::En),
+                LEAD_MS / 60_000
+            ),
+            Err(err) => format!("error: {err}"),
+        }
+    }
+
+    fn list_appointments(everyday: &Everyday) -> String {
+        let list = everyday.described(&Local::now());
+        if list.is_empty() {
+            "no appointments".into()
+        } else {
+            list.join("\n")
+        }
+    }
+
+    fn cancel_appointment(everyday: &Everyday, args: &Value) -> String {
+        let id = args.get("number").and_then(Value::as_u64);
+        match id
+            .and_then(|id| u32::try_from(id).ok())
+            .and_then(|id| everyday.cancel(id))
+        {
+            Some(gone) => format!("appointment {} removed", gone.id),
+            None => "error: no such appointment, see list_appointments".into(),
+        }
+    }
+
+    fn appointment_tools() -> Vec<Tool> {
+        let today = "'today', 'tomorrow', 'mon' to 'sun' for the next one, or 'YYYY-MM-DD'";
+        vec![
+            Tool::safe(ToolSpec {
+                name: "add_appointment".into(),
+                description: "Note an appointment of the user in their calendar, with day and \
+                    time. You remind them before it begins. Only when the user tells you about \
+                    one."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "date": {"type": "string", "description": today},
+                        "time": {"type": "string", "description": "Local time, 24 h, 'HH:MM'"},
+                        "minutes": {"type": "integer", "minimum": 1, "maximum": appointments::MOST_MINUTES, "description": "How long, if the user said so"},
+                        "title": {"type": "string", "description": "A few words, in the user's language"},
+                        "is_meeting": {"type": "boolean", "description": "A meeting, call or presentation: you are silent meanwhile"}
+                    },
+                    "required": ["date", "time"]
+                }),
+            })
+            .private(),
+            Tool::safe(ToolSpec {
+                name: "list_appointments".into(),
+                description: "List the user's appointments with their numbers.".into(),
+                parameters: json!({"type": "object", "properties": {}}),
+            })
+            .private(),
+            Tool::safe(ToolSpec {
+                name: "cancel_appointment".into(),
+                description: "Remove one of the user's appointments. Only when the user asks for \
+                    it."
+                    .into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {"number": {"type": "integer", "description": "Number from list_appointments"}},
+                    "required": ["number"]
+                }),
+            })
+            .private(),
         ]
     }
 
@@ -1010,6 +1166,7 @@ impl DesktopTools {
                     report
                         .place
                         .as_deref()
+                        .filter(|_| !self.is_public())
                         .unwrap_or("the place of this computer"),
                     report.sky.name(),
                     report.temperature,
@@ -1198,6 +1355,9 @@ impl ToolBox for DesktopTools {
         if self.companion.is_some() {
             tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
         }
+        if self.everyday.is_some() {
+            tools.extend(Self::appointment_tools());
+        }
         if self.percher.is_some() {
             tools.push(Tool::safe(Self::sit_spec()));
         }
@@ -1218,6 +1378,9 @@ impl ToolBox for DesktopTools {
     }
 
     fn prepare(&self, name: &str, args: &Value) -> Result<Prepared, String> {
+        if IN_PRIVATE.contains(&name) && self.is_public() {
+            return Err(NOT_IN_PUBLIC.into());
+        }
         match name {
             "forget" => self.prepare_forget(args),
             "look_at_window" => self.prepare_look(args),
@@ -1230,6 +1393,17 @@ impl ToolBox for DesktopTools {
     }
 
     async fn call(&self, name: &str, args: &Value) -> String {
+        if IN_PRIVATE.contains(&name) && self.is_public() {
+            return NOT_IN_PUBLIC.into();
+        }
+        if let Some(everyday) = &self.everyday {
+            match name {
+                "add_appointment" => return Self::add_appointment(everyday, args),
+                "list_appointments" => return Self::list_appointments(everyday),
+                "cancel_appointment" => return Self::cancel_appointment(everyday, args),
+                _ => {}
+            }
+        }
         match (name, &self.companion) {
             ("sit", _) => match &self.percher {
                 Some(percher) => self.sit(percher, args),
@@ -1550,9 +1724,21 @@ mod tests {
         let r = tools
             .call("set_alarm", &json!({"time": "07:30", "daily": true}))
             .await;
-        assert!(r.contains("07:30, täglich"), "{r}");
+        assert!(r.contains("07:30, jeden Tag"), "{r}");
+        let r = tools
+            .call(
+                "set_alarm",
+                &json!({"time": "08:00", "days": ["mon", "thu"]}),
+            )
+            .await;
+        assert!(r.contains("Montag und Donnerstag"), "{r}");
+        let every = |minutes| json!({"every_minutes": minutes, "text": "Trinken"});
+        let r = tools.call("set_alarm", &every(120)).await;
+        assert!(r.starts_with("alarm set"), "{r}");
         for bad in [
             json!({}),
+            every(5),
+            json!({"time": "08:00", "days": ["someday"]}),
             json!({"time": "halb acht"}),
             json!({"minutes": 5000}),
             json!({"minutes": -3}),
@@ -1568,6 +1754,48 @@ mod tests {
         let r = tools.call("pomodoro", &json!({"action": "stop"})).await;
         assert!(r.starts_with("error"), "{r}");
         assert!(!tools.tools().iter().any(|t| t.spec.name == body::TOOL));
+    }
+
+    #[tokio::test]
+    async fn appointments_are_private_while_others_watch() {
+        let (tools, _, _) = tools();
+        assert!(
+            !tools
+                .tools()
+                .iter()
+                .any(|t| t.spec.name == "add_appointment")
+        );
+        let companion = life::load_companion(None, Temperament::Curious, 1);
+        let everyday = Everyday::load(SharedSettings::default(), companion, None);
+        let tools = tools.with_everyday(everyday.clone());
+        assert!(
+            tools
+                .tools()
+                .iter()
+                .any(|t| t.spec.name == "add_appointment")
+        );
+        let wish = json!({"date": "tomorrow", "time": "14:00", "minutes": 90, "title": "Zahnarzt"});
+        let r = tools.call("add_appointment", &wish).await;
+        assert!(r.contains("14:00") && r.contains("15:30"), "{r}");
+        for bad in [
+            json!({"date": "tomorrow"}),
+            json!({"date": "2020-01-01", "time": "10:00"}),
+            json!({"date": "soon", "time": "10:00"}),
+        ] {
+            let r = tools.call("add_appointment", &bad).await;
+            assert!(r.starts_with("error"), "{r}");
+        }
+        let list = async || tools.call("list_appointments", &json!({})).await;
+        assert!(list().await.contains("Zahnarzt"));
+        everyday.switch(crate::everyday::Mode::Public, true);
+        assert!(list().await.starts_with("not done"));
+        assert!(tools.prepare("forget", &json!({"about": "Name"})).is_err());
+        everyday.switch(crate::everyday::Mode::Public, false);
+        let r = tools
+            .call("cancel_appointment", &json!({"number": 1}))
+            .await;
+        assert!(r.contains("removed"), "{r}");
+        assert_eq!(list().await, "no appointments");
     }
 
     #[tokio::test]

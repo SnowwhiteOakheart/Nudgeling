@@ -86,6 +86,17 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX idx_windows_used_last ON windows_used(last_ms);
     ",
+    // v4: the user's appointments.
+    r"
+    CREATE TABLE appointments (
+        id          INTEGER PRIMARY KEY,
+        starts_ms   INTEGER NOT NULL,
+        ends_ms     INTEGER NOT NULL,
+        title       TEXT    NOT NULL,
+        is_meeting  INTEGER NOT NULL,
+        is_reminded INTEGER NOT NULL
+    );
+    ",
 ];
 
 /// Highest schema version known to this build.

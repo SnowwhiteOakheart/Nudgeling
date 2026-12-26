@@ -20,6 +20,7 @@ use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::{First, Skill};
+use nudgeling_brain::companion::recurrence::Habit;
 use nudgeling_brain::companion::{
     Companion, CompanionState, Now, Opinion, Reaction, Slumber, lines,
 };
@@ -44,6 +45,8 @@ use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
 use crate::console::Attention;
 use crate::conversation::Conversation;
+use crate::discretion::{self, Discretion};
+use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
@@ -203,6 +206,8 @@ pub(crate) struct Stand {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct StageView {
     overlay: Option<ScreenRect>,
+    /// The monitor it stays on, if it has to.
+    home: Option<ScreenRect>,
     stand: Option<Stand>,
     busy: bool,
     /// It holds one leg up.
@@ -249,6 +254,7 @@ impl StageView {
     pub(crate) const fn at(overlay: ScreenRect, x: i32, busy: bool) -> Self {
         Self {
             overlay: Some(overlay),
+            home: None,
             stand: Some(Stand {
                 at: ScreenPoint::new(x, overlay.y + overlay.height),
                 height: 300,
@@ -269,15 +275,20 @@ impl StageView {
         self.stand.map(|stand| stand.at.x)
     }
 
-    /// The whole desktop and where it stands on it.
+    /// Where it may go: the whole desktop or its monitor.
+    fn ground(&self) -> Option<ScreenRect> {
+        self.home.or(self.overlay)
+    }
+
+    /// Where it may go and where it stands there.
     pub(crate) fn place(&self) -> Option<(ScreenRect, i32)> {
-        Some((self.overlay?, self.x()?))
+        Some((self.ground()?, self.x()?))
     }
 
     /// Position on the floor, 0 left .. 1 right.
     #[allow(clippy::cast_precision_loss)]
     fn spot(&self) -> Option<f32> {
-        let rect = self.overlay.filter(|r| r.width > 0)?;
+        let rect = self.ground().filter(|r| r.width > 0)?;
         let share = (self.x()? - rect.x) as f32 / rect.width as f32;
         Some(share.clamp(0.0, 1.0))
     }
@@ -286,7 +297,7 @@ impl StageView {
     /// its floor line itself, so the height is only a hint.
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
     fn point(&self, share: f32) -> Option<ScreenPoint> {
-        let rect = self.overlay?;
+        let rect = self.ground()?;
         Some(ScreenPoint::new(
             rect.x + (share * rect.width as f32) as i32,
             rect.y + rect.height,
@@ -463,6 +474,9 @@ pub struct Life {
     games: Arc<Mutex<Games>>,
     senses: Arc<Mutex<Senses>>,
     weather: Weather,
+    everyday: Everyday,
+    /// The user took it somewhere: where it stands then is its monitor.
+    carried: Arc<Mutex<Option<Instant>>>,
     /// Open while music plays.
     ears: Arc<Mutex<Option<BeatListener>>>,
     /// With them it sees the game it watches.
@@ -470,7 +484,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 5]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 6]>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
@@ -497,6 +511,8 @@ struct Senses {
     made_way: bool,
     /// It does something else, so it does not watch before this.
     next_watch: Option<Instant>,
+    /// It is on its way back to its monitor; not again before this.
+    next_way_home: Option<Instant>,
     /// The weather it wants to mention, on that day.
     sky: Option<(NaiveDate, Stir)>,
     /// When it shows again how the weather feels (ms).
@@ -535,6 +551,8 @@ impl Life {
             games: Arc::default(),
             senses: Arc::default(),
             weather: Weather::default(),
+            everyday: Everyday::load(SharedSettings::default(), Arc::clone(&companion), None),
+            carried: Arc::default(),
             ears: Arc::default(),
             eyes: Arc::default(),
             has_visitor: Arc::default(),
@@ -570,6 +588,93 @@ impl Life {
     pub fn with_weather(mut self, weather: Weather) -> Self {
         self.weather = weather;
         self
+    }
+
+    /// The user's day, and what holds it back.
+    #[must_use]
+    pub fn with_everyday(mut self, everyday: Everyday) -> Self {
+        self.everyday = everyday;
+        self
+    }
+
+    /// Keeps it on its monitor as long as it has to, and brings it back there.
+    fn keeps_home(&self, held: Discretion) {
+        /// By then the stage told where it is.
+        const SETTLES: Duration = Duration::from_secs(2);
+        let stage = *self.lock_stage();
+        let is_put = {
+            let mut carried = self.lock_carried();
+            match *carried {
+                Some(since) if stage.busy || since.elapsed() < SETTLES => return,
+                Some(_) => carried.take().is_some(),
+                None => false,
+            }
+        };
+        if held.may_change_monitor() {
+            self.set_home(None);
+            return;
+        }
+        let settings = self.settings();
+        let chosen = if settings.stays_on_monitor {
+            settings.home
+        } else {
+            stage.home
+        };
+        let at = stage.stand.map(|stand| stand.at);
+        let screens = self.percher.all_screens();
+        let Some(home) = discretion::home(chosen.filter(|_| !is_put), &screens, at) else {
+            return;
+        };
+        if settings.stays_on_monitor
+            && settings.home != Some(home)
+            && let Some((_, settings)) = &self.nudges
+        {
+            // The program stores it.
+            settings.change(|s| s.home = Some(home));
+        }
+        self.set_home(Some(home));
+        if let Some(at) = at
+            && discretion::monitor_at(&screens, at) != Some(home)
+        {
+            self.goes_home(home, at, stage);
+        }
+    }
+
+    fn set_home(&self, home: Option<ScreenRect>) {
+        self.lock_stage().home = home;
+        self.percher.stays_on(home);
+    }
+
+    /// It got onto another monitor, as at the start: walks back.
+    fn goes_home(&self, home: ScreenRect, at: ScreenPoint, stage: StageView) {
+        const AGAIN_AFTER: Duration = Duration::from_secs(20);
+        const FROM_THE_EDGE_PX: i32 = 240;
+        let has_time = !stage.busy
+            && !stage.one_leg
+            && !self.is_talking()
+            && !self.percher.is_sitting()
+            && self.pastimes.doing().is_none();
+        {
+            let mut senses = self.lock_senses();
+            let now = Instant::now();
+            if !has_time || senses.next_way_home.is_some_and(|next| now < next) {
+                return;
+            }
+            senses.next_way_home = Some(now + AGAIN_AFTER);
+        }
+        let inset = FROM_THE_EDGE_PX.min(home.width / 3);
+        let x = at.x.clamp(home.x + inset, home.right() - inset);
+        tracing::debug!("goes back to its monitor");
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: ScreenPoint::new(x, home.bottom()),
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: STROLL_SPEED_PX,
+        });
+    }
+
+    fn lock_carried(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.carried.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether the user put it away; send `true` to do so.
@@ -694,7 +799,7 @@ impl Life {
             return false;
         };
         let stage = *self.lock_stage();
-        let (Some(overlay), Some(x)) = (stage.overlay, stage.x()) else {
+        let (Some(overlay), Some(x)) = (stage.ground(), stage.x()) else {
             return false;
         };
         if runner.has_room() || !self.desktop.capabilities().resize_windows {
@@ -875,7 +980,9 @@ impl Life {
         };
         // Beside the pointer, not below it.
         let side = if x < at.x { -CLOSE_PX } else { CLOSE_PX };
-        let target = ScreenPoint::new(at.x + side, overlay.y + overlay.height);
+        // Not over to another monitor if it stays on this one.
+        let beside = (at.x + side).clamp(overlay.x, overlay.right().max(overlay.x));
+        let target = ScreenPoint::new(beside, overlay.y + overlay.height);
         self.hub.send(DaemonToStage::MoveAvatar {
             action_id: 0,
             target,
@@ -916,7 +1023,7 @@ impl Life {
     /// Why it does not.
     pub async fn play_with_icon(&self) -> Result<(), &'static str> {
         let stage = *self.lock_stage();
-        let (_, x) = stage.place().ok_or("no stage")?;
+        let (ground, x) = stage.place().ok_or("no stage")?;
         if stage.busy || self.percher.is_sitting() {
             return Err("busy with something else");
         }
@@ -925,7 +1032,8 @@ impl Life {
         // The shell may take its time.
         let found = tokio::task::spawn_blocking(move || {
             let windows = desktop.get_visible_windows().ok()?;
-            let icons = desktop.desktop_icons().ok()?;
+            let mut icons = desktop.desktop_icons().ok()?;
+            icons.retain(|i| (ground.x..ground.right()).contains(&middle(&i.rect).x));
             let icon = pick_icon(&icons, &windows, roll)?;
             let picture = desktop.icon_picture(icon, ICON_SIDE).ok()??;
             let bin = icons
@@ -1015,7 +1123,7 @@ impl Life {
             return false;
         };
         let stage = *self.lock_stage();
-        let (Some(overlay), Some(x)) = (stage.overlay, stage.x()) else {
+        let (Some(overlay), Some(x)) = (stage.ground(), stage.x()) else {
             return false;
         };
         let Ok(windows) = self.desktop.get_visible_windows() else {
@@ -1129,11 +1237,11 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 5];
+        *self.lock_shown() = [const { None }; 6];
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 5]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 6]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1146,6 +1254,7 @@ impl Life {
         let language = self.settings().ui_language;
         let mood = self.lock_mood().snapshot().label;
         let doing = self.pastimes.doing();
+        let day = self.everyday.for_stage(&Local::now());
         let news = {
             let companion = lock(&self.companion);
             let state = companion.state();
@@ -1189,7 +1298,7 @@ impl Life {
             let fitness = DaemonToStage::Fitness {
                 skill: state.skills.mastery(Skill::Acrobatics),
             };
-            [inner, clocks, tasks, album(state, language), fitness]
+            [inner, clocks, day, tasks, album(state, language), fitness]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {
@@ -1301,7 +1410,8 @@ impl Life {
             is_new && !senses.typing.is_typing(now.ms)
         };
         if is_new {
-            let song = if self.settings().reads_titles {
+            let may_tell = self.everyday.discretion().may_tell_private();
+            let song = if self.settings().reads_titles && may_tell {
                 self.what_plays().await
             } else {
                 None
@@ -1467,7 +1577,10 @@ impl Life {
 
     /// Neither talking to the user nor busy.
     pub(crate) fn may_chat(&self) -> bool {
-        self.hub.connected_stages() > 0 && !self.is_talking() && !self.lock_stage().busy
+        self.hub.connected_stages() > 0
+            && self.everyday.discretion().may_begin()
+            && !self.is_talking()
+            && !self.lock_stage().busy
     }
 
     /// The visitor has to go; an invited one may stay in the quiet hours.
@@ -1476,6 +1589,7 @@ impl Life {
         let minute = Now::at(&Local::now()).minute;
         (!invited && is_quiet(minute, (hours.from, hours.to)))
             || self.hub.connected_stages() == 0
+            || !self.everyday.discretion().may_begin()
             || self.desktop.is_fullscreen_active().unwrap_or(false)
     }
 
@@ -1558,7 +1672,15 @@ impl Life {
 
     /// The user put something on their list.
     pub fn add_task(&self, text: &str) {
-        let line = lock(&self.companion).add_task(text);
+        let line = {
+            let mut companion = lock(&self.companion);
+            let line = companion.add_task(text);
+            if companion.is_discreet() {
+                lines::of(companion.language()).all_right.clone()
+            } else {
+                line
+            }
+        };
         self.react(Reaction {
             face: Some((Expression::Happy, 1500)),
             line: Some(line),
@@ -1568,7 +1690,20 @@ impl Life {
 
     /// The user ticked something off.
     pub fn finish_task(&self, id: u32) {
-        let reaction = lock(&self.companion).finish_task(Now::at(&Local::now()), id);
+        let reaction = {
+            let mut companion = lock(&self.companion);
+            let is_discreet = companion.is_discreet();
+            let all_right = &lines::of(companion.language()).all_right;
+            let reaction = companion.finish_task(Now::at(&Local::now()), id);
+            reaction.map(|reaction| Reaction {
+                line: if is_discreet {
+                    Some(all_right.clone())
+                } else {
+                    reaction.line
+                },
+                ..reaction
+            })
+        };
         if let Some(reaction) = reaction {
             self.react(reaction);
         }
@@ -1654,6 +1789,9 @@ impl Life {
         let spot = self.lock_stage().spot();
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
+        *self.lock_carried() = Some(Instant::now());
+        // The user may put it anywhere.
+        self.set_home(None);
         let reaction = {
             let mut companion = lock(&self.companion);
             match state {
@@ -1671,6 +1809,15 @@ impl Life {
     /// Speaks `language` from now on.
     pub fn set_language(&self, language: Language) {
         lock(&self.companion).set_language(language);
+    }
+
+    /// Says `line` about something the user just chose.
+    pub fn confirms(&self, line: String) {
+        self.react(Reaction {
+            face: Some((Expression::Happy, 2000)),
+            line: Some(line),
+            ..Reaction::default()
+        });
     }
 
     /// Lets the user hear the language they just chose.
@@ -1708,7 +1855,9 @@ impl Life {
             return;
         }
         self.bubble(&line, bubble_ms(&line));
-        let conversation = self.conversation.get().filter(|c| c.has_voice());
+        let may_speak = self.everyday.discretion().may_speak();
+        let conversation = self.conversation.get();
+        let conversation = conversation.filter(|c| may_speak && c.has_voice());
         if let Some(conversation) = conversation.cloned() {
             tokio::spawn(async move {
                 let said = if model_may_know {
@@ -1787,6 +1936,9 @@ impl Life {
     /// Tells the user something they asked to be told. `false` if there was
     /// neither a stage nor a voice.
     async fn announce(&self, reaction: &Reaction) -> bool {
+        if !self.everyday.discretion().may_speak() {
+            return self.whispers(reaction);
+        }
         self.come_out().await;
         lock(&self.companion).rouse(Now::at(&Local::now()));
         self.wake_up();
@@ -1795,6 +1947,20 @@ impl Life {
         self.bubble(line, ALARM_BUBBLE_MS);
         let shown = self.hub.connected_stages() > 0;
         self.speak_when_free(line).await || shown
+    }
+
+    /// Only writes it, from where it is: the user is in a meeting. `false` if
+    /// nobody could see that.
+    fn whispers(&self, reaction: &Reaction) -> bool {
+        if self.is_hidden() || self.hub.connected_stages() == 0 {
+            return false;
+        }
+        if let Some((face, hold_ms)) = reaction.face {
+            self.face(face, hold_ms);
+        }
+        let line = reaction.line.as_deref().unwrap_or_default();
+        self.bubble(line, ALARM_BUBBLE_MS);
+        true
     }
 
     /// Tells the user something important about itself.
@@ -1808,13 +1974,28 @@ impl Life {
 
     async fn ring(&self, alarm: Alarm) -> bool {
         tracing::info!(id = alarm.id, "alarm rings");
-        let language = lock(&self.companion).language();
+        let held = self.everyday.discretion();
+        let habit = alarm.habit();
+        let (line, is_secret) = {
+            let mut companion = lock(&self.companion);
+            match habit {
+                Some(Habit::Drink) => (companion.words(Topic::HabitDrink), false),
+                Some(Habit::Stretch) => (companion.words(Topic::HabitStretch), false),
+                None if !held.may_tell_private() && !alarm.text.is_empty() => {
+                    (companion.words(Topic::AlarmDiscreet), true)
+                }
+                None => (alarm.words(&Local::now(), companion.language()), false),
+            }
+        };
         let told = self
             .announce(&Reaction {
                 stimulus: None,
                 face: Some((Expression::Happy, 3000)),
-                gesture: Some(Gesture::Wave),
-                line: Some(alarm.words(&Local::now(), language)),
+                gesture: Some(match habit {
+                    Some(Habit::Stretch) => Gesture::Stretch,
+                    _ => Gesture::Wave,
+                }),
+                line: Some(line.clone()),
             })
             .await;
         if !told {
@@ -1823,6 +2004,51 @@ impl Life {
                 "nobody there to hear the alarm, trying again"
             );
             lock(&self.companion).put_back_alarm(alarm);
+            return false;
+        }
+        // It says so once more when it may: behind the windows, or without its
+        // text, it is easy to miss.
+        if habit.is_none() && (is_secret || !held.may_speak()) {
+            let text = if alarm.text.is_empty() {
+                line
+            } else {
+                alarm.text
+            };
+            lock(&self.companion).withhold(text);
+        }
+        if habit == Some(Habit::Drink) && held.may_wander() {
+            self.has_a_tea();
+        }
+        true
+    }
+
+    /// Drinks something itself, if it has time.
+    fn has_a_tea(&self) {
+        if self.pastimes.doing().is_some() || self.lock_stage().busy {
+            return;
+        }
+        let seconds = lock(&self.companion).pastime_length(Activity::Tea);
+        let length = Duration::from_secs(seconds.into());
+        if let Err(err) = self.pastimes.start(Activity::Tea, length) {
+            tracing::debug!(%err, "no tea");
+        }
+    }
+
+    /// Reminds the user of an appointment; `false` if nobody was there.
+    async fn reminds(&self, id: u32, line: String) -> bool {
+        tracing::info!(id, "an appointment begins soon");
+        let told = self
+            .announce(&Reaction {
+                face: Some((Expression::Happy, 3000)),
+                gesture: Some(Gesture::Wave),
+                line: Some(line.clone()),
+                ..Reaction::default()
+            })
+            .await;
+        if !told {
+            self.everyday.put_back(id);
+        } else if !self.everyday.discretion().may_speak() {
+            lock(&self.companion).withhold(line);
         }
         told
     }
@@ -1878,6 +2104,14 @@ impl Life {
             }
         }
         let settings = self.settings();
+        let held = self.everyday.discretion_at(now.ms);
+        lock(&self.companion).set_discreet(!held.may_tell_private());
+        self.everyday.clear_past(now.ms);
+        self.keeps_home(held);
+        let quiet = is_quiet(
+            now.minute,
+            (settings.quiet_hours.from, settings.quiet_hours.to),
+        );
         let is_hidden = self.is_hidden();
         self.feel_typing(now, settings.notices_typing && !is_hidden);
         // Put away it does not watch. "Not agreed" would delete the titles.
@@ -1896,7 +2130,7 @@ impl Life {
             return; // Nobody could notice anything; alarms wait.
         }
         if Instant::now() >= bell.next {
-            let due = lock(&self.companion).take_due_alarm(&Local::now());
+            let due = lock(&self.companion).take_due_alarm(&Local::now(), quiet);
             if let Some(alarm) = due {
                 bell.ringing = Some(alarm.clone());
                 if !self.ring(alarm).await {
@@ -1907,8 +2141,16 @@ impl Life {
             }
             let phase = lock(&self.companion).take_pomodoro(now);
             if let Some(reaction) = phase {
-                self.follow_pomodoro();
+                if held.may_wander() {
+                    self.follow_pomodoro();
+                }
                 self.announce(&reaction).await;
+                return;
+            }
+            if let Some((id, line)) = self.everyday.take_reminder(&Local::now()) {
+                if !self.reminds(id, line).await {
+                    bell.next = Instant::now() + RETRY_AFTER;
+                }
                 return;
             }
         }
@@ -1924,10 +2166,19 @@ impl Life {
         if let Some((runner, _)) = &self.nudges {
             runner.give_back(false);
         }
-        let quiet = is_quiet(
-            now.minute,
-            (settings.quiet_hours.from, settings.quiet_hours.to),
-        );
+        if !held.may_begin() {
+            self.hear_music(now, false).await;
+            // What it was doing may end, but without a word.
+            let _ = self.pastimes.tick();
+            return;
+        }
+        if has_stage && !self.is_talking() {
+            let asks = lock(&self.companion).take_check_in(now);
+            if let Some(reaction) = asks {
+                self.react(reaction);
+                return;
+            }
+        }
         let dances = settings.dances_along
             && has_stage
             && !quiet
@@ -1960,7 +2211,9 @@ impl Life {
             }
             return;
         }
-        if has_stage && !stage.busy && self.sleep_or_wake(now, quiet, idle) {
+        // To bed it would have to walk.
+        let may_sleep = held.may_wander() || lock(&self.companion).is_asleep();
+        if has_stage && !stage.busy && may_sleep && self.sleep_or_wake(now, quiet, idle) {
             return;
         }
         let is_up = self.percher.is_peeking();
@@ -1972,7 +2225,7 @@ impl Life {
             self.react(reaction);
             return;
         }
-        if has_stage && self.seek_attention(now) {
+        if has_stage && held.may_wander() && self.seek_attention(now) {
             return;
         }
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
@@ -1981,7 +2234,7 @@ impl Life {
         let lively = has_stage && self.may_be_lively(now);
         let seen = self.notice_windows(
             lively && idle.is_none_or(|idle| idle < AWAY),
-            settings.reads_titles,
+            settings.reads_titles && held.may_tell_private(),
         );
         let (scene, song) = self.hear_song(seen).await;
         // With idle detection it knows whether anybody is there to be greeted.
@@ -2000,6 +2253,15 @@ impl Life {
             let joy = lock(&self.companion).take_granted();
             if let Some(joy) = joy {
                 self.react(joy);
+                return;
+            }
+            let withheld = if is_there && has_stage {
+                lock(&self.companion).take_withheld()
+            } else {
+                None
+            };
+            if let Some(withheld) = withheld {
+                self.greets_quietly(&withheld);
                 return;
             }
             // Without a figure nobody would see it.
@@ -2026,14 +2288,18 @@ impl Life {
             companion.set_mood(mood);
             let mut reaction = companion
                 .take_granted()
+                .or_else(|| companion.take_withheld())
                 .or_else(|| companion.take_greeting(now, &news))
                 .or_else(|| companion.take_level_up())
                 .or_else(|| companion.take_skill_up())
                 .or_else(|| companion.take_occasion(now));
             // Whoever types is thinking.
             if reaction.is_none() && !typing {
-                reaction = companion
-                    .take_break_hint(now)
+                let evening = settings.evening_chat && has_stage;
+                reaction = evening
+                    .then(|| companion.take_evening(now, settings.quiet_hours.from))
+                    .flatten()
+                    .or_else(|| companion.take_break_hint(now))
                     .or_else(|| companion.take_complaint(now))
                     .or_else(|| companion.take_wish(now));
                 if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
@@ -2073,7 +2339,7 @@ impl Life {
             });
             return;
         }
-        if lively && self.lock_senses().types_along.joins(now.ms, stretch) {
+        if lively && held.may_wander() && self.lock_senses().types_along.joins(now.ms, stretch) {
             // Until the user stops, or an hour at most.
             self.body().works_along(Duration::from_secs(3600));
             return;
@@ -2115,6 +2381,12 @@ impl Life {
     fn news_for_greeting(&self, now: Now) -> Option<News> {
         let mut pending = self.news.lock().unwrap_or_else(PoisonError::into_inner);
         let wants = lock(&self.companion).greeting_due(now).unwrap_or_default();
+        let may_tell = self.everyday.discretion_at(now.ms).may_tell_private();
+        let wants = Wants {
+            past: wants.past && may_tell,
+            day: wants.day && may_tell && self.settings().morning_summary,
+            ..wants
+        };
         if wants == Wants::default() {
             *pending = None;
             return Some(News::default());
@@ -2145,6 +2417,7 @@ impl Life {
             let _ = tell.send(News {
                 weather: weather.filter(|_| wants.weather),
                 past: past.filter(|_| wants.past),
+                day: wants.day.then(|| life.everyday.day_ahead(&Local::now())),
             });
         });
         None
@@ -2334,6 +2607,7 @@ impl Life {
             }
             // Whoever put it there wants it there, or there is no way.
             Place::Over(_) if senses.made_way => return false,
+            Place::Over(_) if !self.everyday.discretion().may_wander() => return false,
             Place::Over(way) => way,
         };
         senses.made_way = true;
@@ -2450,11 +2724,16 @@ impl Life {
             self.hub.send(DaemonToStage::PlayGesture { gesture });
             false
         };
+        let held = self.everyday.discretion();
         match action {
             IdleAction::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 true
             }
+            // It stays where it is.
+            action if !held.may_wander() && action != IdleAction::Watch => false,
+            // It would say what the icon is called.
+            IdleAction::Icon if !held.may_tell_private() => instead(Gesture::Clap),
             IdleAction::Icon if lively && !self.percher.is_sitting() => {
                 match self.play_with_icon().await {
                     Ok(()) => true,
@@ -2592,7 +2871,7 @@ fn store(memory: &dyn MemoryStore, state: &CompanionState) -> anyhow::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nudgeling_brain::companion::alarms::AlarmWish;
+    use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
     use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_brain::mood::Personality;
     use nudgeling_desktop::MockDesktop;
@@ -2841,7 +3120,7 @@ mod tests {
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
         // Even if it was already taken.
         let alarm = lock(life.companion())
-            .take_due_alarm(&Local::now())
+            .take_due_alarm(&Local::now(), false)
             .expect("due");
         assert!(!life.ring(alarm).await);
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
@@ -2861,6 +3140,128 @@ mod tests {
         assert!(!life.is_hidden(), "it wants to be seen");
         // Nobody came in this test, so the alarm is not lost.
         assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
+    }
+
+    /// The user is in a meeting for the next hour.
+    fn in_a_meeting(life: Life) -> Life {
+        let everyday = Everyday::load(
+            SharedSettings::default(),
+            Arc::clone(life.companion()),
+            None,
+        );
+        let starts = Local::now() - chrono::TimeDelta::minutes(1);
+        let wish = nudgeling_brain::companion::appointments::AppointmentWish {
+            day: starts.date_naive(),
+            clock: ClockTime {
+                hour: chrono::Timelike::hour(&starts),
+                minute: chrono::Timelike::minute(&starts),
+            },
+            minutes: Some(60),
+            title: "Planung".into(),
+            is_meeting: Some(true),
+        };
+        let before = starts - chrono::TimeDelta::minutes(2);
+        everyday.add(&wish, &before).expect("appointment");
+        life.with_everyday(everyday)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_alarm_in_a_meeting_is_only_written_and_told_afterwards() {
+        let life = in_a_meeting(life(Arc::new(MockDesktop::new()), memory()));
+        life.hub.pretend_stage();
+        let mut sent = life.hub.subscribe_commands();
+        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        lock(life.companion())
+            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .expect("alarm");
+        let alarm = lock(life.companion())
+            .take_due_alarm(&Local::now(), false)
+            .expect("due");
+        assert!(life.ring(alarm).await);
+        let mut bubbles = 0;
+        while let Ok(message) = sent.try_recv() {
+            match message {
+                DaemonToStage::ShowBubble { text, .. } => {
+                    assert!(text.contains("Tee"), "{text}");
+                    bubbles += 1;
+                }
+                DaemonToStage::SetExpression { .. } => {}
+                other => panic!("nothing else may happen: {other:?}"),
+            }
+        }
+        assert_eq!(bubbles, 1);
+        let later = lock(life.companion()).take_withheld().expect("not lost");
+        assert!(later.line.expect("line").contains("Tee"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn put_away_in_a_meeting_an_alarm_waits() {
+        let life = in_a_meeting(life(Arc::new(MockDesktop::new()), memory()));
+        life.hub.pretend_stage();
+        life.hidden().send_replace(true);
+        let past = Local::now() - chrono::TimeDelta::minutes(10);
+        lock(life.companion())
+            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .expect("alarm");
+        let alarm = lock(life.companion())
+            .take_due_alarm(&Local::now(), false)
+            .expect("due");
+        assert!(!life.ring(alarm).await);
+        assert!(life.is_hidden(), "it does not come out");
+        assert_eq!(lock(life.companion()).state().alarms.iter().count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stays_on_its_monitor_until_the_user_carries_it_away() {
+        let (left, right) = (
+            ScreenRect::new(-1920, 0, 1920, 1080),
+            ScreenRect::new(0, 0, 2560, 1440),
+        );
+        let desktop = Arc::new(MockDesktop::new());
+        let settings = SharedSettings::default();
+        let runner = Arc::new(ActionRunner::new(
+            Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
+            StageHub::new(),
+            crate::actions::ActionConfig::default(),
+        ));
+        let life = life(desktop, memory()).with_nudges(runner, settings.clone());
+        life.stage_connected(ScreenRect::new(-1920, 0, 4480, 1440));
+        life.percher.stage_connected(left, vec![right, left]);
+        let mut sent = life.hub.subscribe_commands();
+        let mut walks_to = || {
+            let mut to = None;
+            while let Ok(message) = sent.try_recv() {
+                if let DaemonToStage::MoveAvatar { target, .. } = message {
+                    to = Some(target.x);
+                }
+            }
+            to
+        };
+        let keeps = || life.keeps_home(Discretion::of(&settings.get(), false));
+
+        life.avatar_state(ScreenPoint::new(-500, 1080), 300, false);
+        keeps();
+        assert_eq!(settings.get().home, None, "nobody asked it to stay");
+        settings.change(|s| s.stay(true));
+        keeps();
+        assert_eq!(settings.get().home, Some(left));
+        assert_eq!(walks_to(), None);
+
+        // As after a restart: it stands on the other one.
+        life.avatar_state(ScreenPoint::new(900, 1440), 300, false);
+        keeps();
+        let to = walks_to().expect("goes back");
+        assert!(left.x < to && to < left.right(), "{to}");
+        assert_eq!(settings.get().home, Some(left));
+
+        life.carried(CarryState::PickedUp, 0);
+        life.carried(CarryState::Landed, 0);
+        tokio::time::advance(Duration::from_secs(3)).await;
+        keeps();
+        assert_eq!(settings.get().home, Some(right), "the user put it there");
+        tokio::time::advance(Duration::from_secs(30)).await;
+        keeps();
+        assert_eq!(walks_to(), None);
     }
 
     #[tokio::test]
@@ -3207,6 +3608,7 @@ mod tests {
     fn spots_map_to_the_overlay() {
         let view = StageView {
             overlay: Some(ScreenRect::new(-1000, 0, 1000, 800)),
+            home: None,
             stand: Some(Stand {
                 at: ScreenPoint::new(-250, 0),
                 height: 300,

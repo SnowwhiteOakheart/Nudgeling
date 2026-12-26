@@ -267,7 +267,7 @@ impl Bedtime {
         let door = c
             .space
             .layout
-            .walkable_x(c.anchor, f32::INFINITY, height * 0.2);
+            .walkable_x(c.anchor, self.edge - 3.0, height * 0.2);
         if door - c.anchor.x > 2.0 {
             let speed = (LEAVE_SPEED * height).max((door - c.anchor.x) / LONGEST_WAY_S);
             c.move_to(vec2(door, screen.floor), Locomotion::Walk, speed);
@@ -536,10 +536,14 @@ fn show_asleep(asleep: bool, c: &mut Controller) {
     c.set_expression(Expression::Blink, if asleep { 1.0 } else { 0.0 }, EYES_MS);
 }
 
-/// The last monitor to the right that it can walk to.
+/// The last monitor to the right that it can walk to; the one it is on, if it
+/// stays there.
 fn right_end(c: &Controller) -> usize {
     let layout = &c.space.layout;
     let mut index = layout.index_at(c.anchor);
+    if c.stays_on_monitor {
+        return index;
+    }
     while let Some(next) = layout.neighbour(index, Side::Right) {
         index = next;
     }
@@ -566,6 +570,21 @@ mod tests {
             play(b, c, DT * 1.5);
         }
         panic!("never {phase:?}, but {:?}", b.phase);
+    }
+
+    #[test]
+    fn sleeps_on_its_own_monitor_if_it_stays_there() {
+        for (stays, right) in [(true, 0.0), (false, 2560.0)] {
+            let (mut c, _seen) = controller_and_rig();
+            c.teleport(vec2(-600.0, 1290.0));
+            c.stays_on_monitor = stays;
+            let mut b = Bedtime::default();
+            b.start();
+            play(&mut b, &mut c, 40.0);
+            assert_eq!(b.phase, Phase::Sleeps);
+            assert_eq!(b.edge, right);
+            assert!(b.bed.x < right && b.bed.x > right - 1000.0, "{}", b.bed.x);
+        }
     }
 
     #[test]

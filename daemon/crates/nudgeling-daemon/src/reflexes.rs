@@ -14,6 +14,7 @@ use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
 use nudgeling_brain::companion::hearing;
 use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::profile::Heard;
+use nudgeling_brain::companion::recurrence::Repeat;
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
@@ -25,7 +26,9 @@ use tokio::sync::Notify;
 use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
 use crate::closet::Closet;
+use crate::datebook;
 use crate::dice::Throw;
+use crate::everyday::{Everyday, Mode};
 use crate::games::{self, Wish as GameWish};
 use crate::guessing::{self, Picked, Range, number_word};
 use crate::identity::{self, Identity};
@@ -114,6 +117,7 @@ pub struct Reflexes {
     backups: Option<Backups>,
     closet: Option<Closet>,
     identity: Identity,
+    everyday: Everyday,
     desktop: Option<Arc<dyn DesktopAdapter>>,
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
@@ -134,7 +138,9 @@ impl Reflexes {
         mood: Arc<Mutex<DefaultMoodEngine>>,
     ) -> Self {
         let games = body.as_ref().map(|body| Arc::clone(&body.games));
+        let everyday = Everyday::load(settings.clone(), Arc::clone(&companion), None);
         Self {
+            everyday,
             hub,
             companion,
             body,
@@ -157,6 +163,19 @@ impl Reflexes {
     pub fn with_backups(mut self, backups: Backups) -> Self {
         self.backups = Some(backups);
         self
+    }
+
+    /// It keeps the user's appointments there and holds back as it says.
+    #[must_use]
+    pub fn with_everyday(mut self, everyday: Everyday) -> Self {
+        self.everyday = everyday;
+        self
+    }
+
+    /// The user's day.
+    #[must_use]
+    pub const fn everyday(&self) -> &Everyday {
+        &self.everyday
     }
 
     /// It changes its clothes when it is asked.
@@ -248,7 +267,15 @@ impl Reflexes {
                 ("{day}", sky(day.sky)),
                 ("{low}", &day.low.to_string()),
                 ("{high}", &day.high.to_string()),
-                ("{place}", report.place.as_deref().unwrap_or(&lines.here)),
+                (
+                    "{place}",
+                    report
+                        .place
+                        .as_deref()
+                        // Where the user lives is nobody's business.
+                        .filter(|_| self.everyday.discretion().may_tell_private())
+                        .unwrap_or(&lines.here),
+                ),
             ],
         )
     }
@@ -412,7 +439,108 @@ impl Reflexes {
             .or_else(|| self.takes_name(text))
             .or_else(|| self.changes_clothes(text))
             .or_else(|| self.task(text))
+            .or_else(|| self.switches_mode(text))
+            .or_else(|| self.pomodoro_goal(text))
+            .or_else(|| self.hears_evening(text))
             .or_else(|| self.listens(text))
+    }
+
+    /// "Bleib auf diesem Monitor", "Ich streame jetzt", "Das Meeting ist
+    /// vorbei": the program has to do that, whatever the model says.
+    fn switches_mode(&self, text: &str) -> Option<Handled> {
+        let meaning = self.meaning(text)?;
+        let line = self.mode(meaning)?;
+        let note = match (meaning, self.language().of_prompts()) {
+            ("meeting_over", UiLanguage::De) => "(Du darfst wieder reden. Freu dich kurz.)",
+            ("meeting_over", UiLanguage::En) => "(You may talk again. Be happy about it, briefly.)",
+            (_, UiLanguage::De) => "(Das ist schon eingestellt. Bestätige es nur kurz.)",
+            (_, UiLanguage::En) => "(That is set already. Just confirm it briefly.)",
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line,
+        })
+    }
+
+    fn mode(&self, meaning: &str) -> Option<String> {
+        Some(match meaning {
+            "meeting_over" => self.everyday.ends_meeting(Local::now().timestamp_millis()),
+            "stay_here" => self.everyday.switch(Mode::Stay, true),
+            "stay_free" => self.everyday.switch(Mode::Stay, false),
+            "stream_on" => self.everyday.switch(Mode::Public, true),
+            "stream_off" => self.everyday.switch(Mode::Public, false),
+            _ => return None,
+        })
+    }
+
+    /// What a pomodoro is for, or that this is done.
+    fn pomodoro_goal(&self, text: &str) -> Option<Handled> {
+        let now = Now::at(&Local::now());
+        let (runs, waits) = {
+            let companion = life::lock(&self.companion);
+            let runs = companion.state().pomodoro.is_some();
+            (runs, companion.waits_for_goal(now))
+        };
+        let language = self.language();
+        if waits && datebook::is_done(text, language) {
+            let reaction = life::lock(&self.companion).reach_goal(now)?;
+            if let Some(gesture) = reaction.gesture {
+                self.hub.send(DaemonToStage::PlayGesture { gesture });
+            }
+            let note = language.of_prompts().pick(
+                "(Das Ziel des Pomodoros ist geschafft und abgehakt. Feiert das kurz.)",
+                "(The goal of the pomodoro is reached and ticked off. Celebrate it briefly.)",
+            );
+            return Some(Handled {
+                for_model: ForModel::Note(note.to_owned()),
+                line: reaction.line.unwrap_or_default(),
+            });
+        }
+        let goal = datebook::goal(text, runs)?;
+        let note = language.of_prompts().pick(
+            "(Der Pomodoro läuft mit diesem Ziel: 25 Minuten Arbeit, dann 5 Minuten Pause. Sag \
+             nur kurz Bescheid.)",
+            "(The pomodoro runs with this goal: 25 minutes of work, then a break of 5 minutes. \
+             Just say so.)",
+        );
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line: self.pomodoro_for(&goal),
+        })
+    }
+
+    /// How the day was, if it asked for that.
+    fn hears_evening(&self, text: &str) -> Option<Handled> {
+        let now = Now::at(&Local::now());
+        if !life::lock(&self.companion).waits_for_evening(now) || hear(text).is_some() {
+            return None;
+        }
+        let german = self.language() == Language::De;
+        let (line, note) = match self.meaning(text) {
+            Some("disagree") => (
+                life::lock(&self.companion).no_evening(),
+                if german {
+                    "(Das ist in Ordnung, frag nicht nach.)"
+                } else {
+                    "(That is fine, do not insist.)"
+                },
+            ),
+            Some(_) => return None,
+            None => (
+                life::lock(&self.companion).hears_evening(now, text),
+                if german {
+                    "(So war der Tag des Nutzers; du schreibst es in dein Tagebuch. Geh kurz \
+                     darauf ein.)"
+                } else {
+                    "(That was the user's day; you write it into your diary. Say something short \
+                     about it.)"
+                },
+            ),
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line,
+        })
     }
 
     /// "Ich nenne dich Lumi."
@@ -619,6 +747,9 @@ impl Reflexes {
     /// Alarms, questions and small talk.
     fn obey(&self, text: &str) -> Option<String> {
         let now = Local::now();
+        if let Some(wish) = datebook::hear(text, &now) {
+            return Some(self.appointment(wish, &now));
+        }
         let order = hear(text);
         // Keywords are only sure about clocks.
         let sure = order.as_ref().is_some_and(Order::is_about_clocks);
@@ -642,7 +773,25 @@ impl Reflexes {
             .find_map(|language| hearing::meaning(text, language))
     }
 
+    fn appointment(&self, wish: datebook::Wish, now: &DateTime<Local>) -> String {
+        match wish {
+            datebook::Wish::Note(wish) => self.everyday.notes(&wish, now),
+            datebook::Wish::Unclear => self.words(Topic::AppointmentFailed),
+            datebook::Wish::List => self.everyday.says_appointments(now),
+            datebook::Wish::Cancel(title) => self.everyday.cancels(&title, now.timestamp_millis()),
+        }
+    }
+
     fn answer_to(&self, meaning: &str, text: &str, now: &DateTime<Local>) -> Option<String> {
+        // Others hear it as well.
+        if !self.everyday.discretion().may_tell_private()
+            && matches!(meaning, "tasks_are" | "know_name" | "about_user")
+        {
+            return Some(self.words(Topic::NotInPublic));
+        }
+        if let Some(line) = self.mode(meaning) {
+            return Some(line);
+        }
         if let Some(ability) = body::ability(meaning) {
             return Some(self.asked(ability)?.line);
         }
@@ -666,6 +815,7 @@ impl Reflexes {
                 return Some(self.invites_to_hands());
             }
             "ball" => return Some(self.asked(body::ability("play_ball")?)?.line),
+            "appointments_are" => return Some(self.everyday.says_appointments(now)),
             "tasks_are" => return Some(life::lock(&self.companion).says_tasks()),
             "know_name" => return Some(life::lock(&self.companion).says_name()),
             "about_user" => return Some(life::lock(&self.companion).says_profile()),
@@ -744,8 +894,16 @@ impl Reflexes {
         let mut companion = life::lock(&self.companion);
         match companion.add_alarm(wish, text, now) {
             Ok(alarm) => {
-                let when = alarm.when(now, companion.language());
-                fill(&companion.words(Topic::TimerSet), &[("{when}", &when)])
+                let language = companion.language();
+                let when = alarm.when(now, language);
+                if alarm.repeat == Repeat::Once {
+                    return fill(&companion.words(Topic::TimerSet), &[("{when}", &when)]);
+                }
+                let repeat = alarm.repeat.words(lines::of(language));
+                fill(
+                    &companion.words(Topic::RepeatSet),
+                    &[("{when}", &when), ("{repeat}", &repeat)],
+                )
             }
             Err(err) => {
                 tracing::info!(%err, "alarm not set");
@@ -755,6 +913,9 @@ impl Reflexes {
     }
 
     fn list_alarms<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> String {
+        if !self.everyday.discretion().may_tell_private() {
+            return self.words(Topic::NotInPublic);
+        }
         let mut companion = life::lock(&self.companion);
         let language = companion.language();
         let list: Vec<String> = companion
@@ -790,12 +951,26 @@ impl Reflexes {
         }
         let mut companion = life::lock(&self.companion);
         if on {
-            companion.start_pomodoro(Now::at(&Local::now()));
-            companion.words(Topic::PomodoroOn)
+            companion.stop_pomodoro();
+            companion.start_pomodoro_for(Now::at(&Local::now()), "")
         } else {
             companion.stop_pomodoro();
             companion.words(Topic::PomodoroOff)
         }
+    }
+
+    /// Starts a pomodoro for `goal`, or gives the one that runs this goal.
+    pub fn pomodoro_for(&self, goal: &str) -> String {
+        let runs = life::lock(&self.companion).state().pomodoro.is_some();
+        if !runs && let Some(body) = &self.body {
+            body.works_along(WORK_PHASE);
+        }
+        life::lock(&self.companion).start_pomodoro_for(Now::at(&Local::now()), goal)
+    }
+
+    /// The user set a reminder in the menu.
+    pub fn reminds(&self, wish: AlarmWish, text: &str) -> Reaction {
+        says(self.set_alarm(wish, text, &Local::now()))
     }
 
     /// Reacts to praise and harsh words; what it says about them is up to the
@@ -992,14 +1167,14 @@ fn hear_task(text: &str) -> Option<TaskWish> {
 }
 
 /// Lower-case words; a colon or point between digits belongs to the word.
-fn words(text: &str) -> Vec<&str> {
+pub(crate) fn words(text: &str) -> Vec<&str> {
     text.split(|c: char| !(c.is_alphanumeric() || c == ':' || c == '.'))
         .map(|w| w.trim_matches([':', '.']))
         .filter(|w| !w.is_empty())
         .collect()
 }
 
-fn has(words: &[&str], any: &[&str]) -> bool {
+pub(crate) fn has(words: &[&str], any: &[&str]) -> bool {
     words.iter().any(|w| any.contains(w))
 }
 
@@ -1009,7 +1184,7 @@ fn says_so(words: &[&str], phrase: &str) -> bool {
     words.windows(phrase.len()).any(|w| w == phrase)
 }
 
-fn any_phrase(words: &[&str], phrases: &[&str]) -> bool {
+pub(crate) fn any_phrase(words: &[&str], phrases: &[&str]) -> bool {
     phrases.iter().any(|p| says_so(words, p))
 }
 
@@ -1341,19 +1516,22 @@ fn hear_clocks(text: &str, words: &[&str]) -> Option<Order> {
 }
 
 /// "7", "sieben", "7:30"; the article counts only before a unit.
-fn number(word: &str) -> Option<u32> {
+pub(crate) fn number(word: &str) -> Option<u32> {
     word.parse().ok().or_else(|| number_word(word))
 }
 
 /// The time in `words` and which of them it takes. `alone`: a number without a
 /// unit counts as minutes.
 fn when(words: &[&str], alone: bool) -> Option<(AlarmWish, std::ops::Range<usize>)> {
-    duration(words)
-        .map(|(minutes, used)| (AlarmWish::In { minutes }, used))
+    datebook::every(words)
+        .or_else(|| {
+            let (minutes, used) = duration(words)?;
+            Some((AlarmWish::In { minutes }, used))
+        })
         .or_else(|| {
             let (clock, used) = clock(words)?;
-            let daily = has(words, &["täglich", "jeden", "every", "daily"]);
-            Some((AlarmWish::At { clock, daily }, used))
+            let repeat = datebook::repeat(words);
+            Some((AlarmWish::At { clock, repeat }, used))
         })
         .or_else(|| {
             let i = words.iter().position(|w| alone && number(w).is_some())?;
@@ -1364,7 +1542,7 @@ fn when(words: &[&str], alone: bool) -> Option<(AlarmWish, std::ops::Range<usize
 }
 
 /// "10 Minuten", "eine halbe Stunde", "1 Stunde 30 Minuten".
-fn duration(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
+pub(crate) fn duration(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
     let unit = |word: &str| match word {
         "minute" | "minuten" | "min" | "minutes" | "mins" => Some(1),
         "stunde" | "stunden" | "std" | "h" | "hour" | "hours" => Some(60),
@@ -1410,7 +1588,7 @@ fn duration(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
 }
 
 /// "um 7:30", "um halb acht", "7 Uhr 30", "at 6 pm".
-fn clock(words: &[&str]) -> Option<(ClockTime, std::ops::Range<usize>)> {
+pub(crate) fn clock(words: &[&str]) -> Option<(ClockTime, std::ops::Range<usize>)> {
     for (i, word) in words.iter().enumerate() {
         let next = |n: usize| words.get(i + n).copied().unwrap_or_default();
         let named = i > 0 && matches!(words[i - 1], "um" | "at" | "gegen" | "für" | "for");
@@ -1431,7 +1609,8 @@ fn clock(words: &[&str]) -> Option<(ClockTime, std::ops::Range<usize>)> {
         if word.contains([':', '.']) {
             let mut clock = ClockTime::parse(word)?;
             clock.hour = half(clock.hour);
-            return Some((clock, i..i + 2));
+            let has_unit = matches!(next(1), "uhr" | "am" | "pm");
+            return Some((clock, i..i + 1 + usize::from(has_unit)));
         }
         let oclock = matches!(next(1), "uhr" | "am" | "pm" | "o");
         let Some(hour) = number(word).filter(|h| (named || oclock) && *h < 24) else {
@@ -1474,7 +1653,8 @@ fn about(text: &str, lower: &[&str], time: &std::ops::Range<usize>) -> String {
     let extra = |w: &str| {
         matches!(
             w.to_lowercase().as_str(),
-            "an" | "daran"
+            "an" | "ans"
+                | "daran"
                 | "to"
                 | "of"
                 | "about"
@@ -1485,14 +1665,9 @@ fn about(text: &str, lower: &[&str], time: &std::ops::Range<usize>) -> String {
                 | "dass"
                 | "up"
                 | "auf"
-                | "täglich"
-                | "jeden"
-                | "tag"
-                | "every"
-                | "day"
-                | "daily"
+                | "on"
                 | "morgen"
-        )
+        ) || datebook::is_about_days(&w.to_lowercase())
     };
     let start = kept.iter().position(|(_, w)| !extra(w));
     let Some(start) = start else {
@@ -1511,6 +1686,7 @@ fn about(text: &str, lower: &[&str], time: &std::ops::Range<usize>) -> String {
 mod tests {
     use super::*;
     use nudgeling_brain::companion::needs::Temperament;
+    use nudgeling_brain::companion::recurrence::Weekdays;
     use nudgeling_brain::mood::Personality;
     use nudgeling_desktop::{MockDesktop, Playing};
     use nudgeling_protocol::Hand;
@@ -1551,24 +1727,49 @@ mod tests {
 
     #[test]
     fn hears_alarms_at_a_time() {
-        for (text, hour, minute, daily, about) in [
-            ("Weck mich um 7:30", 7, 30, false, ""),
-            ("Wecker um halb acht", 7, 30, false, ""),
-            ("Stell den Wecker auf 6 Uhr 45", 6, 45, false, ""),
-            ("Weck mich jeden Tag um sieben Uhr", 7, 0, true, ""),
-            ("Wake me up at 6 pm", 18, 0, false, ""),
+        let workdays = Repeat::On(Weekdays::WORKDAYS);
+        for (text, hour, minute, repeat, about) in [
+            ("Weck mich um 7:30", 7, 30, Repeat::Once, ""),
+            ("Wecker um halb acht", 7, 30, Repeat::Once, ""),
+            ("Stell den Wecker auf 6 Uhr 45", 6, 45, Repeat::Once, ""),
+            ("Weck mich jeden Tag um sieben Uhr", 7, 0, Repeat::Daily, ""),
+            ("Weck mich werktags um 6:45", 6, 45, workdays, ""),
+            ("Wake me up at 6 pm", 18, 0, Repeat::Once, ""),
+            (
+                "Erinnere mich jeden Montag um 8 an den Müll",
+                8,
+                0,
+                Repeat::On([chrono::Weekday::Mon].into_iter().collect()),
+                "den Müll",
+            ),
             (
                 "Erinnere mich um 14 Uhr an das Meeting",
                 14,
                 0,
-                false,
+                Repeat::Once,
                 "das Meeting",
             ),
         ] {
             let wish = AlarmWish::At {
                 clock: ClockTime { hour, minute },
-                daily,
+                repeat,
             };
+            assert_eq!(alarm(text), Some((wish, about.into())), "{text}");
+        }
+    }
+
+    #[test]
+    fn hears_what_comes_again_and_again() {
+        for (text, minutes, about) in [
+            (
+                "Erinnere mich alle zwei Stunden ans Trinken",
+                120,
+                "Trinken",
+            ),
+            ("Remind me every 45 minutes to stretch", 45, "stretch"),
+            ("Erinner mich stündlich an eine Pause", 60, "eine Pause"),
+        ] {
+            let wish = AlarmWish::Every { minutes };
             assert_eq!(alarm(text), Some((wish, about.into())), "{text}");
         }
     }

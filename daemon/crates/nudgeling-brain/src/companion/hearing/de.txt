@@ -43,6 +43,12 @@ play_hide_and_seek|lass uns verstecken spielen|versteck dich|ich suche dich
 play_tic_tac_toe|lass uns tic tac toe spielen|starte tic tac toe
 play_four_in_a_row|lass uns vier gewinnt spielen|starte vier gewinnt
 tasks_are|was steht auf meiner liste|was muss ich noch machen|zeig mir meine aufgaben|welche aufgaben habe ich noch|lies mir die liste vor|was ist noch auf der liste|was ist noch zu tun
+appointments_are|welche termine habe ich|was steht in meinem kalender|habe ich morgen einen termin|zeig mir meine termine|welche termine stehen an
+meeting_over|das meeting ist vorbei|die besprechung ist zu ende|das meeting ist zu ende|du darfst wieder reden|beende den besprechungsmodus|das meeting ist aus
+stay_here|bleib auf diesem monitor|bleib auf diesem bildschirm|wechsle nicht mehr den monitor|geh nicht auf den anderen monitor
+stay_free|du darfst wieder auf andere monitore|du darfst den monitor wieder wechseln|du musst nicht mehr auf diesem monitor bleiben|du darfst wieder überall hin
+stream_on|ich streame jetzt|ich fange an zu streamen|schalte den streammodus ein|starte den präsentationsmodus|ich teile meinen bildschirm|ich halte jetzt eine präsentation
+stream_off|der stream ist vorbei|schalte den streammodus aus|beende den präsentationsmodus|ich teile meinen bildschirm nicht mehr|die präsentation ist vorbei|ich bin mit dem streamen fertig
 work_along|arbeite mit mir|lass uns zusammen arbeiten|hol deinen laptop|tipp mit
 know_name|wie heiße ich|weißt du wie ich heiße|kennst du meinen namen|wer bin ich
 about_user|was weißt du über mich|was hast du dir über mich gemerkt|kennst du mich

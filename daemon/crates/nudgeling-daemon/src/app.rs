@@ -9,9 +9,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use chrono::Local;
+use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::appointments::AppointmentWish;
 use nudgeling_brain::companion::lines;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::profile::About;
+use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
@@ -37,6 +40,8 @@ use crate::confirm::{Confirmer, Decision};
 use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
+use crate::discretion::{self, Discretion};
+use crate::everyday::{Everyday, Mode};
 use crate::eyes::{Eyes, View as EyesView};
 use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
@@ -133,6 +138,8 @@ struct Ctx {
     closet: Closet,
     /// What it is called and looks like.
     identity: Identity,
+    /// The user's appointments, and what holds it back.
+    everyday: Everyday,
     /// The user invites a friend.
     invitation: Arc<Notify>,
     /// Asked for and not finished yet.
@@ -265,6 +272,14 @@ const fn waking_up(language: UiLanguage) -> &'static str {
     )
 }
 
+/// The time of a minute of the day.
+const fn clock_at(minute: u16) -> ClockTime {
+    ClockTime {
+        hour: minute as u32 / 60,
+        minute: minute as u32 % 60,
+    }
+}
+
 /// How `settings` want the microphone used. Put away or without speech
 /// recognition it does not listen.
 const fn listening(settings: &Settings, is_away: bool, is_held: bool) -> Listening {
@@ -273,6 +288,35 @@ const fn listening(settings: &Settings, is_away: bool, is_held: bool) -> Listeni
         barge_in: settings.barge_in,
         needs_name: settings.needs_name,
         held: is_held && !is_away,
+    }
+}
+
+/// Does what meetings and modes ask for, whoever switched them, and stores the
+/// settings that were changed by voice.
+async fn follow_day(ctx: Ctx) {
+    const TICK: Duration = Duration::from_millis(500);
+    let mut before = None;
+    let mut stored = ctx.settings();
+    let modes = |s: &Settings| (s.stays_on_monitor, s.home, s.in_public, s.still_in_public);
+    loop {
+        let held = ctx.everyday.discretion();
+        if before != Some(held) {
+            if let Err(err) = ctx.hold_back(before, held).await {
+                tracing::warn!("settings not stored: {err:#}");
+            }
+            before = Some(held);
+        }
+        let settings = ctx.settings();
+        if modes(&settings) != modes(&stored) {
+            if let Err(err) = ctx.change_settings(|_| {}).await {
+                tracing::warn!("settings not stored: {err:#}");
+            }
+            stored = settings;
+        }
+        tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = tokio::time::sleep(TICK) => {}
+        }
     }
 }
 
@@ -433,6 +477,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_backups(ctx.backups.clone())
     .with_settings(ctx.settings.clone())
     .with_weather(ctx.weather.clone())
+    .with_everyday(ctx.everyday.clone())
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
     .with_closet(ctx.closet.clone())
@@ -850,7 +895,11 @@ impl Ctx {
             is_away,
             self.talks.load(Ordering::Relaxed),
         );
-        self.listening.send_replace(now);
+        self.listening.send_replace(Listening {
+            // What is said in a meeting is not meant for it.
+            needs_name: now.needs_name || self.everyday.discretion().meeting,
+            ..now
+        });
     }
 
     /// Closes the microphone because nobody understands what it hears.
@@ -871,9 +920,38 @@ impl Ctx {
     /// Only writes from now on, or speaks again.
     fn mute(&self, mute: bool) {
         self.muted.store(mute, Ordering::Relaxed);
+        self.set_silent();
+    }
+
+    /// It can be heard, or not: the user muted it or is in a meeting.
+    fn set_silent(&self) {
+        let is_muted = self.muted.load(Ordering::Relaxed);
         if let Some(conversation) = self.conversation.get() {
-            conversation.set_silent(mute);
+            conversation.set_silent(is_muted || !self.everyday.discretion().may_speak());
         }
+    }
+
+    /// A meeting or an audience came or went.
+    async fn hold_back(&self, before: Option<Discretion>, held: Discretion) -> anyhow::Result<()> {
+        tracing::info!(held.meeting, held.public, "holds back as the user wants");
+        self.set_silent();
+        self.set_listening();
+        life::lock(self.life.companion()).set_discreet(!held.may_tell_private());
+        if held.public
+            && before.is_some_and(|b| !b.public)
+            && let Some(conversation) = self.conversation.get()
+        {
+            // The model must not know any more what they talked about.
+            conversation.forget_history();
+        }
+        if before.map(|b| b.meeting) != Some(held.meeting)
+            && can_watch_keys()
+            && let Some(behind) = discretion::layer_for(&self.settings(), held.meeting)
+        {
+            self.change_settings(|s| (s.is_behind, s.behind_for_meeting) = (behind, behind))
+                .await?;
+        }
+        Ok(())
     }
 
     /// Ends the program, which starts again with the copy `name`.
@@ -939,10 +1017,49 @@ impl Ctx {
 
     /// Puts the figure behind the windows of the user, or in front of them.
     async fn put_behind(&self, behind: bool) -> anyhow::Result<()> {
-        if self.settings().is_behind == behind {
+        let settings = self.settings();
+        if settings.is_behind == behind && !settings.behind_for_meeting {
             return Ok(());
         }
-        self.change_settings(|s| s.is_behind = behind).await
+        // From now on it is where the user wants it, also after a meeting.
+        self.change_settings(|s| (s.is_behind, s.behind_for_meeting) = (behind, false))
+            .await
+    }
+
+    /// The user is done with the meeting earlier.
+    fn ends_meeting(&self) {
+        let line = self.everyday.ends_meeting(Local::now().timestamp_millis());
+        self.set_silent();
+        self.life.confirms(line);
+    }
+
+    /// Notes an appointment from the menu, `in_days` from today.
+    fn add_appointment(&self, in_days: u16, wish: AppointmentWish) {
+        let now = Local::now();
+        let day = wish.day + chrono::Days::new(in_days.into());
+        let wish = AppointmentWish { day, ..wish };
+        self.life.confirms(self.everyday.notes(&wish, &now));
+    }
+
+    /// The user changed switches of their day in the menu.
+    async fn change_day(
+        &self,
+        (morning, evening): (Option<bool>, Option<bool>),
+        still: Option<bool>,
+        modes: [(Mode, Option<bool>); 2],
+    ) -> anyhow::Result<()> {
+        self.change_settings(|s| {
+            s.morning_summary = morning.unwrap_or(s.morning_summary);
+            s.evening_chat = evening.unwrap_or(s.evening_chat);
+            s.still_in_public = still.unwrap_or(s.still_in_public);
+        })
+        .await?;
+        for (mode, on) in modes {
+            if let Some(on) = on {
+                self.life.confirms(self.everyday.switch(mode, on));
+            }
+        }
+        Ok(())
     }
 
     /// The key to talk went down or up.
@@ -1300,8 +1417,16 @@ impl Ctx {
             let companion = &*companion;
             let album = &companion.state().album;
             let prompts = settings.figure_language.of_prompts();
-            let facts = notes.facts(album, prompts);
-            let plain = notes.plainly(album, settings.ui_language);
+            let mut facts = notes.facts(album, prompts);
+            let mut plain = notes.plainly(album, settings.ui_language);
+            if let Some(told) = companion.told_about(notes.day) {
+                let label = prompts.pick("Der Nutzer erzählte dir", "The user told you");
+                facts.push_str(&format!("\n- {label}: „{told}“"));
+                let label = settings
+                    .ui_language
+                    .pick("Und du hast mir erzählt", "And you told me");
+                plain.push_str(&format!(" {label}: „{told}“"));
+            }
             (notes, facts, plain)
         };
         let conversation = self.conversation.get();
@@ -1551,9 +1676,16 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         nudgeling_desktop::graphics_memory,
         need,
     );
+    let everyday = Everyday::load(
+        settings.clone(),
+        Arc::clone(life.companion()),
+        memory.clone(),
+    )
+    .with_backups(backups.clone());
     let life = life
         .with_nudges(Arc::clone(&runner), settings.clone())
-        .with_weather(weather.clone());
+        .with_weather(weather.clone())
+        .with_everyday(everyday.clone());
     life.set_language(stored.figure_language);
     life.set_character(stored.temperament, stored.strict_needs);
     let (things, worn): (Arc<[Thing]>, _) = (packs.things.into(), Arc::new(Mutex::new(worn)));
@@ -1579,6 +1711,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_closet(closet.clone())
         .with_identity(identity.clone())
         .with_desktop(Arc::clone(&desktop))
+        .with_everyday(everyday.clone())
         .with_weather(weather.clone()),
         backups: backups.clone(),
         restart: Arc::default(),
@@ -1595,6 +1728,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         worn,
         closet,
         identity,
+        everyday,
         invitation: Arc::default(),
         loading_dances: Arc::default(),
         wants_updates: Arc::default(),
@@ -1677,6 +1811,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     tasks.spawn(mood_ticker(ctx.clone()));
     tasks.spawn(backups.run(shutdown.clone()));
     tasks.spawn(quiet_while_hidden(ctx.clone()));
+    tasks.spawn(follow_day(ctx.clone()));
     tasks.spawn(watch_for_games(ctx.clone(), playtime, room));
     if config.watches_keys && can_watch_keys() {
         tasks.spawn(watch_keys(ctx.clone()));
@@ -1731,6 +1866,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         while tasks.join_next().await.is_some() {}
     })
     .await;
+    ctx.everyday.stored().await;
     anyhow::ensure!(!gave_up.load(Ordering::Relaxed), "the stage does not run");
     Ok(if ctx.restart.load(Ordering::Relaxed) {
         Ending::Restart
@@ -1882,6 +2018,8 @@ async fn tray_loop(ctx: Ctx) {
             shortcut: settings.shortcut,
             behind: can_watch_keys().then_some(settings.is_behind),
             layer_key: settings.layer_key,
+            public: settings.in_public,
+            meeting: ctx.everyday.discretion().meeting,
             backups: all.borrow().clone(),
         };
         if shown.as_ref().map(|v| v.shortcut) != Some(view.shortcut) {
@@ -1926,6 +2064,16 @@ async fn fulfil(ctx: &Ctx, wish: Wish) {
         }
         Wish::Microphone => ctx.change_settings(|s| s.microphone = !s.microphone).await,
         Wish::Behind => ctx.put_behind(!ctx.settings().is_behind).await,
+        Wish::Public => {
+            // It says so in its bubble, if it is there.
+            let line = ctx.everyday.switch(Mode::Public, !ctx.settings().in_public);
+            ctx.life.confirms(line);
+            Ok(())
+        }
+        Wish::EndMeeting => {
+            ctx.ends_meeting();
+            Ok(())
+        }
         Wish::Shortcut => ctx.change_settings(|s| s.shortcut = !s.shortcut).await,
         Wish::Logs => nudgeling_desktop::open_folder(&ctx.logs).map_err(Into::into),
         Wish::Quit => {
@@ -2269,6 +2417,57 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Ball { state } => ctx.life.played_ball(state),
             StageToDaemon::Shown { what } => ctx.life.shown(&ctx.reflexes, what),
             StageToDaemon::AddTask { text } => ctx.life.add_task(&text),
+            StageToDaemon::ChangeEveryday {
+                morning_summary,
+                evening_chat,
+                stays_on_monitor,
+                in_public,
+                still_in_public,
+            } => {
+                let modes = [(Mode::Stay, stays_on_monitor), (Mode::Public, in_public)];
+                let day = (morning_summary, evening_chat);
+                if let Err(err) = ctx.change_day(day, still_in_public, modes).await {
+                    tracing::warn!("settings not stored: {err:#}");
+                }
+            }
+            StageToDaemon::AddReminder {
+                text,
+                at_minute,
+                days,
+                every_minutes,
+            } => {
+                let wish = match (every_minutes, at_minute) {
+                    (Some(minutes), _) => AlarmWish::Every { minutes },
+                    (None, at) => AlarmWish::At {
+                        clock: clock_at(at.unwrap_or_default()),
+                        repeat: Repeat::on(Weekdays::from_bits(days)),
+                    },
+                };
+                ctx.life.react(ctx.reflexes.reminds(wish, &text));
+            }
+            StageToDaemon::AddAppointment {
+                title,
+                in_days,
+                at_minute,
+                minutes,
+                is_meeting,
+            } => {
+                let wish = AppointmentWish {
+                    day: Local::now().date_naive(),
+                    clock: clock_at(at_minute),
+                    minutes: Some(minutes),
+                    title,
+                    is_meeting: Some(is_meeting),
+                };
+                ctx.add_appointment(in_days, wish);
+            }
+            StageToDaemon::CancelAppointment { id } => {
+                ctx.everyday.cancel(id);
+            }
+            StageToDaemon::EndMeeting => ctx.ends_meeting(),
+            StageToDaemon::StartPomodoro { goal } => {
+                ctx.life.confirms(ctx.reflexes.pomodoro_for(&goal));
+            }
             StageToDaemon::ChooseKey { what } => ctx.choose_key(Some(what)),
             StageToDaemon::KeepKeys => ctx.choose_key(None),
             StageToDaemon::DropKey { what } => {

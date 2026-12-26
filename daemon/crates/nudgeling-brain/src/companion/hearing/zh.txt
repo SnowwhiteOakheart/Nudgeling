@@ -43,6 +43,12 @@ play_hide_and_seek|我们玩捉迷藏吧|你躲起来
 play_tic_tac_toe|我们下井字棋吧
 play_four_in_a_row|我们下四子棋吧
 tasks_are|我的清单上有什么|给我看看我的任务|我还要做什么
+appointments_are|我有哪些日程|我的日历上有什么|给我看看我的日程
+meeting_over|会议结束了|开完会了|你可以说话了
+stay_here|待在这个屏幕上|留在这个显示器|别再换屏幕了
+stay_free|你可以换屏幕了|你可以去别的显示器了|不用再待在这个屏幕上了
+stream_on|我在直播|打开直播模式|开始演示模式|我在共享屏幕
+stream_off|直播结束了|关闭直播模式|退出演示模式|我不再共享屏幕了
 work_along|和我一起工作|我们一起工作吧|拿出你的电脑
 know_name|我叫什么名字|你知道我叫什么吗|我是谁
 about_user|你知道我什么|你记得我什么

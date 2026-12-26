@@ -6,6 +6,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use nudgeling_protocol::MoodSnapshot;
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, Row, params};
 
+use crate::companion::appointments::Appointment;
+
 use super::{
     AuditEntry, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore,
     NewMemory, WindowUse, migrations, now_ms,
@@ -241,7 +243,12 @@ impl MemoryStore for SqliteMemoryStore {
                 conn.execute("VACUUM INTO ?1", params![name])?;
             }
             let copy = Connection::open(&unfinished)?;
-            copy.execute_batch("DELETE FROM windows_used; VACUUM;")?;
+            copy.execute("DELETE FROM windows_used", [])?;
+            copy.execute(
+                "DELETE FROM appointments WHERE ends_ms < ?1",
+                params![now_ms()],
+            )?;
+            copy.execute_batch("VACUUM;")?;
             check(&copy)?;
             copy.close().map_err(|(_, err)| err)?;
             std::fs::rename(&unfinished, to)?;
@@ -490,6 +497,49 @@ impl MemoryStore for SqliteMemoryStore {
             .execute_batch("PRAGMA secure_delete = ON; DELETE FROM windows_used;")?;
         Ok(())
     }
+
+    fn appointments(&self) -> Result<Vec<Appointment>, MemoryError> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT id, starts_ms, ends_ms, title, is_meeting, is_reminded
+             FROM appointments ORDER BY starts_ms",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Appointment {
+                id: row.get(0)?,
+                starts_ms: row.get(1)?,
+                ends_ms: row.get(2)?,
+                title: row.get(3)?,
+                is_meeting: row.get(4)?,
+                is_reminded: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn keep_appointments(&self, all: &[Appointment]) -> Result<(), MemoryError> {
+        let mut conn = self.lock();
+        conn.execute_batch("PRAGMA secure_delete = ON;")?;
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM appointments", [])?;
+        for a in all {
+            tx.execute(
+                "INSERT INTO appointments
+                 (id, starts_ms, ends_ms, title, is_meeting, is_reminded)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    a.id,
+                    a.starts_ms,
+                    a.ends_ms,
+                    a.title,
+                    a.is_meeting,
+                    a.is_reminded
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -533,6 +583,27 @@ mod tests {
         assert_eq!(s.window_in_use(60_000).expect("window"), None);
     }
 
+    fn appointment(id: u32, starts_ms: i64, title: &str) -> Appointment {
+        Appointment {
+            id,
+            starts_ms,
+            ends_ms: starts_ms + 3_600_000,
+            title: title.to_owned(),
+            is_meeting: true,
+            is_reminded: false,
+        }
+    }
+
+    #[test]
+    fn keeps_exactly_the_appointments_it_is_given() {
+        let s = store();
+        let all = [appointment(1, 5, "Zahnarzt"), appointment(2, 9, "Kino")];
+        s.keep_appointments(&all).expect("keep");
+        assert_eq!(s.appointments().expect("read"), all);
+        s.keep_appointments(&all[1..]).expect("keep");
+        assert_eq!(s.appointments().expect("read"), all[1..]);
+    }
+
     #[test]
     fn a_backup_has_everything_but_the_windows() {
         let folder = std::env::temp_dir().join(format!("nudgeling-copy-{}", std::process::id()));
@@ -544,6 +615,9 @@ mod tests {
                 .expect("remember");
             s.set_fact("key", "value").expect("fact");
             s.note_window(1, "Geheimer Titel", "app", 5).expect("note");
+            let past = appointment(1, 5, "Geheimer Titel");
+            let ahead = appointment(2, now_ms() + 3_600_000, "Kino");
+            s.keep_appointments(&[past, ahead]).expect("keep");
             s.back_up(&copy).expect("backup");
         }
         SqliteMemoryStore::check(&copy).expect("sound");
@@ -553,6 +627,7 @@ mod tests {
         {
             let s = SqliteMemoryStore::open(&copy).expect("open");
             assert_eq!(s.get_fact("key").expect("fact").as_deref(), Some("value"));
+            assert_eq!(s.appointments().expect("read").len(), 1, "the one ahead");
             let query = MemoryQuery {
                 text: Some("Tee".into()),
                 ..MemoryQuery::default()
