@@ -242,21 +242,23 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     zu ziehen oder zu bewegen, rufe move_window auf (target 'focused' für das aktive Fenster, \
     sonst ein Teil des Fenstertitels); soll es groß, größer, klein oder kleiner werden, rufe \
     resize_window auf. Wenn der Nutzer dir etwas Persönliches erzählt (Name, \
-    Vorlieben, Termine, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
+    Vorlieben, Erlebnisse) oder dich bittet, dir etwas zu merken, rufe IMMER remember \
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
     Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist \
-    kein Wecker gestellt. \
+    kein Wecker gestellt. Nennt der Nutzer einen Termin mit Tag und Uhrzeit, rufe add_appointment \
+    auf, nicht remember. \
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
 
 const TOOL_GUIDE_EN: &str = "\n\nTools: when the user asks you to push, pull or move a window, call \
     move_window (target 'focused' for the active window, otherwise a part of the window title); \
-    to make it big, bigger, small or smaller call resize_window. When the user tells you something personal (name, preferences, dates, experiences) or asks you \
+    to make it big, bigger, small or smaller call resize_window. When the user tells you something personal (name, preferences, experiences) or asks you \
     to remember something, ALWAYS call remember before you answer; never claim to have remembered \
     something without calling remember. Never claim to have moved a window without calling \
     move_window in THIS answer. For alarms, timers and reminders at a time call set_alarm; without \
-    that call no alarm is set. If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
+    that call no alarm is set. If the user names an appointment with day and time, call \
+    add_appointment, not remember. If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
     comment on the result briefly and naturally.";
 
 /// Added to an explicit request: early in a conversation the model promised to
@@ -592,6 +594,10 @@ impl Conversation {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
+        *self
+            .last_line
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         *self.lock_primed() = None;
     }
 
@@ -923,7 +929,9 @@ impl Conversation {
             note.push(' ');
             note.push_str(&closet.note(prompts));
         }
-        if let Some(memory) = &self.memory {
+        // While others watch the model knows nothing it could reveal.
+        let may_tell = self.reflexes.everyday().discretion().may_tell_private();
+        if let Some(memory) = self.memory.as_ref().filter(|_| may_tell) {
             if self.settings.get().keeps_titles() {
                 note.push_str(&windows_note(memory.as_ref(), prompts));
             }

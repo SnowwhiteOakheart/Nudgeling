@@ -10,6 +10,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wähle Wiedergabe- und Aufnahmegerät in den Einstellungen unter Stimme selbst aus. Ist ein gewähltes Gerät abgesteckt, nimmt deine Figur so lange das des Systems.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
+- Erinnerungen können wiederkommen: an gewählten Wochentagen, werktags oder alle paar Stunden. Sag „Erinner mich alle zwei Stunden ans Trinken“ oder stell sie im Menü unter Zusammen ein. Beim Trinken und Strecken macht deine Figur selbst mit.
+- Deine Figur merkt sich deine Termine: Sag „Ich habe morgen um 14 Uhr eine Stunde Meeting“ oder trag sie im Menü ein. Zehn Minuten vorher erinnert sie dich.
+- Während einer Besprechung ist deine Figur still, steht hinter deinen Fenstern und bleibt auf ihrem Monitor. Wecker und Erinnerungen erscheinen nur als stumme Sprechblase. Im Menü oder neben der Uhr kannst du das vorzeitig beenden.
+- Ein Pomodoro kann ein Ziel haben. In der Pause fragt deine Figur, wie es läuft, und wenn du eine Aufgabe abhakst, feiert sie ein bisschen.
+- Wenn du magst, nennt dir die erste Begrüßung des Tages Wetter, Termine und offene Aufgaben, und abends fragt deine Figur, wie dein Tag war. Beides ist anfangs aus und steht in den Einstellungen unter Verhalten.
+- Sag „Bleib auf diesem Monitor“ oder schalte es unter Verhalten ein, dann wechselt deine Figur den Monitor nicht mehr von selbst. Trägst du sie auf einen anderen, bleibt sie dort.
+- Für Streams und Vorträge gibt es Vor Publikum, in den Einstellungen und neben der Uhr: Erinnerungen, Fenstertitel, Tagebuch und Termine behält deine Figur dann für sich, und wenn du magst, bleibt sie dabei an ihrem Platz.
 
 ## [0.7.0] - 2026-12-25
 

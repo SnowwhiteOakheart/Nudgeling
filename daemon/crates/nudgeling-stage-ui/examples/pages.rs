@@ -113,6 +113,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             (Page::Microphones, "microphones"),
             (Page::Weather, "weather"),
             (Page::System, "system"),
+            (Page::Together, "together"),
+            (Page::Reminders, "reminders"),
+            (Page::Appointments, "appointments"),
         ] {
             let mut ui = Ui::new();
             ui.show_whole_pages();

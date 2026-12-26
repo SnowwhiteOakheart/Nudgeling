@@ -11,6 +11,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
+- Reminders can come back: on chosen days of the week, on weekdays, or every few hours. Say "Remind me every two hours to drink", or set them in the menu under Together. For drinking and stretching your companion joins in itself.
+- Your companion keeps your appointments: say "I have a meeting tomorrow at 14:00 for an hour" or enter them in the menu. It reminds you ten minutes before.
+- During a meeting your companion is silent, stands behind your windows and stays on its monitor. Alarms and reminders only show up as a silent speech bubble. You can end this early in the menu or beside the clock.
+- A pomodoro can have a goal. In the break your companion asks how it is going, and it celebrates a little when you tick off a task.
+- If you like, the first greeting of the day tells you the weather, your appointments and open tasks, and in the evening your companion asks how your day was. Both are off at first, under Behavior in the settings.
+- Say "Stay on this monitor" or switch it on under Behavior, and your companion no longer changes monitor by itself. If you carry it to another one, it stays there.
+- For streams and presentations there is Others are watching, in the settings and beside the clock: your companion then keeps memories, window titles, diary and appointments to itself, and stays where it is if you like.
 
 ## [0.7.0] - 2026-12-25
 

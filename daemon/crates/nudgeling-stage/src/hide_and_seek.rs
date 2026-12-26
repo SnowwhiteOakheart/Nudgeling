@@ -123,7 +123,9 @@ impl HideAndSeek {
     }
 
     fn slip_in(&mut self, c: &mut Controller) {
-        let mut free = places(&c.space.layout);
+        let layout = &c.space.layout;
+        let own = c.stays_on_monitor.then(|| layout.index_at(c.anchor));
+        let mut free = places(layout, own);
         if free.len() > 1 {
             free.retain(|place| Some(*place) != self.place);
         }
@@ -153,11 +155,18 @@ impl HideAndSeek {
 }
 
 /// Sides of the desktop where nothing follows. Never empty: the outermost
-/// monitors have one each.
-fn places(layout: &Layout) -> Vec<Place> {
+/// monitors have one each. Only those of `own`, unless it lies in the middle.
+fn places(layout: &Layout, own: Option<usize>) -> Vec<Place> {
     let all = (0..layout.screens().len()).flat_map(|i| Side::BOTH.map(|side| (i, side)));
-    all.filter(|(i, side)| layout.neighbour(*i, *side).is_none())
-        .collect()
+    let all: Vec<Place> = all
+        .filter(|(i, side)| layout.neighbour(*i, *side).is_none())
+        .collect();
+    let near: Vec<Place> = all
+        .iter()
+        .copied()
+        .filter(|(i, _)| own == Some(*i))
+        .collect();
+    if near.is_empty() { all } else { near }
 }
 
 /// Feet of a figure with `half_width` that peeks out at `place`.
@@ -191,7 +200,8 @@ mod tests {
     #[test]
     fn hides_only_where_no_monitor_follows() {
         let layout = two_screens();
-        assert_eq!(places(&layout), [(0, Side::Right), (1, Side::Left)]);
+        assert_eq!(places(&layout, None), [(0, Side::Right), (1, Side::Left)]);
+        assert_eq!(places(&layout, Some(1)), [(1, Side::Left)], "stays there");
         assert_eq!(spot(&layout, (0, Side::Right), 50.0), vec2(2580.0, 1540.0));
         assert_eq!(spot(&layout, (1, Side::Left), 50.0), vec2(-2420.0, 1290.0));
     }

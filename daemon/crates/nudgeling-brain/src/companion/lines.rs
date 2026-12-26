@@ -69,6 +69,68 @@ topics! {
     PomodoroOn,
     /// The pomodoro is stopped.
     PomodoroOff,
+    /// The first time is `{when}`, then again `{repeat}`.
+    RepeatSet,
+    /// Reminds of drinking and gets itself a tea.
+    HabitDrink,
+    /// Reminds of stretching and does it as well.
+    HabitStretch,
+    /// A pomodoro for `{goal}` starts.
+    PomodoroGoal,
+    /// Asks what the user wants to get done, after a pomodoro began.
+    PomodoroAskGoal,
+    /// Asks in the break how it goes with `{goal}`.
+    PomodoroCheck,
+    /// Asks in the break how the round was.
+    PomodoroCheckPlain,
+    /// The user reached the `{goal}` of the pomodoro.
+    PomodoroGoalDone,
+    /// `{title}` is in the calendar for `{when}`.
+    AppointmentSet,
+    /// An appointment could not be noted.
+    AppointmentFailed,
+    /// There are no appointments.
+    AppointmentsNone,
+    /// The `{list}` of appointments.
+    AppointmentsAre,
+    /// `{title}` is no longer in the calendar.
+    AppointmentGone,
+    /// There is no such appointment, or several.
+    AppointmentUnknown,
+    /// `{title}` begins `{when}`, which is soon.
+    AppointmentSoon,
+    /// An appointment begins soon; others watch, so it does not say which.
+    AppointmentSoonDiscreet,
+    /// The user ended the meeting early; it comes back.
+    MeetingOver,
+    /// The user wanted to end a meeting, but there is none.
+    MeetingNone,
+    /// It stays on this monitor.
+    StayOn,
+    /// It may walk to other monitors again.
+    StayOff,
+    /// Others watch from now on: it keeps private things to itself.
+    StreamOn,
+    /// Nobody watches any more.
+    StreamOff,
+    /// Asked for something private while others watch.
+    NotInPublic,
+    /// An alarm rings, but others watch: it does not say what for.
+    AlarmDiscreet,
+    /// What it could not say while others watched: `{list}`.
+    Withheld,
+    /// After the greeting in the morning: the `{list}` of today's appointments.
+    DayAppointments,
+    /// After the greeting in the morning: the `{list}` of open tasks.
+    DayTasks,
+    /// After the greeting in the morning: asks how yesterday's `{title}` was.
+    DayYesterday,
+    /// After the greeting in the morning: nothing is planned.
+    DayFree,
+    /// Asks in the evening how the day was, for its diary.
+    EveningAsk,
+    /// The user told it about the day; it goes into the diary.
+    EveningThanks,
     /// Does not do it: tired.
     RefuseTired,
     /// Does not do it: bad mood.
@@ -501,6 +563,24 @@ pub struct Lines {
     pub tomorrow: String,
     /// With `{day}`, `{month}` and `{time}`.
     pub on_day: String,
+    /// Rings every day.
+    pub every_day: String,
+    /// Rings from Monday to Friday.
+    pub workdays: String,
+    /// Rings on Saturday and Sunday.
+    pub weekends: String,
+    /// Rings on these `{days}` of the week.
+    pub on_days: String,
+    /// Rings once an hour.
+    pub every_hour: String,
+    /// Rings every `{n}` hours.
+    pub every_hours: String,
+    /// Rings every `{n}` minutes.
+    pub every_minutes: String,
+    /// Names for `{days}`, Monday first.
+    pub weekdays: Vec<String>,
+    /// `{title}` of an appointment without one.
+    pub your_appointment: String,
     /// It starts to do what was asked.
     pub will_do: String,
     /// It keeps something in mind.
@@ -629,6 +709,7 @@ fn with_more<'a>(
             "catches",
             "skies",
             "when",
+            "weekdays",
             "friend_says",
             "friend_answers",
             "hand_count",

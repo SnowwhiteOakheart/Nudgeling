@@ -13,7 +13,7 @@ use crate::hands::Round;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
 use crate::ui_model::{
-    Album, AudioDevices, Bond, InnerLife, Shortcuts, UiCommand, Voice, WeatherPlace,
+    Album, AudioDevices, Bond, Everyday, InnerLife, Shortcuts, UiCommand, Voice, WeatherPlace,
 };
 
 impl Stage {
@@ -199,6 +199,27 @@ impl Stage {
             M::Clocks { alarms, pomodoro } => {
                 self.ui.alarms = alarms;
                 self.ui.pomodoro = pomodoro;
+            }
+            M::Everyday {
+                appointments,
+                meeting,
+                morning_summary,
+                evening_chat,
+                stays_on_monitor,
+                in_public,
+                still_in_public,
+            } => {
+                c.stays_on_monitor =
+                    stays_on_monitor || meeting.is_some() || in_public && still_in_public;
+                self.ui.everyday = Everyday {
+                    appointments,
+                    meeting,
+                    morning_summary,
+                    evening_chat,
+                    stays_on_monitor,
+                    in_public,
+                    still_in_public,
+                };
             }
             M::OnlineFigures { items, failed: _ } => self.ui.online_figures = Some(items),
             M::Memories { items } => self.ui.memories = items,

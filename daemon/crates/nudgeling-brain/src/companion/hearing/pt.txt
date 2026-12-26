@@ -43,6 +43,12 @@ play_hide_and_seek|vamos brincar de esconde-esconde|se esconde
 play_tic_tac_toe|vamos jogar jogo da velha
 play_four_in_a_row|vamos jogar quatro em linha
 tasks_are|o que tem na minha lista|mostra as minhas tarefas|o que ainda tenho que fazer
+appointments_are|quais compromissos eu tenho|o que tem na minha agenda|mostre meus compromissos
+meeting_over|a reunião acabou|a reunião terminou|você já pode falar de novo
+stay_here|fique neste monitor|fique nesta tela|não mude mais de monitor
+stay_free|você pode mudar de monitor de novo|você pode ir para os outros monitores|você não precisa mais ficar neste monitor
+stream_on|estou transmitindo ao vivo|ative o modo de transmissão|inicie o modo apresentação|estou compartilhando minha tela
+stream_off|a transmissão acabou|desative o modo de transmissão|encerre o modo apresentação|não estou mais compartilhando minha tela
 work_along|trabalha comigo|vamos trabalhar juntos|pega o seu notebook
 know_name|qual é o meu nome|sabe o meu nome|quem sou eu
 about_user|o que você sabe sobre mim|o que você lembra de mim

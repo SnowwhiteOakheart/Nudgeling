@@ -426,6 +426,7 @@ impl Menu {
             );
         }
         self.quiet_hours(ui, view);
+        super::day::switches(ui, view, events);
         if widgets::switch(
             ui,
             view.t(T::RememberTalks),
@@ -798,7 +799,7 @@ fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<U
     });
 }
 
-fn step_button(ui: &mut egui::Ui, name: &str, sign: &str) -> bool {
+pub(super) fn step_button(ui: &mut egui::Ui, name: &str, sign: &str) -> bool {
     widgets::icon_button(ui, name, Kind::Inner, vec2(28.0, 28.0), |p, r| {
         let stroke = Stroke::new(1.8, TEXT);
         let c = r.center();

@@ -255,6 +255,15 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             pages: model.album.pages.clone(),
         },
         alarms: model.alarms.clone(),
+        everyday: ui::Everyday {
+            appointments: model.everyday.appointments.clone(),
+            meeting: model.everyday.meeting.clone(),
+            morning_summary: model.everyday.morning_summary,
+            evening_chat: model.everyday.evening_chat,
+            stays_on_monitor: model.everyday.stays_on_monitor,
+            in_public: model.everyday.in_public,
+            still_in_public: model.everyday.still_in_public,
+        },
         pomodoro: model.pomodoro.clone(),
         memories: model.memories.clone(),
         figures: model
@@ -287,6 +296,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OnlineFiguresRequested => UiEvent::Tell(StageToDaemon::RequestOnlineFigures),
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
+        E::Everyday(message) => UiEvent::Tell(message),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
         E::FigureNamed(name) => UiEvent::Tell(StageToDaemon::NameFigure { name }),

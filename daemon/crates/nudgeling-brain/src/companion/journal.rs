@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use nudgeling_protocol::UiLanguage;
 use serde::{Deserialize, Serialize};
 
+use super::Now;
 use super::progress::{Album, First};
 
 /// Older pages go.
@@ -24,6 +25,18 @@ const SENTENCES: usize = 4;
 
 /// It can come back to what happened so many days ago.
 const PAST_DAYS: i64 = 14;
+
+/// It asks the user about the day so many minutes before it writes.
+const ASKS_BEFORE: u16 = 30;
+
+/// The minute at which it writes.
+fn evening(quiet_from: u16) -> u16 {
+    if quiet_from >= EARLIEST {
+        EVENING.min(quiet_from - 60)
+    } else {
+        EVENING
+    }
+}
 
 /// What happened on one day, and how often.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,30 +95,35 @@ impl Journal {
         }
     }
 
-    /// The day it should write about now, if any.
+    /// The day it should write about now, if any. `told`: a day the user told
+    /// it about, which is always worth a page.
     pub(super) fn due(
         &mut self,
         day: NaiveDate,
         minute: u16,
         quiet_from: u16,
         album: &Album,
+        told: Option<NaiveDate>,
     ) -> Option<Notes> {
         self.turn(day);
-        let is_worth_it = |notes: &Notes| notes.moments(album).len() >= WORTH_IT;
+        let is_worth_it =
+            |notes: &Notes| told == Some(notes.day) || notes.moments(album).len() >= WORTH_IT;
         if let Some(late) = self.late.take_if(|late| !is_worth_it(late)) {
             tracing::debug!(day = %late.day, "nothing to write about");
         }
         if self.late.is_some() {
             return self.late.clone();
         }
-        let evening = if quiet_from >= EARLIEST {
-            EVENING.min(quiet_from - 60)
-        } else {
-            EVENING
-        };
+        let evening = evening(quiet_from);
         self.notes
             .clone()
             .filter(|notes| minute >= evening && is_worth_it(notes))
+    }
+
+    /// In the last half hour before it writes about the day, or later as long
+    /// as there is no page.
+    pub(super) fn is_before_writing(&self, now: Now, quiet_from: u16) -> bool {
+        self.written != Some(now.day) && now.minute + ASKS_BEFORE >= evening(quiet_from)
     }
 
     pub(super) fn write(&mut self, day: NaiveDate, text: &str) {
@@ -270,19 +288,31 @@ mod tests {
     fn writes_once_in_the_evening() {
         let (mut journal, album) = (Journal::default(), Album::default());
         journal.note(First::Fed, day(1));
-        assert_eq!(journal.due(day(1), 1300, NIGHT, &album), None, "too little");
+        assert_eq!(
+            journal.due(day(1), 1300, NIGHT, &album, None),
+            None,
+            "too little"
+        );
         journal.note(First::Ball, day(1));
-        assert_eq!(journal.due(day(1), 1229, NIGHT, &album), None, "too early");
-        assert!(journal.due(day(1), 1230, NIGHT, &album).is_some());
+        assert_eq!(
+            journal.due(day(1), 1229, NIGHT, &album, None),
+            None,
+            "too early"
+        );
+        assert!(journal.due(day(1), 1230, NIGHT, &album, None).is_some());
         assert!(
-            journal.due(day(1), 1140, 1200, &album).is_some(),
+            journal.due(day(1), 1140, 1200, &album, None).is_some(),
             "early to bed"
         );
-        assert!(journal.due(day(1), 300, 0, &album).is_none());
+        assert!(journal.due(day(1), 300, 0, &album, None).is_none());
         journal.write(day(1), " Schön. ");
         journal.note(First::Fed, day(1));
         journal.note(First::Ball, day(1));
-        assert_eq!(journal.due(day(1), 1400, NIGHT, &album), None, "only once");
+        assert_eq!(
+            journal.due(day(1), 1400, NIGHT, &album, None),
+            None,
+            "only once"
+        );
         assert_eq!(journal.pages().next().expect("page").text, "Schön.");
         assert!(journal.tear_out(day(1)) && !journal.tear_out(day(1)));
         journal.note(First::Ball, day(1));
@@ -295,16 +325,16 @@ mod tests {
         journal.note(First::Fed, day(1));
         journal.note(First::Ball, day(1));
         journal.note(First::Fed, day(2));
-        let late = journal.due(day(2), 500, NIGHT, &album).expect("late");
+        let late = journal.due(day(2), 500, NIGHT, &album, None).expect("late");
         assert_eq!(late.day, day(1));
         journal.write(late.day, "Gestern.");
-        assert_eq!(journal.due(day(2), 1300, NIGHT, &album), None);
+        assert_eq!(journal.due(day(2), 1300, NIGHT, &album, None), None);
         journal.note(First::Hid, day(2));
-        assert!(journal.due(day(2), 1300, NIGHT, &album).is_some());
+        assert!(journal.due(day(2), 1300, NIGHT, &album, None).is_some());
         // A day with too little leaves nothing.
         journal.write(day(2), "Heute.");
         journal.note(First::Fed, day(3));
-        assert_eq!(journal.due(day(4), 1300, NIGHT, &album), None);
+        assert_eq!(journal.due(day(4), 1300, NIGHT, &album, None), None);
         assert_eq!(journal.late, None);
         let days: Vec<_> = journal.pages().map(|page| page.day).collect();
         assert_eq!(days, [day(2), day(1)]);
@@ -324,7 +354,7 @@ mod tests {
         ] {
             journal.note(what, day(2));
         }
-        let notes = journal.due(day(2), 1300, NIGHT, &album).expect("due");
+        let notes = journal.due(day(2), 1300, NIGHT, &album, None).expect("due");
         assert_eq!(
             notes.facts(&album, UiLanguage::De),
             "- Es gab etwas zu essen. (zum ersten Mal!)\n- Ich hatte Besuch.\n- Ich wurde \

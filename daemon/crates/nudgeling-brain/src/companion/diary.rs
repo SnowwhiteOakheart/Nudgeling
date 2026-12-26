@@ -102,11 +102,13 @@ impl Companion {
             return None;
         }
         let days = self.state.bond.days;
-        let birthday = self
-            .state
-            .profile
-            .birthday()
-            .is_some_and(|date| calendar::is_birthday(now.day, date));
+        // Nobody else has to know.
+        let birthday = !self.discreet
+            && self
+                .state
+                .profile
+                .birthday()
+                .is_some_and(|date| calendar::is_birthday(now.day, date));
         let occasions = [
             birthday.then_some(Topic::Birthday),
             calendar::is_anniversary(days).then_some(Topic::Anniversary),
@@ -147,6 +149,10 @@ impl Companion {
         let pause = (least + (most - least) * self.speaker.roll()) as i64;
         self.next_thought_ms = now.ms + pause;
         self.dirty = true;
+        if self.discreet {
+            // Neither questions nor what it knows about the user.
+            return Some(self.muses(now));
+        }
         if let Some(question) = self.asks(now) {
             return Some(says(Expression::Happy, question));
         }
@@ -155,15 +161,20 @@ impl Companion {
             r if r < RECALLS + REMINDS => self.reminds(),
             _ => None,
         };
-        let line = line.unwrap_or_else(|| {
-            let mut topics = calendar::thoughts(now.day, now.minute);
-            // There are more thoughts that always fit.
-            topics.extend([Topic::MuseAny; 3]);
-            let topic = topics[self.rng.next_index(topics.len())];
-            let line = self.words(topic);
-            self.flavored(line)
-        });
-        Some(says(Expression::Relaxed, line))
+        Some(match line {
+            Some(line) => says(Expression::Relaxed, line),
+            None => self.muses(now),
+        })
+    }
+
+    /// Thinks aloud about the day or nothing in particular.
+    fn muses(&mut self, now: Now) -> Reaction {
+        let mut topics = calendar::thoughts(now.day, now.minute);
+        // There are more thoughts that always fit.
+        topics.extend([Topic::MuseAny; 3]);
+        let topic = topics[self.rng.next_index(topics.len())];
+        let line = self.words(topic);
+        says(Expression::Relaxed, self.flavored(line))
     }
 
     fn recalls(&mut self) -> Option<String> {
@@ -314,15 +325,20 @@ impl Companion {
     /// The day it should write into its diary about now, if any. `quiet_from`:
     /// minute at which its quiet hours begin.
     pub fn journal_due(&mut self, now: Now, quiet_from: u16) -> Option<Notes> {
+        if self.waits_for_evening(now) {
+            return None;
+        }
         let state = &mut self.state;
+        let told = state.evening.told.as_ref().map(|(day, _)| *day);
         state
             .journal
-            .due(now.day, now.minute, quiet_from, &state.album)
+            .due(now.day, now.minute, quiet_from, &state.album, told)
     }
 
     /// Writes a page into its diary.
     pub fn write_page(&mut self, day: NaiveDate, text: &str) {
         self.state.journal.write(day, text);
+        self.state.evening.told.take_if(|(then, _)| *then <= day);
         self.dirty = true;
     }
 

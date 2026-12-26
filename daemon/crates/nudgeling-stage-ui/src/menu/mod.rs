@@ -4,6 +4,7 @@
 
 mod about;
 mod album;
+mod day;
 mod games;
 mod home;
 mod pages;
@@ -68,6 +69,8 @@ pub enum Page {
     Four,
     Album,
     Diary,
+    Reminders,
+    Appointments,
     Tasks,
     Weather,
     About,
@@ -75,7 +78,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 23] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
@@ -94,6 +97,8 @@ impl Page {
         Self::Four,
         Self::Album,
         Self::Diary,
+        Self::Reminders,
+        Self::Appointments,
         Self::Tasks,
         Self::Weather,
         Self::About,
@@ -114,7 +119,7 @@ impl Page {
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
             Self::Diary => Self::Album,
-            Self::Four | Self::Tasks => Self::Together,
+            Self::Four | Self::Tasks | Self::Reminders | Self::Appointments => Self::Together,
             Self::Talk | Self::Home => Self::Talk,
             _ => Self::Home,
         }
@@ -136,6 +141,8 @@ impl Page {
             Self::Four => T::FourInARow.get(language),
             Self::Album => T::Album.get(language),
             Self::Diary => T::Diary.get(language),
+            Self::Reminders => T::Reminders.get(language),
+            Self::Appointments => T::Appointments.get(language),
             Self::Tasks => T::Tasks.get(language),
             Self::Weather => T::Weather.get(language),
             Self::Speakers => T::Speakers.get(language),
@@ -210,6 +217,7 @@ pub(crate) struct Menu {
     board: games::Table<Board>,
     four: games::Table<Four>,
     new_task: String,
+    day: day::Drafts,
     /// Name of a town, for the weather.
     town: String,
     about: about::About,
@@ -244,6 +252,7 @@ impl Menu {
             board: games::Table::default(),
             four: games::Table::default(),
             new_task: String::new(),
+            day: day::Drafts::default(),
             town: String::new(),
             about: about::About::default(),
             figure_name: String::new(),
@@ -466,6 +475,9 @@ impl Menu {
         } else {
             self.header(ui, view, events);
         }
+        if view.input.connected {
+            day::modes(ui, view, events);
+        }
         if self.page == Page::Talk {
             return;
         }
@@ -517,6 +529,8 @@ impl Menu {
                 Page::Four => self.four(ui, view, events),
                 Page::Album => self.album(ui, view, events),
                 Page::Diary => self.diary(ui, view, events),
+                Page::Reminders => self.reminders(ui, view, events),
+                Page::Appointments => self.appointments(ui, view, events),
                 Page::Tasks => self.tasks(ui, view, events),
                 Page::Weather => self.weather(ui, view, events),
                 Page::About => self.about(ui, view),

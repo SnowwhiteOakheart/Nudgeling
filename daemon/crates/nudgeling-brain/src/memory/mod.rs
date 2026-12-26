@@ -14,6 +14,8 @@ mod sqlite;
 
 use serde::{Deserialize, Serialize};
 
+use crate::companion::appointments::Appointment;
+
 pub use sqlite::SqliteMemoryStore;
 
 /// Row id of a memory.
@@ -171,7 +173,7 @@ pub struct WindowUse {
 /// Long-term memory storage.
 pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// Writes a copy of everything to the new file `to`, except the titles of
-    /// windows: they are only kept for a while.
+    /// windows and appointments that are over: they are only kept for a while.
     ///
     /// # Errors
     /// Storage failures, or if this memory is damaged; then there is no file.
@@ -274,6 +276,19 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn forget_windows(&self) -> Result<(), MemoryError>;
+
+    /// The user's appointments.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn appointments(&self) -> Result<Vec<Appointment>, MemoryError>;
+
+    /// Stores exactly these appointments; others disappear, also from the
+    /// free pages of the file.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn keep_appointments(&self, all: &[Appointment]) -> Result<(), MemoryError>;
 }
 
 /// Current unix time in milliseconds.

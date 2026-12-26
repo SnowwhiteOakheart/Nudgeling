@@ -6,14 +6,14 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, Activity, AlarmItem, AudioDevice, AudioUse, BallState, BlossomColor,
-    BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
-    FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
-    InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
-    MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint,
-    ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together,
-    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
+    BallState, BlossomColor, BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage,
+    Expression, FigureVoice, FirstItem, Food, Gesture, Hand, HandstandState, HideState,
+    HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom,
+    MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure,
+    QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem,
+    Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
+    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -611,6 +611,82 @@ fn inner_life_and_clocks() {
             pomodoro: None,
         },
         json!({"type": "clocks", "alarms": [{"id": 3, "text": "heute um 07:30"}]}),
+    );
+}
+
+#[test]
+fn everyday_life() {
+    assert_daemon(
+        &DaemonToStage::Everyday {
+            appointments: vec![AppointmentItem {
+                id: 2,
+                text: "morgen um 14:00–15:00, „Zahnarzt“".into(),
+            }],
+            meeting: Some("15:00".into()),
+            morning_summary: true,
+            evening_chat: false,
+            stays_on_monitor: true,
+            in_public: false,
+            still_in_public: true,
+        },
+        json!({
+            "type": "everyday",
+            "appointments": [{"id": 2, "text": "morgen um 14:00–15:00, „Zahnarzt“"}],
+            "meeting": "15:00", "morning_summary": true, "evening_chat": false,
+            "stays_on_monitor": true, "in_public": false, "still_in_public": true
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::ChangeEveryday {
+            morning_summary: None,
+            evening_chat: Some(true),
+            stays_on_monitor: None,
+            in_public: Some(true),
+            still_in_public: None,
+        },
+        json!({"type": "change_everyday", "evening_chat": true, "in_public": true}),
+    );
+    assert_stage(
+        &StageToDaemon::AddReminder {
+            text: "trinken".into(),
+            at_minute: None,
+            days: 0,
+            every_minutes: Some(120),
+        },
+        json!({"type": "add_reminder", "text": "trinken", "days": 0, "every_minutes": 120}),
+    );
+    assert_stage(
+        &StageToDaemon::AddReminder {
+            text: String::new(),
+            at_minute: Some(450),
+            days: 0b1_1111,
+            every_minutes: None,
+        },
+        json!({"type": "add_reminder", "text": "", "at_minute": 450, "days": 31}),
+    );
+    assert_stage(
+        &StageToDaemon::AddAppointment {
+            title: "Zahnarzt".into(),
+            in_days: 1,
+            at_minute: 840,
+            minutes: 60,
+            is_meeting: false,
+        },
+        json!({
+            "type": "add_appointment", "title": "Zahnarzt", "in_days": 1, "at_minute": 840,
+            "minutes": 60, "is_meeting": false
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::CancelAppointment { id: 2 },
+        json!({"type": "cancel_appointment", "id": 2}),
+    );
+    assert_stage(&StageToDaemon::EndMeeting, json!({"type": "end_meeting"}));
+    assert_stage(
+        &StageToDaemon::StartPomodoro {
+            goal: "Steuer".into(),
+        },
+        json!({"type": "start_pomodoro", "goal": "Steuer"}),
     );
 }
 

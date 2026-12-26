@@ -461,6 +461,26 @@ pub enum DaemonToStage {
         pomodoro: Option<String>,
     },
 
+    /// Appointments and what the figure does around the user's day, for the
+    /// menu. Sent after connecting and on change.
+    Everyday {
+        /// Those that are not over, the next one first.
+        appointments: Vec<AppointmentItem>,
+        /// Until when a meeting keeps the figure silent; missing = none does.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        meeting: Option<String>,
+        /// The first greeting of a day says what is ahead.
+        morning_summary: bool,
+        /// It asks in the evening how the day was.
+        evening_chat: bool,
+        /// It does not change to another monitor by itself.
+        stays_on_monitor: bool,
+        /// Others watch: it keeps private things to itself.
+        in_public: bool,
+        /// While others watch it also stays where it is.
+        still_in_public: bool,
+    },
+
     /// How the voice is doing, for the menu. Sent after connecting and on
     /// change.
     VoiceStatus {
@@ -806,6 +826,15 @@ pub struct AlarmItem {
     /// For [`Together::CancelAlarm`].
     pub id: u32,
     /// When it rings and what it is about.
+    pub text: String,
+}
+
+/// An appointment of the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppointmentItem {
+    /// For [`StageToDaemon::CancelAppointment`].
+    pub id: u32,
+    /// When it is and what it is about.
     pub text: String,
 }
 
@@ -1397,6 +1426,70 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_voice: Option<FigureVoice>,
+    },
+
+    /// The user changed switches of [`DaemonToStage::Everyday`]; missing ones
+    /// stay as they are.
+    ChangeEveryday {
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        morning_summary: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        evening_chat: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stays_on_monitor: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        in_public: Option<bool>,
+        /// See [`DaemonToStage::Everyday`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        still_in_public: Option<bool>,
+    },
+
+    /// Sets a reminder that comes back, or one at a time of day.
+    AddReminder {
+        /// What about, may be empty.
+        text: String,
+        /// Local time as the minute of the day; missing = `every_minutes`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_minute: Option<u16>,
+        /// Days of the week, bit 0 = Monday; 0 = only once.
+        #[serde(default)]
+        days: u8,
+        /// Again and again after so many minutes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        every_minutes: Option<u32>,
+    },
+
+    /// Notes an appointment.
+    AddAppointment {
+        /// What, may be empty.
+        title: String,
+        /// Days from today, 0 = today.
+        in_days: u16,
+        /// Local time as the minute of the day.
+        at_minute: u16,
+        /// How long.
+        minutes: u32,
+        /// The figure is silent and out of the way meanwhile.
+        is_meeting: bool,
+    },
+
+    /// Removes one of [`DaemonToStage::Everyday`].
+    CancelAppointment {
+        /// Which one.
+        id: u32,
+    },
+
+    /// The meeting is over earlier.
+    EndMeeting,
+
+    /// Starts a pomodoro for something.
+    StartPomodoro {
+        /// What the user wants to get done.
+        goal: String,
     },
 
     /// Puts something on the list of tasks.
