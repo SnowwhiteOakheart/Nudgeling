@@ -69,6 +69,14 @@ folder above it (examples and tests of a checkout).
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
   microphone is closed, no title or typing is noticed, no music listened to, and nothing starts by itself. Needs go on. An alarm,
   the pomodoro or news about the memory bring the figure back.
+* **Holding back** (`discretion.rs`, `everyday.rs`): `Discretion` is the one place that says whether the figure may speak, begin something,
+  tell private things, wander or change monitor; `Life`, `Reflexes`, the tools, the conversation and the program ask it.
+  *In a meeting* (an appointment marked as one, or whose title says so) it is silent, listens only to its name, stays on its monitor and goes behind the
+  windows; `behind_for_meeting` remembers that the meeting put it there, so only then it comes back. An alarm is a bubble without sound
+  and is told once more afterwards (`Companion::withhold`). *With others watching* (`in_public`) memories, window titles, diary
+  and appointments stay out of what it says, out of the context note and out of the tools, and the history of the talk is dropped at the start.
+  `still_in_public` also keeps it at its spot. *Stays on this monitor* (`stays_on_monitor`, `home`): strolls, windows, bed and hiding places are
+  taken from that monitor only; carrying the figure sets a new one. Tray and menu show the first two and end them.
 * **Mute** (not stored): the conversation goes on in the speech bubble. Moving the volume slider ends it.
 * **Backups** (`backup.rs`, `<data>/backups`): one copy a day and on demand, written with `VACUUM INTO`, checked, and without
   `windows_used`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
@@ -160,6 +168,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
+| `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
 | `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
@@ -208,6 +217,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ball` | `caught`, `missed`, `over`: the user hit the ball back, or they stopped playing |
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
+| `change_everyday` / `end_meeting` | switches of `everyday` changed in the menu, only the changed ones / the meeting is over earlier |
+| `add_reminder` | a reminder at a time of day, once or on the days of a bit mask (bit 0 = Monday), or again and again after `every_minutes` |
+| `add_appointment` / `cancel_appointment` | the user notes an appointment in the menu / deletes one |
+| `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
@@ -420,7 +433,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 Language model, voice and ears start on their own (`voice.rs`); each may be missing (`llm.enabled = false` in `voice.toml`,
 nothing configured, or it failed). What the user says then goes to `Reflexes` (`reflexes.rs`): fixed phrases in German and
 English for timers and alarms, pomodoro, time and date, movements and pastimes (`body.rs`), rock-paper-scissors, number
-guessing, coin and dice, praise and scolding. Everything else gets a line that says what it understands.
+guessing, coin and dice, praise and scolding. Appointments and what repeats are read in the same two languages (`datebook.rs`); goals, "done",
+staying on the monitor and the modes in all ten. Everything else gets a line that says what it understands.
 Without a model `companion/hearing.rs` helps out in all ten languages: it compares the sentence with about 60 meanings and their example
 phrases (`hearing/*.txt`), by shared words and parts of words, rare ones counting more. No model, no graphics card. Below a clear
 match it stays silent rather than guess. New phrases go into the text files. With a model the same reflexes act at once
@@ -539,7 +553,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Tool calls** (`voice_tools.rs`, all `safe` tier): `move_window` (target `focused` or a title
   part, left/right, small/medium/large, push/pull → `ActionRunner` in the background, so the buddy
   talks while walking over), `list_windows`, `now_playing` (name of the song or video), `remember` (long-term memory), `set_alarm`, `list_alarms`,
-  `cancel_alarm`, `pomodoro`, `use_body`. llama-server streams
+  `cancel_alarm`, `add_appointment`, `list_appointments`, `cancel_appointment`, `pomodoro`, `use_body`. llama-server streams
   OpenAI-style `delta.tool_calls`; `sse::StreamDecoder` assembles them, the conversation runs up to
   2 tool rounds per turn and speaks a short acknowledgement ("Okay, mach ich!") as soon as a call
   arrives. Tool calls and results stay in the history, trimmed by whole turns: with only the spoken
@@ -582,7 +596,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   own transaction; newer DB than binary → `SchemaTooNew` (no silent downgrade).
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
   `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value: settings, companion state),
-  `mood_log`, `sessions`, the audit log of the tools and `windows_used` (window titles, only with consent, §9).
+  `mood_log`, `sessions`, the audit log of the tools, `appointments` (written as a whole on every change; deleting one deletes the backups too) and `windows_used` (window titles, only with consent, §9).
 * Backups: §1, "Everyday running".
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
   so query syntax injection is impossible.
@@ -622,6 +636,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   or else the season, then something from yesterday or last week. With `remembers_talks` and a language model that is one sentence
   about the diary and the talks of those days (`recollection::picks_up`, 10 s at most), otherwise a fixed line about what they did. It is
   looked up in the background; a start shortly after the last one gets a few words only. In the quiet hours there is just the bubble.
+  With `morning_summary` the first greeting of a day also tells appointments and open tasks (`News::day`), so nobody is greeted twice.
+* **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
   (gesture, stroll or pastime), paced by `initiative_drive`. The character chosen in the menu (curious, easygoing, playful,
@@ -707,11 +723,14 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   gets there, and it lets go as soon as a button is down. Wayland does not allow it, there only the hand moves.
 * **Alarms and pomodoro**: calendar-day based (safe across clock changes); an alarm nobody could
   notice (no stage, no voice, shutdown) rings again later and says when it was meant for.
+  `recurrence.rs` says when one comes back: on days of the week, or every 15 minutes to 24 hours, then silent in the quiet hours. For drinking
+  and stretching the figure joins in (`Habit`). A pomodoro may have a goal, which it asks about in the break.
+* **Appointments** (`appointments.rs`): day, time, length, title; a reminder ten minutes before. Local time, so a clock change moves none.
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
   bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache).
 
 Greetings, hints, wishes and idle actions pause for fullscreen apps, conversations, running actions, in the quiet hours (except the
-silent greeting) and when the user is away. Alarms and pomodoro always ring.
+silent greeting) and when the user is away. Alarms at a time and the pomodoro always ring, in a meeting without a sound.
 
 ### Initiative engine ✅
 
@@ -809,7 +828,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
 2. **Tool registry** ✅ (`tools.rs`): the conversation only knows `ToolRegistry`; every tool declares a JSON
    schema and a risk tier, unknown names are refused:
    * `safe` — run directly (expressions, gestures, look-at, reading the window list, memory recall,
-     the user's alarms, which only make the buddy say something, the weather: no arguments, fixed addresses, and the
+     the user's alarms and appointments, which only make the buddy say something (private while others watch), the weather: no arguments, fixed addresses, and the
      answer is put together from checked numbers and own words, `launch_app`, see 3, and `copy_text`, which puts a text
      into the clipboard and never reads it, `take_name`, and `look_in_mirror`, whose picture shows the figure and nothing
      of the desktop).

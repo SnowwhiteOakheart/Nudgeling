@@ -58,7 +58,9 @@ a will of its own, but gives in when you ask again.
 
 ## Everyday help
 
-* **Timers, reminders and a pomodoro:** "Timer 10 minutes", "Remind me at 5 pm to call Kim".
+* **Timers, reminders and a pomodoro:** "Timer 10 minutes", "Remind me at 5 pm to call Kim", "Remind me every two hours to drink".
+* **Appointments:** "I have a meeting tomorrow at 14:00 for an hour". It reminds you, and during a meeting it is silent and out of the way.
+* **For streams and presentations** it keeps private things to itself when you switch on "Others are watching".
 * **A to-do list:** "Add buy milk to my list", "Buy milk is done".
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
