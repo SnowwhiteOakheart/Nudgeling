@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/SnowwhiteOakheart/Nudgeling/security/advisories/new
+    about: Report security vulnerabilities privately via GitHub Security Advisories instead of opening a public issue.
+  - name: User guide and troubleshooting
+    url: https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/docs/GUIDE.md
+    about: Read setup instructions, controls, voice/model settings, and troubleshooting tips.
