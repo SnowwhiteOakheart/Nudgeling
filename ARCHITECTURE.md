@@ -150,9 +150,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
-| `set_expression` | expression preset, weight, fade |
+| `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
@@ -179,6 +179,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `switch_garment` | the figure puts on or takes off one of its `garments`, because the user asked it to; the stage answers with `wardrobe_changed` |
 | `figure_name` | the name the user gave the figure (`chosen`, nothing if none), for the menu |
 | `request_portrait` | the stage is to draw the figure alone, whole and its face, without the desktop; answered with `portrait` once it stands calmly, or not at all |
+| `take_photo` | the same for the album, small, with what it holds and after `after_ms`, in the middle of what it does; answered with `photo` if the figure can be seen in full within a few seconds |
+| `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
 | `leave` | only for a visitor: walks off the desktop, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
@@ -186,6 +188,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, hands_on_hips, thumbs_up, victory |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
 | `show_bubble` | text + duration of a speech bubble |
+| `show_note` | the same text on a `paper_plane` that unfolds into a letter, or on a `sign` on the floor; the time counts from when it can be read |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
 
 | Stage → Daemon | Purpose |
@@ -217,6 +220,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `figure_shown` | which file the figure is from, the name in it (`meta.name` of VRM 1.0, `meta.title` of VRM 0.x, for others the file name) and a stamp that changes with the file |
 | `name_figure` | the user named the figure in the menu; empty: the name in its file counts again |
 | `portrait` | the figure as PNG in Base64, answers `request_portrait` |
+| `photo` / `remove_photo` | the PNG `take_photo` asked for / the user removes a picture from the album |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
@@ -654,6 +658,14 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
   brings something for the collection; first times go into an album with their day. The page "Album" shows all of it.
   Every level of the bond brings something to wear (`accessory.rs` in `nudgeling-figure`, measured on the head of each figure).
+* **Photos** (`photos.rs` in daemon and stage, `app/photo.rs`): a first time one can see (`First::photo_after_ms`) becomes a picture in the album.
+  The stage draws the figure and what it holds a second time, 360×480 before a plain wall, so nothing of the desktop can be on it; a thread
+  fetches it from the card and packs it. The daemon keeps it as `<data>/photos/<first>.png`, some 20 to 60 KB. These files are never part of the
+  backups, so removing one in the album needs no `Backups::forget`, and a picture whose first time an older backup does not know is not shown.
+  The menu gets the path and loads the file in a thread of its own.
+* **Keepsakes** (`keepsakes.rs` in brain and stage): cushion, plant, cup and shell come with skills and first times, the lantern only as a
+  gift (`Companion::give_keepsake`, gifts come first). At most three stand around `habits.favorite_spot()`, behind the figure and only while it is
+  there, as they are drawn in its window. They are never clickable and go whenever it needs the space (bed, corner, games, crossing).
 * **Working together**: it gets its laptop for the work phase of the pomodoro, when asked, and after the user typed for four
   minutes (only the count of key presses decides); it puts it away in the break or when the typing stops.
 * **Music** (`around.rs`, `nudgeling-voice::beat`, Windows only): the meter of the sound output says *that* something is playing.
@@ -698,6 +710,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   tight sleeves and those with bones of their own stay as they are. **Shoes** are found by their surfaces (`wardrobe.rs`); barefoot the figure stands lower.
 * **Shoes on the floor** (`shoes.rs` in `nudgeling-stage`): the renderer draws their part of the model a second time as it lies in the file
   (`Left` in `rig.rs`). They keep their place on the desktop, the window grows in steps to show them, and the figure walks there to put them on.
+* **Signs above the head** (`emotes.rs` decides when, `effects.rs` in `nudgeling-stage-ui` draws): hearts, notes, sweat, steam, a question mark.
+  Few at a time, painted by egui without any area for the mouse, no frame is asked for while there is none. Switch `comic_effects`.
+* **Blushing** (`blush.rs` in `nudgeling-figure`): the blendshape if the file has one, otherwise two soft marks the shader puts on the skin.
+  Their place is measured on the face of each figure at rest (`Cheeks`) and goes with the head bone; only the material of the face takes them.
+* **Things for the weather** (`weather_props.rs`): umbrella, hand fan, scarf and breath belong to the gestures `Shelter`, `Fan` and `Shiver`.
+* **Notes** (`notes.rs` in daemon and `nudgeling-stage-ui`): every third short text goes by paper plane or sign instead of the bubble if it is not
+  spoken: reminders, alarms and remarks, never a question or an answer.
 * **Watching its hands**: `Gesture::watches_hand` says when its eyes follow a hand of its own, `blinks_at` when it blinks.
 * **Touch**: petting on and on makes it melt; repeated poking annoys it, then it sulks. Stroked in a private place it is
   embarrassed and says no, sometimes with a gentle push at the pointer; then (in a bad mood at once) it says "hands off" and
