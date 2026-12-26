@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - A right click now opens the wheel around your companion, just like the middle button, and you can type below it at once. Everything from the old menu is in the wheel: food, games, pastimes, tasks, reminders, appointments and timers, the album and the settings.
 - What you have begun to write is still there when you open the wheel again.
 - How close you two are and how your companion feels now stands on top of the album. A yellow dot at “Feed” shows that it is hungry.
+- Energy, hunger, closeness, fun and curiosity are also shown right below the wheel.
+- While the wheel is open, your companion no longer takes the movements of the mouse for touches. A click into the middle only closes the wheel.
 - The settings have a new look: six areas on the left with your companion's portrait above them, headings that group what belongs together, and a search that finds every setting.
 - Everything your companion notices, remembers or looks up on the internet now stands together under “Privacy”. The weather and the quiet hours moved to “Daily life”.
 - Explanations in the settings are short now; a small arrow unfolds the rest. Where you agree to something, all of the text is always visible.

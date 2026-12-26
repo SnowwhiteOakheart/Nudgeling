@@ -31,7 +31,7 @@ use crate::text::T;
 use crate::tictactoe::Board;
 use crate::widgets::{self, Help, Kind};
 
-pub(crate) use bond::LOW;
+pub(crate) use bond::{LOW, needs};
 pub(crate) use day::modes;
 use settings::devices;
 

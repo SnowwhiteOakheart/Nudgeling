@@ -62,6 +62,9 @@ impl Talk {
                 closeness(ui, view);
             }
         });
+        if connected && let Some(inner) = &view.input.inner {
+            menu::needs(ui, view, inner.needs);
+        }
         if connected {
             menu::modes(ui, view, events);
         }

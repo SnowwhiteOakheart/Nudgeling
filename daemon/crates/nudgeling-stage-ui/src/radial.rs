@@ -53,7 +53,7 @@ const MARGIN: f32 = 4.0;
 const BELOW: f32 = 8.0;
 const PADDING: f32 = 12.0;
 /// Height of the panel before it was drawn once.
-const PANEL: f32 = 108.0;
+const PANEL: f32 = 140.0;
 
 /// Which ring is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

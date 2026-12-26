@@ -89,6 +89,15 @@ impl Touch {
         self.press.is_some()
     }
 
+    /// Whatever the pointer did up to now was not meant for the figure.
+    pub fn forget_strokes(&mut self) {
+        self.stroke.reset();
+        self.slow.reset();
+        self.waves.reset();
+        self.before = None;
+        self.speed = Vec2::ZERO;
+    }
+
     /// The left button went down.
     pub fn press(&mut self, c: &Controller, pointer: Vec2) {
         if Self::is_on_figure(c, pointer) {

@@ -488,7 +488,9 @@ impl Stage {
         let c = &mut self.controller;
         match event {
             PointerEvent::Moved => {
-                if !self.game.is_playing()
+                // On the way to a slice the pointer crosses the figure.
+                if !self.ring.is_open()
+                    && !self.game.is_playing()
                     && !self.corner.is_playing()
                     && !self.closeup.is_playing()
                     && let Some(zone) = self.touch.hover(c, at, self.time, &mut self.outgoing)
@@ -529,6 +531,10 @@ impl Stage {
                 let is_on_figure = Touch::is_on_figure(c, at);
                 if (button == MouseButton::Left || !is_on_figure) && self.ring.close() {
                     self.commands.push_back(UiCommand::CloseRing);
+                    // In the middle of the wheel it means the wheel only.
+                    if is_on_figure {
+                        return;
+                    }
                 }
                 if button == MouseButton::Left {
                     if self.ball.hit(at, c) || self.rhythm.click(self.groove.beat()) {
@@ -984,14 +990,20 @@ impl Stage {
         self.ball.update(delta, c, &mut self.outgoing);
         self.rhythm
             .update(delta, self.groove.beat(), c, &mut self.outgoing);
-        if self.is_menu_open || self.pastime.doing().is_some() || self.bedtime.is_playing() {
+        if self.is_menu_open
+            || self.ring.is_open()
+            || self.pastime.doing().is_some()
+            || self.bedtime.is_playing()
+        {
             self.chase.stop();
         }
         if self.chase.update(delta, c, &mut self.outgoing) {
             c.play(nudgeling_figure::Gesture::PushAwayRight);
             self.shove.push(c.pushes_to(), c.height_px());
         }
-        if self.touch.is_waved_at(c, self.time)
+        if self.ring.is_open() {
+            self.touch.forget_strokes();
+        } else if self.touch.is_waved_at(c, self.time)
             && !self.is_menu_open
             && !self.chase.is_playing()
             && !self.is_occupied

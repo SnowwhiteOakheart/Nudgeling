@@ -468,11 +468,13 @@ fn timers_and_the_pomodoro() {
 
 #[test]
 fn needs_are_named_for_screen_readers() {
-    let h = open(input(), Page::Album);
-    for bar in ["Energie: 80 %", "Satt: 12 %", "Neues: 100 %"] {
-        h.get_by_label(bar);
+    // Right below the wheel as well, without another click.
+    for h in [open(input(), Page::Album), ring(input(), &[])] {
+        for bar in ["Energie: 80 %", "Satt: 12 %", "Neues: 100 %"] {
+            h.get_by_label(bar);
+        }
+        h.get_by_label("Wunsch: ein Stück Kuchen");
     }
-    h.get_by_label("Wunsch: ein Stück Kuchen");
 }
 
 #[test]

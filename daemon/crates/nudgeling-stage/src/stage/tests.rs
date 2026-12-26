@@ -377,6 +377,46 @@ fn right_and_middle_clicks_open_the_ring_and_close_it() {
 }
 
 #[test]
+fn the_pointer_does_not_touch_it_through_the_open_ring() {
+    let mut stage = stage();
+    stage.on_connected();
+    let at = stage.controller.anchor - vec2(0.0, stage.controller.height_px() * 0.7);
+    // To and fro over it; how often it felt that.
+    let strokes = |stage: &mut Stage| {
+        let _ = stage.take_outgoing();
+        for n in 0..60 {
+            let x = [-25.0, 0.0, 25.0, 0.0][n % 4];
+            stage.on_pointer(PointerEvent::Moved, at + vec2(x, 0.0));
+            stage.update(0.04, Some(at + vec2(x, 0.0)));
+        }
+        let told = stage.take_outgoing();
+        let felt = |m: &&StageToDaemon| {
+            matches!(
+                m,
+                StageToDaemon::AvatarTouched { .. } | StageToDaemon::PointerWaved
+            )
+        };
+        told.iter().filter(felt).count()
+    };
+    assert!(strokes(&mut stage) > 0);
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Middle), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Middle), at);
+    assert!(stage.is_ring_open());
+    assert_eq!(strokes(&mut stage), 0);
+
+    // A click into the middle closes the ring and is no tap.
+    stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+    stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+    assert!(!stage.is_ring_open());
+    let told = stage.take_outgoing();
+    assert!(!told.iter().any(|m| matches!(
+        m,
+        StageToDaemon::AvatarTouched { .. } | StageToDaemon::AvatarClicked { .. }
+    )));
+    assert!(strokes(&mut stage) > 0, "afterwards as always");
+}
+
+#[test]
 fn ring_and_menu_take_turns() {
     let mut stage = stage();
     let at = stage.controller.anchor - vec2(0.0, 100.0);
