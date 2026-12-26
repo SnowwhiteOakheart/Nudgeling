@@ -15,6 +15,7 @@ pub(crate) mod camera;
 mod hyprland;
 mod kwin;
 mod media;
+mod portal;
 mod x11;
 
 use std::collections::HashSet;
@@ -25,11 +26,12 @@ use nudgeling_protocol::{ScreenPoint, WindowId};
 pub use hyprland::HyprlandDesktop;
 pub use kwin::KWinDesktop;
 pub use media::playing_at;
+pub use portal::Portal;
 pub use x11::X11Desktop;
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, Playing, Power, ProcessorTime, Result,
-    WindowInfo,
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Playing, Power,
+    ProcessorTime, Result, WindowInfo,
 };
 
 /// Relevant session environment variables (separated for testability).
@@ -58,6 +60,12 @@ impl SessionEnv {
         }
     }
 
+    /// Wayland, where programs cannot take pictures of the screen themselves.
+    #[must_use]
+    pub fn is_wayland(&self) -> bool {
+        self.session_type.as_deref() == Some("wayland") || self.hyprland_signature.is_some()
+    }
+
     /// Classifies the session into the backend that should be tried.
     #[must_use]
     pub fn preferred_backend(&self) -> BackendKind {
@@ -82,6 +90,9 @@ impl SessionEnv {
 #[must_use]
 pub fn detect() -> Arc<dyn DesktopAdapter> {
     let env = SessionEnv::from_process();
+    if env.is_wayland() {
+        portal::look_for();
+    }
     match env.preferred_backend() {
         BackendKind::Hyprland => match HyprlandDesktop::connect(&env) {
             Ok(adapter) => return Arc::new(adapter),
@@ -132,7 +143,14 @@ impl DesktopAdapter for FallbackDesktop {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities::NONE
+        Capabilities {
+            capture_screen: portal::found(),
+            ..Capabilities::NONE
+        }
+    }
+
+    fn capture_screen(&self) -> Result<Picture> {
+        portal::capture(BackendKind::Fallback)
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {

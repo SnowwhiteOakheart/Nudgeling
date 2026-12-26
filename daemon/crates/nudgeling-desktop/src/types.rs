@@ -63,6 +63,8 @@ pub struct Capabilities {
     pub key_presses: bool,
     /// [`crate::DesktopAdapter::capture_window`] works.
     pub capture: bool,
+    /// [`crate::DesktopAdapter::capture_screen`] works.
+    pub capture_screen: bool,
 }
 
 impl Capabilities {
@@ -76,6 +78,7 @@ impl Capabilities {
         idle_time: true,
         key_presses: true,
         capture: true,
+        capture_screen: true,
     };
 
     /// Nothing supported.
@@ -88,6 +91,7 @@ impl Capabilities {
         idle_time: false,
         key_presses: false,
         capture: false,
+        capture_screen: false,
     };
 }
 

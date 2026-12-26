@@ -159,7 +159,10 @@ search goes to [Exa](https://exa.ai), without an account or a key, and to the Wi
 search for go out. It opens no pages, and it can be wrong, like any search. The switch for this and for the songs is "Look things up" in the settings.
 
 With an `mmproj` the buddy can look at a window ("What does this window say?"), on Windows also at the whole screen the mouse
-pointer is on ("Have a look at my desktop") and through the webcam ("What am I holding up?"). Each time it asks first,
+pointer is on ("Have a look at my desktop"), and on Windows and Linux through the webcam ("What am I holding up?"). On Linux
+with Wayland it can look at the screen only: your desktop asks in a window of its own (`xdg-desktop-portal`) what may be in the
+picture, and the file it writes for that is read and removed. The webcam needs the rights on `/dev/video*`, which the user at
+the desk usually has; otherwise add your account to the `video` group. Each time it asks first,
 takes one picture and does not store it. "Yes, for this session" lets it look at windows and the screen without asking until
 Nudgeling ends; for the webcam it always asks.
 

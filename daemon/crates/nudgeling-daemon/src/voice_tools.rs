@@ -257,7 +257,8 @@ impl DesktopTools {
     /// desktop allows pictures.
     #[must_use]
     pub fn with_eyes(mut self, eyes: Option<(Eyes, StageHub)>) -> Self {
-        self.eyes = eyes.filter(|_| self.desktop.capabilities().capture);
+        let can = self.desktop.capabilities();
+        self.eyes = eyes.filter(|_| can.capture || can.capture_screen);
         self
     }
 
@@ -318,7 +319,9 @@ impl DesktopTools {
         }
         let target = args.get("target").and_then(Value::as_str).map(str::trim);
         let target = target.unwrap_or("focused");
-        let is_screen = SCREEN.contains(&target.to_lowercase().as_str());
+        // Where only the screen can be pictured, the user is asked for that.
+        let is_screen = SCREEN.contains(&target.to_lowercase().as_str())
+            || !self.desktop.capabilities().capture;
         let window = if is_screen {
             None
         } else {
