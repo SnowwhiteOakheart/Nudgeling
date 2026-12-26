@@ -8,7 +8,7 @@ use crate::model::{
 use crate::rig::Pose;
 
 /// VRM 1.0 preset names and common names of VRM 0.x and `VRoid`.
-const NAMES: [(&str, &[&str]); 13] = [
+const NAMES: [(&str, &[&str]); 16] = [
     ("happy", &["happy", "Joy", "Fcl_ALL_Joy"]),
     ("angry", &["angry", "Angry", "Fcl_ALL_Angry"]),
     ("sad", &["sad", "Sorrow", "Fcl_ALL_Sorrow"]),
@@ -20,6 +20,9 @@ const NAMES: [(&str, &[&str]); 13] = [
     ("blink", &["blink", "Blink", "Fcl_EYE_Close"]),
     ("strain", &["strain"]),
     ("focused", &["focused"]),
+    ("doubt", &["doubt"]),
+    ("smirk", &["smirk"]),
+    ("squint", &["squint"]),
     ("aa", &["aa", "A", "Fcl_MTH_A"]),
     ("ih", &["ih", "I", "Fcl_MTH_I"]),
     ("ou", &["ou", "U", "Fcl_MTH_U"]),
@@ -64,6 +67,20 @@ fn arkit(face: &str) -> Shapes {
             ("mouthStretchL|R", 0.6),
         ],
         "focused" => &[("browDownL|R", 0.45), ("eyeSquintL|R", 0.4)],
+        "doubt" => &[
+            ("browOuterUpLeft", 0.9),
+            ("browInnerUp", 0.25),
+            ("browDownRight", 0.4),
+            ("eyeSquintRight", 0.5),
+            ("mouthLeft", 0.25),
+        ],
+        "smirk" => &[
+            ("mouthSmileLeft", 0.8),
+            ("cheekSquintLeft", 0.4),
+            ("eyeSquintLeft", 0.3),
+            ("browOuterUpRight", 0.3),
+        ],
+        "squint" => &[("eyeSquintL|R", 0.9), ("browDownL|R", 0.35)],
         "aa" => &[("jawOpen", 0.6)],
         "ih" => &[
             ("jawOpen", 0.2),
@@ -77,6 +94,28 @@ fn arkit(face: &str) -> Shapes {
     }
 }
 
+/// The finer faces from the shapes that figures made with `VRoid` have.
+fn vroid(face: &str) -> Shapes {
+    match face {
+        "doubt" => &[
+            ("Fcl_BRW_Surprised", 0.75),
+            ("Fcl_EYE_Close_L", 0.45),
+            ("Fcl_MTH_Down", 0.5),
+        ],
+        "smirk" => &[
+            ("Fcl_BRW_Fun", 0.6),
+            ("Fcl_EYE_Close_R", 0.22),
+            ("Fcl_MTH_Fun", 0.9),
+        ],
+        "squint" => &[
+            ("Fcl_BRW_Angry", 0.5),
+            ("Fcl_EYE_Close", 0.4),
+            ("Fcl_MTH_Small", 0.4),
+        ],
+        _ => &[],
+    }
+}
+
 /// Faces most figures lack, built from the usual ones.
 fn composite(face: &str) -> Shapes {
     match face {
@@ -84,6 +123,9 @@ fn composite(face: &str) -> Shapes {
         "strain" => &[("angry", 0.6), ("blink", 0.4), ("ih", 0.45)],
         // Concentrated look: slight frown and narrowed eyes.
         "focused" => &[("angry", 0.3), ("blink", 0.2)],
+        "doubt" => &[("surprised", 0.3), ("angry", 0.2)],
+        "smirk" => &[("happy", 0.25), ("relaxed", 0.4)],
+        "squint" => &[("angry", 0.2), ("blink", 0.3)],
         _ => &[],
     }
 }
@@ -212,6 +254,9 @@ impl Faces {
             }
             if face.is_empty() {
                 face.binds = by_arkit(model, arkit(name));
+            }
+            if face.is_empty() {
+                face.binds = by_shape(model, vroid(name));
             }
         }
         let own = |name: &String| BLUSHES.iter().any(|b| b.eq_ignore_ascii_case(name));
@@ -416,6 +461,18 @@ fn by_name(model: &Model, candidates: &[&str]) -> Vec<MorphBind> {
     out
 }
 
+/// Shapes with exactly these names.
+fn by_shape(model: &Model, shapes: Shapes) -> Vec<MorphBind> {
+    let mut out = Vec::new();
+    for (shape, weight) in shapes {
+        out.extend(by_name(model, &[shape]).into_iter().map(|bind| MorphBind {
+            weight: *weight,
+            ..bind
+        }));
+    }
+    out
+}
+
 /// Shapes are called `mouthSmileLeft`, `mouthSmile_L` or `MouthSmileLeft`,
 /// depending on where the figure comes from.
 fn by_arkit(model: &Model, shapes: Shapes) -> Vec<MorphBind> {
@@ -469,6 +526,21 @@ mod tests {
             instances: vec![mesh],
             ..Model::default()
         }
+    }
+
+    #[test]
+    fn finer_faces_from_the_shapes_of_vroid() {
+        let model = head(&["Fcl_MTH_Fun", "Fcl_EYE_Close_R", "Fcl_ALL_Joy"]);
+        let mut pose = Pose {
+            morphs: vec![vec![0.0; 3]],
+            ..Pose::default()
+        };
+        wear(&model, &[("smirk", 1.0)], &mut pose);
+        assert_eq!(pose.morphs[0], [0.9, 0.22, 0.0]);
+        // Without them it is a mixture of the usual faces.
+        let model = head(&["Fcl_ALL_Joy"]);
+        wear(&model, &[("smirk", 1.0)], &mut pose);
+        assert!(pose.morphs[0][0] > 0.2);
     }
 
     #[test]

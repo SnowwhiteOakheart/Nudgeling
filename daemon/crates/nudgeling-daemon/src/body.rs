@@ -20,8 +20,8 @@ use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Descent, Gesture, Language, Locomotion, MoodLabel, ScreenPoint,
-    StageGame, UiLanguage,
+    Activity, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion, MoodLabel,
+    Posture, ScreenPoint, StageGame, UiLanguage,
 };
 use serde_json::json;
 
@@ -37,6 +37,8 @@ use crate::reflexes::{GAME_BUBBLE_MS, Games};
 pub const TOOL: &str = "use_body";
 /// How long it stays on a window it was sent to.
 const STAY: Duration = Duration::from_secs(10 * 60);
+/// How long a face stays that it was asked for.
+const FACE_STAYS: Duration = Duration::from_secs(4);
 const WALK_SPEED_PX: f32 = 220.0;
 /// Length of a walk to one side.
 const WALK_PX: i32 = 450;
@@ -83,6 +85,10 @@ pub enum Move {
     Corner,
     /// Begins a game with the user.
     Game(Game),
+    /// Holds itself like this for a while.
+    Pose(Posture),
+    /// Makes a face.
+    Face(Expression),
 }
 
 /// A game it can begin; its ball is [`Move::Ball`].
@@ -156,6 +162,22 @@ const fn pastime(
     }
 }
 
+/// How it holds itself, or a face.
+const fn shows(
+    name: &'static str,
+    what: Move,
+    german: &'static str,
+    english: &'static str,
+) -> Ability {
+    Ability {
+        name,
+        what,
+        hard: false,
+        german,
+        english,
+    }
+}
+
 const fn game(
     name: &'static str,
     game: Game,
@@ -173,7 +195,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 81] = [
+pub const ABILITIES: [Ability; 94] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -254,6 +276,19 @@ pub const ABILITIES: [Ability; 81] = [
     game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich hinter Fenstern, der Nutzer sucht dich", "play hide and seek: you hide behind windows, the user looks for you"),
     game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
     game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
+    shows("act_sulky", Move::Pose(Posture::Sulky), "schmollst eine Weile mit verschränkten Armen", "sulk for a while with your arms crossed"),
+    shows("act_confident", Move::Pose(Posture::Confident), "stehst eine Weile übermütig da, die Hände in den Hüften", "stand there full of yourself for a while, hands on your hips"),
+    shows("act_proud", Move::Pose(Posture::Proud), "stehst eine Weile stolz da, das Kinn erhoben", "stand there proudly for a while with your chin up"),
+    shows("act_tender", Move::Pose(Posture::Tender), "stehst eine Weile ganz sanft und zugewandt da", "stand there softly for a while, turned to the user"),
+    shows("act_shy", Move::Pose(Posture::Shy), "machst dich eine Weile schüchtern klein", "make yourself small for a while, shyly"),
+    shows("be_yourself", Move::Pose(Posture::Natural), "stehst wieder ganz normal da und bist nicht mehr beleidigt", "stand normally again and are no longer cross"),
+    shows("smile", Move::Face(Expression::Happy), "lächelst", "smile"),
+    shows("smirk", Move::Face(Expression::Smirk), "grinst schief", "smirk"),
+    shows("raise_eyebrow", Move::Face(Expression::Doubt), "ziehst zweifelnd die Augenbraue hoch", "raise an eyebrow in doubt"),
+    shows("narrow_eyes", Move::Face(Expression::Squint), "kneifst die Augen zusammen", "narrow your eyes"),
+    shows("look_surprised", Move::Face(Expression::Surprised), "guckst überrascht", "look surprised"),
+    shows("look_sad", Move::Face(Expression::Sad), "guckst traurig", "look sad"),
+    shows("look_angry", Move::Face(Expression::Angry), "guckst böse", "look angry"),
     going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
 ];
 
@@ -561,7 +596,8 @@ impl Body {
                     | Gesture::LookRight
                     | Gesture::CircleHead
                     | Gesture::CircleShoulders
-            )
+            ) | Move::Pose(_)
+                | Move::Face(_)
         );
         if !goes_with_a_book {
             self.pastimes.stop();
@@ -595,6 +631,16 @@ impl Body {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
                 Ok(())
             }
+            Move::Pose(posture) => {
+                let now = Now::at(&Local::now());
+                life::lock(&self.companion).poses(now, posture);
+                self.hub.send(DaemonToStage::SetPosture { posture });
+                Ok(())
+            }
+            Move::Face(expression) => {
+                self.makes_face(expression);
+                Ok(())
+            }
             Move::Walk(way) => self.walk(way),
             Move::NextWindow => match self.percher.sit_on_next(self.view().x(), STAY) {
                 Ok(_) => Ok(()),
@@ -614,6 +660,22 @@ impl Body {
                 Ok(())
             }
         }
+    }
+
+    fn makes_face(&self, expression: Expression) {
+        let hub = self.hub.clone();
+        let show = move |weight, fade_ms| {
+            hub.send(DaemonToStage::SetExpression {
+                expression,
+                weight,
+                fade_ms,
+            });
+        };
+        show(1.0, 250);
+        tokio::spawn(async move {
+            tokio::time::sleep(FACE_STAYS).await;
+            show(0.0, 600);
+        });
     }
 
     fn begin(&self, game: Game) -> Result<(), &'static str> {
@@ -1020,6 +1082,13 @@ const GERMAN: &[Phrase] = &[
     phrase("shrug", &["zuck", "zucke"], &["zucken"], &[&["schultern", "achseln"]]),
     phrase("clap", &["klatsch", "klatsche"], &["klatschen"], &[]),
     phrase("turn_around", &["dreh", "drehe"], &["drehen", "umdrehen"], &[&["dich"]]),
+    phrase("act_sulky", &["schmoll", "schmolle"], &["schmollen"], &[]),
+    Phrase { most: 4, ..phrase("smile", &["lächel", "lächle", "lach"], &["lächeln"], &[]) },
+    Phrase { most: 4, ..phrase("smirk", &["grins", "grinse"], &["grinsen"], &[]) },
+    phrase("raise_eyebrow", &["zieh", "ziehe", "heb", "hebe"], &["ziehen", "hochziehen", "heben"], &[&["augenbraue", "augenbrauen", "braue"]]),
+    phrase("look_surprised", LOOK_DE, LOOKING_DE, &[&["überrascht", "erstaunt"]]),
+    phrase("look_sad", LOOK_DE, LOOKING_DE, &[&["traurig"]]),
+    phrase("look_angry", LOOK_DE, LOOKING_DE, &[&["böse", "wütend", "grimmig"]]),
     Phrase { most: 3, ..phrase("nod", &["nick", "nicke"], &["nicken"], &[]) },
     phrase("dance", &["tanz", "tanze", "dance"], &["tanzen"], &[]),
     phrase("wave", &["wink", "winke", "wave"], &["winken"], &[]),
@@ -1148,6 +1217,13 @@ const ENGLISH: &[Phrase] = &[
     phrase("shrug", &["shrug"], &["shrug"], &[]),
     phrase("clap", &["clap"], &["clap"], &[]),
     phrase("crouch", &["crouch", "squat", "duck"], &["crouch", "squat", "duck"], &[]),
+    phrase("act_sulky", &["sulk", "pout"], &["sulk", "pout"], &[]),
+    Phrase { most: 4, ..phrase("smile", &["smile"], &["smile"], &[]) },
+    Phrase { most: 4, ..phrase("smirk", &["smirk", "grin"], &["smirk", "grin"], &[]) },
+    phrase("raise_eyebrow", LIFT_EN, LIFT_EN, &[&["eyebrow", "eyebrows", "brow"]]),
+    phrase("look_surprised", &["look"], &["look"], &[&["surprised"]]),
+    phrase("look_sad", &["look"], &["look"], &[&["sad"]]),
+    phrase("look_angry", &["look"], &["look"], &[&["angry", "grim"]]),
     phrase("nod", &["nod"], &["nod"], &[]),
     phrase("dance", &["dance"], &["dance"], &[]),
     phrase("wave", &["wave"], &["wave"], &[]),
@@ -1422,6 +1498,10 @@ mod tests {
             ("Rechten Arm hoch!", "raise_right_arm"),
             ("Zeig nach links", "point_left"),
             ("Nick mal", "nod"),
+            ("Schmoll mal ein bisschen", "act_sulky"),
+            ("Grins mal!", "smirk"),
+            ("Zieh mal die Augenbraue hoch", "raise_eyebrow"),
+            ("Kannst du böse gucken?", "look_angry"),
             ("Schüttel den Kopf", "shake_head"),
             ("Zuck mit den Schultern", "shrug"),
             ("Klatsch in die Hände", "clap"),

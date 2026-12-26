@@ -17,6 +17,7 @@ pub mod character;
 mod diary;
 pub mod feeling;
 pub mod friends;
+mod grudge;
 pub mod habits;
 pub mod hearing;
 pub mod hello;
@@ -39,7 +40,7 @@ pub mod wishes;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike};
 use nudgeling_protocol::{
     Activity, BoardResult, Descent, Expression, Food, Gesture, HideState, Keepsake, Language,
-    MoodLabel, NeedBars, UiLanguage,
+    MoodLabel, NeedBars, Posture, UiLanguage,
 };
 use serde::{Deserialize, Serialize};
 
@@ -273,6 +274,10 @@ pub struct Companion {
     awake_until_ms: i64,
     pleased: Option<(Pleasure, i64)>,
     offended_ms: Option<i64>,
+    /// It sulks until somebody makes up for it.
+    grudge: Option<grudge::Grudge>,
+    /// How it was asked to hold itself, and until when.
+    asked_posture: Option<(Posture, i64)>,
     /// A wish came true and it has not said so yet.
     granted: bool,
     next_complaint_ms: i64,
@@ -314,6 +319,8 @@ impl Companion {
             awake_until_ms: now.ms + FIRST_AWAKE_MS,
             pleased: None,
             offended_ms: None,
+            grudge: None,
+            asked_posture: None,
             granted: false,
             next_complaint_ms: now.ms + COMPLAINS_EVERY_MS,
             next_thought_ms: now.ms + FIRST_THOUGHT_MS,
@@ -606,6 +613,11 @@ impl Companion {
         self.user_active(now);
         let patient = self.is_patient();
         let kind = self.touch.take(now.ms, petted, sleepy, patient);
+        if matches!(kind, TouchReaction::Blush | TouchReaction::Melt)
+            && let Some(reaction) = self.petted_while_sulking(now)
+        {
+            return reaction;
+        }
         if matches!(kind, TouchReaction::Blush | TouchReaction::Melt) {
             self.care(now, Care::Pat);
             self.state.needs.happened(now, Happening::Petted);
@@ -634,6 +646,9 @@ impl Companion {
         ) {
             self.offended_ms = Some(now.ms);
             self.learns(Lesson::Teased, now);
+            if kind != TouchReaction::Annoyed {
+                self.sulks(now);
+            }
         }
         self.postpone_idle(now);
         let small = matches!(kind, TouchReaction::Blush | TouchReaction::Startle);
@@ -708,6 +723,7 @@ impl Companion {
         let old = self.state.meals.len().saturating_sub(needs::SAME_FOOD);
         self.state.meals.drain(..old);
         let favorite = taste == Taste::Favorite;
+        let softens = self.fed_while_sulking(favorite);
         self.care(now, if favorite { Care::Treat } else { Care::Feed });
         let was_starving = std::mem::take(&mut self.state.starving_ms) > 0;
         self.state.needs.happened(now, Happening::Fed);
@@ -730,6 +746,8 @@ impl Companion {
             gesture,
             line: Some(if was_starving {
                 self.words(Topic::Revived)
+            } else if softens {
+                self.gives_in()
             } else {
                 let line = self.lines().eaten(taste, &mut self.speaker);
                 self.flavored(line)
@@ -814,6 +832,7 @@ impl Companion {
 
     /// They made up again; what it says to that.
     pub fn reconciled(&mut self, now: Now) -> Reaction {
+        self.grudge = None;
         self.made_happy(now, Topic::Forgiven)
     }
 
@@ -831,6 +850,7 @@ impl Companion {
     pub fn scolded(&mut self, now: Now) -> Reaction {
         self.learns(Lesson::Scolded, now);
         self.offended_ms = Some(now.ms);
+        self.sulks(now);
         Reaction {
             stimulus: Some(Stimulus::UserScolded),
             face: Some((Expression::Sad, 3000)),
@@ -995,7 +1015,7 @@ impl Companion {
         if let Some(activity) = doing {
             return Feeling::Busy(activity);
         }
-        if self.offended_ms.is_some_and(fresh) {
+        if self.offended_ms.is_some_and(fresh) || self.is_sulking(now) {
             return Feeling::Offended;
         }
         if let Some((pleasure, _)) = self.pleased.filter(|(_, at)| fresh(*at)) {
@@ -1315,6 +1335,13 @@ impl Companion {
                 "Right now you wish"
             };
             note.push_str(&format!(" {label}: {}.", wish.name(language)));
+        }
+        if self.is_sulking(at) {
+            note.push(' ');
+            note.push_str(language.pick(
+                "Du bist noch beleidigt und schmollst, bis der Nutzer es wiedergutmacht.",
+                "You are still hurt and sulk until the user makes up for it.",
+            ));
         }
         if let Some(character) = self.character_note(language) {
             note.push(' ');

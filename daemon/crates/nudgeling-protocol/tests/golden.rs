@@ -11,7 +11,7 @@ use nudgeling_protocol::{
     Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture, Hand,
     HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
     Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
+    NeedBars, NoteLook, OneLeg, OnlineFigure, Posture, QuietHours, ScreenPoint, ScreenRect, Shown,
     SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone,
     UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
     WindowInteraction, WornAt,
@@ -1214,6 +1214,30 @@ fn play_gesture_and_bubble() {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
             json!({"type": "play_gesture", "gesture": name}),
+        );
+    }
+    for (posture, name) in
+        Posture::ALL
+            .into_iter()
+            .zip(["natural", "sulky", "confident", "proud", "tender", "shy"])
+    {
+        assert_daemon(
+            &DaemonToStage::SetPosture { posture },
+            json!({"type": "set_posture", "posture": name}),
+        );
+    }
+    for (expression, name) in [
+        (Expression::Doubt, "doubt"),
+        (Expression::Smirk, "smirk"),
+        (Expression::Squint, "squint"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::SetExpression {
+                expression,
+                weight: 0.5,
+                fade_ms: 200,
+            },
+            json!({"type": "set_expression", "expression": name, "weight": 0.5, "fade_ms": 200}),
         );
     }
     assert_daemon(

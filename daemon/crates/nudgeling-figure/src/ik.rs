@@ -9,7 +9,7 @@ use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
 use crate::gesture::{Gesture, side};
 use crate::model::{LookAt, LookKind, NodeId};
-use crate::mood::Posture;
+use crate::mood::{Hands, Posture};
 use crate::ragdoll::Points;
 use crate::skeleton::{Skeleton, arc};
 use crate::touch::{Contact, Touch};
@@ -140,6 +140,7 @@ impl Ik {
         skeleton.rotate_bone(B::Spine, PITCH, bend + self.posture.bend);
         let aside = self.gesture.map_or(0.0, |g| g.spine_roll(t));
         skeleton.rotate_bone(B::Spine, ROLL, self.posture.roll + aside);
+        skeleton.rotate_bone(B::Spine, Vec3::Y, self.posture.turn);
         self.move_hips(skeleton);
         if self.dangle > 0.001 {
             self.swing_legs(skeleton);
@@ -283,14 +284,15 @@ impl Ik {
         let hands = self.posture.hands;
         for is_left in [true, false] {
             if hands.uses(is_left) {
-                let target = hands.target(is_left, hips_at, self.height);
-                solve_limb(
-                    skeleton,
-                    ARMS[usize::from(is_left)],
-                    target,
-                    weight,
-                    hands.elbow_pole(is_left),
-                );
+                let mut target = hands.target(is_left, hips_at, self.height);
+                let mut pole = hands.elbow_pole(is_left);
+                if hands == Hands::Crossed {
+                    // In front of the chest, wherever that faces.
+                    let turn = Quat::from_rotation_y(self.posture.turn);
+                    target = hips_at + turn * (target - hips_at);
+                    pole = turn * pole;
+                }
+                solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
             }
         }
     }

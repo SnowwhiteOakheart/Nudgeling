@@ -499,7 +499,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 7]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 8]>>,
     /// The pictures in its album.
     photos: Arc<OnceLock<Photos>>,
     /// What the stage knows of its keepsakes.
@@ -1260,12 +1260,12 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 7];
+        *self.lock_shown() = [const { None }; 8];
         *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 7]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 8]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1295,6 +1295,9 @@ impl Life {
             let character = DaemonToStage::Character {
                 lines: portrait.lines,
                 has_changed: portrait.has_changed,
+            };
+            let posture = DaemonToStage::SetPosture {
+                posture: companion.posture(now, mood),
             };
             let clocks = DaemonToStage::Clocks {
                 alarms: state
@@ -1331,7 +1334,9 @@ impl Life {
             if let Some(photos) = self.photos.get() {
                 photos.stick_into(&mut album);
             }
-            [inner, character, clocks, day, tasks, album, fitness]
+            [
+                inner, character, posture, clocks, day, tasks, album, fitness,
+            ]
         };
         let mut shown = self.lock_shown();
         for (shown, new) in shown.iter_mut().zip(news) {

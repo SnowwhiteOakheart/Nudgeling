@@ -30,6 +30,8 @@ pub struct GazeAttention {
     pub target: Target,
     /// Direction of an away glance: x = -1..1 sideways, y = up (mostly below 0).
     pub away: Vec2,
+    /// Share of the glances that go to the user while it does not talk.
+    pub faces_user: f32,
     rng: Rng,
     until: f64,
     curious_until: f64,
@@ -42,6 +44,7 @@ impl GazeAttention {
         Self {
             target: Target::User,
             away: Vec2::ZERO,
+            faces_user: 0.7,
             rng,
             until: 0.0,
             curious_until: 0.0,
@@ -80,7 +83,11 @@ impl GazeAttention {
     }
 
     fn next(&mut self, now: f64, talking: bool) {
-        let user = if talking { 0.9 } else { 0.7 };
+        let user = if talking {
+            0.9_f32.min(self.faces_user + 0.3)
+        } else {
+            self.faces_user
+        };
         let time = if self.rng.share() < user {
             self.target = Target::User;
             USER_TIME

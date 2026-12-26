@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Local;
 use futures_util::StreamExt;
+use nudgeling_brain::companion::character::Trait;
 use nudgeling_brain::companion::{Now, lines};
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role, ToolCallRequest,
@@ -40,6 +41,7 @@ use crate::closet;
 use crate::identity;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, bubble_ms};
+use crate::nuances;
 use crate::plugins;
 use crate::recollection::Talk;
 use crate::reflexes::{ForModel, Handled, Reflexes};
@@ -134,6 +136,8 @@ pub struct Conversation {
     pace: AtomicU8,
     /// Visemes waiting for their clip to start playing.
     pending_visemes: Mutex<HashMap<u64, Vec<VisemeFrame>>>,
+    /// Words of the clip that begins next or plays.
+    words: Mutex<Option<(u64, String)>>,
     /// clip id -> started instant, for latency measurement.
     started_at: Mutex<HashMap<u64, Instant>>,
     finished: Notify,
@@ -477,6 +481,7 @@ impl Conversation {
             next_clip: AtomicU64::new(1),
             pace: AtomicU8::new(100),
             pending_visemes: Mutex::new(HashMap::new()),
+            words: Mutex::default(),
             started_at: Mutex::new(HashMap::new()),
             finished: Notify::new(),
             silent: AtomicBool::new(false),
@@ -489,6 +494,7 @@ impl Conversation {
                 match event {
                     PlaybackEvent::Started(id) => {
                         this.lock_started().insert(id, Instant::now());
+                        this.plays_features(id);
                         // Locked until they are sent: what comes later follows.
                         let mut waiting = this.lock_visemes();
                         let frames = waiting.remove(&id).unwrap_or_default();
@@ -745,6 +751,7 @@ impl Conversation {
             if let Some(pcm) = waiting.take_if(may_begin) {
                 let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
                 self.lock_visemes().insert(id, lips.push(&pcm));
+                *self.lock_words() = Some((id, text.to_owned()));
                 voice.speaker.begin(id, pcm);
                 tracing::debug!(
                     clip = id,
@@ -776,6 +783,38 @@ impl Conversation {
         let speech = voice.tts.speak(ANYTHING, language, Some(style)).await;
         let Ok(mut speech) = speech else { return };
         while let Ok(Some(_)) = speech.next().await {}
+    }
+
+    fn lock_words(&self) -> std::sync::MutexGuard<'_, Option<(u64, String)>> {
+        self.words.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets its face go with the words of the clip that just began.
+    fn plays_features(&self, clip: u64) {
+        let Some((_, words)) = self.lock_words().take_if(|(id, _)| *id == clip) else {
+            return;
+        };
+        let cheeky = self.companion.as_ref().is_some_and(|companion| {
+            let traits = life::lock(companion).traits();
+            traits.of(Trait::Cheeky).max(traits.of(Trait::Cocky)) >= 0.35
+        });
+        let nuances = nuances::of(&words, self.pace.load(Ordering::Relaxed), cheeky);
+        let (hub, started) = (self.hub.clone(), Instant::now());
+        let show = move |expression, weight| {
+            hub.send(DaemonToStage::SetExpression {
+                expression,
+                weight,
+                fade_ms: 350,
+            });
+        };
+        tokio::spawn(async move {
+            for nuance in nuances {
+                tokio::time::sleep(nuance.at.saturating_sub(started.elapsed())).await;
+                show(nuance.face, nuance.weight);
+                tokio::time::sleep(nuances::SHOWS).await;
+                show(nuance.face, 0.0);
+            }
+        });
     }
 
     /// More lip-sync for a clip: it waits for the start, or goes out at once if

@@ -239,6 +239,7 @@ impl Stage {
                 c.set_mood(mood.label, mood.energy);
                 self.ui.mood = Some(mood.label);
             }
+            M::SetPosture { posture } => c.set_posture(posture),
             M::SetExpression {
                 expression,
                 weight,

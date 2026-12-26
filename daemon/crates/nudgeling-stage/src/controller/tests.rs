@@ -887,3 +887,21 @@ fn knows_when_there_is_nothing_below_its_feet() {
     assert_eq!(c.seated_on(), Some(WINDOW));
     assert!(!seen.borrow().airborne, "sits on something");
 }
+
+#[test]
+fn what_it_feels_stays_in_its_face() {
+    use nudgeling_protocol::{Expression, Posture};
+    let mut c = controller();
+    c.set_mood(MoodLabel::Cheerful, 0.5);
+    assert!(c.felt(Expression::Happy) > 0.0);
+    c.set_expression(Expression::Happy, 1.0, 100);
+    c.set_expression(Expression::Neutral, 1.0, 100);
+    assert!(c.felt(Expression::Happy) > 0.0, "the mood goes on");
+    c.set_posture(Posture::Sulky);
+    assert!(c.felt(Expression::Angry) > 0.0 && c.felt(Expression::Happy) <= 0.0);
+    c.set_expression(Expression::Angry, 1.0, 100);
+    c.set_expression(Expression::Angry, 0.0, 100);
+    assert!(c.felt(Expression::Angry) > 0.0);
+    c.set_posture(Posture::Natural);
+    assert!(c.felt(Expression::Happy) > 0.0, "back to the mood");
+}

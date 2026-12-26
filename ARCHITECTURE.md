@@ -677,6 +677,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   (pace of the needs) is that of the origin until a trait takes over; `--temperament` and the choice of older versions are the start of
   the first figure. The traits pick lines (`Moment`), how stubborn it is, how a visitor behaves (`manner_of`) and how two figures get
   along (`Chemistry`), and stand in the context of the model. The menu gets sentences (`character`); `reset_character` is the only way in.
+* **Bearing** (`grudge.rs`, `set_posture`): sulky, confident, proud, tender or shy, out of its mood and traits, a grudge or on request
+  (`act_…` of `use_body`, ten minutes). The figure crate poses it (`mood.rs`), the stage adds gaze, pace and the face that stays below all
+  others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.
+* **Play of features** (`nuances.rs`): punctuation of each sentence moves brows, eyes and mouth while it is said; without words something
+  crosses its face now and then (stage). `doubt`, `smirk` and `squint` come from shapes of that name, ARKit, VRoid or a mixture.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.

@@ -338,9 +338,10 @@ impl Avatar {
         let idle = self.state == BodyState::Idle;
         let sits = self.state == BodyState::Sit;
         let gesture = self.ik.gesture;
-        self.ik
-            .posture
-            .update(delta, idle && !self.talking && gesture.is_none());
+        let quiet = !self.talking || self.ik.posture.is_meant();
+        let hands_free = idle && quiet && gesture.is_none();
+        let stays = idle || sits;
+        self.ik.posture.update(delta, hands_free, stays);
         self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
         self.ik.dangle_time = (self.ik.dangle_time + delta) % (PI * 2000.0);
         let dances = gesture == Some(Gesture::Dance);

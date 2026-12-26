@@ -58,6 +58,7 @@ pub mod life;
 pub mod more_figures;
 pub mod narrowed;
 pub mod notes;
+pub mod nuances;
 pub mod packs;
 pub mod pastimes;
 pub mod paths;

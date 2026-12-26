@@ -161,6 +161,12 @@ pub enum DaemonToStage {
     /// Current mood, drives idle animation set and default expression.
     SetMood(MoodSnapshot),
 
+    /// How it holds itself from now on. Sent after connecting and on change.
+    SetPosture {
+        /// The new one.
+        posture: Posture,
+    },
+
     /// Blend a facial expression.
     SetExpression {
         /// Expression preset.
@@ -1076,6 +1082,43 @@ pub enum Expression {
     Blink,
     /// Red cheeks beside any other face; they fade by themselves.
     Blush,
+    /// Raises its brows and narrows one eye: is that so?
+    Doubt,
+    /// Smiles with one half of the face.
+    Smirk,
+    /// Sizes something up with narrowed eyes.
+    Squint,
+}
+
+/// How it holds itself until it is told otherwise, beside its mood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Posture {
+    /// As the mood has it.
+    #[default]
+    Natural,
+    /// Turned away with crossed arms, now and then a glance at the user.
+    Sulky,
+    /// Both hands on the hips, full of energy.
+    Confident,
+    /// Chin up, hands behind the back.
+    Proud,
+    /// Soft, with a tilted head and its eyes on the user.
+    Tender,
+    /// Makes itself small and looks away a lot.
+    Shy,
+}
+
+impl Posture {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 6] = [
+        Self::Natural,
+        Self::Sulky,
+        Self::Confident,
+        Self::Proud,
+        Self::Tender,
+        Self::Shy,
+    ];
 }
 
 /// Something small it keeps at its favourite place.

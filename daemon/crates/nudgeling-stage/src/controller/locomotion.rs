@@ -58,7 +58,10 @@ impl Controller {
             self.events.push(Event::Arrived);
             return;
         }
-        let speed = if speed > 0.0 { speed } else { DEFAULT_SPEED };
+        let mut speed = if speed > 0.0 { speed } else { DEFAULT_SPEED };
+        if locomotion == Locomotion::Walk {
+            speed *= self.pace();
+        }
         self.walk = Walk {
             is_moving: true,
             target: to,

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use glam::{Vec2, Vec3, vec3};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Viseme, VisemeFrame};
+use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Posture, Viseme, VisemeFrame};
 
 use super::Controller;
 use super::carry::{Carry, SWING_SPEED};
@@ -32,6 +32,14 @@ const MOOD_FADE_MS: u32 = 600;
 const BLUSH_COMES: f32 = 2.2;
 const BLUSH_STAYS_S: f32 = 4.0;
 const BLUSH_GOES: f32 = 0.35;
+/// Now and then something crosses its face by itself: so often, so long (s)
+/// and so strongly.
+const FLICKER_EVERY: (f32, f32) = (9.0, 26.0);
+const FLICKER_S: f32 = 1.8;
+const FLICKER_WEIGHT: f32 = 0.55;
+/// Turned away it glances at the user after so many seconds, for so long.
+const PEEKS_EVERY: (f32, f32) = (3.5, 8.0);
+const PEEK_S: f64 = 0.9;
 
 /// Red cheeks.
 #[derive(Debug, Clone, Copy, Default)]
@@ -73,6 +81,16 @@ struct Fade {
     rate: f32,
 }
 
+/// What crosses its face by itself, and the glances of who has turned away.
+#[derive(Debug, Clone, Copy, Default)]
+struct Play {
+    /// Next change of the face, and which one shows until then.
+    at: f64,
+    shows: Option<Expression>,
+    /// It looks at the user from here until [`PEEK_S`] later.
+    peeks: f64,
+}
+
 #[derive(Debug)]
 struct Speech {
     utterance: u64,
@@ -88,6 +106,8 @@ pub(super) struct Face {
     expressions: HashMap<Expression, Fade>,
     mood: Option<(MoodLabel, f32)>,
     mood_expression: Option<Expression>,
+    posture: Posture,
+    play: Play,
     look: LookTarget,
     /// It sees itself in the mirror.
     in_mirror: bool,
@@ -113,6 +133,8 @@ impl Default for Face {
             expressions: HashMap::new(),
             mood: None,
             mood_expression: None,
+            posture: Posture::Natural,
+            play: Play::default(),
             look: LookTarget::Cursor,
             in_mirror: false,
             blush: Blush::default(),
@@ -142,6 +164,9 @@ const fn expression_name(expression: Expression) -> &'static str {
         Expression::Focused => "focused",
         Expression::Blink => "blink",
         Expression::Blush => "blush",
+        Expression::Doubt => "doubt",
+        Expression::Smirk => "smirk",
+        Expression::Squint => "squint",
     }
 }
 
@@ -169,7 +194,41 @@ const fn mood_face(label: MoodLabel) -> (&'static str, Expression, f32) {
     }
 }
 
+/// Name for the rig, the face that goes with a posture, what crosses it now
+/// and then, and how fast it walks.
+const fn posture_face(
+    posture: Posture,
+) -> Option<(&'static str, (Expression, f32), Expression, f32)> {
+    use Expression as E;
+    match posture {
+        Posture::Natural => None,
+        Posture::Sulky => Some(("sulky", (E::Angry, 0.4), E::Squint, 1.1)),
+        Posture::Confident => Some(("confident", (E::Happy, 0.5), E::Smirk, 1.25)),
+        Posture::Proud => Some(("proud", (E::Relaxed, 0.35), E::Doubt, 1.0)),
+        Posture::Tender => Some(("tender", (E::Relaxed, 0.5), E::Happy, 0.85)),
+        Posture::Shy => Some(("shy", (E::Sad, 0.2), E::Happy, 0.85)),
+    }
+}
+
 impl Controller {
+    /// Holds itself like this from now on.
+    pub fn set_posture(&mut self, posture: Posture) {
+        self.face.posture = posture;
+        self.face.play.peeks = self.time;
+        self.take_posture();
+        self.wear_face();
+    }
+
+    /// Factor on its walking speed.
+    pub(super) fn pace(&self) -> f32 {
+        match (posture_face(self.face.posture), self.face.mood) {
+            (Some((.., pace)), _) => pace,
+            (None, Some((MoodLabel::Sleepy, _))) => 0.75,
+            (None, Some((MoodLabel::Excited, _))) => 1.2,
+            _ => 1.0,
+        }
+    }
+
     pub fn set_expression(&mut self, expression: Expression, weight: f32, fade_ms: u32) {
         if expression == Expression::Blush {
             self.face.blush.show(weight);
@@ -178,9 +237,20 @@ impl Controller {
             for expression in all {
                 self.fade(expression, 0.0, fade_ms);
             }
+            // What it feels stays in its face.
+            self.wear_face();
         } else {
             self.fade(expression, weight, fade_ms);
+            if weight <= 0.0 && self.face.mood_expression == Some(expression) {
+                self.wear_face();
+            }
         }
+    }
+
+    /// Where this face is heading.
+    #[cfg(test)]
+    pub(super) fn felt(&self, expression: Expression) -> f32 {
+        (self.face.expressions.get(&expression)).map_or(0.0, |fade| fade.target)
     }
 
     fn fade(&mut self, expression: Expression, target: f32, fade_ms: u32) {
@@ -206,6 +276,7 @@ impl Controller {
         let (name, energy) = match self.face.mood {
             _ if self.face.face_up => ("face_up", 0.0),
             _ if self.is_begging() => ("sad", 0.0),
+            _ if let Some((name, ..)) = posture_face(self.face.posture) => (name, 0.5),
             Some((label, energy)) => (mood_face(label).0, energy),
             None => ("calm", 0.5),
         };
@@ -224,11 +295,19 @@ impl Controller {
 
     /// Shows the last mood, also on a new model.
     pub(super) fn wear_mood(&mut self) {
-        let Some((label, _)) = self.face.mood else {
+        self.take_posture();
+        self.wear_face();
+    }
+
+    /// The face of its posture, or else of its mood.
+    fn wear_face(&mut self) {
+        let of_mood = || self.face.mood.map(|(label, _)| mood_face(label));
+        let face = posture_face(self.face.posture)
+            .map(|(_, face, ..)| face)
+            .or_else(|| of_mood().map(|(_, expression, weight)| (expression, weight)));
+        let Some((expression, weight)) = face else {
             return;
         };
-        self.take_posture();
-        let (_, expression, weight) = mood_face(label);
         if let Some(before) = self.face.mood_expression.replace(expression) {
             self.fade(before, 0.0, MOOD_FADE_MS);
         }
@@ -245,13 +324,23 @@ impl Controller {
         if begs > 0.0 {
             self.face.expressions.entry(Expression::Sad).or_default();
         }
+        self.play_with_face();
+        // No face stands still while somebody talks.
+        let lively = if self.is_talking() {
+            let t = self.time;
+            #[allow(clippy::cast_possible_truncation)]
+            let wave = ((t * 1.9).sin() + 0.6 * (t * 4.3).sin()) as f32;
+            1.0 - 0.13 * (1.6 + wave)
+        } else {
+            1.0
+        };
         let mut requested = 0.0;
         for (expression, fade) in &mut self.face.expressions {
             fade.current = move_toward(fade.current, fade.target, fade.rate * delta);
             if *expression == Expression::Blink {
                 requested = fade.current;
             } else {
-                let mut weight = fade.current * (1.0 - begs);
+                let mut weight = fade.current * (1.0 - begs) * lively;
                 if *expression == Expression::Sad {
                     weight += BEG_WEIGHT * begs;
                 }
@@ -265,6 +354,60 @@ impl Controller {
         let blinks = self.face.blinker.update(self.time);
         self.rig
             .set_expression("blink", blinks.max(requested).max(shut));
+    }
+
+    /// Lets something cross its face now and then, so that it is never empty.
+    fn play_with_face(&mut self) {
+        let play = self.face.play;
+        if self.time < play.at {
+            return;
+        }
+        if let Some(shown) = play.shows {
+            // A face that was asked for meanwhile stays.
+            let asked = (self.face.expressions.get(&shown))
+                .is_some_and(|f| (f.target - FLICKER_WEIGHT).abs() > 1e-3);
+            if !asked {
+                self.fade(shown, 0.0, 700);
+            }
+            self.face.play.shows = None;
+            let (from, to) = FLICKER_EVERY;
+            self.face.play.at = self.time + f64::from(self.face.rng.range(from, to));
+            return;
+        }
+        let shown = match posture_face(self.face.posture) {
+            Some((_, _, shown, _)) => shown,
+            None if self.face.rng.share() < 0.5 => Expression::Doubt,
+            None => Expression::Smirk,
+        };
+        let is_quiet = play.at > 0.0
+            && self.is_free()
+            && self.gesture.motion.is_none()
+            && !self.is_begging()
+            // Whatever it feels right now is stronger.
+            && self.face.expressions.values().all(|f| f.target < 0.9)
+            && self.face.expressions.get(&shown).is_none_or(|f| f.target == 0.0);
+        if is_quiet {
+            self.fade(shown, FLICKER_WEIGHT, 500);
+            self.face.play.shows = Some(shown);
+            self.face.play.at = self.time + f64::from(FLICKER_S);
+        } else {
+            let (from, to) = FLICKER_EVERY;
+            self.face.play.at = self.time + f64::from(self.face.rng.range(from, to));
+        }
+    }
+
+    /// Where somebody looks who has turned away: aside, with short glances.
+    fn sulks_at(&mut self, eyes: Vec3, user: Vec3) -> Vec3 {
+        let play = &mut self.face.play;
+        if self.time > play.peeks + PEEK_S {
+            let (from, to) = PEEKS_EVERY;
+            play.peeks = self.time + f64::from(self.face.rng.range(from, to));
+        }
+        if self.time >= play.peeks {
+            user
+        } else {
+            eyes + vec3(0.75, 0.0, 0.8)
+        }
     }
 
     pub(super) fn blink(&mut self) {
@@ -352,6 +495,9 @@ impl Controller {
             self.space.screen_to_world(self.perch.seat + look, 0.1)
         } else {
             match self.face.look {
+                LookTarget::Cursor if self.face.posture == Posture::Sulky => {
+                    self.sulks_at(eyes, user)
+                }
                 LookTarget::Cursor => self.attention_point(eyes),
                 LookTarget::Screen { point } => self.space.screen_to_world(from_point(point), 0.6),
                 LookTarget::User | LookTarget::Forward => user,
@@ -399,6 +545,12 @@ impl Controller {
         let is_on_figure = Touch::is_on_figure(self, mouse);
         let is_talking = self.is_talking();
         let attention = &mut self.face.attention;
+        attention.faces_user = match self.face.posture {
+            Posture::Shy => 0.35,
+            Posture::Proud => 0.5,
+            Posture::Tender => 0.95,
+            _ => 0.7,
+        };
         attention.see(self.time, is_on_figure, mouse / body);
         match attention.update(self.time, is_talking) {
             Target::Pointer => self.space.screen_to_world(mouse, 0.6),

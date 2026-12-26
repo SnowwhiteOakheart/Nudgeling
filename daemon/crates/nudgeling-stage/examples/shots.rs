@@ -192,6 +192,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     painter.portrait(&s.card, &s.stage).picture()?.save(&path)?;
                 }
             }
+            // How it holds itself, and the finer faces.
+            "sulky" | "confident" | "proud" | "tender" | "shy" => {
+                s.tell(json!({"type": "set_posture", "posture": name}))?;
+                s.play(3.6);
+            }
+            "doubt" | "smirk" | "squint" => {
+                s.tell(json!({"type": "set_expression", "expression": name, "weight": 1.0, "fade_ms": 100}))?;
+                s.play(0.5);
+            }
             "walk" => {
                 s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 220.0, "target": {"x": 300, "y": 1040}, "locomotion": "walk"}))?;
                 s.play(0.9);
