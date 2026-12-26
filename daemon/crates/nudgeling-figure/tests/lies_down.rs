@@ -32,7 +32,8 @@ fn the_elbows_carry_the_head_and_no_cloth_hangs_down() {
         let bone = |bone| up(model.bone(bone).expect("bone"));
         for elbow in [B::LeftLowerArm, B::RightLowerArm] {
             let above = bone(elbow);
-            assert!((0.0..0.08).contains(&above), "{name}: elbow at {above}");
+            // An arm is about 0.02 thick there: more, and it hovers.
+            assert!((0.01..0.045).contains(&above), "{name}: elbow at {above}");
         }
         assert!((0.15..0.35).contains(&bone(B::Head)), "{name}");
         for spring in &model.springs {

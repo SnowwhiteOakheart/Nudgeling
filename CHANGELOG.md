@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Fixed
+
+- Lying on its belly, your companion rests its elbows on the edge instead of holding them a little above it.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

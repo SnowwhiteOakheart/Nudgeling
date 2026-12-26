@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Fixed
+
+- In der Bauchlage stützt deine Figur die Ellbogen auf der Kante auf, statt sie ein wenig darüber zu halten.
+
 ## [0.8.0] - 2026-12-26
 
 ### Added

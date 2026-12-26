@@ -18,9 +18,9 @@ const TAKES_S: f32 = 0.7;
 /// Middle of the hips above the ground.
 const SITS_AT: f32 = 0.085;
 const LIES_AT: f32 = 0.075;
-/// Lying: how thick an elbow is, how steep the forearms are (1 = upright), and
+/// Lying: how far the joint of an elbow is above what the elbow rests on, how steep the forearms are (1 = upright), and
 /// how far below the middle of the head the hands hold the chin.
-const ELBOW: f32 = 0.04;
+const ELBOW: f32 = 0.02;
 const FOREARM_RISES: f32 = 0.95;
 const JAW: f32 = 0.022;
 /// Its back is against the wall this far behind the hips.
