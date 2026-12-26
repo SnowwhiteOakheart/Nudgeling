@@ -120,7 +120,8 @@ releases will be made from them, so:
 A new version: `version` in `daemon/Cargo.toml`, and `## [Unreleased]` becomes `## [x.y.z] - YYYY-MM-DD` with a new empty `## [Unreleased]`
 above it. Tests in `nudgeling-stage-ui/src/changes.rs` compare version, both files and their form. Do this only when the user asks for it.
 
-The installer (`package.ps1 -Setup`) is only built for a release that goes to GitHub, never with an ordinary build.
+The installer (`package.ps1 -Setup`) is only built for a release that goes to GitHub, never with an ordinary build. The release gets both files,
+`Nudgeling-Setup.exe` and `Nudgeling-Setup.zip`; website and README link to the ZIP.
 
 ## Repository layout
 
@@ -138,7 +139,7 @@ daemon/                     Rust workspace
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
 daemon/assets/              program icon and how it is made
-package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too
+package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too, as EXE and ZIP
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 film/                       makes the demo video, its subtitles and the clips (film/README.md)

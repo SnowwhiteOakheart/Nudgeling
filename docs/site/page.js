@@ -131,7 +131,7 @@ async function releaseInfo() {
     });
     if (!response.ok) return;
     const release = await response.json();
-    const asset = release.assets.find(file => file.name === "Nudgeling-Setup.exe");
+    const asset = release.assets.find(file => file.name === "Nudgeling-Setup.zip");
     if (!asset || !release.published_at || !release.tag_name) return;
     const date = new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(new Date(release.published_at));
     $("#release").textContent = [german ? "Kostenlos für Windows" : "Free for Windows",

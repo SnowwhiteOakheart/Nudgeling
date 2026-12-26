@@ -6,7 +6,7 @@
 
 With pictures and our advice for every page: [Setup, step by step](https://snowwhiteoakheart.github.io/Nudgeling/#setup) and [the settings](https://snowwhiteoakheart.github.io/Nudgeling/#settings).
 
-Run `Nudgeling-Setup.exe` to install Nudgeling for your user account. If you're building from source, follow the
+Extract the downloaded ZIP file and run `Nudgeling-Setup.exe` to install Nudgeling for your user account. If you're building from source, follow the
 [Windows build instructions](../README.md#build-on-windows) first.
 
 The setup assistant helps you choose

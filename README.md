@@ -58,7 +58,7 @@ and ask later what they remember.
 
 ## Download for Windows
 
-**[Download Nudgeling-Setup.exe](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe)** (about 100 MB) and open it. It installs for your Windows
+**[Download Nudgeling-Setup.zip](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.zip)** (about 100 MB), extract it and open `Nudgeling-Setup.exe`. It installs for your Windows
 account without administrator rights. If your Windows lacks the
 [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which local speech and local models need,
 the setup installs it and Windows asks for permission once. [All releases](https://github.com/SnowwhiteOakheart/Nudgeling/releases) · [Also on itch.io](https://snowwhite-oakheart.itch.io/nudgeling)
@@ -74,7 +74,8 @@ later to add speech or a language model. The assistant shows download sizes, sou
 </details>
 
 > [!NOTE]
-> The installer is unsigned, so Windows may show an unknown publisher warning. Local models use Vulkan
+> The installer is unsigned, so Windows may show an unknown publisher warning. It comes as a ZIP file because browsers
+> often block unsigned programs. The [EXE file](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.exe) alone is there as well. Local models use Vulkan
 > on systems without a supported NVIDIA configuration (driver 580 or newer). Vulkan and Linux have had
 > limited testing. macOS support is a placeholder. See the [roadmap](ROADMAP.md) for testing gaps.
 

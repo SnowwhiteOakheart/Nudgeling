@@ -1,6 +1,7 @@
 # Builds the program for users into dist/Nudgeling: Nudgeling.exe starts figure and
 # daemon together. With -Setup also the installer dist/Nudgeling-Setup.exe with all
-# of it, for a release.
+# of it, for a release, and the same in dist/Nudgeling-Setup.zip, because browsers
+# like to block unsigned programs.
 # Needs only cargo.
 param(
     [string]$Out = (Join-Path $PSScriptRoot 'dist\Nudgeling'),
@@ -67,4 +68,6 @@ if (-not $Setup) { return }
 $installer = Join-Path (Split-Path $Out) 'Nudgeling-Setup.exe'
 $packing = Start-Process $assistant -ArgumentList '--pack', "`"$Out`"", '--out', "`"$installer`"" -PassThru -Wait
 if ($packing.ExitCode -ne 0) { throw 'packing the installer failed' }
-Write-Host "Done: $installer"
+$zip = [IO.Path]::ChangeExtension($installer, '.zip')
+Compress-Archive -LiteralPath $installer -DestinationPath $zip -CompressionLevel Fastest -Force
+Write-Host "Done: $installer and $zip"
