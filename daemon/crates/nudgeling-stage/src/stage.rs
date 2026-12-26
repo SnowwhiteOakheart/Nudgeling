@@ -17,6 +17,7 @@ use nudgeling_protocol::{
     StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_stage_ui::InspectTarget;
+use nudgeling_stage_ui::Page;
 
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
@@ -522,8 +523,9 @@ impl Stage {
                     }
                     return;
                 }
-                // Also the middle button closes it, by opening and closing below.
-                if button != MouseButton::Middle && self.ring.close() {
+                // The other buttons open and close it below.
+                let is_on_figure = Touch::is_on_figure(c, at);
+                if (button == MouseButton::Left || !is_on_figure) && self.ring.close() {
                     self.commands.push_back(UiCommand::CloseRing);
                 }
                 if button == MouseButton::Left {
@@ -545,11 +547,13 @@ impl Stage {
                     position: to_point(at),
                 });
                 // A visitor just goes home then, the daemon sees to it.
-                if button == MouseButton::Right && !self.options.guest {
-                    self.set_menu(!self.is_menu_open);
-                }
-                if button == MouseButton::Middle && !self.options.guest {
-                    self.toggle_ring();
+                if matches!(button, MouseButton::Right | MouseButton::Middle) && !self.options.guest
+                {
+                    if self.is_menu_open {
+                        self.close_menu();
+                    } else {
+                        self.toggle_ring();
+                    }
                 }
             }
         }
@@ -582,13 +586,13 @@ impl Stage {
             UiEvent::RingClosed => {
                 self.ring.close();
             }
-            UiEvent::MenuWanted { settings } => {
-                self.set_menu(true);
-                if settings {
-                    self.commands.push_back(UiCommand::ShowSettings);
+            UiEvent::RingUsed => self.ring.used(),
+            UiEvent::RingWanted => {
+                if !self.ring.is_open() {
+                    self.toggle_ring();
                 }
             }
-            UiEvent::BoardWanted(game) => self.start_game(game),
+            UiEvent::MenuWanted(page) => self.open_menu(page),
             UiEvent::Tell(StageToDaemon::ConfirmationAnswered { id, accepted, .. })
                 if id == QUIT_QUESTION =>
             {
@@ -674,9 +678,7 @@ impl Stage {
         self.controller.stop_gesture();
         self.controller.beg(true);
         self.corner.start_to_ask(&mut self.controller);
-        if self.is_menu_open {
-            self.set_menu(false);
-        }
+        self.close_menu();
         self.is_question_due = true;
         self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
     }
@@ -746,12 +748,8 @@ impl Stage {
                 self.ball.stop(&mut self.controller, &mut self.outgoing);
                 self.game.start(&mut self.controller, &mut self.outgoing);
             }
-            StageGame::TicTacToe | StageGame::FourInARow => {
-                if !self.is_menu_open {
-                    self.set_menu(true);
-                }
-                self.commands.push_back(UiCommand::ShowBoard(game));
-            }
+            StageGame::TicTacToe => self.open_menu(Page::Board),
+            StageGame::FourInARow => self.open_menu(Page::Four),
         }
     }
 
@@ -777,9 +775,7 @@ impl Stage {
         if self.ring.close() {
             self.commands.push_back(UiCommand::CloseRing);
         } else if !self.controller.is_carried() && self.asks_to_stay.is_none() {
-            if self.is_menu_open {
-                self.set_menu(false);
-            }
+            self.close_menu();
             self.ring.open();
             self.commands.push_back(UiCommand::OpenRing);
         }
@@ -800,21 +796,23 @@ impl Stage {
         }
     }
 
-    fn set_menu(&mut self, open: bool) {
-        if !open {
-            self.keep_keys();
-        } else if self.ring.close() {
+    /// Opens the menu on this page, or turns to it.
+    fn open_menu(&mut self, page: Page) {
+        if self.ring.close() {
             self.commands.push_back(UiCommand::CloseRing);
         }
-        self.is_menu_open = open;
-        if open {
-            self.ui.figures = self.options.figures.available();
+        self.is_menu_open = true;
+        self.ui.figures = self.options.figures.available();
+        self.commands.push_back(UiCommand::OpenMenu(page));
+    }
+
+    /// Closes the menu if it is open.
+    pub(super) fn close_menu(&mut self) {
+        if self.is_menu_open {
+            self.keep_keys();
+            self.is_menu_open = false;
+            self.commands.push_back(UiCommand::CloseMenu);
         }
-        self.commands.push_back(if open {
-            UiCommand::OpenMenu
-        } else {
-            UiCommand::CloseMenu
-        });
     }
 
     fn quit_now(&mut self) {

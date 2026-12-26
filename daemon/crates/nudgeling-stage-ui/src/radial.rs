@@ -1,21 +1,24 @@
-//! The ring of common actions around the figure, opened with a middle click:
-//! write, feed, play, rest, behind the windows, settings and hide, without
-//! opening the whole menu. Feed and play open a second ring.
+//! The ring around the figure, opened with a click of the right or the middle
+//! button: everything there is to do, some of it in a second ring, and below it
+//! the field to write in. What needs more room opens the menu.
 //!
 //! It is a wheel with one slice for each button and a hole for the head. Only
-//! the slices take clicks. Arrows or Tab choose, Enter or a digit does it, Escape goes back and
-//! closes. When it goes away by itself is up to the stage.
+//! the slices and the panel take clicks. As long as nothing is written, arrows or Tab choose and
+//! Enter does it; Escape goes back and closes. When it goes away by itself is up to the stage.
 
 use egui::{
     Align2, Area, Color32, Context, FontId, Id, Key, Mesh, Modifiers, Order, Painter, Pos2, Rect,
     Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{Activity, Food, StageGame, Together, UiLanguage};
+use nudgeling_protocol::{Activity, Food, Together, UiLanguage};
 
 use crate::draw;
+use crate::menu::{LOW, Page, View};
 use crate::model::{UiEvent, UiInput};
-use crate::style::{ACCENT, ACCENT_HOVER, BACK, DIM, HEART, TEXT};
+use crate::style::{ACCENT, ACCENT_HOVER, BACK, DIM, EDGE, GOOD, HEART, TEXT, WAITING};
+use crate::talk::{self, Talk};
 use crate::text::{self, T};
+use crate::widgets;
 
 /// The wheel, points: its hole and its rim.
 const INNER: f32 = 90.0;
@@ -46,6 +49,11 @@ const LIT: [Color32; 2] = [
 const CELLS: (usize, usize) = (36, 3);
 /// Room to the edge of the area.
 const MARGIN: f32 = 4.0;
+/// Between the wheel and the panel, and around what is in it.
+const BELOW: f32 = 8.0;
+const PADDING: f32 = 12.0;
+/// Height of the panel before it was drawn once.
+const PANEL: f32 = 108.0;
 
 /// Which ring is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,23 +62,34 @@ pub(crate) enum Level {
     Main,
     Food,
     Games,
+    MoreGames,
+    Busy,
+    Day,
+    Away,
+}
+
+impl Level {
+    const fn parent(self) -> Self {
+        match self {
+            Self::MoreGames => Self::Games,
+            _ => Self::Main,
+        }
+    }
 }
 
 /// What a button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Act {
-    Write,
     Open(Level),
-    Rest,
+    Page(Page),
+    Together(Together),
     Behind(bool),
-    Settings,
     Hide,
+    Quit,
     Feed(Food),
     HideAndSeek,
-    Board(StageGame),
-    Ball,
-    Charades,
     Back,
+    Close,
 }
 
 #[derive(Debug, Default)]
@@ -81,45 +100,78 @@ pub(crate) struct Ring {
     chosen: Option<usize>,
     /// When it opened, in egui's time.
     since: Option<f64>,
-    /// Where the slices take clicks.
+    /// Where the slices and the panel take clicks.
     rects: Vec<Rect>,
+    talk: Talk,
+    /// Height of the panel with a single line in its field.
+    panel: Option<f32>,
 }
 
 /// What can be chosen on this level.
 fn items(level: Level, input: &UiInput) -> Vec<Act> {
-    match level {
+    let busy = |activity| Act::Together(Together::Activity { activity });
+    let mut all = match level {
+        // Without the daemon there is nothing else to do.
+        _ if !input.connected => return vec![Act::Quit, Act::Close],
         Level::Main => {
-            let mut all = vec![
-                Act::Write,
+            return vec![
                 Act::Open(Level::Food),
                 Act::Open(Level::Games),
-                Act::Rest,
+                Act::Open(Level::Busy),
+                Act::Open(Level::Day),
+                Act::Page(Page::Album),
+                Act::Page(Page::Figure),
+                // Where no keys can be watched, a hidden figure could not come
+                // back, and there is no layer to choose either.
+                if input.shortcuts.is_some() {
+                    Act::Open(Level::Away)
+                } else {
+                    Act::Quit
+                },
             ];
-            // Where no keys can be watched, a hidden figure could not come back,
-            // and there is no layer to choose either.
-            if input.shortcuts.is_some() {
-                all.push(Act::Behind(!input.is_behind));
-            }
-            all.push(Act::Settings);
-            if input.shortcuts.is_some() {
-                all.push(Act::Hide);
-            }
-            all
         }
         Level::Food => [Food::Apple, Food::Cake, Food::Onigiri, Food::Tea]
             .map(Act::Feed)
-            .into_iter()
-            .chain([Act::Back])
-            .collect(),
+            .to_vec(),
         Level::Games => vec![
             Act::HideAndSeek,
-            Act::Board(StageGame::TicTacToe),
-            Act::Board(StageGame::FourInARow),
-            Act::Ball,
-            Act::Charades,
-            Act::Back,
+            Act::Page(Page::Board),
+            Act::Page(Page::Four),
+            Act::Together(Together::Ball),
+            Act::Together(Together::Charades),
+            Act::Together(Together::Hands),
+            Act::Open(Level::MoreGames),
         ],
-    }
+        Level::MoreGames => [
+            Together::Coin,
+            Together::Dice,
+            Together::GuessNumber,
+            Together::Firefly,
+            Together::Rhythm,
+            Together::Invite,
+        ]
+        .map(Act::Together)
+        .to_vec(),
+        Level::Busy => vec![
+            Act::Together(Together::Dance),
+            busy(Activity::Read),
+            busy(Activity::Tea),
+            busy(Activity::Fish),
+            busy(Activity::Work),
+            busy(Activity::Sleep),
+        ],
+        Level::Day => [
+            Page::Tasks,
+            Page::Reminders,
+            Page::Appointments,
+            Page::Timer,
+        ]
+        .map(Act::Page)
+        .to_vec(),
+        Level::Away => vec![Act::Behind(!input.is_behind), Act::Hide, Act::Quit],
+    };
+    all.push(Act::Back);
+    all
 }
 
 /// The angle that each of `count` slices has.
@@ -147,12 +199,16 @@ fn slice_at(at: Pos2, middle: Pos2, count: usize) -> Option<usize> {
 }
 
 /// The middle of the wheel: `wanted`, moved so that all of it is inside
-/// `area`; the left and the upper side win if there is no room.
-fn middle(wanted: Pos2, area: Rect) -> Pos2 {
+/// `area`, with room for a panel of this height below it; the left and the
+/// upper side win if there is no room.
+fn middle(wanted: Pos2, area: Rect, panel: f32) -> Pos2 {
     let room = MARGIN + OUTER + LIFT;
     pos2(
         wanted.x.min(area.right() - room).max(area.left() + room),
-        wanted.y.min(area.bottom() - room).max(area.top() + room),
+        wanted
+            .y
+            .min(area.bottom() - room - BELOW - panel)
+            .max(area.top() + room),
     )
 }
 
@@ -171,10 +227,10 @@ fn cells(middle: Pos2) -> Vec<Rect> {
 
 impl Ring {
     pub(crate) fn open(&mut self) {
-        *self = Self {
-            open: true,
-            ..Self::default()
-        };
+        self.open = true;
+        self.since = None;
+        self.go(Level::Main);
+        self.talk.focus();
     }
 
     /// Closes it; reported as [`UiEvent::RingClosed`].
@@ -189,7 +245,7 @@ impl Ring {
         self.open
     }
 
-    /// Where the buttons take clicks.
+    /// Where the buttons and the panel take clicks.
     pub(crate) fn rects(&self) -> &[Rect] {
         &self.rects
     }
@@ -199,19 +255,13 @@ impl Ring {
         self.chosen = None;
     }
 
-    pub(crate) fn show(
-        &mut self,
-        ctx: &Context,
-        input: &UiInput,
-        language: UiLanguage,
-        events: &mut Vec<UiEvent>,
-    ) {
+    pub(crate) fn show(&mut self, ctx: &Context, view: &View<'_>, events: &mut Vec<UiEvent>) {
         if !self.open {
             return;
         }
+        let (input, language) = (view.input, view.language);
         if !input.connected {
-            self.close(events);
-            return;
+            self.level = Level::Main;
         }
         let all = items(self.level, input);
         let mut picked = self.keys(ctx, all.len(), events);
@@ -221,7 +271,7 @@ impl Ring {
         // Around its head, which looks through the hole.
         let body = input.body;
         let head = pos2(body.center().x, body.top() + body.height() * 0.2);
-        let middle = middle(head, input.area);
+        let middle = middle(head, input.area, self.panel.unwrap_or(PANEL));
         let now = ctx.input(|i| i.time);
         #[allow(clippy::cast_possible_truncation)]
         let opened = ((now - *self.since.get_or_insert(now)) as f32 / OPENS_S).clamp(0.0, 1.0);
@@ -263,6 +313,9 @@ impl Ring {
                     slice(p, middle + toward * LIFT * lit, scale, (i, all.len()), lit);
                     let at = middle + toward * (scale * f32::midpoint(INNER, OUTER) + LIFT * lit);
                     label(p, at, act, name, lit);
+                    if act == Act::Open(Level::Food) && is_hungry(input) {
+                        p.circle_filled(at + vec2(15.0, -24.0), 5.0, WAITING);
+                    }
                     // For screen readers; the pointer is the wheel's.
                     let id = ui.scope_id().with(("ring", self.level as u8, i));
                     let spot = Rect::from_center_size(at, Vec2::splat(1.0));
@@ -271,21 +324,76 @@ impl Ring {
                 }
             });
         self.rects = cells(middle);
+        let written = self.panel(ctx, view, middle, opened, events);
+        if let Some(text) = written {
+            self.close(events);
+            events.push(UiEvent::Text(text));
+            return;
+        }
         if let Some(act) = picked.and_then(|i| all.get(i).copied()) {
             self.act(act, events);
             ctx.request_repaint();
         }
     }
 
-    /// Arrows, Tab, digits, Enter and Escape.
+    /// The panel below the wheel; what is to be sent.
+    fn panel(
+        &mut self,
+        ctx: &Context,
+        view: &View<'_>,
+        middle: Pos2,
+        opened: f32,
+        events: &mut Vec<UiEvent>,
+    ) -> Option<String> {
+        let area = view.input.area;
+        let height = self.panel.unwrap_or(PANEL) + self.talk.extra;
+        let width = talk::WIDTH + 2.0 * PADDING;
+        // A long text grows up over the wheel where there is no room below.
+        let top = (middle.y + OUTER + LIFT + BELOW)
+            .min(area.bottom() - MARGIN - height)
+            .max(area.top());
+        let shown = Area::new(Id::unique("nudgeling-talk"))
+            .order(Order::Foreground)
+            .fixed_pos(pos2(middle.x - width / 2.0, top))
+            .constrain(false)
+            .fade_in(false)
+            .show(ctx, |ui| {
+                ui.set_max_height(area.height());
+                ui.set_opacity(opened);
+                egui::Frame::new()
+                    .fill(BACK)
+                    .stroke(Stroke::new(1.0, EDGE))
+                    .corner_radius(16)
+                    .inner_margin(PADDING)
+                    .shadow(widgets::shadow())
+                    .show(ui, |ui| {
+                        ui.set_width(talk::WIDTH);
+                        self.talk.show(ui, view, events)
+                    })
+                    .inner
+            });
+        let rect = shown.response.rect;
+        self.rects.push(rect);
+        let alone = rect.height() - self.talk.extra;
+        if self.panel != Some(alone) {
+            self.panel = Some(alone);
+            ctx.request_repaint();
+        }
+        shown.inner
+    }
+
+    /// Arrows, Tab, Enter and Escape.
     fn keys(&mut self, ctx: &Context, count: usize, events: &mut Vec<UiEvent>) -> Option<usize> {
         let pressed = |key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key));
         if pressed(Key::Escape) {
             if self.level == Level::Main {
                 self.close(events);
             } else {
-                self.go(Level::Main);
+                self.go(self.level.parent());
             }
+            return None;
+        }
+        if self.talk.is_writing() {
             return None;
         }
         let back = ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
@@ -304,63 +412,78 @@ impl Ring {
                 Some(i) => (i + 1) % count,
             });
         }
-        const DIGITS: [Key; 8] = [
-            Key::Num1,
-            Key::Num2,
-            Key::Num3,
-            Key::Num4,
-            Key::Num5,
-            Key::Num6,
-            Key::Num7,
-            Key::Num8,
-        ];
-        if let Some(i) = DIGITS.iter().take(count).position(|&key| pressed(key)) {
-            return Some(i);
+        // Without a choice Enter is for the field.
+        if self.chosen.is_some() && pressed(Key::Enter) {
+            self.chosen
+        } else {
+            None
         }
-        let enter = pressed(Key::Enter) || pressed(Key::Space);
-        if enter { self.chosen } else { None }
     }
 
     fn act(&mut self, act: Act, events: &mut Vec<UiEvent>) {
         let event = match act {
             Act::Open(level) => return self.go(level),
-            Act::Back => return self.go(Level::Main),
-            Act::Write => UiEvent::MenuWanted { settings: false },
-            Act::Settings => UiEvent::MenuWanted { settings: true },
-            Act::Rest => UiEvent::Together(Together::Activity {
-                activity: Activity::Sleep,
-            }),
+            Act::Back => return self.go(self.level.parent()),
+            Act::Close => return self.close(events),
+            Act::Page(page) => UiEvent::MenuWanted(page),
+            Act::Together(what) => UiEvent::Together(what),
             Act::Behind(behind) => UiEvent::BehindWanted(behind),
             Act::Hide => UiEvent::HideWanted,
+            // The figure itself asks back.
+            Act::Quit => UiEvent::QuitRequested,
             Act::Feed(food) => UiEvent::FoodServed(food),
             Act::HideAndSeek => UiEvent::HideAndSeek,
-            Act::Board(game) => UiEvent::BoardWanted(game),
-            Act::Ball => UiEvent::Together(Together::Ball),
-            Act::Charades => UiEvent::Together(Together::Charades),
         };
         self.close(events);
         events.push(event);
     }
 }
 
-/// What a button is called.
+/// It lacks food, which the button for it shows.
+fn is_hungry(input: &UiInput) -> bool {
+    (input.inner.as_ref()).is_some_and(|inner| inner.needs.food < LOW)
+}
+
+/// What a button is called; short, it has to fit into a slice.
 fn name(act: Act, language: UiLanguage) -> &'static str {
     match act {
-        Act::Write => T::RingWrite,
+        Act::Open(Level::Main) | Act::Back => T::Back,
         Act::Open(Level::Food) => T::RingFeed,
-        Act::Open(_) => T::RingPlay,
-        Act::Rest => T::RingRest,
+        Act::Open(Level::Games) => T::RingPlay,
+        Act::Open(Level::MoreGames) => T::RingMoreGames,
+        Act::Open(Level::Busy) => T::RingBusy,
+        Act::Open(Level::Day) => T::RingDay,
+        Act::Open(Level::Away) => T::RingAway,
+        Act::Page(page) => match page {
+            Page::Album => T::Album,
+            Page::Tasks => T::Tasks,
+            Page::Reminders => T::RingReminders,
+            Page::Appointments => T::Appointments,
+            Page::Timer => T::Timer,
+            Page::Board => T::TicTacToe,
+            Page::Four => T::FourInARow,
+            _ => T::Settings,
+        },
+        Act::Together(what) => match what {
+            Together::Activity { activity } => text::activity(activity),
+            Together::Hands => T::RingHands,
+            Together::Coin => T::Coin,
+            Together::Dice => T::Dice,
+            Together::GuessNumber => T::GuessNumber,
+            Together::Ball => T::PlayBall,
+            Together::Firefly => T::RingFirefly,
+            Together::Rhythm => T::RingRhythm,
+            Together::Charades => T::Charades,
+            Together::Invite => T::RingInvite,
+            _ => T::Dance,
+        },
         Act::Behind(true) => T::RingBehind,
         Act::Behind(false) => T::RingFront,
-        Act::Settings => T::Settings,
         Act::Hide => T::RingHide,
+        Act::Quit => T::Quit,
         Act::Feed(food) => text::food(food),
         Act::HideAndSeek => T::HideAndSeek,
-        Act::Board(StageGame::FourInARow) => T::FourInARow,
-        Act::Board(_) => T::TicTacToe,
-        Act::Ball => T::PlayBall,
-        Act::Charades => T::Charades,
-        Act::Back => T::Back,
+        Act::Close => T::Close,
     }
     .get(language)
 }
@@ -461,64 +584,122 @@ fn label(p: &Painter, at: Pos2, act: Act, name: &str, lit: f32) {
 
 fn picture(p: &Painter, c: Pos2, act: Act) {
     let at = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    let pen = Stroke::new(2.0, TEXT);
     let line = |points: &[(f32, f32)], stroke: Stroke| {
         let points = points.iter().map(|&(x, y)| at(x, y)).collect();
         p.add(egui::Shape::line(points, stroke));
     };
+    let frame = |x: f32, y: f32, w: f32, h: f32, round: f32| {
+        let rect = Rect::from_center_size(at(x, y), vec2(w, h));
+        p.rect_stroke(rect, round, pen, StrokeKind::Middle);
+    };
     match act {
-        // A speech bubble with three dots.
-        Act::Write => {
-            let body = Rect::from_center_size(at(0.0, -1.0), vec2(26.0, 18.0));
-            p.rect_stroke(body, 8.0, Stroke::new(2.0, TEXT), StrokeKind::Middle);
-            line(
-                &[(-6.0, 8.0), (-10.0, 13.0), (-1.0, 8.0)],
-                Stroke::new(2.0, TEXT),
-            );
-            for x in [-6.0, 0.0, 6.0] {
-                p.circle_filled(at(x, -1.0), 1.7, TEXT);
-            }
-        }
         Act::Open(Level::Food) => draw::food(p, c, 13.0, Food::Apple),
         Act::Feed(food) => draw::food(p, c, 13.0, food),
-        Act::Open(_) => draw::board(p, c, 13.0),
-        // A crescent and a star.
-        Act::Rest => {
-            p.circle_filled(at(-2.0, 0.0), 12.0, TEXT);
-            p.circle_filled(at(3.5, -4.0), 10.5, BACK);
-            p.circle_filled(at(10.0, -6.0), 2.0, DIM);
-            p.circle_filled(at(7.0, 6.0), 1.5, DIM);
-        }
-        // Two windows, the figure's dot behind or before them.
-        Act::Behind(behind) => {
-            let window = Rect::from_center_size(at(3.0, 2.0), vec2(22.0, 18.0));
-            if behind {
-                p.circle_filled(at(-9.0, -5.0), 6.5, HEART);
-            }
-            p.rect_filled(window, 3.0, BACK);
-            p.rect_stroke(window, 3.0, Stroke::new(2.0, TEXT), StrokeKind::Middle);
-            line(&[(-8.0, -3.0), (14.0, -3.0)], Stroke::new(2.0, TEXT));
-            if !behind {
-                p.circle_filled(at(-9.0, 6.0), 6.5, HEART);
+        // A die.
+        Act::Open(Level::Games) | Act::Together(Together::Dice) => {
+            p.rect_filled(Rect::from_center_size(c, vec2(21.0, 21.0)), 5.0, TEXT);
+            for (x, y) in [
+                (-5.0, -5.0),
+                (5.0, -5.0),
+                (0.0, 0.0),
+                (-5.0, 5.0),
+                (5.0, 5.0),
+            ] {
+                p.circle_filled(at(x, y), 2.0, ACCENT);
             }
         }
-        Act::Settings => draw::gear(p, c, 11.0, TEXT),
-        // An eye, struck through.
-        Act::Hide => {
-            let lid = |up: f32| {
-                (0..=10)
-                    .map(|i| {
-                        let t = i as f32 / 10.0;
-                        at(-13.0 + 26.0 * t, -up * (std::f32::consts::PI * t).sin())
-                    })
-                    .collect::<Vec<_>>()
-            };
-            p.add(egui::Shape::line(lid(8.0), Stroke::new(2.0, TEXT)));
-            p.add(egui::Shape::line(lid(-8.0), Stroke::new(2.0, TEXT)));
-            p.circle_filled(c, 3.5, TEXT);
-            line(&[(-10.0, 9.0), (10.0, -9.0)], Stroke::new(2.5, HEART));
+        Act::Open(Level::MoreGames) => {
+            for x in [-8.0, 0.0, 8.0] {
+                p.circle_filled(at(x, 0.0), 2.8, TEXT);
+            }
         }
-        Act::HideAndSeek => draw::peek(p, c, 13.0),
-        Act::Board(StageGame::FourInARow) => {
+        // An open book.
+        Act::Open(Level::Busy | Level::Main)
+        | Act::Together(Together::Activity {
+            activity: Activity::Read,
+        }) => {
+            for side in [-1.0, 1.0] {
+                line(
+                    &[
+                        (0.0, -6.0),
+                        (side * 5.0, -8.5),
+                        (side * 12.0, -7.0),
+                        (side * 12.0, 7.0),
+                        (side * 5.0, 5.5),
+                        (0.0, 8.0),
+                    ],
+                    pen,
+                );
+                line(
+                    &[(side * 4.0, -2.5), (side * 9.0, -2.0)],
+                    Stroke::new(1.5, ACCENT),
+                );
+                line(
+                    &[(side * 4.0, 1.5), (side * 9.0, 2.0)],
+                    Stroke::new(1.5, ACCENT),
+                );
+            }
+            line(&[(0.0, -6.0), (0.0, 8.0)], pen);
+        }
+        // A sheet of a calendar with a tick.
+        Act::Open(Level::Day) => {
+            calendar(p, c);
+            line(
+                &[(-5.0, 3.5), (-1.5, 7.0), (5.5, 0.0)],
+                Stroke::new(2.2, GOOD),
+            );
+        }
+        Act::Page(Page::Appointments) => {
+            calendar(p, c);
+            for (x, y) in [(-5.0, 1.0), (0.0, 1.0), (5.0, 1.0), (-5.0, 6.0), (0.0, 6.0)] {
+                p.circle_filled(at(x, y), 1.5, DIM);
+            }
+            p.circle_filled(at(5.0, 6.0), 2.2, HEART);
+        }
+        // A list with ticks.
+        Act::Page(Page::Tasks) => {
+            for y in [-7.0, 1.0, 9.0] {
+                line(
+                    &[(-11.0, y - 1.5), (-8.5, y + 1.0), (-4.5, y - 4.0)],
+                    Stroke::new(1.8, GOOD),
+                );
+                line(&[(0.0, y - 1.5), (11.0, y - 1.5)], pen);
+            }
+        }
+        // A bell.
+        Act::Page(Page::Reminders) => {
+            line(
+                &[
+                    (-10.0, 6.0),
+                    (-7.0, 2.0),
+                    (-6.5, -4.0),
+                    (-3.5, -8.5),
+                    (0.0, -9.5),
+                    (3.5, -8.5),
+                    (6.5, -4.0),
+                    (7.0, 2.0),
+                    (10.0, 6.0),
+                    (-10.0, 6.0),
+                ],
+                pen,
+            );
+            p.circle_filled(at(0.0, 9.5), 2.4, WAITING);
+        }
+        // A stopwatch.
+        Act::Page(Page::Timer) => {
+            p.circle_stroke(at(0.0, 2.0), 9.5, pen);
+            line(&[(0.0, -7.5), (0.0, -11.5)], pen);
+            line(&[(-3.5, -11.5), (3.5, -11.5)], pen);
+            line(&[(4.0, -2.0), (0.0, 2.0)], Stroke::new(2.0, HEART));
+        }
+        // A photo with a heart.
+        Act::Page(Page::Album) => {
+            frame(0.0, 0.0, 24.0, 20.0, 3.0);
+            draw::heart(p, at(0.0, 0.0), 6.0, HEART, Stroke::NONE);
+        }
+        Act::Page(Page::Board) => draw::board(p, c, 13.0),
+        Act::Page(Page::Four) => {
             for (x, y, color) in [
                 (-8.0, 7.0, HEART),
                 (0.0, 7.0, ACCENT),
@@ -531,9 +712,128 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
                 p.circle_filled(at(x, y), 3.4, color);
             }
         }
-        Act::Board(_) => draw::board(p, c, 13.0),
+        Act::Page(_) => draw::gear(p, c, 11.0, TEXT),
+        // Two windows, the figure's dot behind or before them.
+        Act::Open(Level::Away) | Act::Behind(_) => {
+            let behind = act != Act::Behind(false);
+            let window = Rect::from_center_size(at(3.0, 2.0), vec2(22.0, 18.0));
+            if behind {
+                p.circle_filled(at(-9.0, -5.0), 6.5, HEART);
+            }
+            p.rect_filled(window, 3.0, BACK);
+            p.rect_stroke(window, 3.0, pen, StrokeKind::Middle);
+            line(&[(-8.0, -3.0), (14.0, -3.0)], pen);
+            if !behind {
+                p.circle_filled(at(-9.0, 6.0), 6.5, HEART);
+            }
+        }
+        // An eye, struck through.
+        Act::Hide => {
+            let lid = |up: f32| {
+                (0..=10)
+                    .map(|i| {
+                        let t = i as f32 / 10.0;
+                        at(-13.0 + 26.0 * t, -up * (std::f32::consts::PI * t).sin())
+                    })
+                    .collect::<Vec<_>>()
+            };
+            p.add(egui::Shape::line(lid(8.0), pen));
+            p.add(egui::Shape::line(lid(-8.0), pen));
+            p.circle_filled(c, 3.5, TEXT);
+            line(&[(-10.0, 9.0), (10.0, -9.0)], Stroke::new(2.5, HEART));
+        }
+        // The sign for on and off.
+        Act::Quit => {
+            let arc = |i: i32| {
+                let angle = std::f32::consts::TAU * (i as f32 / 24.0) - 1.57;
+                c + vec2(0.0, 1.0) + 9.5 * Vec2::angled(angle)
+            };
+            let arc = (3..=21).map(arc).collect();
+            p.add(egui::Shape::line(arc, Stroke::new(2.4, HEART)));
+            line(&[(0.0, -11.0), (0.0, -1.0)], Stroke::new(2.4, HEART));
+        }
+        Act::HideAndSeek => draw::peek(p, c, 13.0),
+        Act::Together(what) => pastime(p, c, what),
+        Act::Back => draw::chevron(p, c, 8.0, -1.0, Stroke::new(2.5, TEXT)),
+        Act::Close => draw::cross(p, c, 7.0, Stroke::new(2.5, TEXT)),
+    }
+}
+
+/// An empty sheet of a calendar.
+fn calendar(p: &Painter, c: Pos2) {
+    let pen = Stroke::new(2.0, TEXT);
+    let sheet = Rect::from_center_size(c + vec2(0.0, 1.0), vec2(22.0, 20.0));
+    p.rect_stroke(sheet, 3.0, pen, StrokeKind::Middle);
+    let below = sheet.top() + 5.5;
+    p.line_segment([pos2(sheet.left(), below), pos2(sheet.right(), below)], pen);
+    for x in [-5.0, 5.0] {
+        let top = pos2(c.x + x, sheet.top());
+        p.line_segment([top - vec2(0.0, 3.0), top + vec2(0.0, 1.5)], pen);
+    }
+}
+
+/// The picture for something the two do together.
+fn pastime(p: &Painter, c: Pos2, what: Together) {
+    let at = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    let pen = Stroke::new(2.0, TEXT);
+    let line = |points: &[(f32, f32)], stroke: Stroke| {
+        let points = points.iter().map(|&(x, y)| at(x, y)).collect();
+        p.add(egui::Shape::line(points, stroke));
+    };
+    let sign = |words: &str, size: f32, color: Color32| {
+        p.text(
+            c,
+            Align2::CENTER_CENTER,
+            words,
+            FontId::proportional(size),
+            color,
+        );
+    };
+    match what {
+        Together::Activity { activity } => match activity {
+            Activity::Tea => draw::food(p, c, 13.0, Food::Tea),
+            // A fish.
+            Activity::Fish => {
+                let body = Rect::from_center_size(at(-2.5, 0.0), vec2(18.0, 11.0));
+                p.add(egui::epaint::EllipseShape::filled(
+                    body.center(),
+                    body.size() / 2.0,
+                    ACCENT,
+                ));
+                let tail = vec![at(4.0, 0.0), at(12.0, -6.0), at(12.0, 6.0)];
+                p.add(Shape::convex_polygon(tail, ACCENT, Stroke::NONE));
+                p.circle_filled(at(-7.0, -1.5), 1.6, BACK);
+            }
+            // A crescent and a star.
+            Activity::Sleep => {
+                p.circle_filled(at(-2.0, 0.0), 12.0, TEXT);
+                p.circle_filled(at(3.5, -4.0), 10.5, BACK);
+                p.circle_filled(at(10.0, -6.0), 2.0, DIM);
+                p.circle_filled(at(7.0, 6.0), 1.5, DIM);
+            }
+            // A laptop.
+            _ => {
+                let screen = Rect::from_center_size(at(0.0, -2.0), vec2(19.0, 13.0));
+                p.rect_stroke(screen, 2.0, pen, StrokeKind::Middle);
+                line(&[(-13.0, 8.0), (13.0, 8.0)], Stroke::new(2.5, TEXT));
+                line(&[(-4.0, -2.0), (4.0, -2.0)], Stroke::new(1.8, ACCENT));
+            }
+        },
+        // Scissors.
+        Together::Hands => {
+            for side in [-1.0, 1.0] {
+                p.circle_stroke(at(side * 5.0, 7.5), 3.6, Stroke::new(2.0, HEART));
+                line(&[(side * 3.0, 4.5), (side * -6.0, -11.0)], pen);
+            }
+        }
+        Together::Coin => {
+            p.circle_filled(c, 11.0, WAITING);
+            p.circle_stroke(c, 8.0, Stroke::new(1.5, BACK));
+            sign("1", 12.0, BACK);
+        }
+        Together::GuessNumber => sign("?", 24.0, ACCENT_HOVER),
         // A ball with two seams.
-        Act::Ball => {
+        Together::Ball => {
             p.circle_filled(c, 11.0, HEART);
             line(
                 &[(-10.5, -3.0), (0.0, 1.0), (10.5, -3.0)],
@@ -544,8 +844,23 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
                 Stroke::new(1.8, TEXT),
             );
         }
+        // A glowing dot with wings.
+        Together::Firefly => {
+            for (r, faint) in [(11.0, 0.18), (7.5, 0.35)] {
+                p.circle_filled(at(0.0, 2.0), r, WAITING.gamma_multiply(faint));
+            }
+            p.circle_filled(at(0.0, 2.0), 4.5, WAITING);
+            for side in [-1.0, 1.0] {
+                line(&[(side * 2.0, -2.0), (side * 8.0, -9.0)], pen);
+            }
+        }
+        Together::Rhythm => {
+            for (x, high) in [(-9.0, 5.0), (-3.0, 11.0), (3.0, 7.0), (9.0, 9.5)] {
+                line(&[(x, -high), (x, high)], Stroke::new(2.6, ACCENT_HOVER));
+            }
+        }
         // A theatre mask.
-        Act::Charades => {
+        Together::Charades => {
             p.circle_filled(c, 11.0, ACCENT);
             for x in [-4.0, 4.0] {
                 p.circle_filled(at(x, -3.0), 2.0, BACK);
@@ -555,7 +870,21 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
                 Stroke::new(2.0, BACK),
             );
         }
-        Act::Back => draw::chevron(p, c, 8.0, -1.0, Stroke::new(2.5, TEXT)),
+        // Two heads.
+        Together::Invite => {
+            for (x, color) in [(-5.5, HEART), (5.5, ACCENT_HOVER)] {
+                p.circle_filled(at(x, -5.0), 3.8, color);
+                let body = Rect::from_center_size(at(x, 4.5), vec2(10.0, 8.0));
+                let round = egui::CornerRadius {
+                    nw: 5,
+                    ne: 5,
+                    sw: 1,
+                    se: 1,
+                };
+                p.rect_filled(body, round, color);
+            }
+        }
+        _ => draw::dancer(p, c, 13.0),
     }
 }
 
@@ -573,17 +902,22 @@ mod tests {
 
     #[test]
     fn hides_and_layers_only_where_it_can_come_back() {
-        assert_eq!(items(Level::Main, &input(true)).len(), 7);
+        let main = items(Level::Main, &input(true));
+        assert!(main.contains(&Act::Open(Level::Away)));
+        let away = items(Level::Away, &input(true));
+        assert_eq!(away, [Act::Behind(true), Act::Hide, Act::Quit, Act::Back]);
         let without = items(Level::Main, &input(false));
-        assert_eq!(without.len(), 5);
-        assert!(!without.contains(&Act::Hide));
+        assert_eq!(without.len(), 7);
+        assert!(without.contains(&Act::Quit));
+        assert!(!without.contains(&Act::Open(Level::Away)));
     }
 
     #[test]
     fn stays_inside_the_area_and_leaves_the_hole_free() {
         let area = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 720.0));
         for (x, y) in [(0.0, 0.0), (1280.0, 0.0), (0.0, 720.0), (640.0, 360.0)] {
-            let middle = middle(pos2(x, y), area);
+            let middle = middle(pos2(x, y), area, 100.0);
+            assert!(middle.y + OUTER + LIFT + BELOW + 100.0 <= area.bottom());
             for cell in cells(middle) {
                 assert!(area.contains_rect(cell), "{cell:?}");
                 assert!(!cell.contains(middle));
@@ -595,7 +929,7 @@ mod tests {
     fn finds_the_slice_below_the_pointer() {
         let middle = pos2(300.0, 300.0);
         let far = f32::midpoint(INNER, OUTER);
-        for count in [5, 6, 7] {
+        for count in [2, 4, 5, 7, 8] {
             for i in 0..count {
                 let at = middle + far * Vec2::angled(angle(i, count));
                 assert_eq!(slice_at(at, middle, count), Some(i));
@@ -610,12 +944,14 @@ mod tests {
         let mut ring = Ring::default();
         ring.open();
         let mut events = Vec::new();
-        ring.act(Act::Open(Level::Food), &mut events);
-        assert_eq!(ring.level, Level::Food);
+        for level in [Level::Games, Level::MoreGames] {
+            ring.act(Act::Open(level), &mut events);
+        }
+        ring.act(Act::Back, &mut events);
+        assert_eq!(ring.level, Level::Games);
         ring.act(Act::Back, &mut events);
         assert_eq!((ring.level, events.len()), (Level::Main, 0));
-        ring.act(Act::Open(Level::Games), &mut events);
-        ring.act(Act::Ball, &mut events);
+        ring.act(Act::Together(Together::Ball), &mut events);
         assert!(!ring.is_open());
         assert_eq!(
             events,

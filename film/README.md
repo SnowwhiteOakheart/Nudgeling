@@ -49,6 +49,8 @@ For a new function: add a scene, `record` it, add a part to the story, then run 
 * Look at every scene before cutting. The figure has a will of its own and sometimes declines; then record that scene again.
 * Clicks on the figure hit only when its window is under the pointer. Otherwise they would land in the browser, so the scripts check first.
 * The voice stumbles over some words. Listen to every part, and rather change the text than try again.
+* `scenes.ps1` still clicks where the menu was up to 0.8.0. Since then a right click opens the wheel, so every `Open-Menu` and
+  `Pick` (and `wheel`) has to be measured again before the next recording.
 * Handstand and cartwheel are shown by a figure in trousers.
 * Nothing private may be visible: no bookmarks, no other tabs, no notifications. The taskbar is blurred.
 

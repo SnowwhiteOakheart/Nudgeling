@@ -1,9 +1,10 @@
-//! The album: what the figure learned, fished and saw for the first time. And
+//! The album: how the two get on, what the figure learned, fished and saw for the first time. And
 //! the user's list of tasks.
 
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use nudgeling_protocol::{FirstItem, FirstPhoto, SkillItem};
 
+use super::bond::{friendship, inner_life};
 use super::photos::PAPER;
 use super::{Menu, Page, Sure, View};
 use crate::draw;
@@ -15,6 +16,18 @@ use crate::widgets::{self, Kind};
 impl Menu {
     pub(super) fn album(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let album = &view.input.album;
+        let (bond, inner) = (&view.input.bond, &view.input.inner);
+        if bond.is_some() || inner.is_some() {
+            widgets::card(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 10.0;
+                if let Some(bond) = bond {
+                    friendship(ui, view, bond);
+                }
+                if let Some(inner) = inner {
+                    inner_life(ui, view, inner);
+                }
+            });
+        }
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, view.t(T::Diary), view.t(T::DiaryHelp));
             if let Some(page) = album.pages.first() {

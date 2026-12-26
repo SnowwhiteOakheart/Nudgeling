@@ -1,7 +1,7 @@
 //! Small pictures painted from shapes, so that they look the same with every
 //! font. All fit into the square of half side `r` around `c`.
 
-use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
+use egui::{Color32, Painter, Pos2, Shape, Stroke, Vec2, pos2, vec2};
 use nudgeling_protocol::{BlossomColor, Food};
 
 use crate::style::{ACCENT_HOVER, HEART, INK, TEXT};
@@ -329,9 +329,4 @@ pub(crate) fn blossom(p: &Painter, c: Pos2, r: f32, color: BlossomColor) {
     }
     p.circle_filled(c, 0.42 * r, inner);
     p.circle_filled(c, 0.22 * r, Color32::from_rgb(255, 209, 77));
-}
-
-/// The square around `c` of half side `r`.
-pub(crate) fn square(c: Pos2, r: f32) -> Rect {
-    Rect::from_center_size(c, vec2(2.0 * r, 2.0 * r))
 }

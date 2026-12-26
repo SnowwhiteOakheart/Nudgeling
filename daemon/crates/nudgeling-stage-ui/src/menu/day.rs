@@ -5,7 +5,7 @@ use egui::{CornerRadius, Id, Response, vec2};
 use nudgeling_protocol::{StageToDaemon, Together};
 
 use super::settings::step_button;
-use super::together::{alarms, deletable};
+use super::timer::{alarms, deletable};
 use super::{Menu, View};
 use crate::model::{Everyday, UiEvent};
 use crate::style::{CARD_PRESSED, DIM, SMALL_PX, TEXT, TEXT_PX, WAITING};
@@ -204,8 +204,8 @@ impl Menu {
     }
 }
 
-/// On every page: that the figure is silent or discreet, and the way out.
-pub(super) fn modes(ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+/// On every page and below the ring: that the figure is silent or discreet, and the way out.
+pub(crate) fn modes(ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
     let day = &view.input.everyday;
     if let Some(until) = &day.meeting {
         let title = format!("{} {until}", view.t(T::MeetingUntil));

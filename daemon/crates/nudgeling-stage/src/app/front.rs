@@ -10,7 +10,7 @@ use egui::{
     Color32, ColorImage, Context, FullOutput, Id, LayerId, Order, Pos2, RawInput, TextureHandle,
     TextureOptions, pos2, vec2,
 };
-use nudgeling_protocol::{NoteLook, StageGame, StageToDaemon};
+use nudgeling_protocol::{NoteLook, StageToDaemon};
 use nudgeling_stage_ui as ui;
 
 #[allow(missing_debug_implementations)]
@@ -187,15 +187,10 @@ impl Front {
                 let at = to_points(at, self.ctx.pixels_per_point());
                 self.ui.burst(what, at, side, amount);
             }
-            UiCommand::OpenMenu => self.ui.open_menu(),
+            UiCommand::OpenMenu(page) => self.ui.open_menu(page),
             UiCommand::CloseMenu => self.ui.close_menu(),
-            UiCommand::ShowSettings => self.ui.show_page(ui::Page::Figure),
             UiCommand::OpenRing => self.ui.open_ring(),
             UiCommand::CloseRing => self.ui.close_ring(),
-            UiCommand::ShowBoard(StageGame::TicTacToe) => self.ui.show_page(ui::Page::Board),
-            UiCommand::ShowBoard(StageGame::FourInARow) => self.ui.show_page(ui::Page::Four),
-            // It has no board.
-            UiCommand::ShowBoard(StageGame::HideAndSeek) => {}
         }
     }
 }
@@ -347,8 +342,9 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,
         E::Inspect(target) => UiEvent::Inspect(target),
-        E::MenuWanted { settings } => UiEvent::MenuWanted { settings },
-        E::BoardWanted(game) => UiEvent::BoardWanted(game),
+        E::MenuWanted(page) => UiEvent::MenuWanted(page),
+        E::RingWanted => UiEvent::RingWanted,
+        E::RingUsed => UiEvent::RingUsed,
         E::BehindWanted(behind) => UiEvent::Tell(StageToDaemon::PutBehind { behind }),
         E::HideWanted => UiEvent::Tell(StageToDaemon::HideAway),
         E::RingClosed => UiEvent::RingClosed,

@@ -1,36 +1,37 @@
-//! Menu beside the figure. It opens as a field to write in and nothing else;
-//! below it unfolds what one can do together: feed, play. The settings are one click further, on four short pages. The daemon
-//! keeps them; the menu shows what it reports and sends what the user changed.
+//! The panel beside the figure for everything that is more than a click in the
+//! ring: album, lists, boards and the settings. The daemon keeps the settings;
+//! the menu shows what it reports and sends what the user changed.
 
 mod about;
 mod album;
+mod bond;
 mod day;
 mod games;
-mod home;
 mod inspector;
 mod pages;
 mod photos;
 mod settings;
-mod together;
+mod timer;
 mod weather;
 
 use std::time::Duration;
 
 use egui::{
-    Align2, Area, Context, CornerRadius, FontId, Id, Key, Modifiers, Order, Pos2, Rect, Sense,
-    Stroke, Vec2, pos2, vec2,
+    Area, Context, CornerRadius, Id, Key, Modifiers, Order, Pos2, Rect, Stroke, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage, VoiceState};
+use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage};
 
 use crate::draw;
 use crate::four::Four;
-use crate::model::{Settings, SettingsChange, UiEvent, UiInput, Voice};
+use crate::model::{Settings, SettingsChange, UiEvent, UiInput};
 use crate::random::Random;
-use crate::style::{self, BACK, BAD, DIM, EDGE, GOOD, SMALL_PX, TEXT, WAITING};
-use crate::text::{self, T};
+use crate::style::{self, BACK, EDGE, TEXT};
+use crate::text::T;
 use crate::tictactoe::Board;
 use crate::widgets::{self, Kind};
 
+pub(crate) use bond::LOW;
+pub(crate) use day::modes;
 use settings::devices;
 
 const GAP: f32 = 14.0;
@@ -50,11 +51,7 @@ const SURE_S: f64 = 3.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[allow(missing_docs)]
 pub enum Page {
-    /// Only the text field.
     #[default]
-    Talk,
-    /// The text field and everything below it.
-    Home,
     Figure,
     Behaviour,
     Voice,
@@ -69,7 +66,7 @@ pub enum Page {
     Languages,
     Memories,
     Board,
-    Together,
+    Timer,
     Four,
     Album,
     Diary,
@@ -82,9 +79,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 24] = [
-        Self::Talk,
-        Self::Home,
+    pub const ALL: [Self; 22] = [
         Self::Figure,
         Self::Behaviour,
         Self::Voice,
@@ -98,7 +93,7 @@ impl Page {
         Self::Languages,
         Self::Memories,
         Self::Board,
-        Self::Together,
+        Self::Timer,
         Self::Four,
         Self::Album,
         Self::Diary,
@@ -116,23 +111,21 @@ impl Page {
         (Self::System, T::System),
     ];
 
-    fn parent(self) -> Self {
-        match self {
+    /// Where "back" leads; `None`: to the ring.
+    const fn parent(self) -> Option<Self> {
+        Some(match self {
             Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
             Self::MoreFigures | Self::Inspector => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
             Self::Diary => Self::Album,
-            Self::Four | Self::Tasks | Self::Reminders | Self::Appointments => Self::Together,
-            Self::Talk | Self::Home => Self::Talk,
-            _ => Self::Home,
-        }
+            _ => return None,
+        })
     }
 
     fn title(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Talk | Self::Home => "Nudgeling",
             Self::Figure | Self::Behaviour | Self::Voice | Self::System => {
                 T::Settings.get(language)
             }
@@ -143,7 +136,7 @@ impl Page {
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
             Self::Board => T::TicTacToe.get(language),
-            Self::Together => T::Together.get(language),
+            Self::Timer => T::Timer.get(language),
             Self::Four => T::FourInARow.get(language),
             Self::Album => T::Album.get(language),
             Self::Diary => T::Diary.get(language),
@@ -186,16 +179,16 @@ pub fn page_height(room: f32) -> f32 {
 }
 
 /// What one frame of a page works with.
-struct View<'a> {
-    input: &'a UiInput,
+pub(crate) struct View<'a> {
+    pub(crate) input: &'a UiInput,
     /// Reported, with what the user changed on top.
-    settings: Settings,
-    language: UiLanguage,
+    pub(crate) settings: Settings,
+    pub(crate) language: UiLanguage,
     now: f64,
 }
 
 impl View<'_> {
-    fn t(&self, text: T) -> &'static str {
+    pub(crate) fn t(&self, text: T) -> &'static str {
         text.get(self.language)
     }
 }
@@ -204,7 +197,6 @@ impl View<'_> {
 pub(crate) struct Menu {
     open: bool,
     page: Page,
-    just_opened: bool,
     fresh_page: bool,
     size: Option<Vec2>,
     /// Height of header and margins around the page.
@@ -212,7 +204,6 @@ pub(crate) struct Menu {
     /// Pages are as long as they are instead of scrolling.
     pub(crate) whole_pages: bool,
     rect: Option<Rect>,
-    typed: String,
     used: Option<f64>,
     sure: Option<(Sure, Option<f64>)>,
     /// Changed but not sent yet.
@@ -244,14 +235,12 @@ impl Menu {
     pub(crate) fn new() -> Self {
         Self {
             open: false,
-            page: Page::Talk,
-            just_opened: false,
+            page: Page::Figure,
             fresh_page: false,
             size: None,
             around: 120.0,
             whole_pages: false,
             rect: None,
-            typed: String::new(),
             used: None,
             sure: None,
             pending: SettingsChange::default(),
@@ -296,14 +285,38 @@ impl Menu {
             .unwrap_or(input.settings.ui_language)
     }
 
-    pub(crate) fn open(&mut self) {
-        self.open = true;
-        self.page = Page::Talk;
-        self.fresh_page = true;
-        self.just_opened = true;
+    /// Opens it on this page, or turns to it.
+    pub(crate) fn open(&mut self, page: Page, events: &mut Vec<UiEvent>) {
+        if !self.open {
+            self.open = true;
+            self.page = Page::default();
+            self.sent = SettingsChange::default();
+        }
         self.used = None;
-        self.sure = None;
-        self.sent = SettingsChange::default();
+        self.go(page, events);
+    }
+
+    /// One page up, or to the ring.
+    fn back(&mut self, events: &mut Vec<UiEvent>) {
+        if let Some(page) = self.page.parent() {
+            self.go(page, events);
+        } else {
+            self.close(events);
+            events.push(UiEvent::RingWanted);
+        }
+    }
+
+    /// What is reported, with what the user changed on top.
+    pub(crate) fn view<'a>(&self, input: &'a UiInput, now: f64) -> View<'a> {
+        let mut settings = input.settings.clone();
+        self.sent.apply_to(&mut settings);
+        self.pending.apply_to(&mut settings);
+        View {
+            input,
+            language: settings.ui_language,
+            settings,
+            now,
+        }
     }
 
     pub(crate) fn close(&mut self, events: &mut Vec<UiEvent>) {
@@ -315,7 +328,6 @@ impl Menu {
         self.photos.drop_all();
         self.open = false;
         self.rect = None;
-        self.typed.clear();
         self.searched.clear();
         self.name_filled = None;
         events.push(UiEvent::MenuClosed);
@@ -380,9 +392,7 @@ impl Menu {
             self.pending = SettingsChange::default();
             self.sent = SettingsChange::default();
             self.pending_since = None;
-            if self.page != Page::Home {
-                self.go(Page::Home, events);
-            }
+            self.close(events);
         }
         if input.settings != self.reported {
             self.reported = input.settings.clone();
@@ -414,11 +424,10 @@ impl Menu {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            if self.page == Page::Talk || !input.connected {
-                self.close(events);
+            self.back(events);
+            if !self.open {
                 return;
             }
-            self.go(self.page.parent(), events);
         }
         let pointer = ctx.pointer_latest_pos();
         if pointer.is_some_and(|p| self.rect.is_some_and(|r| r.contains(p))) {
@@ -432,15 +441,7 @@ impl Menu {
         ctx.request_repaint_after(Duration::from_secs_f64(FORGOTTEN_S - idle));
         self.think(ctx, now, events);
 
-        let mut settings = input.settings.clone();
-        self.sent.apply_to(&mut settings);
-        self.pending.apply_to(&mut settings);
-        let view = View {
-            input,
-            language: settings.ui_language,
-            settings,
-            now,
-        };
+        let view = self.view(input, now);
         let size = self.size.unwrap_or(vec2(WIDTH + 2.0 * MARGIN.x, 360.0));
         let at = place(size, input.body, input.area);
         let shown = Area::new(Id::unique("nudgeling-menu"))
@@ -485,20 +486,8 @@ impl Menu {
 
     fn content(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let top = ui.cursor().top();
-        if matches!(self.page, Page::Talk | Page::Home) {
-            if view.input.connected {
-                self.talk(ui, view, events);
-            }
-            self.unfold(ui, view, events);
-        } else {
-            self.header(ui, view, events);
-        }
-        if view.input.connected {
-            day::modes(ui, view, events);
-        }
-        if self.page == Page::Talk {
-            return;
-        }
+        self.header(ui, view, events);
+        modes(ui, view, events);
         if Page::TABS.iter().any(|(page, _)| *page == self.page) {
             self.tabs(ui, view, events);
         }
@@ -529,8 +518,6 @@ impl Menu {
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             match page {
-                Page::Talk => {}
-                Page::Home => self.home(ui, view, events),
                 Page::Figure => self.figure(ui, view, events),
                 Page::Behaviour => self.behaviour(ui, view, events),
                 Page::Voice => self.voice(ui, view, events),
@@ -544,7 +531,7 @@ impl Menu {
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
                 Page::Board => self.board(ui, view, events),
-                Page::Together => self.together(ui, view, events),
+                Page::Timer => self.timer(ui, view, events),
                 Page::Four => self.four(ui, view, events),
                 Page::Album => self.album(ui, view, events),
                 Page::Diary => self.diary(ui, view, events),
@@ -565,7 +552,7 @@ impl Menu {
                 draw::chevron(p, r.center(), 6.0, -1.0, Stroke::new(2.0, TEXT));
             });
             if back.clicked() {
-                self.go(self.page.parent(), events);
+                self.back(events);
             }
             ui.vertical(|ui| {
                 ui.set_width(WIDTH - 2.0 * (button.x + 8.0));
@@ -580,47 +567,6 @@ impl Menu {
             if shut.clicked() {
                 self.close(events);
             }
-        });
-    }
-
-    /// Below the text field: how it is, and the button for all the rest.
-    fn unfold(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        let is_open = self.page == Page::Home;
-        ui.horizontal(|ui| {
-            ui.set_height(26.0);
-            status_line(ui, view);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                let shut = vec2(26.0, 26.0);
-                let shut = widgets::icon_button(ui, view.t(T::Close), Kind::Flat, shut, |p, r| {
-                    draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
-                });
-                if shut.clicked() {
-                    self.close(events);
-                    return;
-                }
-                if !view.input.connected {
-                    return;
-                }
-                let name = view.t(if is_open { T::Less } else { T::More });
-                let font = FontId::proportional(13.0);
-                let words = ui
-                    .painter()
-                    .layout_no_wrap(name.to_owned(), font.clone(), TEXT);
-                let size = vec2(words.size().x + 36.0, 26.0);
-                let more = widgets::icon_button(ui, name, Kind::Flat, size, |p, r| {
-                    let at = pos2(r.left() + 10.0, r.center().y);
-                    p.text(at, Align2::LEFT_CENTER, name, font, TEXT);
-                    let at = pos2(r.right() - 13.0, r.center().y);
-                    let down = if is_open { -1.0 } else { 1.0 };
-                    draw::fold(p, at, 4.0, down, Stroke::new(1.6, TEXT));
-                });
-                if more.clicked() {
-                    self.go(if is_open { Page::Talk } else { Page::Home }, events);
-                    // The user may still be writing.
-                    self.just_opened = true;
-                }
-            });
         });
     }
 
@@ -650,51 +596,6 @@ impl Menu {
             events.extend(result.map(UiEvent::BoardGameOver));
         }
     }
-}
-
-/// Short text and color of the state of the voice.
-fn describe_voice(
-    connected: bool,
-    voice: Option<Voice>,
-    settings: &Settings,
-) -> (T, egui::Color32) {
-    if !connected {
-        return (T::NoConnection, BAD);
-    }
-    match voice.map(|v| (v.state, v.can_listen)) {
-        Some((VoiceState::Loading, _)) => (T::WakingUp, WAITING),
-        Some((VoiceState::Resting, _)) => (T::Resting, DIM),
-        Some((VoiceState::Failed, _)) => (T::VoiceMissing, BAD),
-        Some((VoiceState::Ready, listens)) => {
-            let text = if voice.is_some_and(|v| !v.thinks) {
-                T::FixedPhrases
-            } else if !listens || !settings.microphone {
-                T::Ready
-            } else if settings.needs_name {
-                T::ListensForName
-            } else {
-                T::Listening
-            };
-            (text, GOOD)
-        }
-        Some((VoiceState::Off, _)) | None => (T::VoiceOff, DIM),
-    }
-}
-
-fn status_line(ui: &mut egui::Ui, view: &View<'_>) {
-    let (state, color) = describe_voice(view.input.connected, view.input.voice, &view.settings);
-    let mut words = view.t(state).to_owned();
-    if view.input.connected
-        && let Some(mood) = view.input.mood
-    {
-        words = format!("{words} · {}", view.t(text::mood(mood)));
-    }
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let (dot, _) = ui.allocate_exact_size(vec2(8.0, 14.0), Sense::hover());
-        ui.painter().circle_filled(dot.center(), 4.0, color);
-        ui.label(egui::RichText::new(words).size(SMALL_PX).color(DIM));
-    });
 }
 
 #[cfg(test)]
@@ -736,25 +637,5 @@ mod tests {
         assert_eq!(page_height(1000.0), 400.0);
         assert_eq!(page_height(250.0), 250.0);
         assert_eq!(page_height(-5.0), 80.0);
-    }
-
-    #[test]
-    fn voice_states() {
-        let settings = Settings {
-            microphone: true,
-            needs_name: true,
-            ..Settings::default()
-        };
-        let ready = Some(Voice {
-            state: VoiceState::Ready,
-            can_listen: true,
-            thinks: true,
-            problem: None,
-        });
-        assert_eq!(describe_voice(true, ready, &settings).0, T::ListensForName);
-        let without = ready.map(|v| Voice { thinks: false, ..v });
-        assert_eq!(describe_voice(true, without, &settings).0, T::FixedPhrases);
-        assert_eq!(describe_voice(false, ready, &settings).0, T::NoConnection);
-        assert_eq!(describe_voice(true, None, &settings).0, T::VoiceOff);
     }
 }

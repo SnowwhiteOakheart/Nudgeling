@@ -5,6 +5,12 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Changed
+
+- Ein Rechtsklick öffnet jetzt wie die mittlere Maustaste das Rad um deine Figur, und du kannst darunter sofort lostippen. Alles aus dem alten Menü steckt im Rad: Essen, Spiele, Beschäftigungen, Aufgaben, Erinnerungen, Termine und Timer, das Album und die Einstellungen.
+- Was du angefangen hast zu schreiben, ist noch da, wenn du das Rad wieder öffnest.
+- Wie vertraut ihr seid und wie es deiner Figur geht, steht jetzt oben im Album. Ein gelber Punkt bei „Füttern“ zeigt, dass sie Hunger hat.
+
 ### Fixed
 
 - In der Bauchlage stützt deine Figur die Ellbogen auf der Kante auf, statt sie ein wenig darüber zu halten.

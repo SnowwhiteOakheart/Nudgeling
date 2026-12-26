@@ -42,7 +42,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 
 ![A round menu with slices opens around Snowwhite.](videos/wheel.webp)
 
-A middle click on your companion opens a wheel with the usual things, so you need not open the menu.
+A right click on your companion opens a wheel with everything there is to do, and a field to write to it. The picture still shows an older wheel.
 
 ![Leo does a somersault, a cartwheel and a handstand.](videos/figure.webp)
 

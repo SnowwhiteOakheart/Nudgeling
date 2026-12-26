@@ -5,9 +5,10 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
     CatchItem, CharadesPick, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse,
     Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem,
-    StageGame, StageToDaemon, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState,
-    WeatherProblem,
+    StageToDaemon, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
+
+use crate::menu::Page;
 
 macro_rules! settings {
     ($($(#[$doc:meta])* $name:ident: $type:ty),+ ; $($(#[$odoc:meta])* $optional:ident: $otype:ty),+) => {
@@ -646,13 +647,12 @@ pub enum UiEvent {
     FoodServed(Food),
     /// Wants to play hide and seek.
     HideAndSeek,
-    /// Wants the menu, to write or for the settings; asked for in the ring.
-    MenuWanted {
-        /// On the settings, not on the text field.
-        settings: bool,
-    },
-    /// Wants the board of this game.
-    BoardWanted(StageGame),
+    /// Wants this page of the menu; asked for in the ring.
+    MenuWanted(Page),
+    /// Wants the ring back instead of the menu.
+    RingWanted,
+    /// Writes in the ring, which therefore stays longer.
+    RingUsed,
     /// Wants the figure behind the windows, or in front of them.
     BehindWanted(bool),
     /// Wants the figure put away.

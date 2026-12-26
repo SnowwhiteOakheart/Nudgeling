@@ -219,12 +219,33 @@ fn harness(input: UiInput) -> Harness<'static, State> {
 
 fn open(input: UiInput, page: Page) -> Harness<'static, State> {
     let mut h = harness(input);
-    h.state_mut().ui.open_menu();
-    h.run_ok();
-    h.state_mut().ui.show_page(page);
-    h.run_steps(4);
+    h.state_mut().ui.open_menu(page);
+    h.run_steps(5);
     h.state_mut().events.clear();
     h
+}
+
+/// With the ring open instead, and these buttons of it pressed.
+fn ring(input: UiInput, buttons: &[&str]) -> Harness<'static, State> {
+    let mut h = harness(input);
+    h.state_mut().ui.open_ring();
+    h.run_steps(4);
+    for button in buttons {
+        press(&mut h, button);
+    }
+    h
+}
+
+/// Presses a button of the ring, which nothing scrolls.
+fn press(h: &mut Harness<'static, State>, label: &str) {
+    h.get_by_role_and_label(Role::Button, label).click();
+    h.run_ok();
+    h.run_steps(2);
+}
+
+/// The panel below the wheel.
+fn talk_rect(h: &Harness<'static, State>) -> Rect {
+    *h.state().ui.rects().last().expect("the ring is open")
 }
 
 fn click(h: &mut Harness<'static, State>, label: &str) {
@@ -270,7 +291,7 @@ fn every_page_in_every_language_stays_on_the_screen() {
             input.body = Rect::from_min_size(pos2(x, y), vec2(120.0, 300.0));
             input.anchor = input.body.center_top();
             let area = input.area;
-            let mut h = open(input, Page::Home);
+            let mut h = open(input, Page::Figure);
             for page in Page::ALL {
                 h.state_mut().ui.show_page(page);
                 h.run_steps(4);
@@ -336,7 +357,7 @@ fn long_lists_scroll() {
         })
         .collect();
     let area = input.area;
-    let mut h = open(input, Page::Home);
+    let mut h = open(input, Page::Tasks);
     let short = menu_rect(&h).height();
     h.state_mut().ui.show_page(Page::Memories);
     h.run_steps(6);
@@ -350,28 +371,89 @@ fn long_lists_scroll() {
 }
 
 #[test]
-fn feeding_playing_and_dancing_close_the_menu() {
-    for (label, event) in [
-        ("Apfel", UiEvent::FoodServed(Food::Apple)),
-        ("Kuchen", UiEvent::FoodServed(Food::Cake)),
-        ("Onigiri", UiEvent::FoodServed(Food::Onigiri)),
-        ("Tee", UiEvent::FoodServed(Food::Tea)),
-        ("Verstecken", UiEvent::HideAndSeek),
-        ("Tanzen", UiEvent::Together(Together::Dance)),
-    ] {
-        let mut h = open(input(), Page::Home);
-        click(&mut h, label);
-        assert_eq!(events(&mut h), [UiEvent::MenuClosed, event]);
-        assert!(!h.state().ui.is_menu_open());
+fn everything_in_the_ring_does_what_it_says() {
+    let activity = |activity| UiEvent::Together(Together::Activity { activity });
+    let together = UiEvent::Together;
+    let all: Vec<(&[&str], UiEvent)> = vec![
+        (&["Füttern", "Apfel"], UiEvent::FoodServed(Food::Apple)),
+        (&["Füttern", "Kuchen"], UiEvent::FoodServed(Food::Cake)),
+        (&["Füttern", "Onigiri"], UiEvent::FoodServed(Food::Onigiri)),
+        (&["Füttern", "Tee"], UiEvent::FoodServed(Food::Tea)),
+        (&["Spielen", "Verstecken"], UiEvent::HideAndSeek),
+        (
+            &["Spielen", "Tic-Tac-Toe"],
+            UiEvent::MenuWanted(Page::Board),
+        ),
+        (
+            &["Spielen", "Vier gewinnt"],
+            UiEvent::MenuWanted(Page::Four),
+        ),
+        (&["Spielen", "Ball spielen"], together(Together::Ball)),
+        (&["Spielen", "Scharade"], together(Together::Charades)),
+        (&["Spielen", "Schere, Stein …"], together(Together::Hands)),
+        (
+            &["Spielen", "Mehr Spiele", "Münze"],
+            together(Together::Coin),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Würfel"],
+            together(Together::Dice),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Zahl raten"],
+            together(Together::GuessNumber),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Glühwürmchen"],
+            together(Together::Firefly),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Im Takt"],
+            together(Together::Rhythm),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Einladen"],
+            together(Together::Invite),
+        ),
+        (&["Beschäftigen", "Tanzen"], together(Together::Dance)),
+        (&["Beschäftigen", "Lesen"], activity(Activity::Read)),
+        (&["Beschäftigen", "Tee trinken"], activity(Activity::Tea)),
+        (&["Beschäftigen", "Angeln"], activity(Activity::Fish)),
+        (&["Beschäftigen", "Mitarbeiten"], activity(Activity::Work)),
+        (&["Beschäftigen", "Schlafen"], activity(Activity::Sleep)),
+        (&["Alltag", "Aufgaben"], UiEvent::MenuWanted(Page::Tasks)),
+        (
+            &["Alltag", "Erinnerungen"],
+            UiEvent::MenuWanted(Page::Reminders),
+        ),
+        (
+            &["Alltag", "Termine"],
+            UiEvent::MenuWanted(Page::Appointments),
+        ),
+        (&["Alltag", "Timer"], UiEvent::MenuWanted(Page::Timer)),
+        (&["Album"], UiEvent::MenuWanted(Page::Album)),
+        (&["Einstellungen"], UiEvent::MenuWanted(Page::Figure)),
+        (
+            &["Platz machen", "Nach hinten"],
+            UiEvent::BehindWanted(true),
+        ),
+        (&["Platz machen", "Ausblenden"], UiEvent::HideWanted),
+        (&["Platz machen", "Beenden"], UiEvent::QuitRequested),
+    ];
+    for (buttons, event) in all {
+        let input = UiInput {
+            shortcuts: Some(Shortcuts::default()),
+            ..input()
+        };
+        let mut h = ring(input, buttons);
+        assert_eq!(events(&mut h), [UiEvent::RingClosed, event], "{buttons:?}");
         assert!(h.state().ui.rects().is_empty());
     }
 }
 
 #[test]
-fn timers_games_and_pastimes() {
-    let mut h = open(input(), Page::Home);
-    click(&mut h, "Zusammen");
-    assert_eq!(h.state().ui.page(), Page::Together);
+fn timers_and_the_pomodoro() {
+    let mut h = open(input(), Page::Timer);
     click(&mut h, "10 min");
     click(&mut h, "Wecker löschen: 10:30 Pizza aus dem Ofen holen");
     switch(&mut h, "Pomodoro");
@@ -382,29 +464,11 @@ fn timers_games_and_pastimes() {
     ];
     assert_eq!(events(&mut h), expected.map(UiEvent::Together));
     assert!(h.state().ui.is_menu_open());
-    // These need the figure, not the menu.
-    let fish = Together::Activity {
-        activity: Activity::Fish,
-    };
-    for (label, what) in [
-        ("Schere, Stein, Papier", Together::Hands),
-        ("Münze", Together::Coin),
-        ("Würfel", Together::Dice),
-        ("Zahl raten", Together::GuessNumber),
-        ("Angeln", fish),
-    ] {
-        let mut h = open(input(), Page::Together);
-        click(&mut h, label);
-        assert_eq!(
-            events(&mut h),
-            [UiEvent::MenuClosed, UiEvent::Together(what)]
-        );
-    }
 }
 
 #[test]
 fn needs_are_named_for_screen_readers() {
-    let h = open(input(), Page::Home);
+    let h = open(input(), Page::Album);
     for bar in ["Energie: 80 %", "Satt: 12 %", "Neues: 100 %"] {
         h.get_by_label(bar);
     }
@@ -452,111 +516,145 @@ fn character_and_what_it_may_notice() {
 #[test]
 fn chat_is_sent_with_enter_and_with_the_arrow() {
     for enter in [true, false] {
-        let mut h = open(input(), Page::Home);
-        h.get_by_role(Role::MultilineTextInput)
-            .type_text("Hallo du");
+        // The field has the keyboard at once.
+        let mut h = ring(input(), &[]);
+        h.event(egui::Event::Text("Hallo 2 du".into()));
+        h.run_ok();
+        assert_eq!(events(&mut h), [UiEvent::RingUsed]);
+        // The arrows and Enter belong to the text now.
+        h.key_press(Key::ArrowLeft);
         h.run_ok();
         if enter {
             h.key_press(Key::Enter);
             h.run_ok();
         } else {
-            click(&mut h, "Senden");
+            press(&mut h, "Senden");
         }
         assert_eq!(
             events(&mut h),
-            [UiEvent::MenuClosed, UiEvent::Text("Hallo du".into())]
+            [UiEvent::RingClosed, UiEvent::Text("Hallo 2 du".into())]
         );
+        // The next time it is empty.
+        h.state_mut().ui.open_ring();
+        h.run_steps(4);
+        let field = h.get_by_role(Role::MultilineTextInput).value();
+        assert_eq!(field.unwrap_or_default(), "");
     }
 }
 
 #[test]
-fn opens_as_a_text_field_and_unfolds() {
-    let mut h = harness(input());
-    h.state_mut().ui.open_menu();
+fn what_is_written_stays_until_it_is_sent() {
+    let mut h = ring(input(), &[]);
+    h.event(egui::Event::Text("Hallo".into()));
     h.run_ok();
-    assert_eq!(h.state().ui.page(), Page::Talk);
-    assert!(h.query_by_label("Apfel").is_none());
-    let small = menu_rect(&h);
-    assert!(small.height() < 130.0, "{small:?}");
-    h.get_by_role(Role::MultilineTextInput).type_text("Hallo");
-    h.run_ok();
-    click(&mut h, "Mehr");
-    assert_eq!(h.state().ui.page(), Page::Home);
-    assert!(h.query_by_label("Apfel").is_some());
-    assert!(menu_rect(&h).height() > small.height() + 200.0);
-    // What was typed is still there, and one can go on.
-    h.get_by_role(Role::MultilineTextInput).type_text(" du");
-    h.run_ok();
-    click(&mut h, "Weniger");
-    assert_eq!(h.state().ui.page(), Page::Talk);
-    h.key_press(Key::Enter);
-    h.run_ok();
-    let sent = UiEvent::Text("Hallo du".into());
-    assert_eq!(events(&mut h), [UiEvent::MenuClosed, sent]);
+    h.state_mut().ui.close_ring();
+    h.run_steps(2);
+    h.state_mut().ui.open_ring();
+    h.run_steps(4);
+    let field = h.get_by_role(Role::MultilineTextInput).value();
+    assert_eq!(field.as_deref(), Some("Hallo"));
+}
+
+#[test]
+fn the_keyboard_chooses_while_nothing_is_written() {
+    let mut h = ring(input(), &[]);
+    for key in [Key::ArrowRight, Key::Enter, Key::ArrowLeft, Key::Enter] {
+        h.key_press(key);
+        h.run_ok();
+    }
+    // Into the food, and with the last button back.
+    assert_eq!(events(&mut h), []);
+    h.get_by_role_and_label(Role::Button, "Füttern");
+    for key in [Key::ArrowRight, Key::ArrowRight, Key::Enter] {
+        h.key_press(key);
+        h.run_ok();
+    }
+    h.get_by_role_and_label(Role::Button, "Scharade");
+    for closes in [false, true] {
+        h.key_press(Key::Escape);
+        h.run_ok();
+        assert_eq!(h.state().ui.is_ring_open(), !closes);
+    }
+    assert_eq!(events(&mut h), [UiEvent::RingClosed]);
+}
+
+#[test]
+fn the_ring_and_its_panel_stay_on_the_screen() {
+    for (x, y) in [(0.0, 0.0), (1160.0, 0.0), (0.0, 420.0), (1160.0, 420.0)] {
+        let mut input = input();
+        input.body = Rect::from_min_size(pos2(x, y), vec2(120.0, 300.0));
+        input.everyday.meeting = Some("15:00".into());
+        let area = input.area;
+        let mut h = ring(input, &[]);
+        for words in ["Hallo", &" noch viel mehr Text".repeat(60)] {
+            h.event(egui::Event::Text(words.into()));
+            h.run_ok();
+            for rect in h.state().ui.rects() {
+                assert!(area.contains_rect(rect), "{rect:?}");
+            }
+        }
+    }
 }
 
 #[test]
 fn the_text_field_grows_with_its_lines() {
-    let mut h = harness(input());
-    h.state_mut().ui.open_menu();
-    h.run_ok();
-    let one = menu_rect(&h).height();
+    let mut h = ring(input(), &[]);
+    let one = talk_rect(&h).height();
     h.get_by_role(Role::MultilineTextInput).type_text("Eins");
     h.run_ok();
-    assert_eq!(menu_rect(&h).height(), one);
+    assert_eq!(talk_rect(&h).height(), one);
     h.key_press_modifiers(egui::Modifiers::SHIFT, Key::Enter);
     h.run_ok();
     h.get_by_role(Role::MultilineTextInput).type_text("zwei");
     h.run_ok();
-    let two = menu_rect(&h).height();
+    let two = talk_rect(&h).height();
     assert!(two > one + 10.0, "{one} {two}");
-    assert!(events(&mut h).is_empty(), "a new line sends nothing");
+    assert!(h.state().ui.is_ring_open(), "a new line sends nothing");
+    events(&mut h);
     let long = " und noch etwas mehr Text".repeat(60);
     h.get_by_role(Role::MultilineTextInput).type_text(&long);
     h.run_ok();
-    let most = menu_rect(&h).height();
+    let most = talk_rect(&h).height();
     assert!(most > two + 50.0 && most < one + 180.0, "{most}");
     h.key_press(Key::Enter);
     h.run_ok();
     let sent = UiEvent::Text(format!("Eins\nzwei{long}"));
-    assert_eq!(events(&mut h), [UiEvent::MenuClosed, sent]);
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::RingUsed, UiEvent::RingClosed, sent]
+    );
 }
 
 #[test]
-fn escape_goes_back_and_then_closes() {
-    let mut h = open(input(), Page::Memories);
-    for page in [Page::Behaviour, Page::Home, Page::Talk] {
-        h.key_press(Key::Escape);
-        h.run_ok();
-        assert_eq!(h.state().ui.page(), page);
-    }
+fn escape_goes_back_and_then_to_the_ring() {
+    let mut h = open(input(), Page::Weather);
     h.key_press(Key::Escape);
     h.run_ok();
-    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
+    assert_eq!(h.state().ui.page(), Page::Behaviour);
+    h.key_press(Key::Escape);
+    h.run_ok();
+    let back = [UiEvent::MenuClosed, UiEvent::RingWanted];
+    assert_eq!(events(&mut h), back);
+    let mut h = open(input(), Page::Album);
+    click(&mut h, "Zurück");
+    assert_eq!(events(&mut h), back);
 }
 
 #[test]
-fn close_button_timeout_and_toggle_report_closing() {
-    let mut h = open(input(), Page::Home);
+fn close_button_and_timeout_report_closing() {
+    let mut h = open(input(), Page::Figure);
     click(&mut h, "Schließen");
     assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
 
-    let mut h = open(input(), Page::Home);
+    let mut h = open(input(), Page::Figure);
     // A step is a quarter of a second.
     h.run_steps(190);
-    assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
-
-    let mut h = open(input(), Page::Home);
-    h.state_mut().ui.toggle_menu();
-    h.run_ok();
     assert_eq!(events(&mut h), [UiEvent::MenuClosed]);
 }
 
 #[test]
 fn settings_pages_are_reached_and_left() {
-    let mut h = open(input(), Page::Home);
-    click(&mut h, "Einstellungen");
-    assert_eq!(h.state().ui.page(), Page::Figure);
+    let mut h = open(input(), Page::Figure);
     for (tab, page) in [
         ("Verhalten", Page::Behaviour),
         ("Stimme", Page::Voice),
@@ -907,19 +1005,12 @@ fn the_diary_is_in_the_album_and_pages_can_go() {
 }
 
 #[test]
-fn forgetting_asks_back_and_quitting_leaves_that_to_the_figure() {
+fn forgetting_asks_back() {
     let mut h = open(input(), Page::Memories);
     click(&mut h, "Vergessen: Trinkt am liebsten Tee.");
     assert_eq!(events(&mut h), []);
     click(&mut h, "Vergessen?");
     assert_eq!(events(&mut h), [UiEvent::MemoryForgotten(1)]);
-
-    let mut h = open(input(), Page::Home);
-    click(&mut h, "Beenden");
-    assert_eq!(
-        events(&mut h),
-        [UiEvent::MenuClosed, UiEvent::QuitRequested]
-    );
 }
 
 #[test]
@@ -927,17 +1018,24 @@ fn without_a_daemon_only_quitting_is_left() {
     let mut h = open(input(), Page::Voice);
     h.state_mut().input.connected = false;
     h.run_steps(3);
-    assert_eq!(h.state().ui.page(), Page::Home);
+    assert!(events(&mut h).contains(&UiEvent::MenuClosed));
+    let mut h = ring(input(), &["Füttern"]);
+    h.state_mut().input.connected = false;
+    h.run_steps(3);
     assert!(h.query_by_label("Apfel").is_none());
     assert!(h.query_by_label("Einstellungen").is_none());
-    assert!(h.query_by_label("Beenden").is_some());
+    assert!(h.query_by_role(Role::MultilineTextInput).is_none());
     assert!(h.query_by_label("Keine Verbindung").is_some());
+    press(&mut h, "Beenden");
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::RingClosed, UiEvent::QuitRequested]
+    );
 }
 
 #[test]
 fn tic_tac_toe_is_played_to_its_end() {
-    let mut h = open(input(), Page::Home);
-    click(&mut h, "Tic-Tac-Toe");
+    let mut h = open(input(), Page::Board);
     for _ in 0..9 {
         let free = (1..=9)
             .map(|n| format!("Feld {n}"))
@@ -1077,7 +1175,7 @@ fn a_longer_page_is_inside_from_its_first_frame() {
     let mut input = input();
     input.body = Rect::from_min_size(pos2(0.0, 420.0), vec2(120.0, 300.0));
     let area = input.area;
-    let mut h = open(input, Page::Home);
+    let mut h = open(input, Page::Tasks);
     h.state_mut().ui.show_page(Page::Figure);
     h.step();
     let rect = menu_rect(&h);
@@ -1138,9 +1236,7 @@ fn write(h: &mut Harness<'static, State>, words: &str) {
 
 #[test]
 fn reminders_come_at_a_time_on_some_days_or_again_and_again() {
-    let mut h = open(input(), Page::Together);
-    click(&mut h, "Erinnerungen und Wecker: 1");
-    assert_eq!(h.state().ui.page(), Page::Reminders);
+    let mut h = open(input(), Page::Reminders);
     write(&mut h, " Müll ");
     for button in [
         "Eine Stunde früher",
@@ -1176,8 +1272,7 @@ fn reminders_come_at_a_time_on_some_days_or_again_and_again() {
 
 #[test]
 fn appointments_are_noted_and_deleted() {
-    let mut h = open(input(), Page::Together);
-    click(&mut h, "Termine: 1");
+    let mut h = open(input(), Page::Appointments);
     click(&mut h, "Termin löschen: morgen, 14:00–15:00: Zahnarzt");
     write(&mut h, "Planung");
     for button in ["Einen Tag später", "Eine Stunde später", "Kürzer"] {
@@ -1202,7 +1297,7 @@ fn appointments_are_noted_and_deleted() {
 
 #[test]
 fn a_pomodoro_may_have_a_goal() {
-    let mut h = open(input(), Page::Together);
+    let mut h = open(input(), Page::Timer);
     write(&mut h, "Steuer");
     switch(&mut h, "Pomodoro");
     let goal = "Steuer".into();
@@ -1218,6 +1313,7 @@ fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
         let mut input = input();
         input.everyday.meeting = Some("15:00".into());
         input.everyday.in_public = true;
+        input.shortcuts = Some(Shortcuts::default());
         input
     };
     for page in Page::ALL {
@@ -1225,9 +1321,7 @@ fn silent_and_discreet_are_seen_on_every_page_and_end_there() {
         h.get_by_label("Besprechung bis 15:00");
         h.get_by_label("Privates behält es für sich.");
     }
-    let mut h = open(quiet(), Page::Talk);
-    click(&mut h, "Beenden");
-    click(&mut h, "Ausschalten");
+    let mut h = ring(quiet(), &["Beenden", "Ausschalten"]);
     let told = events(&mut h);
     let [
         UiEvent::Everyday(StageToDaemon::EndMeeting),
@@ -1325,7 +1419,7 @@ fn a_key_is_chosen_and_removed() {
     click(&mut h, "Drück jetzt deine Taste … (Esc: abbrechen)");
     assert_eq!(events(&mut h), [UiEvent::KeysKept]);
     // Turning the page gives up as well.
-    h.state_mut().ui.show_page(Page::Home);
+    h.state_mut().ui.show_page(Page::Figure);
     h.run_ok();
     assert!(events(&mut h).contains(&UiEvent::KeysKept));
     choose(&mut h, None, false);
@@ -1367,12 +1461,7 @@ fn about_tells_the_version_and_what_is_new() {
 
 #[test]
 fn the_album_keeps_secrets() {
-    let mut h = open(input(), Page::Home);
-    h.get_by_label_contains("Album").scroll_to_me();
-    h.run_ok();
-    h.get_by_label_contains("Album").click();
-    h.run_ok();
-    h.run_steps(2);
+    let h = open(input(), Page::Album);
     assert!(h.query_by_label("Alter Stiefel ×3").is_some());
     assert!(h.query_by_label("?").is_some());
     assert!(h.query_by_label("Angeln: 2").is_some());

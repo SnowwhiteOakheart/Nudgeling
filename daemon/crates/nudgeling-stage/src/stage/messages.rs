@@ -398,24 +398,24 @@ impl Stage {
                     self.pastime.stop(c);
                 }
                 self.chase.start(seconds, swats, firefly, c);
-                self.closes_menu();
+                self.close_menu();
             }
             M::PlayRhythm => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.rhythm.start(c);
-                self.closes_menu();
+                self.close_menu();
             }
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.ball.start(skill, c, &mut self.outgoing);
-                self.closes_menu();
+                self.close_menu();
             }
             M::Fitness { skill } => c.set_fitness(skill),
             M::StartGame { game } => {
-                if game == StageGame::HideAndSeek && self.is_menu_open {
-                    self.set_menu(false);
+                if game == StageGame::HideAndSeek {
+                    self.close_menu();
                 }
                 self.start_game(game);
             }
@@ -425,9 +425,7 @@ impl Stage {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
                 self.corner.start(c);
-                if self.is_menu_open {
-                    self.set_menu(false);
-                }
+                self.close_menu();
             }
             M::Music { beat } => self.groove.set_beat(beat),
             M::Tasks { items } => self.ui.tasks = items,
@@ -536,14 +534,7 @@ impl Stage {
         self.ball.stop(c, &mut self.outgoing);
         self.bedtime.stop(c);
         self.pastime.stop(c);
-        self.closes_menu();
-    }
-
-    /// The user typed there what is to be played, and now needs the pointer.
-    fn closes_menu(&mut self) {
-        if self.is_menu_open {
-            self.set_menu(false);
-        }
+        self.close_menu();
     }
 }
 

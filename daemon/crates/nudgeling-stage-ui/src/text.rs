@@ -62,11 +62,17 @@ texts! {
     FigureLanguage: "Sprache der Figur", "Language of the figure";
     Memories: "Erinnerungen", "Memories";
     TicTacToe: "Tic-Tac-Toe", "Tic-tac-toe";
-    Together: "Zusammen", "Together";
-    RingWrite: "Schreiben", "Write";
     RingFeed: "Füttern", "Feed";
     RingPlay: "Spielen", "Play";
-    RingRest: "Ausruhen", "Rest";
+    RingMoreGames: "Mehr Spiele", "More games";
+    RingBusy: "Beschäftigen", "Keep busy";
+    RingDay: "Alltag", "Your day";
+    RingAway: "Platz machen", "Make room";
+    RingHands: "Schere, Stein …", "Rock, paper …";
+    RingFirefly: "Glühwürmchen", "Firefly";
+    RingInvite: "Einladen", "Invite";
+    RingRhythm: "Im Takt", "To the beat";
+    RingReminders: "Erinnerungen", "Reminders";
     RingBehind: "Nach hinten", "Behind";
     RingFront: "Nach vorn", "To front";
     RingHide: "Ausblenden", "Hide";
@@ -120,22 +126,17 @@ texts! {
     MorningSummaryHelp: "Zur ersten Begrüßung des Tages sagt es Wetter, Termine und offene Aufgaben.", "With the first greeting of the day it tells the weather, appointments and open tasks.";
     EveningChat: "Plausch am Abend", "Evening chat";
     EveningChatHelp: "Abends fragt es einmal, wie dein Tag war. Die Antwort kommt ins Tagebuch.", "In the evening it asks once how your day was. The answer goes into the diary.";
-    PlayARound: "Eine Runde spielen", "Play a round";
     Hands: "Schere, Stein, Papier", "Rock, paper, scissors";
     Coin: "Münze", "Coin";
     Dice: "Würfel", "Die";
     GuessNumber: "Zahl raten", "Guess a number";
     PlayBall: "Ball spielen", "Play ball";
-    Firefly: "Glühwürmchen jagen", "Chase a firefly";
-    Rhythm: "Im Takt klicken", "Click to the beat";
-    Invite: "Besuch einladen", "Invite a friend";
     Visitors: "Bekommt Besuch", "Has visitors";
     VisitorsHelp: "Ab und zu schaut eine andere Figur ein paar Minuten vorbei. Solange braucht die Grafikkarte mehr Speicher. Rechtsklick schickt sie heim.", "Now and then another figure drops in for a few minutes. Meanwhile the graphics card needs more memory. A right-click sends it home.";
     Mischief: "Darf Streiche spielen", "May play pranks";
     MischiefHelp: "Ab und zu schubst sie den Mauszeiger weg, stellt sich vor das Fenster oder vertauscht zwei Symbole auf dem Desktop. Die Symbole kommen von selbst zurück an ihren Platz; Dateien und Programme rührt sie nie an.", "Now and then it shoves the mouse pointer away, steps in front of the window or swaps two icons on the desktop. The icons go back to their places by themselves; it never touches files or programs.";
     FourInARow: "Vier gewinnt", "Four in a row";
     Column: "Spalte", "Column";
-    KeepItBusy: "Beschäftigen", "Keep it busy";
     Read: "Lesen", "Read";
     DrinkTea: "Tee trinken", "Drink tea";
     Fish: "Angeln", "Fish";
@@ -264,8 +265,6 @@ texts! {
     Grumpy: "mürrisch", "grumpy";
     SaySomething: "Sag etwas …", "Say something …";
     Send: "Senden", "Send";
-    More: "Mehr", "More";
-    Less: "Weniger", "Less";
     Apple: "Apfel", "Apple";
     Cake: "Kuchen", "Cake";
     Onigiri: "Onigiri", "Onigiri";
@@ -525,14 +524,20 @@ pub const fn blossom(color: BlossomColor) -> T {
     }
 }
 
+/// With a capital letter at the start.
+#[must_use]
+pub fn capitalized(words: &str) -> String {
+    let mut letters = words.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
 /// The line about the friendship, without the heart.
 #[must_use]
 pub fn together(language: UiLanguage, title: &str, days: u32) -> String {
-    let mut letters = title.chars();
-    let title: String = letters
-        .next()
-        .map(|first| first.to_uppercase().chain(letters).collect())
-        .unwrap_or_default();
+    let title = capitalized(title);
     let word = match (language, days) {
         (UiLanguage::De, 1) => "Tag zusammen",
         (UiLanguage::De, _) => "Tage zusammen",

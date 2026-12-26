@@ -186,7 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Microphones, "microphones"),
         (Page::Weather, "weather"),
         (Page::System, "system"),
-        (Page::Together, "together"),
+        (Page::Timer, "timer"),
         (Page::Reminders, "reminders"),
         (Page::Appointments, "appointments"),
         (Page::Inspector, "inspector_pack"),
@@ -221,9 +221,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         false,
                     ),
                 );
-            harness.state_mut().0.open_menu();
-            harness.run_ok();
-            harness.state_mut().0.show_page(page);
+            harness.state_mut().0.open_menu(page);
             harness.run_steps(6);
             // The photos come from a thread.
             std::thread::sleep(std::time::Duration::from_millis(200));

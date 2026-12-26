@@ -290,44 +290,13 @@ fn stays_behind_the_windows_unless_it_is_needed() {
     let at = stage.controller.anchor - vec2(0.0, 100.0);
     stage.on_pointer(PointerEvent::Pressed(MouseButton::Right), at);
     stage.on_pointer(PointerEvent::Released(MouseButton::Right), at);
+    assert!(!stage.is_behind(), "the ring can be read");
+    stage.on_ui(UiEvent::MenuWanted(Page::System));
     assert!(!stage.is_behind(), "the menu can be read");
     told(&mut stage);
     stage.on_ui(UiEvent::MenuClosed);
     assert!(stage.is_behind());
     assert_eq!(told(&mut stage), [StageToDaemon::KeepKeys]);
-}
-
-#[test]
-fn opens_the_menu_with_a_right_click() {
-    let mut stage = stage();
-    let at = stage.controller.anchor - vec2(0.0, 100.0);
-    let click = |stage: &mut Stage| {
-        stage.on_pointer(PointerEvent::Pressed(MouseButton::Right), at);
-        stage.on_pointer(PointerEvent::Released(MouseButton::Right), at);
-        stage.take_ui_commands()
-    };
-    assert_eq!(click(&mut stage), [UiCommand::OpenMenu]);
-    run(&mut stage, 2.0);
-    assert!(stage.frame_time() < 0.01, "smooth while the menu is open");
-    assert_eq!(click(&mut stage), [UiCommand::CloseMenu]);
-    assert_eq!(click(&mut stage), [UiCommand::OpenMenu]);
-    stage.on_ui(UiEvent::MenuClosed);
-    assert_eq!(
-        click(&mut stage),
-        [UiCommand::OpenMenu],
-        "knows that it closed itself"
-    );
-    stage.on_ui(UiEvent::MenuClosed);
-    run(&mut stage, 1.0);
-    assert!(
-        stage.frame_time() > 0.03,
-        "saves energy when it only stands there"
-    );
-    stage.on_pointer(
-        PointerEvent::Pressed(MouseButton::Right),
-        at + vec2(400.0, 0.0),
-    );
-    assert!(stage.take_ui_commands().is_empty(), "not beside the figure");
 }
 
 #[test]
@@ -350,7 +319,7 @@ fn charades_shows_its_answers_until_it_is_over() {
 }
 
 #[test]
-fn a_middle_click_opens_the_ring_and_closes_it() {
+fn right_and_middle_clicks_open_the_ring_and_close_it() {
     let mut stage = stage();
     let at = stage.controller.anchor - vec2(0.0, 100.0);
     let beside = at + vec2(900.0, 0.0);
@@ -359,15 +328,24 @@ fn a_middle_click_opens_the_ring_and_closes_it() {
         stage.on_pointer(PointerEvent::Released(button), at);
         stage.take_ui_commands()
     };
-    assert_eq!(
-        click(&mut stage, MouseButton::Middle, at),
-        [UiCommand::OpenRing]
-    );
-    assert!(stage.is_ring_open());
-    assert_eq!(
-        click(&mut stage, MouseButton::Middle, at),
-        [UiCommand::CloseRing]
-    );
+    for (first, second) in [
+        (MouseButton::Right, MouseButton::Right),
+        (MouseButton::Middle, MouseButton::Right),
+        (MouseButton::Right, MouseButton::Left),
+    ] {
+        assert_eq!(click(&mut stage, first, at), [UiCommand::OpenRing]);
+        assert!(stage.is_ring_open());
+        assert_eq!(click(&mut stage, second, at), [UiCommand::CloseRing]);
+    }
+    assert!(click(&mut stage, MouseButton::Right, beside).is_empty());
+
+    // Smooth while it is open; saves energy when it only stands there.
+    click(&mut stage, MouseButton::Right, at);
+    run(&mut stage, 2.0);
+    assert!(stage.frame_time() < 0.01);
+    stage.on_ui(UiEvent::RingClosed);
+    run(&mut stage, 1.0);
+    assert!(stage.frame_time() > 0.03);
 
     // A click elsewhere on the desktop.
     click(&mut stage, MouseButton::Middle, at);
@@ -376,38 +354,51 @@ fn a_middle_click_opens_the_ring_and_closes_it() {
     stage.pressed_anywhere(beside);
     assert_eq!(stage.take_ui_commands(), [UiCommand::CloseRing]);
 
-    // Left alone for a while.
-    click(&mut stage, MouseButton::Middle, at);
-    stage.update(DT, Some(beside));
-    for _ in 0..(crate::ring::PATIENCE_S / DT) as usize - 30 {
+    // Left alone for a while, but longer if something was written.
+    for (writes, stays) in [
+        (false, crate::ring::PATIENCE_S),
+        (true, crate::ring::WRITING_S),
+    ] {
+        click(&mut stage, MouseButton::Right, at);
         stage.update(DT, Some(beside));
+        if writes {
+            stage.on_ui(UiEvent::RingUsed);
+        }
+        for _ in 0..(stays / DT) as usize - 30 {
+            stage.update(DT, Some(beside));
+        }
+        assert!(stage.is_ring_open());
+        for _ in 0..60 {
+            stage.update(DT, Some(beside));
+        }
+        assert!(!stage.is_ring_open());
+        assert!(stage.take_ui_commands().contains(&UiCommand::CloseRing));
     }
-    assert!(stage.is_ring_open());
-    for _ in 0..60 {
-        stage.update(DT, Some(beside));
-    }
-    assert!(!stage.is_ring_open());
-    assert!(stage.take_ui_commands().contains(&UiCommand::CloseRing));
+}
 
-    // The menu takes its place.
-    click(&mut stage, MouseButton::Middle, at);
-    assert_eq!(
-        click(&mut stage, MouseButton::Right, at),
-        [UiCommand::CloseRing, UiCommand::OpenMenu]
-    );
-    assert_eq!(
-        click(&mut stage, MouseButton::Middle, at),
-        [UiCommand::CloseMenu, UiCommand::OpenRing]
-    );
-    stage.on_ui(UiEvent::MenuWanted { settings: true });
+#[test]
+fn ring_and_menu_take_turns() {
+    let mut stage = stage();
+    let at = stage.controller.anchor - vec2(0.0, 100.0);
+    let click = |stage: &mut Stage| {
+        stage.on_pointer(PointerEvent::Pressed(MouseButton::Right), at);
+        stage.on_pointer(PointerEvent::Released(MouseButton::Right), at);
+        stage.take_ui_commands()
+    };
+    click(&mut stage);
+    stage.on_ui(UiEvent::MenuWanted(Page::Album));
     assert_eq!(
         stage.take_ui_commands(),
-        [
-            UiCommand::CloseRing,
-            UiCommand::OpenMenu,
-            UiCommand::ShowSettings
-        ]
+        [UiCommand::CloseRing, UiCommand::OpenMenu(Page::Album)]
     );
+    assert!(!stage.is_ring_open());
+    assert_eq!(click(&mut stage), [UiCommand::CloseMenu]);
+    // Back from a page.
+    stage.on_ui(UiEvent::MenuWanted(Page::Tasks));
+    let _ = stage.take_ui_commands();
+    stage.on_ui(UiEvent::MenuClosed);
+    stage.on_ui(UiEvent::RingWanted);
+    assert_eq!(stage.take_ui_commands(), [UiCommand::OpenRing]);
 }
 
 #[test]
@@ -1173,13 +1164,7 @@ fn starts_games_when_told_to() {
         game: StageGame::FourInARow,
     });
     let commands = stage.take_ui_commands();
-    assert_eq!(
-        commands,
-        [
-            UiCommand::OpenMenu,
-            UiCommand::ShowBoard(StageGame::FourInARow)
-        ]
-    );
+    assert_eq!(commands, [UiCommand::OpenMenu(Page::Four)]);
     stage.on_message(DaemonToStage::StartGame {
         game: StageGame::HideAndSeek,
     });
@@ -1316,7 +1301,7 @@ fn tells_that_it_is_only_busy_with_its_menu() {
         .next_back()
     };
     assert_eq!(last(&mut stage), Some((false, false)));
-    stage.on_ui(UiEvent::MenuWanted { settings: false });
+    stage.on_ui(UiEvent::MenuWanted(Page::Figure));
     run(&mut stage, 0.5);
     assert_eq!(last(&mut stage), Some((true, true)));
     stage.on_message(push(5));

@@ -8,8 +8,10 @@ use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage,
     FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, NoteLook, OnlineFigure, SkillItem,
-    StageGame, StageToDaemon, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
+    StageToDaemon, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
+
+use nudgeling_stage_ui::Page;
 
 use crate::geom::Rect;
 
@@ -240,15 +242,12 @@ pub enum UiCommand {
         at: Vec2,
         side: f32,
     },
-    OpenMenu,
+    /// Opens the menu on this page, or turns to it.
+    OpenMenu(Page),
     CloseMenu,
-    /// Turns the open menu to the settings.
-    ShowSettings,
-    /// The ring of common actions around the figure.
+    /// The ring around the figure.
     OpenRing,
     CloseRing,
-    /// Shows the board of this game in the open menu.
-    ShowBoard(StageGame),
 }
 
 /// What the user did in the UI.
@@ -264,11 +263,12 @@ pub enum UiEvent {
     Inspect(Option<nudgeling_stage_ui::InspectTarget>),
     FoodChosen(Food),
     HideAndSeekWanted,
-    /// The menu, to write or for the settings.
-    MenuWanted {
-        settings: bool,
-    },
-    BoardWanted(StageGame),
+    /// This page of the menu.
+    MenuWanted(Page),
+    /// The ring instead of the menu.
+    RingWanted,
+    /// The user writes in the ring.
+    RingUsed,
     /// The ring closed.
     RingClosed,
     FigureChosen(String),

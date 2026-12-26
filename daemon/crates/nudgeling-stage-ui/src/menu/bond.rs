@@ -1,0 +1,79 @@
+//! How close the two are and what the figure lacks, on top of the album.
+
+use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Vec2, pos2, vec2};
+
+use super::View;
+use crate::draw;
+use crate::model::{Bond, InnerLife};
+use crate::style::{DIM, GOOD, HEART, SMALL_PX, TEXT, WAITING};
+use crate::text::{self, T};
+use crate::widgets;
+
+/// Below this it shows that it lacks something (percent).
+pub(crate) const LOW: u8 = 25;
+
+/// How close the two are.
+pub(super) fn friendship(ui: &mut egui::Ui, view: &View<'_>, bond: &Bond) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (heart, _) = ui.allocate_exact_size(vec2(12.0, 16.0), Sense::hover());
+            draw::heart(ui.painter(), heart.center(), 6.0, HEART, Stroke::NONE);
+            let line = text::together(view.language, &bond.title, bond.days);
+            ui.label(egui::RichText::new(line).size(13.0).color(HEART));
+        });
+        let (bar, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+        let round = CornerRadius::same(3);
+        ui.painter()
+            .rect_filled(bar, round, egui::Color32::from_white_alpha(26));
+        let share = bond.progress.clamp(0.0, 1.0);
+        let filled = Rect::from_min_size(bar.min, Vec2::new(bar.width() * share, bar.height()));
+        ui.painter().rect_filled(filled, round, HEART);
+    });
+}
+
+/// What it lacks, how it feels and what it would like.
+pub(super) fn inner_life(ui: &mut egui::Ui, view: &View<'_>, inner: &InnerLife) {
+    let needs = inner.needs;
+    let bars = [
+        (T::Rest, needs.rest),
+        (T::Fullness, needs.food),
+        (T::Closeness, needs.closeness),
+        (T::Fun, needs.play),
+        (T::Curiosity, needs.curiosity),
+    ];
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        if !inner.feeling.is_empty() {
+            widgets::text(ui, &inner.feeling, TEXT, 13.0);
+        }
+        if let Some(wish) = &inner.wish {
+            let words = format!("{}: {wish}", view.t(T::WishesFor));
+            widgets::text(ui, &words, WAITING, 13.0);
+        }
+        ui.horizontal(|ui| {
+            let gap = 8.0;
+            ui.spacing_mut().item_spacing.x = gap;
+            let width = (ui.available_width() - gap * 4.0) / 5.0;
+            for (name, percent) in bars {
+                let name = view.t(name);
+                let (place, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
+                let painter = ui.painter();
+                let font = FontId::proportional(SMALL_PX);
+                painter.text(place.left_top(), Align2::LEFT_TOP, name, font, DIM);
+                let bar = Rect::from_min_max(pos2(place.left(), place.bottom() - 5.0), place.max);
+                let round = CornerRadius::same(2);
+                painter.rect_filled(bar, round, egui::Color32::from_white_alpha(26));
+                let share = f32::from(percent.min(100)) / 100.0;
+                let size = vec2(bar.width() * share, bar.height());
+                let color = if percent < LOW { WAITING } else { GOOD };
+                painter.rect_filled(Rect::from_min_size(bar.min, size), round, color);
+                response.widget_info(|| {
+                    let label = format!("{name}: {percent} %");
+                    egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, label)
+                });
+            }
+        });
+    });
+}

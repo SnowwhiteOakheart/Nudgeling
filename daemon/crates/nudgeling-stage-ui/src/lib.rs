@@ -17,6 +17,7 @@ mod notes;
 mod radial;
 mod random;
 pub mod style;
+mod talk;
 pub mod text;
 pub mod tictactoe;
 mod ui;

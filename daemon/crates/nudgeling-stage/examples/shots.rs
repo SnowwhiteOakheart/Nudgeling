@@ -91,7 +91,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
+            "menu" | "text" | "timer" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -111,6 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let f = s.stage.ui().figure;
                     Vec2::new(w.x as f32, w.y as f32) + f.center()
                 };
+                s.tell(json!({"type": "shortcuts", "layer": "Strg+Alt+U"}))?;
                 s.click(MouseButton::Right, at);
                 s.play(0.3);
                 let devices = json!({"type": "audio_devices", "outputs": [], "inputs": [
@@ -118,49 +119,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {"id": "b", "name": "Mikrofonarray am Bildschirm im Arbeitszimmer (USB Audio Device)"}],
                     "input": {"id": "c", "name": "Kopfhörer (Headset)"}});
                 match name.as_str() {
-                    "field" => {}
+                    "menu" => {}
                     "text" => {
                         let text = "Kannst du mir kurz helfen? Ich suche eine nette Idee für den zweiten Weihnachtstag, am liebsten draußen.\nUnd erinner mich um drei an den Kuchen.";
                         s.pending.push(Event::Text(text.to_owned()));
                     }
-                    "together" => s.front.show_page(Page::Together),
-                    "figure" => s.front.show_page(Page::Figure),
-                    "behaviour" => s.front.show_page(Page::Behaviour),
-                    "about" => s.front.show_page(Page::About),
+                    "timer" => s.stage.on_ui(UiEvent::MenuWanted(Page::Timer)),
+                    "figure" => s.stage.on_ui(UiEvent::MenuWanted(Page::Figure)),
+                    "behaviour" => s.stage.on_ui(UiEvent::MenuWanted(Page::Behaviour)),
+                    "about" => s.stage.on_ui(UiEvent::MenuWanted(Page::About)),
                     "voice" => {
                         s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": true}))?;
                         s.tell(json!({"type": "shortcuts", "talk": "Maustaste 4", "layer": "Strg+Alt+U"}))?;
                         s.tell(devices.clone())?;
-                        s.front.show_page(Page::Voice);
+                        s.stage.on_ui(UiEvent::MenuWanted(Page::Voice));
                     }
                     "microphones" => {
                         s.tell(devices.clone())?;
-                        s.front.show_page(Page::Microphones);
+                        s.stage.on_ui(UiEvent::MenuWanted(Page::Microphones));
                     }
-                    "system" => s.front.show_page(Page::System),
-                    "figures" => s.front.show_page(Page::Figures),
-                    "inspector" => s.front.show_page(Page::Inspector),
+                    "system" => s.stage.on_ui(UiEvent::MenuWanted(Page::System)),
+                    "figures" => s.stage.on_ui(UiEvent::MenuWanted(Page::Figures)),
+                    "inspector" => s.stage.on_ui(UiEvent::MenuWanted(Page::Inspector)),
                     "weather" => {
                         s.tell(json!({"type": "weather_place", "can_locate": true, "problem": "not_found"}))?;
-                        s.front.show_page(Page::Weather);
+                        s.stage.on_ui(UiEvent::MenuWanted(Page::Weather));
                     }
                     "weather_place" => {
                         s.tell(json!({"type": "weather_place", "name": "Neustadt an der Weinstraße, Rheinland-Pfalz, Deutschland"}))?;
-                        s.front.show_page(Page::Weather);
+                        s.stage.on_ui(UiEvent::MenuWanted(Page::Weather));
                     }
-                    "album" => s.front.show_page(Page::Album),
-                    "diary" => s.front.show_page(Page::Diary),
-                    "wardrobe" => s.front.show_page(Page::Wardrobe),
-                    "tasks" => s.front.show_page(Page::Tasks),
-                    "four" => s.front.show_page(Page::Four),
+                    "album" => s.stage.on_ui(UiEvent::MenuWanted(Page::Album)),
+                    "diary" => s.stage.on_ui(UiEvent::MenuWanted(Page::Diary)),
+                    "wardrobe" => s.stage.on_ui(UiEvent::MenuWanted(Page::Wardrobe)),
+                    "tasks" => s.stage.on_ui(UiEvent::MenuWanted(Page::Tasks)),
+                    "four" => s.stage.on_ui(UiEvent::MenuWanted(Page::Four)),
                     "more_figures" => {
                         let figure = |title: &str, fan: bool| json!({"id": title, "title": title, "megabytes": 15, "is_fan_made": fan});
                         s.tell(json!({"type": "online_figures", "items": [
                             figure("Ada Kern", false), figure("Leo Winter", false), figure("Dr. Idris Vale", false),
                             figure("Mira Dämmerfrost", true), figure("Rem", true)]}))?;
-                        s.front.show_page(Page::MoreFigures);
+                        s.stage.on_ui(UiEvent::MenuWanted(Page::MoreFigures));
                     }
-                    _ => s.front.show_page(Page::Home),
+                    _ => {}
                 }
             }
             // "charades", "charades_en": the answers beside the figure.
@@ -177,7 +178,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "charades", "choices": choices, "wrong": [2], "round": 2, "rounds": 5, "score": 1}))?;
                 s.play(1.0);
             }
-            // The ring of a middle click: "ring", "ring_food", "ring_games";
+            // The ring: "ring", "ring_food", "ring_games", "ring_more", "ring_busy", "ring_day", "ring_away";
             // "_en" for English, "_edge" at the edge of the screen.
             ring if ring.starts_with("ring") => {
                 let language = if ring.contains("_en") { "en" } else { "de" };
@@ -199,15 +200,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.pointer = at;
                 s.click(MouseButton::Middle, at);
                 s.play(0.2);
-                let key = if ring.contains("_food") {
-                    Some(egui::Key::Num2)
-                } else if ring.contains("_games") {
-                    Some(egui::Key::Num3)
-                } else {
-                    None
+                // So many steps to the slice; more games are behind the last game.
+                let steps: &[usize] = match ring.split('_').nth(1) {
+                    Some("food") => &[1],
+                    Some("games") => &[2],
+                    Some("more") => &[2, 7],
+                    Some("busy") => &[3],
+                    Some("day") => &[4],
+                    Some("away") => &[7],
+                    _ => &[],
                 };
-                if let Some(key) = key {
-                    s.press(key);
+                // Nor does the pointer choose.
+                s.pointer = Vec2::ZERO;
+                for &steps in steps {
+                    for _ in 0..steps {
+                        s.press(egui::Key::ArrowRight);
+                        s.play(0.05);
+                    }
+                    s.press(egui::Key::Enter);
                     s.play(0.2);
                 }
                 // One is chosen, to see how that looks.

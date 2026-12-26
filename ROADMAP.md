@@ -50,7 +50,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 - Holding a key to talk does not work while a program with administrator rights is in front.
 - The mouth moves by vowels guessed from the sound, not by phonemes.
-- The ring on the middle mouse button does not close by a click elsewhere on Wayland.
+- The wheel around the figure does not close by a click elsewhere on Wayland.
 
 ## Ideas, not planned
 

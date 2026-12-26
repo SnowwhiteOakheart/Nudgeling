@@ -78,7 +78,7 @@ impl Ui {
             self.bubble.close_any_question();
         }
         self.ring
-            .show(ctx, input, self.menu.language(input), &mut self.events);
+            .show(ctx, &self.menu.view(input, now), &mut self.events);
         self.menu.show(ctx, input, &mut self.events);
         let language = self.menu.language(input);
         if self.menu.rect().is_none() && !self.ring.is_open() {
@@ -139,7 +139,7 @@ impl Ui {
         self.effects.count()
     }
 
-    /// Opens the ring of common actions around the figure.
+    /// Opens the ring around the figure, with the field to write in below it.
     pub fn open_ring(&mut self) {
         self.ring.open();
     }
@@ -155,23 +155,14 @@ impl Ui {
         self.ring.is_open()
     }
 
-    /// Opens the menu on its first page.
-    pub fn open_menu(&mut self) {
-        self.menu.open();
+    /// Opens the menu on this page, or turns to it.
+    pub fn open_menu(&mut self, page: Page) {
+        self.menu.open(page, &mut self.events);
     }
 
     /// Closes it; reported as [`UiEvent::MenuClosed`].
     pub fn close_menu(&mut self) {
         self.menu.close(&mut self.events);
-    }
-
-    /// Opens or closes it, as a right click on the figure does.
-    pub fn toggle_menu(&mut self) {
-        if self.menu.is_open() {
-            self.close_menu();
-        } else {
-            self.open_menu();
-        }
     }
 
     /// Whether the menu is on screen.

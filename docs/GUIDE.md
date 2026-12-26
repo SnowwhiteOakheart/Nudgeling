@@ -35,12 +35,17 @@ A tap on the shoulder makes it turn to you, a poke in the side tickles, slow str
 desktop, and it comes to look. A click on the title bar of a window brings it up there.
 It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it falls over.
 **Carry it** by dragging: it dangles from the hand or foot you
-hold, and let go above a window it sits down there. **Right-click** it to write to it: Enter
-sends, Shift+Enter starts a new line, and "More" unfolds the menu with everything else.
-A **middle click** opens a small ring with the usual things instead: write, feed, play, rest, behind your windows, settings and
-hide. Arrows or Tab choose, Enter or a number does it, Escape goes back. It closes by a click elsewhere and after a few seconds
-without the pointer.
-Choose "Quit" there and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
+hold, and let go above a window it sits down there. **Right-click** it (or click it with
+the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
+
+* **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do
+* **Your day** has your tasks, reminders, appointments and timers
+* **Album** shows how the two of you get on, how your companion feels, its diary and its photos
+* **Settings**, and **Make room** to put it behind your windows, hide it or quit
+
+As long as you have written nothing, arrows or Tab choose and Enter does it. Escape goes back. The wheel closes by a click elsewhere and
+after a few seconds without the pointer; what you have written is still there the next time.
+Choose "Quit" and it looks in from a corner of the screen, with a huge and very sad face, and asks whether you
 really mean it.
 
 **Now and then it vanishes**, and only its head looks in from a corner of the screen, giant and curious. A click shoos it
@@ -57,7 +62,7 @@ The album also keeps small pictures of first times, such as the first handstand.
 computer and are not part of the backups; the cross beside a picture deletes it. What
 you talked about only gets in if it may remember conversations.
 
-**Do things together**, on the pages "Together" and "Album" of the menu or by voice:
+**Do things together**, from the wheel or by voice:
 
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
   * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
