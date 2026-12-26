@@ -1,9 +1,10 @@
 //! Icons on the desktop, read through the shell's documented interfaces.
 //!
-//! Strictly read-only: nothing here selects, moves or changes an icon, a file
-//! or a setting, and nothing touches the memory of the Explorer.
+//! [`place`] gives icons another place, and only that: nothing here selects or
+//! opens an icon or changes a file or a setting, and nothing touches the memory
+//! of the Explorer. Everything else only reads.
 
-use nudgeling_protocol::ScreenRect;
+use nudgeling_protocol::{ScreenPoint, ScreenRect};
 use windows::Win32::Foundation::{HWND, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
@@ -16,11 +17,11 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    CSIDL_DESKTOP, FOLDERVIEWMODE, FWF_NOICONS, IFolderView2, IShellBrowser, IShellItem,
-    IShellItemImageFactory, IShellView, IShellWindows, SHCreateItemFromIDList,
+    CSIDL_DESKTOP, FOLDERVIEWMODE, FWF_AUTOARRANGE, FWF_NOICONS, IFolderView2, IShellBrowser,
+    IShellItem, IShellItemImageFactory, IShellView, IShellWindows, SHCreateItemFromIDList,
     SHCreateItemFromParsingName, SID_STopLevelBrowser, SIGDN, SIGDN_DESKTOPABSOLUTEPARSING,
-    SIGDN_NORMALDISPLAY, SIIGBF_ICONONLY, SVGIO_ALLVIEW, SWC_DESKTOP, SWFO_NEEDDISPATCH,
-    ShellWindows,
+    SIGDN_NORMALDISPLAY, SIIGBF_ICONONLY, SVGIO_ALLVIEW, SVSI_POSITIONITEM, SWC_DESKTOP,
+    SWFO_NEEDDISPATCH, ShellWindows,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GetShellWindow, IsHungAppWindow, IsWindowVisible,
@@ -74,16 +75,88 @@ impl Drop for Pidl {
 
 /// The user's icons; empty if there are none to see.
 pub(super) fn all() -> Result<Vec<DesktopIcon>> {
+    with_view(|view| {
+        let (folder, list) = (view.folder, view.list);
+        let (mut mode, mut side) = (FOLDERVIEWMODE::default(), 0);
+        // SAFETY: both out pointers are valid during the call.
+        unsafe { folder.GetViewModeAndIconSize(&raw mut mode, &raw mut side) }?;
+        // SAFETY: plain query on a live interface.
+        let count = unsafe { folder.ItemCount(SVGIO_ALLVIEW) }?;
+        // An icon that vanishes in between is left out.
+        Ok((0..count)
+            .filter_map(|index| icon(folder, list, side, index).ok())
+            .collect())
+    })
+    .map(Option::unwrap_or_default)
+}
+
+/// Gives the icons with these keys another place, all at once. `false` if
+/// there are none to see or the desktop arranges them by itself.
+pub(super) fn place(places: &[(String, ScreenPoint)]) -> Result<bool> {
+    let placed = with_view(|view| {
+        let (folder, list) = (view.folder, view.list);
+        if view.flags & FWF_AUTOARRANGE.0 as u32 != 0 {
+            return Ok(false);
+        }
+        let (mut mode, mut side) = (FOLDERVIEWMODE::default(), 0);
+        // SAFETY: both out pointers are valid during the call.
+        unsafe { folder.GetViewModeAndIconSize(&raw mut mode, &raw mut side) }?;
+        // SAFETY: plain query on a live interface.
+        let count = unsafe { folder.ItemCount(SVGIO_ALLVIEW) }?;
+        let (mut items, mut points) = (Vec::new(), Vec::new());
+        for index in 0..count {
+            // SAFETY: plain query; the result is freed by `Pidl`.
+            let Ok(pidl) = (unsafe { folder.Item(index) }).map(Pidl) else {
+                continue;
+            };
+            // SAFETY: `pidl` is alive, see `icon`.
+            let item: Result<IShellItem> = unsafe { SHCreateItemFromIDList(pidl.0) };
+            let Ok(id) = item.and_then(|item| name(&item, SIGDN_DESKTOPABSOLUTEPARSING)) else {
+                continue;
+            };
+            if let Some((_, to)) = places.iter().find(|(wanted, _)| *wanted == id) {
+                points.push(in_list(list, *to, side));
+                items.push(pidl);
+            }
+        }
+        if items.is_empty() {
+            return Ok(false);
+        }
+        let names: Vec<*const ITEMIDLIST> = items.iter().map(|p| p.0.cast_const()).collect();
+        // SAFETY: both arrays hold one entry per item and outlive the call, the
+        // names in `items` as well. The flag says: position only.
+        unsafe {
+            folder.SelectAndPositionItems(
+                u32::try_from(names.len()).unwrap_or(0),
+                names.as_ptr(),
+                Some(points.as_ptr()),
+                SVSI_POSITIONITEM.0 as u32,
+            )
+        }?;
+        Ok(true)
+    })?;
+    Ok(placed.unwrap_or(false))
+}
+
+/// The desktop while somebody looks at its icons.
+struct View<'a> {
+    folder: &'a IFolderView2,
+    list: HWND,
+    flags: u32,
+}
+
+/// `None` if there are no icons to see.
+fn with_view<T>(task: impl FnOnce(&View<'_>) -> Result<T>) -> Result<Option<T>> {
     // SAFETY: plain queries. Calls into a program that hangs would hang too.
     let shell = unsafe { GetShellWindow() };
     // SAFETY: as above.
     if shell.is_invalid() || unsafe { IsHungAppWindow(shell) }.as_bool() {
-        return Ok(Vec::new());
+        return Ok(None);
     }
     // Before all interfaces, so that it is dropped after them.
     let _com = Com::start();
     let Some(view) = desktop_view()? else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     // SAFETY: plain query on a live interface.
     let window = unsafe { view.GetWindow() }?;
@@ -96,17 +169,32 @@ pub(super) fn all() -> Result<Vec<DesktopIcon>> {
     // SAFETY: plain query on a handle.
     let visible = unsafe { IsWindowVisible(list) }.as_bool();
     if !visible || flags & FWF_NOICONS.0 as u32 != 0 {
-        return Ok(Vec::new());
+        return Ok(None);
     }
-    let (mut mode, mut side) = (FOLDERVIEWMODE::default(), 0);
-    // SAFETY: both out pointers are valid during the call.
-    unsafe { folder.GetViewModeAndIconSize(&raw mut mode, &raw mut side) }?;
-    // SAFETY: plain query on a live interface.
-    let count = unsafe { folder.ItemCount(SVGIO_ALLVIEW) }?;
-    // An icon that vanishes in between is left out.
-    Ok((0..count)
-        .filter_map(|index| icon(&folder, list, side, index).ok())
-        .collect())
+    task(&View {
+        folder: &folder,
+        list,
+        flags,
+    })
+    .map(Some)
+}
+
+/// The other way round than [`on_screen`].
+fn in_list(list: HWND, at: ScreenPoint, side: i32) -> POINT {
+    let mut corners = [
+        POINT { x: at.x, y: at.y },
+        POINT {
+            x: at.x + side,
+            y: at.y + side,
+        },
+    ];
+    // SAFETY: the slice carries its length.
+    unsafe { MapWindowPoints(None, Some(list), &mut corners) };
+    let [a, b] = corners;
+    POINT {
+        x: a.x.min(b.x),
+        y: a.y.min(b.y),
+    }
 }
 
 /// The view of the desktop; `None` if no Explorer shows one.

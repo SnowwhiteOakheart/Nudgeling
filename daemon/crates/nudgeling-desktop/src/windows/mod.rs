@@ -50,23 +50,25 @@ use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow,
-    GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, LWA_ALPHA, SW_HIDE,
-    SW_MAXIMIZE, SW_RESTORE, SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
-    SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos,
-    ShowWindowAsync, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_THICKFRAME,
+    EnumWindows, GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetCursorPos,
+    GetForegroundWindow, GetShellWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
+    GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
+    LWA_ALPHA, SW_HIDE, SW_MAXIMIZE, SW_RESTORE, SW_SHOWNA, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, ShowWindowAsync, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_THICKFRAME, WindowFromPoint,
 };
 use windows::core::BOOL;
 
 pub use test_window::TestWindow;
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, IconPicture, Picture,
-    Playing, Power, ProcessorTime, Result, WindowInfo,
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, Hit, IconPicture,
+    Picture, Playing, Power, ProcessorTime, Result, WindowInfo,
 };
 
 /// Window classes that belong to the shell and must never be touched.
@@ -523,6 +525,48 @@ impl DesktopAdapter for Win32Desktop {
 
     fn icon_picture(&self, icon: &DesktopIcon, side: u16) -> Result<Option<IconPicture>> {
         icons::picture(&icon.id, side).map_err(|e| os_error(&e))
+    }
+
+    fn place_icons(&self, places: &[(String, ScreenPoint)]) -> Result<()> {
+        if icons::place(places).map_err(|e| os_error(&e))? {
+            return Ok(());
+        }
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "place_icons",
+            hint: "the desktop arranges its icons by itself or shows none",
+        })
+    }
+
+    fn primary_button(&self) -> Result<bool> {
+        // SAFETY: takes a number, touches no memory. The sign says "down", the
+        // lowest bit "pressed since the last call".
+        Ok(unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) } != 0)
+    }
+
+    fn hit_at(&self, point: ScreenPoint) -> Result<Hit> {
+        let at = POINT {
+            x: point.x,
+            y: point.y,
+        };
+        // SAFETY: plain queries; an invalid handle is answered with none.
+        let root = unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) };
+        if root.is_invalid() {
+            return Ok(Hit::Other);
+        }
+        if matches!(window_class(root).as_str(), "Progman" | "WorkerW") {
+            return Ok(Hit::Desktop);
+        }
+        let is_excluded = self
+            .excluded_pids
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&window_pid(root));
+        Ok(if is_excluded {
+            Hit::Other
+        } else {
+            Hit::Window(to_id(root))
+        })
     }
 
     fn exclude_process(&self, process_id: u32) {

@@ -155,6 +155,7 @@ impl Controller {
         if self.perch.state == Perch::None || window != self.perch.window {
             return;
         }
+        self.seat_moved(self.perch.seat, seat);
         self.perch.seat = seat;
         self.perch.moved_at = self.time;
         if self.perch.state == Perch::Approach && self.walk.is_moving {
@@ -236,6 +237,7 @@ impl Controller {
         if self.perch.hands_on_edge
             && !(Perch::Jump..=Perch::PullUp).contains(&self.perch.state)
             && self.perch.state != Perch::Peek
+            && !self.is_riding()
         {
             self.perch.hands_on_edge = false;
             self.set_hands_px(self.anchor, self.anchor, 0.0);

@@ -7,6 +7,8 @@
 //! typing. In the quiet hours it sleeps and starts nothing by itself. Alarms are
 //! the user's own wish and always ring.
 
+mod mischief;
+
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -41,6 +43,7 @@ use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::mischief::Knock;
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
@@ -500,7 +503,7 @@ pub struct Life {
     /// A friend is there: it stays and starts nothing by itself.
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
-    shown: Arc<Mutex<[Option<DaemonToStage>; 8]>>,
+    shown: Arc<Mutex<[Option<DaemonToStage>; 9]>>,
     /// The pictures in its album.
     photos: Arc<OnceLock<Photos>>,
     /// What the stage knows of its keepsakes.
@@ -508,6 +511,10 @@ pub struct Life {
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
+    /// It runs after the pointer to shove it, as a prank.
+    swats: Arc<Mutex<bool>>,
+    /// The icons it moved.
+    untidy: Arc<Mutex<mischief::Untidy>>,
 }
 
 /// What it notices of the user's work.
@@ -597,6 +604,8 @@ impl Life {
             initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
             nudges: None,
             notices: Arc::default(),
+            swats: Arc::default(),
+            untidy: Arc::default(),
         }
     }
 
@@ -1262,12 +1271,12 @@ impl Life {
             overlay: Some(overlay),
             ..StageView::default()
         };
-        *self.lock_shown() = [const { None }; 8];
+        *self.lock_shown() = [const { None }; 9];
         *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
     }
 
-    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 8]> {
+    fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 9]> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -1300,6 +1309,9 @@ impl Life {
             };
             let posture = DaemonToStage::SetPosture {
                 posture: companion.posture(now, mood),
+            };
+            let ride = DaemonToStage::SetRide {
+                how: companion.ride(),
             };
             let clocks = DaemonToStage::Clocks {
                 alarms: state
@@ -1337,7 +1349,7 @@ impl Life {
                 photos.stick_into(&mut album);
             }
             [
-                inner, character, posture, clocks, day, tasks, album, fitness,
+                inner, character, posture, ride, clocks, day, tasks, album, fitness,
             ]
         };
         let mut shown = self.lock_shown();
@@ -1836,7 +1848,7 @@ impl Life {
 
     /// The user petted or poked the avatar.
     pub fn touched(&self, touch: TouchKind, zone: TouchZone) {
-        let petted = touch == TouchKind::Stroke || zone == TouchZone::Head;
+        let petted = touch != TouchKind::Tap || zone == TouchZone::Head;
         let mood = self.lock_mood().snapshot().label;
         let sleepy = mood == MoodLabel::Sleepy;
         let spot = self.lock_stage().spot();
@@ -1850,7 +1862,17 @@ impl Life {
                 let is_shy = reaction.stimulus == Some(Stimulus::Startled);
                 (reaction, is_shy)
             } else {
-                let reaction = companion.touched(now, petted, sleepy, spot);
+                let asks = (zone == TouchZone::Shoulder && !petted && !sleepy)
+                    .then(|| companion.tapped(now))
+                    .flatten();
+                let reaction = asks.unwrap_or_else(|| {
+                    let usual = companion.touched(now, petted, sleepy, spot);
+                    match (touch, zone) {
+                        (TouchKind::Caress, _) => companion.caressed(usual),
+                        (TouchKind::Tap, TouchZone::Side) => companion.side_poked(usual),
+                        _ => usual,
+                    }
+                });
                 let is_petted = reaction.stimulus == Some(Stimulus::Petted);
                 (companion.take_granted().unwrap_or(reaction), is_petted)
             }
@@ -2191,6 +2213,7 @@ impl Life {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut next_save = Instant::now();
         let mut bell = Bell::new();
+        self.tidies_up_at_start().await;
         loop {
             tokio::select! {
                 () = shutdown.cancelled() => break,
@@ -2212,6 +2235,7 @@ impl Life {
         if let Some((runner, _)) = &self.nudges {
             runner.give_back(true);
         }
+        self.puts_icons_back().await;
         self.feel_typing(Now::at(&Local::now()), false);
         let ears = self.lock_ears().take();
         drop(ears);
@@ -2239,7 +2263,9 @@ impl Life {
         let held = self.everyday.discretion_at(now.ms);
         lock(&self.companion).set_discreet(!held.may_tell_private());
         self.everyday.clear_past(now.ms);
+        lock(&self.companion).set_may_prank(settings.mischief);
         self.keeps_home(held);
+        self.tidies().await;
         let quiet = is_quiet(
             now.minute,
             (settings.quiet_hours.from, settings.quiet_hours.to),
@@ -2884,6 +2910,13 @@ impl Life {
                 true
             }
             IdleAction::PeekFromCorner => false,
+            IdleAction::Prank(prank) => match self.prank(prank).await {
+                Ok(()) => true,
+                Err(why) => {
+                    tracing::debug!(why, ?prank, "no prank");
+                    false
+                }
+            },
             IdleAction::Watch => {
                 if lively {
                     self.watch();
@@ -3007,6 +3040,7 @@ fn store(memory: &dyn MemoryStore, state: &CompanionState) -> anyhow::Result<()>
 mod tests {
     use super::*;
     use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+    use nudgeling_brain::companion::play::Prank;
     use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_brain::mood::Personality;
     use nudgeling_desktop::MockDesktop;
@@ -3057,6 +3091,37 @@ mod tests {
             is_maximized: false,
             is_foreground: foreground,
         }
+    }
+
+    #[tokio::test]
+    async fn moved_icons_find_their_way_home_after_a_crash() {
+        let icon = |id: &str, x: i32| DesktopIcon {
+            id: id.into(),
+            name: id.into(),
+            rect: ScreenRect::new(x, 10, 48, 48),
+            is_recycle_bin: false,
+        };
+        let desktop = Arc::new(MockDesktop::new());
+        // They were swapped when the program ended, and noted before.
+        desktop.set_icons(vec![icon("a", 200), icon("b", 0)], false);
+        let memory = memory();
+        let noted = r#"[{"id":"a","from":{"x":0,"y":10},"to":{"x":200,"y":10}},
+            {"id":"b","from":{"x":200,"y":10},"to":{"x":0,"y":10}}]"#;
+        memory.set_fact("moved_icons", noted).expect("fact");
+        let life = life(Arc::clone(&desktop), Arc::clone(&memory));
+        life.tidies_up_at_start().await;
+        let home = vec![icon("a", 0), icon("b", 200)];
+        assert_eq!(desktop.desktop_icons().expect("icons"), home);
+        assert!(!life.puts_icons_back().await, "nothing left to do");
+        let left = memory.get_fact("moved_icons").expect("fact");
+        assert_eq!(left.as_deref(), Some("[]"));
+        assert_eq!(
+            life.may_prank(),
+            Err("the user has not allowed pranks in the settings")
+        );
+        let refused = life.prank(Prank::Icons).await;
+        assert!(refused.is_err());
+        assert_eq!(desktop.desktop_icons().expect("icons"), home);
     }
 
     #[tokio::test]

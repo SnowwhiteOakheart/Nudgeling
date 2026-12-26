@@ -3,8 +3,8 @@ use crate::figures::Figures;
 use crate::test_rig::{DT, TestRig, near};
 use nudgeling_protocol::DaemonToStage;
 use nudgeling_protocol::{
-    Food, Hand, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion, QuietHours,
-    Shown, Together, TouchKind, UiLanguage, WindowInteraction,
+    ChaseState, Food, Hand, HorizontalDirection, InterruptReason, KeyUse, Language, Locomotion,
+    QuietHours, Shake, Shown, Together, TouchKind, UiLanguage, WindowInteraction,
 };
 
 const PRIMARY: Monitor = Monitor {
@@ -90,6 +90,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         accessory: nudgeling_protocol::Accessory::None,
         accessories: Vec::new(),
         has_visitors: false,
+        mischief: false,
         makes_room: nudgeling_protocol::MakesRoom::Auto,
         looks_up: true,
         looks_for_updates: true,
@@ -1134,4 +1135,111 @@ fn takes_a_portrait_once_it_stands_there() {
     stage.controller.visible = true;
     run(&mut stage, 1.0);
     assert!(!takes(&mut stage));
+}
+
+#[test]
+fn shaken_on_its_window_it_holds_on_and_falls_off() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let seat = |x: i32| ScreenPoint::new(900 + x, 700);
+    let window = WindowId(3);
+    stage.on_message(DaemonToStage::SitOnWindow {
+        window,
+        seat: seat(0),
+    });
+    run(&mut stage, 12.0);
+    assert_eq!(stage.controller.seated_on(), Some(window));
+    let _ = told(&mut stage);
+    // Moving it somewhere is no shaking.
+    for i in 0..60 {
+        stage.on_message(DaemonToStage::SeatMoved {
+            window,
+            seat: seat(i * 8),
+        });
+        run(&mut stage, DT);
+    }
+    assert!(told(&mut stage).is_empty());
+    run(&mut stage, 2.0);
+    let shake = |stage: &mut Stage, seconds: f32, width: f32| {
+        for i in 0..(seconds / DT) as i32 {
+            let x = (i as f32 * DT * 14.0).sin() * width;
+            stage.on_message(DaemonToStage::SeatMoved {
+                window,
+                seat: seat(480 + x as i32),
+            });
+            run(stage, DT);
+        }
+    };
+    let shaken = |how| StageToDaemon::SeatShaken { how };
+    shake(&mut stage, 1.5, 40.0);
+    assert_eq!(told(&mut stage), [shaken(Shake::Rocks)]);
+    assert_eq!(stage.controller.seated_on(), Some(window), "it holds on");
+    shake(&mut stage, 3.0, 220.0);
+    let all = told(&mut stage);
+    assert!(
+        all.starts_with(&[shaken(Shake::Wild), shaken(Shake::ThrownOff)]),
+        "{all:?}"
+    );
+    assert_eq!(stage.controller.seated_on(), None);
+}
+
+#[test]
+fn runs_after_the_pointer_and_shoves_it() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let feet = stage.controller.anchor;
+    let far = feet + vec2(500.0, -60.0);
+    stage.update(DT, Some(far));
+    let _ = told(&mut stage);
+    stage.on_message(DaemonToStage::ChasePointer {
+        seconds: 9,
+        swats: true,
+    });
+    let mut shoved = false;
+    for _ in 0..(6.0 / DT) as i32 {
+        stage.update(DT, Some(far));
+        shoved |= stage
+            .take_requests()
+            .iter()
+            .any(|r| matches!(r, Request::MovePointer(_)));
+    }
+    let caught = StageToDaemon::Chase {
+        state: ChaseState::Caught,
+    };
+    assert_eq!(told(&mut stage), [caught]);
+    assert!(shoved, "with its hand");
+    // It gives up if it cannot reach it.
+    stage.on_message(DaemonToStage::ChasePointer {
+        seconds: 3,
+        swats: false,
+    });
+    let high = feet + vec2(-300.0, -900.0);
+    for _ in 0..(4.0 / DT) as i32 {
+        stage.update(DT, Some(high));
+    }
+    let escaped = StageToDaemon::Chase {
+        state: ChaseState::Escaped,
+    };
+    assert_eq!(told(&mut stage), [escaped]);
+}
+
+#[test]
+fn sees_a_pointer_waved_before_its_nose() {
+    let mut stage = stage();
+    run(&mut stage, 0.5);
+    let bounds = Rect::from(stage.controller.screen_bounds());
+    let nose = bounds.center() - vec2(0.0, bounds.size().y * 0.4);
+    let wave = |stage: &mut Stage, at: Vec2| {
+        for i in 0..100 {
+            let x = (i as f32 * DT * 12.0).sin() * bounds.size().y * 0.35;
+            stage.update(DT, Some(at + vec2(x, 0.0)));
+        }
+        told(stage)
+            .iter()
+            .filter(|m| **m == StageToDaemon::PointerWaved)
+            .count()
+    };
+    assert_eq!(wave(&mut stage, nose), 1);
+    let elsewhere = nose - vec2(900.0, 300.0);
+    assert_eq!(wave(&mut stage, elsewhere), 0);
 }

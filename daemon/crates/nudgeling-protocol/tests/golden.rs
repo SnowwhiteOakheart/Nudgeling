@@ -7,14 +7,14 @@
 
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
-    BallState, BlossomColor, BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage,
-    Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture, Hand,
-    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
-    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, NoteLook, OneLeg, OnlineFigure, Posture, QuietHours, ScreenPoint, ScreenRect, Shown,
-    SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone,
-    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    BallState, BlossomColor, BoardResult, CarryState, CatchItem, ChaseState, DaemonToStage,
+    Descent, DiaryPage, Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture,
+    Hand, HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse,
+    Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
+    MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, Posture, QuietHours, Ride, ScreenPoint,
+    ScreenRect, Shake, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
+    WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -432,6 +432,7 @@ fn stage_settings() {
             accessory: Accessory::TopHat,
             accessories: vec![Accessory::Glasses, Accessory::TopHat],
             has_visitors: false,
+            mischief: true,
             makes_room: MakesRoom::Auto,
             looks_up: true,
             looks_for_updates: true,
@@ -445,7 +446,7 @@ fn stage_settings() {
             "strict_needs": false, "reads_titles": true, "notices_typing": true,
             "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
-            "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
+            "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
             "looks_up": true,
             "looks_for_updates": true,
             "figure_voice": "ono_anna"
@@ -486,6 +487,7 @@ fn stage_settings() {
             starts_with_system: Some(true),
             accessory: Some(Accessory::PartyHat),
             has_visitors: None,
+            mischief: Some(true),
             makes_room: Some(MakesRoom::Never),
             looks_up: Some(false),
             looks_for_updates: Some(false),
@@ -493,7 +495,7 @@ fn stage_settings() {
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
-            "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
+            "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
@@ -1680,4 +1682,58 @@ fn name_and_looks_of_the_figure() {
         },
         json!({"type": "remove_photo", "id": "handstand"}),
     );
+}
+
+#[test]
+fn playing_without_a_menu() {
+    for (how, name) in [
+        (Ride::Clings, "clings"),
+        (Ride::Balances, "balances"),
+        (Ride::Enjoys, "enjoys"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::SetRide { how },
+            json!({"type": "set_ride", "how": name}),
+        );
+    }
+    assert_daemon(
+        &DaemonToStage::ChasePointer {
+            seconds: 9,
+            swats: true,
+        },
+        json!({"type": "chase_pointer", "seconds": 9, "swats": true}),
+    );
+    for (how, name) in [
+        (Shake::Rocks, "rocks"),
+        (Shake::Wild, "wild"),
+        (Shake::ThrownOff, "thrown_off"),
+    ] {
+        assert_stage(
+            &StageToDaemon::SeatShaken { how },
+            json!({"type": "seat_shaken", "how": name}),
+        );
+    }
+    assert_stage(
+        &StageToDaemon::PointerWaved,
+        json!({"type": "pointer_waved"}),
+    );
+    for (state, name) in [
+        (ChaseState::Caught, "caught"),
+        (ChaseState::Escaped, "escaped"),
+    ] {
+        assert_stage(
+            &StageToDaemon::Chase { state },
+            json!({"type": "chase", "state": name}),
+        );
+    }
+    for (touch, zone, names) in [
+        (TouchKind::Tap, TouchZone::Shoulder, ("tap", "shoulder")),
+        (TouchKind::Tap, TouchZone::Side, ("tap", "side")),
+        (TouchKind::Caress, TouchZone::Head, ("caress", "head")),
+    ] {
+        assert_stage(
+            &StageToDaemon::AvatarTouched { touch, zone },
+            json!({"type": "avatar_touched", "touch": names.0, "zone": names.1}),
+        );
+    }
 }

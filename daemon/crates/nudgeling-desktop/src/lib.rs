@@ -63,7 +63,7 @@ pub use picture::Picture;
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
 pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
 pub use types::{
-    BackendKind, Capabilities, DesktopIcon, Playing, Power, ProcessorTime, WindowInfo,
+    BackendKind, Capabilities, DesktopIcon, Hit, Playing, Power, ProcessorTime, WindowInfo,
 };
 
 /// Tells the user about an error of a program without a terminal and waits until
@@ -368,6 +368,47 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
             backend: self.backend(),
             operation: "icon_picture",
             hint: "the buddy does not see icons here",
+        })
+    }
+
+    /// Moves icons on the desktop: keys as in [`DesktopIcon::id`] and where the
+    /// upper left corner of the picture goes. Only their places change, never a
+    /// file. May block.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default) or
+    /// the system arranges the icons by itself.
+    fn place_icons(&self, places: &[(String, ScreenPoint)]) -> Result<()> {
+        let _ = places;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "place_icons",
+            hint: "the buddy leaves the icons alone",
+        })
+    }
+
+    /// Whether the main mouse button is down, or was since the last call.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn primary_button(&self) -> Result<bool> {
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "primary_button",
+            hint: "the buddy does not notice clicks beside it",
+        })
+    }
+
+    /// What a click at `point` hits.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the backend cannot do it (default).
+    fn hit_at(&self, point: ScreenPoint) -> Result<Hit> {
+        let _ = point;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "hit_at",
+            hint: "the buddy does not notice clicks beside it",
         })
     }
 

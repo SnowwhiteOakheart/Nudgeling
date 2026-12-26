@@ -162,7 +162,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
@@ -177,6 +177,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
+| `set_ride` | `clings`, `balances` or `enjoys`: how it takes it when its window is shaken |
+| `chase_pointer` | runs after the pointer for `seconds`; `swats`: shoves it away once it has it |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
@@ -213,7 +215,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_state` | anchor + screen bounds + busy + `seated_on` (≤10 Hz, on change) |
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
-| `avatar_touched` | `tap` / `stroke` on `head` / `body`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
+| `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
+| `pointer_waved` | the pointer goes to and fro in front of its nose |
+| `chase` | `caught` or `escaped`: how `chase_pointer` ended |
+| `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
@@ -354,8 +359,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 ### 4.4 Desktop icons
 
 * `desktop_icons` and `icon_picture` ask the shell (`IFolderView2`, `IShellItemImageFactory`) for names, places and
-  pictures; nothing is written. `Life::play_with_icon` picks one that no window covers and sends its picture
+  pictures. `Life::play_with_icon` picks one that no window covers and sends its picture
   (`play_with_icon`); `IconPlay` in the stage moves the copy, egui draws it. Names stay on the machine.
+* `place_icons` gives icons another place (`SelectAndPositionItems`, position only), nothing else; refused where Windows arranges them
+  itself. Only the prank uses it (`life/mischief.rs`): the way back is stored (fact `moved_icons`) before anything moves, and what
+  really moved afterwards. They go back after 20 minutes, on request, when pranks are switched off, at the end and at the next start,
+  except those the user moved since.
+* `primary_button` and `hit_at` notice a short click on the free desktop or the upper edge of a window (`Knock`), polled with the
+  pointer. Nothing is hooked, kept or logged but the kind of spot.
 
 ---
 
@@ -688,6 +699,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   background per voice and language, trimmed, equally loud and kept in memory. Reactions, gestures, refusals and `use_body` trigger them. They
   play through the speaker of the conversation (lip-sync, echo and mute included) but do not count as talking, so a line may follow at once.
   Silent in quiet hours, in full screen, in a meeting, when muted, hidden or watched by others.
+* **Playing without a menu** (`play.rs`, `life/mischief.rs`): `set_ride` tells the stage how it takes a shaken seat (`ride.rs`: clings,
+  balances, enjoys, falls off), `seat_shaken` comes back. A waved pointer (`pointer_waved`) starts `chase_pointer` (`chase.rs`).
+* **Pranks** (setting `mischief`, off at first): pointer, front, icons; at least 14 minutes apart, never in quiet hours, full screen, a
+  meeting or before others. What the user does within 90 s is the answer (`answers_prank`) and shapes its traits; a shy figure tidies up.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.

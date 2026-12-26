@@ -7,6 +7,9 @@ const TURNS_NEEDED: usize = 3;
 const WINDOW: f64 = 1.6;
 const COOLDOWN: f64 = 2.5;
 const IDLE_RESET: f64 = 0.5;
+/// The same for a slow stroke.
+const SLOW_WINDOW: f64 = 6.0;
+const SLOW_IDLE_RESET: f64 = 1.0;
 
 /// Course of the pointer along one axis.
 #[derive(Debug, Clone)]
@@ -33,8 +36,8 @@ impl Default for Axis {
 }
 
 impl Axis {
-    fn track(&mut self, value: f32, now: f64, min_swing: f32) {
-        self.turns.retain(|t| now - t <= WINDOW);
+    fn track(&mut self, value: f32, now: f64, min_swing: f32, window: f64) {
+        self.turns.retain(|t| now - t <= window);
         if self.dir == 0.0 {
             self.low = self.low.min(value);
             self.high = self.high.max(value);
@@ -56,6 +59,8 @@ impl Axis {
 pub struct StrokeDetector {
     /// Smallest swing in pixels that counts as one stroke direction.
     pub min_swing: f32,
+    window: f64,
+    idle_reset: f64,
     last_time: f64,
     cool_until: f64,
     axes: [Axis; 2],
@@ -66,9 +71,21 @@ impl StrokeDetector {
     pub fn new(min_swing: f32) -> Self {
         Self {
             min_swing,
+            window: WINDOW,
+            idle_reset: IDLE_RESET,
             last_time: f64::NEG_INFINITY,
             cool_until: f64::NEG_INFINITY,
             axes: [Axis::default(), Axis::default()],
+        }
+    }
+
+    /// Hears slow strokes as well.
+    #[must_use]
+    pub fn slow(min_swing: f32) -> Self {
+        Self {
+            window: SLOW_WINDOW,
+            idle_reset: SLOW_IDLE_RESET,
+            ..Self::new(min_swing)
         }
     }
 
@@ -79,7 +96,7 @@ impl StrokeDetector {
 
     /// Pointer moved to `at`; true when this movement completes a stroke.
     pub fn moved(&mut self, at: Vec2, now: f64) -> bool {
-        if now - self.last_time > IDLE_RESET {
+        if now - self.last_time > self.idle_reset {
             self.reset();
         }
         self.last_time = now;
@@ -88,7 +105,7 @@ impl StrokeDetector {
             return false;
         }
         for (axis, value) in self.axes.iter_mut().zip(at.to_array()) {
-            axis.track(value, now, self.min_swing);
+            axis.track(value, now, self.min_swing, self.window);
         }
         let [x, y] = [self.axes[0].turns.len(), self.axes[1].turns.len()];
         // Wiggling needs all turns on one axis; a circle gives a few on each.

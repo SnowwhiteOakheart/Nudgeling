@@ -99,6 +99,8 @@ texts! {
     Invite: "Besuch einladen", "Invite a friend";
     Visitors: "Bekommt Besuch", "Has visitors";
     VisitorsHelp: "Ab und zu schaut eine andere Figur ein paar Minuten vorbei. Solange braucht die Grafikkarte mehr Speicher. Rechtsklick schickt sie heim.", "Now and then another figure drops in for a few minutes. Meanwhile the graphics card needs more memory. A right-click sends it home.";
+    Mischief: "Darf Streiche spielen", "May play pranks";
+    MischiefHelp: "Ab und zu schubst sie den Mauszeiger weg, stellt sich vor das Fenster oder vertauscht zwei Symbole auf dem Desktop. Die Symbole kommen von selbst zurück an ihren Platz; Dateien und Programme rührt sie nie an.", "Now and then it shoves the mouse pointer away, steps in front of the window or swaps two icons on the desktop. The icons go back to their places by themselves; it never touches files or programs.";
     FourInARow: "Vier gewinnt", "Four in a row";
     Column: "Spalte", "Column";
     KeepItBusy: "Beschäftigen", "Keep it busy";

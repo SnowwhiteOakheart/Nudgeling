@@ -33,6 +33,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Du siehst deiner Figur an, wie es ihr geht, noch bevor sie etwas sagt: Sie steht schmollend, übermütig, stolz, sanft oder schüchtern da, geht auch so, und ihr Gesicht spielt beim Reden mit, bis zur hochgezogenen Augenbraue oder dem schiefen Grinsen mitten im Satz.
 - Kränkst du deine Figur, dann schmollt sie. Einmal streicheln reicht dann nicht: Sie dreht den Kopf weg und gibt erst beim zweiten Versuch nach, bei ihrem Lieblingssnack oder wenn du dich entschuldigst.
 - Deine Figur gibt Laute ohne Worte von sich, mit ihrer eigenen Stimme: Sie kichert, seufzt, gähnt, summt beim Streicheln oder macht beleidigt „Hmpf!“. Schalter und eigene Lautstärke findest du unter „Stimme“.
+- Rüttle an einem Fenster, auf dem deine Figur sitzt, und sie klammert sich fest, balanciert oder genießt die Fahrt, jede auf ihre Art. Rüttelst du wild, fällt sie herunter und hat dazu etwas zu sagen.
+- Klick auf eine freie Stelle des Desktops oder die obere Kante eines Fensters, und deine Figur kommt nachsehen. Wedle mit dem Mauszeiger vor ihrer Nase, und sie rennt ihm nach oder schlägt ihn weg.
+- Deine Figur unterscheidet Berührungen: Tippst du ihr auf die Schulter, wendet sie sich dir zu, ein Pieks in die Seite kitzelt, und langsames Streicheln über den Kopf beruhigt sie.
+- Wenn du es erlaubst, spielt deine Figur harmlose Streiche: Sie schubst den Mauszeiger weg, stellt sich vor dein Fenster oder vertauscht zwei Symbole auf dem Desktop, die von selbst zurückkommen. Ob du lachst oder schimpfst, sie antwortet auf ihre Art und merkt es sich. Anfangs aus, in den Einstellungen unter Verhalten.
 
 ### Changed
 

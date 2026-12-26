@@ -58,6 +58,97 @@
       "moody": ["Don't feel like it.", "No. And no, I won't say why."],
       "affectionate": ["I'd rather just stay here with you, okay?", "Can't we cuddle first?"],
       "shy": ["Do I have to? If somebody is watching …", "Maybe later … when I dare."]
+    },
+    "shaken": {
+      "cheeky": ["Whee! Faster!", "Who gave you a driving licence?"],
+      "cocky": ["Ha! Nothing knocks me over!", "Roller coaster! One more round!"],
+      "proud": ["A little more poise, please!", "I am sitting here. In case you missed it."],
+      "moody": ["Stop that wobbling!", "Are you out of your mind?"],
+      "affectionate": ["Better hold on to me!", "Whoa, not so wild!"],
+      "shy": ["P-please, slower …", "I'm about to fall off …"]
+    },
+    "thrown_off": {
+      "cheeky": ["Just you wait. You'll get that back.", "How rude! … Again?"],
+      "cocky": ["That was a planned exit!", "I only let go because I wanted to!"],
+      "proud": ["There will be consequences!", "That is no way to treat me!"],
+      "moody": ["Great. Just great. I'm not talking to you.", "Hmph! I was comfortable up there!"],
+      "affectionate": ["Ouch … Will you help me up?", "That wasn't very nice of you."],
+      "shy": ["Oh … I should have held on better.", "Did anybody see that?"]
+    },
+    "tapped": {
+      "cheeky": ["Yes? Entry costs extra.", "Behind you! … No? Pity."],
+      "proud": ["You have my attention. Use it wisely.", "Yes, please?"],
+      "moody": ["What is it?", "Hm? I was lost in thought."],
+      "affectionate": ["Yes? I'm here.", "Hm? Do you need me?"],
+      "shy": ["Y-yes?", "Do you mean me?"]
+    },
+    "side_poked": {
+      "cheeky": ["Hehe, stop it! That tickles!", "Just wait, I'll tickle you back!"],
+      "cocky": ["Ticklish? Me? Hehe … never!", "You won't beat me like that!"],
+      "proud": ["That is … hehe … beneath me!", "I'm not laughing. I'm clearing my throat."],
+      "moody": ["Quit it!", "Do that again and I'll poke back."],
+      "affectionate": ["Hehe! You know exactly where it tickles.", "Not there! I'm ticklish there!"],
+      "shy": ["Hehe … please don't …", "Eek! I'm ticklish there."]
+    },
+    "caressed": {
+      "cheeky": ["Okay, you got me with that.", "I won't say anything cheeky now. Carry on."],
+      "proud": ["Mhm. That is how it's done.", "You are learning."],
+      "moody": ["… Mhm. Better.", "Fine. I'm not cross any more."],
+      "affectionate": ["This could go on forever …", "Mmh … this is the best."],
+      "shy": ["That calms me down …", "This is nice … so quiet."]
+    },
+    "waved_at": {
+      "cheeky": ["I'll get that one!", "Just you wait, little arrow!"],
+      "cocky": ["I'll have you in a second! Three, two, one!", "Too slow! I'm faster!"],
+      "moody": ["Get that thing out of my face!", "Stop waving that about!"],
+      "affectionate": ["Are we playing tag? Yes!", "Wait for me!"],
+      "shy": ["Oh … shall I catch that?", "I-I'll try."]
+    },
+    "caught": {
+      "cheeky": ["Got it! Ransom?", "Mine! I'm keeping the reward."],
+      "cocky": ["Caught it! Obviously!", "Faster than the arrow!"],
+      "affectionate": ["Got you! Again?", "Caught it! This is fun with you."],
+      "shy": ["Oh! I really got it!", "May I keep it?"]
+    },
+    "escaped": {
+      "cheeky": ["Pah. I didn't want it anyway.", "It's cheating!"],
+      "cocky": ["I let it go. On purpose!", "Rematch! Right now!"],
+      "moody": ["Then don't.", "Stupid thing."],
+      "affectionate": ["Phew! You are too quick for me.", "I'll get you next time!"],
+      "shy": ["It's too fast for me …", "Pity … almost."]
+    },
+    "beckoned": {
+      "cheeky": ["Did you ring?", "What's up? Cookies?"],
+      "proud": ["You asked for me?", "I'm coming. Because I want to."],
+      "affectionate": ["Here I am!", "I'm here. What shall we do?"],
+      "shy": ["You … called me?", "Is there something?"]
+    },
+    "prank": {
+      "cheeky": ["Hehe. That wasn't me.", "Oops. How could that happen?"],
+      "cocky": ["Ha! You didn't see that coming!", "Bow before the master of mischief!"],
+      "proud": ["There. Much better.", "A little work of art, don't you think?"],
+      "moody": ["That's what you get.", "You had that coming."],
+      "affectionate": ["Look! Are you looking? Here!", "Hehe, at least you're looking now."],
+      "shy": ["Hehe … am I allowed to?", "Just a little joke … okay?"]
+    },
+    "prank_minded": {
+      "cheeky": ["Oh come on, that was funny!", "Spoilsport! … Give us a grin."],
+      "cocky": ["Great art is never understood.", "Pff. I'd do it again."],
+      "proud": ["I do not apologise. I regret, at most.", "Not everybody has a sense of humour."],
+      "moody": ["Then I just won't do anything any more.", "Yeah, yeah. Whatever."],
+      "affectionate": ["Sorry! I only wanted you to look.", "Don't be cross, okay?"],
+      "shy": ["S-sorry! I'll never do it again.", "Oh no … that was silly of me."]
+    },
+    "prank_liked": {
+      "cheeky": ["See? You like it too!", "Wait and see what else I come up with."],
+      "cocky": ["At last, an audience with taste!", "Encore? Coming up!"],
+      "affectionate": ["You're laughing! That's why I do it.", "Mischief is best with you."],
+      "shy": ["You're not cross? Phew!", "Really? Then … maybe again."]
+    },
+    "puts_back": {
+      "affectionate": ["I'll tidy it up, promise.", "There, everything back in its place."],
+      "shy": ["I'll put it back right away!", "There … as if nothing happened."],
+      "proud": ["I am putting that back. Voluntarily.", "It wasn't bad before, either."]
     }
   },
   "chemistry": {

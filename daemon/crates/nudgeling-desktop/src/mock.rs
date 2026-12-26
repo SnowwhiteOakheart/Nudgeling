@@ -7,8 +7,8 @@ use std::time::Duration;
 use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 
 use crate::{
-    BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Playing, Power,
-    ProcessorTime, Result, WindowInfo,
+    BackendKind, Capabilities, DesktopAdapter, DesktopError, DesktopIcon, Hit, Picture, Playing,
+    Power, ProcessorTime, Result, WindowInfo,
 };
 
 #[derive(Debug, Default)]
@@ -29,6 +29,8 @@ struct MockState {
     min_width: i32,
     started: HashMap<u32, u64>,
     screen_only: bool,
+    icons: Vec<DesktopIcon>,
+    arranges_icons: bool,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -48,6 +50,13 @@ impl MockDesktop {
         // A poisoned mutex only means a test panicked mid-update; the data is
         // still usable for diagnostics.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The icons on the desktop; `arranges`: it keeps them in order by itself.
+    pub fn set_icons(&self, icons: Vec<DesktopIcon>, arranges: bool) {
+        let mut state = self.lock();
+        state.icons = icons;
+        state.arranges_icons = arranges;
     }
 
     /// Adds (or replaces) a window.
@@ -249,6 +258,36 @@ impl DesktopAdapter for MockDesktop {
 
     fn power(&self) -> Result<Option<Power>> {
         Ok(self.lock().power)
+    }
+
+    fn desktop_icons(&self) -> Result<Vec<DesktopIcon>> {
+        Ok(self.lock().icons.clone())
+    }
+
+    fn place_icons(&self, places: &[(String, ScreenPoint)]) -> Result<()> {
+        let mut state = self.lock();
+        if state.arranges_icons {
+            return Err(DesktopError::Unsupported {
+                backend: BackendKind::Mock,
+                operation: "place_icons",
+                hint: "the desktop arranges them",
+            });
+        }
+        for (id, to) in places {
+            for icon in state.icons.iter_mut().filter(|icon| icon.id == *id) {
+                (icon.rect.x, icon.rect.y) = (to.x, to.y);
+            }
+        }
+        Ok(())
+    }
+
+    fn hit_at(&self, point: ScreenPoint) -> Result<Hit> {
+        let state = self.lock();
+        let hit = state.windows.iter().find(|w| {
+            (w.rect.x..w.rect.right()).contains(&point.x)
+                && (w.rect.y..w.rect.bottom()).contains(&point.y)
+        });
+        Ok(hit.map_or(Hit::Desktop, |w| Hit::Window(w.id)))
     }
 
     fn process_started(&self, process_id: u32) -> Result<u64> {

@@ -34,6 +34,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - You can see how your companion feels before it says a word: it stands there sulking, cocky, proud, tender or shy, walks accordingly, and its face goes with what it says, down to a raised eyebrow or a smirk in the middle of a sentence.
 - If you hurt your companion, it sulks. Petting it once is not enough then: it turns its head away and only gives in at the second try, for its favorite snack or when you say sorry.
 - Your companion makes sounds without words, with its own voice: it giggles, sighs, yawns, hums when you pet it or huffs when it is offended. A switch and a volume of their own are under “Voice”.
+- Shake a window your companion sits on, and it clings to it, balances or enjoys the ride, each figure in its own way. Shake it wildly and it falls off, and has something to say about that.
+- Click a free spot on the desktop or the upper edge of a window, and your companion comes to look. Wave the pointer in front of its nose, and it runs after it or swats it away.
+- Your companion tells touches apart: a tap on the shoulder makes it turn to you, a poke in the side tickles, and slow strokes over its head calm it down.
+- If you allow it, your companion plays harmless pranks: it shoves the mouse pointer away, steps in front of your window or swaps two icons on the desktop, which go back by themselves. Laugh or scold, it answers in its own way and remembers. Off at first, under Behavior in the settings.
 
 ### Changed
 

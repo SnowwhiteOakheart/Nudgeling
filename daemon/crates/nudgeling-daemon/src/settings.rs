@@ -93,6 +93,8 @@ pub struct Settings {
     /// A friend visits now and then. Off unless the user wants it: a second
     /// figure needs memory.
     pub has_visitors: bool,
+    /// It may play harmless pranks.
+    pub mischief: bool,
     /// When the models leave the graphics card to a game.
     pub makes_room: MakesRoom,
     /// It may look up a song on the internet when the user asks about it.
@@ -208,6 +210,7 @@ impl Default for Settings {
             notices_computer: true,
             accessory: Accessory::None,
             has_visitors: false,
+            mischief: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
             looks_for_updates: true,
@@ -390,6 +393,7 @@ impl Settings {
             },
             accessories: accessories.to_vec(),
             has_visitors: self.has_visitors,
+            mischief: self.mischief,
             makes_room: self.makes_room,
             looks_up: self.looks_up,
             looks_for_updates: self.looks_for_updates,
@@ -459,6 +463,7 @@ mod tests {
             notices_computer: false,
             accessory: Accessory::Crown,
             has_visitors: true,
+            mischief: true,
             makes_room: MakesRoom::Never,
             looks_up: false,
             looks_for_updates: false,

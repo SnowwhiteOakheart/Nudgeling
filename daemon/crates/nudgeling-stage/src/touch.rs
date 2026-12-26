@@ -18,6 +18,13 @@ const DRAG_START_PX: f32 = 8.0;
 const EDGE_PX: f32 = 6.0;
 /// Upper share of the body that counts as the head.
 const HEAD_SHARE: f32 = 0.24;
+/// Down to here a tap is one on the shoulder, and on its side.
+const SHOULDER_SHARE: f32 = 0.36;
+const SIDE_SHARE: f32 = 0.58;
+/// The pointer is in front of its nose this close to its head, in body heights,
+/// and is waved with swings of this size.
+const WAVES_NEAR: f32 = 0.9;
+const WAVES_SHARE: f32 = 0.3;
 /// Smallest petting swing, as a share of the body height.
 const STROKE_SWING_SHARE: f32 = 0.09;
 
@@ -31,6 +38,9 @@ struct Press {
 #[derive(Debug)]
 pub struct Touch {
     stroke: StrokeDetector,
+    slow: StrokeDetector,
+    /// The pointer goes to and fro beside it.
+    waves: StrokeDetector,
     /// Around here the pointer moves back and forth.
     middle: Vec2,
     press: Option<Press>,
@@ -40,6 +50,8 @@ impl Default for Touch {
     fn default() -> Self {
         Self {
             stroke: StrokeDetector::new(36.0),
+            slow: StrokeDetector::slow(36.0),
+            waves: StrokeDetector::new(90.0),
             middle: Vec2::ZERO,
             press: None,
         }
@@ -69,7 +81,25 @@ impl Touch {
                 grip: None,
             });
             self.stroke.reset();
+            self.slow.reset();
         }
+    }
+
+    /// Every frame: whether the pointer is waved in front of its nose, not on
+    /// it.
+    pub fn is_waved_at(&mut self, c: &Controller, now: f64) -> bool {
+        let height = c.height_px();
+        let from_head = c.joint_px(nudgeling_figure::Joint::HeadTop) - c.pointer;
+        let is_near = from_head.abs().max_element() < height * WAVES_NEAR;
+        if !is_near || self.is_pressed() || Self::is_on_figure(c, c.pointer) {
+            // Across it is fine, somewhere else is not.
+            if !is_near || self.is_pressed() {
+                self.waves.reset();
+            }
+            return false;
+        }
+        self.waves.min_swing = height * WAVES_SHARE;
+        self.waves.moved(c.pointer, now)
     }
 
     /// The pointer moved without a button; where it petted the figure, if it did.
@@ -84,12 +114,18 @@ impl Touch {
             return None;
         }
         self.stroke.min_swing = c.height_px() * STROKE_SWING_SHARE;
+        self.slow.min_swing = self.stroke.min_swing;
         self.middle = if self.middle.distance(pointer) > c.height_px() * 0.25 {
             pointer
         } else {
             self.middle.lerp(pointer, 0.15)
         };
-        if !self.stroke.moved(c.space.to_local(pointer), now) {
+        let at = c.space.to_local(pointer);
+        let is_slow = self.slow.moved(at, now);
+        let is_quick = self.stroke.moved(at, now);
+        if is_quick {
+            self.slow.reset();
+        } else if !is_slow || zone_of(c, pointer) != TouchZone::Head {
             return None;
         }
         let zone = if is_private(c, self.middle) {
@@ -98,7 +134,11 @@ impl Touch {
             zone_of(c, pointer)
         };
         out.push(StageToDaemon::AvatarTouched {
-            touch: TouchKind::Stroke,
+            touch: if is_quick {
+                TouchKind::Stroke
+            } else {
+                TouchKind::Caress
+            },
             zone,
         });
         Some(zone)
@@ -140,7 +180,7 @@ impl Touch {
         } else {
             out.push(StageToDaemon::AvatarTouched {
                 touch: TouchKind::Tap,
-                zone: zone_of(c, press.at),
+                zone: tapped(c, press.at),
             });
         }
     }
@@ -152,6 +192,23 @@ fn zone_of(c: &Controller, at: Vec2) -> TouchZone {
         TouchZone::Head
     } else {
         TouchZone::Body
+    }
+}
+
+/// Finer than [`zone_of`]: a tap may mean something else on each spot.
+fn tapped(c: &Controller, at: Vec2) -> TouchZone {
+    let zone = zone_of(c, at);
+    if zone == TouchZone::Head || is_private(c, at) {
+        return zone;
+    }
+    let bounds = Rect::from(c.screen_bounds());
+    let share = (at.y - bounds.min.y) / bounds.size().y.max(1.0);
+    if share < SHOULDER_SHARE {
+        TouchZone::Shoulder
+    } else if share < SIDE_SHARE {
+        TouchZone::Side
+    } else {
+        zone
     }
 }
 
@@ -204,10 +261,16 @@ mod tests {
             Vec::new(),
         );
         let start = c.anchor;
-        let (head, belly) = (start - vec2(0.0, 290.0), start - vec2(0.0, 150.0));
+        let up = |px: f32| start - vec2(0.0, px);
+        let (head, belly) = (up(290.0), up(185.0));
         touch.press(&c, start + vec2(300.0, 0.0));
         assert!(!touch.is_pressed(), "beside it");
-        for (at, zone) in [(head, TouchZone::Head), (belly, TouchZone::Body)] {
+        for (at, zone) in [
+            (head, TouchZone::Head),
+            (up(210.0), TouchZone::Shoulder),
+            (belly, TouchZone::Side),
+            (up(60.0), TouchZone::Body),
+        ] {
             touch.press(&c, at);
             touch.drag(&mut c, &mut i, at + vec2(3.0, 0.0), &mut out);
             touch.release(&mut c, &mut out);

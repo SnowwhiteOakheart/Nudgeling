@@ -57,6 +57,7 @@ impl Stage {
                 self.corner.cancel(c);
             }
             self.cancel_closeup();
+            self.chase.stop();
         }
         let c = &mut self.controller;
         match message {
@@ -355,6 +356,8 @@ impl Stage {
                 self.coin.start(heads, &mut self.closeup, c);
             }
             M::RollDice { numbers } => self.dice.start(&numbers),
+            M::SetRide { how } => c.set_ride(how),
+            M::ChasePointer { seconds, swats } => self.chase.start(seconds, swats, c),
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

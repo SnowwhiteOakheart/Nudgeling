@@ -47,7 +47,7 @@ use crate::figure_voices::FigureVoices;
 use crate::foley;
 use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
-use crate::life::{self, Life};
+use crate::life::{self, Knock, Life};
 use crate::more_figures::{self, Offer};
 use crate::narrowed;
 use crate::noises::Noise;
@@ -1956,6 +1956,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         tasks.spawn(cursor_stream(
             Arc::clone(&ctx.desktop),
             ctx.hub.clone(),
+            ctx.life.clone(),
             shutdown.clone(),
         ));
     }
@@ -2412,6 +2413,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 starts_with_system,
                 accessory,
                 has_visitors,
+                mischief,
                 makes_room,
                 looks_up,
                 looks_for_updates,
@@ -2457,6 +2459,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
+                    s.mischief = mischief.unwrap_or(s.mischief);
                     s.makes_room = makes_room.unwrap_or(s.makes_room);
                     s.looks_up = looks_up.unwrap_or(s.looks_up);
                     s.looks_for_updates = looks_for_updates.unwrap_or(s.looks_for_updates);
@@ -2596,6 +2599,9 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
+            StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
+            StageToDaemon::PointerWaved => ctx.life.waved_at(),
+            StageToDaemon::Chase { state } => ctx.life.chased(state),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
             StageToDaemon::Ball { state } => ctx.life.played_ball(state),
             StageToDaemon::Shown { what } => ctx.life.shown(&ctx.reflexes, what),
@@ -2794,6 +2800,7 @@ async fn diary_loop(ctx: Ctx) {
 async fn cursor_stream(
     desktop: Arc<dyn DesktopAdapter>,
     hub: StageHub,
+    life: Life,
     shutdown: CancellationToken,
 ) {
     if !desktop.capabilities().cursor_position {
@@ -2802,6 +2809,7 @@ async fn cursor_stream(
     let mut interval = tokio::time::interval(CURSOR_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last = None;
+    let mut knock = Knock::default();
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
@@ -2813,10 +2821,19 @@ async fn cursor_stream(
             continue;
         }
         let desktop = Arc::clone(&desktop);
-        let position = tokio::task::spawn_blocking(move || desktop.get_cursor_position()).await;
-        if let Ok(Ok(position)) = position
-            && last != Some(position)
-        {
+        let position = tokio::task::spawn_blocking(move || {
+            let is_down = desktop.primary_button().unwrap_or(false);
+            desktop.get_cursor_position().map(|at| (at, is_down))
+        });
+        let Ok(Ok((position, is_down))) = position.await else {
+            continue;
+        };
+        // Only where a short click was, and only for this moment.
+        if let Some(at) = knock.hears(tokio::time::Instant::now(), is_down, position) {
+            let life = life.clone();
+            tokio::spawn(async move { life.knocked(at).await });
+        }
+        if last != Some(position) {
             last = Some(position);
             hub.send(DaemonToStage::Cursor { position });
         }

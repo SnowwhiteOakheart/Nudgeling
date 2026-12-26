@@ -58,6 +58,97 @@
       "moody": ["Keine Lust.", "Nein. Und nein, ich sag nicht, warum."],
       "affectionate": ["Lieber einfach hier bei dir bleiben, ja?", "Können wir nicht erst kuscheln?"],
       "shy": ["Muss das sein? Wenn da jemand guckt …", "Vielleicht später … wenn ich mich traue."]
+    },
+    "shaken": {
+      "cheeky": ["Hui! Schneller!", "Wer hat dir denn den Führerschein gegeben?"],
+      "cocky": ["Ha! Mich wirft nichts um!", "Achterbahn! Noch eine Runde!"],
+      "proud": ["Etwas mehr Haltung, bitte!", "Ich sitze hier. Falls es dir entgangen ist."],
+      "moody": ["Hör auf zu wackeln!", "Sag mal, spinnst du?"],
+      "affectionate": ["Halt mich lieber fest!", "Uiui, nicht so wild!"],
+      "shy": ["B-bitte langsamer …", "Ich fall gleich runter …"]
+    },
+    "thrown_off": {
+      "cheeky": ["Na warte. Das kriegst du zurück.", "Unverschämtheit! … Noch mal?"],
+      "cocky": ["Das war ein geplanter Abgang!", "Ich hab nur losgelassen, weil ich wollte!"],
+      "proud": ["Das hat ein Nachspiel!", "So geht man nicht mit mir um!"],
+      "moody": ["Toll. Ganz toll. Mit dir red ich nicht mehr.", "Hmpf! Ich saß da gerade gut!"],
+      "affectionate": ["Aua … Hilfst du mir hoch?", "Das war aber nicht nett von dir."],
+      "shy": ["Oh … ich hätte mich besser festhalten müssen.", "Hat das jemand gesehen?"]
+    },
+    "tapped": {
+      "cheeky": ["Ja? Eintritt kostet extra.", "Hinter dir! … Nein? Schade."],
+      "proud": ["Du hast meine Aufmerksamkeit. Nutze sie weise.", "Ja, bitte?"],
+      "moody": ["Was denn?", "Hm? Ich war gerade in Gedanken."],
+      "affectionate": ["Ja? Ich bin da.", "Hm? Brauchst du mich?"],
+      "shy": ["J-ja?", "Meinst du mich?"]
+    },
+    "side_poked": {
+      "cheeky": ["Hihi, hör auf! Das kitzelt!", "Na warte, ich kitzel zurück!"],
+      "cocky": ["Kitzeln? Ich? Hihi … niemals!", "Mich kriegst du so nicht klein!"],
+      "proud": ["Das … hihi … ist unter meiner Würde!", "Ich lache nicht. Ich räuspere mich."],
+      "moody": ["Lass das!", "Noch einmal, und ich pieks zurück."],
+      "affectionate": ["Hihi! Du weißt genau, wo es kitzelt.", "Nicht da! Da bin ich kitzlig!"],
+      "shy": ["Hihi … bitte nicht …", "Huch! Da bin ich kitzlig."]
+    },
+    "caressed": {
+      "cheeky": ["Okay, damit kriegst du mich.", "Ich sag jetzt nichts Freches. Weitermachen."],
+      "proud": ["Mhm. So gehört sich das.", "Du lernst dazu."],
+      "moody": ["… Mhm. Schon besser.", "Na gut. Jetzt bin ich nicht mehr sauer."],
+      "affectionate": ["Das könnte ewig so gehen …", "Mmh … so ist es am schönsten."],
+      "shy": ["Das beruhigt mich …", "So ist es schön … ganz ruhig."]
+    },
+    "waved_at": {
+      "cheeky": ["Den hol ich mir!", "Na warte, du kleiner Pfeil!"],
+      "cocky": ["Gleich hab ich dich! Drei, zwei, eins!", "Zu langsam! Ich bin schneller!"],
+      "moody": ["Nimm das Ding aus meinem Gesicht!", "Hör auf zu fuchteln!"],
+      "affectionate": ["Spielen wir Fangen? Ja!", "Warte auf mich!"],
+      "shy": ["Oh … soll ich den fangen?", "I-ich versuch's mal."]
+    },
+    "caught": {
+      "cheeky": ["Hab ihn! Lösegeld?", "Meiner! Finderlohn behalte ich."],
+      "cocky": ["Gefangen! War doch klar!", "Schneller als der Pfeil!"],
+      "affectionate": ["Hab dich! Noch mal?", "Gefangen! Das macht Spaß mit dir."],
+      "shy": ["Oh! Ich hab ihn wirklich!", "Darf ich ihn behalten?"]
+    },
+    "escaped": {
+      "cheeky": ["Pah. Ich wollte ihn eh nicht.", "Der schummelt doch!"],
+      "cocky": ["Ich hab ihn laufen lassen. Absichtlich!", "Revanche! Sofort!"],
+      "moody": ["Dann eben nicht.", "Blödes Ding."],
+      "affectionate": ["Puh! Du bist zu flink für mich.", "Beim nächsten Mal hab ich dich!"],
+      "shy": ["Der ist mir zu schnell …", "Schade … fast."]
+    },
+    "beckoned": {
+      "cheeky": ["Hast du geklingelt?", "Was gibt's? Kekse?"],
+      "proud": ["Du hast nach mir verlangt?", "Ich komme. Weil ich es will."],
+      "affectionate": ["Bin schon da!", "Hier bin ich. Was machen wir?"],
+      "shy": ["Du … hast mich gerufen?", "Ist da was?"]
+    },
+    "prank": {
+      "cheeky": ["Hihi. Ich war das nicht.", "Ups. Wie konnte das nur passieren?"],
+      "cocky": ["Ha! Damit hast du nicht gerechnet!", "Verneig dich vor der Meisterschaft des Unfugs!"],
+      "proud": ["So. Viel besser.", "Ein kleines Kunstwerk, findest du nicht?"],
+      "moody": ["Das hast du jetzt davon.", "Strafe muss sein."],
+      "affectionate": ["Guck mal! Guckst du? Hier!", "Hihi, jetzt schaust du wenigstens her."],
+      "shy": ["Hihi … darf ich das?", "Nur ein kleiner Spaß … ja?"]
+    },
+    "prank_minded": {
+      "cheeky": ["Ach komm, das war lustig!", "Spielverderber! … Grins doch mal."],
+      "cocky": ["Große Kunst wird nie verstanden.", "Pff. Ich würd's wieder tun."],
+      "proud": ["Ich entschuldige mich nicht. Ich bedaure höchstens.", "Humor hat eben nicht jeder."],
+      "moody": ["Dann mach ich eben gar nichts mehr.", "Jaja. Schon gut."],
+      "affectionate": ["Entschuldige! Ich wollte doch nur, dass du guckst.", "Nicht böse sein, ja?"],
+      "shy": ["T-tut mir leid! Ich mach's nie wieder.", "Oh nein … das war dumm von mir."]
+    },
+    "prank_liked": {
+      "cheeky": ["Siehst du? Du magst das auch!", "Warte ab, was mir noch einfällt."],
+      "cocky": ["Endlich ein Publikum mit Geschmack!", "Zugabe? Kommt noch!"],
+      "affectionate": ["Du lachst! Dafür mach ich das.", "Mit dir macht Unfug am meisten Spaß."],
+      "shy": ["Du bist nicht böse? Puh!", "Wirklich? Dann … vielleicht noch mal."]
+    },
+    "puts_back": {
+      "affectionate": ["Ich räum's wieder auf, versprochen.", "So, alles wieder an seinem Platz."],
+      "shy": ["Ich stell's sofort zurück!", "So … als wäre nichts gewesen."],
+      "proud": ["Ich stelle das zurück. Freiwillig.", "Vorher war es auch nicht schlecht."]
     }
   },
   "chemistry": {

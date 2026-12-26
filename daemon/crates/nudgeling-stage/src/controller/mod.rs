@@ -8,6 +8,7 @@ mod gesture;
 mod locomotion;
 mod peek;
 mod perch;
+mod ride;
 #[cfg(test)]
 mod tests;
 mod trip;
@@ -37,6 +38,8 @@ const SEAT_RIDE_S: f64 = 0.5;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     Arrived,
+    /// Its window is shaken.
+    Shaken(nudgeling_protocol::Shake),
     /// Back on the floor after the user carried it; height of the fall in pixels.
     Landed(f32),
     /// Turned into another model.
@@ -88,6 +91,7 @@ pub struct Controller {
     carry: carry::Carrying,
     perch: perch::Perching,
     trip: trip::Exploring,
+    riding: ride::Riding,
     peek: peek::Peeking,
 }
 
@@ -134,6 +138,7 @@ impl Controller {
             carry: carry::Carrying::default(),
             perch: perch::Perching::default(),
             trip: trip::Exploring::default(),
+            riding: ride::Riding::default(),
             peek: peek::Peeking::default(),
         };
         controller.space.aim(anchor, None);
@@ -304,6 +309,7 @@ impl Controller {
         self.update_model();
         self.update_locomotion(delta);
         self.update_perch(delta);
+        self.update_ride(delta);
         self.update_carry(delta);
         self.space.aim(self.anchor, Some(delta));
         self.update_gesture(delta);

@@ -20,6 +20,7 @@ use nudgeling_protocol::{
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
 use crate::caress::Caress;
+use crate::chase::Chase;
 use crate::clicks::ClickSwitch;
 use crate::closeup::{Change, Closeup};
 use crate::controller::{Controller, Event, Fate};
@@ -131,6 +132,7 @@ pub struct Stage {
     keepsakes: Keepsakes,
     photos: Photos,
     shove: Shove,
+    chase: Chase,
     game: HideAndSeek,
     meal: Meal,
     icon_play: IconPlay,
@@ -214,6 +216,7 @@ impl Stage {
             keepsakes: Keepsakes::default(),
             photos: Photos::default(),
             shove: Shove::default(),
+            chase: Chase::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
             icon_play: IconPlay::default(),
@@ -796,7 +799,7 @@ impl Stage {
         self.touch
             .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
         c.update(delta);
-        let on_figure = Touch::is_on_figure(c, c.pointer);
+        let on_figure = Touch::is_on_figure(c, c.pointer) || self.chase.reaches(c);
         let is_held = !self.buttons.is_empty();
         let to = self.shove.update(delta, c.pointer, on_figure, is_held);
         if let Some(to) = to {
@@ -807,6 +810,20 @@ impl Stage {
         self.doorway.update(delta, c);
         self.corner.update(delta, c);
         self.ball.update(delta, c, &mut self.outgoing);
+        if self.is_menu_open || self.pastime.doing().is_some() || self.bedtime.is_playing() {
+            self.chase.stop();
+        }
+        if self.chase.update(delta, c, &mut self.outgoing) {
+            c.play(nudgeling_figure::Gesture::PushAwayRight);
+            self.shove.push(c.pushes_to(), c.height_px());
+        }
+        if self.touch.is_waved_at(c, self.time)
+            && !self.is_menu_open
+            && !self.chase.is_playing()
+            && !self.is_occupied
+        {
+            self.outgoing.push(StageToDaemon::PointerWaved);
+        }
         self.update_closeup(delta);
         let c = &mut self.controller;
         let hands_are_full = self.closeup.is_playing()
@@ -845,6 +862,7 @@ impl Stage {
             || self.is_menu_open
             || self.asks_to_stay.is_some()
             || self.icon_play.is_playing()
+            || self.chase.is_playing()
             || self.ball.is_playing()
             || self.closeup.is_playing()
             || self.dice.is_playing()
@@ -912,6 +930,7 @@ impl Stage {
                         drop_px,
                     });
                 }
+                Event::Shaken(how) => self.outgoing.push(StageToDaemon::SeatShaken { how }),
                 Event::MealOver { finished } => {
                     self.outgoing.extend(
                         self.meal

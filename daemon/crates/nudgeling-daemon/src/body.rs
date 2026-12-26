@@ -14,6 +14,7 @@ use chrono::Local;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::lines::{self, Topic};
 use nudgeling_brain::companion::pastimes::Pastime;
+use nudgeling_brain::companion::play::Prank;
 use nudgeling_brain::companion::progress::{Skill, Skills};
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
@@ -92,7 +93,16 @@ pub enum Move {
     Face(Expression),
     /// Makes a sound without words.
     Noise(Noise),
+    /// Plays a prank, if the user allows them.
+    Prank(Prank),
+    /// Puts the icons back it moved.
+    Tidy,
+    /// Runs after the mouse pointer.
+    Chase,
 }
+
+/// A body without a life of its own, as in a test.
+const NO_LIFE: &str = "you cannot do that right now";
 
 /// A game it can begin; its ball is [`Move::Ball`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,7 +208,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 98] = [
+pub const ABILITIES: [Ability; 103] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -297,6 +307,11 @@ pub const ABILITIES: [Ability; 98] = [
     shows("hum", Move::Noise(Noise::Hum), "summst zufrieden", "hum contentedly"),
     shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
     going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
+    going("shove_pointer", Move::Prank(Prank::Pointer), "schubst zum Spaß den Mauszeiger weg", "shove the mouse pointer away for fun"),
+    going("step_in_front", Move::Prank(Prank::Front), "stellst dich frech vor das Fenster des Nutzers", "cheekily step in front of the user's window"),
+    going("mix_up_icons", Move::Prank(Prank::Icons), "vertauschst zum Spaß zwei Symbole auf dem Desktop", "swap two icons on the desktop for fun"),
+    shows("tidy_up_icons", Move::Tidy, "stellst die vertauschten Symbole zurück", "put the icons you moved back"),
+    going("chase_pointer", Move::Chase, "rennst dem Mauszeiger hinterher", "run after the mouse pointer"),
 ];
 
 /// The ability with this name.
@@ -488,7 +503,7 @@ impl Body {
             mood.snapshot().label == MoodLabel::Grumpy
         };
         // Nobody has to be asked twice for that.
-        let is_welcome = matches!(ability.what, Move::LowerLeg | Move::Game(_));
+        let is_welcome = matches!(ability.what, Move::LowerLeg | Move::Game(_) | Move::Tidy);
         let excuse = if is_welcome {
             None
         } else {
@@ -566,6 +581,9 @@ impl Body {
         match what {
             Move::Sit if sits => Err("you are sitting on a window already"),
             Move::GetDown if !sits => Err("you are standing on the floor already"),
+            Move::Chase if sits => Err("you are sitting on a window and have to get down first"),
+            Move::Prank(_) => self.life.as_ref().map_or(Err(NO_LIFE), |l| l.may_prank()),
+            Move::Tidy if self.life.is_none() => Err(NO_LIFE),
             Move::LowerLeg if !self.view().one_leg => {
                 Err("both your feet are on the floor already")
             }
@@ -667,6 +685,27 @@ impl Body {
             }
             Move::Face(expression) => {
                 self.makes_face(expression);
+                Ok(())
+            }
+            Move::Prank(prank) => {
+                let life = self.life.clone().ok_or(NO_LIFE)?;
+                tokio::spawn(async move {
+                    if let Err(why) = life.prank(prank).await {
+                        tracing::info!(why, ?prank, "no prank");
+                    }
+                });
+                Ok(())
+            }
+            Move::Tidy => {
+                let life = self.life.clone().ok_or(NO_LIFE)?;
+                tokio::spawn(async move { life.puts_icons_back().await });
+                Ok(())
+            }
+            Move::Chase => {
+                self.hub.send(DaemonToStage::ChasePointer {
+                    seconds: 10,
+                    swats: false,
+                });
                 Ok(())
             }
             Move::Walk(way) => self.walk(way),

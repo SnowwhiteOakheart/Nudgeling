@@ -26,6 +26,7 @@ pub mod keepsakes;
 pub mod lines;
 pub mod needs;
 pub mod pastimes;
+pub mod play;
 pub mod presence;
 pub mod profile;
 pub mod progress;
@@ -287,6 +288,7 @@ pub struct Companion {
     skill_up: Option<(Skill, usize)>,
     /// See [`Self::set_discreet`].
     discreet: bool,
+    playing: play::Playing,
     /// When it asked how the day was.
     evening_ms: Option<i64>,
 }
@@ -327,6 +329,7 @@ impl Companion {
             asked: None,
             skill_up: None,
             discreet: false,
+            playing: play::Playing::default(),
             evening_ms: None,
         }
     }
@@ -628,6 +631,12 @@ impl Companion {
                 self.state.habits.spot_used(spot, 1.0);
             }
         }
+        let is_friendly = matches!(kind, TouchReaction::Blush | TouchReaction::Melt);
+        if (is_friendly || kind == TouchReaction::Annoyed)
+            && let Some(answer) = self.answers_prank(now, is_friendly)
+        {
+            return answer;
+        }
         self.took(now, kind)
     }
 
@@ -759,6 +768,10 @@ impl Companion {
     pub fn picked_up(&mut self, now: Now) -> Reaction {
         self.user_active(now);
         self.postpone_idle(now);
+        // Carried away from its prank.
+        if let Some(answer) = self.answers_prank(now, false) {
+            return answer;
+        }
         Reaction {
             stimulus: None,
             face: Some((Expression::Surprised, 1500)),
@@ -826,6 +839,10 @@ impl Companion {
 
     /// The user said something nice about it.
     pub fn praised(&mut self, now: Now) -> Reaction {
+        if let Some(answer) = self.answers_prank(now, true) {
+            self.pleased(now, Pleasure::Talked, Wish::Talk);
+            return answer;
+        }
         self.learns(Lesson::Praised, now);
         self.made_happy(now, Topic::Praised)
     }
@@ -848,6 +865,10 @@ impl Companion {
 
     /// The user was rude to it.
     pub fn scolded(&mut self, now: Now) -> Reaction {
+        // About a prank it is not hurt, it knew what it did.
+        if let Some(answer) = self.answers_prank(now, false) {
+            return answer;
+        }
         self.learns(Lesson::Scolded, now);
         self.offended_ms = Some(now.ms);
         self.sulks(now);
@@ -1165,6 +1186,12 @@ impl Companion {
         #[allow(clippy::cast_possible_truncation)]
         let pause_ms = (pause_s * 1000.0) as i64;
         self.next_idle_ms = now.ms + pause_ms;
+        if let Some(prank) = self.wants_prank(now) {
+            return Some(Idea {
+                action: IdleAction::Prank(prank),
+                need: Need::Play,
+            });
+        }
         if now.ms >= self.next_corner_ms && self.rng.next_f32() < CORNER_CHANCE {
             return Some(Idea {
                 action: IdleAction::PeekFromCorner,

@@ -124,6 +124,8 @@ settings!(
     accessory: Accessory,
     /// A friend visits now and then.
     has_visitors: bool,
+    /// It may play harmless pranks.
+    mischief: bool,
     /// It may look up a song on the internet when the user asks about it.
     looks_up: bool,
     /// Looks for newer versions of its programs.
@@ -175,6 +177,7 @@ impl Default for Settings {
             notices_computer: false,
             accessory: Accessory::None,
             has_visitors: false,
+            mischief: false,
             makes_room: MakesRoom::default(),
             looks_up: true,
             looks_for_updates: true,
@@ -684,6 +687,7 @@ mod tests {
             accessory: Accessory::Crown,
             accessories: vec![Accessory::Crown],
             has_visitors: false,
+            mischief: false,
             makes_room: MakesRoom::Always,
             looks_up: false,
             looks_for_updates: false,

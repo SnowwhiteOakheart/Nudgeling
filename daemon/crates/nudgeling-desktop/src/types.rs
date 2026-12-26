@@ -159,6 +159,17 @@ impl ProcessorTime {
     }
 }
 
+/// What lies uppermost at some point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    /// The desktop, maybe an icon on it.
+    Desktop,
+    /// This window.
+    Window(WindowId),
+    /// Something else: the taskbar, a menu, the buddy itself.
+    Other,
+}
+
 /// An icon on the desktop.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DesktopIcon {

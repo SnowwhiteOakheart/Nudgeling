@@ -11,6 +11,7 @@ pub mod ball;
 pub mod bedtime;
 pub mod body;
 pub mod caress;
+pub mod chase;
 pub mod click_mask;
 pub mod clicks;
 pub mod closeup;

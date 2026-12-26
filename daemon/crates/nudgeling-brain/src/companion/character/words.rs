@@ -29,11 +29,37 @@ pub enum Moment {
     Lost,
     /// Does not feel like doing what it is asked.
     Refuses,
+    /// Its window is shaken.
+    Shaken,
+    /// Shaken off.
+    ThrownOff,
+    /// Tapped on the shoulder.
+    Tapped,
+    /// Poked in its side.
+    SidePoked,
+    /// Its head is stroked slowly.
+    Caressed,
+    /// The pointer is waved in front of its nose.
+    WavedAt,
+    /// It caught the pointer.
+    Caught,
+    /// The pointer was too quick.
+    Escaped,
+    /// The user knocked somewhere.
+    Beckoned,
+    /// It played a prank.
+    Prank,
+    /// The user does not find that funny.
+    PrankMinded,
+    /// The user does.
+    PrankLiked,
+    /// It puts back what it moved.
+    PutsBack,
 }
 
 impl Moment {
     /// All of them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 21] = [
         Self::Petted,
         Self::TurnsAway,
         Self::Softens,
@@ -42,6 +68,19 @@ impl Moment {
         Self::Won,
         Self::Lost,
         Self::Refuses,
+        Self::Shaken,
+        Self::ThrownOff,
+        Self::Tapped,
+        Self::SidePoked,
+        Self::Caressed,
+        Self::WavedAt,
+        Self::Caught,
+        Self::Escaped,
+        Self::Beckoned,
+        Self::Prank,
+        Self::PrankMinded,
+        Self::PrankLiked,
+        Self::PutsBack,
     ];
 }
 

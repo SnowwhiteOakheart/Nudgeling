@@ -161,6 +161,23 @@ pub enum DaemonToStage {
     /// Current mood, drives idle animation set and default expression.
     SetMood(MoodSnapshot),
 
+    /// How it takes it when somebody shakes the window it sits on. Sent after
+    /// connecting and on change.
+    SetRide {
+        /// The new one.
+        how: Ride,
+    },
+
+    /// Runs after the mouse pointer for at most this long; answered with
+    /// [`StageToDaemon::Chase`] unless it is busy.
+    ChasePointer {
+        /// Until it gives up.
+        seconds: u8,
+        /// It shoves the pointer away once it has it.
+        #[serde(default)]
+        swats: bool,
+    },
+
     /// How it holds itself from now on. Sent after connecting and on change.
     SetPosture {
         /// The new one.
@@ -320,6 +337,9 @@ pub enum DaemonToStage {
         /// A friend comes to visit now and then.
         #[serde(default)]
         has_visitors: bool,
+        /// It may play harmless pranks.
+        #[serde(default)]
+        mischief: bool,
         /// Whether the models leave the graphics card to a game.
         #[serde(default)]
         makes_room: MakesRoom,
@@ -1632,6 +1652,9 @@ pub enum StageToDaemon {
         has_visitors: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        mischief: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         makes_room: Option<MakesRoom>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1791,6 +1814,21 @@ pub enum StageToDaemon {
         state: HandstandState,
         /// How long it stood on its hands so far (s).
         held_s: f32,
+    },
+
+    /// The user shakes the window it sits on. Told once for each step.
+    SeatShaken {
+        /// How much.
+        how: Shake,
+    },
+
+    /// The mouse pointer is waved to and fro right in front of it.
+    PointerWaved,
+
+    /// How [`DaemonToStage::ChasePointer`] ended.
+    Chase {
+        /// The end of it.
+        state: ChaseState,
     },
 
     /// Its acrobatics were too much: it rests its hands on its knees and pants.
@@ -2076,8 +2114,45 @@ pub enum InterruptReason {
 pub enum TouchKind {
     /// Pointer wiggled over the avatar without a button.
     Stroke,
+    /// The same, but slowly and gently.
+    Caress,
     /// Short click.
     Tap,
+}
+
+/// How the avatar takes it when its window is shaken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ride {
+    /// Holds on to the edge.
+    #[default]
+    Clings,
+    /// Waves its arms to keep its balance.
+    Balances,
+    /// Throws up its arms like on a roller coaster.
+    Enjoys,
+}
+
+/// How much its window is shaken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shake {
+    /// A little.
+    Rocks,
+    /// So much that it hardly holds on.
+    Wild,
+    /// Too much: it fell off.
+    ThrownOff,
+}
+
+/// How a chase after the mouse pointer ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChaseState {
+    /// It has it.
+    Caught,
+    /// It gave up.
+    Escaped,
 }
 
 /// How the avatar gets down from a window.
@@ -2420,6 +2495,10 @@ pub enum TouchZone {
     Head,
     /// Everything below.
     Body,
+    /// A shoulder. Only taps are reported there.
+    Shoulder,
+    /// Its side, at the waist. Only taps are reported there.
+    Side,
     /// Where nobody wants to be stroked: the hips, and the chest of a female
     /// figure. Only strokes are reported there, a tap counts as `body`.
     Private,

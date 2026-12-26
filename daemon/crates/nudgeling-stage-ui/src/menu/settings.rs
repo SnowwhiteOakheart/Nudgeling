@@ -488,6 +488,7 @@ impl Menu {
             settings.notices_computer,
         );
         change.has_visitors = switch(ui, T::Visitors, T::VisitorsHelp, settings.has_visitors);
+        change.mischief = switch(ui, T::Mischief, T::MischiefHelp, settings.mischief);
         change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
         change.remembers_titles = widgets::switch(
             ui,
