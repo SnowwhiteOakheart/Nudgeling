@@ -633,6 +633,29 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
 }
 
 #[test]
+fn quiet_sounds_have_a_switch_and_a_volume() {
+    let mut h = open(input(), Page::Voice);
+    assert!(h.query_by_label("Lautstärke der Geräusche").is_none());
+    click(&mut h, "Leise Geräusche");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            foley: Some(true),
+            ..SettingsChange::default()
+        })]
+    );
+    let mut on = input();
+    on.settings.foley = true;
+    let h = open(on, Page::Voice);
+    assert!(h.query_by_label("Lautstärke der Geräusche").is_some());
+    assert!(h.query_by_label("Sprechtempo").is_some());
+    let mut mute = input();
+    mute.voice = None;
+    let h = open(mute, Page::Voice);
+    assert!(h.query_by_label("Sprechtempo").is_none());
+}
+
+#[test]
 fn speakers_and_microphone_are_chosen_apart() {
     let mut h = open(input(), Page::Voice);
     click(&mut h, "Wiedergabegerät: Wie im System");

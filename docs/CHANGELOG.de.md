@@ -9,6 +9,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Wähle Wiedergabe- und Aufnahmegerät in den Einstellungen unter Stimme selbst aus. Ist ein gewähltes Gerät abgesteckt, nimmt deine Figur so lange das des Systems.
 - Wähle die Taste, die deine Figur versteckt und zurückholt, in den Einstellungen unter System selbst aus. Bis dahin bleibt es Strg+Alt+N.
+- Jede Figur behält ihre eigene Stimme, und in den Einstellungen unter Stimme wählst du, wie schnell sie spricht.
+- Auf Wunsch hörst du leise, was deine Figur tut: Schritte, Umblättern, Tippen, Hämmern, die Teetasse oder ein Platschen beim Angeln. Schalte das in den Einstellungen unter Stimme ein, dort hat es auch eine eigene Lautstärke.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.
 - Seht ihr euch an einem neuen Tag wieder, knüpft deine Figur an etwas von gestern oder letzter Woche an. In den Ruhezeiten grüßt sie ohne Ton.
 

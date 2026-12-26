@@ -265,6 +265,29 @@ fn crouches_sits_and_stands_up_again() {
 }
 
 #[test]
+fn one_foot_after_the_other_is_the_higher_one() {
+    for (name, mut avatar) in avatars() {
+        let height = avatar.height();
+        avatar.set_facing(1.0);
+        avatar.set_body_state(BodyState::Walk);
+        avatar.set_walk_speed(0.7 * height);
+        run(&mut avatar, 2.0);
+        // As `foley.rs` of the stage finds the steps.
+        let (mut steps, mut is_left_up) = (0, None);
+        for _ in 0..600 {
+            avatar.update(FRAME);
+            let [left, right] = avatar.feet().expect("feet");
+            let higher = left.y - right.y;
+            if higher.abs() > 0.012 * height {
+                let before = is_left_up.replace(higher > 0.0);
+                steps += u32::from(before.is_some_and(|b| b != (higher > 0.0)));
+            }
+        }
+        assert!((12..=40).contains(&steps), "{name}: {steps} steps in 10 s");
+    }
+}
+
+#[test]
 fn feet_do_not_slide_while_it_walks() {
     for (name, mut avatar) in avatars() {
         let speed = 0.7 * avatar.height();

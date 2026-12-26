@@ -582,6 +582,41 @@ impl Menu {
         );
         self.device_link(ui, view, AudioUse::Output, events);
         self.figure_voice(ui, view, events);
+        if view.input.voice.is_some_and(|v| v.state != VoiceState::Off) {
+            self.percent(
+                ui,
+                events,
+                view.t(T::Pace),
+                settings.pace,
+                (75, 130, 5),
+                |change, value| change.pace = Some(value),
+            );
+        }
+        if widgets::switch(
+            ui,
+            view.t(T::Foley),
+            view.t(T::FoleyHelp),
+            settings.foley,
+            true,
+        ) {
+            self.change(
+                SettingsChange {
+                    foley: Some(!settings.foley),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        if settings.foley {
+            self.percent(
+                ui,
+                events,
+                view.t(T::FoleyVolume),
+                settings.foley_volume,
+                (0, 100, 5),
+                |change, value| change.foley_volume = Some(value),
+            );
+        }
         let mut change = SettingsChange::default();
         if widgets::switch(
             ui,

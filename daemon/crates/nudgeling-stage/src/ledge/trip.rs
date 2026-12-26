@@ -11,6 +11,7 @@ use glam::{Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::Descent;
 
+use crate::foley::passes;
 use crate::geom::{lerp, move_toward, sign, smoothstep};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -192,6 +193,14 @@ impl LedgeTrip {
             return smoothstep(0.0, 0.5, beat);
         }
         (1.0 - ((beat - 0.5) / 0.16).powi(2)).max(0.0)
+    }
+
+    /// The hammer came down within the last `delta` seconds.
+    #[must_use]
+    pub fn hits(&self, delta: f32) -> bool {
+        self.step == Step::Hammer
+            && self.time < BLOW_S * BLOWS
+            && passes(self.time, delta, BLOW_S, BLOW_S * 0.66)
     }
 
     /// Where it stands to work on the peg.

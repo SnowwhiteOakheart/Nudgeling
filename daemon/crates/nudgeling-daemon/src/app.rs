@@ -20,9 +20,9 @@ use nudgeling_desktop::{
     can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, HorizontalDirection, KeyUse,
-    LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceProblem,
-    VoiceState, WindowId,
+    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, FoleySound, HorizontalDirection,
+    KeyUse, LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage,
+    VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -38,6 +38,8 @@ use crate::console::{self, ConsoleCommand, ExploreWish};
 use crate::conversation::Conversation;
 use crate::dance_pack;
 use crate::eyes::{Eyes, View as EyesView};
+use crate::figure_voices::FigureVoices;
+use crate::foley;
 use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
@@ -141,6 +143,8 @@ struct Ctx {
     /// The user asks for newer versions of the programs.
     wants_updates: Arc<Notify>,
     settings: SharedSettings,
+    /// Voice and pace of each figure.
+    figure_voices: FigureVoices,
     /// Speakers and microphone the user chose.
     audio: AudioSettings,
     /// At the place the user named.
@@ -512,6 +516,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         }
     };
     stack.conversation.set_volume(ctx.settings().volume);
+    stack.conversation.set_pace(ctx.settings().pace);
     if let Some(voice) = ctx.settings().figure_voice {
         stack.conversation.set_figure_voice(voice);
     }
@@ -877,10 +882,7 @@ impl Ctx {
             && let (Some(conversation), Some(voice)) =
                 (self.conversation.get(), settings.figure_voice)
         {
-            conversation.interrupt();
             conversation.set_figure_voice(voice);
-            // The user hears it at once.
-            self.life.confirm_language();
         }
         self.life
             .set_character(settings.temperament, settings.strict_needs);
@@ -890,6 +892,7 @@ impl Ctx {
         }
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
+            conversation.set_pace(settings.pace);
             if before.keeps_titles() && !settings.keeps_titles() {
                 conversation.forget_history();
             }
@@ -930,6 +933,59 @@ impl Ctx {
             self.life.drops_everything();
         }
         self.life.hidden().send_replace(hide);
+    }
+
+    /// The stage shows the figure of `file`: it speaks as the user chose for it.
+    async fn speak_as(&self, file: &str) -> anyhow::Result<()> {
+        let before = self.settings();
+        let mut settings = before;
+        let is_new = self.figure_voices.shown(file, &mut settings);
+        if settings != before {
+            self.change_settings(|s| {
+                s.figure_voice = settings.figure_voice;
+                s.pace = settings.pace;
+            })
+            .await?;
+        }
+        if is_new {
+            self.store_figure_voices().await?;
+        }
+        Ok(())
+    }
+
+    async fn store_figure_voices(&self) -> anyhow::Result<()> {
+        let voices = self.figure_voices.clone();
+        tokio::task::spawn_blocking(move || voices.store()).await?
+    }
+
+    /// The user chose another voice or pace: the figure keeps it, and is heard
+    /// at once.
+    async fn has_new_voice(&self) -> anyhow::Result<()> {
+        if let Some(conversation) = self.conversation.get() {
+            conversation.interrupt();
+            self.life.confirm_language();
+        }
+        if self.figure_voices.chosen(&self.settings()) {
+            self.store_figure_voices().await?;
+        }
+        Ok(())
+    }
+
+    /// Something the figure did makes a small sound, unless it would disturb.
+    fn play_foley(&self, sound: FoleySound) {
+        let settings = self.settings();
+        let moment = foley::Moment {
+            minute: Now::at(&Local::now()).minute,
+            is_hidden: self.is_hidden(),
+            is_muted: self.muted.load(Ordering::Relaxed),
+            is_talking: self.life.is_talking(),
+            user_talks: self.talks.load(Ordering::Relaxed),
+            is_screen_full: settings.foley && self.desktop.is_fullscreen_active().unwrap_or(false),
+        };
+        if foley::may_sound(&settings, moment) {
+            let device = self.audio.choices().of(AudioUse::Output);
+            self.life.foley().play(sound, settings.foley_volume, device);
+        }
     }
 
     /// Only writes from now on, or speaks again.
@@ -1610,6 +1666,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
     let audio = AudioSettings::load(memory.clone());
+    let figure_voices = FigureVoices::load(memory.clone());
     let mut playtime = Playtime::default();
     let mut room = Room::default();
     let is_playing = playtime.first_look(desktop.as_ref());
@@ -1675,6 +1732,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         hub,
         mood,
         settings,
+        figure_voices,
         audio,
         weather,
         autostart: config.autostart.filter(Autostart::is_supported),
@@ -2176,6 +2234,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 lean_graphics,
                 quiet_hours,
                 volume,
+                pace,
+                foley,
+                foley_volume,
                 figure_size,
                 barge_in,
                 needs_name,
@@ -2204,6 +2265,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     ctx.start_with_system(on);
                 }
                 let wore = ctx.settings().accessory;
+                let spoke = (ctx.settings().figure_voice, ctx.settings().pace);
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
@@ -2215,6 +2277,9 @@ async fn stage_event_loop(ctx: Ctx) {
                         .filter(QuietHours::is_valid)
                         .unwrap_or(s.quiet_hours);
                     s.volume = volume.unwrap_or(s.volume);
+                    s.pace = pace.unwrap_or(s.pace);
+                    s.foley = foley.unwrap_or(s.foley);
+                    s.foley_volume = foley_volume.unwrap_or(s.foley_volume);
                     s.figure_size = figure_size.unwrap_or(s.figure_size);
                     s.barge_in = barge_in.unwrap_or(s.barge_in);
                     s.needs_name = needs_name.unwrap_or(s.needs_name);
@@ -2242,6 +2307,15 @@ async fn stage_event_loop(ctx: Ctx) {
                 if let Err(err) = changed.await {
                     tracing::warn!("settings not stored: {err:#}");
                 }
+                if (ctx.settings().figure_voice, ctx.settings().pace) != spoke
+                    && let Err(err) = ctx.has_new_voice().await
+                {
+                    tracing::warn!("voice of the figure not stored: {err:#}");
+                }
+                if foley.is_some() || foley_volume.is_some() {
+                    // So that the user hears how loud it is.
+                    ctx.play_foley(FoleySound::Cup);
+                }
                 if accessory.is_some()
                     && let Err(err) = ctx.wear(None).await
                 {
@@ -2251,6 +2325,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     ctx.life.dressed();
                 }
             }
+            StageToDaemon::Foley { sound } => ctx.play_foley(sound),
             StageToDaemon::AvatarChosen { file } => {
                 if let Err(err) = ctx.choose_avatar(file).await {
                     tracing::warn!("choice of the avatar not stored: {err:#}");
@@ -2268,6 +2343,9 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
             StageToDaemon::FigureShown { file, name, stamp } => {
                 ctx.identity.shown(&file, name.as_deref(), stamp);
+                if let Err(err) = ctx.speak_as(&file).await {
+                    tracing::warn!("voice of the figure not stored: {err:#}");
+                }
             }
             StageToDaemon::NameFigure { name } => ctx.identity.give(&name),
             StageToDaemon::Portrait { png } => ctx.identity.has_portrait(&png),

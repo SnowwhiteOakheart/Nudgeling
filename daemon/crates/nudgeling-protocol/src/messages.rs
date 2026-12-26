@@ -18,6 +18,10 @@ const fn yes() -> bool {
     true
 }
 
+const fn hundred() -> u8 {
+    100
+}
+
 /// Messages sent from the daemon to the stage.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -212,6 +216,15 @@ pub enum DaemonToStage {
         quiet_hours: QuietHours,
         /// How loud it speaks, in percent.
         volume: u8,
+        /// How fast it speaks, in percent of its usual pace.
+        #[serde(default = "hundred")]
+        pace: u8,
+        /// One hears what it does: steps, pages, a cup.
+        #[serde(default)]
+        foley: bool,
+        /// How loud that is, in percent.
+        #[serde(default = "hundred")]
+        foley_volume: u8,
         /// Size of the figure, in percent.
         figure_size: u8,
         /// The user may interrupt it by speaking.
@@ -1379,6 +1392,15 @@ pub enum StageToDaemon {
         volume: Option<u8>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        pace: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foley: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        foley_volume: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_size: Option<u8>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1446,6 +1468,13 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_voice: Option<FigureVoice>,
+    },
+
+    /// Something the figure just did makes a small sound. Only sent while
+    /// `foley` of [`DaemonToStage::StageSettings`] is on.
+    Foley {
+        /// Which one.
+        sound: FoleySound,
     },
 
     /// Puts something on the list of tasks.

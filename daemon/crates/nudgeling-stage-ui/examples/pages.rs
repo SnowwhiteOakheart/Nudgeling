@@ -53,6 +53,8 @@ fn input(language: UiLanguage) -> UiInput {
             makes_room: MakesRoom::Auto,
             starts_with_system: Some(false),
             figure_voice: Some(FigureVoice::Vivian),
+            foley: true,
+            foley_volume: 50,
             ..Settings::default()
         },
         voice: Some(Voice {

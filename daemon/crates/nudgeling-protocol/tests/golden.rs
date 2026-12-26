@@ -8,7 +8,7 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AudioDevice, AudioUse, BallState, BlossomColor,
     BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
-    FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
+    FirstItem, FoleySound, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
     InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
     MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint,
     ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together,
@@ -397,6 +397,9 @@ fn stage_settings() {
                 to: 480,
             },
             volume: 80,
+            pace: 90,
+            foley: true,
+            foley_volume: 60,
             figure_size: 100,
             barge_in: true,
             needs_name: false,
@@ -425,7 +428,7 @@ fn stage_settings() {
         json!({
             "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
-            "volume": 80, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
+            "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
             "remembers_titles": false, "dances_along": true, "watches_games": true, "comments_games": true, "notices_computer": true,
@@ -446,6 +449,9 @@ fn stage_settings() {
             lean_graphics: None,
             quiet_hours: Some(QuietHours { from: 0, to: 0 }),
             volume: Some(40),
+            pace: Some(110),
+            foley: Some(false),
+            foley_volume: Some(30),
             figure_size: None,
             barge_in: None,
             needs_name: Some(true),
@@ -472,7 +478,7 @@ fn stage_settings() {
         },
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
-            "volume": 40, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
+            "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "temperament": "shy", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false, "watches_games": false, "comments_games": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
@@ -481,6 +487,19 @@ fn stage_settings() {
             "figure_voice": "ryan"
         }),
     );
+}
+
+#[test]
+fn foley() {
+    for (sound, name) in FoleySound::ALL
+        .into_iter()
+        .zip(["step", "hammer", "page", "splash", "key", "cup"])
+    {
+        assert_stage(
+            &StageToDaemon::Foley { sound },
+            json!({"type": "foley", "sound": name}),
+        );
+    }
 }
 
 #[test]

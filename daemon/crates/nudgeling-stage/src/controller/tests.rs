@@ -354,6 +354,23 @@ fn explores_a_window_and_comes_down_in_every_way() {
 }
 
 #[test]
+fn the_hammer_hits_four_times() {
+    let mut c = controller();
+    let seat = vec2(1500.0, 700.0);
+    seat_at(&mut c, seat);
+    c.explore(WINDOW, plan(seat, 1800.0, 400.0, Some(Descent::Rope)));
+    let mut hits = 0;
+    let mut steps = 0;
+    for _ in 0..3600 {
+        c.update(DT);
+        hits += u32::from(c.hammers(DT));
+        steps += u32::from(c.is_stepping());
+    }
+    assert_eq!(hits, 4);
+    assert!(steps > 30, "walks on the window: {steps}");
+}
+
+#[test]
 fn a_trip_is_interrupted_at_any_moment() {
     let mut c = controller();
     let seat = vec2(1500.0, 700.0);

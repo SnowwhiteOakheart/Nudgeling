@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
 - Choose the key that hides your companion and brings it back yourself, under System in the settings. It is Ctrl+Alt+N until you change it.
+- Every figure keeps its own voice, and under Voice in the settings you choose how fast it speaks.
+- On request you hear quietly what your companion does: steps, turning pages, typing, hammering, the teacup or a splash while fishing. Switch it on under Voice in the settings, where it has a volume of its own.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 

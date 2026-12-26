@@ -83,6 +83,13 @@ impl Controller {
         self.walk.is_moving
     }
 
+    /// Walks on its feet: on the floor or on a window, but not in the air.
+    #[must_use]
+    pub fn is_stepping(&self) -> bool {
+        let walks = self.walk.is_moving && !self.walk.floats && self.is_on_walkway();
+        self.visible && (walks || self.walks_on_window())
+    }
+
     pub fn stop_moving(&mut self) {
         self.walk.is_moving = false;
         self.rig.set_body_state(BodyState::Idle);

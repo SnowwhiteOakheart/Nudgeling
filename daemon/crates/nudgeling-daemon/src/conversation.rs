@@ -10,7 +10,7 @@
 //! (speaker callback), so the mouth stays in sync with what is heard.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -28,6 +28,7 @@ use nudgeling_protocol::{
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
 use nudgeling_voice::speech::{SpeechError, TtsClient};
+use nudgeling_voice::stretch::Stretch;
 use nudgeling_voice::visemes::LipSync;
 use nudgeling_voice::wav::Pcm;
 use tokio::sync::{Notify, mpsc};
@@ -129,6 +130,8 @@ pub struct Conversation {
     current: Mutex<Option<(u64, CancellationToken)>>,
     next_turn: AtomicU64,
     next_clip: AtomicU64,
+    /// How fast it speaks, in percent.
+    pace: AtomicU8,
     /// Visemes waiting for their clip to start playing.
     pending_visemes: Mutex<HashMap<u64, Vec<VisemeFrame>>>,
     /// clip id -> started instant, for latency measurement.
@@ -470,6 +473,7 @@ impl Conversation {
             current: Mutex::new(None),
             next_turn: AtomicU64::new(1),
             next_clip: AtomicU64::new(1),
+            pace: AtomicU8::new(100),
             pending_visemes: Mutex::new(HashMap::new()),
             started_at: Mutex::new(HashMap::new()),
             finished: Notify::new(),
@@ -638,6 +642,11 @@ impl Conversation {
         }
     }
 
+    /// How fast it speaks from the next sentence on, in percent.
+    pub fn set_pace(&self, percent: u8) {
+        self.pace.store(percent, Ordering::Relaxed);
+    }
+
     /// Speaks softly, or not any more. Each `true` needs its `false`.
     pub fn soften(&self, softly: bool) {
         if let Some(voice) = &self.voice {
@@ -685,6 +694,9 @@ impl Conversation {
             .is_idle()
             .then(|| self.model_process.step_aside());
         let mut lips = LipSync::new(text);
+        // The speech server knows no pace. Whatever comes after this, lip-sync
+        // included, sees only what is played.
+        let mut stretch = Stretch::new(self.pace.load(Ordering::Relaxed));
         let mut speech = tokio::select! {
             () = cancel.cancelled() => return Ok(None),
             speech = voice.tts.speak(text, language.code(), Some(style)) => speech?,
@@ -701,26 +713,26 @@ impl Conversation {
                 () = cancel.cancelled() => return Ok(clip),
                 piece = speech.next() => piece,
             };
-            let is_over = match piece {
-                Ok(Some(pcm)) => {
-                    made += pcm.duration_secs();
-                    if let Some(id) = clip {
-                        self.add_visemes(id, lips.push(&pcm), cancel);
-                        voice.speaker.append(id, &pcm);
-                    } else if let Some(waiting) = &mut waiting {
-                        waiting.samples.extend(pcm.samples);
-                    } else {
-                        waiting = Some(pcm);
-                    }
-                    false
-                }
-                Ok(None) => true,
+            let (piece, is_over) = match piece {
+                Ok(Some(pcm)) => (Some(stretch.push(pcm)), false),
+                Ok(None) => (stretch.finish(), true),
                 Err(err) if clip.is_none() => return Err(err),
                 Err(err) => {
                     tracing::warn!(%err, "the speech broke off");
-                    true
+                    (stretch.finish(), true)
                 }
             };
+            if let Some(pcm) = piece.filter(|pcm| !pcm.samples.is_empty()) {
+                made += pcm.duration_secs();
+                if let Some(id) = clip {
+                    self.add_visemes(id, lips.push(&pcm), cancel);
+                    voice.speaker.append(id, &pcm);
+                } else if let Some(waiting) = &mut waiting {
+                    waiting.samples.extend(pcm.samples);
+                } else {
+                    waiting = Some(pcm);
+                }
+            }
             let may_begin = |pcm: &mut Pcm| {
                 is_over || is_far_enough(pcm.duration_secs(), started.elapsed().as_secs_f32())
             };

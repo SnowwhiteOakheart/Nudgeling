@@ -463,6 +463,13 @@ impl Rig for Avatar {
         self.root() * Affine3A::from_rotation_translation(turn, middle)
     }
 
+    fn feet(&self) -> Option<[Vec3; 2]> {
+        Some([
+            self.bone_position(B::LeftFoot)?,
+            self.bone_position(B::RightFoot)?,
+        ])
+    }
+
     fn private_zones(&self) -> Vec<(Vec3, f32)> {
         let root = self.root();
         let at = |node| root.transform_point3(self.skeleton.at(node));

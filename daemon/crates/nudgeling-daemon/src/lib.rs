@@ -43,6 +43,8 @@ pub mod dance_pack;
 pub mod dice;
 pub mod download;
 pub mod eyes;
+pub mod figure_voices;
+pub mod foley;
 pub mod games;
 pub mod guessing;
 pub mod hearing;

@@ -124,6 +124,10 @@ texts! {
     RememberTitles: "Fenstertitel merken", "Remember window titles";
     RememberTitlesHelp: "Du stimmst zu, dass Nudgeling Titel und Dauer deiner Fenster 30 Tage lang auf diesem Computer speichert und dem Sprachmodell mitgibt, auch einem Anbieter im Internet, falls du einen eingerichtet hast. Private Browserfenster und Passwortmanager bleiben außen vor. Beim Ausschalten wird alles gelöscht.", "You agree that Nudgeling stores title and duration of your windows on this computer for 30 days and gives them to the language model, also to a provider on the internet if you set one up. Private browser windows and password managers are left out. Switching it off deletes everything.";
     FigureVoice: "Stimme der Figur", "Voice of the figure";
+    Pace: "Sprechtempo", "Speaking pace";
+    Foley: "Leise Geräusche", "Quiet sounds";
+    FoleyHelp: "Schritte, Umblättern, Tippen oder die Tasse, passend zu dem, was deine Figur tut. Still in der Ruhezeit und bei Vollbild.", "Steps, turning pages, typing or the cup, as your companion does it. Silent in the quiet hours and in full screen.";
+    FoleyVolume: "Lautstärke der Geräusche", "Volume of the sounds";
     VoiceVivian: "Hell und ein bisschen frech.", "Bright and a little cheeky.";
     VoiceSerena: "Warm und sanft.", "Warm and gentle.";
     VoiceOnoAnna: "Leicht und verspielt.", "Light and playful.";

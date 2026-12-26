@@ -9,6 +9,7 @@ use nudgeling_protocol::{
     Accessory, BlossomColor, DaemonToStage, FigureVoice, KeyUse, Language, MakesRoom, QuietHours,
     Temperament, UiLanguage,
 };
+use nudgeling_voice::stretch::PACES;
 use serde::{Deserialize, Serialize};
 
 use crate::voice_config::VoiceConfig;
@@ -39,6 +40,12 @@ pub struct Settings {
     pub quiet_hours: QuietHours,
     /// How loud it speaks, in percent.
     pub volume: u8,
+    /// How fast it speaks, in percent. Goes with the figure, as `figure_voice`.
+    pub pace: u8,
+    /// One hears what it does (`foley.rs`). Off unless the user wants it.
+    pub foley: bool,
+    /// How loud that is, in percent.
+    pub foley_volume: u8,
     /// Size of the figure, in percent.
     pub figure_size: u8,
     /// The user may interrupt it by speaking.
@@ -152,6 +159,9 @@ impl Default for Settings {
                 to: 8 * 60,
             },
             volume: 100,
+            pace: 100,
+            foley: false,
+            foley_volume: 50,
             figure_size: 100,
             barge_in: true,
             needs_name: false,
@@ -275,6 +285,8 @@ impl Settings {
     pub fn in_range(self) -> Self {
         Self {
             volume: self.volume.min(100),
+            pace: self.pace.clamp(*PACES.start(), *PACES.end()),
+            foley_volume: self.foley_volume.min(100),
             figure_size: self
                 .figure_size
                 .clamp(*FIGURE_SIZE.start(), *FIGURE_SIZE.end()),
@@ -305,6 +317,9 @@ impl Settings {
             lean_graphics: self.lean_graphics,
             quiet_hours: self.quiet_hours,
             volume: self.volume,
+            pace: self.pace,
+            foley: self.foley,
+            foley_volume: self.foley_volume,
             figure_size: self.figure_size,
             barge_in: self.barge_in,
             needs_name: self.needs_name,
@@ -373,6 +388,9 @@ mod tests {
             lean_graphics: true,
             quiet_hours: QuietHours { from: 0, to: 0 },
             volume: 30,
+            pace: 110,
+            foley: true,
+            foley_volume: 70,
             figure_size: 120,
             barge_in: true,
             needs_name: false,
@@ -412,9 +430,11 @@ mod tests {
         memory.set_fact(KEY, r#"{"other": 1}"#).expect("set");
         assert_eq!(load(), defaults);
         memory
-            .set_fact(KEY, r#"{"volume": 200, "figure_size": 5}"#)
+            .set_fact(KEY, r#"{"volume": 200, "figure_size": 5, "pace": 250}"#)
             .expect("set");
         assert_eq!((load().volume, load().figure_size), (100, 60));
+        assert_eq!(load().pace, *PACES.end());
+        assert!(!load().foley, "nobody asked for it");
         memory.set_fact(KEY, "{broken").expect("set");
         assert_eq!(load(), defaults);
     }

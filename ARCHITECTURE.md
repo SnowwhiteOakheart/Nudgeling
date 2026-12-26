@@ -158,7 +158,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
-| `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition) and `thinks` (a language model answers); after connecting and on change |
+| `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea`, `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
@@ -211,6 +211,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `shown` | `coin`, `dice`, `hands`: the user can see now how it ended, so the figure may talk about it; `hands_over`: the game was closed |
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
+| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key` or `cup`; only while the setting `foley` is on |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -452,6 +453,16 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
   leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
   looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
+* **Small sounds** (`nudgeling-voice/src/foley.rs`, `foley.rs` in daemon and stage; off at first, volume of their own): steps, hammer, pages, splash,
+  keys and cup are computed from noise and dying tones, each time a little different. The stage tells the moment (`foley`), a step when the other
+  foot becomes the higher one. The daemon leaves it out in the quiet hours, while the figure is hidden, muted or talks, while the user holds the key to talk and
+  in full screen (`may_sound`). They have an output stream of their own, opened by the first sound and closed 20 s after the last, so queue, clip
+  events and lip-sync of the voice know nothing of them. The speech detector does not take them for a voice (test), and the music sense ignores the level meanwhile.
+  To listen: `cargo run -p nudgeling-voice --example foley -- <folder>` writes WAV files.
+* **Pace** (`stretch.rs`): the speech server knows no pace for these voices, so WSOLA stretches its audio piece by piece at the same pitch, 75 to
+  130 %. Lip-sync is made from the stretched audio.
+* **A voice per figure** (`figure_voices.rs`, fact `figure_voices`): voice and pace in the settings are those of the figure on screen. With
+  `figure_shown` they change to what was chosen for that file; a new figure takes over what is set.
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
   already running server is used when no executable is configured. The model is started without thinking
