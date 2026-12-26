@@ -4,6 +4,8 @@
 
 ## Windows setup
 
+With pictures and our advice for every page: [Setup, step by step](https://snowwhiteoakheart.github.io/Nudgeling/#setup) and [the settings](https://snowwhiteoakheart.github.io/Nudgeling/#settings).
+
 Run `Nudgeling-Setup.exe` to install Nudgeling for your user account. If you're building from source, follow the
 [Windows build instructions](../README.md#build-on-windows) first.
 
@@ -40,6 +42,9 @@ away, "Look in from the corner" brings it on.
 **Ask it to do things**: "Raise your right arm", "Turn around", "Jump onto the next window" or "Come here". It
 mostly does, but it has a will of its own; ask again and it gives in.
 
+**It greets you** when it starts, with a word that fits the hour, the weather or the season. On a new day it also picks up something from
+yesterday or last week. During the quiet hours it only writes its greeting.
+
 **Its diary**: in the evening it writes two or three sentences about the day. The pages are in the album, and the cross removes one. What
 you talked about only gets in if it may remember conversations.
 
@@ -66,7 +71,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
 * **Behavior:** nudging windows (off at first), how lively it is, visitors, quiet hours, what it notices, and what it
   remembers, to read and to delete.
-* **Voice:** volume, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`), microphone, a key to talk, answering only to its name, interrupting it.
+* **Voice:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`), microphone, a key to talk, answering only to its name, interrupting it.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "About Nudgeling" shows the version and what is new in it.
 
@@ -122,7 +127,8 @@ automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` p
 after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" on the page System
 looks right away; the switch above it turns the weekly look off. Programs you put somewhere else yourself are left alone.
 
-If you plug in a headset or choose another output, the sound follows by itself.
+If you plug in a headset or choose another output, the sound follows by itself. Windows often leaves the microphone as it was, though: choose the
+playback and the recording device yourself under "Settings" → "Voice". While a chosen device is unplugged, that of the system is used.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
 lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 minutes", "Sit down", "Read a book",

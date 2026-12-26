@@ -167,6 +167,21 @@ thead { background: var(--tint); }
 #faq,#get .wrap { max-width: 920px; }
 details { border-bottom: 1px solid var(--edge); }
 #faq h2 { margin-bottom: 2rem; }
+#faq h3 { font-size: 1.7rem; margin-top: 3.5rem; }
+#faq h2 + h3 { margin-top: 0; }
+#faq .intro { margin-bottom: 1.5rem; }
+.steps { list-style: none; margin: 2rem 0; padding: 0; display: grid; gap: 2rem; }
+.steps li,.page { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.2rem,3vw,2.5rem); align-items: center; }
+.steps img,.page img { border-radius: 14px; box-shadow: var(--shadow); }
+.steps h4 { font-size: 1.25rem; margin: 0 0 .5rem; }
+.steps p { color: var(--soft); }
+.steps .tip { margin-top: .8rem; padding: .8rem 1rem; background: var(--tint); border-radius: 12px; }
+.tip strong { color: var(--ink); }
+.page { grid-template-columns: minmax(0,364px) 1fr; align-items: start; padding-bottom: 1.5rem; }
+.page dl { margin: 0; }
+.page dt { color: var(--ink); margin-bottom: .15rem; }
+.page dd + dt { margin-top: 1rem; }
+details .table { margin: 0 0 1rem; }
 summary { cursor: pointer; font-weight: 650; padding-block: 1.15rem; }
 details p { color: var(--soft); margin-bottom: 1.25rem; }
 #get { background: linear-gradient(115deg,#321d70,#6036ba); }
@@ -201,6 +216,7 @@ footer p + p { margin-top: .8rem; }
   .cast p { font-size: .87rem; }
 }
 @media (max-width: 680px) {
+  .steps li,.page { grid-template-columns: 1fr; }
   .wrap { width: calc(100% - 2rem); }
   .top { font-size: .85rem; gap: .85rem; padding-top: 1rem; }
   .brand { font-size: 1.18rem; gap: .25rem; }

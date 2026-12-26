@@ -53,6 +53,7 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 ```
 ```powershell
 cargo run -p nudgeling-setup --example pages -- <folder>   # every page of the assistant as a picture (from daemon/)
+cargo run -p nudgeling-stage-ui --example pages -- <folder>  # the settings pages, whole and in both languages; both sets are the pictures of the website (docs/site/guide, as WebP)
 ```
 
 Tests must not disturb the user, neither with windows nor with an icon beside the clock or a shortcut taken from them: start stages with `--headless` and `Nudgeling.exe` with `--unattended` (no figure, no

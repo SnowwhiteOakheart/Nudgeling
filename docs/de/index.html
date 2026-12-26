@@ -241,6 +241,108 @@
 
   <section class="wrap" id="faq">
     <h2>Häufige Fragen</h2>
+    <h3 id="setup">Das Setup Schritt für Schritt</h3>
+    <p class="intro">Sechs Seiten, ein paar Minuten klicken, dann der Download. Unsicher? Bleib bei dem, was als „Empfohlen“ markiert ist. Alles lässt sich später ändern: über „Nudgeling einrichten“ im Startmenü.</p>
+    <ol class="steps">
+      <li>
+        <img src="../site/guide/setup-1.de.webp" width="704" height="684" loading="lazy" alt="Die Startseite mit Sprache, Grafikkarte, Ordner und Verknüpfung.">
+        <div><h4>1. Willkommen</h4><p>Wähle deine Sprache und sieh nach, ob deine Grafikkarte erkannt wurde. Auf ihr laufen die lokalen Modelle.</p><p class="tip"><strong>Unser Tipp:</strong> Lass den Ordner, wie er ist. Schalte die Verknüpfung ein, wenn du gern vom Desktop aus startest.</p></div>
+      </li>
+      <li>
+        <img src="../site/guide/setup-2.de.webp" width="704" height="684" loading="lazy" alt="Die Auswahl der Sprachmodelle mit ihren Downloadgrößen.">
+        <div><h4>2. Womit sie denkt</h4><p>Mit einem Sprachmodell führt ihr echte Gespräche. Ohne lebt und spielt deine Figur trotzdem und versteht feste Sätze.</p><p class="tip"><strong>Unser Tipp:</strong> Nimm das Modell mit „Empfohlen“. Das Setup wählt es nach dem Speicher deiner Grafikkarte, siehe Tabelle unten.</p></div>
+      </li>
+      <li>
+        <img src="../site/guide/setup-3.de.webp" width="704" height="684" loading="lazy" alt="Die Auswahl von Stimme, Spracherkennung, Mikrofon und Sprache.">
+        <div><h4>3. Stimme und Ohren</h4><p>Such eine Stimme aus und die Sprache, die deine Figur spricht. Die Spracherkennung läuft auf deinem Computer.</p><p class="tip"><strong>Unser Tipp:</strong> Nimm die empfohlene Stimme und lass die Spracherkennung an. Hast du Lautsprecher statt Headset oder schreibst du lieber, schalte das Mikrofon erst einmal aus.</p></div>
+      </li>
+      <li>
+        <img src="../site/guide/setup-4.de.webp" width="704" height="684" loading="lazy" alt="Fünf Figuren und fünf Schalter dafür, was sie dürfen und bemerken.">
+        <div><h4>4. Figur und Verhalten</h4><p>Entscheide, wer einzieht und was deine Figur bemerken darf.</p><p class="tip"><strong>Unser Tipp:</strong> Lass die Schalter, wie sie sind. „Fenster anstupsen“ kannst du einschalten, wenn ihr euch kennt. „Fenstertitel merken“ nur, wenn deine Figur wissen soll, woran du gearbeitet hast.</p></div>
+      </li>
+      <li>
+        <img src="../site/guide/setup-5.de.webp" width="704" height="684" loading="lazy" alt="Die Liste der Downloads mit Größen und Lizenzen.">
+        <div><h4>5. Prüfen und laden</h4><p>Hier siehst du jede Datei mit Größe und Lizenz. Geladen wird erst, wenn du auf „Herunterladen“ klickst.</p><p class="tip"><strong>Unser Tipp:</strong> Hab etwas Geduld, es können mehrere Gigabyte sein. Du kannst abbrechen und später weitermachen. Windows fragt vielleicht einmal, ob Dateien von Microsoft installiert werden dürfen.</p></div>
+      </li>
+      <li>
+        <img src="../site/guide/setup-6.de.webp" width="704" height="684" loading="lazy" alt="Die letzte Seite mit dem Schalter zum Starten.">
+        <div><h4>6. Fertig</h4><p>Deine Figur ist sofort da. Stimme und Sprachmodell brauchen beim ersten Start bis zu einer Minute.</p><p class="tip"><strong>Unser Tipp:</strong> Klick deine Figur mit rechts an, dann öffnet sich ihr Menü.</p></div>
+      </li>
+    </ol>
+    <details><summary>Welches Modell passt zu meiner Grafikkarte?</summary>
+      <div class="table" tabindex="0" role="region" aria-label="Welches Modell passt zu meiner Grafikkarte?"><table>
+        <thead><tr><th scope="col">Grafikspeicher</th><th scope="col">Sprachmodell</th><th scope="col">Stimme</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">16 GB oder mehr</th><td>Gemma 4 12B</td><td>Groß</td></tr>
+          <tr><th scope="row">12 GB</th><td>Gemma 4 12B, kompakt</td><td>Klein</td></tr>
+          <tr><th scope="row">10 GB</th><td>Qwen3.5 4B</td><td>Groß</td></tr>
+          <tr><th scope="row">8 GB</th><td>Qwen3.5 4B, ohne Bilder anzusehen</td><td>Klein</td></tr>
+          <tr><th scope="row">6 GB</th><td>Keins</td><td>Klein</td></tr>
+          <tr><th scope="row">Weniger oder keine eigene Karte</th><td>Keins</td><td>Keine, sie schreibt in Sprechblasen</td></tr>
+        </tbody>
+      </table></div>
+      <p>Das empfiehlt auch das Setup. Ein Anbieter im Internet mit eigenem Schlüssel geht ebenfalls. Eure Gespräche gehen dann dorthin, und es können Kosten entstehen.</p>
+    </details>
+    <h3 id="settings">Die Einstellungen in der App</h3>
+    <p class="intro">Klick deine Figur mit rechts an, dann auf „Mehr“ und „Einstellungen“. Es gibt vier Seiten. Die Bilder zeigen, was nach der Installation eingestellt ist.</p>
+    <details><summary>Figur: wer sie ist und wie sie aussieht</summary>
+      <div class="page">
+        <img src="../site/guide/figure.de.webp" width="546" height="1140" loading="lazy" alt="Die Einstellungsseite Figur.">
+        <dl>
+          <dt>Figur</dt><dd>Wähle eine andere Figur, lade weitere aus dem Internet oder füge eigene VRM- und GLB-Dateien hinzu.</dd>
+          <dt>Name</dt><dd>Darauf hört sie. Lässt du das Feld leer, gilt ihr eigener Name.</dd>
+          <dt>Sprache</dt><dd>So spricht sie und so versteht sie dich. Die Sprache des Menüs steht unter System.</dd>
+          <dt>Charakter</dt><dd>Was sie am liebsten tut. Mit „Gemütlich“ wird es ruhiger.</dd>
+          <dt>Größe</dt><dd>100 % passt auf den meisten Bildschirmen. Auf einem großen 4K-Bildschirm darf es mehr sein.</dd>
+          <dt>Stoffpuppe</dt><dd>Sie baumelt und fällt schlaff. Einfach zum Spaß.</dd>
+          <dt>Zubehör und mehr Tänze</dt><dd>Mit eurer Freundschaft kommt Neues dazu. Die zusätzlichen Tänze sind ein kostenloser Download.</dd>
+        </dl>
+      </div>
+    </details>
+    <details><summary>Verhalten: was sie darf und bemerkt</summary>
+      <div class="page">
+        <img src="../site/guide/behaviour.de.webp" width="546" height="2312" loading="lazy" alt="Die Einstellungsseite Verhalten.">
+        <dl>
+          <dt>Fenster anstupsen</dt><dd>Sie verschiebt ab und zu deine Fenster. Anfangs aus. Schalte es ein, wenn du Überraschungen magst.</dd>
+          <dt>Lebhaft</dt><dd>Schalte es aus, wenn dich deine Figur ablenkt.</dd>
+          <dt>Ruhezeit</dt><dd>Von 22 bis 8 Uhr hält sie sich zurück. Stell die Zeiten passend zu deinem Tag ein.</dd>
+          <dt>Gespräche merken</dt><dd>Lass es an, dann weiß sie später noch, worüber ihr geredet habt. Du kannst jede Erinnerung lesen und löschen.</dd>
+          <dt>Wetter</dt><dd>Aus, bis du einen Ort nennst. Das lohnt sich: Sie reagiert dann auf Regen, Schnee und Hitze.</dd>
+          <dt>Zu Musik tanzen, beim Spielen zuschauen</dt><dd>Harmlos und lustig, lass beides an. Für Kommentare zum Spiel macht sie Bilder davon, deshalb ist das anfangs aus.</dd>
+          <dt>Bekommt Besuch</dt><dd>Eine andere Figur schaut vorbei. Das braucht mehr Grafikspeicher, unter 8 GB besser aus lassen.</dd>
+          <dt>Fenstertitel</dt><dd>Durch das Ansehen passen ihre Bemerkungen besser. Das Merken ist aus und braucht deine Zustimmung.</dd>
+          <dt>Im Internet nachsehen</dt><dd>Ins Internet gehen nur die Suchwörter. Schalte es aus, wenn alles offline bleiben soll.</dd>
+          <dt>Strenge Bedürfnisse</dt><dd>Sie kann hungern, und eure Freundschaft kann nachlassen. Für entspannte Gesellschaft aus lassen.</dd>
+        </dl>
+      </div>
+    </details>
+    <details><summary>Stimme: wie sie spricht und zuhört</summary>
+      <div class="page">
+        <img src="../site/guide/voice.de.webp" width="546" height="1110" loading="lazy" alt="Die Einstellungsseite Stimme.">
+        <dl>
+          <dt>Wiedergabe- und Aufnahmegerät</dt><dd>Neu in der nächsten Version. „Wie im System“ passt meistens. Hört sie dich nach einem Wechsel des Headsets nicht mehr, wähle hier das Mikrofon aus.</dd>
+          <dt>Stimme der Figur</dt><dd>Neun Stimmen, nur mit der großen Stimme. Probier sie durch.</dd>
+          <dt>Mikrofon</dt><dd>Aus heißt, das Gerät ist geschlossen. Schreiben geht immer.</dd>
+          <dt>Sprechtaste</dt><dd>Die beste Wahl, wenn das Mikrofon nicht ständig zuhören soll: Es ist nur offen, solange du die Taste hältst.</dd>
+          <dt>Nur auf Namen hören</dt><dd>Schalte es ein, wenn du im Raum auch mit anderen redest.</dd>
+          <dt>Unterbrechen erlauben</dt><dd>Mit Headset an lassen. Mit Lautsprechern besser aus, sonst hört sie sich vielleicht selbst.</dd>
+        </dl>
+      </div>
+    </details>
+    <details><summary>System: Start, Grafik und Updates</summary>
+      <div class="page">
+        <img src="../site/guide/system.de.webp" width="546" height="1307" loading="lazy" alt="Die Einstellungsseite System.">
+        <dl>
+          <dt>Mit Windows starten</dt><dd>Anfangs aus. Schalte es ein, wenn deine Figur immer da sein soll.</dd>
+          <dt>Sparsame Grafik</dt><dd>Für Computer mit wenig Speicher oder ohne eigene Grafikkarte.</dd>
+          <dt>Grafikspeicher für Spiele freigeben</dt><dd>„Automatisch“ passt fast immer. Ruckelt ein Spiel, nimm „Immer“.</dd>
+          <dt>Nach neuen Versionen sehen</dt><dd>Lass es an. Vor jedem Download wirst du gefragt.</dd>
+          <dt>Hinter die Fenster und zurück</dt><dd>Strg+Alt+U stellt deine Figur hinter die Fenster und wieder davor.</dd>
+          <dt>Datenordner</dt><dd>Dort liegen eigene Figuren, Einstellungen und Protokolle.</dd>
+        </dl>
+      </div>
+    </details>
+    <h3>Weitere Fragen</h3>
     <details><summary>Brauche ich ein Abo?</summary><p>Nudgeling ist kostenlos. Ein Konto brauchst du nicht. Falls du einen externen KI-Dienst einrichtest, können dort Kosten entstehen.</p></details>
     <details><summary>Funktioniert das auch ohne Internet?</summary><p>Ja. Spiele, Timer und das Leben auf deinen Fenstern funktionieren offline. Für lokale KI und Sprache lädst du die Modelle einmal herunter. Wetter und Websuche brauchen Internet.</p></details>
     <details><summary>Kann ich eigene Figuren verwenden?</summary><p>Ja, du kannst VRM- und GLB-Dateien laden. Größe, Stimme und Sprache wählst du im Menü.</p></details>
