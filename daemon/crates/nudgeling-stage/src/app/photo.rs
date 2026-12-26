@@ -29,6 +29,20 @@ pub fn camera(rig: &dyn Rig) -> Camera {
     Camera::front(middle.with_z(body.max.z + away), FOV, WIDTH, HEIGHT)
 }
 
+/// Side of the picture of its face, for the settings.
+pub const FACE: u32 = 192;
+/// So much of the height of the figure is on it.
+const FACE_SHARE: f32 = 0.24;
+
+/// Its face from the front.
+#[must_use]
+pub fn face_camera(rig: &dyn Rig) -> Camera {
+    let eyes = rig.eye_position();
+    let span = (rig.height() * FACE_SHARE).max(0.02);
+    let away = span * 0.5 / (FOV * 0.5).tan();
+    Camera::front(eyes.with_z(eyes.z + away), FOV, FACE, FACE)
+}
+
 /// Still on the card. Reading it waits for that, so it is nothing for the
 /// thread that draws.
 #[derive(Debug)]

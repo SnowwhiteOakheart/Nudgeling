@@ -11,6 +11,7 @@ mod inspector;
 mod pages;
 mod photos;
 mod settings;
+mod side;
 mod timer;
 mod weather;
 
@@ -25,10 +26,10 @@ use crate::draw;
 use crate::four::Four;
 use crate::model::{Settings, SettingsChange, UiEvent, UiInput};
 use crate::random::Random;
-use crate::style::{self, BACK, EDGE, TEXT};
+use crate::style::{self, BACK, EDGE, SIDE, TEXT};
 use crate::text::T;
 use crate::tictactoe::Board;
-use crate::widgets::{self, Kind};
+use crate::widgets::{self, Help, Kind};
 
 pub(crate) use bond::LOW;
 pub(crate) use day::modes;
@@ -37,6 +38,12 @@ use settings::devices;
 const GAP: f32 = 14.0;
 /// Width of the content.
 const WIDTH: f32 = 330.0;
+/// The settings have their areas on the left and a little more room.
+const SIDE_WIDTH: f32 = 148.0;
+const SPLIT: f32 = 26.0;
+const SETTINGS_WIDTH: f32 = 344.0;
+/// The settings keep this height, so that nothing jumps between the areas.
+const SETTINGS_HEIGHT: f32 = 440.0;
 const MARGIN: Vec2 = vec2(16.0, 14.0);
 /// Most a page takes before it scrolls.
 const PAGE_HEIGHT: f32 = 400.0;
@@ -54,7 +61,9 @@ pub enum Page {
     #[default]
     Figure,
     Behaviour,
+    Daily,
     Voice,
+    Privacy,
     Speakers,
     Microphones,
     System,
@@ -79,10 +88,12 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Figure,
         Self::Behaviour,
+        Self::Daily,
         Self::Voice,
+        Self::Privacy,
         Self::Speakers,
         Self::Microphones,
         Self::System,
@@ -103,20 +114,42 @@ impl Page {
         Self::Weather,
         Self::About,
     ];
-    /// Pages of the settings with their names.
-    const TABS: [(Self, T); 4] = [
-        (Self::Figure, T::Figure),
-        (Self::Behaviour, T::Behaviour),
-        (Self::Voice, T::VoiceTab),
-        (Self::System, T::System),
+    /// The areas of the settings.
+    const AREAS: [Self; 6] = [
+        Self::Figure,
+        Self::Behaviour,
+        Self::Daily,
+        Self::Voice,
+        Self::Privacy,
+        Self::System,
     ];
+
+    /// The area of the settings it belongs to; `None`: it is no setting.
+    #[must_use]
+    pub const fn area(self) -> Option<Self> {
+        Some(match self {
+            Self::Figure
+            | Self::Figures
+            | Self::MoreFigures
+            | Self::Inspector
+            | Self::Languages
+            | Self::Wardrobe => Self::Figure,
+            Self::Behaviour => Self::Behaviour,
+            Self::Daily | Self::Weather => Self::Daily,
+            Self::Voice | Self::Speakers | Self::Microphones => Self::Voice,
+            Self::Privacy | Self::Memories => Self::Privacy,
+            Self::System | Self::About => Self::System,
+            _ => return None,
+        })
+    }
 
     /// Where "back" leads; `None`: to the ring.
     const fn parent(self) -> Option<Self> {
         Some(match self {
             Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
             Self::MoreFigures | Self::Inspector => Self::Figures,
-            Self::Memories | Self::Weather => Self::Behaviour,
+            Self::Memories => Self::Privacy,
+            Self::Weather => Self::Daily,
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
             Self::Diary => Self::Album,
@@ -126,9 +159,12 @@ impl Page {
 
     fn title(self, language: UiLanguage) -> &'static str {
         match self {
-            Self::Figure | Self::Behaviour | Self::Voice | Self::System => {
-                T::Settings.get(language)
-            }
+            Self::Figure => T::Figure.get(language),
+            Self::Behaviour => T::Behaviour.get(language),
+            Self::Daily => T::Daily.get(language),
+            Self::Voice => T::VoiceTab.get(language),
+            Self::Privacy => T::Privacy.get(language),
+            Self::System => T::System.get(language),
             Self::Figures => T::ChooseFigure.get(language),
             Self::MoreFigures => T::MoreFigures.get(language),
             Self::Inspector => T::LookInside.get(language),
@@ -172,10 +208,19 @@ pub fn place(size: Vec2, body: Rect, area: Rect) -> Pos2 {
     at.clamp(area.min, (area.max - size).max(area.min))
 }
 
+/// Width of everything in the panel.
+const fn width(page: Page) -> f32 {
+    if page.area().is_some() {
+        SIDE_WIDTH + SPLIT + SETTINGS_WIDTH
+    } else {
+        WIDTH
+    }
+}
+
 /// Most height of a page with `room` left on the screen.
 #[must_use]
-pub fn page_height(room: f32) -> f32 {
-    PAGE_HEIGHT.min(room.max(80.0))
+pub fn page_height(room: f32, most: f32) -> f32 {
+    most.min(room.max(80.0))
 }
 
 /// What one frame of a page works with.
@@ -190,6 +235,18 @@ pub(crate) struct View<'a> {
 impl View<'_> {
     pub(crate) fn t(&self, text: T) -> &'static str {
         text.get(self.language)
+    }
+
+    /// Up to the line break, and the rest on a click.
+    fn brief(&self, text: T) -> Help<'static> {
+        match self.t(text).split_once('\n') {
+            Some((first, rest)) => Help::Brief {
+                first,
+                rest,
+                more: self.t(T::MoreAbout),
+            },
+            None => Help::Whole(self.t(text)),
+        }
     }
 }
 
@@ -228,6 +285,8 @@ pub(crate) struct Menu {
     name_filled: Option<(String, Option<String>)>,
     /// Part of the name of a figure on the internet.
     searched: String,
+    /// Among the settings.
+    search: side::Search,
     random: Random,
 }
 
@@ -258,6 +317,7 @@ impl Menu {
             figure_name: String::new(),
             name_filled: None,
             searched: String::new(),
+            search: side::Search::default(),
             random: Random::seeded(),
         }
     }
@@ -298,7 +358,10 @@ impl Menu {
 
     /// One page up, or to the ring.
     fn back(&mut self, events: &mut Vec<UiEvent>) {
-        if let Some(page) = self.page.parent() {
+        if self.search.is_on() {
+            self.search.clear();
+            self.fresh_page = true;
+        } else if let Some(page) = self.page.parent() {
             self.go(page, events);
         } else {
             self.close(events);
@@ -329,6 +392,7 @@ impl Menu {
         self.open = false;
         self.rect = None;
         self.searched.clear();
+        self.search.clear();
         self.name_filled = None;
         events.push(UiEvent::MenuClosed);
     }
@@ -354,6 +418,7 @@ impl Menu {
             self.photos.drop_all();
         }
         self.sure = None;
+        self.search.clear();
         self.page = page;
         self.fresh_page = true;
     }
@@ -442,7 +507,9 @@ impl Menu {
         self.think(ctx, now, events);
 
         let view = self.view(input, now);
-        let size = self.size.unwrap_or(vec2(WIDTH + 2.0 * MARGIN.x, 360.0));
+        let size = self
+            .size
+            .unwrap_or(vec2(width(self.page) + 2.0 * MARGIN.x, 360.0));
         let at = place(size, input.body, input.area);
         let shown = Area::new(Id::unique("nudgeling-menu"))
             .order(Order::Middle)
@@ -459,9 +526,13 @@ impl Menu {
                     .inner_margin(egui::Margin::symmetric(16, 14))
                     .shadow(widgets::shadow())
                     .show(ui, |ui| {
-                        ui.set_width(WIDTH);
+                        ui.set_width(width(self.page));
                         ui.spacing_mut().item_spacing.y = 12.0;
-                        self.content(ui, &view, events);
+                        if self.page.area().is_some() {
+                            self.settings(ui, &view, events);
+                        } else {
+                            self.content(ui, &view, events);
+                        }
                     });
             });
         if !self.open {
@@ -484,18 +555,48 @@ impl Menu {
         self.rect = Some(rect);
     }
 
+    /// The areas on the left, the open one on the right.
+    fn settings(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let behind = ui.painter().add(egui::Shape::Noop);
+        let rect = ui
+            .horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.vertical(|ui| {
+                    ui.set_width(SIDE_WIDTH);
+                    self.side(ui, view, events);
+                });
+                ui.add_space(SPLIT);
+                ui.vertical(|ui| {
+                    ui.set_width(SETTINGS_WIDTH);
+                    ui.spacing_mut().item_spacing = vec2(6.0, 12.0);
+                    self.content(ui, view, events);
+                });
+            })
+            .response
+            .rect;
+        let mut side = rect.expand2(MARGIN);
+        side.max.x = rect.left() + SIDE_WIDTH + SPLIT / 2.0;
+        let corners = CornerRadius {
+            nw: 16,
+            sw: 16,
+            ..CornerRadius::ZERO
+        };
+        let shape = egui::epaint::RectShape::filled(side, corners, SIDE);
+        ui.painter().set(behind, shape);
+    }
+
     fn content(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let top = ui.cursor().top();
         self.header(ui, view, events);
         modes(ui, view, events);
-        if Page::TABS.iter().any(|(page, _)| *page == self.page) {
-            self.tabs(ui, view, events);
-        }
         let above = ui.cursor().top() - top;
         self.around = above + 2.0 * MARGIN.y + 2.0;
         let page = self.page;
         let choosing = view.input.shortcuts.as_ref().and_then(|s| s.choosing);
+        let is_searching = self.search.is_on();
+        let is_setting = page.area().is_some();
         let chooses_here = match page {
+            _ if is_searching => true,
             Page::Voice => choosing == Some(KeyUse::Talk),
             Page::System => matches!(choosing, Some(KeyUse::Layer | KeyUse::Hide)),
             _ => false,
@@ -505,25 +606,33 @@ impl Menu {
             events.push(UiEvent::KeysKept);
         }
         let mut scroll = egui::ScrollArea::vertical()
-            .id_salt(page)
+            .id_salt((page, is_searching))
             .max_height(if self.whole_pages {
                 f32::INFINITY
             } else {
-                page_height(view.input.area.height() - self.around)
+                let most = if is_setting {
+                    SETTINGS_HEIGHT
+                } else {
+                    PAGE_HEIGHT
+                };
+                page_height(view.input.area.height() - self.around, most)
             })
-            .auto_shrink([false, true]);
+            .auto_shrink([false, self.whole_pages || !is_setting]);
         if std::mem::take(&mut self.fresh_page) {
             scroll = scroll.vertical_scroll_offset(0.0);
         }
         scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             match page {
-                Page::Figure => self.figure(ui, view, events),
-                Page::Behaviour => self.behaviour(ui, view, events),
-                Page::Voice => self.voice(ui, view, events),
+                _ if is_searching => self.results(ui, view, events),
+                Page::Figure
+                | Page::Behaviour
+                | Page::Daily
+                | Page::Voice
+                | Page::Privacy
+                | Page::System => self.area(ui, view, page, events),
                 Page::Speakers => devices(ui, view, AudioUse::Output, events),
                 Page::Microphones => devices(ui, view, AudioUse::Input, events),
-                Page::System => self.system(ui, view, events),
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),
                 Page::Inspector => Self::inspector(ui, view, events),
@@ -555,32 +664,22 @@ impl Menu {
                 self.back(events);
             }
             ui.vertical(|ui| {
-                ui.set_width(WIDTH - 2.0 * (button.x + 8.0));
+                ui.set_width(ui.available_width() - button.x - 8.0);
                 // Level with the buttons beside it.
                 ui.add_space(6.0);
                 let font = style::title_font(ui.ctx());
-                ui.label(egui::RichText::new(self.page.title(view.language)).font(font));
+                let title = if self.search.is_on() {
+                    view.t(T::Found)
+                } else {
+                    self.page.title(view.language)
+                };
+                ui.label(egui::RichText::new(title).font(font));
             });
             let shut = widgets::icon_button(ui, view.t(T::Close), Kind::Flat, button, |p, r| {
                 draw::cross(p, r.center(), 5.0, Stroke::new(1.8, TEXT));
             });
             if shut.clicked() {
                 self.close(events);
-            }
-        });
-    }
-
-    fn tabs(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            for (page, name) in Page::TABS {
-                let tab = widgets::Button::new(view.t(name), Kind::Choice)
-                    .selected(self.page == page)
-                    .text_size(13.0)
-                    .sized(ui, vec2((WIDTH - 6.0) / 4.0, 30.0));
-                if tab.clicked() {
-                    self.go(page, events);
-                }
             }
         });
     }
@@ -634,8 +733,8 @@ mod tests {
 
     #[test]
     fn pages_scroll_on_small_screens() {
-        assert_eq!(page_height(1000.0), 400.0);
-        assert_eq!(page_height(250.0), 250.0);
-        assert_eq!(page_height(-5.0), 80.0);
+        assert_eq!(page_height(1000.0, 400.0), 400.0);
+        assert_eq!(page_height(250.0, 400.0), 250.0);
+        assert_eq!(page_height(-5.0, 400.0), 80.0);
     }
 }

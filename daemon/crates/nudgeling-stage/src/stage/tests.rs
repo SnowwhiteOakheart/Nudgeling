@@ -184,7 +184,7 @@ fn covers_the_figure_and_introduces_itself() {
     assert_eq!(overlay_rect, ScreenRect::new(-1920, 0, 4480, 1599));
     let window = Rect::from(stage.window());
     assert!(window.encloses(&stage.controller.screen_bounds().into()));
-    assert!(window.size().x < 1500.0 && stage.ui().scale == 1.5);
+    assert!(window.size().x < 2100.0 && stage.ui().scale == 1.5);
     let one = stage_with(Options {
         screen: Some(0),
         ..Options::default()

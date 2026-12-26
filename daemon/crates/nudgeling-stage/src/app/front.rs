@@ -11,6 +11,7 @@ use egui::{
     TextureOptions, pos2, vec2,
 };
 use nudgeling_protocol::{NoteLook, StageToDaemon};
+use nudgeling_render::offscreen::Picture;
 use nudgeling_stage_ui as ui;
 
 #[allow(missing_debug_implementations)]
@@ -20,6 +21,8 @@ pub struct Front {
     scale: f32,
     /// Picture of the icon it plays with.
     icon: Option<(Arc<[u32]>, TextureHandle)>,
+    /// Beside the settings.
+    face: Option<TextureHandle>,
 }
 
 impl Default for Front {
@@ -32,6 +35,7 @@ impl Default for Front {
             ui,
             scale: 0.0,
             icon: None,
+            face: None,
         }
     }
 }
@@ -68,7 +72,8 @@ impl Front {
             is_closed: h.is_closed,
             is_pressed: h.is_pressed,
         }));
-        let shown = shown(model, points);
+        let mut shown = shown(model, points);
+        shown.face = self.face.as_ref().map(TextureHandle::id);
         self.show_icon(model.icon.as_ref());
         let icon = self.icon.as_ref().map(|(_, texture)| texture.id());
         let place = model.icon.as_ref().map(|i| {
@@ -120,6 +125,14 @@ impl Front {
     pub fn catches(&self, at: glam::Vec2) -> bool {
         let at = to_points(at, self.ctx.pixels_per_point());
         self.ctx.egui_is_using_pointer() || self.ui.rects().iter().any(|r| r.contains(at))
+    }
+
+    /// Its face, for the side of the settings.
+    pub fn set_face(&mut self, picture: &Picture) {
+        let size = [picture.width as usize, picture.height as usize];
+        let image = ColorImage::from_rgba_unmultiplied(size, &picture.rgba);
+        self.face = Some(self.ctx.load_texture("face", image, TextureOptions::LINEAR));
+        self.ctx.request_repaint();
     }
 
     /// Brings the picture of the icon to the card, or forgets it.
@@ -294,6 +307,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             })
             .collect(),
         current_figure: model.current_figure.clone(),
+        face: None,
         own_name: model.own_name.clone(),
         chosen_name: model.chosen_name.clone(),
         online_figures: model.online_figures.clone(),

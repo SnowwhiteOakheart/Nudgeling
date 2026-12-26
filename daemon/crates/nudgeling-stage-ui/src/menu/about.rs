@@ -39,7 +39,7 @@ impl About {
         self.unfolded = Some(0);
     }
 
-    fn icon(&mut self, ctx: &egui::Context) -> Option<&TextureHandle> {
+    pub(super) fn icon(&mut self, ctx: &egui::Context) -> Option<&TextureHandle> {
         if self.icon.is_none() {
             let picture = image::load_from_memory(ICON).ok()?;
             let filter = image::imageops::FilterType::Triangle;

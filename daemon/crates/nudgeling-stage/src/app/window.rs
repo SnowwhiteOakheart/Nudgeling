@@ -14,6 +14,7 @@ use glam::Vec2;
 use nudgeling_figure::avatar::Avatar;
 use nudgeling_protocol::{MouseButton, ScreenRect, StageToDaemon};
 use nudgeling_render::gpu::{Gpu, GpuError};
+use nudgeling_render::offscreen::Picture;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ElementState, StartCause, WindowEvent};
@@ -49,6 +50,8 @@ enum Wake {
     Portrait(String),
     /// What for, and the picture.
     Photo(String, String),
+    /// For the settings.
+    Face(Picture),
 }
 
 pub fn run(options: Options) -> anyhow::Result<()> {
@@ -136,6 +139,7 @@ impl ApplicationHandler<Wake> for App {
                 running.stage.model_loaded(&path, avatar.map(|a| a as _));
             }
             Wake::Photo(id, png) => running.client.send(StageToDaemon::Photo { id, png }),
+            Wake::Face(picture) => running.front.set_face(&picture),
             Wake::Portrait(png) => running.client.send(StageToDaemon::Portrait { png }),
         }
     }
@@ -360,6 +364,11 @@ impl Running {
                         send_photo(id, photo, proxy.clone());
                     }
                 }
+                Request::TakeFace => {
+                    if let Some((gpu, painter)) = &mut self.graphics {
+                        send_face(painter.face(&gpu.card, &self.stage), proxy.clone());
+                    }
+                }
                 Request::OpenFolder(path) => {
                     let opened =
                         std::fs::create_dir_all(&path).and_then(|()| platform::open_folder(&path));
@@ -527,6 +536,13 @@ fn send_photo(id: String, photo: Photo, proxy: EventLoopProxy<Wake>) {
     std::thread::spawn(move || match photo.encoded() {
         Ok(png) => drop(proxy.send_event(Wake::Photo(id, png))),
         Err(err) => tracing::warn!(%err, "no photo"),
+    });
+}
+
+fn send_face(face: Photo, proxy: EventLoopProxy<Wake>) {
+    std::thread::spawn(move || match face.picture() {
+        Ok(picture) => drop(proxy.send_event(Wake::Face(picture))),
+        Err(err) => tracing::warn!(%err, "no picture of its face"),
     });
 }
 

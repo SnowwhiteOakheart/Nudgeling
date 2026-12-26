@@ -489,14 +489,11 @@ fn character_and_what_it_may_notice() {
     };
     let h = open(unchanged, Page::Figure);
     assert!(h.query_by_label("Auf Ursprung zurücksetzen").is_none());
-    let mut h = open(input(), Page::Behaviour);
-    for label in [
-        "Fenstertitel ansehen",
-        "Tippen bemerken",
-        "Strenge Bedürfnisse",
-    ] {
-        switch(&mut h, label);
-    }
+    let mut h = open(input(), Page::Privacy);
+    switch(&mut h, "Fenstertitel ansehen");
+    switch(&mut h, "Tippen bemerken");
+    click(&mut h, "Verhalten");
+    switch(&mut h, "Strenge Bedürfnisse");
     let mut all = SettingsChange::default();
     for event in events(&mut h) {
         let UiEvent::SettingsChanged(change) = event else {
@@ -630,7 +627,7 @@ fn escape_goes_back_and_then_to_the_ring() {
     let mut h = open(input(), Page::Weather);
     h.key_press(Key::Escape);
     h.run_ok();
-    assert_eq!(h.state().ui.page(), Page::Behaviour);
+    assert_eq!(h.state().ui.page(), Page::Daily);
     h.key_press(Key::Escape);
     h.run_ok();
     let back = [UiEvent::MenuClosed, UiEvent::RingWanted];
@@ -657,7 +654,9 @@ fn settings_pages_are_reached_and_left() {
     let mut h = open(input(), Page::Figure);
     for (tab, page) in [
         ("Verhalten", Page::Behaviour),
-        ("Stimme", Page::Voice),
+        ("Tagesablauf", Page::Daily),
+        ("Stimme und Ton", Page::Voice),
+        ("Privatsphäre", Page::Privacy),
         ("System", Page::System),
         ("Figur", Page::Figure),
     ] {
@@ -670,10 +669,80 @@ fn settings_pages_are_reached_and_left() {
     click(&mut h, "Sprache: Deutsch");
     assert_eq!(h.state().ui.page(), Page::Languages);
     click(&mut h, "Zurück");
-    click(&mut h, "Verhalten");
+    click(&mut h, "Privatsphäre");
     events(&mut h);
     click(&mut h, "Erinnerungen ansehen");
     assert_eq!(events(&mut h), [UiEvent::MemoriesRequested]);
+}
+
+fn search(h: &mut Harness<'static, State>, words: &str) {
+    h.get_by_role(Role::SearchInput).focus();
+    h.run_ok();
+    h.event(egui::Event::Text(words.into()));
+    h.run_ok();
+    h.run_steps(2);
+}
+
+#[test]
+fn the_search_finds_settings_of_every_area() {
+    let mut h = open(input(), Page::Figure);
+    search(&mut h, "fenster");
+    h.get_by_label("Gefunden");
+    h.get_by_label("Verhalten · Auf dem Desktop");
+    h.get_by_label("Privatsphäre · Was es bemerkt");
+    let doll = |h: &Harness<'static, State>| {
+        h.query_by_role_and_label(Role::CheckBox, "Stoffpuppe")
+            .is_some()
+    };
+    assert!(!doll(&h));
+    assert_eq!(events(&mut h), [UiEvent::AudioDevicesRequested]);
+    // They are the settings themselves.
+    switch(&mut h, "Fenster anstupsen");
+    assert_eq!(
+        events(&mut h),
+        [changed(SettingsChange {
+            nudges_windows: Some(true),
+            ..SettingsChange::default()
+        })]
+    );
+    search(&mut h, " quark");
+    h.get_by_label("Dazu gibt es keine Einstellung.");
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert!(doll(&h));
+    assert!(events(&mut h).is_empty());
+    // An area ends the search as well.
+    search(&mut h, "wetter");
+    click(&mut h, "Verhalten");
+    h.get_by_role_and_label(Role::CheckBox, "Lebhaft");
+}
+
+#[test]
+fn long_explanations_unfold_but_consents_are_always_whole() {
+    let mut h = open(input(), Page::Behaviour);
+    let rest = "Es bemerkt auch neue Fenster.";
+    assert!(h.query_by_label(rest).is_none());
+    click(&mut h, "Mehr dazu: Lebhaft");
+    h.get_by_label(rest);
+    assert!(events(&mut h).is_empty(), "that is no switch");
+    click(&mut h, "Mehr dazu: Lebhaft");
+    assert!(h.query_by_label(rest).is_none());
+    h.get_by_label_contains("ohne zu fragen");
+    h.get_by_label_contains("Dateien und Programme rührt sie nie an");
+    click(&mut h, "Privatsphäre");
+    h.get_by_label_contains("Beim Ausschalten wird alles gelöscht");
+    h.get_by_label_contains("gehen nur die Suchwörter");
+}
+
+#[test]
+fn the_settings_keep_their_size() {
+    let mut h = open(input(), Page::Figure);
+    let rect = menu_rect(&h);
+    for page in [Page::Daily, Page::Privacy, Page::Languages, Page::System] {
+        h.state_mut().ui.show_page(page);
+        h.run_steps(4);
+        assert_eq!(menu_rect(&h), rect, "{page:?}");
+    }
 }
 
 #[test]
@@ -689,6 +758,7 @@ fn a_switch_stays_and_sends_only_itself() {
     };
     // The daemon has not answered, the switch still moved.
     assert_eq!(events(&mut h), [on(true), on(false)]);
+    click(&mut h, "Privatsphäre");
     switch(&mut h, "Gespräche merken");
     assert_eq!(
         events(&mut h),
@@ -834,7 +904,7 @@ fn a_slider_sends_once_it_is_let_go() {
 
 #[test]
 fn quiet_hours_are_sent_after_a_pause() {
-    let mut h = open(input(), Page::Behaviour);
+    let mut h = open(input(), Page::Daily);
     h.get_by_label("Beginn später").click();
     h.run_steps(3);
     h.run_steps(4);
@@ -1359,7 +1429,7 @@ fn a_switch_of_the_day_sends_only_itself() {
 
 #[test]
 fn the_place_of_the_weather_is_named_and_deleted() {
-    let mut h = open(input(), Page::Behaviour);
+    let mut h = open(input(), Page::Daily);
     h.get_by_label("Wetter: Aus").scroll_to_me();
     h.run_ok();
     click(&mut h, "Wetter: Aus");
@@ -1504,7 +1574,9 @@ fn accessories_and_the_new_switches() {
     switch(&mut h, "Zu Musik tanzen");
     switch(&mut h, "Beim Spielen zuschauen");
     switch(&mut h, "Dabei das Spiel kommentieren");
+    click(&mut h, "Tagesablauf");
     switch(&mut h, "Akku und Auslastung bemerken");
+    click(&mut h, "Verhalten");
     switch(&mut h, "Bekommt Besuch");
     h.state_mut().ui.show_page(Page::System);
     h.run_steps(4);

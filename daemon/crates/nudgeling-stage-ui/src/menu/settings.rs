@@ -1,16 +1,19 @@
-//! The four pages of the settings.
+//! The six areas of the settings. Every setting first asks the search whether it
+//! is shown, so that the results are the settings themselves.
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
     Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, VoiceProblem, VoiceState,
 };
 
-use super::{Menu, Page, Sure, View, WIDTH};
+use super::day::{self, Changes};
+use super::side::Search;
+use super::{Menu, Page, Sure, View};
 use crate::draw;
 use crate::model::{Hours, SettingsChange, UiEvent};
-use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT};
+use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT, TEXT_PX};
 use crate::text::{self, T};
-use crate::widgets::{self, Kind};
+use crate::widgets::{self, Help, Kind};
 
 /// Longer ones are cut by the daemon anyway.
 const NAME_CHARS: usize = 40;
@@ -22,85 +25,214 @@ const COLORS: [BlossomColor; 4] = [
     BlossomColor::Blue,
 ];
 
+/// What the user agrees to by switching it on: all of it is always there.
+const ALWAYS_WHOLE: [T; 4] = [
+    T::RememberTitlesHelp,
+    T::CommentGamesHelp,
+    T::LooksUpHelp,
+    T::MischiefHelp,
+];
+
 impl Menu {
-    pub(super) fn figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        let input = view.input;
+    /// What was found in all areas.
+    pub(super) fn results(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+    ) {
+        self.search.starts();
+        for area in Page::AREAS {
+            self.area(ui, view, area, events);
+        }
+        if !self.search.has_found() {
+            widgets::text(ui, view.t(T::NothingFound), DIM, TEXT_PX);
+        }
+    }
+
+    pub(super) fn area(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        area: Page,
+        events: &mut Vec<UiEvent>,
+    ) {
+        match area {
+            Page::Behaviour => self.behaviour(ui, view, events),
+            Page::Daily => self.daily(ui, view, events),
+            Page::Voice => self.voice(ui, view, events),
+            Page::Privacy => self.privacy(ui, view, events),
+            Page::System => self.system(ui, view, events),
+            _ => self.figure(ui, view, events),
+        }
+    }
+
+    // --- Kinds of settings ------------------------------------------------------------
+
+    fn set(&mut self, events: &mut Vec<UiEvent>, set: impl FnOnce(&mut SettingsChange)) {
+        let mut change = SettingsChange::default();
+        set(&mut change);
+        self.change(change, events);
+    }
+
+    /// True when the user switched it.
+    fn switch(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        (name, help): (T, T),
+        on: bool,
+        enabled: bool,
+    ) -> bool {
+        let title = view.t(name);
+        if !self.search.wants(ui, view, &[title, view.t(help)]) {
+            return false;
+        }
+        let help = if ALWAYS_WHOLE.contains(&help) {
+            Help::Whole(view.t(help))
+        } else {
+            view.brief(help)
+        };
+        widgets::switch(ui, title, help, on, enabled)
+    }
+
+    /// A switch that is nothing but one field of the settings.
+    fn toggle(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        words: (T, T),
+        on: bool,
+        field: fn(&mut SettingsChange) -> &mut Option<bool>,
+    ) {
+        if self.switch(ui, view, words, on, true) {
+            self.set(events, |change| *field(change) = Some(!on));
+        }
+    }
+
+    /// The same for the day, which the daemon keeps apart.
+    fn toggle_day(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        words: (T, T),
+        on: bool,
+        field: fn(&mut Changes) -> &mut Option<bool>,
+    ) {
+        if self.switch(ui, view, words, on, true) {
+            events.push(day::change(|change| *field(change) = Some(!on)));
+        }
+    }
+
+    /// A slider that sends once it is let go.
+    fn percent(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        (name, value): (T, u8),
+        (from, to, step): (u8, u8, u8),
+        field: fn(&mut SettingsChange) -> &mut Option<u8>,
+    ) {
+        let title = view.t(name);
+        if !self.search.wants(ui, view, &[title]) {
+            return;
+        }
+        let slid = widgets::slider(ui, title, value, (from, to), step);
+        if let Some(value) = slid.value {
+            *field(&mut self.pending) = Some(value);
+        }
+        if slid.released {
+            self.send_pending(events);
+        }
+    }
+
+    /// A row that opens another page; `now` is what is chosen there.
+    fn leads(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+        (name, now): (T, &str),
+        page: Page,
+    ) {
+        let title = view.t(name);
+        if self.search.wants(ui, view, &[title, now]) && widgets::link(ui, title, now).clicked() {
+            self.go(page, events);
+        }
+    }
+
+    /// Something to do right now.
+    fn deed(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        (name, help): (T, T),
+        button: T,
+    ) -> bool {
+        const SIZE: egui::Vec2 = vec2(88.0, 30.0);
+        let title = view.t(name);
+        self.search.wants(ui, view, &[title, view.t(help)])
+            && widgets::row(ui, title, view.brief(help), SIZE.x, |ui| {
+                widgets::Button::new(view.t(button), Kind::Inner).sized(ui, SIZE)
+            })
+            .clicked()
+    }
+
+    // --- Figure -----------------------------------------------------------------------
+
+    fn figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let (input, settings) = (view.input, &view.settings);
+        self.search.group(Page::Figure, T::WhoItIs);
         let title = input
             .figures
             .iter()
             .find(|f| f.file == input.current_figure)
             .map_or(input.current_figure.as_str(), |f| &f.title);
-        if widgets::link(ui, view.t(T::Figure), title).clicked() {
-            self.go(Page::Figures, events);
-        }
+        self.leads(ui, view, events, (T::Figure, title), Page::Figures);
         self.name_of_figure(ui, view, events);
-        if !input.wardrobe.is_empty() && widgets::link(ui, view.t(T::Wardrobe), "").clicked() {
-            self.go(Page::Wardrobe, events);
-        }
-        let spoken = text::spoken_name(view.settings.figure_language);
-        if widgets::link(ui, view.t(T::Language), spoken).clicked() {
-            self.go(Page::Languages, events);
-        }
+        let spoken = text::spoken_name(settings.figure_language);
+        self.leads(ui, view, events, (T::Language, spoken), Page::Languages);
         self.character(ui, view, events);
-        self.percent(
-            ui,
-            events,
-            view.t(T::Size),
-            view.settings.figure_size,
-            (60, 160, 10),
-            |change, value| change.figure_size = Some(value),
-        );
-        if widgets::switch(
-            ui,
-            view.t(T::RagDoll),
-            view.t(T::RagDollHelp),
-            view.settings.ragdoll_falls,
-            true,
-        ) {
-            let on = !view.settings.ragdoll_falls;
-            self.change(
-                SettingsChange {
-                    ragdoll_falls: Some(on),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
+
+        self.search.group(Page::Figure, T::HowItLooks);
+        let size = (T::Size, settings.figure_size);
+        self.percent(ui, view, events, size, (60, 160, 10), |c| {
+            &mut c.figure_size
+        });
+        if !input.wardrobe.is_empty() {
+            self.leads(ui, view, events, (T::Wardrobe, ""), Page::Wardrobe);
         }
-        self.blossom(ui, view, events);
         self.accessory(ui, view, events);
-        let mut change = SettingsChange::default();
-        let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
-            widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
-        };
-        let settings = &view.settings;
-        change.comic_effects = switch(
-            ui,
-            T::ComicEffects,
-            T::ComicEffectsHelp,
-            settings.comic_effects,
-        );
-        change.keepsakes = switch(ui, T::Keepsakes, T::KeepsakesHelp, settings.keepsakes);
-        if change != SettingsChange::default() {
-            self.change(change, events);
-        }
-        if input.offers_dances {
-            let (_, load) = widgets::row(
-                ui,
-                view.t(T::MoreDances),
-                view.t(T::MoreDancesHelp),
-                80.0,
-                |ui| widgets::Button::new(view.t(T::Load), Kind::Inner).sized(ui, vec2(80.0, 30.0)),
-            );
-            if load.clicked() {
-                self.close(events);
-                events.push(UiEvent::MoreDancesRequested);
-            }
+        self.blossom(ui, view, events);
+
+        self.search.group(Page::Figure, T::Extras);
+        let effects = (T::ComicEffects, T::ComicEffectsHelp);
+        self.toggle(ui, view, events, effects, settings.comic_effects, |c| {
+            &mut c.comic_effects
+        });
+        let keepsakes = (T::Keepsakes, T::KeepsakesHelp);
+        self.toggle(ui, view, events, keepsakes, settings.keepsakes, |c| {
+            &mut c.keepsakes
+        });
+        let doll = (T::RagDoll, T::RagDollHelp);
+        self.toggle(ui, view, events, doll, settings.ragdoll_falls, |c| {
+            &mut c.ragdoll_falls
+        });
+        if input.offers_dances && self.deed(ui, view, (T::MoreDances, T::MoreDancesHelp), T::Load) {
+            self.close(events);
+            events.push(UiEvent::MoreDancesRequested);
         }
     }
 
     fn name_of_figure(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let input = view.input;
-        if input.current_figure.is_empty() {
+        let (title, help) = (view.t(T::Name), view.brief(T::NameHelp));
+        if input.current_figure.is_empty()
+            || !self.search.wants(ui, view, &[title, &input.own_name])
+        {
             return;
         }
         let told = (input.current_figure.clone(), input.chosen_name.clone());
@@ -111,7 +243,7 @@ impl Menu {
         let give = vec2(104.0, 32.0);
         let mut submit = false;
         widgets::card(ui, |ui| {
-            widgets::name_and_help(ui, view.t(T::Name), view.t(T::NameHelp));
+            widgets::name_and_help(ui, title, help);
             ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -152,11 +284,12 @@ impl Menu {
     /// What it became. It cannot be chosen, only taken back.
     fn character(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let input = view.input;
-        if input.character.is_empty() {
+        let title = view.t(T::Character);
+        if input.character.is_empty() || !self.search.wants(ui, view, &[title]) {
             return;
         }
         widgets::card(ui, |ui| {
-            widgets::name_and_help(ui, view.t(T::Character), view.t(T::CharacterHelp));
+            widgets::name_and_help(ui, title, view.brief(T::CharacterHelp));
             ui.add_space(5.0);
             for line in &input.character {
                 widgets::text(ui, line, TEXT, SMALL_PX + 1.0);
@@ -180,145 +313,6 @@ impl Menu {
         });
     }
 
-    fn makes_room(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        const GAP: f32 = 4.0;
-        let chosen = view.settings.makes_room;
-        widgets::card(ui, |ui| {
-            let (_, help) = text::makes_room(chosen);
-            widgets::name_and_help(ui, view.t(T::MakesRoom), view.t(help));
-            ui.add_space(5.0);
-            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
-                for choice in MakesRoom::ALL {
-                    let (name, _) = text::makes_room(choice);
-                    let button = widgets::Button::new(view.t(name), Kind::Choice)
-                        .selected(chosen == choice)
-                        .text_size(13.0)
-                        .sized(ui, vec2(width, 28.0));
-                    if button.clicked() {
-                        self.change(
-                            SettingsChange {
-                                makes_room: Some(choice),
-                                ..SettingsChange::default()
-                            },
-                            events,
-                        );
-                    }
-                }
-            });
-        });
-    }
-
-    fn figure_voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        const GAP: f32 = 4.0;
-        let Some(chosen) = view.settings.figure_voice else {
-            return;
-        };
-        widgets::card(ui, |ui| {
-            widgets::name_and_help(
-                ui,
-                view.t(T::FigureVoice),
-                view.t(text::figure_voice(chosen)),
-            );
-            ui.add_space(5.0);
-            ui.spacing_mut().item_spacing.y = GAP;
-            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
-            for row in FigureVoice::ALL.chunks(3) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = GAP;
-                    for &voice in row {
-                        let button = widgets::Button::new(text::name_of_voice(voice), Kind::Choice)
-                            .selected(chosen == voice)
-                            .text_size(13.0)
-                            .sized(ui, vec2(width, 28.0));
-                        if button.clicked() {
-                            self.change(
-                                SettingsChange {
-                                    figure_voice: Some(voice),
-                                    ..SettingsChange::default()
-                                },
-                                events,
-                            );
-                        }
-                    }
-                });
-            }
-        });
-    }
-
-    /// The programs its models run in. Without models there are none.
-    fn updates(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        if view.input.voice.is_none_or(|v| v.state == VoiceState::Off) {
-            return;
-        }
-        let on = view.settings.looks_for_updates;
-        if widgets::switch(
-            ui,
-            view.t(T::LooksForUpdates),
-            view.t(T::LooksForUpdatesHelp),
-            on,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    looks_for_updates: Some(!on),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        let (_, look) = widgets::row(ui, view.t(T::LookNow), view.t(T::LookNowHelp), 90.0, |ui| {
-            widgets::Button::new(view.t(T::LookNowDo), Kind::Inner).sized(ui, vec2(90.0, 30.0))
-        });
-        if look.clicked() {
-            self.close(events);
-            events.push(UiEvent::UpdatesRequested);
-        }
-    }
-
-    /// Comes with the friendship.
-    fn blossom(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        let Some(worn) = view.settings.blossom else {
-            return;
-        };
-        if widgets::switch(ui, view.t(T::Blossom), view.t(T::BlossomHelp), worn, true) {
-            self.change(
-                SettingsChange {
-                    blossom: Some(!worn),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        let Some(chosen) = view.settings.blossom_color.filter(|_| worn) else {
-            return;
-        };
-        widgets::row(ui, view.t(T::BlossomColor), "", 4.0 * 28.0, |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for color in COLORS {
-                let name = view.t(text::blossom(color));
-                let dot = widgets::icon_button(ui, name, Kind::Flat, vec2(28.0, 28.0), |p, r| {
-                    if color == chosen {
-                        p.circle_stroke(r.center(), 11.0, Stroke::new(1.5, TEXT));
-                        draw::blossom(p, r.center(), 8.0, color);
-                    } else {
-                        p.circle_filled(r.center(), 7.0, draw::blossom_colors(color)[0]);
-                    }
-                });
-                if dot.clicked() {
-                    self.change(
-                        SettingsChange {
-                            blossom_color: Some(color),
-                            ..SettingsChange::default()
-                        },
-                        events,
-                    );
-                }
-            }
-        });
-    }
-
     /// Comes with the friendship, one after the other.
     fn accessory(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         const GAP: f32 = 4.0;
@@ -332,6 +326,10 @@ impl Menu {
             .collect();
         let things = &view.input.things;
         if owned.is_empty() && things.is_empty() {
+            return;
+        }
+        let title = view.t(T::Wears);
+        if !self.search.wants(ui, view, &[title]) {
             return;
         }
         let worn = view.input.worn_thing.as_ref();
@@ -353,7 +351,7 @@ impl Menu {
             } else {
                 T::WearsAllHelp
             };
-            widgets::name_and_help(ui, view.t(T::Wears), view.t(help));
+            widgets::name_and_help(ui, title, view.t(help));
             ui.add_space(5.0);
             ui.spacing_mut().item_spacing.y = GAP;
             let width = (ui.available_width() - 2.0 * GAP) / 3.0;
@@ -370,11 +368,7 @@ impl Menu {
                         }
                         match what {
                             Ok(accessory) => {
-                                let change = SettingsChange {
-                                    accessory: Some(accessory),
-                                    ..SettingsChange::default()
-                                };
-                                self.change(change, events);
+                                self.set(events, |change| change.accessory = Some(accessory));
                             }
                             Err(thing) => events.push(UiEvent::ThingChosen(thing.to_owned())),
                         }
@@ -384,142 +378,122 @@ impl Menu {
         });
     }
 
-    /// A slider that sends once it is let go.
-    fn percent(
-        &mut self,
-        ui: &mut egui::Ui,
-        events: &mut Vec<UiEvent>,
-        title: &str,
-        value: u8,
-        (from, to, step): (u8, u8, u8),
-        set: impl Fn(&mut SettingsChange, u8),
-    ) {
-        let slid = widgets::slider(ui, title, value, (from, to), step);
-        if let Some(value) = slid.value {
-            set(&mut self.pending, value);
+    /// Comes with the friendship.
+    fn blossom(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let Some(worn) = view.settings.blossom else {
+            return;
+        };
+        let blossom = (T::Blossom, T::BlossomHelp);
+        self.toggle(ui, view, events, blossom, worn, |c| &mut c.blossom);
+        let Some(chosen) = view.settings.blossom_color.filter(|_| worn) else {
+            return;
+        };
+        let title = view.t(T::BlossomColor);
+        if !self.search.wants(ui, view, &[title]) {
+            return;
         }
-        if slid.released {
-            self.send_pending(events);
-        }
+        widgets::row(ui, title, "", 4.0 * 28.0, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            for color in COLORS {
+                let name = view.t(text::blossom(color));
+                let dot = widgets::icon_button(ui, name, Kind::Flat, vec2(28.0, 28.0), |p, r| {
+                    if color == chosen {
+                        p.circle_stroke(r.center(), 11.0, Stroke::new(1.5, TEXT));
+                        draw::blossom(p, r.center(), 8.0, color);
+                    } else {
+                        p.circle_filled(r.center(), 7.0, draw::blossom_colors(color)[0]);
+                    }
+                });
+                if dot.clicked() {
+                    self.set(events, |change| change.blossom_color = Some(color));
+                }
+            }
+        });
     }
 
-    pub(super) fn behaviour(
-        &mut self,
-        ui: &mut egui::Ui,
-        view: &View<'_>,
-        events: &mut Vec<UiEvent>,
-    ) {
-        let settings = &view.settings;
-        if widgets::switch(
-            ui,
-            view.t(T::NudgeWindows),
-            view.t(T::NudgeWindowsHelp),
-            settings.nudges_windows,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    nudges_windows: Some(!settings.nudges_windows),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        if widgets::switch(
-            ui,
-            view.t(T::Lively),
-            view.t(T::LivelyHelp),
-            settings.lively,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    lively: Some(!settings.lively),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
+    // --- Behavior ---------------------------------------------------------------------
+
+    fn behaviour(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let (settings, day) = (&view.settings, &view.input.everyday);
+        self.search.group(Page::Behaviour, T::OwnLife);
+        let lively = (T::Lively, T::LivelyHelp);
+        self.toggle(ui, view, events, lively, settings.lively, |c| &mut c.lively);
+        let stays = (T::StayHere, T::StayHereHelp);
+        self.toggle_day(ui, view, events, stays, day.stays_on_monitor, |c| {
+            &mut c.stays_on_monitor
+        });
+        let visitors = (T::Visitors, T::VisitorsHelp);
+        self.toggle(ui, view, events, visitors, settings.has_visitors, |c| {
+            &mut c.has_visitors
+        });
+        let needs = (T::StrictNeeds, T::StrictNeedsHelp);
+        self.toggle(ui, view, events, needs, settings.strict_needs, |c| {
+            &mut c.strict_needs
+        });
+
+        self.search.group(Page::Behaviour, T::OnTheDesktop);
+        let nudges = (T::NudgeWindows, T::NudgeWindowsHelp);
+        self.toggle(ui, view, events, nudges, settings.nudges_windows, |c| {
+            &mut c.nudges_windows
+        });
+        let mischief = (T::Mischief, T::MischiefHelp);
+        self.toggle(ui, view, events, mischief, settings.mischief, |c| {
+            &mut c.mischief
+        });
+
+        self.search.group(Page::Behaviour, T::MusicAndGames);
+        let dances = (T::DanceAlong, T::DanceAlongHelp);
+        self.toggle(ui, view, events, dances, settings.dances_along, |c| {
+            &mut c.dances_along
+        });
+        let watches = (T::WatchGames, T::WatchGamesHelp);
+        self.toggle(ui, view, events, watches, settings.watches_games, |c| {
+            &mut c.watches_games
+        });
+        let comments = (T::CommentGames, T::CommentGamesHelp);
+        self.toggle(ui, view, events, comments, settings.comments_games, |c| {
+            &mut c.comments_games
+        });
+    }
+
+    // --- Daily life -------------------------------------------------------------------
+
+    fn daily(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let day = &view.input.everyday;
+        self.search.group(Page::Daily, T::CalmTimes);
         self.quiet_hours(ui, view);
-        super::day::switches(ui, view, events);
-        if widgets::switch(
-            ui,
-            view.t(T::RememberTalks),
-            view.t(T::RememberTalksHelp),
-            settings.remembers_talks,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    remembers_talks: Some(!settings.remembers_talks),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        if widgets::link(ui, view.t(T::ShowMemories), "").clicked() {
-            self.go(Page::Memories, events);
-        }
+
+        self.search.group(Page::Daily, T::MorningEvening);
+        let morning = (T::MorningSummary, T::MorningSummaryHelp);
+        self.toggle_day(ui, view, events, morning, day.morning_summary, |c| {
+            &mut c.morning_summary
+        });
+        let evening = (T::EveningChat, T::EveningChatHelp);
+        self.toggle_day(ui, view, events, evening, day.evening_chat, |c| {
+            &mut c.evening_chat
+        });
+
+        self.search.group(Page::Daily, T::Hints);
         let weather = &view.input.weather;
         let place = match &weather.name {
             Some(name) => name,
             None if weather.is_located => view.t(T::Located),
             None => view.t(T::Off),
         };
-        if widgets::link(ui, view.t(T::Weather), place).clicked() {
-            self.go(Page::Weather, events);
-        }
-        let mut change = SettingsChange::default();
-        let switch = |ui: &mut egui::Ui, name: T, help: T, on: bool| {
-            widgets::switch(ui, view.t(name), view.t(help), on, true).then_some(!on)
-        };
-        change.dances_along = switch(ui, T::DanceAlong, T::DanceAlongHelp, settings.dances_along);
-        change.watches_games = switch(ui, T::WatchGames, T::WatchGamesHelp, settings.watches_games);
-        change.comments_games = switch(
-            ui,
-            T::CommentGames,
-            T::CommentGamesHelp,
-            settings.comments_games,
-        );
-        change.notices_computer = switch(
-            ui,
-            T::NoticeComputer,
-            T::NoticeComputerHelp,
-            settings.notices_computer,
-        );
-        change.has_visitors = switch(ui, T::Visitors, T::VisitorsHelp, settings.has_visitors);
-        change.mischief = switch(ui, T::Mischief, T::MischiefHelp, settings.mischief);
-        change.reads_titles = switch(ui, T::ReadTitles, T::ReadTitlesHelp, settings.reads_titles);
-        change.remembers_titles = widgets::switch(
-            ui,
-            view.t(T::RememberTitles),
-            view.t(T::RememberTitlesHelp),
-            settings.remembers_titles && settings.reads_titles,
-            settings.reads_titles,
-        )
-        .then_some(!settings.remembers_titles);
-        change.looks_up = switch(ui, T::LooksUp, T::LooksUpHelp, settings.looks_up);
-        change.notices_typing = switch(
-            ui,
-            T::NoticeTyping,
-            T::NoticeTypingHelp,
-            settings.notices_typing,
-        );
-        change.strict_needs = switch(
-            ui,
-            T::StrictNeeds,
-            T::StrictNeedsHelp,
-            settings.strict_needs,
-        );
-        if change != SettingsChange::default() {
-            self.change(change, events);
-        }
+        self.leads(ui, view, events, (T::Weather, place), Page::Weather);
+        let notices = (T::NoticeComputer, T::NoticeComputerHelp);
+        let on = view.settings.notices_computer;
+        self.toggle(ui, view, events, notices, on, |c| &mut c.notices_computer);
     }
 
     fn quiet_hours(&mut self, ui: &mut egui::Ui, view: &View<'_>) {
         let hours = view.settings.quiet_hours;
+        let (title, help) = (view.t(T::QuietHours), T::QuietHoursHelp);
+        if !self.search.wants(ui, view, &[title, view.t(help)]) {
+            return;
+        }
         widgets::card(ui, |ui| {
-            widgets::name_and_help(ui, view.t(T::QuietHours), view.t(T::QuietHoursHelp));
+            widgets::name_and_help(ui, title, view.brief(help));
             ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -561,139 +535,93 @@ impl Menu {
         });
     }
 
-    pub(super) fn voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        let voice = view.input.voice;
-        let listens = voice.is_some_and(|v| v.can_listen);
-        let problem = voice.and_then(|v| v.problem);
-        let help = match voice.map(|v| v.state) {
-            Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
-            Some(VoiceState::Resting) => Some((T::RestingHelp, DIM)),
-            Some(VoiceState::Failed) if problem == Some(VoiceProblem::NoSpeakers) => {
-                Some((T::NoSpeakers, BAD))
-            }
-            Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
-            Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
-                Some((T::FixedPhrasesHelp, DIM))
-            }
-            Some(VoiceState::Ready) => (!listens).then_some((T::NoMicrophone, DIM)),
-            Some(VoiceState::Off) | None => Some((T::VoiceDisabled, DIM)),
-        };
-        if let Some((help, color)) = help {
-            let color: Color32 = color;
-            widgets::card(ui, |ui| widgets::text(ui, view.t(help), color, SMALL_PX));
-        }
-        if problem == Some(VoiceProblem::LittleMemory) {
-            widgets::card(ui, |ui| {
-                widgets::text(ui, view.t(T::LittleMemory), DIM, SMALL_PX)
-            });
-        }
+    // --- Voice and sound --------------------------------------------------------------
+
+    fn voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let settings = &view.settings;
-        self.percent(
-            ui,
-            events,
-            view.t(T::Volume),
-            settings.volume,
-            (0, 100, 5),
-            |change, value| change.volume = Some(value),
-        );
+        let listens = view.input.voice.is_some_and(|v| v.can_listen);
+        let speaks = view.input.voice.is_some_and(|v| v.state != VoiceState::Off);
+        if !self.search.is_on() {
+            state_of_voice(ui, view);
+        }
+        self.search.group(Page::Voice, T::Speaking);
+        let volume = (T::Volume, settings.volume);
+        self.percent(ui, view, events, volume, (0, 100, 5), |c| &mut c.volume);
         self.device_link(ui, view, AudioUse::Output, events);
         self.figure_voice(ui, view, events);
-        if view.input.voice.is_some_and(|v| v.state != VoiceState::Off) {
-            self.percent(
-                ui,
-                events,
-                view.t(T::Pace),
-                settings.pace,
-                (75, 130, 5),
-                |change, value| change.pace = Some(value),
-            );
+        if speaks {
+            let pace = (T::Pace, settings.pace);
+            self.percent(ui, view, events, pace, (75, 130, 5), |c| &mut c.pace);
         }
-        if widgets::switch(
-            ui,
-            view.t(T::Foley),
-            view.t(T::FoleyHelp),
-            settings.foley,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    foley: Some(!settings.foley),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        if settings.foley {
-            self.percent(
-                ui,
-                events,
-                view.t(T::FoleyVolume),
-                settings.foley_volume,
-                (0, 100, 5),
-                |change, value| change.foley_volume = Some(value),
-            );
-        }
-        let has_voice = view.input.voice.is_some_and(|v| v.state != VoiceState::Off);
-        if widgets::switch(
-            ui,
-            view.t(T::Noises),
-            view.t(T::NoisesHelp),
-            settings.noises,
-            has_voice,
-        ) {
-            self.change(
-                SettingsChange {
-                    noises: Some(!settings.noises),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
-        }
-        if settings.noises && has_voice {
-            self.percent(
-                ui,
-                events,
-                view.t(T::NoisesVolume),
-                settings.noises_volume,
-                (0, 100, 5),
-                |change, value| change.noises_volume = Some(value),
-            );
-        }
-        let mut change = SettingsChange::default();
-        if widgets::switch(
-            ui,
-            view.t(T::Microphone),
-            view.t(T::MicrophoneHelp),
-            settings.microphone,
-            listens,
-        ) {
-            change.microphone = Some(!settings.microphone);
+
+        self.search.group(Page::Voice, T::ListeningGroup);
+        let microphone = (T::Microphone, T::MicrophoneHelp);
+        if self.switch(ui, view, microphone, settings.microphone, listens) {
+            self.set(events, |c| c.microphone = Some(!settings.microphone));
         }
         self.device_link(ui, view, AudioUse::Input, events);
-        shortcut(ui, view, KeyUse::Talk, events);
+        shortcut(&mut self.search, ui, view, KeyUse::Talk, events);
         // Without an open microphone there is nothing to switch.
         let open = listens && settings.microphone;
-        if widgets::switch(
-            ui,
-            view.t(T::NeedsName),
-            view.t(T::NeedsNameHelp),
-            settings.needs_name,
-            open,
-        ) {
-            change.needs_name = Some(!settings.needs_name);
+        let name = (T::NeedsName, T::NeedsNameHelp);
+        if self.switch(ui, view, name, settings.needs_name, open) {
+            self.set(events, |c| c.needs_name = Some(!settings.needs_name));
         }
-        if widgets::switch(
-            ui,
-            view.t(T::BargeIn),
-            view.t(T::BargeInHelp),
-            settings.barge_in,
-            open,
-        ) {
-            change.barge_in = Some(!settings.barge_in);
+        let barge_in = (T::BargeIn, T::BargeInHelp);
+        if self.switch(ui, view, barge_in, settings.barge_in, open) {
+            self.set(events, |c| c.barge_in = Some(!settings.barge_in));
         }
-        if change != SettingsChange::default() {
-            self.change(change, events);
+
+        self.search.group(Page::Voice, T::Sounds);
+        let foley = (T::Foley, T::FoleyHelp);
+        self.toggle(ui, view, events, foley, settings.foley, |c| &mut c.foley);
+        if settings.foley {
+            let volume = (T::FoleyVolume, settings.foley_volume);
+            self.percent(ui, view, events, volume, (0, 100, 5), |c| {
+                &mut c.foley_volume
+            });
         }
+        let noises = (T::Noises, T::NoisesHelp);
+        if self.switch(ui, view, noises, settings.noises, speaks) {
+            self.set(events, |c| c.noises = Some(!settings.noises));
+        }
+        if settings.noises && speaks {
+            let volume = (T::NoisesVolume, settings.noises_volume);
+            self.percent(ui, view, events, volume, (0, 100, 5), |c| {
+                &mut c.noises_volume
+            });
+        }
+    }
+
+    fn figure_voice(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        let Some(chosen) = view.settings.figure_voice else {
+            return;
+        };
+        let title = view.t(T::FigureVoice);
+        if !self.search.wants(ui, view, &[title]) {
+            return;
+        }
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, title, view.t(text::figure_voice(chosen)));
+            ui.add_space(5.0);
+            ui.spacing_mut().item_spacing.y = GAP;
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            for row in FigureVoice::ALL.chunks(3) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    for &voice in row {
+                        let button = widgets::Button::new(text::name_of_voice(voice), Kind::Choice)
+                            .selected(chosen == voice)
+                            .text_size(13.0)
+                            .sized(ui, vec2(width, 28.0));
+                        if button.clicked() {
+                            self.set(events, |change| change.figure_voice = Some(voice));
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// Leads to the speakers or microphones.
@@ -715,86 +643,173 @@ impl Menu {
             Some(device) => &device.name,
             None => view.t(T::DeviceOfSystem),
         };
-        if widgets::link(ui, view.t(title), now).clicked() {
-            self.go(page, events);
-        }
+        self.leads(ui, view, events, (title, now), page);
     }
 
-    pub(super) fn system(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+    // --- Privacy ----------------------------------------------------------------------
+
+    /// Everything it notices, remembers or sends to the internet by itself.
+    fn privacy(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let (settings, day) = (&view.settings, &view.input.everyday);
+        self.search.group(Page::Privacy, T::WhatItNotices);
+        let reads = settings.reads_titles;
+        let titles = (T::ReadTitles, T::ReadTitlesHelp);
+        self.toggle(ui, view, events, titles, reads, |c| &mut c.reads_titles);
+        let typing = (T::NoticeTyping, T::NoticeTypingHelp);
+        self.toggle(ui, view, events, typing, settings.notices_typing, |c| {
+            &mut c.notices_typing
+        });
+
+        self.search.group(Page::Privacy, T::WhatItKeeps);
+        let keeps = settings.remembers_titles;
+        let titles = (T::RememberTitles, T::RememberTitlesHelp);
+        if self.switch(ui, view, titles, keeps && reads, reads) {
+            self.set(events, |c| c.remembers_titles = Some(!keeps));
+        }
+        let talks = (T::RememberTalks, T::RememberTalksHelp);
+        self.toggle(ui, view, events, talks, settings.remembers_talks, |c| {
+            &mut c.remembers_talks
+        });
+        self.leads(ui, view, events, (T::ShowMemories, ""), Page::Memories);
+
+        self.search.group(Page::Privacy, T::WhatGoesOut);
+        let looks_up = (T::LooksUp, T::LooksUpHelp);
+        self.toggle(ui, view, events, looks_up, settings.looks_up, |c| {
+            &mut c.looks_up
+        });
+
+        self.search.group(Page::Privacy, T::OthersWatch);
+        let public = (T::InPublic, T::InPublicHelp);
+        self.toggle_day(ui, view, events, public, day.in_public, |c| {
+            &mut c.in_public
+        });
+        let still = (T::StillInPublic, T::StillInPublicHelp);
+        self.toggle_day(ui, view, events, still, day.still_in_public, |c| {
+            &mut c.still_in_public
+        });
+    }
+
+    // --- System -----------------------------------------------------------------------
+
+    fn system(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let settings = &view.settings;
+        self.search.group(Page::System, T::Program);
+        self.menu_language(ui, view, events);
+        if let Some(on) = settings.starts_with_system {
+            let starts = (T::StartWithSystem, T::StartWithSystemHelp);
+            self.toggle(ui, view, events, starts, on, |c| &mut c.starts_with_system);
+        }
+
+        self.search.group(Page::System, T::Performance);
+        let lean = (T::LeanGraphics, T::LeanGraphicsHelp);
+        self.toggle(ui, view, events, lean, settings.lean_graphics, |c| {
+            &mut c.lean_graphics
+        });
+        self.makes_room(ui, view, events);
+
+        self.search.group(Page::System, T::Keys);
+        shortcut(&mut self.search, ui, view, KeyUse::Layer, events);
+        shortcut(&mut self.search, ui, view, KeyUse::Hide, events);
+
+        self.search.group(Page::System, T::FilesAndVersions);
+        // The programs its models run in. Without models there are none.
+        if view.input.voice.is_some_and(|v| v.state != VoiceState::Off) {
+            let looks = (T::LooksForUpdates, T::LooksForUpdatesHelp);
+            self.toggle(ui, view, events, looks, settings.looks_for_updates, |c| {
+                &mut c.looks_for_updates
+            });
+            if self.deed(ui, view, (T::LookNow, T::LookNowHelp), T::LookNowDo) {
+                self.close(events);
+                events.push(UiEvent::UpdatesRequested);
+            }
+        }
+        if self.deed(ui, view, (T::DataFolder, T::DataFolderHelp), T::Open) {
+            self.close(events);
+            events.push(UiEvent::OpenDataFolder);
+        }
+        let version = (T::About, view.input.version.as_str());
+        self.leads(ui, view, events, version, Page::About);
+    }
+
+    fn makes_room(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        let chosen = view.settings.makes_room;
+        let title = view.t(T::MakesRoom);
+        if !self.search.wants(ui, view, &[title]) {
+            return;
+        }
         widgets::card(ui, |ui| {
-            widgets::name_and_help(ui, view.t(T::MenuLanguage), view.t(T::MenuLanguageHelp));
+            let (_, help) = text::makes_room(chosen);
+            widgets::name_and_help(ui, title, view.brief(help));
+            ui.add_space(5.0);
+            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for choice in MakesRoom::ALL {
+                    let (name, _) = text::makes_room(choice);
+                    let button = widgets::Button::new(view.t(name), Kind::Choice)
+                        .selected(chosen == choice)
+                        .text_size(13.0)
+                        .sized(ui, vec2(width, 28.0));
+                    if button.clicked() {
+                        self.set(events, |change| change.makes_room = Some(choice));
+                    }
+                }
+            });
+        });
+    }
+
+    fn menu_language(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let title = view.t(T::MenuLanguage);
+        if !self.search.wants(ui, view, &[title]) {
+            return;
+        }
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, title, view.t(T::MenuLanguageHelp));
             ui.add_space(5.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let width = (WIDTH - 24.0 - 6.0) / 2.0;
+                let width = (ui.available_width() - 6.0) / 2.0;
                 for (language, name) in text::UI_LANGUAGES {
                     let button = widgets::Button::new(name, Kind::Choice)
                         .selected(view.language == language)
                         .sized(ui, vec2(width, 30.0));
                     if button.clicked() {
-                        self.change(
-                            SettingsChange {
-                                ui_language: Some(language),
-                                ..SettingsChange::default()
-                            },
-                            events,
-                        );
+                        self.set(events, |change| change.ui_language = Some(language));
                         ui.ctx().request_repaint();
                     }
                 }
             });
         });
-        if let Some(on) = view.settings.starts_with_system
-            && widgets::switch(
-                ui,
-                view.t(T::StartWithSystem),
-                view.t(T::StartWithSystemHelp),
-                on,
-                true,
-            )
-        {
-            self.change(
-                SettingsChange {
-                    starts_with_system: Some(!on),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
+    }
+}
+
+/// What keeps it from speaking or listening, if something does.
+fn state_of_voice(ui: &mut egui::Ui, view: &View<'_>) {
+    let voice = view.input.voice;
+    let listens = voice.is_some_and(|v| v.can_listen);
+    let problem = voice.and_then(|v| v.problem);
+    let help = match voice.map(|v| v.state) {
+        Some(VoiceState::Loading) => Some((T::ModelsLoading, DIM)),
+        Some(VoiceState::Resting) => Some((T::RestingHelp, DIM)),
+        Some(VoiceState::Failed) if problem == Some(VoiceProblem::NoSpeakers) => {
+            Some((T::NoSpeakers, BAD))
         }
-        let lean = view.settings.lean_graphics;
-        if widgets::switch(
-            ui,
-            view.t(T::LeanGraphics),
-            view.t(T::LeanGraphicsHelp),
-            lean,
-            true,
-        ) {
-            self.change(
-                SettingsChange {
-                    lean_graphics: Some(!lean),
-                    ..SettingsChange::default()
-                },
-                events,
-            );
+        Some(VoiceState::Failed) => Some((T::VoiceFailed, BAD)),
+        Some(VoiceState::Ready) if voice.is_some_and(|v| !v.thinks) => {
+            Some((T::FixedPhrasesHelp, DIM))
         }
-        self.makes_room(ui, view, events);
-        self.updates(ui, view, events);
-        shortcut(ui, view, KeyUse::Layer, events);
-        shortcut(ui, view, KeyUse::Hide, events);
-        let (_, open) = widgets::row(
-            ui,
-            view.t(T::DataFolder),
-            view.t(T::DataFolderHelp),
-            80.0,
-            |ui| widgets::Button::new(view.t(T::Open), Kind::Inner).sized(ui, vec2(80.0, 30.0)),
-        );
-        if open.clicked() {
-            self.close(events);
-            events.push(UiEvent::OpenDataFolder);
-        }
-        if widgets::link(ui, view.t(T::About), &view.input.version).clicked() {
-            self.go(Page::About, events);
-        }
+        Some(VoiceState::Ready) => (!listens).then_some((T::NoMicrophone, DIM)),
+        Some(VoiceState::Off) | None => Some((T::VoiceDisabled, DIM)),
+    };
+    if let Some((help, color)) = help {
+        let color: Color32 = color;
+        widgets::card(ui, |ui| widgets::text(ui, view.t(help), color, SMALL_PX));
+    }
+    if problem == Some(VoiceProblem::LittleMemory) {
+        widgets::card(ui, |ui| {
+            widgets::text(ui, view.t(T::LittleMemory), DIM, SMALL_PX);
+        });
     }
 }
 
@@ -833,7 +848,13 @@ pub(super) fn devices(
 
 /// A key that works everywhere: which one it is, and buttons to choose another
 /// one or none.
-fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<UiEvent>) {
+fn shortcut(
+    search: &mut Search,
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    what: KeyUse,
+    events: &mut Vec<UiEvent>,
+) {
     let Some(shortcuts) = &view.input.shortcuts else {
         return;
     };
@@ -844,8 +865,11 @@ fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<U
     };
     let is_choosing = shortcuts.choosing == Some(what);
     let title = view.t(title);
+    if !search.wants(ui, view, &[title, view.t(help)]) {
+        return;
+    }
     widgets::card(ui, |ui| {
-        widgets::name_and_help(ui, title, view.t(help));
+        widgets::name_and_help(ui, title, view.brief(help));
         ui.add_space(5.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -862,8 +886,8 @@ fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<U
             } else {
                 Kind::Inner
             };
-            let button =
-                widgets::Button::new(words, kind).sized(ui, vec2(WIDTH - 24.0 - room, 30.0));
+            let size = vec2(ui.available_width() - room, 30.0);
+            let button = widgets::Button::new(words, kind).sized(ui, size);
             if button.clicked() {
                 events.push(if is_choosing {
                     UiEvent::KeysKept

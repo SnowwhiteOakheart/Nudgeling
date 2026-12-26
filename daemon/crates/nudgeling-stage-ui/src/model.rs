@@ -525,6 +525,8 @@ pub struct UiInput {
     pub figures: Vec<FigureEntry>,
     /// File of the model on screen.
     pub current_figure: String,
+    /// Its face as a square picture; the icon of the program stands in for it.
+    pub face: Option<egui::TextureId>,
     /// What its file says it is called.
     pub own_name: String,
     /// What the user calls it, if not that.
@@ -553,6 +555,7 @@ impl Default for UiInput {
             anchor: body.center_top(),
             body,
             area,
+            face: None,
             connected: false,
             settings: Settings::default(),
             voice: None,

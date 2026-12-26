@@ -108,7 +108,7 @@ impl Assistant {
             return;
         };
         let folder = it.folder.display().to_string();
-        let (_, wants_other) = row(ui, title, &folder, 90.0, |ui| {
+        let wants_other = row(ui, title, folder.as_str(), 90.0, |ui| {
             Button::new(change, Kind::Inner)
                 .sized(ui, vec2(90.0, 32.0))
                 .clicked()

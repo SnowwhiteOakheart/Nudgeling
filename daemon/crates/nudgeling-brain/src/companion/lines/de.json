@@ -260,7 +260,7 @@
     "weather_today": ["{place}: gerade {now} Grad, {sky}. Heute insgesamt: {day}, {low} bis {high} Grad.", "Moment, ich schau raus … {place}, {sky}, {now} Grad. Der Tag bringt: {day}, {low} bis {high} Grad."],
     "weather_tomorrow": ["{place}, morgen: {day}, {low} bis {high} Grad.", "{place}, morgen sieht es so aus: {day}, {low} bis {high} Grad."],
     "weather_unknown": ["Ich komm gerade nicht an den Wetterbericht.", "Der Wetterdienst antwortet nicht. Schau mal aus dem Fenster!"],
-    "weather_no_place": ["Ich weiß nicht, wo du bist. Nenn mir deinen Ort im Menü: Einstellungen, Verhalten, Wetter."],
+    "weather_no_place": ["Ich weiß nicht, wo du bist. Nenn mir deinen Ort im Menü: Einstellungen, Tagesablauf, Wetter."],
     "weather_rain": ["Heute soll es regnen. Denk an den Schirm!", "Regen ist angesagt. Gut, dass ich hier drin wohne."],
     "weather_snow": ["Heute soll es schneien! Baust du mir einen Schneemann?", "Schnee ist angesagt! Zieh dich warm an."],
     "weather_storm": ["Heute soll es gewittern. Bleib lieber in meiner Nähe, ja?", "Gewitter sind angesagt. Mach die Fenster zu!"],

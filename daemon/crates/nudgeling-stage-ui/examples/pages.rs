@@ -17,7 +17,7 @@ use nudgeling_stage_ui::{
 };
 
 /// Large enough for the longest page.
-const SCREEN: egui::Vec2 = vec2(420.0, 2000.0);
+const SCREEN: egui::Vec2 = vec2(620.0, 2000.0);
 
 /// The settings as they are after the installation.
 fn input(language: UiLanguage) -> UiInput {
@@ -182,7 +182,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut pages = vec![
         (Page::Figure, "figure"),
         (Page::Behaviour, "behaviour"),
+        (Page::Daily, "daily"),
         (Page::Voice, "voice"),
+        (Page::Privacy, "privacy"),
         (Page::Microphones, "microphones"),
         (Page::Weather, "weather"),
         (Page::System, "system"),

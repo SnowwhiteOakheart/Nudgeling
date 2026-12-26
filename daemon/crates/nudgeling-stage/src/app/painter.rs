@@ -87,21 +87,37 @@ impl Painter {
 
     /// The figure with everything it holds, but without the desktop.
     pub fn photo(&mut self, card: &Card, stage: &Stage) -> Photo {
+        let size = (photo::WIDTH, photo::HEIGHT);
+        self.still(card, stage, &photo::camera(stage.rig()), size)
+    }
+
+    /// Only its face, as it looks right now.
+    pub fn face(&mut self, card: &Card, stage: &Stage) -> Photo {
+        let size = (photo::FACE, photo::FACE);
+        self.still(card, stage, &photo::face_camera(stage.rig()), size)
+    }
+
+    fn still(
+        &mut self,
+        card: &Card,
+        stage: &Stage,
+        camera: &Camera,
+        (width, height): (u32, u32),
+    ) -> Photo {
         let rig = stage.rig();
         self.upload(rig.model());
-        self.renderer.resize(photo::WIDTH, photo::HEIGHT);
+        self.renderer.resize(width, height);
         self.renderer.set_opacity(1.0);
         self.renderer.cover_to(None);
         self.renderer.hide_behind(None);
-        let texture = offscreen::target(card, photo::WIDTH, photo::HEIGHT, self.format);
+        let texture = offscreen::target(card, width, height, self.format);
         let view = texture.create_view(&TextureViewDescriptor::default());
         let mut encoder = card
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
         let (pose, lights) = (Some(rig.pose()), Lights::default());
-        let camera = photo::camera(rig);
         self.renderer
-            .draw(&mut encoder, &view, &camera, pose, &stage.props(), &lights);
+            .draw(&mut encoder, &view, camera, pose, &stage.props(), &lights);
         card.queue.submit([encoder.finish()]);
         Photo {
             card: card.clone(),

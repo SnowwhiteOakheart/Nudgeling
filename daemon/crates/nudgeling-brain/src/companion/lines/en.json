@@ -260,7 +260,7 @@
     "weather_today": ["{place}: {now} °C right now, {sky}. Today overall: {day}, {low} to {high} °C.", "Let me look outside … {place}, {sky}, {now} °C. The day brings: {day}, {low} to {high} °C."],
     "weather_tomorrow": ["{place}, tomorrow: {day}, {low} to {high} °C.", "{place}, tomorrow looks like this: {day}, {low} to {high} °C."],
     "weather_unknown": ["I can't get at the forecast right now.", "The weather service doesn't answer. Try the window!"],
-    "weather_no_place": ["I don't know where you are. Tell me your town in the menu: settings, behaviour, weather."],
+    "weather_no_place": ["I don't know where you are. Tell me your town in the menu: settings, daily life, weather."],
     "weather_rain": ["It's going to rain today. Remember your umbrella!", "Rain today. Good thing I live in here."],
     "weather_snow": ["It's going to snow today! Will you build me a snowman?", "Snow today! Dress warmly."],
     "weather_storm": ["Thunderstorms today. Better stay close to me, okay?", "There's a storm coming today. Shut the windows!"],

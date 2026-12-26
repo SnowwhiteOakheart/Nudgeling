@@ -144,7 +144,7 @@ impl Menu {
                 Some(_) => (T::Take, Kind::Accent),
                 None => (T::Load, Kind::Inner),
             };
-            let (_, button) = widgets::row(ui, &offer.title, &about, 80.0, |ui| {
+            let button = widgets::row(ui, &offer.title, about.as_str(), 80.0, |ui| {
                 let button = widgets::Button::new(view.t(word), kind).sized(ui, vec2(80.0, 30.0));
                 // Otherwise all of them sound the same.
                 let name = format!("{}: {}", view.t(word), offer.title);

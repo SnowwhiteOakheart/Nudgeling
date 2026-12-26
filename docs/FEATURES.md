@@ -40,9 +40,9 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
 
-![A round menu with slices opens around Snowwhite.](videos/wheel.webp)
+![A round menu with slices around Snowwhite, and a field to write in below it.](images/wheel.webp)
 
-A right click on your companion opens a wheel with everything there is to do, and a field to write to it. The picture still shows an older wheel.
+A right click on your companion opens a wheel with everything there is to do, and a field to write to it.
 
 ![Leo does a somersault, a cartwheel and a handstand.](videos/figure.webp)
 
@@ -82,7 +82,7 @@ a will of its own, but gives in when you ask again.
 
 ## A character of its own
 
-![The menu beside Snowwhite shows friendship, mood, needs, snacks and games.](images/menu.png)
+![The album beside Snowwhite shows friendship, mood, needs and the diary.](images/menu.png)
 
 * **Needs and moods.** Energy, hunger, closeness, fun and curiosity change over the day and decide what it feels like doing. It cannot starve
   unless you switch on strict needs.
@@ -108,7 +108,7 @@ a will of its own, but gives in when you ask again.
 | --- | --- |
 | ![Snowwhite at her smallest beside the settings.](images/size-small.png) | ![Snowwhite at her biggest beside the settings.](images/size-big.png) |
 
-![The Figure page of the settings.](images/settings.png)
+![The settings have six areas on the left; Figure is open.](images/settings.png)
 
 ## What it needs
 

@@ -7,7 +7,7 @@ use nudgeling_protocol::{StageToDaemon, Together};
 use super::settings::step_button;
 use super::timer::{alarms, deletable};
 use super::{Menu, View};
-use crate::model::{Everyday, UiEvent};
+use crate::model::UiEvent;
 use crate::style::{CARD_PRESSED, DIM, SMALL_PX, TEXT, TEXT_PX, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Kind};
@@ -242,42 +242,14 @@ fn mode(ui: &mut egui::Ui, title: &str, help: &str, end: &str) -> bool {
     .1
 }
 
-/// The switches of [`Everyday`] among the settings of its behavior.
-pub(super) fn switches(ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-    let day: &Everyday = &view.input.everyday;
-    let mut switch = |name: T, help: T, on: bool, enabled: bool| {
-        widgets::switch(ui, view.t(name), view.t(help), on, enabled).then_some(!on)
-    };
-    let new = Changes {
-        in_public: switch(T::InPublic, T::InPublicHelp, day.in_public, true),
-        still_in_public: switch(
-            T::StillInPublic,
-            T::StillInPublicHelp,
-            day.still_in_public,
-            true,
-        ),
-        stays_on_monitor: switch(T::StayHere, T::StayHereHelp, day.stays_on_monitor, true),
-        morning_summary: switch(
-            T::MorningSummary,
-            T::MorningSummaryHelp,
-            day.morning_summary,
-            true,
-        ),
-        evening_chat: switch(T::EveningChat, T::EveningChatHelp, day.evening_chat, true),
-    };
-    if new != Changes::default() {
-        events.push(new.into_event());
-    }
-}
-
 /// The fields of `change_everyday`.
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Changes {
-    morning_summary: Option<bool>,
-    evening_chat: Option<bool>,
-    stays_on_monitor: Option<bool>,
-    in_public: Option<bool>,
-    still_in_public: Option<bool>,
+pub(super) struct Changes {
+    pub(super) morning_summary: Option<bool>,
+    pub(super) evening_chat: Option<bool>,
+    pub(super) stays_on_monitor: Option<bool>,
+    pub(super) in_public: Option<bool>,
+    pub(super) still_in_public: Option<bool>,
 }
 
 impl Changes {
@@ -292,7 +264,7 @@ impl Changes {
     }
 }
 
-fn change(set: impl FnOnce(&mut Changes)) -> UiEvent {
+pub(super) fn change(set: impl FnOnce(&mut Changes)) -> UiEvent {
     let mut changes = Changes::default();
     set(&mut changes);
     changes.into_event()

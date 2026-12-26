@@ -48,7 +48,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let mut s = Scene::new(&options, monitor, wgpu::PowerPreference::LowPower)?;
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
-        match name.as_str() {
+        // "menu_en", "album_en", "figure_en": in English, for the documents.
+        let is_english = matches!(name.as_str(), "menu_en" | "album_en" | "figure_en");
+        let scene = if is_english {
+            name.trim_end_matches("_en")
+        } else {
+            &name
+        };
+        match scene {
             "idle" => {}
             // What it sees in the mirror; both formats that windows have.
             "portrait" => {
@@ -91,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "text" | "timer" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
+            "menu" | "text" | "timer" | "figure" | "behaviour" | "daily" | "privacy" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -118,7 +125,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {"id": "a", "name": "Mikrofon (Realtek Audio)"},
                     {"id": "b", "name": "Mikrofonarray am Bildschirm im Arbeitszimmer (USB Audio Device)"}],
                     "input": {"id": "c", "name": "Kopfhörer (Headset)"}});
-                match name.as_str() {
+                if is_english {
+                    s.tell(json!({"type": "stage_settings", "figure_voice": "vivian", "ui_language": "en", "figure_language": "en", "ragdoll_falls": false,
+                        "nudges_windows": false, "microphone": true, "remembers_talks": true, "quiet_hours": {"from": 1320, "to": 480}, "volume": 100,
+                        "figure_size": 100, "barge_in": false, "needs_name": false}))?;
+                    s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": true}))?;
+                    s.tell(json!({"type": "bond", "title": "good friends", "days": 12, "progress": 0.6}))?;
+                    s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Is hungry and thinks of cake.", "wish": "something to eat"}))?;
+                    s.tell(json!({"type": "album",
+                        "skills": [{"name": "Dancing", "level": 3, "progress": 0.4}, {"name": "Fishing", "level": 1, "progress": 0.8}], "catches": [], "firsts": [],
+                        "pages": [{"id": "2026-12-24", "day": "12/24/2026", "text": "There was cake today and you petted me. I was far too slow at playing ball, but we laughed anyway."}]}))?;
+                }
+                match scene {
                     "menu" => {}
                     "text" => {
                         let text = "Kannst du mir kurz helfen? Ich suche eine nette Idee für den zweiten Weihnachtstag, am liebsten draußen.\nUnd erinner mich um drei an den Kuchen.";
@@ -127,6 +145,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "timer" => s.stage.on_ui(UiEvent::MenuWanted(Page::Timer)),
                     "figure" => s.stage.on_ui(UiEvent::MenuWanted(Page::Figure)),
                     "behaviour" => s.stage.on_ui(UiEvent::MenuWanted(Page::Behaviour)),
+                    "daily" => s.stage.on_ui(UiEvent::MenuWanted(Page::Daily)),
+                    "privacy" => s.stage.on_ui(UiEvent::MenuWanted(Page::Privacy)),
                     "about" => s.stage.on_ui(UiEvent::MenuWanted(Page::About)),
                     "voice" => {
                         s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": true}))?;

@@ -19,7 +19,7 @@ barriers you encounter and treat accessibility reports as real bugs.
   (speech-to-text and text-to-speech), or with the mouse and keyboard.
 - **Voice and audio controls:** volume, playback device, recording device,
   voice choice (with the large voice pack), and speaking pace can be adjusted
-  in **Settings → Voice**. Optional sound effects are **off by default**. You
+  in **Settings → Voice and sound**. Optional sound effects are **off by default**. You
   can mute audio from the tray icon menu at any time.
 - **Keyboard shortcuts and navigation:**
   - On Windows, global shortcuts let you hide/show the companion (`Ctrl+Alt+N`

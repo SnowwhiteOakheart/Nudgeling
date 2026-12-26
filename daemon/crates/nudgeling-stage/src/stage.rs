@@ -61,8 +61,8 @@ use crate::weather_props;
 const PIXELS_PER_METER: f32 = 190.0;
 const FOV_DEGREES: f32 = 30.0;
 /// Room in the window beside the figure and above its head for bubble and
-/// menu, at a scale of 100 %.
-const UI_ROOM: Vec2 = vec2(386.0, 330.0);
+/// menu, at a scale of 100 %. The settings are the widest.
+const UI_ROOM: Vec2 = vec2(574.0, 330.0);
 /// The figure's own question, whether the user really wants to end the program.
 /// The daemon counts its questions up from 1.
 const QUIT_QUESTION: u64 = u64::MAX;
@@ -125,6 +125,8 @@ pub enum Request {
     /// Draw the figure as it is right now, without the desktop, and send it as
     /// [`StageToDaemon::Photo`] for this.
     TakePhoto(String),
+    /// Draw its face for the side of the settings.
+    TakeFace,
     Quit,
 }
 
@@ -803,6 +805,9 @@ impl Stage {
         }
         self.is_menu_open = true;
         self.ui.figures = self.options.figures.available();
+        if page.area().is_some() {
+            self.requests.push(Request::TakeFace);
+        }
         self.commands.push_back(UiCommand::OpenMenu(page));
     }
 

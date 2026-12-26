@@ -4,12 +4,13 @@ use egui::accesskit::Role;
 use egui::epaint::Shadow;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, CornerRadius, FontId, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo, pos2,
+    vec2,
 };
 
 use crate::style::{
-    ACCENT, ACCENT_HOVER, CARD, CARD_HOVER, CARD_PRESSED, DIM, INNER_HOVER, RADIUS, SMALL_PX, TEXT,
-    TEXT_PX,
+    ACCENT, ACCENT_HOVER, AREA, CARD, CARD_HOVER, CARD_PRESSED, DIM, INNER_HOVER, RADIUS, SMALL_PX,
+    TEXT, TEXT_PX,
 };
 
 /// Shadow below panels.
@@ -212,42 +213,139 @@ pub fn text(ui: &mut Ui, words: &str, color: Color32, size: f32) {
     );
 }
 
-/// Name and explanation, one below the other.
-pub fn name_and_help(ui: &mut Ui, title: &str, help: &str) {
-    ui.spacing_mut().item_spacing.y = 1.0;
-    text(ui, title, TEXT, TEXT_PX);
-    if !help.is_empty() {
-        text(ui, help, DIM, SMALL_PX);
+/// What stands below the name of a setting.
+#[derive(Debug, Clone, Copy)]
+pub enum Help<'a> {
+    Whole(&'a str),
+    /// The rest shows up after a click.
+    Brief {
+        first: &'a str,
+        rest: &'a str,
+        /// Name of that button for screen readers.
+        more: &'a str,
+    },
+}
+
+impl<'a> From<&'a str> for Help<'a> {
+    fn from(words: &'a str) -> Self {
+        Self::Whole(words)
     }
 }
 
-/// Name and explanation with a control of width `room` at the right.
-pub fn row<R>(
+/// The place that unfolds the rest of a [`Help::Brief`].
+#[must_use]
+struct Fold {
+    rect: Rect,
+    id: Id,
+    is_open: bool,
+    name: String,
+}
+
+impl Fold {
+    /// Has to come after everything it lies on.
+    fn show(self, ui: &Ui) {
+        let response = ui.interact(self.rect, self.id, Sense::click());
+        let color = if response.hovered() { TEXT } else { DIM };
+        let at = pos2(self.rect.right() - 7.0, self.rect.bottom() - 9.0);
+        let dir = if self.is_open { -1.0 } else { 1.0 };
+        crate::draw::fold(ui.painter(), at, 3.5, dir, egui::Stroke::new(1.5, color));
+        info(&response, true, Some(self.is_open), &self.name);
+        if response.clicked() {
+            ui.data_mut(|data| data.insert_temp(self.id, !self.is_open));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+fn explain(ui: &mut Ui, title: &str, help: Help<'_>) -> Option<Fold> {
+    ui.spacing_mut().item_spacing.y = 1.0;
+    text(ui, title, TEXT, TEXT_PX);
+    let (first, rest, more) = match help {
+        Help::Whole("") => return None,
+        Help::Whole(words) => {
+            text(ui, words, DIM, SMALL_PX);
+            return None;
+        }
+        Help::Brief { first, rest, more } => (first, rest, more),
+    };
+    let id = ui.scope_id().with(("more", title));
+    let is_open = ui.data(|data| data.get_temp(id).unwrap_or(false));
+    let said = ui
+        .scope(|ui| {
+            // Room for the arrow.
+            ui.set_max_width(ui.available_width() - 16.0);
+            let words = egui::RichText::new(first).size(SMALL_PX).color(DIM);
+            ui.add(egui::Label::new(words).wrap_mode(egui::TextWrapMode::Wrap))
+                .rect
+        })
+        .inner;
+    if is_open {
+        text(ui, rest, DIM, SMALL_PX);
+    }
+    Some(Fold {
+        rect: Rect::from_min_max(said.min, said.max + vec2(16.0, 1.0)),
+        id,
+        is_open,
+        name: format!("{more}: {title}"),
+    })
+}
+
+/// Name and explanation, one below the other.
+pub fn name_and_help<'a>(ui: &mut Ui, title: &str, help: impl Into<Help<'a>>) {
+    if let Some(fold) = explain(ui, title, help.into()) {
+        fold.show(ui);
+    }
+}
+
+fn parts<R>(
     ui: &mut Ui,
     title: &str,
-    help: &str,
+    help: Help<'_>,
     room: f32,
     control: impl FnOnce(&mut Ui) -> R,
-) -> (Rect, R) {
+) -> (Rect, (Option<Fold>, R)) {
     card(ui, |ui| {
         ui.horizontal(|ui| {
             let words = ui.available_width() - room - 12.0;
-            ui.vertical(|ui| {
-                ui.set_width(words);
-                name_and_help(ui, title, help);
-            });
+            let fold = ui
+                .vertical(|ui| {
+                    ui.set_width(words);
+                    explain(ui, title, help)
+                })
+                .inner;
             ui.add_space(12.0 - ui.spacing().item_spacing.x);
-            control(ui)
+            (fold, control(ui))
         })
         .inner
     })
 }
 
+/// Name and explanation with a control of width `room` at the right.
+pub fn row<'a, R>(
+    ui: &mut Ui,
+    title: &str,
+    help: impl Into<Help<'a>>,
+    room: f32,
+    control: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let (_, (fold, shown)) = parts(ui, title, help.into(), room, control);
+    if let Some(fold) = fold {
+        fold.show(ui);
+    }
+    shown
+}
+
 /// A setting that is on or off; the whole row can be clicked. True when
 /// the user switched it.
-pub fn switch(ui: &mut Ui, title: &str, help: &str, on: bool, enabled: bool) -> bool {
+pub fn switch<'a>(
+    ui: &mut Ui,
+    title: &str,
+    help: impl Into<Help<'a>>,
+    on: bool,
+    enabled: bool,
+) -> bool {
     let size = vec2(38.0, 22.0);
-    let (rect, place) = row(ui, title, help, size.x, |ui| {
+    let (rect, (fold, place)) = parts(ui, title, help.into(), size.x, |ui| {
         ui.allocate_exact_size(size, Sense::hover()).0
     });
     let sense = if enabled {
@@ -274,6 +372,9 @@ pub fn switch(ui: &mut Ui, title: &str, help: &str, on: bool, enabled: bool) -> 
     );
     painter.circle_filled(center, radius, TEXT.gamma_multiply(fade));
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, on, title));
+    if let Some(fold) = fold {
+        fold.show(ui);
+    }
     response.clicked()
 }
 
@@ -348,6 +449,35 @@ pub fn choice(ui: &mut Ui, name: &str, selected: bool) -> Response {
     ui.painter().rect_filled(rect, RADIUS, fill);
     let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, TEXT);
+    info(&response, true, Some(selected), name);
+    response
+}
+
+/// One of the areas at the side: `paint` draws its sign.
+pub fn entry(
+    ui: &mut Ui,
+    name: &str,
+    selected: bool,
+    paint: impl FnOnce(&egui::Painter, egui::Pos2),
+) -> Response {
+    let size = vec2(ui.available_width(), 34.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let fill = if selected {
+        AREA
+    } else {
+        Kind::Choice.fill(&response, false)
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, RADIUS, fill);
+    paint(painter, pos2(rect.left() + 18.0, rect.center().y));
+    let quiet = !selected && !response.hovered();
+    painter.with_clip_rect(rect).text(
+        pos2(rect.left() + 34.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        name,
+        FontId::proportional(TEXT_PX - 0.5),
+        if quiet { DIM } else { TEXT },
+    );
     info(&response, true, Some(selected), name);
     response
 }

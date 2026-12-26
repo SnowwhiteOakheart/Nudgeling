@@ -27,6 +27,10 @@ pub const DIM: Color32 = Color32::from_rgb(0xab, 0xa6, 0xc0);
 pub const ACCENT: Color32 = Color32::from_rgb(0x8b, 0x7b, 0xff);
 /// The same below the pointer.
 pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xa0, 0x93, 0xff);
+/// The area of the settings that is open, as a chosen slice of the wheel.
+pub const AREA: Color32 = Color32::from_rgb(0x5a, 0x46, 0xd6);
+/// Behind the areas.
+pub const SIDE: Color32 = Color32::from_rgb(0x22, 0x1e, 0x33);
 /// Friendship.
 pub const HEART: Color32 = Color32::from_rgb(0xff, 0x8d, 0xb4);
 /// State: fine.

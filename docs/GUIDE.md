@@ -82,21 +82,24 @@ you talked about only gets in if it may remember conversations.
 ([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With the language model on this computer it says
 something about a text, and with one that can see also about a `.png` or `.jpg`; neither gets into its diary.
 
-**Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Behavior" → "Weather", or press
+**Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Daily life" → "Weather", or press
 "Find my location automatically" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
 rain, snow, storms, heat or frost by itself, once a day at most. It also shows how such a day feels: it shivers, fans itself, holds its hands over its head or cheers
 about snow, now and then until 6 p.m. The cross beside the place switches it off again.
 
-"Settings" has four pages:
+"Settings" has six areas on the left, and a search that finds a setting in any of them. Explanations are short; the small arrow behind one unfolds the rest.
 
 * **Figure:** which one, the language it speaks and understands (German, English, French, Spanish, Italian, Portuguese,
   Russian, Chinese, Japanese, Korean), its character, its size, things to wear, a wardrobe with what its file brings to take off or change (clothes with nothing below them stay on), more dances, ragdoll falls. Your own `.glb` and
   `.vrm` files go into the folder that "Add your own figures …" opens. "More figures" there lists those of the
   collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Load …", read size,
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
-* **Behavior:** nudging windows (off at first), how lively it is, visitors, pranks (off at first; icons it swaps go back by themselves), quiet hours, what it notices, and what it
-  remembers, to read and to delete.
-* **Voice:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
+* **Behavior:** nudging windows (off at first), how lively it is, visitors, pranks (off at first; icons it swaps go back by themselves), staying on one
+  monitor, strict needs, dancing to music, and watching you play.
+* **Daily life:** quiet hours, the morning summary, the evening chat, the weather, and whether it notices battery and load.
+* **Voice and sound:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
+* **Privacy:** everything it notices, remembers and sends to the internet: window titles, typing, conversations and its memories, to read and to
+  delete, looking things up, and keeping private things to itself while others watch.
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "About Nudgeling" shows the version and what is new in it.
 
@@ -105,11 +108,11 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 Press "Choose a key" and then the key, a combination or a mouse button (the middle one, 4 or 5). Letters and other keys you type with need
 Ctrl, Alt or Windows; the cross removes the key again.
 
-* **Key to talk** (page Voice, none at first): hold it and speak. The microphone is open only for as long, even if it is switched off
+* **Key to talk** (area Voice and sound, none at first): hold it and speak. The microphone is open only for as long, even if it is switched off
   otherwise, and your companion needs no name and falls silent at once. A pause does not end your sentence, letting go does. At most 30 seconds.
-* **Behind the windows and back** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
+* **Behind the windows and back** (area System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
   only, or comes back. Its menu, its questions and carrying it bring it in front meanwhile, an alarm for good.
-* **Hide and bring back** (page System, Ctrl+Alt+N at first): the figure goes away completely or comes back, see below.
+* **Hide and bring back** (area System, Ctrl+Alt+N at first): the figure goes away completely or comes back, see below.
 
 A key is only for one of these: chosen for another one, it changes over. It keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
 is in front, Windows does not tell Nudgeling about keys. Windows only.
@@ -150,11 +153,11 @@ automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` p
 (`llama-server --list-devices` counts them); without it the build decides.
 
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
-after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" on the page System
+after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" in the area System
 looks right away; the switch above it turns the weekly look off. Programs you put somewhere else yourself are left alone.
 
 If you plug in a headset or choose another output, the sound follows by itself. Windows often leaves the microphone as it was, though: choose the
-playback and the recording device yourself under "Settings" → "Voice". While a chosen device is unplugged, that of the system is used.
+playback and the recording device yourself under "Settings" → "Voice and sound". While a chosen device is unplugged, that of the system is used.
 
 None of this is required. Without a language model (`enabled = false` under `[llm]`, or nothing configured) the buddy still
 lives, plays and obeys fixed phrases, typed or spoken: "Timer 10 minutes", "Sit down", "Read a book",

@@ -96,6 +96,13 @@ impl Scene {
                     Request::Inspect(job) => {
                         self.stage.inspected(nudgeling_stage::inspecting::run(&job));
                     }
+                    Request::TakeFace => {
+                        let format = wgpu::TextureFormat::Rgba8Unorm;
+                        let mut painter = Painter::new(&self.card, format, false);
+                        if let Ok(face) = painter.face(&self.card, &self.stage).picture() {
+                            self.front.set_face(&face);
+                        }
+                    }
                     _ => {}
                 }
             }

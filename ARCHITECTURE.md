@@ -436,6 +436,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   field (`talk.rs`) below; only its buttons and that panel take clicks. What needs more room opens a page of the menu, whose
   "back" leads to the ring again. The stage closes it after 8 s without the pointer, 45 s after something was typed, or for a click elsewhere, which it sees from the
   pointer and buttons of the system (not on Wayland). Behind the windows and hiding are `put_behind` and `hide_away`.
+* **Settings** (`menu/settings.rs`, `menu/side.rs`): six areas beside a column with the face of the figure (`Request::TakeFace`, drawn once when
+  they open). Every setting asks `Search::wants` before it draws itself, so a search shows the settings themselves. A help text with a line
+  break is short up to there and unfolds the rest; what the user agrees to (`ALWAYS_WHOLE`) is never shortened.
 * **Wayland** lets no window choose its place, so there the overlay covers one monitor **minus 1 px in height** (avoids
   exclusive fullscreen, which would break transparency). Not tried yet, neither is X11.
 * **Monitors:** `Layout` knows each monitor's rect and floor line (top of the taskbar).
