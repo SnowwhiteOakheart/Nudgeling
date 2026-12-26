@@ -28,6 +28,7 @@ struct MockState {
     moves: Vec<(WindowId, ScreenPoint)>,
     min_width: i32,
     started: HashMap<u32, u64>,
+    screen_only: bool,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -69,6 +70,11 @@ impl MockDesktop {
     /// The process `id` started then.
     pub fn set_process_started(&self, id: u32, started: u64) {
         self.lock().started.insert(id, started);
+    }
+
+    /// Only the screen can be pictured, as on Wayland.
+    pub fn set_screen_pictures_only(&self) {
+        self.lock().screen_only = true;
     }
 
     /// Sets the reported cursor position.
@@ -138,7 +144,10 @@ impl DesktopAdapter for MockDesktop {
     }
 
     fn capabilities(&self) -> Capabilities {
-        Capabilities::FULL
+        Capabilities {
+            capture: !self.lock().screen_only,
+            ..Capabilities::FULL
+        }
     }
 
     /// A small black picture.

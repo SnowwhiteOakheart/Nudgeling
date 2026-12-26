@@ -7,6 +7,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Auch unter Linux kann dein Begleiter durch die Webcam schauen, nachdem du zugestimmt hast. Mit einer echten Kamera ist das noch nicht erprobt.
+- Unter Linux mit Wayland kannst du deinen Begleiter bitten, sich deinen Bildschirm anzusehen: Dein Desktop öffnet dafür sein eigenes Fenster, in dem du wählst, was er sehen darf. Auf einem echten Desktop ist das noch nicht erprobt.
+- Nudgeling lässt sich für Linux als Archiv mit Menüeintrag packen. Dort ist es bisher kaum erprobt.
 - Wähle Wiedergabe- und Aufnahmegerät in den Einstellungen unter Stimme selbst aus. Ist ein gewähltes Gerät abgesteckt, nimmt deine Figur so lange das des Systems.
 - Besuche sind lebendiger: Die beiden erzählen sich von ihrem Tag, tanzen zur selben Musik, trinken Tee, angeln oder sitzen nebeneinander, spielen Verstecken und messen sich beim Zahlenraten, bei Schere, Stein, Papier und im Handstand.
 - Freunde klopfen erst an. Sag Ja, oder Nein, wenn du heute keinen Besuch möchtest. Wen du selbst einlädst, der kommt gleich herein.

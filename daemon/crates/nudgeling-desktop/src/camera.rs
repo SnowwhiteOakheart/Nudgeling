@@ -15,7 +15,9 @@ pub enum CameraError {
     #[error("there is no camera")]
     NoCamera,
     /// The system's privacy settings forbid it.
-    #[error("the system's privacy settings do not allow desktop programs to use the camera")]
+    #[error(
+        "the system does not allow this program to use the camera (privacy settings, or on Linux the rights on /dev/video)"
+    )]
     NotAllowed,
     /// It did not deliver in time.
     #[error("the camera does not answer, maybe another program uses it")]
@@ -36,14 +38,17 @@ pub trait Camera: Send + Sync + std::fmt::Debug {
     fn take_picture(&self) -> Result<Picture, CameraError>;
 }
 
-/// The first camera of this computer (so far on Windows only).
+/// The first camera of this computer (on Windows and Linux).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemCamera;
 
 #[cfg(windows)]
 use crate::windows::camera as backend;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+use crate::linux::camera as backend;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 mod backend {
     use super::{CameraError, Picture};
 

@@ -8,6 +8,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- On Linux your companion can look through the webcam too, after you agreed. This has not been tried with a real camera yet.
+- On Linux with Wayland you can ask your companion to look at your screen: your desktop opens its own window where you choose what it may see. This has not been tried on a real desktop yet.
+- Nudgeling can be packed for Linux as an archive with a menu entry. It has hardly been tried there.
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
 - Visits are livelier: the two talk about their day, dance to the same music, have tea, fish or sit side by side, play hide and seek and compete at guessing numbers, at rock, paper, scissors and at handstands.
 - Friends knock first. Say yes, or no if you want no visitors today. Whoever you invite comes straight in.

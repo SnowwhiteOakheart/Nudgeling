@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::SessionEnv;
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
 const IO_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -178,8 +178,13 @@ impl DesktopAdapter for HyprlandDesktop {
             idle_time: false,
             key_presses: false,
             capture: false,
+            capture_screen: super::portal::found(),
             ..Capabilities::FULL
         }
+    }
+
+    fn capture_screen(&self) -> Result<Picture> {
+        super::portal::capture(self.backend())
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {

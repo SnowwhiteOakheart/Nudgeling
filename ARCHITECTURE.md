@@ -51,7 +51,9 @@ For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal
 as a child. "Beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
 model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
 `Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
-folder above it (examples and tests of a checkout).
+folder above it (examples and tests of a checkout). `package-linux.sh` packs the same programs, `avatars/`, licences,
+a desktop entry and `add-to-menu.sh` (files in `packaging/linux/`) into a `tar.gz`. There is no AppImage: its program runs from a
+mount that changes with every start, which the autostart entry cannot name.
 
 ### Everyday running
 
@@ -930,10 +932,14 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    or without one after "Ja, für diese Sitzung" (`Lasting`, in memory only, never for the webcam),
    or by itself of the game the user plays if `comments_games` is on;
    says so in a bubble (not for games), keeps it in memory only and drops it; offered only if the model has an
-   `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`; Wayland ⏳).
-   Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`): offered only if there is a camera; each look needs a "Ja",
+   `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`). On Wayland (`linux/portal.rs`)
+   only the screen: `capture_screen` asks the `Screenshot` portal with `interactive`, so the desktop shows its own window,
+   and the file it hands over is read and removed (`capabilities().capture_screen`; whatever the model names as target, the
+   question then is about the screen). 🟡 tested against a portal played by the test, **never with a real one**. X11 has no
+   picture of the whole screen yet.
+   Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`, Linux V4L2 through `linuxvideo`, MJPEG or YUYV): offered only if there is a camera; each look needs a "Ja",
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
-   Built and tested with a played camera, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
+   Built and tested with a played camera and with made-up frames, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
    The figure's portrait (`look_in_mirror`) contains nothing of the user's and needs no question; it too only goes to the local model.
    The words about its looks stand in the system prompt and so reach a remote model if the user set one up.

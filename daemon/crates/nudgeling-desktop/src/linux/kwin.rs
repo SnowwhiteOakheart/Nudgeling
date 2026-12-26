@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 
-use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Result, WindowInfo};
+use crate::{BackendKind, Capabilities, DesktopAdapter, DesktopError, Picture, Result, WindowInfo};
 
 const KWIN: &str = "org.kde.KWin";
 const SCRIPT: &str = include_str!("kwin_bridge.js");
@@ -347,8 +347,13 @@ impl DesktopAdapter for KWinDesktop {
             idle_time: false,
             key_presses: false,
             capture: false,
+            capture_screen: super::portal::found(),
             ..Capabilities::FULL
         }
+    }
+
+    fn capture_screen(&self) -> Result<Picture> {
+        super::portal::capture(self.backend())
     }
 
     fn get_visible_windows(&self) -> Result<Vec<WindowInfo>> {

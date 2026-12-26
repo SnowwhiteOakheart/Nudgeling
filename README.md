@@ -78,6 +78,16 @@ later to add speech or a language model. The assistant shows download sizes, sou
 > on systems without a supported NVIDIA configuration (driver 580 or newer). Vulkan and Linux have had
 > limited testing. macOS support is a placeholder. See the [roadmap](ROADMAP.md) for testing gaps.
 
+### Build on Linux
+
+Linux has had little testing. With the Rust toolchain (1.95 or newer), a C compiler and the ALSA headers, from the repository root:
+
+```sh
+./package-linux.sh        # dist/nudgeling-<version>-linux-<machine>.tar.gz
+```
+
+Unpack it anywhere and start `nudgeling` in it; `./add-to-menu.sh` puts it into your program menu (`--remove` takes it out).
+
 ### Build on Windows
 
 From the repository root, run this in PowerShell with the Rust toolchain installed (Rust 1.95 or newer).

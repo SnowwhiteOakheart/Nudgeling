@@ -312,6 +312,7 @@ impl DesktopAdapter for X11Desktop {
         Capabilities {
             idle_time: self.has_idle_time,
             key_presses: false,
+            capture_screen: false,
             ..Capabilities::FULL
         }
     }

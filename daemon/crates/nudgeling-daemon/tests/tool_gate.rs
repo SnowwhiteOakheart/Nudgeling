@@ -73,6 +73,7 @@ struct Setup {
     registry: Arc<ToolRegistry>,
     launcher: Arc<FakeLauncher>,
     camera: Arc<FakeCamera>,
+    desktop: Arc<MockDesktop>,
     memory: Arc<SqliteMemoryStore>,
     addr: SocketAddr,
     token: String,
@@ -132,7 +133,7 @@ impl Setup {
         .expect("apps");
         let launcher = Arc::new(FakeLauncher::default());
         let camera = Arc::new(FakeCamera::default());
-        let toolbox = DesktopTools::new(desktop, runner, Some(Arc::clone(&store)))
+        let toolbox = DesktopTools::new(desktop.clone(), runner, Some(Arc::clone(&store)))
             .with_apps(apps, launcher.clone())
             .with_eyes(Some((eyes.clone(), hub.clone())))
             .with_camera(camera.clone(), Some((eyes, hub.clone())));
@@ -144,6 +145,7 @@ impl Setup {
             )),
             launcher,
             camera,
+            desktop,
             memory,
             addr,
             token,
@@ -320,6 +322,20 @@ async fn looks_again_without_asking_if_the_user_said_so() {
     // Only for the screen.
     assert!(setup.registry.asks_first("look_through_camera"));
     assert!(setup.registry.asks_first("forget"));
+}
+
+/// As on Wayland: whatever the model names, the user is asked for the screen.
+#[tokio::test]
+async fn asks_for_the_screen_where_no_window_can_be_pictured() {
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    setup.desktop.set_screen_pictures_only();
+    let mut ws = setup.stage().await;
+    let args = json!({"target": "Rezept", "question": "Was steht da?"});
+    let call = setup.call("look_at_window", args);
+    let (id, text) = question(&mut ws).await;
+    assert!(text.contains("ganzen Bildschirm"), "{text}");
+    answer(&mut ws, id, true).await;
+    assert!(call.await.expect("call").starts_with("you see: "));
 }
 
 #[tokio::test]

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Nudgeling
+Comment=A companion on your desktop
+Comment[de]=Ein Begleiter auf deinem Desktop
+Exec=nudgeling
+Icon=nudgeling
+Terminal=false
+Categories=Utility;
