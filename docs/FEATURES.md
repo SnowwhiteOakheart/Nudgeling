@@ -2,10 +2,10 @@
 
 [Back to Nudgeling](../README.md) · [On your windows](#on-your-windows) · [Together](#together) · [Talking](#talking) · [Everyday help](#everyday-help) · [A character of its own](#a-character-of-its-own) · [Looks](#looks) · [What it needs](#what-it-needs) · [User guide](GUIDE.md)
 
-**[Watch the two-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
+**[Watch the three-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
 
 <sub>All clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
-command instead of waiting for them, and the taskbar is blurred. The figure is Snowwhite, the visitor is Finn.</sub>
+command instead of waiting for them, the taskbar is blurred, and the background is a picture of our own. The figure is Snowwhite, the visitor is Finn.</sub>
 
 ## On your windows
 
@@ -13,8 +13,9 @@ Your companion treats windows as furniture. It knows where they are, which one i
 
 | | |
 | --- | --- |
-| ![Snowwhite leans against a Notepad window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
+| ![Snowwhite leans against a window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
 | ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
+| ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Click the title bar of a window and it hops up there. |
 | ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
 | ![Snowwhite hammers a hook into the title bar and climbs down a rope.](videos/rope.webp) | **Gets down again** by jumping, climbing or abseiling on a rope with its own hook. |
 | ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored. |
@@ -28,14 +29,22 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | | |
 | --- | --- |
 | ![Snowwhite enjoys a pat on the head.](videos/pet.webp) | **Pet it** by clicking its head or wiggling the pointer over it, and carry it around by a hand or foot. |
-| ![An apple from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
-| ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, guessing a number and charades. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
+| ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
+| ![Cake from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
+| ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
+| ![Snowwhite acts something out, with four answers to choose from.](videos/charades.webp) | **Guess what it acts out** in a round of charades. |
+| ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
+| ![Snowwhite opens an umbrella.](videos/weather.webp) | **Notices the weather**, once you name your town: an umbrella in the rain, a fan in the heat. |
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
 
-A middle click on your companion opens a small ring with the usual things, so you need not open the menu.
+![A round menu with slices opens around Snowwhite.](videos/wheel.webp)
+
+A middle click on your companion opens a wheel with the usual things, so you need not open the menu.
+
+![Leo does a somersault, a cartwheel and a handstand.](videos/figure.webp)
 
 It also obeys small requests: raise an arm, show its back, tilt its head, swing its hips, clap, bow, do push-ups or jump onto the
 next window. It puts a finger on its nose, covers its eyes and takes off its shoes. It even does somersaults, a cartwheel, a pirouette
@@ -92,7 +101,12 @@ a will of its own, but gives in when you ask again.
   headphones and hats come with the friendship.
 * **A name of your choice.** It is called what its file says until you name it: in the menu or with "I'll call you Lumi".
 * **It knows what it looks like.** With a vision model it looks at itself, notices new clothes and can answer "What color are your eyes?"
-* **Size, language and voice** are set in the menu.
+* **Language and voice** are set in the menu.
+* **As small or as big as you like.** The slider under Settings → Figure goes from 60 to 160 percent:
+
+| 60 % | 160 % |
+| --- | --- |
+| ![Snowwhite at her smallest beside the settings.](images/size-small.png) | ![Snowwhite at her biggest beside the settings.](images/size-big.png) |
 
 ![The Figure page of the settings.](images/settings.png)
 

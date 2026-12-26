@@ -2812,6 +2812,7 @@ dependencies = [
  "nudgeling-protocol",
  "nudgeling-render",
  "nudgeling-stage-ui",
+ "serde",
  "serde_json",
  "tracing",
  "tracing-subscriber",

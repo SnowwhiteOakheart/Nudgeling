@@ -23,6 +23,9 @@ tracing-subscriber = { workspace = true }
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 wgpu = { workspace = true }
 
+[dev-dependencies]
+serde = { workspace = true }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "Win32_Foundation",

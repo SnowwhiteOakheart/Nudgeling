@@ -141,13 +141,14 @@ daemon/assets/              program icon and how it is made
 package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
+film/                       makes the demo video, its subtitles and the clips (film/README.md)
 avatars/                    figures that are part of the program; own ones are not committed
 docs/CHANGELOG.de.md        the changelog in German, for the about page
 docs/FEATURES.md            what the program can do, with clips
 docs/FIGURES.md             how to make a figure in Blender
 docs/PACKS.md               how to make a content folder
-docs/images/                pictures of the README, made with the example `shots`; menu.png and settings.png are screenshots
-docs/videos/                clips of the running program for README and FEATURES.md
+docs/images/                pictures of the README, made with the example `shots`; menu, settings and size-* come from `film/`
+docs/videos/                the demo video and clips of the running program, made with `film/`
 docs/index.html, docs/de/    the website (GitHub Pages from `docs/`) in English and German; change both. Its parts: docs/site/
 ```
 

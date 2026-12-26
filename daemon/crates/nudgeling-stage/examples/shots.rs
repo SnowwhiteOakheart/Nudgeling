@@ -2,154 +2,26 @@
 //! `cargo run --release -p nudgeling-stage --example shots -- <folder> <scene>... [options of the stage]`
 
 use std::path::Path;
-use std::time::Duration;
 
-use egui::{Event, PointerButton, RawInput, pos2, vec2};
+use egui::Event;
 use glam::Vec2;
 use nudgeling_figure::Gesture;
-use nudgeling_protocol::{DaemonToStage, MouseButton, ScreenRect};
-use nudgeling_render::gpu::Card;
-use nudgeling_render::offscreen::Offscreen;
-use nudgeling_stage::app::{
-    first_rig,
-    front::Front,
-    painter::{Painter, UiPicture},
-};
+use nudgeling_protocol::{MouseButton, ScreenRect};
+use nudgeling_stage::app::painter::Painter;
 use nudgeling_stage::controller::Fate;
 use nudgeling_stage::ui_model::UiEvent;
-use nudgeling_stage::{Monitor, Options, PointerEvent, Request, Stage};
+use nudgeling_stage::{Monitor, Options, PointerEvent};
 use nudgeling_stage_ui::Page;
 use serde_json::json;
 
-const STEP: f32 = 1.0 / 60.0;
+mod scene;
+use scene::Scene;
 
-struct Scene {
-    stage: Stage,
-    front: Front,
-    painter: Painter,
-    card: Card,
-    pending: Vec<Event>,
-    /// Where the mouse is.
-    pointer: Vec2,
-    picture: UiPicture,
-}
-
-impl Scene {
-    fn tell(&mut self, message: serde_json::Value) -> Result<(), serde_json::Error> {
-        self.stage
-            .on_message(serde_json::from_value::<DaemonToStage>(message)?);
-        Ok(())
-    }
-
-    fn play(&mut self, seconds: f32) {
-        let mut left = seconds;
-        while left > 0.0 {
-            left -= STEP;
-            self.stage.update(STEP, Some(self.pointer));
-            let window = self.stage.window();
-            let points = self.stage.ui().scale.max(0.1);
-            #[allow(clippy::cast_precision_loss)]
-            let size = vec2(window.width as f32, window.height as f32) / points;
-            let input = RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), size)),
-                events: std::mem::take(&mut self.pending),
-                predicted_dt: STEP,
-                ..RawInput::default()
-            };
-            let output = self.front.frame(&mut self.stage, input);
-            self.picture.shapes = self
-                .front
-                .ctx
-                .tessellate(output.shapes, output.pixels_per_point);
-            self.picture.textures.append(output.textures_delta);
-            self.picture.pixels_per_point = output.pixels_per_point;
-            for request in self.stage.take_requests() {
-                match request {
-                    Request::LoadModel(path) => {
-                        let rig = nudgeling_stage::app::load(&path)
-                            .ok()
-                            .map(|a| Box::new(a) as _);
-                        self.stage.model_loaded(&path, rig);
-                    }
-                    Request::Inspect(job) => {
-                        self.stage.inspected(nudgeling_stage::inspecting::run(&job));
-                    }
-                    _ => {}
-                }
-            }
-            for message in self.stage.take_outgoing() {
-                println!(
-                    "  -> {}",
-                    serde_json::to_string(&message)
-                        .unwrap_or_default()
-                        .chars()
-                        .take(150)
-                        .collect::<String>()
-                );
-            }
-            std::thread::sleep(Duration::from_micros(200));
-        }
-    }
-
-    fn click(&mut self, button: MouseButton, at: Vec2) {
-        self.stage.on_pointer(PointerEvent::Pressed(button), at);
-        self.play(0.05);
-        self.stage.on_pointer(PointerEvent::Released(button), at);
-    }
-
-    /// Clicks into the UI, in points of the window.
-    #[allow(dead_code)]
-    fn click_ui(&mut self, x: f32, y: f32) {
-        let pos = pos2(x, y);
-        self.pending.push(Event::PointerMoved(pos));
-        for pressed in [true, false] {
-            self.pending.push(Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            });
-            self.play(0.05);
-        }
-    }
-
-    fn press(&mut self, key: egui::Key) {
-        self.pending.push(Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-
-    fn save(&mut self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let window = self.stage.window();
-        let size = (window.width.unsigned_abs(), window.height.unsigned_abs());
-        let texture = self.card.device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width: size.0,
-                height: size.1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        self.painter
-            .paint(&self.card, &view, size, &self.stage, &self.picture);
-        self.picture.textures.clear();
-        Offscreen::read(&self.card, &texture)?
-            .over([96, 122, 140])
-            .save(path)?;
-        println!("{} {window:?}", path.display());
-        Ok(())
-    }
+/// Over a plain color, into a file.
+fn save(s: &mut Scene, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    s.picture()?.over([96, 122, 140]).save(path)?;
+    println!("{} {:?}", path.display(), s.stage.window());
+    Ok(())
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -174,24 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             scale: 1.0,
             is_primary: true,
         };
-        let rig = first_rig(options.start_model().as_deref())?;
-        let card = Card::headless(wgpu::PowerPreference::LowPower)?;
-        let painter = Painter::new(
-            &card,
-            wgpu::TextureFormat::Rgba8Unorm,
-            options.lean_graphics,
-        );
-        let mut s = Scene {
-            stage: Stage::new(options.clone(), vec![monitor], rig),
-            front: Front::new(),
-            painter,
-            card,
-            pending: Vec::new(),
-            pointer: Vec2::new(1200.0, 500.0),
-            picture: UiPicture::default(),
-        };
-        s.stage.on_connected();
-        s.play(1.5);
+        let mut s = Scene::new(&options, monitor, wgpu::PowerPreference::LowPower)?;
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
         match name.as_str() {
             "idle" => {}
@@ -382,7 +237,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if name == "plane" {
                     // On its way.
                     s.play(0.5);
-                    s.save(&folder.join("plane.png"))?;
+                    save(&mut s, &folder.join("plane.png"))?;
                     continue;
                 }
                 s.play(1.5);
@@ -443,7 +298,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "push_away" | "pushed_away" => {
                 s.tell(json!({"type": "play_gesture", "gesture": "push_away"}))?;
                 s.play(if name == "push_away" { 0.22 } else { 0.55 });
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             // Rock, paper, scissors: chooses, counts, shows.
@@ -460,7 +315,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "count": ["Schnick", "Schnack", "Schnuck!"], "wins": [1, 0], "is_last": false}))?;
                     s.play(if name == "hands_count" { 0.75 } else { 2.2 });
                 }
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             // In the air, caught, covered, uncovered.
@@ -473,7 +328,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "coin_covered" => 2.6,
                     _ => 4.2,
                 });
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             // One of two friends, "hug_left" and "hug_right": put the two
@@ -490,7 +345,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(1.0);
                 s.tell(json!({"type": "greet_friend", "how": how, "meet": {"x": 1000, "y": 1040 - up}}))?;
                 s.play(time);
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             // The mouse strokes over it, or carries it.
@@ -521,7 +376,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.pointer = at + Vec2::new(-150.0, -200.0);
                 }
                 s.play(0.3);
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             "die_rolls" | "die" | "dice" => {
@@ -530,13 +385,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(if name == "die_rolls" { 0.5 } else { 2.6 });
                 s.tell(json!({"type": "show_bubble", "text": "Der Würfel zeigt eine 5!", "duration_ms": 8000}))?;
                 s.play(0.4);
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             "fling_wind_up" | "fling_away" => {
                 s.tell(json!({"type": "play_gesture", "gesture": "fling_away"}))?;
                 s.play(if name == "fling_away" { 0.55 } else { 0.27 });
-                s.save(&folder.join(format!("{name}.png")))?;
+                save(&mut s, &folder.join(format!("{name}.png")))?;
                 continue;
             }
             "peek" => {
@@ -562,7 +417,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let things = json!({"type": "things", "worn": "a", "items": [{"name": "a", "title": "a", "file": thing}]});
                 s.tell(things)?;
                 s.play(0.5);
-                s.save(&folder.join("thing.png"))?;
+                save(&mut s, &folder.join("thing.png"))?;
                 continue;
             }
             "music" | "music2" | "music3" => {
@@ -664,7 +519,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if name.ends_with("_gone") {
             s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true}))?;
             s.play(0.35);
-            s.save(&folder.join(format!("{name}_falls.png")))?;
+            save(&mut s, &folder.join(format!("{name}_falls.png")))?;
             s.play(4.0);
         }
         if !name.contains('@') {
@@ -674,10 +529,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut painter = Painter::new(&s.card, wgpu::TextureFormat::Rgba8Unorm, false);
             let picture = painter.photo(&s.card, &s.stage).picture()?;
             picture.save(&folder.join(format!("photo_{name}.png")))?;
-            s.picture.textures.clear();
+            s.ui.textures.clear();
             continue;
         }
-        s.save(&folder.join(format!("{name}.png")))?;
+        save(&mut s, &folder.join(format!("{name}.png")))?;
     }
     Ok(())
 }

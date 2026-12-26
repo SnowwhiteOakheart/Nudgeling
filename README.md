@@ -15,11 +15,11 @@ know each other without an account, a subscription or a model download.
 
 ## See it in action
 
-**[Watch the two-minute demo](docs/videos/nudgeling-demo.mp4)**, explained by Snowwhite herself, or [see everything it can do](docs/FEATURES.md).
+**[Watch the three-minute demo](docs/videos/nudgeling-demo.mp4)**, explained by Snowwhite herself, or [see everything it can do](docs/FEATURES.md).
 
 | Pushes windows | Sits on them and rides along |
 | --- | --- |
-| ![Snowwhite pushes a Notepad window across the desktop.](docs/videos/push.webp) | ![A window is dragged while Snowwhite sits on it.](docs/videos/ride.webp) |
+| ![Snowwhite pushes a window across the desktop.](docs/videos/push.webp) | ![A window is dragged while Snowwhite sits on it.](docs/videos/ride.webp) |
 | **Abseils from the title bar** | **Peeks over the edge** |
 | ![Snowwhite hammers in a hook and climbs down a rope.](docs/videos/rope.webp) | ![Snowwhite looks over the top edge of a window.](docs/videos/peek.webp) |
 | **Chats with you** | **Plays with you** |
