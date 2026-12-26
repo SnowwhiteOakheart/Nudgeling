@@ -61,7 +61,7 @@ pub use mock::MockDesktop;
 pub use nudgeling_protocol::{ScreenPoint, ScreenRect, WindowId};
 pub use picture::Picture;
 pub use start_menu::{StartMenuEntry, has_start_menu, start_entry, start_menu};
-pub use tray::{OnTrayEvent, SHORTCUT_DE, SHORTCUT_EN, Tray, TrayEntry, TrayEvent};
+pub use tray::{OnTrayEvent, Tray, TrayEntry, TrayEvent};
 pub use types::{
     BackendKind, Capabilities, DesktopIcon, Playing, Power, ProcessorTime, WindowInfo,
 };

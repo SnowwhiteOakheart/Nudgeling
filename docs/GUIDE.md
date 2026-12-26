@@ -84,13 +84,14 @@ Ctrl, Alt or Windows; the cross removes the key again.
   otherwise, and your companion needs no name and falls silent at once. A pause does not end your sentence, letting go does. At most 30 seconds.
 * **Behind the windows and back** (page System, Ctrl+Alt+U at first): the figure stands behind your windows, in front of the desktop
   only, or comes back. Its menu, its questions and carrying it bring it in front meanwhile, an alarm for good.
+* **Hide and bring back** (page System, Ctrl+Alt+N at first): the figure goes away completely or comes back, see below.
 
-A key keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
+A key is only for one of these: chosen for another one, it changes over. It keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
 is in front, Windows does not tell Nudgeling about keys. Windows only.
 
 ### The icon beside the clock
 
-A left click hides the figure or brings it back, just like **Ctrl+Alt+N** from anywhere. Hidden, it closes the microphone and starts
+A left click hides the figure or brings it back, just like **Ctrl+Alt+N** (or the key you chose) from anywhere. Hidden, it closes the microphone and starts
 nothing by itself; an alarm brings it back. Windows 11 puts new icons behind the little arrow; drag it out to keep it in
 sight. A right click opens a menu:
 
@@ -98,7 +99,7 @@ sight. A right click opens a menu:
 * **Mute:** it only writes, until you switch it off again or move the volume
 * **Microphone:** opens and closes it
 * **Back up memories now** and **Restore a backup:** see below
-* **Open logs**, **Shortcut** (switches Ctrl+Alt+N on and off) and **Quit**
+* **Open logs**, **Shortcut** (switches the key that hides it on and off) and **Quit**
 
 ### Backups
 

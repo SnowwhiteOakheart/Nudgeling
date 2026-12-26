@@ -256,6 +256,8 @@ texts! {
     TalkKeyHelp: "Halte sie gedrückt und sprich. So lange ist das Mikrofon offen, auch wenn es sonst aus ist.", "Hold it and speak. The microphone is open for as long, even if it is off otherwise.";
     LayerKey: "Hinter die Fenster und zurück", "Behind the windows and back";
     LayerKeyHelp: "Diese Taste stellt die Figur hinter deine Fenster oder wieder davor.", "This key puts the figure behind your windows or back in front of them.";
+    HideKey: "Verstecken und zurückholen", "Hide and bring back";
+    HideKeyHelp: "Diese Taste versteckt die Figur oder holt sie zurück.", "This key hides the figure or brings it back.";
     ChooseKey: "Taste wählen", "Choose a key";
     PressKey: "Drück jetzt deine Taste … (Esc: abbrechen)", "Press your key now … (Esc: cancel)";
     DropKey: "Taste entfernen", "Remove the key";

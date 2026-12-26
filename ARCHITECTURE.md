@@ -57,13 +57,15 @@ folder above it (examples and tests of a checkout).
 
 * **Icon beside the clock** (`nudgeling-desktop::Tray`, menu in `tray.rs` of the daemon; Windows only, elsewhere the daemon goes
   on without): it belongs to the daemon, because it has to be there while there is no figure. A hidden window on a thread
-  of its own gets clicks and the shortcut Ctrl+Alt+N (`RegisterHotKey`, setting `shortcut`) and passes them on as `TrayEvent`.
+  of its own gets clicks and passes them on as `TrayEvent`.
   It hears when the Explorer starts again and puts the icon back. `nudgeling-daemon` and `--unattended` have none;
   the console does the same with `hide`, `show`, `mute`, `backup`, `backups` and `restore`.
-* **Keys of the user** (`shortcuts.rs`, settings `talk_key` and `layer_key`; Windows only): `watch_keys` asks every 15 ms whether the chosen
+* **Keys of the user** (`shortcuts.rs`, settings `talk_key`, `layer_key` and `hide_key`; Windows only): `watch_keys` asks every 15 ms whether the chosen
   keys are down (`GetAsyncKeyState`), because `RegisterHotKey` tells neither letting go nor mouse buttons. All keys are only looked at
   while the user is choosing one, and which one it is never goes to the log. `Follower` ignores a key until it was up once,
-  so choosing it does not use it. `--unattended` watches none.
+  so choosing it does not use it. The keys that hide the figure or put it behind the windows are registered (`HotKey`) where that is possible,
+  so they also work while a program with more rights is in front; `OneShot` falls back to watching. `Settings::assign_key` keeps a key
+  from being for two things. The icon switches `hide_key` on and off (setting `shortcut`). `--unattended` watches none.
 * **Behind the windows** (setting `is_behind`): the stage gives its window the lowest place and repeats that every 0.3 s, since a click
   raises it. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the

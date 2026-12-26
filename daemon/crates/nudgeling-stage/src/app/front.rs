@@ -245,6 +245,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         shortcuts: model.shortcuts.as_ref().map(|s| ui::Shortcuts {
             talk: s.talk.clone(),
             layer: s.layer.clone(),
+            hide: s.hide.clone(),
             choosing: s.choosing,
             needs_modifier: s.needs_modifier,
         }),

@@ -233,6 +233,7 @@ fn stays_behind_the_windows_unless_it_is_needed() {
     let shortcuts = |choosing| DaemonToStage::Shortcuts {
         talk: None,
         layer: None,
+        hide: None,
         choosing,
         needs_modifier: false,
         is_behind: true,

@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Added
 
 - Choose the playback and the recording device yourself under Voice in the settings. If a chosen device is unplugged, your companion uses that of the system until it is back.
+- Choose the key that hides your companion and brings it back yourself, under System in the settings. It is Ctrl+Alt+N until you change it.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.
 - When you meet again on a new day, your companion picks up something from yesterday or last week. During the quiet hours it greets you without a sound.
 

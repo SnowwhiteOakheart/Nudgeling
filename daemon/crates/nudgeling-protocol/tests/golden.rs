@@ -489,12 +489,13 @@ fn shortcuts() {
         &DaemonToStage::Shortcuts {
             talk: Some("Maustaste 4".into()),
             layer: None,
+            hide: Some("Strg+Alt+N".into()),
             choosing: Some(KeyUse::Layer),
             needs_modifier: true,
             is_behind: false,
         },
         json!({
-            "type": "shortcuts", "talk": "Maustaste 4", "choosing": "layer",
+            "type": "shortcuts", "talk": "Maustaste 4", "hide": "Strg+Alt+N", "choosing": "layer",
             "needs_modifier": true, "is_behind": false
         }),
     );
@@ -502,6 +503,10 @@ fn shortcuts() {
     assert_stage(
         &StageToDaemon::ChooseKey { what },
         json!({"type": "choose_key", "what": "talk"}),
+    );
+    assert_stage(
+        &StageToDaemon::ChooseKey { what: KeyUse::Hide },
+        json!({"type": "choose_key", "what": "hide"}),
     );
     assert_stage(
         &StageToDaemon::DropKey { what },

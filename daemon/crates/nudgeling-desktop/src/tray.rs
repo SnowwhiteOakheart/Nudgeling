@@ -1,12 +1,6 @@
-//! An icon beside the clock with a menu, and one key combination that works
-//! everywhere. Windows only so far.
+//! An icon beside the clock with a menu. Windows only so far.
 
 use crate::Result;
-
-/// The key combination, as people write it.
-pub const SHORTCUT_DE: &str = "Strg+Alt+N";
-/// The same in English.
-pub const SHORTCUT_EN: &str = "Ctrl+Alt+N";
 
 /// One line of the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,8 +32,6 @@ pub enum TrayEntry {
 pub enum TrayEvent {
     /// Clicked the icon.
     Clicked,
-    /// Pressed the key combination.
-    Shortcut,
     /// Chose this entry of the menu.
     Chosen(u16),
 }
@@ -82,14 +74,5 @@ impl Tray {
         self.icon.set_menu(entries);
         #[cfg(not(windows))]
         drop(entries);
-    }
-
-    /// Whether the key combination works. If another program has it already,
-    /// there is a warning in the log.
-    pub fn set_shortcut(&self, on: bool) {
-        #[cfg(windows)]
-        self.icon.set_shortcut(on);
-        #[cfg(not(windows))]
-        let _ = on;
     }
 }

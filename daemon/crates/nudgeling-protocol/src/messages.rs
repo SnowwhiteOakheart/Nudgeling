@@ -311,6 +311,9 @@ pub enum DaemonToStage {
         /// Name of what puts the figure behind the windows and back.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layer: Option<String>,
+        /// Name of what hides the figure and lets it come back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hide: Option<String>,
         /// The next key pressed is taken for this.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         choosing: Option<KeyUse>,
@@ -767,6 +770,8 @@ pub enum KeyUse {
     Talk,
     /// Puts the figure behind the windows or back in front.
     Layer,
+    /// Hides the figure or lets it come back.
+    Hide,
 }
 
 /// Whether the buddy can talk.

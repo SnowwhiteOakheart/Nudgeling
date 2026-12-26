@@ -344,6 +344,7 @@ impl Stage {
             M::Shortcuts {
                 talk,
                 layer,
+                hide,
                 choosing,
                 needs_modifier,
                 is_behind,
@@ -352,6 +353,7 @@ impl Stage {
                 self.ui.shortcuts = Some(Shortcuts {
                     talk,
                     layer,
+                    hide,
                     choosing,
                     needs_modifier,
                 });

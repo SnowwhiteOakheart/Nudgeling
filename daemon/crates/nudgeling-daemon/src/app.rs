@@ -49,7 +49,7 @@ use crate::plugins::Plugins;
 use crate::recollection;
 use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
-use crate::shortcuts::{Choosing, Chosen, Follower, Wanted};
+use crate::shortcuts::{Choosing, Chosen, Follower, OneShot, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
@@ -789,7 +789,10 @@ impl Ctx {
         let (before, settings) = self.settings.change(change);
         self.hub
             .send(settings.for_stage(self.life.gifts(), self.starts_with_system()));
-        let shown = |s: &Settings| (s.talk_key, s.layer_key, s.is_behind, s.ui_language);
+        let shown = |s: &Settings| {
+            let keys = (s.talk_key, s.layer_key, s.hides_with());
+            (keys, s.is_behind, s.ui_language)
+        };
         if shown(&settings) != shown(&before) {
             self.send_shortcuts();
         }
@@ -905,6 +908,7 @@ impl Ctx {
         self.hub.send(DaemonToStage::Shortcuts {
             talk: name(settings.talk_key),
             layer: name(settings.layer_key),
+            hide: name(settings.hides_with()),
             choosing: wanted.what,
             needs_modifier: wanted.needs_modifier,
             is_behind: settings.is_behind,
@@ -920,18 +924,9 @@ impl Ctx {
         self.send_shortcuts();
     }
 
-    /// Takes `key` for `what`; it cannot be for both.
+    /// Takes `key` for `what`, and for nothing else any more.
     async fn assign_key(&self, what: KeyUse, key: Option<KeyChord>) {
-        let changed = self.change_settings(|s| {
-            let (this, other) = match what {
-                KeyUse::Talk => (&mut s.talk_key, &mut s.layer_key),
-                KeyUse::Layer => (&mut s.layer_key, &mut s.talk_key),
-            };
-            *this = key;
-            if *other == key {
-                *other = None;
-            }
-        });
+        let changed = self.change_settings(|s| s.assign_key(what, key));
         if let Err(err) = changed.await {
             tracing::warn!("key not stored: {err:#}");
         }
@@ -1759,16 +1754,22 @@ async fn watch_keys(ctx: Ctx) {
     /// While there is no key to look at.
     const IDLE: Duration = Duration::from_millis(200);
     let mut choosing: Option<Choosing> = None;
-    let (mut talk, mut layer) = (Follower::default(), Follower::default());
-    // Asking for the keys gets no answer while a program with more rights is
-    // in front, so the key for the layer is registered if that is possible.
+    let mut talk = Follower::default();
+    let (mut layer, mut hide) = (OneShot::default(), OneShot::default());
     let layer_pressed = Arc::new(tokio::sync::Notify::new());
-    let mut registered: Option<(KeyChord, Option<HotKey>)> = None;
+    let hide_pressed = Arc::new(tokio::sync::Notify::new());
+    let register = |key: KeyChord, pressed: &Arc<tokio::sync::Notify>| {
+        let pressed = Arc::clone(pressed);
+        HotKey::start(key, Box::new(move || pressed.notify_one()))
+            .inspect_err(|err| tracing::info!(%err, "a key is only watched"))
+            .ok()
+    };
     loop {
         let settings = ctx.settings();
         let is_idle = ctx.wanted_key.borrow().what.is_none()
             && settings.talk_key.is_none()
-            && settings.layer_key.is_none();
+            && settings.layer_key.is_none()
+            && settings.hides_with().is_none();
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             () = ctx.life.wants_front().notified() => {
@@ -1783,6 +1784,12 @@ async fn watch_keys(ctx: Ctx) {
                     && let Err(err) = ctx.put_behind(!settings.is_behind).await
                 {
                     tracing::warn!("place of the figure not stored: {err:#}");
+                }
+                continue;
+            }
+            () = hide_pressed.notified() => {
+                if choosing.is_none() {
+                    ctx.hide(!ctx.is_hidden());
                 }
                 continue;
             }
@@ -1815,30 +1822,19 @@ async fn watch_keys(ctx: Ctx) {
         }
         let settings = ctx.settings();
         // The key that is just being chosen does nothing yet.
-        let usable = |key: Option<KeyChord>| key.filter(|_| choosing.is_none());
-        if let Some(is_held) = talk.look(usable(settings.talk_key), nudgeling_desktop::is_held) {
+        let is_choosing = choosing.is_some();
+        let is_held = nudgeling_desktop::is_held;
+        if let Some(is_held) = talk.look(settings.talk_key.filter(|_| !is_choosing), is_held) {
             ctx.hold_to_talk(is_held);
         }
-        if registered.as_ref().map(|(key, _)| *key) != settings.layer_key {
-            // Given back first; the new one only once it was let go, choosing
-            // it does not use it.
-            registered = None;
-            if let Some(key) = usable(settings.layer_key)
-                && !nudgeling_desktop::is_held(key)
-            {
-                let pressed = Arc::clone(&layer_pressed);
-                let hot_key = HotKey::start(key, Box::new(move || pressed.notify_one()));
-                if let Err(err) = &hot_key {
-                    tracing::info!(%err, "the key for the layer is only watched");
-                }
-                registered = Some((key, hot_key.ok()));
-            }
+        if hide.look(settings.hides_with(), is_choosing, is_held, |key| {
+            register(key, &hide_pressed)
+        }) {
+            ctx.hide(!ctx.is_hidden());
         }
-        let is_registered = matches!(registered, Some((_, Some(_))));
-        let watched = usable(settings.layer_key).filter(|_| !is_registered);
-        let pressed = layer.look(watched, nudgeling_desktop::is_held);
-        if pressed == Some(true)
-            && let Err(err) = ctx.put_behind(!settings.is_behind).await
+        if layer.look(settings.layer_key, is_choosing, is_held, |key| {
+            register(key, &layer_pressed)
+        }) && let Err(err) = ctx.put_behind(!settings.is_behind).await
         {
             tracing::warn!("place of the figure not stored: {err:#}");
         }
@@ -1878,13 +1874,11 @@ async fn tray_loop(ctx: Ctx) {
             microphone: settings.microphone,
             can_listen: ctx.voice().can_listen,
             shortcut: settings.shortcut,
+            hide_key: settings.hide_key,
             behind: can_watch_keys().then_some(settings.is_behind),
             layer_key: settings.layer_key,
             backups: all.borrow().clone(),
         };
-        if shown.as_ref().map(|v| v.shortcut) != Some(view.shortcut) {
-            tray.set_shortcut(view.shortcut);
-        }
         if shown.as_ref() != Some(&view) {
             tray.set_menu(view.entries());
         }
@@ -1900,7 +1894,7 @@ async fn tray_loop(ctx: Ctx) {
             }
         };
         let wish = match event {
-            TrayEvent::Clicked | TrayEvent::Shortcut => Some(Wish::Hide),
+            TrayEvent::Clicked => Some(Wish::Hide),
             // Of the menu that the user saw.
             TrayEvent::Chosen(id) => shown.as_ref().unwrap_or(&view).wish(id),
         };

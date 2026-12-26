@@ -1101,6 +1101,14 @@ fn a_key_is_chosen_and_removed() {
     h.run_ok();
     click(&mut h, "Taste entfernen: Hinter die Fenster und zurück");
     assert_eq!(events(&mut h), [UiEvent::KeyDropped(KeyUse::Layer)]);
+    // The one that hides the figure is on the same page.
+    choose(&mut h, Some(KeyUse::Hide), false);
+    assert_eq!(events(&mut h), [], "goes on choosing");
+    choose(&mut h, None, false);
+    h.get_by_label("Taste wählen").scroll_to_me();
+    h.run_ok();
+    click(&mut h, "Taste wählen");
+    assert_eq!(events(&mut h), [UiEvent::KeyWanted(KeyUse::Hide)]);
 }
 
 #[test]

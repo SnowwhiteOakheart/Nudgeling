@@ -693,6 +693,7 @@ impl Menu {
         self.makes_room(ui, view, events);
         self.updates(ui, view, events);
         shortcut(ui, view, KeyUse::Layer, events);
+        shortcut(ui, view, KeyUse::Hide, events);
         let (_, open) = widgets::row(
             ui,
             view.t(T::DataFolder),
@@ -752,6 +753,7 @@ fn shortcut(ui: &mut egui::Ui, view: &View<'_>, what: KeyUse, events: &mut Vec<U
     let (title, help, key) = match what {
         KeyUse::Talk => (T::TalkKey, T::TalkKeyHelp, &shortcuts.talk),
         KeyUse::Layer => (T::LayerKey, T::LayerKeyHelp, &shortcuts.layer),
+        KeyUse::Hide => (T::HideKey, T::HideKeyHelp, &shortcuts.hide),
     };
     let is_choosing = shortcuts.choosing == Some(what);
     let title = view.t(title);

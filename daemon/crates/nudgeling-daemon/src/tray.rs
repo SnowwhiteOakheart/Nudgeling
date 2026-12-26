@@ -1,7 +1,7 @@
 //! The menu of the icon beside the clock: what is there also while the figure
 //! is hidden.
 
-use nudgeling_desktop::{KeyChord, SHORTCUT_DE, SHORTCUT_EN, TrayEntry};
+use nudgeling_desktop::{KeyChord, TrayEntry};
 use nudgeling_protocol::UiLanguage;
 
 use crate::backup::Backup;
@@ -19,8 +19,10 @@ pub struct View {
     pub microphone: bool,
     /// There is one that could listen.
     pub can_listen: bool,
-    /// The key combination is on.
+    /// The key that hides it is on.
     pub shortcut: bool,
+    /// Which one that is.
+    pub hide_key: Option<KeyChord>,
     /// The figure is behind the windows; `None` where it cannot be.
     pub behind: Option<bool>,
     /// Puts it there and back.
@@ -74,20 +76,23 @@ impl View {
             checked,
             enabled,
         };
-        let keys = self.language.pick(SHORTCUT_DE, SHORTCUT_EN);
+        let name = |key: KeyChord| key.name(self.language == UiLanguage::De);
         let mut hide = if self.hidden {
             t("Zeigen", "Show")
         } else {
             t("Verstecken", "Hide")
         };
-        if self.shortcut {
+        if let Some(key) = self.hide_key.filter(|_| self.shortcut) {
             // Stands at the right edge of the menu.
-            hide = format!("{hide}\t{keys}");
+            hide = format!("{hide}\t{}", name(key));
         }
         let mut behind = t("Hinter den Fenstern", "Behind the windows");
         if let Some(key) = self.layer_key {
-            let name = key.name(self.language == UiLanguage::De);
-            behind = format!("{behind}\t{name}");
+            behind = format!("{behind}\t{}", name(key));
+        }
+        let mut shortcut = t("Tastenkürzel", "Shortcut");
+        if let Some(key) = self.hide_key {
+            shortcut = format!("{shortcut} {}", name(key));
         }
         let copies = (PUT_BACK..).zip(&self.backups);
         vec![
@@ -122,9 +127,9 @@ impl View {
             choice(LOGS, t("Protokolle öffnen", "Open logs"), false, true),
             choice(
                 SHORTCUT,
-                format!("{} {keys}", t("Tastenkürzel", "Shortcut")),
-                self.shortcut,
-                true,
+                shortcut,
+                self.shortcut && self.hide_key.is_some(),
+                self.hide_key.is_some(),
             ),
             TrayEntry::Line,
             choice(QUIT, t("Beenden", "Quit"), false, true),
@@ -182,6 +187,11 @@ mod tests {
             microphone: true,
             can_listen: false,
             shortcut: true,
+            hide_key: Some(KeyChord {
+                ctrl: true,
+                alt: true,
+                ..KeyChord::only(0x4E)
+            }),
             behind: Some(false),
             layer_key: Some(KeyChord::only(5)),
             backups: vec![backup(24), backup(23)],
@@ -194,6 +204,10 @@ mod tests {
         assert!(wishes.contains(&Wish::PutBack(backup(23))));
         assert_eq!(all[0].1, "Verstecken\tStrg+Alt+N");
         assert_eq!(all[1].1, "Hinter den Fenstern\tMaustaste 4");
+        assert!(
+            all.iter()
+                .any(|(_, text)| *text == "Tastenkürzel Strg+Alt+N")
+        );
         assert!(all.iter().any(|(_, text)| *text == "23.12.2026, 09:05 Uhr"));
         assert_eq!((view.wish(0), view.wish(102)), (None, None));
         (view.hidden, view.shortcut, view.language) = (true, false, UiLanguage::En);

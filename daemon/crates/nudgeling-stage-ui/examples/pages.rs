@@ -88,6 +88,7 @@ fn input(language: UiLanguage) -> UiInput {
         }),
         shortcuts: Some(Shortcuts {
             layer: Some(language.pick("Strg+Alt+U", "Ctrl+Alt+U").into()),
+            hide: Some(language.pick("Strg+Alt+N", "Ctrl+Alt+N").into()),
             ..Shortcuts::default()
         }),
         figures: vec![FigureEntry {

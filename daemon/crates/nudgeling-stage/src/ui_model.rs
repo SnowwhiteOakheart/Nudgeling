@@ -90,6 +90,7 @@ pub struct AudioDevices {
 pub struct Shortcuts {
     pub talk: Option<String>,
     pub layer: Option<String>,
+    pub hide: Option<String>,
     pub choosing: Option<KeyUse>,
     pub needs_modifier: bool,
 }

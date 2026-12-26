@@ -312,6 +312,8 @@ pub struct Shortcuts {
     pub talk: Option<String>,
     /// Name of the key that puts the figure behind the windows and back.
     pub layer: Option<String>,
+    /// Name of the key that hides the figure and lets it come back.
+    pub hide: Option<String>,
     /// The next key pressed is for this.
     pub choosing: Option<KeyUse>,
     /// The last key pressed is needed to type.
