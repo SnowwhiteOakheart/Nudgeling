@@ -12,7 +12,8 @@ image = { workspace = true, features = ["png"] }
 nudgeling-protocol = { workspace = true }
 
 [dev-dependencies]
-egui_kittest = { version = "0.38", default-features = false }
+# With pictures, see `examples/pages.rs`.
+egui_kittest = { version = "0.38", default-features = false, features = ["wgpu"] }
 
 [lints]
 workspace = true

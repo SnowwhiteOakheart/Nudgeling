@@ -1,0 +1,158 @@
+//! Draws the pages of the settings into pictures, in both languages, whole and
+//! without a window, for the website:
+//! `cargo run -p nudgeling-stage-ui --example pages -- <folder>`.
+
+use std::path::PathBuf;
+
+use egui::{Pos2, Rect, vec2};
+use egui_kittest::Harness;
+use nudgeling_protocol::{
+    Accessory, AudioDevice, FigureVoice, Language, MakesRoom, Temperament, UiLanguage, VoiceState,
+};
+use nudgeling_stage_ui::{
+    AudioDevices, FigureEntry, Hours, Page, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
+};
+
+/// Large enough for the longest page.
+const SCREEN: egui::Vec2 = vec2(420.0, 2000.0);
+
+/// The settings as they are after the installation.
+fn input(language: UiLanguage) -> UiInput {
+    let area = Rect::from_min_size(Pos2::ZERO, SCREEN);
+    let device = |id: &str, name: &str| AudioDevice {
+        id: id.into(),
+        name: name.into(),
+    };
+    UiInput {
+        area,
+        // Outside, on the left.
+        body: Rect::from_min_size(egui::pos2(-20.0, 0.0), vec2(10.0, 10.0)),
+        connected: true,
+        settings: Settings {
+            lively: true,
+            microphone: true,
+            remembers_talks: true,
+            quiet_hours: Hours {
+                from: 22 * 60,
+                to: 8 * 60,
+            },
+            barge_in: true,
+            ui_language: language,
+            figure_language: match language {
+                UiLanguage::De => Language::De,
+                UiLanguage::En => Language::En,
+            },
+            temperament: Temperament::Curious,
+            reads_titles: true,
+            notices_typing: true,
+            dances_along: true,
+            watches_games: true,
+            notices_computer: true,
+            looks_up: true,
+            looks_for_updates: true,
+            makes_room: MakesRoom::Auto,
+            starts_with_system: Some(false),
+            figure_voice: Some(FigureVoice::Vivian),
+            ..Settings::default()
+        },
+        voice: Some(Voice {
+            state: VoiceState::Ready,
+            can_listen: true,
+            thinks: true,
+        }),
+        accessories: vec![Accessory::None, Accessory::Glasses],
+        weather: WeatherPlace::default(),
+        audio: Some(AudioDevices {
+            outputs: vec![
+                device(
+                    "a",
+                    language.pick("Lautsprecher (Realtek)", "Speakers (Realtek)"),
+                ),
+                device(
+                    "b",
+                    language.pick("Kopfhörer (Headset)", "Headphones (Headset)"),
+                ),
+            ],
+            inputs: vec![
+                device(
+                    "c",
+                    language.pick("Mikrofon (Realtek)", "Microphone (Realtek)"),
+                ),
+                device(
+                    "d",
+                    language.pick("Mikrofon (Headset)", "Microphone (Headset)"),
+                ),
+            ],
+            output: None,
+            input: None,
+        }),
+        shortcuts: Some(Shortcuts {
+            layer: Some(language.pick("Strg+Alt+U", "Ctrl+Alt+U").into()),
+            ..Shortcuts::default()
+        }),
+        figures: vec![FigureEntry {
+            file: "a.glb".into(),
+            title: "Snowwhite Oakheart".into(),
+        }],
+        current_figure: "a.glb".into(),
+        own_name: "Snowwhite".into(),
+        offers_dances: true,
+        version: env!("CARGO_PKG_VERSION").into(),
+        ..UiInput::default()
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = PathBuf::from(std::env::args().nth(1).ok_or("which folder?")?);
+    std::fs::create_dir_all(&folder)?;
+    for (language, short) in [(UiLanguage::De, "de"), (UiLanguage::En, "en")] {
+        for (page, name) in [
+            (Page::Figure, "figure"),
+            (Page::Behaviour, "behaviour"),
+            (Page::Voice, "voice"),
+            (Page::Microphones, "microphones"),
+            (Page::Weather, "weather"),
+            (Page::System, "system"),
+        ] {
+            let mut ui = Ui::new();
+            ui.show_whole_pages();
+            let mut harness = Harness::builder()
+                .with_size(SCREEN)
+                .with_pixels_per_point(1.5)
+                .wgpu()
+                .build_ui_state(
+                    |ui, (menu, input, styled): &mut (Ui, UiInput, bool)| {
+                        let ctx = ui.ctx().clone();
+                        if !std::mem::replace(styled, true) {
+                            menu.apply_style(&ctx);
+                        }
+                        menu.show(&ctx, input);
+                    },
+                    (ui, input(language), false),
+                );
+            harness.state_mut().0.open_menu();
+            harness.run_ok();
+            harness.state_mut().0.show_page(page);
+            harness.run_steps(6);
+            let around = harness.state().0.rects()[0];
+            let picture = harness.render()?;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let px = |points: f32| (points * 1.5).round() as u32;
+            let picture = image::imageops::crop_imm(
+                &picture,
+                px(around.left()),
+                px(around.top()),
+                px(around.width()),
+                px(around.height()),
+            )
+            .to_image();
+            picture.save(folder.join(format!("{name}.{short}.png")))?;
+            println!(
+                "{name}.{short}.png {}x{}",
+                picture.width(),
+                picture.height()
+            );
+        }
+    }
+    Ok(())
+}

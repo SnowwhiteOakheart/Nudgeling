@@ -16,6 +16,8 @@ use nudgeling_setup::view::{Assistant, Page, Start};
 
 fn main() -> anyhow::Result<()> {
     let folder = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "pages".into()));
+    // Shown in the pictures, which are public: nobody's real folders.
+    let home = PathBuf::from(r"C:\Users\Kim\AppData\Local");
     std::fs::create_dir_all(&folder)?;
     let pages = [
         Page::Welcome,
@@ -37,12 +39,12 @@ fn main() -> anyhow::Result<()> {
                     backend: Backend::Cuda,
                     is_driver_old: false,
                 },
-                data_dir: folder.join("data"),
+                data_dir: home.join("Nudgeling"),
                 before: Before::default(),
                 language,
                 installation: Some(Installation {
                     archive: Vec::new().into(),
-                    folder: "C:/Programme/Nudgeling".into(),
+                    folder: home.join(r"Programs\Nudgeling"),
                     places: Places::inside(&folder, "none"),
                     on_desktop: false,
                 }),

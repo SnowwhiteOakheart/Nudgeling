@@ -141,6 +141,25 @@ impl Day {
     }
 }
 
+impl Report {
+    /// What a greeting at `hour` says about right now, if anything.
+    #[must_use]
+    pub const fn greets(&self, hour: u32) -> Option<Topic> {
+        Some(match self.sky {
+            Sky::Storm => Topic::GreetStorm,
+            Sky::Snow => Topic::GreetSnow,
+            Sky::Rain => Topic::GreetRain,
+            Sky::Fog => Topic::GreetFog,
+            _ if self.temperature >= 28 => Topic::GreetHeat,
+            _ if self.temperature <= 0 => Topic::GreetFrost,
+            Sky::Cloudy => Topic::GreetClouds,
+            // At night there is no sun.
+            Sky::Clear if 8 <= hour && hour < 17 => Topic::GreetSun,
+            Sky::Clear => return None,
+        })
+    }
+}
+
 /// Why there is no weather.
 #[derive(Debug, thiserror::Error)]
 pub enum WeatherError {
@@ -623,6 +642,31 @@ mod tests {
         ] {
             assert_eq!(Sky::of(code), sky, "{code}");
         }
+    }
+
+    #[test]
+    fn a_greeting_knows_the_sky_of_right_now() {
+        let day = Day {
+            sky: Sky::Clear,
+            low: 0,
+            high: 9,
+        };
+        let says = |sky, temperature, hour| {
+            Report {
+                place: None,
+                sky,
+                temperature,
+                today: day,
+                tomorrow: day,
+            }
+            .greets(hour)
+        };
+        assert_eq!(says(Sky::Clear, 15, 12), Some(Topic::GreetSun));
+        assert_eq!(says(Sky::Clear, 15, 21), None, "no sun at night");
+        assert_eq!(says(Sky::Clear, 30, 21), Some(Topic::GreetHeat));
+        assert_eq!(says(Sky::Cloudy, -4, 9), Some(Topic::GreetFrost));
+        assert_eq!(says(Sky::Snow, -4, 9), Some(Topic::GreetSnow));
+        assert_eq!(says(Sky::Cloudy, 12, 23), Some(Topic::GreetClouds));
     }
 
     #[test]

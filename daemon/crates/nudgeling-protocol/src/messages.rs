@@ -322,6 +322,23 @@ pub enum DaemonToStage {
         is_behind: bool,
     },
 
+    /// Speakers and microphones to choose from, for the menu. Answers
+    /// [`StageToDaemon::RequestAudioDevices`] and
+    /// [`StageToDaemon::ChooseAudioDevice`].
+    AudioDevices {
+        /// Speakers that are there.
+        outputs: Vec<AudioDevice>,
+        /// Microphones that are there.
+        inputs: Vec<AudioDevice>,
+        /// The speakers the user chose, maybe not there right now; missing =
+        /// those of the system.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<AudioDevice>,
+        /// The microphone the user chose, as `output`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        input: Option<AudioDevice>,
+    },
+
     /// Where the user wants to know the weather, for the menu. Sent after
     /// connecting and as answer to [`StageToDaemon::SetWeatherPlace`].
     WeatherPlace {
@@ -721,6 +738,25 @@ pub enum WeatherProblem {
     Unreachable,
     /// The system does not tell where it is.
     NotLocated,
+}
+
+/// What a sound device is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioUse {
+    /// Speakers or headphones: its voice.
+    Output,
+    /// The microphone.
+    Input,
+}
+
+/// Speakers or a microphone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioDevice {
+    /// Stays the same after a restart.
+    pub id: String,
+    /// As the system calls it.
+    pub name: String,
 }
 
 /// What a key is for that works everywhere.
@@ -1384,6 +1420,19 @@ pub enum StageToDaemon {
 
     /// The user does not want to choose a key after all.
     KeepKeys,
+
+    /// The user looks at the speakers and microphones.
+    RequestAudioDevices,
+
+    /// The user chose speakers or a microphone.
+    ChooseAudioDevice {
+        /// Which of the two.
+        what: AudioUse,
+        /// `id` of one of [`DaemonToStage::AudioDevices`]; missing = that of
+        /// the system.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
 
     /// The user wants the weather of wherever the computer is.
     LocateWeather,

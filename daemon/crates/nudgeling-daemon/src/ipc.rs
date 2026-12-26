@@ -127,6 +127,12 @@ impl StageHub {
         self.outbound.subscribe()
     }
 
+    /// As if a stage had connected.
+    #[cfg(test)]
+    pub(crate) fn pretend_stage(&self) {
+        self.connected.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// Subscribes to messages coming from stages.
     #[must_use]
     pub fn subscribe_events(&self) -> broadcast::Receiver<StageEvent> {

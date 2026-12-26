@@ -16,6 +16,7 @@ mod diary;
 pub mod feeling;
 pub mod habits;
 pub mod hearing;
+pub mod hello;
 pub mod journal;
 pub mod lines;
 pub mod needs;
@@ -57,8 +58,6 @@ use wishes::{Wish, Wishes};
 /// A new day together starts at this hour, not at midnight: somebody working
 /// late is still in the same day.
 const DAY_STARTS_HOUR: i64 = 4;
-/// A greeting that could not be shown for this long is dropped.
-const GREETING_VALID_MS: i64 = 10 * 60_000;
 /// Falls from this height on (pixels) hurt.
 const HARD_LANDING_PX: u32 = 450;
 /// Share of small touches that get a spoken answer.
@@ -94,8 +93,6 @@ const FADES_PER_DAY: u32 = 5;
 const FADES_AT_MOST: u32 = 60;
 /// It thinks aloud for the first time so long after the start.
 const FIRST_THOUGHT_MS: i64 = 4 * 60_000;
-/// Share of greetings with the name of the user.
-const BY_NAME: f32 = 0.4;
 
 /// A moment as the companion sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -432,7 +429,7 @@ impl Companion {
                 self.level_up = visit.level_up;
             }
             self.note_friendship(now);
-            if let Some(greeting) = presence::greeting_for(visit, gap, now.hour()) {
+            if let Some(greeting) = presence::greeting_for(visit, gap, now.hour(), first) {
                 self.greeting = Some((now.ms, greeting, punctual));
             }
         }
@@ -521,45 +518,6 @@ impl Companion {
             self.temperament,
             &mut self.rng,
         )
-    }
-
-    /// The greeting that is due, once.
-    pub fn take_greeting(&mut self, now: Now) -> Option<Reaction> {
-        let (at, greeting, punctual) = self.greeting.take()?;
-        if now.ms - at > GREETING_VALID_MS {
-            return None;
-        }
-        if let (true, Greeting::LongAway { days }) = (self.strict, greeting) {
-            let line = self.words(Topic::LeftAlone);
-            return Some(Reaction {
-                stimulus: Some(Stimulus::UserGreeted),
-                face: Some((Expression::Sad, 4000)),
-                gesture: Some(Gesture::Sigh),
-                line: Some(lines::fill(&line, &[("{days}", &days.to_string())])),
-            });
-        }
-        let name = self.state.profile.name().map(str::to_owned);
-        // By name now and then; a long absence deserves its own words.
-        let by_name = name.filter(|_| {
-            !matches!(greeting, Greeting::LongAway { .. }) && self.speaker.roll() < BY_NAME
-        });
-        let line = match by_name {
-            Some(name) => lines::fill(&self.words(Topic::HelloName), &[("{name}", &name)]),
-            None => {
-                self.lines()
-                    .greeting(greeting, punctual, self.state.bond.days, &mut self.speaker)
-            }
-        };
-        Some(Reaction {
-            stimulus: Some(Stimulus::UserGreeted),
-            face: Some((Expression::Happy, 2500)),
-            gesture: Some(if greeting == Greeting::Morning {
-                Gesture::Stretch
-            } else {
-                Gesture::Wave
-            }),
-            line: Some(line),
-        })
     }
 
     /// Words for a bond level reached since the last call, or for a gift the
@@ -1337,6 +1295,7 @@ impl Companion {
 
 #[cfg(test)]
 mod tests {
+    use super::hello::News;
     use super::*;
     use chrono::{FixedOffset, TimeDelta};
 
@@ -1384,36 +1343,43 @@ mod tests {
         let start = time(2, 14, 0);
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
-        let hello = c.take_greeting(Now::at(&start)).expect("first greeting");
+        let hello = c
+            .take_greeting(Now::at(&start), &News::default())
+            .expect("first greeting");
         assert!(hello.line.is_some());
-        assert_eq!(c.take_greeting(Now::at(&start)), None);
+        assert_eq!(c.take_greeting(Now::at(&start), &News::default()), None);
 
         // Working on: no greeting.
         for m in 1..30 {
             let now = start + TimeDelta::minutes(m);
             c.user_active(Now::at(&now));
-            assert_eq!(c.take_greeting(Now::at(&now)), None);
+            assert_eq!(c.take_greeting(Now::at(&now), &News::default()), None);
         }
         // Back after an hour.
         let back = start + TimeDelta::minutes(95);
         c.user_active(Now::at(&back));
-        assert!(c.take_greeting(Now::at(&back)).is_some());
+        assert!(c.take_greeting(Now::at(&back), &News::default()).is_some());
         assert_eq!(c.state().bond.days, 1);
     }
 
     #[test]
-    fn a_restart_is_not_an_arrival() {
+    fn a_restart_is_no_new_day() {
         let start = time(2, 14, 0);
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
-        c.take_greeting(Now::at(&start));
+        c.take_greeting(Now::at(&start), &News::default());
         let state = c.take_unsaved().expect("changed");
         assert_eq!(c.take_unsaved(), None);
 
         let later = start + TimeDelta::minutes(3);
         let mut again = Companion::new(state, Temperament::Curious, 7, Now::at(&later));
         again.user_active(Now::at(&later));
-        assert_eq!(again.take_greeting(Now::at(&later)), None);
+        assert!(
+            again
+                .take_greeting(Now::at(&later), &News::default())
+                .is_some()
+        );
+        assert_eq!(again.state().bond.days, 1);
     }
 
     #[test]
@@ -1421,11 +1387,11 @@ mod tests {
         let start = time(2, 23, 50);
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
-        c.take_greeting(Now::at(&start));
+        c.take_greeting(Now::at(&start), &News::default());
         let late = start + TimeDelta::minutes(16);
         c.user_active(Now::at(&late));
         assert_eq!(c.state().bond.days, 1);
-        assert_eq!(c.take_greeting(Now::at(&late)), None);
+        assert_eq!(c.take_greeting(Now::at(&late), &News::default()), None);
     }
 
     #[test]
@@ -1434,7 +1400,7 @@ mod tests {
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
         assert_eq!(
-            c.take_greeting(Now::at(&(start + TimeDelta::minutes(11)))),
+            c.take_greeting(Now::at(&(start + TimeDelta::minutes(11))), &News::default()),
             None
         );
     }
@@ -1444,7 +1410,7 @@ mod tests {
         let start = time(2, 14, 0);
         let mut c = companion(&start);
         c.talked(Now::at(&start));
-        assert_eq!(c.take_greeting(Now::at(&start)), None);
+        assert_eq!(c.take_greeting(Now::at(&start), &News::default()), None);
         assert_eq!(c.state().bond.days, 1);
     }
 
@@ -1573,7 +1539,9 @@ mod tests {
             "It is Monday, 14:05. You two are new to each other (day 1 together). \
              Next alarm: No. 1, today at 14:30, „Tee“."
         );
-        let hello = c.take_greeting(Now::at(&start)).and_then(|r| r.line);
+        let hello = c
+            .take_greeting(Now::at(&start), &News::default())
+            .and_then(|r| r.line);
         assert_eq!(
             hello.as_deref(),
             Some("Salut ! Quel plaisir de te rencontrer.")

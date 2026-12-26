@@ -29,6 +29,7 @@ pub mod app;
 pub mod apps;
 pub mod around;
 pub mod association;
+pub mod audio_devices;
 pub mod backup;
 pub mod body;
 pub mod child;

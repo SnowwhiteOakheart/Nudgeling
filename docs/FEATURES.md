@@ -50,6 +50,7 @@ a will of its own, but gives in when you ask again.
   and German.
 * **Voices.** The large local voice brings nine speakers to choose from. The lips move along, and you can interrupt it mid-sentence.
 * **Open conversations** with a language model on your own computer. A remote provider with your own key is possible, but off by default.
+* **It greets you** when it starts, with a word about the hour, the weather or the season, and about what you did together yesterday or last week.
 * **It remembers** your name, birthday and favourites. Ask "What do you know about me?", read and delete single memories in the menu, or say
   "Forget everything about me".
 * **It can look at something** if you ask: a window, the screen or the webcam. It asks you first and discards the picture afterwards.

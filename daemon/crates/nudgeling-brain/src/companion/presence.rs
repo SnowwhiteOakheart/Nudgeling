@@ -78,11 +78,16 @@ pub enum Greeting {
     NewDay,
     /// Back after a while.
     Back,
+    /// Started once more on the same day.
+    Later,
+    /// Started again after a moment.
+    Again,
 }
 
 /// The greeting for an arrival after `gap_ms` without the user.
+/// `starts`: the program just started, then there is always one.
 #[must_use]
-pub fn greeting_for(visit: Visit, gap_ms: i64, hour: u16) -> Option<Greeting> {
+pub fn greeting_for(visit: Visit, gap_ms: i64, hour: u16, starts: bool) -> Option<Greeting> {
     if visit.new_day {
         return Some(match visit.days_away {
             0 => Greeting::First,
@@ -93,7 +98,12 @@ pub fn greeting_for(visit: Visit, gap_ms: i64, hour: u16) -> Option<Greeting> {
             _ => Greeting::NewDay,
         });
     }
-    (gap_ms >= AWAY_AFTER_MS).then_some(Greeting::Back)
+    match (gap_ms >= AWAY_AFTER_MS, starts) {
+        (true, true) => Some(Greeting::Later),
+        (false, true) => Some(Greeting::Again),
+        (true, false) => Some(Greeting::Back),
+        (false, false) => None,
+    }
 }
 
 #[cfg(test)]
@@ -137,17 +147,26 @@ mod tests {
             days_away,
             level_up: None,
         };
-        assert_eq!(greeting_for(new_day(0), 0, 9), Some(Greeting::First));
-        assert_eq!(greeting_for(new_day(1), 0, 9), Some(Greeting::Morning));
-        assert_eq!(greeting_for(new_day(1), 0, 15), Some(Greeting::NewDay));
+        assert_eq!(greeting_for(new_day(0), 0, 9, true), Some(Greeting::First));
         assert_eq!(
-            greeting_for(new_day(3), 0, 9),
+            greeting_for(new_day(1), 0, 9, true),
+            Some(Greeting::Morning)
+        );
+        assert_eq!(
+            greeting_for(new_day(1), 0, 15, true),
+            Some(Greeting::NewDay)
+        );
+        assert_eq!(
+            greeting_for(new_day(3), 0, 9, true),
             Some(Greeting::LongAway { days: 3 })
         );
         assert_eq!(
-            greeting_for(Visit::default(), 21 * MIN, 9),
+            greeting_for(Visit::default(), 21 * MIN, 9, false),
             Some(Greeting::Back)
         );
-        assert_eq!(greeting_for(Visit::default(), 10 * MIN, 9), None);
+        let same_day = |gap, starts| greeting_for(Visit::default(), gap, 9, starts);
+        assert_eq!(same_day(10 * MIN, false), None);
+        assert_eq!(same_day(10 * MIN, true), Some(Greeting::Again));
+        assert_eq!(same_day(21 * MIN, true), Some(Greeting::Later));
     }
 }

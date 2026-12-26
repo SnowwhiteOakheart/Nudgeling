@@ -228,7 +228,7 @@ texts! {
     ToEarlier: "Ende früher", "End earlier";
     ToLater: "Ende später", "End later";
     QuietHours: "Ruhezeit", "Quiet hours";
-    QuietHoursHelp: "Dann meldet es sich nicht von selbst. Gleiche Zeiten heißen: keine Ruhezeit.", "It does not speak up by itself then. Equal times mean no quiet hours.";
+    QuietHoursHelp: "Dann meldet es sich nicht von selbst, nur beim Start grüßt es ohne Ton. Gleiche Zeiten heißen: keine Ruhezeit.", "It does not speak up by itself then, it only greets without sound when it starts. Equal times mean no quiet hours.";
     RememberTalks: "Gespräche merken", "Remember conversations";
     RememberTalksHelp: "Schreibt auf diesem Computer auf, worüber ihr redet.", "Writes down on this computer what you talk about.";
     ShowMemories: "Erinnerungen ansehen", "Look at memories";
@@ -242,6 +242,12 @@ texts! {
     Volume: "Lautstärke", "Volume";
     Microphone: "Mikrofon", "Microphone";
     MicrophoneHelp: "Aus heißt: Das Gerät ist geschlossen.", "Off means: the device is closed.";
+    Speakers: "Wiedergabegerät", "Playback device";
+    MicrophoneDevice: "Aufnahmegerät", "Recording device";
+    DeviceOfSystem: "Wie im System", "As in the system";
+    DeviceGone: "Dieses Gerät ist gerade nicht da. So lange gilt das des Systems.", "This device is not there right now. Until it is back, that of the system is used.";
+    SpeakersHelp: "Darüber spricht deine Figur. „Wie im System“ folgt dem Standardgerät und wechselt mit ihm.", "Your figure speaks through it. “As in the system” follows the default device and changes with it.";
+    MicrophoneDeviceHelp: "Damit hört dich deine Figur. Wechselst du das Wiedergabegerät, lässt Windows das Mikrofon oft, wie es war. Wähle es dann hier.", "Your figure hears you with it. When you change the playback device, Windows often leaves the microphone as it was. Choose it here then.";
     NeedsName: "Nur auf Namen hören", "Only when called by name";
     NeedsNameHelp: "Antwortet erst, wenn du es beim Namen rufst.", "Answers only after you call it by its name.";
     BargeIn: "Unterbrechen erlauben", "Allow interrupting";

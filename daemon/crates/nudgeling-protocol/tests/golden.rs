@@ -6,13 +6,13 @@
 //! the stage in the same change.
 
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, Activity, AlarmItem, BallState, BlossomColor, BoardResult,
-    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice, FirstItem,
-    Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection, InterruptReason, KeyUse,
-    Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
-    MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
-    SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
-    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
+    Accessory, ActionOutcome, Activity, AlarmItem, AudioDevice, AudioUse, BallState, BlossomColor,
+    BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
+    FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
+    InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
+    MoodSnapshot, MouseButton, MusicBeat, NeedBars, OneLeg, OnlineFigure, QuietHours, ScreenPoint,
+    ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState, WeatherProblem, WindowId,
     WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -508,6 +508,46 @@ fn shortcuts() {
         json!({"type": "drop_key", "what": "talk"}),
     );
     assert_stage(&StageToDaemon::KeepKeys, json!({"type": "keep_keys"}));
+}
+
+#[test]
+fn audio_devices() {
+    let device = |id: &str, name: &str| AudioDevice {
+        id: id.into(),
+        name: name.into(),
+    };
+    assert_daemon(
+        &DaemonToStage::AudioDevices {
+            outputs: vec![device("wasapi:1", "Lautsprecher")],
+            inputs: vec![],
+            output: None,
+            input: Some(device("wasapi:2", "Headset")),
+        },
+        json!({
+            "type": "audio_devices",
+            "outputs": [{"id": "wasapi:1", "name": "Lautsprecher"}],
+            "inputs": [],
+            "input": {"id": "wasapi:2", "name": "Headset"}
+        }),
+    );
+    assert_stage(
+        &StageToDaemon::RequestAudioDevices,
+        json!({"type": "request_audio_devices"}),
+    );
+    assert_stage(
+        &StageToDaemon::ChooseAudioDevice {
+            what: AudioUse::Output,
+            id: Some("wasapi:1".into()),
+        },
+        json!({"type": "choose_audio_device", "what": "output", "id": "wasapi:1"}),
+    );
+    assert_stage(
+        &StageToDaemon::ChooseAudioDevice {
+            what: AudioUse::Input,
+            id: None,
+        },
+        json!({"type": "choose_audio_device", "what": "input"}),
+    );
 }
 
 #[test]

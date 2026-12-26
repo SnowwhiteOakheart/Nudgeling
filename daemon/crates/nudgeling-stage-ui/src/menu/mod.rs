@@ -17,7 +17,7 @@ use egui::{
     Align2, Area, Context, CornerRadius, FontId, Id, Key, Modifiers, Order, Pos2, Rect, Sense,
     Stroke, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{KeyUse, UiLanguage, VoiceState};
+use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage, VoiceState};
 
 use crate::draw;
 use crate::four::Four;
@@ -27,6 +27,8 @@ use crate::style::{self, BACK, BAD, DIM, EDGE, GOOD, SMALL_PX, TEXT, WAITING};
 use crate::text::{self, T};
 use crate::tictactoe::Board;
 use crate::widgets::{self, Kind};
+
+use settings::devices;
 
 const GAP: f32 = 14.0;
 /// Width of the content.
@@ -53,6 +55,8 @@ pub enum Page {
     Figure,
     Behaviour,
     Voice,
+    Speakers,
+    Microphones,
     System,
     Figures,
     MoreFigures,
@@ -71,12 +75,14 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::Talk,
         Self::Home,
         Self::Figure,
         Self::Behaviour,
         Self::Voice,
+        Self::Speakers,
+        Self::Microphones,
         Self::System,
         Self::Figures,
         Self::MoreFigures,
@@ -105,6 +111,7 @@ impl Page {
             Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
             Self::MoreFigures => Self::Figures,
             Self::Memories | Self::Weather => Self::Behaviour,
+            Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
             Self::Diary => Self::Album,
             Self::Four | Self::Tasks => Self::Together,
@@ -131,6 +138,8 @@ impl Page {
             Self::Diary => T::Diary.get(language),
             Self::Tasks => T::Tasks.get(language),
             Self::Weather => T::Weather.get(language),
+            Self::Speakers => T::Speakers.get(language),
+            Self::Microphones => T::MicrophoneDevice.get(language),
             Self::About => T::About.get(language),
         }
     }
@@ -184,6 +193,8 @@ pub(crate) struct Menu {
     size: Option<Vec2>,
     /// Height of header and margins around the page.
     around: f32,
+    /// Pages are as long as they are instead of scrolling.
+    pub(crate) whole_pages: bool,
     rect: Option<Rect>,
     typed: String,
     used: Option<f64>,
@@ -220,6 +231,7 @@ impl Menu {
             fresh_page: false,
             size: None,
             around: 120.0,
+            whole_pages: false,
             rect: None,
             typed: String::new(),
             used: None,
@@ -294,6 +306,10 @@ impl Menu {
         }
         if page == Page::MoreFigures && self.page != page {
             events.push(UiEvent::OnlineFiguresRequested);
+        }
+        let shows_devices = matches!(page, Page::Voice | Page::Speakers | Page::Microphones);
+        if shows_devices && self.page != page {
+            events.push(UiEvent::AudioDevicesRequested);
         }
         if page == Page::About {
             self.about.starts();
@@ -471,7 +487,11 @@ impl Menu {
         }
         let mut scroll = egui::ScrollArea::vertical()
             .id_salt(page)
-            .max_height(page_height(view.input.area.height() - self.around))
+            .max_height(if self.whole_pages {
+                f32::INFINITY
+            } else {
+                page_height(view.input.area.height() - self.around)
+            })
             .auto_shrink([false, true]);
         if std::mem::take(&mut self.fresh_page) {
             scroll = scroll.vertical_scroll_offset(0.0);
@@ -484,6 +504,8 @@ impl Menu {
                 Page::Figure => self.figure(ui, view, events),
                 Page::Behaviour => self.behaviour(ui, view, events),
                 Page::Voice => self.voice(ui, view, events),
+                Page::Speakers => devices(ui, view, AudioUse::Output, events),
+                Page::Microphones => devices(ui, view, AudioUse::Input, events),
                 Page::System => self.system(ui, view, events),
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),

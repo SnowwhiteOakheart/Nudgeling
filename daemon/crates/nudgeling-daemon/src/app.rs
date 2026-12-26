@@ -20,8 +20,9 @@ use nudgeling_desktop::{
     can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, DaemonToStage, Descent, HorizontalDirection, KeyUse, LookTarget,
-    MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState, WindowId,
+    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, HorizontalDirection, KeyUse,
+    LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage, VoiceState,
+    WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -29,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::actions::{ActionConfig, ActionRunner, InteractionKind, WindowAction};
 use crate::apps::{AppList, ProcessLauncher};
+use crate::audio_devices::AudioSettings;
 use crate::backup::{self, Backups};
 use crate::closet::{Closet, Order, Piece};
 use crate::confirm::{Confirmer, Decision};
@@ -138,6 +140,8 @@ struct Ctx {
     /// The user asks for newer versions of the programs.
     wants_updates: Arc<Notify>,
     settings: SharedSettings,
+    /// Speakers and microphone the user chose.
+    audio: AudioSettings,
     /// At the place the user named.
     weather: Weather,
     autostart: Option<Autostart>,
@@ -453,6 +457,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         companion: Some(Arc::clone(ctx.life.companion())),
         reflexes: ctx.reflexes.clone(),
         settings: ctx.settings.clone(),
+        audio: ctx.audio.choices().clone(),
         eyes: eyes.clone(),
     };
     let stack = tokio::select! {
@@ -485,6 +490,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
             stt.clone(),
             ctx.identity.calls(),
             ctx.listening.subscribe(),
+            ctx.audio.choices().of(AudioUse::Input).clone(),
             ctx.shutdown.clone(),
         ) {
             Ok(task) => Some(task),
@@ -1040,6 +1046,30 @@ impl Ctx {
         Ok(())
     }
 
+    /// Speakers and microphones for the menu.
+    async fn send_audio_devices(self) {
+        let audio = self.audio.clone();
+        if let Ok(message) = tokio::task::spawn_blocking(move || audio.for_stage()).await {
+            self.hub.send(message);
+        }
+    }
+
+    async fn choose_audio_device(self, what: AudioUse, id: Option<String>) {
+        let audio = self.audio.clone();
+        let chosen = tokio::task::spawn_blocking(move || audio.choose(what, id.as_deref())).await;
+        match chosen {
+            Ok(Ok(())) => {
+                // The user hears at once whether it is the right one.
+                if what == AudioUse::Output && self.conversation.get().is_some() {
+                    self.life.confirm_language();
+                }
+            }
+            Ok(Err(err)) => tracing::warn!(?what, "audio device not chosen: {err:#}"),
+            Err(err) => tracing::warn!(?what, "audio device not chosen: {err}"),
+        }
+        self.send_audio_devices().await;
+    }
+
     /// Takes the place the user typed for the weather, or forgets it.
     async fn set_weather_place(&self, name: &str) {
         let done = if name.trim().is_empty() {
@@ -1507,6 +1537,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     let stored = Settings::load(memory.as_deref(), defaults);
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
+    let audio = AudioSettings::load(memory.clone());
     let mut playtime = Playtime::default();
     let mut room = Room::default();
     let is_playing = playtime.first_look(desktop.as_ref());
@@ -1572,6 +1603,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         hub,
         mood,
         settings,
+        audio,
         weather,
         autostart: config.autostart.filter(Autostart::is_supported),
         listening: Arc::new(watch::Sender::new(listening(&stored, false, false))),
@@ -2240,6 +2272,12 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::DropKey { what } => {
                 ctx.choose_key(None);
                 ctx.assign_key(what, None).await;
+            }
+            StageToDaemon::RequestAudioDevices => {
+                tokio::spawn(ctx.clone().send_audio_devices());
+            }
+            StageToDaemon::ChooseAudioDevice { what, id } => {
+                tokio::spawn(ctx.clone().choose_audio_device(what, id));
             }
             StageToDaemon::LocateWeather => {
                 let ctx = ctx.clone();

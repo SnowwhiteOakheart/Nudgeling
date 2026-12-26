@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 25 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 26 December 2026.
 
 ## Built, but not tried for real yet
 
@@ -13,6 +13,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the livelier idle life, what it notices of the user's work, its reactions to the weather
 - the wings, the acrobatics (somersaults, handstands that last or fail, cartwheel, pirouette) and the moves of head, hips and shoulders
 - touching nose, ears and so on; taking off the shoes and fetching them; being out of breath; eyes that follow the hand; loose sleeves; starting every game by voice, with and without a language model
+- the greeting at the start with real weather and real memories, aloud and in the quiet hours
 - the icon beside the clock with its shortcut
 - the list of figures to download, clicked through in the menu
 
@@ -23,7 +24,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - making room on the graphics card beside a real game; starting on the monitor without one
 
 **Sound, voice and camera**
-- sound after the headset or microphone changes
+- sound after the headset or microphone changes, and after choosing another device in the menu while it speaks
 - a live microphone with the Silero detector; echo with laptop speakers
 - being called by a name the user gave, and by names in Chinese, Japanese and Korean speech
 - the voices of the ten languages, judged by people who speak them
@@ -41,6 +42,29 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 **Figures**
 - faces with ARKit's shapes, and figures without VRM data
 - figures with several outfits, changing colors, moving textures or texture changes from VRM 0.x
+
+## Next: more life in a visit
+
+Collected so that it is built in one go and tried once. Today a visit is three pairs of fixed lines out of six, a dance and a wave
+(`visit.rs`), so it repeats itself quickly.
+
+**Wanted**
+- Dancing together: when music plays, one asks the other to dance, and both dance to the same beat
+- Real talk: the visitor asks how the day was; the figure tells by itself what it did lately (from its diary and what it did that day)
+- Games between the two: guess the number, rock-paper-scissors, with a winner who is happy and a loser who sulks a little
+
+**More ideas**
+- Many more pairs of lines, chosen by hour, weather and season, and none that was said on the last visits
+- With a language model the two make up a short talk of their own; without one the fixed lines stay
+- The visitor remembers: "Last time you lost at rock-paper-scissors", and friends grow closer with every visit
+- Every figure visits in its own way: one is shy, one brags, one always wants to dance
+- The user can join in: answer the visitor, judge a dance, or play against both
+- Doing things together: tea for two, fishing side by side, playing ball with each other, a contest in handstands
+- The visitor brings a small present, and gets one on the next visit
+- Looking around: the figure shows the visitor its favorite spot, and they sit on a window together
+- A proper goodbye that mentions what they did, and a page in the diary about it
+
+Private stays private: the visitor never tells what the user talked about, and quiet hours and fullscreen apps still end a visit.
 
 ## Not built yet
 

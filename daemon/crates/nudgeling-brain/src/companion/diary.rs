@@ -38,7 +38,7 @@ fn says(face: Expression, line: String) -> Reaction {
 }
 
 /// `first second`, without a space where the script has none.
-fn joined(first: &str, second: &str) -> String {
+pub(super) fn joined(first: &str, second: &str) -> String {
     let dense = first.ends_with(['。', '！', '？', '…', '、', '，', '～', '：'])
         && !first.ends_with(" …")
         && !first.is_ascii()

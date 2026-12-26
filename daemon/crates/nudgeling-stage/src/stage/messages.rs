@@ -12,7 +12,9 @@ use crate::geom::from_point;
 use crate::hands::Round;
 use crate::icon_play::{Copy, places};
 use crate::interaction::Kind;
-use crate::ui_model::{Album, Bond, InnerLife, Shortcuts, UiCommand, Voice, WeatherPlace};
+use crate::ui_model::{
+    Album, AudioDevices, Bond, InnerLife, Shortcuts, UiCommand, Voice, WeatherPlace,
+};
 
 impl Stage {
     pub fn on_message(&mut self, message: DaemonToStage) {
@@ -352,6 +354,19 @@ impl Stage {
                     layer,
                     choosing,
                     needs_modifier,
+                });
+            }
+            M::AudioDevices {
+                outputs,
+                inputs,
+                output,
+                input,
+            } => {
+                self.ui.audio = Some(AudioDevices {
+                    outputs,
+                    inputs,
+                    output,
+                    input,
                 });
             }
             M::FigureName { chosen } => self.ui.chosen_name = chosen,

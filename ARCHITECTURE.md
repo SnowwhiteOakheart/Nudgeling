@@ -172,6 +172,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
 | `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
+| `audio_devices` | the `outputs` and `inputs` that are there (id and name) and the ones the user chose (`output`, `input`; none: that of the system), for the menu; answers the two below |
 | `album` | skills, what it fished, first times and its diary, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
 | `wardrobes` | per figure (file name) what the user changed about the clothes in its file; after connecting, before `avatar`. What there is to change, the stage finds in the file (`nudgeling-figure/src/wardrobe.rs`) |
@@ -209,6 +210,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `add_task` / `finish_task` / `drop_task` | the user changes the list of tasks in the menu |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
+| `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
 | `wardrobe_changed` | the user took off or put on something of the figure's file: file name and all that differs from it |
 | `garments` | what the figure's file offers to put on or take off, what is on and what has to stay on; after connecting and on change. With what the bond and content folders brought it is the closet (`closet.rs`): the model reads it in the context of each turn and changes it with the tool `change_clothes`; plain requests ("Setz die Krone auf") work without the model |
@@ -440,6 +442,9 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   The thread that owns the stream then opens the new default device, trying once a second until there is one. Clips that wait are
   converted to its sample rate. After 3 s without any device they pass unheard at their normal speed, because the conversation
   waits for their end. Microphone and beat listener do the same. Tested without devices, **not yet with a real change**.
+* **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
+  leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
+  looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
   already running server is used when no executable is configured. The model is started without thinking
@@ -611,8 +616,12 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Bond**: +10 per day together, care (petting, talking, doing things) up to 60 points a day,
   six levels, never drops (but see strict needs). A day together starts at 4 a.m.
 * **Presence**: from `DesktopAdapter::idle_time` (*that* there was input, never what). Greets on
-  arrival (new day, days away, back after 20 min), suggests a break after 90 min of work.
+  arrival (new day, days away, back after 20 min) and at every start, suggests a break after 90 min of work.
   Without idle detection only touching or talking counts as an arrival.
+* **Greeting** (`hello.rs`, `Life::news_for_greeting`): first words for the hour, then the weather right now (only with a place, 6 s at most)
+  or else the season, then something from yesterday or last week. With `remembers_talks` and a language model that is one sentence
+  about the diary and the talks of those days (`recollection::picks_up`, 10 s at most), otherwise a fixed line about what they did. It is
+  looked up in the background; a start shortly after the last one gets a few words only. In the quiet hours there is just the bubble.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
   (gesture, stroll or pastime), paced by `initiative_drive`. The character chosen in the menu (curious, easygoing, playful,
@@ -701,8 +710,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
   bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache).
 
-Greetings, hints, wishes and idle actions pause for fullscreen apps, conversations, running actions, in the quiet hours and
-when the user is away. Alarms and pomodoro always ring.
+Greetings, hints, wishes and idle actions pause for fullscreen apps, conversations, running actions, in the quiet hours (except the
+silent greeting) and when the user is away. Alarms and pomodoro always ring.
 
 ### Initiative engine ✅
 

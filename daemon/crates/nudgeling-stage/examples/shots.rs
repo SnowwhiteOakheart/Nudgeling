@@ -206,7 +206,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -228,6 +228,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 s.click(MouseButton::Right, at);
                 s.play(0.3);
+                let devices = json!({"type": "audio_devices", "outputs": [], "inputs": [
+                    {"id": "a", "name": "Mikrofon (Realtek Audio)"},
+                    {"id": "b", "name": "Mikrofonarray am Bildschirm im Arbeitszimmer (USB Audio Device)"}],
+                    "input": {"id": "c", "name": "Kopfhörer (Headset)"}});
                 match name.as_str() {
                     "field" => {}
                     "text" => {
@@ -241,7 +245,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "voice" => {
                         s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": true}))?;
                         s.tell(json!({"type": "shortcuts", "talk": "Maustaste 4", "layer": "Strg+Alt+U"}))?;
+                        s.tell(devices.clone())?;
                         s.front.show_page(Page::Voice);
+                    }
+                    "microphones" => {
+                        s.tell(devices.clone())?;
+                        s.front.show_page(Page::Microphones);
                     }
                     "system" => s.front.show_page(Page::System),
                     "weather" => {

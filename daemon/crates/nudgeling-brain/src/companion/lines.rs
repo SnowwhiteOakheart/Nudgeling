@@ -372,6 +372,60 @@ topics! {
     FriendSays,
     /// ... and this is the answer, in the same order.
     FriendAnswers,
+    /// Greets around noon.
+    GreetDay,
+    /// Greets in the evening.
+    GreetEvening,
+    /// Greets late at night.
+    GreetNight,
+    /// Started again after a moment.
+    GreetAgain,
+    /// After a greeting: the sun shines.
+    GreetSun,
+    /// After a greeting: clouds.
+    GreetClouds,
+    /// After a greeting: fog.
+    GreetFog,
+    /// After a greeting: rain.
+    GreetRain,
+    /// After a greeting: snow.
+    GreetSnow,
+    /// After a greeting: a thunderstorm.
+    GreetStorm,
+    /// After a greeting: it is hot.
+    GreetHeat,
+    /// After a greeting: it freezes.
+    GreetFrost,
+    /// After a greeting: it is spring.
+    GreetSpring,
+    /// After a greeting: it is summer.
+    GreetSummer,
+    /// After a greeting: it is autumn.
+    GreetAutumn,
+    /// After a greeting: it is winter.
+    GreetWinter,
+    /// They talked `{when}`.
+    PastTalked,
+    /// They played ball `{when}`.
+    PastBall,
+    /// They played hide and seek `{when}`.
+    PastHid,
+    /// They played something `{when}`.
+    PastPlayed,
+    /// It danced to music `{when}`.
+    PastDanced,
+    /// They worked together `{when}`.
+    PastWorked,
+    /// The user finished a task `{when}`.
+    PastTask,
+    /// It caught something `{when}`.
+    PastCaught,
+    /// It had a visitor `{when}`.
+    PastVisit,
+    /// It was fed `{when}`.
+    PastFed,
+    /// It was petted `{when}`.
+    PastPetted,
 }
 
 /// The lines of one language. `{…}` are places for [`fill`]; of a list one is
@@ -499,6 +553,8 @@ pub struct Lines {
     pub here: String,
     /// What the sky does: clear, cloudy, fog, rain, snow, thunderstorm.
     pub skies: Vec<String>,
+    /// `{when}` of a memory: yesterday, a few days ago, last week.
+    pub when: Vec<String>,
     topics: BTreeMap<Topic, Vec<String>>,
 }
 
@@ -572,6 +628,7 @@ fn with_more<'a>(
             "skills",
             "catches",
             "skies",
+            "when",
             "friend_says",
             "friend_answers",
             "hand_count",
@@ -641,6 +698,12 @@ impl Lines {
         self.topics.get(&topic).map_or(&[], Vec::as_slice)
     }
 
+    /// Its very first words.
+    #[cfg(test)]
+    pub(super) fn first_words(&self) -> &str {
+        &self.first
+    }
+
     /// Suggests a break.
     pub(super) fn break_hint(&self, by: &mut Speaker) -> String {
         pick(by, &self.break_hint)
@@ -675,10 +738,12 @@ impl Lines {
         match greeting {
             Greeting::First => self.first.clone(),
             Greeting::LongAway { days } => with_days(&self.long_away, days),
-            Greeting::Morning | Greeting::NewDay if punctual => pick(by, &self.punctual),
-            Greeting::Morning => pick(by, &self.morning),
+            Greeting::Morning | Greeting::NewDay | Greeting::Later if punctual => {
+                pick(by, &self.punctual)
+            }
+            Greeting::Morning | Greeting::Later => pick(by, &self.morning),
             Greeting::NewDay => with_days(&pick(by, &self.new_day), i64::from(days)),
-            Greeting::Back => pick(by, &self.back),
+            Greeting::Back | Greeting::Again => pick(by, &self.back),
         }
     }
 
@@ -843,6 +908,7 @@ mod tests {
             assert_eq!(lines.skills.len(), Skill::ALL.len());
             assert_eq!(lines.catches.len(), Collection::KINDS);
             assert_eq!(lines.skies.len(), 6);
+            assert_eq!(lines.when.len(), 3);
             let talk = |topic| lines.all_about(topic).len();
             assert_eq!(talk(Topic::FriendSays), talk(Topic::FriendAnswers));
         }

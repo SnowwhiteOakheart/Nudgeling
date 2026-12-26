@@ -16,6 +16,7 @@
 pub mod audio;
 pub mod beat;
 pub mod chunker;
+pub mod devices;
 pub mod silero;
 pub mod speech;
 pub mod vad;

@@ -23,8 +23,9 @@ use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
-use nudgeling_protocol::Language;
+use nudgeling_protocol::{AudioUse, Language};
 use nudgeling_voice::audio::{MicCapture, Speaker};
+use nudgeling_voice::devices::{AudioChoices, DeviceChoice};
 use nudgeling_voice::speech::{SttClient, TtsClient};
 use nudgeling_voice::vad::{VAD_SAMPLE_RATE, Vad, VadConfig, VadEvent};
 use nudgeling_voice::wav::resample;
@@ -246,6 +247,8 @@ pub struct VoiceDeps {
     pub reflexes: Reflexes,
     /// Have the language it speaks.
     pub settings: SharedSettings,
+    /// Speakers and microphone the user chose.
+    pub audio: AudioChoices,
     /// Opened if the model can see.
     pub eyes: Eyes,
 }
@@ -329,9 +332,10 @@ pub async fn start(
         upkeep.spawn(associations.clone().keep_up(Arc::clone(memory), model));
     }
 
-    let speaker = tts
-        .as_ref()
-        .and_then(|_| or_without("audio output", Speaker::start().map_err(Into::into)));
+    let speaker = tts.as_ref().and_then(|_| {
+        let choice = deps.audio.of(AudioUse::Output).clone();
+        or_without("audio output", Speaker::start(choice).map_err(Into::into))
+    });
     let (speaker, playback) = match speaker {
         Some((speaker, playback)) => (Some(speaker), playback),
         // Nothing is ever played.
@@ -705,6 +709,14 @@ pub async fn self_test(
         let own = Some(Arc::clone(memory));
         let page = recollection::page(llm, own, today, facts, language).await?;
         println!("\nits page: {page:?}");
+        let yesterday = today - chrono::Days::new(1);
+        let mut pages: Vec<_> = page.into_iter().map(|page| (yesterday, page)).collect();
+        for m in memory.recall(&MemoryQuery::default())? {
+            pages.push((yesterday, m.content));
+        }
+        let own = Arc::clone(memory);
+        let greeting = recollection::picks_up(llm, own, pages, today, language).await?;
+        println!("\nits greeting on the next day: {greeting:?}");
         println!("\ndiary after {} ms:", t.elapsed().as_millis());
         if !written {
             println!("  nothing worth keeping");
@@ -738,6 +750,7 @@ pub async fn self_test(
             stt,
             watch::channel(config.wake_words.clone()).1,
             listening,
+            DeviceChoice::default(),
             shutdown.clone(),
         )?;
         println!("\nlistening for {} s — speak now", test.listen_secs);
@@ -1051,6 +1064,8 @@ impl HeldTalk {
 /// `names` are those it answers to if it has to be called, and those the speech
 /// recognition should know.
 ///
+/// `device` is the microphone; a change of the choice counts at once.
+///
 /// While it is neither [`Listening::on`] nor [`Listening::held`] the device is
 /// closed, not only ignored.
 ///
@@ -1061,10 +1076,11 @@ pub fn spawn_microphone(
     stt: SttClient,
     names: watch::Receiver<Vec<String>>,
     listening: watch::Receiver<Listening>,
+    device: DeviceChoice,
     shutdown: CancellationToken,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
-    let open = || {
-        let (mic, chunks) = MicCapture::start()?;
+    let open = move || {
+        let (mic, chunks) = MicCapture::start(device.clone())?;
         tracing::info!(device = %mic.device_name, "listening");
         Ok((mic, chunks))
     };

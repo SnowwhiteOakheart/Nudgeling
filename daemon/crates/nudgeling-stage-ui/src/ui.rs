@@ -155,6 +155,11 @@ impl Ui {
         self.menu.go(page, &mut self.events);
     }
 
+    /// Pages get as long as they are instead of scrolling, for pictures of them.
+    pub const fn show_whole_pages(&mut self) {
+        self.menu.whole_pages = true;
+    }
+
     /// The snack in the figure's hand, or none.
     pub fn set_food(&mut self, food: Option<FoodView>) {
         self.food = food;

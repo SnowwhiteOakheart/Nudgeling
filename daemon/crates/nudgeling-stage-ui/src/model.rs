@@ -2,10 +2,10 @@
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    Accessory, AlarmItem, BlossomColor, BoardResult, CatchItem, DaemonToStage, DiaryPage,
-    FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars,
-    OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem, Temperament, Thing, Together,
-    UiLanguage, VoiceState, WeatherProblem,
+    Accessory, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
+    DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
+    MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
+    Temperament, Thing, Together, UiLanguage, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -281,6 +281,30 @@ pub struct WeatherPlace {
     pub problem: Option<WeatherProblem>,
 }
 
+/// Last `audio_devices`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AudioDevices {
+    /// Speakers that are there.
+    pub outputs: Vec<AudioDevice>,
+    /// Microphones that are there.
+    pub inputs: Vec<AudioDevice>,
+    /// The chosen speakers; `None` = those of the system.
+    pub output: Option<AudioDevice>,
+    /// The chosen microphone; `None` = that of the system.
+    pub input: Option<AudioDevice>,
+}
+
+impl AudioDevices {
+    /// Those for `what`, and the chosen one.
+    #[must_use]
+    pub fn of(&self, what: AudioUse) -> (&[AudioDevice], Option<&AudioDevice>) {
+        match what {
+            AudioUse::Output => (&self.outputs, self.output.as_ref()),
+            AudioUse::Input => (&self.inputs, self.input.as_ref()),
+        }
+    }
+}
+
 /// Last `shortcuts`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Shortcuts {
@@ -327,6 +351,8 @@ pub struct UiInput {
     pub tasks: Vec<TaskItem>,
     /// Where the user wants to know the weather.
     pub weather: WeatherPlace,
+    /// Speakers and microphones; `None` until they come.
+    pub audio: Option<AudioDevices>,
     /// The keys that work everywhere; `None` where there are none.
     pub shortcuts: Option<Shortcuts>,
     /// Last `album`.
@@ -373,6 +399,7 @@ impl Default for UiInput {
             wardrobe: Vec::new(),
             tasks: Vec::new(),
             weather: WeatherPlace::default(),
+            audio: None,
             shortcuts: None,
             album: Album::default(),
             alarms: Vec::new(),
@@ -421,6 +448,10 @@ pub enum UiEvent {
     MoreDancesRequested,
     /// Wants to know whether its programs are up to date.
     UpdatesRequested,
+    /// Looks at the speakers and microphones.
+    AudioDevicesRequested,
+    /// Chose one by its `id`, or that of the system.
+    AudioDeviceChosen(AudioUse, Option<String>),
     /// Wants to choose a key for this.
     KeyWanted(KeyUse),
     /// Wants no key for this.

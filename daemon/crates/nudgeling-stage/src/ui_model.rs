@@ -6,9 +6,9 @@
 
 use glam::Vec2;
 use nudgeling_protocol::{
-    Accessory, AlarmItem, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food, KeyUse, MemoryItem,
-    MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon, TaskItem, Thing,
-    VoiceState, WeatherProblem,
+    Accessory, AlarmItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage, FirstItem, Food,
+    KeyUse, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageGame, StageToDaemon,
+    TaskItem, Thing, VoiceState, WeatherProblem,
 };
 
 use crate::geom::Rect;
@@ -40,6 +40,8 @@ pub struct UiModel {
     pub alarms: Vec<AlarmItem>,
     pub tasks: Vec<TaskItem>,
     pub weather: WeatherPlace,
+    /// Missing until the menu asked for them.
+    pub audio: Option<AudioDevices>,
     /// Missing where keys cannot be watched.
     pub shortcuts: Option<Shortcuts>,
     pub album: Album,
@@ -72,6 +74,15 @@ pub struct WeatherPlace {
     pub is_located: bool,
     pub can_locate: bool,
     pub problem: Option<WeatherProblem>,
+}
+
+/// See [`DaemonToStage::AudioDevices`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AudioDevices {
+    pub outputs: Vec<AudioDevice>,
+    pub inputs: Vec<AudioDevice>,
+    pub output: Option<AudioDevice>,
+    pub input: Option<AudioDevice>,
 }
 
 /// See [`DaemonToStage::Shortcuts`].

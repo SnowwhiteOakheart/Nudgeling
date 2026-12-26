@@ -2,6 +2,7 @@
 
 use egui::accesskit::Role;
 use egui::epaint::Shadow;
+use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align2, Color32, CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
@@ -323,6 +324,25 @@ pub fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) ->
     .1
 }
 
+/// One of several to choose from, with a name that may be long.
+pub fn choice(ui: &mut Ui, name: &str, selected: bool) -> Response {
+    let room = ui.available_width();
+    let galley = ui.painter().layout(
+        name.to_owned(),
+        FontId::proportional(TEXT_PX),
+        TEXT,
+        room - 24.0,
+    );
+    let size = vec2(room, galley.size().y + 16.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let fill = Kind::Choice.fill(&response, selected);
+    ui.painter().rect_filled(rect, RADIUS, fill);
+    let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, TEXT);
+    info(&response, true, Some(selected), name);
+    response
+}
+
 /// A row that leads to another page; `now` shows what is chosen there.
 pub fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
     let size = vec2(ui.available_width(), 42.0);
@@ -337,11 +357,13 @@ pub fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
         pos2(name.right() + 8.0, rect.top()),
         pos2(end.x - 10.0, rect.bottom()),
     );
-    painter.with_clip_rect(clip).text(
-        pos2(clip.right(), end.y),
-        Align2::RIGHT_CENTER,
-        now,
-        font,
+    let mut words = LayoutJob::simple_singleline(now.to_owned(), font, DIM);
+    words.wrap = TextWrapping::truncate_at_width(clip.width().max(0.0));
+    let words = painter.layout_job(words);
+    let size = words.size();
+    painter.galley(
+        pos2(clip.right() - size.x, end.y - size.y / 2.0),
+        words,
         DIM,
     );
     crate::draw::chevron(painter, end, 5.0, 1.0, egui::Stroke::new(1.6, DIM));

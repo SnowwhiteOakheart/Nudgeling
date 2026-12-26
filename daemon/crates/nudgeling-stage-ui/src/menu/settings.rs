@@ -2,7 +2,7 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceState,
+    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceState,
 };
 
 use super::{Menu, Page, View, WIDTH};
@@ -570,6 +570,7 @@ impl Menu {
             (0, 100, 5),
             |change, value| change.volume = Some(value),
         );
+        self.device_link(ui, view, AudioUse::Output, events);
         self.figure_voice(ui, view, events);
         let mut change = SettingsChange::default();
         if widgets::switch(
@@ -581,6 +582,7 @@ impl Menu {
         ) {
             change.microphone = Some(!settings.microphone);
         }
+        self.device_link(ui, view, AudioUse::Input, events);
         shortcut(ui, view, KeyUse::Talk, events);
         // Without an open microphone there is nothing to switch.
         let open = listens && settings.microphone;
@@ -604,6 +606,30 @@ impl Menu {
         }
         if change != SettingsChange::default() {
             self.change(change, events);
+        }
+    }
+
+    /// Leads to the speakers or microphones.
+    fn device_link(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        what: AudioUse,
+        events: &mut Vec<UiEvent>,
+    ) {
+        let Some(audio) = &view.input.audio else {
+            return;
+        };
+        let (title, page) = match what {
+            AudioUse::Output => (T::Speakers, Page::Speakers),
+            AudioUse::Input => (T::MicrophoneDevice, Page::Microphones),
+        };
+        let now = match audio.of(what).1 {
+            Some(device) => &device.name,
+            None => view.t(T::DeviceOfSystem),
+        };
+        if widgets::link(ui, view.t(title), now).clicked() {
+            self.go(page, events);
         }
     }
 
@@ -682,6 +708,39 @@ impl Menu {
             self.go(Page::About, events);
         }
     }
+}
+
+/// Speakers or microphones to choose from.
+pub(super) fn devices(
+    ui: &mut egui::Ui,
+    view: &View<'_>,
+    what: AudioUse,
+    events: &mut Vec<UiEvent>,
+) {
+    let Some(audio) = &view.input.audio else {
+        return;
+    };
+    let (all, chosen) = audio.of(what);
+    if widgets::choice(ui, view.t(T::DeviceOfSystem), chosen.is_none()).clicked() {
+        events.push(UiEvent::AudioDeviceChosen(what, None));
+    }
+    for device in all {
+        let is_chosen = chosen.is_some_and(|c| c.id == device.id);
+        if widgets::choice(ui, &device.name, is_chosen).clicked() {
+            let id = Some(device.id.clone());
+            events.push(UiEvent::AudioDeviceChosen(what, id));
+        }
+    }
+    if let Some(gone) = chosen.filter(|c| all.iter().all(|d| d.id != c.id)) {
+        // Chosen already, a click changes nothing.
+        let _ = widgets::choice(ui, &gone.name, true);
+        widgets::text(ui, view.t(T::DeviceGone), BAD, SMALL_PX);
+    }
+    let help = match what {
+        AudioUse::Output => T::SpeakersHelp,
+        AudioUse::Input => T::MicrophoneDeviceHelp,
+    };
+    widgets::text(ui, view.t(help), DIM, SMALL_PX);
 }
 
 /// A key that works everywhere: which one it is, and buttons to choose another

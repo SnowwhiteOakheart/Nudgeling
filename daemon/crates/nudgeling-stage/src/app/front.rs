@@ -236,6 +236,12 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
             can_locate: model.weather.can_locate,
             problem: model.weather.problem,
         },
+        audio: model.audio.as_ref().map(|a| ui::AudioDevices {
+            outputs: a.outputs.clone(),
+            inputs: a.inputs.clone(),
+            output: a.output.clone(),
+            input: a.input.clone(),
+        }),
         shortcuts: model.shortcuts.as_ref().map(|s| ui::Shortcuts {
             talk: s.talk.clone(),
             layer: s.layer.clone(),
@@ -284,6 +290,10 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
         E::FigureNamed(name) => UiEvent::Tell(StageToDaemon::NameFigure { name }),
+        E::AudioDevicesRequested => UiEvent::Tell(StageToDaemon::RequestAudioDevices),
+        E::AudioDeviceChosen(what, id) => {
+            UiEvent::Tell(StageToDaemon::ChooseAudioDevice { what, id })
+        }
         E::KeyWanted(what) => UiEvent::Tell(StageToDaemon::ChooseKey { what }),
         E::KeyDropped(what) => UiEvent::Tell(StageToDaemon::DropKey { what }),
         E::KeysKept => UiEvent::Tell(StageToDaemon::KeepKeys),

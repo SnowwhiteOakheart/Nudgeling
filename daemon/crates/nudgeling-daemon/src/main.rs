@@ -492,6 +492,7 @@ async fn main() -> anyhow::Result<()> {
                 companion: Some(companion),
                 reflexes,
                 settings,
+                audio: nudgeling_voice::devices::AudioChoices::default(),
                 eyes,
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());

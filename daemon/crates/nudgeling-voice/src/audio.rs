@@ -13,6 +13,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{ErrorKind, SampleFormat, StreamConfig};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use nudgeling_protocol::AudioUse;
+
+use crate::devices::{DeviceChoice, Follower};
 use crate::vad::VAD_SAMPLE_RATE;
 use crate::wav::{Pcm, resample};
 
@@ -47,12 +50,13 @@ impl Lost {
     }
 }
 
-/// Keeps `stream` until `stop`. Once it is lost, `open` is asked for another
+/// Keeps `stream` until `stop`. Once it is lost or `is_outdated`, `open` is asked for another
 /// one, again and again; meanwhile `without` gets the time since the loss.
 pub(crate) fn keep_open<S>(
     stop: &AtomicBool,
     what: &str,
     (stream, mut lost): (S, Lost),
+    mut is_outdated: impl FnMut() -> bool,
     mut open: impl FnMut() -> Result<(S, Lost), AudioError>,
     mut without: impl FnMut(Duration),
 ) {
@@ -61,7 +65,7 @@ pub(crate) fn keep_open<S>(
     let mut next = since;
     let mut opened = since;
     while !stop.load(Ordering::Acquire) {
-        if stream.is_some() && lost.is_set() {
+        if stream.is_some() && (lost.is_set() || is_outdated()) {
             tracing::info!(what, "audio device lost or changed, looking for another");
             stream = None;
             since = Instant::now();
@@ -179,12 +183,12 @@ pub struct MicCapture {
 }
 
 impl MicCapture {
-    /// Opens the default input device. The receiver yields 16 kHz mono chunks.
+    /// Opens the device of `choice`. The receiver yields 16 kHz mono chunks.
     /// If the device goes away or the user chooses another one, that one is opened.
     ///
     /// # Errors
     /// [`AudioError`] if no device or no supported format is available.
-    pub fn start() -> Result<(Self, UnboundedReceiver<Vec<f32>>), AudioError> {
+    pub fn start(choice: DeviceChoice) -> Result<(Self, UnboundedReceiver<Vec<f32>>), AudioError> {
         let (tx, rx) = unbounded_channel::<Vec<f32>>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<String, AudioError>>();
         let stop = Arc::new(AtomicBool::new(false));
@@ -192,7 +196,9 @@ impl MicCapture {
         let thread = std::thread::Builder::new()
             .name("nudgeling-mic".into())
             .spawn(move || {
-                let first = match open_input(tx.clone()) {
+                let follower = Follower::new(AudioUse::Input, choice);
+                let open = || follower.open(|device| open_input(device, tx.clone()));
+                let first = match open() {
                     Ok((stream, lost, name)) => {
                         let _ = ready_tx.send(Ok(name));
                         (stream, lost)
@@ -202,8 +208,16 @@ impl MicCapture {
                         return;
                     }
                 };
-                let again = || open_input(tx.clone()).map(|(stream, lost, _)| (stream, lost));
-                keep_open(&stop_thread, "microphone", first, again, |_| {});
+                let again = || open().map(|(stream, lost, _)| (stream, lost));
+                let is_outdated = || follower.is_outdated();
+                keep_open(
+                    &stop_thread,
+                    "microphone",
+                    first,
+                    is_outdated,
+                    again,
+                    |_| {},
+                );
             })
             .map_err(|e| AudioError::Device {
                 what: "thread spawn",
@@ -232,11 +246,10 @@ impl Drop for MicCapture {
     }
 }
 
-fn open_input(tx: UnboundedSender<Vec<f32>>) -> Result<(cpal::Stream, Lost, String), AudioError> {
-    let host = cpal::default_host();
-    let device = host
-        .default_input_device()
-        .ok_or(AudioError::NoDevice("input"))?;
+fn open_input(
+    device: &cpal::Device,
+    tx: UnboundedSender<Vec<f32>>,
+) -> Result<(cpal::Stream, Lost, String), AudioError> {
     let name = device
         .description()
         .map(|d| d.to_string())
@@ -360,12 +373,14 @@ pub struct Speaker {
 const CLIP_GAP_MS: u32 = 150;
 
 impl Speaker {
-    /// Opens the default output device. If it goes away or the user chooses
+    /// Opens the device of `choice`. If it goes away or the user chooses
     /// another one, that one plays the rest.
     ///
     /// # Errors
     /// [`AudioError`] if no device or no supported format is available.
-    pub fn start() -> Result<(Self, UnboundedReceiver<PlaybackEvent>), AudioError> {
+    pub fn start(
+        choice: DeviceChoice,
+    ) -> Result<(Self, UnboundedReceiver<PlaybackEvent>), AudioError> {
         let (events_tx, events_rx) = unbounded_channel();
         let queue = Arc::new(Mutex::new(Queue::default()));
         let (ready_tx, ready_rx) = mpsc::channel::<Result<(), AudioError>>();
@@ -377,12 +392,16 @@ impl Speaker {
         let thread = std::thread::Builder::new()
             .name("nudgeling-speaker".into())
             .spawn(move || {
+                let follower = Follower::new(AudioUse::Output, choice);
                 let open = || {
-                    open_output(
-                        Arc::clone(&queue_thread),
-                        Arc::clone(&volume_thread),
-                        events_tx.clone(),
-                    )
+                    follower.open(|device| {
+                        open_output(
+                            device,
+                            Arc::clone(&queue_thread),
+                            Arc::clone(&volume_thread),
+                            events_tx.clone(),
+                        )
+                    })
                 };
                 let first = match open() {
                     Ok(first) => {
@@ -395,7 +414,8 @@ impl Speaker {
                     }
                 };
                 let mut unheard = Unheard::default();
-                keep_open(&stop_thread, "speaker", first, open, |since| {
+                let is_outdated = || follower.is_outdated();
+                keep_open(&stop_thread, "speaker", first, is_outdated, open, |since| {
                     unheard.pass(&queue_thread, &events_tx, since);
                 });
             })
@@ -588,14 +608,11 @@ fn gain(percent: u8) -> f32 {
 }
 
 fn open_output(
+    device: &cpal::Device,
     queue: Arc<Mutex<Queue>>,
     volume: Arc<AtomicU8>,
     events: UnboundedSender<PlaybackEvent>,
 ) -> Result<(cpal::Stream, Lost), AudioError> {
-    let host = cpal::default_host();
-    let device = host
-        .default_output_device()
-        .ok_or(AudioError::NoDevice("output"))?;
     let supported = device
         .default_output_config()
         .map_err(device_err("output config"))?;
@@ -806,7 +823,7 @@ mod tests {
                 Err(AudioError::NoDevice("output"))
             }
         };
-        keep_open(&stop, "test", ((), first), open, |_| waited += 1);
+        keep_open(&stop, "test", ((), first), || false, open, |_| waited += 1);
         assert_eq!(opened, 2, "tries again after a failure");
         assert!(waited > 0);
     }

@@ -8,13 +8,14 @@ use egui::{Key, Pos2, Rect, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
-    Accessory, Activity, AlarmItem, BlossomColor, BoardResult, CatchItem, DiaryPage, FigureVoice,
-    FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem,
-    TaskItem, Temperament, Together, UiLanguage, VoiceState, WeatherProblem,
+    Accessory, Activity, AlarmItem, AudioDevice, AudioUse, BlossomColor, BoardResult, CatchItem,
+    DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MemoryItem, MoodLabel, NeedBars,
+    OnlineFigure, SkillItem, TaskItem, Temperament, Together, UiLanguage, VoiceState,
+    WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, Bond, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page, Question, Settings,
-    SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
+    Album, AudioDevices, Bond, FigureEntry, FoodView, GarmentEntry, Hours, InnerLife, Page,
+    Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -45,6 +46,21 @@ fn input() -> UiInput {
             state: VoiceState::Ready,
             can_listen: true,
             thinks: true,
+        }),
+        audio: Some(AudioDevices {
+            outputs: vec![AudioDevice {
+                id: "speakers".into(),
+                name: "Lautsprecher (Realtek)".into(),
+            }],
+            inputs: vec![AudioDevice {
+                id: "array".into(),
+                name: "Mikrofonarray (Realtek)".into(),
+            }],
+            output: None,
+            input: Some(AudioDevice {
+                id: "headset".into(),
+                name: "Headset (USB)".into(),
+            }),
         }),
         mood: Some(MoodLabel::Cheerful),
         bond: Some(Bond {
@@ -516,6 +532,7 @@ fn settings_pages_are_reached_and_left() {
     assert_eq!(h.state().ui.page(), Page::Languages);
     click(&mut h, "Zurück");
     click(&mut h, "Verhalten");
+    events(&mut h);
     click(&mut h, "Erinnerungen ansehen");
     assert_eq!(events(&mut h), [UiEvent::MemoriesRequested]);
 }
@@ -593,6 +610,34 @@ fn the_voice_can_be_chosen_where_there_is_a_choice() {
     input.settings.figure_voice = None;
     let h = open(input, Page::Voice);
     assert!(h.query_by_label("Ono Anna").is_none());
+}
+
+#[test]
+fn speakers_and_microphone_are_chosen_apart() {
+    let mut h = open(input(), Page::Voice);
+    click(&mut h, "Wiedergabegerät: Wie im System");
+    assert_eq!(h.state().ui.page(), Page::Speakers);
+    assert_eq!(events(&mut h), [UiEvent::AudioDevicesRequested]);
+    click(&mut h, "Lautsprecher (Realtek)");
+    let chosen = |what, id: Option<&str>| UiEvent::AudioDeviceChosen(what, id.map(str::to_owned));
+    assert_eq!(events(&mut h), [chosen(AudioUse::Output, Some("speakers"))]);
+    click(&mut h, "Zurück");
+    assert_eq!(h.state().ui.page(), Page::Voice);
+    events(&mut h);
+
+    // The chosen microphone is unplugged: it is still named.
+    click(&mut h, "Aufnahmegerät: Headset (USB)");
+    assert_eq!(h.state().ui.page(), Page::Microphones);
+    assert!(h.query_by_label_contains("gerade nicht da").is_some());
+    events(&mut h);
+    click(&mut h, "Wie im System");
+    assert_eq!(events(&mut h), [chosen(AudioUse::Input, None)]);
+
+    // Without sound there is nothing to choose.
+    let mut input = input();
+    input.audio = None;
+    let h = open(input, Page::Voice);
+    assert!(h.query_by_label_contains("Wiedergabegerät").is_none());
 }
 
 #[test]

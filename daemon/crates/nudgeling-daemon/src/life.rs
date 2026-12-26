@@ -15,6 +15,7 @@ use std::time::Duration;
 use chrono::{Local, NaiveDate};
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::hello::{News, Wants};
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
@@ -34,7 +35,7 @@ use nudgeling_protocol::{
     UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, oneshot, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -48,6 +49,7 @@ use crate::ipc::StageHub;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::playtime::is_short;
+use crate::recollection;
 use crate::reflexes::{Games, Reflexes};
 use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
@@ -72,6 +74,10 @@ const ALARM_BUBBLE_MS: u32 = 20_000;
 const VOICE_PATIENCE: Duration = Duration::from_secs(120);
 const STROLL_SPEED_PX: f32 = 160.0;
 /// Longest wait for a hidden figure to be back.
+/// A greeting waits this long for the weather ...
+const LOOKS_OUT_FOR: Duration = Duration::from_secs(6);
+/// ... and for a sentence of the language model about the days before.
+const THINKS_BACK_FOR: Duration = Duration::from_secs(10);
 const COMES_WITHIN: Duration = Duration::from_secs(15);
 
 /// Running number of the day, for the windows in use.
@@ -448,6 +454,8 @@ pub struct Life {
     faces: Arc<AtomicU64>,
     /// The voice is still loading; greetings and alarms wait until then.
     voice_wait: Arc<Mutex<Option<Instant>>>,
+    /// What it finds out for the greeting that is due.
+    news: Arc<Mutex<Option<oneshot::Receiver<News>>>>,
     initiative: Arc<Mutex<Initiative>>,
     nudges: Option<(Arc<ActionRunner>, SharedSettings)>,
     notices: Arc<Mutex<Notices>>,
@@ -543,6 +551,7 @@ impl Life {
             stage: Arc::default(),
             faces: Arc::default(),
             voice_wait: Arc::default(),
+            news: Arc::default(),
             initiative: Arc::new(Mutex::new(Initiative::new(Now::at(&Local::now()).ms))),
             nudges: None,
             notices: Arc::default(),
@@ -1970,11 +1979,31 @@ impl Life {
             settings.reads_titles,
         );
         let (scene, song) = self.hear_song(seen).await;
-        // In the quiet hours it answers but starts nothing.
+        // With idle detection it knows whether anybody is there to be greeted.
+        let is_there = idle.is_none() || lock(&self.companion).user_present(now);
+        let news = if is_there {
+            let Some(news) = self.news_for_greeting(now) else {
+                return;
+            };
+            news
+        } else {
+            News::default()
+        };
+        // In the quiet hours it answers and greets without a sound, but starts
+        // nothing.
         if quiet {
             let joy = lock(&self.companion).take_granted();
             if let Some(joy) = joy {
                 self.react(joy);
+                return;
+            }
+            // Without a figure nobody would see it.
+            let may_greet = is_there && has_stage;
+            let greeting = may_greet
+                .then(|| lock(&self.companion).take_greeting(now, &news))
+                .flatten();
+            if let Some(greeting) = greeting {
+                self.greets_quietly(&greeting);
             }
             return;
         }
@@ -1986,13 +2015,13 @@ impl Life {
         let doing = self.pastimes.doing();
         let (reaction, idea) = {
             let mut companion = lock(&self.companion);
-            if idle.is_some() && !companion.user_present(now) {
+            if !is_there {
                 return;
             }
             companion.set_mood(mood);
             let mut reaction = companion
                 .take_granted()
-                .or_else(|| companion.take_greeting(now))
+                .or_else(|| companion.take_greeting(now, &news))
                 .or_else(|| companion.take_level_up())
                 .or_else(|| companion.take_skill_up())
                 .or_else(|| companion.take_occasion(now));
@@ -2074,6 +2103,112 @@ impl Life {
     /// There is a model on this machine that can see.
     pub fn gets_eyes(&self, eyes: Eyes) {
         let _ = self.eyes.set(eyes);
+    }
+
+    /// What it can tell in the greeting that is due; `None` while it still
+    /// looks for that. It looks in the background, so nothing waits for it.
+    fn news_for_greeting(&self, now: Now) -> Option<News> {
+        let mut pending = self.news.lock().unwrap_or_else(PoisonError::into_inner);
+        let wants = lock(&self.companion).greeting_due(now).unwrap_or_default();
+        if wants == Wants::default() {
+            *pending = None;
+            return Some(News::default());
+        }
+        if let Some(answer) = pending.as_mut() {
+            let news = match answer.try_recv() {
+                Ok(news) => news,
+                Err(oneshot::error::TryRecvError::Empty) => return None,
+                Err(oneshot::error::TryRecvError::Closed) => News::default(),
+            };
+            *pending = None;
+            return Some(news);
+        }
+        let (tell, answer) = oneshot::channel();
+        *pending = Some(answer);
+        let life = self.clone();
+        tokio::spawn(async move {
+            let (weather, past) = tokio::join!(
+                async {
+                    let look = tokio::time::timeout(LOOKS_OUT_FOR, life.looks_out(now));
+                    look.await.ok().flatten()
+                },
+                async {
+                    let think = tokio::time::timeout(THINKS_BACK_FOR, life.thinks_back(now));
+                    think.await.ok().flatten()
+                },
+            );
+            let _ = tell.send(News {
+                weather: weather.filter(|_| wants.weather),
+                past: past.filter(|_| wants.past),
+            });
+        });
+        None
+    }
+
+    /// The weather for a greeting, if the user named a place.
+    async fn looks_out(&self, now: Now) -> Option<Topic> {
+        if !self.weather.has_place() {
+            return None;
+        }
+        let report = match self.weather.report().await {
+            Ok(report) => report,
+            Err(err) => {
+                tracing::debug!("a greeting without the weather: {err}");
+                return None;
+            }
+        };
+        let topic = report.greets(now.hour().into());
+        // Said once is enough for the day.
+        if report.today.stirs().is_some() && report.today.sky == report.sky {
+            self.lock_senses().feels_at = Some(now.ms + FEELS_EVERY_MS);
+            // The day of the figure begins later than that of the weather.
+            let today = Local::now().date_naive();
+            self.weather.thought_about(today).await;
+        }
+        topic
+    }
+
+    /// A sentence about what they talked about on the days before, if it may
+    /// remember that and has a language model. Gives way if the user talks.
+    async fn thinks_back(&self, now: Now) -> Option<String> {
+        let settings = self.settings();
+        let memory = self.memory.clone().filter(|_| settings.remembers_talks)?;
+        let conversation = self.conversation.get()?;
+        let llm = conversation.llm()?;
+        let pages = lock(&self.companion)
+            .state()
+            .journal
+            .pages()
+            .map(|page| (page.day, page.text.clone()))
+            .collect();
+        let talks = async {
+            while !conversation.is_busy() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        let language = settings.figure_language;
+        let sentence = tokio::select! {
+            biased;
+            () = talks => return None,
+            sentence = recollection::picks_up(llm.as_ref(), memory, pages, now.day, language) => {
+                sentence
+            }
+        };
+        // It pushed the usual prompt out of the server's cache.
+        let again = Arc::clone(conversation);
+        tokio::spawn(async move { again.warm_up().await });
+        sentence.unwrap_or_else(|err| {
+            tracing::debug!("a greeting without the language model: {err:#}");
+            None
+        })
+    }
+
+    /// Greets in the quiet hours: one sees it, but hears nothing.
+    fn greets_quietly(&self, greeting: &Reaction) {
+        self.show(greeting);
+        if let Some(line) = &greeting.line {
+            self.bubble(line, bubble_ms(line));
+        }
     }
 
     /// The game to say something about, if it is time, and what it said before.
@@ -2746,6 +2881,83 @@ mod tests {
         life.voice_loading();
         life.voice_settled();
         assert!(!life.waits_for_voice());
+    }
+
+    /// Reaches the point where a greeting on a new day is due.
+    fn comes_on_a_new_day(life: &Life) -> Now {
+        let before = Now::at(&Local::now());
+        let mut next = before;
+        next.ms += 24 * 3_600_000;
+        next.day = before.day.succ_opt().expect("day");
+        let mut companion = lock(life.companion());
+        companion.user_active(before);
+        companion.take_greeting(before, &News::default());
+        companion.user_active(next);
+        drop(companion);
+        next
+    }
+
+    #[tokio::test]
+    async fn a_greeting_waits_for_the_weather_and_mentions_it_once() {
+        use crate::weather::{Day, Sky};
+        let snow = Day {
+            sky: Sky::Snow,
+            low: -3,
+            high: 1,
+        };
+        let life = life(Arc::new(MockDesktop::new()), memory());
+        let life = life.with_weather(Weather::knowing(snow));
+        let nothing = Some(News::default());
+        let now = Now::at(&Local::now());
+        assert_eq!(life.news_for_greeting(now), nothing, "nobody came");
+        let now = comes_on_a_new_day(&life);
+        assert_eq!(life.news_for_greeting(now), None, "looks out first");
+        let news = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                if let Some(news) = life.news_for_greeting(now) {
+                    return news;
+                }
+            }
+        })
+        .await
+        .expect("an answer");
+        assert_eq!(news.weather, Some(Topic::GreetSnow));
+        assert_eq!(news.past, None, "without a language model");
+        let today = Local::now().date_naive();
+        assert!(!life.weather.is_curious(today), "said so already");
+        let greeting = lock(life.companion()).take_greeting(now, &news);
+        assert!(greeting.and_then(|g| g.line).is_some());
+        assert_eq!(life.news_for_greeting(now), nothing);
+    }
+
+    #[tokio::test]
+    async fn greets_in_the_quiet_hours_without_starting_anything() {
+        let desktop = Arc::new(MockDesktop::new());
+        desktop.set_idle_time(Duration::ZERO);
+        let settings = SharedSettings::new(Settings {
+            quiet_hours: nudgeling_protocol::QuietHours { from: 0, to: 1440 },
+            ..Settings::default()
+        });
+        let runner = Arc::new(ActionRunner::new(
+            Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
+            StageHub::new(),
+            crate::actions::ActionConfig::default(),
+        ));
+        let life = life(desktop, memory()).with_nudges(runner, settings);
+        let mut commands = life.hub.subscribe_commands();
+        let mut bubbles = move || {
+            let mut said = 0;
+            while let Ok(command) = commands.try_recv() {
+                said += usize::from(matches!(command, DaemonToStage::ShowBubble { .. }));
+            }
+            said
+        };
+        life.hub.pretend_stage();
+        life.tick(&mut Bell::new()).await;
+        assert_eq!(bubbles(), 1);
+        life.tick(&mut Bell::new()).await;
+        assert_eq!(bubbles(), 0, "once");
     }
 
     #[tokio::test]

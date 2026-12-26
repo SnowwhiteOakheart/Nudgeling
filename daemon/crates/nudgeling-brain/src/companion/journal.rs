@@ -1,7 +1,7 @@
 //! Its diary: what happened on a day is counted, and in the evening it becomes
 //! a page with a few sentences.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use nudgeling_protocol::UiLanguage;
@@ -21,6 +21,9 @@ const EARLIEST: u16 = 18 * 60;
 const WORTH_IT: usize = 2;
 /// A page without a language model has at most so many sentences.
 const SENTENCES: usize = 4;
+
+/// It can come back to what happened so many days ago.
+const PAST_DAYS: i64 = 14;
 
 /// What happened on one day, and how often.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +53,8 @@ pub struct Journal {
     written: Option<NaiveDate>,
     /// Newest last.
     pages: Vec<JournalPage>,
+    /// What happened on the last days, for a greeting. Goes with the page.
+    past: BTreeMap<NaiveDate, BTreeSet<First>>,
 }
 
 impl Journal {
@@ -65,6 +70,9 @@ impl Journal {
         });
         let count = notes.counts.entry(what).or_default();
         *count = count.saturating_add(1);
+        self.past.entry(day).or_default().insert(what);
+        self.past
+            .retain(|then, _| (day - *then).num_days() < PAST_DAYS);
     }
 
     /// Notes of another day are late.
@@ -115,9 +123,20 @@ impl Journal {
 
     /// `true` if there was one.
     pub(super) fn tear_out(&mut self, day: NaiveDate) -> bool {
+        self.past.remove(&day);
         let before = self.pages.len();
         self.pages.retain(|page| page.day != day);
         self.pages.len() < before
+    }
+
+    /// What happened on the days before `today`: the latest day first, and of
+    /// each day what is worth most.
+    pub(super) fn past(&self, today: NaiveDate) -> impl Iterator<Item = (NaiveDate, First)> {
+        self.past.range(..today).rev().flat_map(|(day, all)| {
+            let mut all: Vec<First> = all.iter().copied().collect();
+            all.sort_by_key(|what| std::cmp::Reverse(rarity(*what)));
+            all.into_iter().map(|what| (*day, what))
+        })
     }
 
     /// Its pages, newest first.
