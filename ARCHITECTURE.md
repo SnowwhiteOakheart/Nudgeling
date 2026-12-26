@@ -51,6 +51,9 @@ For the user it is one program: `nudgeling` (`src/bin/nudgeling.rs`, no terminal
 as a child. "Beenden" in the menu (`quit_requested`) or closing the stage ends the daemon and with it the
 model servers; if the stage cannot be kept running, the program says so and ends. `package.ps1` puts it into one folder:
 `Nudgeling.exe`, `nudgeling-stage.exe` and `avatars/`. `StageCommand::find` looks for the stage beside the program or one
+folder above it (examples and tests of a checkout). `package-linux.sh` packs the same programs, `avatars/`, licences,
+a desktop entry and `add-to-menu.sh` (files in `packaging/linux/`) into a `tar.gz`. There is no AppImage: its program runs from a
+mount that changes with every start, which the autostart entry cannot name.
 
 ### Everyday running
 

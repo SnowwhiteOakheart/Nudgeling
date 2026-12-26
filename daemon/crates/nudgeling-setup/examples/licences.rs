@@ -1,6 +1,7 @@
-//! Writes the licences of everything inside the program, as `package.ps1`
-//! puts them beside it (from `daemon/`):
-//! `cargo run -p nudgeling-setup --example licences -- <out.txt>`.
+//! Writes the licences of everything inside the program, as `package.ps1` and
+//! `package-linux.sh` put them beside it (from `daemon/`):
+//! `cargo run -p nudgeling-setup --example licences -- <out.txt> [target]`.
+//! The target is that of the Windows program unless another is named.
 //!
 //! Fails if a crate has no known licence, so that nothing slips through.
 
@@ -13,7 +14,7 @@ use anyhow::{Context, bail, ensure};
 use nudgeling_setup::catalog::{MODELS, RUNTIMES};
 use serde_json::Value;
 
-const TARGET: &str = "x86_64-pc-windows-msvc";
+const WINDOWS: &str = "x86_64-pc-windows-msvc";
 const PROGRAMS: [&str; 3] = ["nudgeling-daemon", "nudgeling-stage", "nudgeling-setup"];
 const APACHE: &str = "Apache-2.0";
 /// One of these is enough for a part of a crate.
@@ -52,10 +53,11 @@ struct Part {
 
 fn main() -> anyhow::Result<()> {
     let out = std::env::args().nth(1).context("which file?")?;
+    let target = std::env::args().nth(2).unwrap_or_else(|| WINDOWS.into());
     // Each text once, with everybody who uses it.
     let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut without = Vec::new();
-    let parts = parts()?;
+    let parts = parts(&target)?;
     ensure!(parts.len() > 100, "cargo lists too few crates");
     for part in &parts {
         ensure!(
@@ -146,7 +148,7 @@ fn page(texts: &BTreeMap<String, Vec<String>>) -> anyhow::Result<String> {
 }
 
 /// All crates that end up in the programs, without our own.
-fn parts() -> anyhow::Result<Vec<Part>> {
+fn parts(target: &str) -> anyhow::Result<Vec<Part>> {
     let mut tree = vec![
         "tree",
         "--locked",
@@ -156,7 +158,7 @@ fn parts() -> anyhow::Result<Vec<Part>> {
         "none",
         "--no-dedupe",
     ];
-    tree.extend(["--target", TARGET, "--format", "{p}"]);
+    tree.extend(["--target", target, "--format", "{p}"]);
     tree.extend(PROGRAMS.iter().flat_map(|name| ["-p", *name]));
     let tree = cargo(&tree)?;
     let metadata = cargo(&[
@@ -164,7 +166,7 @@ fn parts() -> anyhow::Result<Vec<Part>> {
         "--locked",
         "--format-version=1",
         "--filter-platform",
-        TARGET,
+        target,
     ])?;
     let metadata: Value = serde_json::from_str(&metadata)?;
     let mut parts = BTreeMap::new();
