@@ -31,6 +31,8 @@ pub(super) enum Side {
 #[derive(Debug)]
 pub(super) struct Scene<'a> {
     pub(super) host: &'a str,
+    /// What the figure is like; may be empty.
+    pub(super) host_is: &'a str,
     pub(super) guest: Option<&'a str>,
     pub(super) manner: Manner,
     pub(super) hour: u32,
@@ -47,19 +49,23 @@ impl Scene<'_> {
             .unwrap_or(prompts.pick("eine andere Figur", "another figure"));
         let (host, manner) = (self.host, self.manner.describe(prompts));
         let told = self.told.join(" ");
+        let host_is = match self.host_is {
+            "" => String::new(),
+            is => format!(" {} {is}.", prompts.pick("A ist", "A is")),
+        };
         let name = language.name();
         let task = match prompts {
             UiLanguage::De => format!(
                 "Du schreibst einen winzigen Dialog zwischen zwei kleinen Figuren, die auf einem \
                  Computerbildschirm wohnen. A ist {host} und wohnt hier. B ist {guest}, zu Besuch \
-                 und {manner}. Schreib auf {name} genau 4 Zeilen, abwechselnd, B fängt an, jede \
+                 und {manner}.{host_is} Schreib auf {name} genau 4 Zeilen, abwechselnd, B fängt an, jede \
                  Zeile beginnt mit \"A:\" oder \"B:\". Je Zeile ein kurzer Satz, fröhlich, \
                  harmlos und für Kinder geeignet. Keine Regieanweisungen, keine Emojis, nichts \
                  über Menschen, die zuschauen."
             ),
             UiLanguage::En => format!(
                 "You write a tiny dialogue between two little figures who live on a computer \
-                 screen. A is {host} and lives here. B is {guest}, visiting and {manner}. Write \
+                 screen. A is {host} and lives here. B is {guest}, visiting and {manner}.{host_is} Write \
                  exactly 4 lines in {name}, taking turns, B begins, each line starts with \"A:\" \
                  or \"B:\". One short sentence per line, cheerful, harmless and fit for children. \
                  No stage directions, no emojis, nothing about people who are watching."
@@ -176,6 +182,7 @@ mod tests {
     fn scene(told: &[String]) -> Scene<'_> {
         Scene {
             host: "Mira",
+            host_is: "frech",
             guest: Some("Rin"),
             manner: Manner::Shy,
             hour: 15,

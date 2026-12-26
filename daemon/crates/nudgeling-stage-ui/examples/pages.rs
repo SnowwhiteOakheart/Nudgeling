@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
-    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, Temperament,
-    UiLanguage, VoiceState,
+    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, UiLanguage,
+    VoiceState,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, FigureEntry, Hours, Page, Settings, Shortcuts, Ui, UiInput, Voice,
@@ -45,7 +45,6 @@ fn input(language: UiLanguage) -> UiInput {
                 UiLanguage::De => Language::De,
                 UiLanguage::En => Language::En,
             },
-            temperament: Temperament::Curious,
             reads_titles: true,
             notices_typing: true,
             dances_along: true,

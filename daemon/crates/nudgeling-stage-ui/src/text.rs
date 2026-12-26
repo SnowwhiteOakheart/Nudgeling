@@ -3,7 +3,7 @@
 
 use nudgeling_protocol::{
     Accessory, Activity, BlossomColor, FigureVoice, Food, Language, MakesRoom, MoodLabel,
-    Temperament, UiLanguage,
+    UiLanguage,
 };
 
 macro_rules! texts {
@@ -163,12 +163,9 @@ texts! {
     Curiosity: "Neues", "News";
     WishesFor: "Wunsch", "Wish";
     Character: "Charakter", "Character";
-    CharacterHelp: "Bestimmt, was die Figur am liebsten tut.", "Decides what the figure likes to do.";
-    Curious: "Neugierig", "Curious";
-    Lazy: "Gemütlich", "Easygoing";
-    PlayfulKind: "Verspielt", "Playful";
-    Cuddly: "Anhänglich", "Cuddly";
-    Shy: "Schüchtern", "Shy";
+    CharacterHelp: "Wächst langsam damit, wie du mit der Figur umgehst. Jede Figur hat ihren eigenen.", "Grows slowly with how you treat the figure. Every figure has its own.";
+    CharacterReset: "Auf Ursprung zurücksetzen", "Back to its origin";
+    CharacterResetSure: "Wirklich? Alles Gelernte geht verloren", "Really? All it learned is lost";
     ReadTitles: "Fenstertitel ansehen", "Look at window titles";
     ReadTitlesHelp: "Erkennt daran grob, was du gerade machst. Dafür wird kein Titel gespeichert.", "Tells roughly what you are doing. No title is stored for that.";
     RememberTitles: "Fenstertitel merken", "Remember window titles";
@@ -421,18 +418,6 @@ pub const fn makes_room(choice: MakesRoom) -> (T, T) {
         MakesRoom::Always => (T::MakesRoomAlways, T::MakesRoomAlwaysHelp),
         MakesRoom::Auto => (T::MakesRoomAuto, T::MakesRoomAutoHelp),
         MakesRoom::Never => (T::MakesRoomNever, T::MakesRoomNeverHelp),
-    }
-}
-
-/// Name of a character.
-#[must_use]
-pub const fn temperament(temperament: Temperament) -> T {
-    match temperament {
-        Temperament::Curious => T::Curious,
-        Temperament::Lazy => T::Lazy,
-        Temperament::Playful => T::PlayfulKind,
-        Temperament::Cuddly => T::Cuddly,
-        Temperament::Shy => T::Shy,
     }
 }
 

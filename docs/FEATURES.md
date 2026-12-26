@@ -75,7 +75,7 @@ a will of its own, but gives in when you ask again.
 
 * **Needs and moods.** Energy, hunger, closeness, fun and curiosity change over the day and decide what it feels like doing. It cannot starve
   unless you switch on strict needs.
-* **Five temperaments:** curious, easygoing, playful, cuddly or shy.
+* **A character that grows:** cheeky, cocky, proud, moody, affectionate or shy. Every figure starts with its own, and how you treat it shapes it over weeks.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
 * **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.
 * **Wishes.** Now and then it would like something: a snack, a game, or just some company.
@@ -90,7 +90,7 @@ a will of its own, but gives in when you ask again.
   headphones and hats come with the friendship.
 * **A name of your choice.** It is called what its file says until you name it: in the menu or with "I'll call you Lumi".
 * **It knows what it looks like.** With a vision model it looks at itself, notices new clothes and can answer "What color are your eyes?"
-* **Size, language, voice and temperament** are set in the menu.
+* **Size, language and voice** are set in the menu.
 
 ![The Figure page of the settings.](images/settings.png)
 

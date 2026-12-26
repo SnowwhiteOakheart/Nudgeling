@@ -114,9 +114,11 @@ impl Stay<'_> {
             self.rest(&has_whispered).await;
             self.come_near(self.apart(), CLOSE_ENOUGH).await;
             if turn > 0 {
-                let manner = Manner::of(&self.file).fits();
-                let special = if turn == 1 { Some(manner) } else { sky };
-                self.talks(special, sky).await;
+                let special = (turn == 1).then(|| self.manner().fits()).or(sky);
+                // Who clashes, or gets along well, shows it.
+                if turn > 1 || self.shows_chemistry().await.is_none() {
+                    self.talks(special, sky).await;
+                }
                 self.rest(&has_whispered).await;
             }
             self.does(deed).await;
@@ -132,6 +134,19 @@ impl Stay<'_> {
         if let Some(record) = record.as_mut() {
             change(record);
         }
+    }
+
+    /// How the visitor behaves.
+    fn manner(&self) -> Manner {
+        lock(self.visits.life.companion()).manner_of(&self.file)
+    }
+
+    /// A few words that only these two characters would say to each other.
+    async fn shows_chemistry(&self) -> Done {
+        let words = lock(self.visits.life.companion()).chemistry_words(&self.file);
+        let (says, answer) = words?;
+        self.says(Side::Guest, &says).await?;
+        self.says(Side::Host, &answer).await
     }
 
     fn did(&self, deed: Deed) {
@@ -350,7 +365,7 @@ impl Stay<'_> {
     /// has something else to do, waving was enough.
     async fn greets(&self) {
         // Who is shy does not hug strangers.
-        let open = if Manner::of(&self.file) == Manner::Shy && self.friend.level() < 2 {
+        let open = if self.manner() == Manner::Shy && self.friend.level() < 2 {
             &GREETINGS[1..]
         } else {
             &GREETINGS[..]
@@ -469,10 +484,14 @@ impl Stay<'_> {
         self.is_free().await?;
         let llm = conversation.llm()?;
         let host = self.visits.identity.name();
+        let traits = lock(self.visits.life.companion()).traits().showing();
+        let prompts = self.language().of_prompts();
+        let host_is: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
         let scene = Scene {
             host: &host,
+            host_is: &host_is.join(", "),
             guest: self.name.as_deref(),
-            manner: Manner::of(&self.file),
+            manner: self.manner(),
             hour: now.hour().into(),
             told,
             are_friends: self.friend.level() > 0,
@@ -579,7 +598,7 @@ impl Stay<'_> {
     }
 
     async fn dance(&self) -> Done {
-        let asks = if Manner::of(&self.file) == Manner::Dancer {
+        let asks = if self.manner() == Manner::Dancer {
             Side::Guest
         } else {
             self.either()

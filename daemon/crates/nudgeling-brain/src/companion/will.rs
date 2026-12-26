@@ -28,14 +28,15 @@ pub(super) struct Will {
 }
 
 impl Will {
-    /// `None`: it does it. `hard`: takes strength, not just a nod.
+    /// `None`: it does it. `hard`: takes strength, not just a nod. How
+    /// stubborn it is by its character is a factor on that of its temperament.
     pub(super) fn excuse(
         &mut self,
         now_ms: i64,
         hard: bool,
         grumpy: bool,
         needs: Levels,
-        temperament: Temperament,
+        (temperament, stubbornness): (Temperament, f32),
         rng: &mut XorShift,
     ) -> Option<Excuse> {
         // Whoever insists gets it.
@@ -58,7 +59,7 @@ impl Will {
             Temperament::Playful | Temperament::Cuddly => 0.6,
             _ => 1.0,
         };
-        let chance = ((whim + tired + cross) * stubborn).min(MOST);
+        let chance = ((whim + tired + cross) * stubborn * stubbornness).min(MOST);
         if rng.next_f32() >= chance {
             return None;
         }
@@ -89,7 +90,7 @@ mod tests {
         (0..1000)
             .filter(|_| {
                 Will::default()
-                    .excuse(0, hard, grumpy, needs, temperament, &mut rng)
+                    .excuse(0, hard, grumpy, needs, (temperament, 1.0), &mut rng)
                     .is_some()
             })
             .count()
@@ -116,8 +117,9 @@ mod tests {
         };
         let mut rng = XorShift::new(3);
         let mut will = Will::default();
-        let mut ask =
-            |will: &mut Will, ms| will.excuse(ms, true, false, needs, Temperament::Lazy, &mut rng);
+        let mut ask = |will: &mut Will, ms| {
+            will.excuse(ms, true, false, needs, (Temperament::Lazy, 1.0), &mut rng)
+        };
         let mut refused = 0;
         for i in 0..200 {
             let at = i * 10 * GIVES_IN_MS;

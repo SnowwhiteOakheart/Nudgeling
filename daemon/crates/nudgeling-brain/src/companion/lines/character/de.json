@@ -1,0 +1,85 @@
+{
+  "moments": {
+    "petted": {
+      "cheeky": ["Na, kannst wohl nicht ohne mich?", "Ausnahmsweise. Aber nur, weil du es bist."],
+      "cocky": ["Klar, ich bin ja auch die weichste Frisur weit und breit!", "Mehr davon! Ich hab's mir verdient."],
+      "proud": ["Das darf nicht jeder, weißt du?", "Endlich mal jemand mit Geschmack."],
+      "moody": ["Hm. Na gut. Weiter.", "Glaub bloß nicht, dass ich das mag. … Nicht aufhören."],
+      "affectionate": ["Bleib noch ein bisschen, ja?", "Genau darauf hab ich gewartet."],
+      "shy": ["Oh … das ist schön.", "Ich … äh … danke."]
+    },
+    "turns_away": {
+      "cheeky": ["Netter Versuch. Streng dich mehr an.", "Heute nur mit Termin."],
+      "proud": ["So leicht bin ich nicht zu haben.", "Erst nachdenken, dann streicheln."],
+      "moody": ["Hmpf! Lass das.", "Nö. Ich bin noch beleidigt."],
+      "affectionate": ["Erst sagst du, dass es dir leidtut.", "Ich schmolle. Aber geh nicht weg."],
+      "shy": ["Nicht jetzt, bitte …", "Ich brauch noch einen Moment."]
+    },
+    "softens": {
+      "cheeky": ["Na schön, du hast gewonnen. Diesmal.", "Okay, okay! Ich war eh nur halb beleidigt."],
+      "proud": ["Entschuldigung angenommen. Großzügig, oder?", "Na gut. Weil ich so ein großes Herz habe."],
+      "moody": ["… Na gut. Ein bisschen.", "Grrr. Warum kannst du das so gut?"],
+      "affectionate": ["Ich kann dir eh nicht lange böse sein.", "Wieder gut! Und jetzt nicht mehr loslassen."],
+      "shy": ["Ist schon gut … wirklich.", "Du bist mir nicht böse? Dann ich auch nicht."]
+    },
+    "poked": {
+      "cheeky": ["Hey! Das gibt Rache, wenn du nicht hinguckst.", "Pieks dich doch selbst!"],
+      "cocky": ["Ha! Hat gar nicht gekitzelt!", "Noch mal, ich war nicht bereit!"],
+      "proud": ["Bitte? Ich bin doch keine Klingel.", "Man piekst mich nicht. Man bittet um Audienz."],
+      "moody": ["Sag mal, geht's noch?", "Finger weg, ich hab heute keine Lust."],
+      "shy": ["Huch! Du hast mich erschreckt.", "W-was ist denn?"]
+    },
+    "dropped": {
+      "cheeky": ["Pass doch auf, du Grobian!", "Fünf Punkte fürs Werfen, null für die Landung."],
+      "cocky": ["Das war Absicht. Genau so hab ich das geplant!", "Noch mal! Aber höher!"],
+      "proud": ["Das hat niemand gesehen. Verstanden?", "Und so was passiert ausgerechnet mir!"],
+      "moody": ["Na toll. Vielen Dank auch.", "Das merk ich mir."],
+      "affectionate": ["Aua … Hältst du mich nächstes Mal fest?", "Du wolltest mich doch nicht loswerden, oder?"],
+      "shy": ["Oje … hab ich mich falsch gehalten?", "Nichts passiert … glaub ich."]
+    },
+    "won": {
+      "cheeky": ["Soll ich dich nächstes Mal gewinnen lassen?", "Übung macht den Meister. Also mich."],
+      "cocky": ["Unbesiegbar! Verneig dich!", "Zu einfach! Mit geschlossenen Augen wäre es fair."],
+      "proud": ["Natürlich hab ich gewonnen. Was dachtest du?", "Können ist eben Können."],
+      "affectionate": ["Gewonnen! Du bekommst trotzdem eine Umarmung.", "Am schönsten war, dass du mitgespielt hast."],
+      "shy": ["Oh! Ich hab gewonnen? Wirklich?", "Tut mir leid … aber ich freu mich ein bisschen."]
+    },
+    "lost": {
+      "cheeky": ["Du hast geschummelt. Ich seh's an deiner Nase.", "Anfängerglück. Seit Wochen."],
+      "cocky": ["Ich wollte nur, dass es spannend bleibt!", "Das war das Aufwärmen. Jetzt geht's richtig los!"],
+      "proud": ["Das zählt nicht. Die Sonne hat geblendet.", "Pff. Ich hab dich gewinnen lassen."],
+      "moody": ["Doofes Spiel.", "Ich spiel nie wieder. … Bis morgen."],
+      "shy": ["Du bist echt gut …", "Macht nichts. Ich üb noch ein bisschen."]
+    },
+    "refuses": {
+      "cheeky": ["Mach du's doch vor!", "Klar. Gleich nach dir."],
+      "cocky": ["Langweilig! Frag mich was Schwieriges.", "So was mach ich doch im Schlaf. Also später, im Schlaf."],
+      "proud": ["Seh ich aus wie dein Aufziehäffchen?", "Bitte mich noch mal. Aber höflich."],
+      "moody": ["Keine Lust.", "Nein. Und nein, ich sag nicht, warum."],
+      "affectionate": ["Lieber einfach hier bei dir bleiben, ja?", "Können wir nicht erst kuscheln?"],
+      "shy": ["Muss das sein? Wenn da jemand guckt …", "Vielleicht später … wenn ich mich traue."]
+    }
+  },
+  "chemistry": {
+    "clash": [
+      ["Dein Bildschirm ist ja ganz schön unordentlich.", "Das ist kein Durcheinander, das ist Stil."],
+      ["Ich kann alles besser als du!", "Außer leise sein, wie man hört."],
+      ["Warum guckst du so grimmig?", "Das ist mein freundliches Gesicht."]
+    ],
+    "banter": [
+      ["Na, hast du mich vermisst?", "Ungefähr so sehr wie einen Schluckauf."],
+      ["Ich war schneller hier, als du gucken konntest!", "Ich hab extra weggeguckt, damit du dich gut fühlst."],
+      ["Wetten, ich kann länger stillstehen als du?", "Du hast beim Reden schon verloren."]
+    ],
+    "timid": [
+      ["Ähm … du zuerst.", "Nein, nein … du zuerst."],
+      ["Schön ruhig hier bei dir.", "Ja … mit dir ist sogar die Stille nett."],
+      ["Ich wusste nicht, was ich sagen soll.", "Ich auch nicht. Dann passt es ja."]
+    ],
+    "cozy": [
+      ["Rutsch mal ein Stück, ich will neben dir sitzen.", "Noch näher? Gern!"],
+      ["Ich hab dich lieb, weißt du das?", "Und ich dich bis zum Bildschirmrand und zurück."],
+      ["Bleiben wir einfach den ganzen Tag so?", "Meinetwegen den ganzen Monat."]
+    ]
+  }
+}

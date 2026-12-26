@@ -487,8 +487,8 @@ impl Companion {
 
     /// What they do when the figure of this file visits.
     pub fn plans_visit(&mut self, file: &str, has_music: bool) -> Vec<Deed> {
-        self.friend(file)
-            .plan(Manner::of(file), has_music, &mut self.rng)
+        let manner = self.manner_of(file);
+        self.friend(file).plan(manner, has_music, &mut self.rng)
     }
 
     /// The visit is over: it keeps in mind what they did.

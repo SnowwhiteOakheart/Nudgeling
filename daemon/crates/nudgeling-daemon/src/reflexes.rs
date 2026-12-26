@@ -706,7 +706,7 @@ impl Reflexes {
             match round.user_won().filter(|_| is_last) {
                 Some(true) => companion.words(Topic::RpsGameLost),
                 Some(false) => companion.words(Topic::RpsGameWon),
-                None => companion.round_over(round.user_won()),
+                None => companion.round_over(Now::at(&Local::now()), round.user_won()),
             }
         };
         Handled {

@@ -161,6 +161,7 @@ enum Sure {
     TearOut(usize),
     /// The picture of the first time in this place.
     RemovePhoto(usize),
+    ResetCharacter,
 }
 
 /// Top-left corner beside `body`, on the side with more room, inside `area`.

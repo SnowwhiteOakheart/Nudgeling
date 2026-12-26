@@ -265,9 +265,6 @@ pub enum DaemonToStage {
         /// Language the figure speaks and understands.
         #[serde(default)]
         figure_language: Language,
-        /// Its character.
-        #[serde(default)]
-        temperament: Temperament,
         /// It can starve and feel neglected, and the bond can fade.
         #[serde(default)]
         strict_needs: bool,
@@ -491,6 +488,14 @@ pub enum DaemonToStage {
         /// What it would like right now.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wish: Option<String>,
+    },
+
+    /// What it is like, for the menu. Sent after connecting and on change.
+    Character {
+        /// Short sentences.
+        lines: Vec<String>,
+        /// It has changed since it moved in, so it can go back to its origin.
+        has_changed: bool,
     },
 
     /// Alarms, timers and the pomodoro, for the menu. Sent after connecting
@@ -1533,9 +1538,6 @@ pub enum StageToDaemon {
         figure_language: Option<Language>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        temperament: Option<Temperament>,
-        /// See [`DaemonToStage::StageSettings`].
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         strict_needs: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1828,6 +1830,9 @@ pub enum StageToDaemon {
         /// [`DiaryPage::id`].
         id: String,
     },
+
+    /// The user takes the character of the figure back to its origin.
+    ResetCharacter,
 
     /// The user wants to know whether there are newer versions of the programs
     /// the models run in. The daemon answers in the bubble and asks before it

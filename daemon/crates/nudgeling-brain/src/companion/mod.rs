@@ -13,6 +13,7 @@ pub mod alarms;
 pub mod appointments;
 pub mod bond;
 mod calendar;
+pub mod character;
 mod diary;
 pub mod feeling;
 pub mod friends;
@@ -45,6 +46,8 @@ use serde::{Deserialize, Serialize};
 use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
+use character::words::Moment;
+use character::{Characters, Lesson};
 use feeling::{Feeling, Pleasure};
 use friends::Friends;
 use habits::Habits;
@@ -94,6 +97,11 @@ const COLLAPSES_AFTER_MS: i64 = 2 * 3_600_000;
 /// Strict needs: from this level on it complains, this often.
 const COMPLAINS: f32 = 0.8;
 const COMPLAINS_EVERY_MS: i64 = 30 * 60_000;
+/// Share of answers that come out of its character, with a trait at its
+/// strongest.
+const CHARACTER_SHARE: f32 = 0.6;
+/// Away for so many days it takes it personally.
+const LONG_AWAY_DAYS: i64 = 4;
 /// Strict needs: what neglect costs the bond.
 const FADES_PER_COMPLAINT: u32 = 2;
 const FADES_PER_DAY: u32 = 5;
@@ -180,6 +188,8 @@ pub struct CompanionState {
     pub skills: Skills,
     /// What it caught while fishing.
     pub catches: Collection,
+    /// Who the figures are and what became of them.
+    pub characters: Characters,
     /// Other figures that visited it.
     pub friends: Friends,
     /// First times.
@@ -314,15 +324,10 @@ impl Companion {
         }
     }
 
-    /// It has this character from now on.
+    /// What the user once chose; it only counts until a figure is there, see
+    /// [`Self::is_figure`].
     pub fn set_temperament(&mut self, temperament: Temperament) {
         self.temperament = temperament;
-    }
-
-    /// Its character.
-    #[must_use]
-    pub const fn temperament(&self) -> Temperament {
-        self.temperament
     }
 
     /// Strict needs: it can starve until it lies down, says that it feels
@@ -330,7 +335,7 @@ impl Companion {
     /// dies and nothing is lost for good either way.
     pub fn set_strict(&mut self, strict: bool) {
         if self.strict && !strict {
-            self.state.needs.relax(self.temperament);
+            self.state.needs.relax(self.temperament());
             self.state.starving_ms = 0;
             self.dirty = true;
         }
@@ -343,10 +348,16 @@ impl Companion {
     }
 
     /// Words after a round of a quick game; `None` = a draw.
-    pub fn round_over(&mut self, user_won: Option<bool>) -> String {
+    pub fn round_over(&mut self, now: Now, user_won: Option<bool>) -> String {
         match user_won {
-            Some(true) => self.words(Topic::RpsLost),
-            Some(false) => self.words(Topic::RpsWon),
+            Some(true) => {
+                let line = self.words(Topic::RpsLost);
+                self.has_lost(now, line)
+            }
+            Some(false) => {
+                let line = self.words(Topic::RpsWon);
+                self.has_won(now, line)
+            }
             None => self.lines().drawn(&mut self.speaker),
         }
     }
@@ -445,6 +456,9 @@ impl Companion {
                 let lost = days.saturating_mul(FADES_PER_DAY).min(FADES_AT_MOST);
                 self.state.bond.fade(lost);
             }
+            if visit.days_away >= LONG_AWAY_DAYS {
+                self.learns(Lesson::LeftAlone, now);
+            }
             if visit.new_day {
                 self.state.habits.arrived(now.minute);
                 self.dirty = true;
@@ -534,12 +548,14 @@ impl Companion {
     /// The user asks it to do something: `None` = it does it. `hard`: takes
     /// strength, not just a nod; `grumpy`: it is in a bad mood.
     pub fn excuse(&mut self, now: Now, hard: bool, grumpy: bool) -> Option<Excuse> {
+        let temperament = self.temperament();
+        let stubborn = self.stubbornness();
         self.will.excuse(
             now.ms,
             hard,
             grumpy,
             self.state.needs.levels,
-            self.temperament,
+            (temperament, stubborn),
             &mut self.rng,
         )
     }
@@ -588,12 +604,12 @@ impl Companion {
     /// `sleepy` whether it is drowsy.
     pub fn touched(&mut self, now: Now, petted: bool, sleepy: bool, spot: Option<f32>) -> Reaction {
         self.user_active(now);
-        let kind = self
-            .touch
-            .take(now.ms, petted, sleepy, self.temperament.minds_later());
+        let patient = self.is_patient();
+        let kind = self.touch.take(now.ms, petted, sleepy, patient);
         if matches!(kind, TouchReaction::Blush | TouchReaction::Melt) {
             self.care(now, Care::Pat);
             self.state.needs.happened(now, Happening::Petted);
+            self.learns(Lesson::Petted, now);
             self.pleased(now, Pleasure::Petted, Wish::Petting);
             self.first(now, First::Petted);
             if let Some(spot) = spot {
@@ -606,7 +622,7 @@ impl Companion {
     /// The user stroked it where it does not want to be. Never counts as care.
     pub fn touched_private(&mut self, now: Now, cross: bool, sleepy: bool) -> Reaction {
         self.user_active(now);
-        let patient = self.temperament.minds_later();
+        let patient = self.is_patient();
         let kind = self.touch.take_private(now.ms, cross, sleepy, patient);
         self.took(now, kind)
     }
@@ -617,16 +633,21 @@ impl Companion {
             TouchReaction::Annoyed | TouchReaction::Sulk | TouchReaction::HandsOff
         ) {
             self.offended_ms = Some(now.ms);
+            self.learns(Lesson::Teased, now);
         }
         self.postpone_idle(now);
         let small = matches!(kind, TouchReaction::Blush | TouchReaction::Startle);
         let speaks = !small || self.rng.next_f32() < CHATTY_SHARE;
         let line = speaks.then(|| {
             let line = self.lines().touch(kind, &mut self.speaker);
-            if matches!(kind, TouchReaction::Blush | TouchReaction::Melt) {
-                self.flavored(line)
-            } else {
-                line
+            match kind {
+                TouchReaction::Blush | TouchReaction::Melt => self
+                    .character_words(Moment::Petted, CHARACTER_SHARE)
+                    .unwrap_or_else(|| self.flavored(line)),
+                TouchReaction::Startle | TouchReaction::Annoyed => {
+                    self.in_character(Moment::Poked, line)
+                }
+                _ => line,
             }
         });
         let (stimulus, face, gesture) = match kind {
@@ -682,7 +703,7 @@ impl Companion {
     /// It ate a snack from the user.
     pub fn fed(&mut self, now: Now, food: Food) -> Reaction {
         self.user_active(now);
-        let taste = self.temperament.taste(food, &self.state.meals);
+        let taste = self.tastes(food, now);
         self.state.meals.push(food);
         let old = self.state.meals.len().saturating_sub(needs::SAME_FOOD);
         self.state.meals.drain(..old);
@@ -740,11 +761,13 @@ impl Companion {
             return Reaction::default();
         }
         self.state.needs.happened(now, Happening::Dropped);
+        self.learns(Lesson::Dropped, now);
+        let line = self.lines().dizzy(&mut self.speaker);
         Reaction {
             stimulus: Some(Stimulus::Startled),
             face: Some((Expression::Sad, 2200)),
             gesture: None,
-            line: Some(self.lines().dizzy(&mut self.speaker)),
+            line: Some(self.in_character(Moment::Dropped, line)),
         }
     }
 
@@ -756,6 +779,7 @@ impl Companion {
         self.care(now, Care::Talk);
         self.first(now, First::Talked);
         self.state.needs.happened(now, Happening::Talked);
+        self.learns(Lesson::Company, now);
         self.pleased(now, Pleasure::Talked, Wish::Talk);
         self.postpone_idle(now);
     }
@@ -769,6 +793,7 @@ impl Companion {
         self.care(now, Care::Play);
         self.first(now, First::Played);
         self.state.needs.happened(now, Happening::Played);
+        self.learns(Lesson::Played, now);
         self.pleased(now, Pleasure::Played, deed);
         self.postpone_idle(now);
     }
@@ -783,6 +808,7 @@ impl Companion {
 
     /// The user said something nice about it.
     pub fn praised(&mut self, now: Now) -> Reaction {
+        self.learns(Lesson::Praised, now);
         self.made_happy(now, Topic::Praised)
     }
 
@@ -803,6 +829,7 @@ impl Companion {
 
     /// The user was rude to it.
     pub fn scolded(&mut self, now: Now) -> Reaction {
+        self.learns(Lesson::Scolded, now);
         self.offended_ms = Some(now.ms);
         Reaction {
             stimulus: Some(Stimulus::UserScolded),
@@ -841,10 +868,11 @@ impl Companion {
             return None;
         }
         let levels = self.state.needs.levels;
+        let temperament = self.temperament();
         let wish = self
             .state
             .wishes
-            .think(now.ms, levels, self.temperament, &mut self.rng)?;
+            .think(now.ms, levels, temperament, &mut self.rng)?;
         self.dirty = true;
         Some(Reaction {
             face: Some((Expression::Happy, 4000)),
@@ -975,7 +1003,7 @@ impl Companion {
         }
         self.state
             .needs
-            .felt(self.temperament, self.strict)
+            .felt(self.temperament(), self.strict)
             .map_or(Feeling::Mood(mood), Feeling::Lacks)
     }
 
@@ -1056,6 +1084,12 @@ impl Companion {
         if result == BoardResult::AvatarWon {
             self.first(now, First::Won);
         }
+        let line = self.lines().board(result, &mut self.speaker);
+        let line = match result {
+            BoardResult::AvatarWon => self.has_won(now, line),
+            BoardResult::UserWon => self.has_lost(now, line),
+            BoardResult::Draw => line,
+        };
         let (stimulus, gesture, face) = match result {
             BoardResult::UserWon => (None, Some(Gesture::Bow), Expression::Surprised),
             BoardResult::AvatarWon => (
@@ -1069,7 +1103,7 @@ impl Companion {
             stimulus,
             face: Some((face, 2500)),
             gesture,
-            line: Some(self.lines().board(result, &mut self.speaker)),
+            line: Some(line),
         }
     }
 
@@ -1077,9 +1111,10 @@ impl Companion {
     pub fn drift(&mut self, now: Now) {
         let before = self.state.needs.at_ms;
         let asleep = self.is_asleep();
+        let temperament = self.temperament();
         self.state
             .needs
-            .drift(now, self.temperament, self.strict, asleep);
+            .drift(now, temperament, self.strict, asleep);
         let food = self.state.needs.levels.food;
         // Time without the program does not count, and neither does sleep.
         let passed = now.ms - before;
@@ -1105,7 +1140,7 @@ impl Companion {
         if now.ms < self.next_idle_ms {
             return None;
         }
-        let pause_s = (45.0 + 90.0 * self.rng.next_f32()) * self.temperament.pause()
+        let pause_s = (45.0 + 90.0 * self.rng.next_f32()) * self.temperament().pause()
             / (0.5 + drive.clamp(0.0, 1.0));
         #[allow(clippy::cast_possible_truncation)]
         let pause_ms = (pause_s * 1000.0) as i64;
@@ -1116,10 +1151,11 @@ impl Companion {
                 need: Need::Play,
             });
         }
+        let (temperament, likings) = (self.temperament(), self.likings());
         Some(self.state.needs.choose(
             self.state.habits.favorite_spot(),
             self.state.bond.level(),
-            self.temperament,
+            (temperament, likings),
             &mut self.rng,
         ))
     }
@@ -1138,6 +1174,7 @@ impl Companion {
         let pastime = Pastime::of(activity);
         let share = share.clamp(0.0, 1.0);
         self.state.needs.eased(pastime.need, pastime.ease * share);
+        self.enjoyed(activity, share);
         if activity == Activity::Tea {
             self.state.needs.eased(Need::Food, 0.1 * share);
         }
@@ -1221,6 +1258,7 @@ impl Companion {
         Some(match finished {
             Phase::Work => {
                 self.care(now, Care::Pomodoro);
+                self.learns(Lesson::Company, now);
                 self.first(now, First::Worked);
                 Reaction {
                     stimulus: Some(Stimulus::TaskSucceeded),
@@ -1277,6 +1315,10 @@ impl Companion {
                 "Right now you wish"
             };
             note.push_str(&format!(" {label}: {}.", wish.name(language)));
+        }
+        if let Some(character) = self.character_note(language) {
+            note.push(' ');
+            note.push_str(&character);
         }
         if self.discreet {
             note.push(' ');

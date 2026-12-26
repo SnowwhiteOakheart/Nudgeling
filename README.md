@@ -53,7 +53,7 @@ and skills, and an album records firsts like the day you danced together.
 **Make it personal.** Stay with Snowwhite, share a tea break with Nia Quill, settle in with Lyra Sternenhain
 and a good book, or invite Leo Winter to keep you company. All five companions come with Nudgeling.
 You can also load one of more than 90 others from the menu or bring your own [VRM or GLB figure](docs/FIGURES.md).
-Pick a temperament, from shy to playful. Tell your companion your name, birthday or favourite things
+Every figure has a character of its own that grows with how you treat it. Tell your companion your name, birthday or favourite things
 and ask later what they remember.
 
 ## Download for Windows

@@ -26,6 +26,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wenn du magst, nennt dir die erste Begrüßung des Tages Wetter, Termine und offene Aufgaben, und abends fragt deine Figur, wie dein Tag war. Beides ist anfangs aus und steht in den Einstellungen unter Verhalten.
 - Sag „Bleib auf diesem Monitor“ oder schalte es unter Verhalten ein, dann wechselt deine Figur den Monitor nicht mehr von selbst. Trägst du sie auf einen anderen, bleibt sie dort.
 - Für Streams und Vorträge gibt es Vor Publikum, in den Einstellungen und neben der Uhr: Erinnerungen, Fenstertitel, Tagebuch und Termine behält deine Figur dann für sich, und wenn du magst, bleibt sie dabei an ihrem Platz.
+- Jede Figur hat ihren eigenen Charakter, von frech bis schüchtern, und er wächst langsam damit, wie du mit ihr umgehst: Streicheln macht anhänglich, Necken macht frech, und sie gewinnt lieb, was du ihr oft gibst. Danach redet und antwortet sie, und Besuch bringt seinen mit. Du siehst ihn in den Einstellungen unter Figur, dort kann er auch auf den Ursprung zurück. Das löst die fünf Temperamente ab; was du gewählt hattest, bleibt der Anfang für deine Figur.
 
 ### Changed
 

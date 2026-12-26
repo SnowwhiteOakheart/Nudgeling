@@ -280,7 +280,7 @@ windows when it is bored. The program that is running takes the same commands fr
 dist\Nudgeling\nudgeling-daemon.exe send nudge squeeze
 ```
 
-`run --temperament <curious|lazy|playful|cuddly|shy>` picks its character.
+`run --temperament <curious|lazy|playful|cuddly|shy>` picks the pace at which the first figure starts.
 
 Demos that only move a window of their own:
 

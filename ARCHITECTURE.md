@@ -160,7 +160,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `temperament`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
@@ -668,9 +668,15 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
 * **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
-  (gesture, stroll or pastime), paced by `initiative_drive`. The character chosen in the menu (curious, easygoing, playful,
-  cuddly, shy) shifts them; `--temperament` is where it starts. They also pull at the mood, and a need only shrinks if
+  (gesture, stroll or pastime), paced by `initiative_drive`. Its temperament (see Character)
+  shifts them. They also pull at the mood, and a need only shrinks if
   the action really happened. The menu shows them with a feeling and its reason.
+* **Character** (`character.rs`, lines in `lines/character/`): six traits (cheeky, cocky, proud, moody, affectionate, shy) per figure file.
+  Each has an origin, made for the bundled figures and drawn from a checksum of the file name for all others, and a stored shift.
+  What the user does (`Lesson`) moves them a little, at most 0.04 a day and 0.6 in all; foods and pastimes grow on it too. The temperament
+  (pace of the needs) is that of the origin until a trait takes over; `--temperament` and the choice of older versions are the start of
+  the first figure. The traits pick lines (`Moment`), how stubborn it is, how a visitor behaves (`manner_of`) and how two figures get
+  along (`Chemistry`), and stand in the context of the model. The menu gets sentences (`character`); `reset_character` is the only way in.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.

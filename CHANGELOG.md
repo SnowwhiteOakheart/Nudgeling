@@ -27,6 +27,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If you like, the first greeting of the day tells you the weather, your appointments and open tasks, and in the evening your companion asks how your day was. Both are off at first, under Behavior in the settings.
 - Say "Stay on this monitor" or switch it on under Behavior, and your companion no longer changes monitor by itself. If you carry it to another one, it stays there.
 - For streams and presentations there is Others are watching, in the settings and beside the clock: your companion then keeps memories, window titles, diary and appointments to itself, and stays where it is if you like.
+- Every figure has a character of its own, from cheeky to shy, and it slowly grows with how you treat it: petting makes it affectionate, teasing makes it cheeky, and it gets to like what you often give it. It talks and answers accordingly, and visitors bring theirs along. You see it in the settings under Figure, where it can go back to its origin. This takes the place of the five temperaments; what you had chosen stays the start for your figure.
 
 ### Changed
 

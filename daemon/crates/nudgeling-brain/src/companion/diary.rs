@@ -86,8 +86,8 @@ impl Companion {
         joined(&word, &line)
     }
 
-    const fn manner(&self) -> Topic {
-        match self.temperament {
+    fn manner(&self) -> Topic {
+        match self.temperament() {
             Temperament::Curious => Topic::FlavorCurious,
             Temperament::Lazy => Topic::FlavorSleepy,
             Temperament::Playful => Topic::FlavorPlayful,

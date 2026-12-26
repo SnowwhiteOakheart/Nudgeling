@@ -6,7 +6,7 @@ use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, UiLanguage}
 use serde::{Deserialize, Serialize};
 
 use super::Now;
-use super::pastimes::PASTIMES;
+use super::pastimes::{PASTIMES, Pastime};
 use crate::mood::XorShift;
 
 /// After this many meals of the same food it wants something else.
@@ -459,7 +459,7 @@ impl Needs {
         &self,
         favorite_spot: Option<f32>,
         bond_level: usize,
-        temperament: Temperament,
+        likes: (Temperament, [f32; PASTIMES.len()]),
         rng: &mut XorShift,
     ) -> Idea {
         // Only the user can do something about hunger.
@@ -478,7 +478,7 @@ impl Needs {
                 roll < 0.0
             })
             .map_or(Need::Rest, |(need, _)| need);
-        let action = Self::pastime(need, l, temperament, rng)
+        let action = Self::pastime(need, l, likes, rng)
             .unwrap_or_else(|| Self::small_thing(need, favorite_spot, bond_level, rng));
         Idea { action, need }
     }
@@ -486,15 +486,18 @@ impl Needs {
     fn pastime(
         need: Need,
         levels: Levels,
-        temperament: Temperament,
+        (temperament, likings): (Temperament, [f32; PASTIMES.len()]),
         rng: &mut XorShift,
     ) -> Option<IdleAction> {
+        let share = |p: &Pastime| {
+            PASTIME_SHARE * p.liked_by(temperament) * (1.0 + likings[p.activity as usize])
+        };
         PASTIMES
             .iter()
             .filter(|p| p.need == need)
             // It does not sleep unless it is tired.
             .filter(|p| p.activity != Activity::Sleep || levels.rest >= LEADS)
-            .find(|p| rng.next_f32() < PASTIME_SHARE * p.liked_by(temperament))
+            .find(|p| rng.next_f32() < share(p))
             .map(|p| IdleAction::Pastime {
                 activity: p.activity,
                 seconds: p.duration(rng),
@@ -725,7 +728,7 @@ mod tests {
             let mut needs = Needs::default();
             needs.levels.curiosity = 1.0;
             let before = needs.levels;
-            let idea = needs.choose(Some(0.25), 0, Temperament::Curious, &mut rng);
+            let idea = needs.choose(Some(0.25), 0, (Temperament::Curious, [0.0; 6]), &mut rng);
             assert_eq!(needs.levels, before, "nothing is done yet");
             match idea.action {
                 IdleAction::Stroll { share } => {

@@ -2,11 +2,10 @@
 
 use egui::{Color32, Stroke, vec2};
 use nudgeling_protocol::{
-    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, Temperament, VoiceProblem,
-    VoiceState,
+    Accessory, AudioUse, BlossomColor, FigureVoice, KeyUse, MakesRoom, VoiceProblem, VoiceState,
 };
 
-use super::{Menu, Page, View, WIDTH};
+use super::{Menu, Page, Sure, View, WIDTH};
 use crate::draw;
 use crate::model::{Hours, SettingsChange, UiEvent};
 use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT};
@@ -150,33 +149,33 @@ impl Menu {
         }
     }
 
+    /// What it became. It cannot be chosen, only taken back.
     fn character(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
-        const GAP: f32 = 4.0;
+        let input = view.input;
+        if input.character.is_empty() {
+            return;
+        }
         widgets::card(ui, |ui| {
             widgets::name_and_help(ui, view.t(T::Character), view.t(T::CharacterHelp));
             ui.add_space(5.0);
-            ui.spacing_mut().item_spacing.y = GAP;
-            let width = (ui.available_width() - 2.0 * GAP) / 3.0;
-            for row in Temperament::ALL.chunks(3) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = GAP;
-                    for &temperament in row {
-                        let name = view.t(text::temperament(temperament));
-                        let button = widgets::Button::new(name, Kind::Choice)
-                            .selected(view.settings.temperament == temperament)
-                            .text_size(13.0)
-                            .sized(ui, vec2(width, 28.0));
-                        if button.clicked() {
-                            self.change(
-                                SettingsChange {
-                                    temperament: Some(temperament),
-                                    ..SettingsChange::default()
-                                },
-                                events,
-                            );
-                        }
-                    }
-                });
+            for line in &input.character {
+                widgets::text(ui, line, TEXT, SMALL_PX + 1.0);
+            }
+            if input.character_changed {
+                ui.add_space(5.0);
+                let (words, color) = if self.asks(Sure::ResetCharacter) {
+                    (T::CharacterResetSure, BAD)
+                } else {
+                    (T::CharacterReset, TEXT)
+                };
+                let size = vec2(ui.available_width(), 28.0);
+                let button = widgets::Button::new(view.t(words), Kind::Inner)
+                    .color(color)
+                    .text_size(13.0)
+                    .sized(ui, size);
+                if button.clicked() && self.confirmed(Sure::ResetCharacter) {
+                    events.push(UiEvent::CharacterReset);
+                }
             }
         });
     }

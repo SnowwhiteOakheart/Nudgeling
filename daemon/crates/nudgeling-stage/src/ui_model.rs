@@ -37,6 +37,9 @@ pub struct UiModel {
     pub mood: Option<MoodLabel>,
     pub bond: Option<Bond>,
     pub inner: Option<InnerLife>,
+    /// See [`DaemonToStage::Character`].
+    pub character: Vec<String>,
+    pub character_changed: bool,
     pub alarms: Vec<AlarmItem>,
     pub everyday: Everyday,
     pub tasks: Vec<TaskItem>,

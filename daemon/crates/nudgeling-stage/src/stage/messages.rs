@@ -204,6 +204,10 @@ impl Stage {
                     wish,
                 })
             }
+            M::Character { lines, has_changed } => {
+                self.ui.character = lines;
+                self.ui.character_changed = has_changed;
+            }
             M::Clocks { alarms, pomodoro } => {
                 self.ui.alarms = alarms;
                 self.ui.pomodoro = pomodoro;

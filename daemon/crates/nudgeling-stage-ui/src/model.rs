@@ -5,7 +5,7 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
     CatchItem, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
     MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageToDaemon, TaskItem,
-    Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -96,8 +96,6 @@ settings!(
     ui_language: UiLanguage,
     /// Language of the figure.
     figure_language: Language,
-    /// Its character.
-    temperament: Temperament,
     /// It can starve and feel neglected.
     strict_needs: bool,
     /// Looks at the titles of windows.
@@ -159,7 +157,6 @@ impl Default for Settings {
             needs_name: false,
             ui_language: UiLanguage::default(),
             figure_language: Language::default(),
-            temperament: Temperament::default(),
             strict_needs: false,
             reads_titles: false,
             notices_typing: false,
@@ -377,6 +374,10 @@ pub struct UiInput {
     pub bond: Option<Bond>,
     /// Last `inner_life`.
     pub inner: Option<InnerLife>,
+    /// What it is like, in short sentences (`character`).
+    pub character: Vec<String>,
+    /// It is no longer as it was at first.
+    pub character_changed: bool,
     /// What it may wear so far.
     pub accessories: Vec<Accessory>,
     /// More of that from content folders.
@@ -433,6 +434,8 @@ impl Default for UiInput {
             mood: None,
             bond: None,
             inner: None,
+            character: Vec::new(),
+            character_changed: false,
             accessories: Vec::new(),
             things: Vec::new(),
             worn_thing: None,
@@ -468,6 +471,8 @@ pub enum UiEvent {
     MemoriesRequested,
     /// Deleted a memory.
     MemoryForgotten(i64),
+    /// Takes its character back to how it was at first.
+    CharacterReset,
     /// Removes this page of the diary.
     DiaryPageRemoved(String),
     /// Removes this picture from the album.
@@ -573,15 +578,7 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(
-    bool,
-    u8,
-    UiLanguage,
-    Language,
-    Temperament,
-    Accessory,
-    MakesRoom
-);
+same_on_the_wire!(bool, u8, UiLanguage, Language, Accessory, MakesRoom);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -665,7 +662,6 @@ mod tests {
             figure_voice: Some(FigureVoice::Eric),
             ui_language: UiLanguage::En,
             figure_language: Language::Ja,
-            temperament: Temperament::Shy,
             strict_needs: true,
             reads_titles: true,
             notices_typing: false,

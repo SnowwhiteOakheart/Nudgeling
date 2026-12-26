@@ -10,8 +10,8 @@ use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
     BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse, Language,
-    MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Temperament,
-    Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Together,
+    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, Effect, Everyday, FigureEntry, FoodView, GarmentEntry, Hours,
@@ -81,6 +81,11 @@ fn input() -> UiInput {
             feeling: "Hat Hunger und denkt an Kuchen.".into(),
             wish: Some("ein Stück Kuchen".into()),
         }),
+        character: vec![
+            "Sehr frech und schlagfertig".into(),
+            "Ein bisschen stolz".into(),
+        ],
+        character_changed: true,
         alarms: vec![AlarmItem {
             id: 4,
             text: "10:30 Pizza aus dem Ofen holen".into(),
@@ -409,14 +414,17 @@ fn needs_are_named_for_screen_readers() {
 #[test]
 fn character_and_what_it_may_notice() {
     let mut h = open(input(), Page::Figure);
-    click(&mut h, "Schüchtern");
-    assert_eq!(
-        events(&mut h),
-        [changed(SettingsChange {
-            temperament: Some(Temperament::Shy),
-            ..SettingsChange::default()
-        })]
-    );
+    h.get_by_label("Sehr frech und schlagfertig");
+    click(&mut h, "Auf Ursprung zurücksetzen");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Wirklich? Alles Gelernte geht verloren");
+    assert_eq!(events(&mut h), [UiEvent::CharacterReset]);
+    let unchanged = UiInput {
+        character_changed: false,
+        ..input()
+    };
+    let h = open(unchanged, Page::Figure);
+    assert!(h.query_by_label("Auf Ursprung zurücksetzen").is_none());
     let mut h = open(input(), Page::Behaviour);
     for label in [
         "Fenstertitel ansehen",

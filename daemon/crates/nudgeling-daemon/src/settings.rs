@@ -363,7 +363,6 @@ impl Settings {
             blossom_color: gifts.blossom_colors.then_some(self.blossom_color),
             ui_language: self.ui_language,
             figure_language: self.figure_language,
-            temperament: self.temperament,
             strict_needs: self.strict_needs,
             reads_titles: self.reads_titles,
             notices_typing: self.notices_typing,

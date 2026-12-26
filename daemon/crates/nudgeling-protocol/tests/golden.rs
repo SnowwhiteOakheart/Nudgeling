@@ -12,8 +12,8 @@ use nudgeling_protocol::{
     HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
     Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
     NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
-    SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
-    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone,
+    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
     WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -416,7 +416,6 @@ fn stage_settings() {
             blossom_color: Some(BlossomColor::White),
             ui_language: UiLanguage::En,
             figure_language: Language::Fr,
-            temperament: Temperament::Lazy,
             strict_needs: false,
             reads_titles: true,
             notices_typing: true,
@@ -441,7 +440,7 @@ fn stage_settings() {
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
-            "temperament": "lazy", "strict_needs": false, "reads_titles": true, "notices_typing": true,
+            "strict_needs": false, "reads_titles": true, "notices_typing": true,
             "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "makes_room": "auto",
@@ -470,7 +469,6 @@ fn stage_settings() {
             blossom_color: Some(BlossomColor::Blue),
             ui_language: Some(UiLanguage::De),
             figure_language: Some(Language::Ja),
-            temperament: Some(Temperament::Shy),
             strict_needs: Some(true),
             reads_titles: None,
             notices_typing: Some(false),
@@ -492,7 +490,7 @@ fn stage_settings() {
         json!({
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
-            "figure_language": "ja", "temperament": "shy", "strict_needs": true,
+            "figure_language": "ja", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
@@ -638,6 +636,17 @@ fn inner_life_and_clocks() {
             "needs": {"rest": 80, "food": 50, "closeness": 40, "play": 30, "curiosity": 20},
             "feeling": "zufrieden", "wish": "ein Apfel"
         }),
+    );
+    assert_daemon(
+        &DaemonToStage::Character {
+            lines: vec!["Sehr frech".into()],
+            has_changed: true,
+        },
+        json!({"type": "character", "lines": ["Sehr frech"], "has_changed": true}),
+    );
+    assert_stage(
+        &StageToDaemon::ResetCharacter,
+        json!({"type": "reset_character"}),
     );
     assert_daemon(
         &DaemonToStage::Clocks {

@@ -1,0 +1,85 @@
+{
+  "moments": {
+    "petted": {
+      "cheeky": ["Can't do without me, can you?", "Just this once. Only because it's you."],
+      "cocky": ["Of course, I've got the softest hair around!", "More of that! I've earned it."],
+      "proud": ["Not everyone may do that, you know?", "Finally, somebody with taste."],
+      "moody": ["Hm. Fine. Go on.", "Don't you think I like this. … Don't stop."],
+      "affectionate": ["Stay a little longer, okay?", "That's just what I was waiting for."],
+      "shy": ["Oh … that's nice.", "I … um … thank you."]
+    },
+    "turns_away": {
+      "cheeky": ["Nice try. Work harder.", "By appointment only today."],
+      "proud": ["I'm not that easy to win over.", "Think first, then pet."],
+      "moody": ["Hmph! Stop that.", "Nope. I'm still cross."],
+      "affectionate": ["First you say you're sorry.", "I'm sulking. But don't go away."],
+      "shy": ["Not now, please …", "I need another moment."]
+    },
+    "softens": {
+      "cheeky": ["All right, you win. This time.", "Okay, okay! I was only half cross anyway."],
+      "proud": ["Apology accepted. Generous, aren't I?", "Very well. Because I have such a big heart."],
+      "moody": ["… Fine. A little.", "Grrr. Why are you so good at this?"],
+      "affectionate": ["I can't stay angry with you anyway.", "All good again! And now don't let go."],
+      "shy": ["It's all right … really.", "You're not angry with me? Then I'm not either."]
+    },
+    "poked": {
+      "cheeky": ["Hey! I'll get you back when you're not looking.", "Go poke yourself!"],
+      "cocky": ["Ha! Didn't tickle one bit!", "Again, I wasn't ready!"],
+      "proud": ["Excuse me? I'm not a doorbell.", "One does not poke me. One asks for an audience."],
+      "moody": ["Hey, what's wrong with you?", "Hands off, I'm not in the mood today."],
+      "shy": ["Eek! You startled me.", "W-what is it?"]
+    },
+    "dropped": {
+      "cheeky": ["Watch it, you brute!", "Five points for the throw, none for the landing."],
+      "cocky": ["That was on purpose. Exactly as planned!", "Again! But higher!"],
+      "proud": ["Nobody saw that. Understood?", "And that has to happen to me, of all people!"],
+      "moody": ["Oh great. Thanks a lot.", "I'll remember that."],
+      "affectionate": ["Ouch … Will you hold me tight next time?", "You weren't trying to get rid of me, were you?"],
+      "shy": ["Oh dear … did I hold on wrong?", "I'm fine … I think."]
+    },
+    "won": {
+      "cheeky": ["Shall I let you win next time?", "Practice makes perfect. Meaning me."],
+      "cocky": ["Unbeatable! Take a bow!", "Too easy! With my eyes closed it would be fair."],
+      "proud": ["Of course I won. What did you expect?", "Skill is skill."],
+      "affectionate": ["I won! You get a hug anyway.", "The best part was playing with you."],
+      "shy": ["Oh! I won? Really?", "Sorry … but I'm a little happy."]
+    },
+    "lost": {
+      "cheeky": ["You cheated. I can tell by your nose.", "Beginner's luck. For weeks now."],
+      "cocky": ["I only wanted to keep it exciting!", "That was the warm-up. Now it gets serious!"],
+      "proud": ["That doesn't count. The sun was in my eyes.", "Pff. I let you win."],
+      "moody": ["Stupid game.", "I'm never playing again. … Until tomorrow."],
+      "shy": ["You're really good …", "Never mind. I'll practise a bit more."]
+    },
+    "refuses": {
+      "cheeky": ["You show me first!", "Sure. Right after you."],
+      "cocky": ["Boring! Ask me something harder.", "I can do that in my sleep. So later, in my sleep."],
+      "proud": ["Do I look like your wind-up monkey?", "Ask me again. Politely."],
+      "moody": ["Don't feel like it.", "No. And no, I won't say why."],
+      "affectionate": ["I'd rather just stay here with you, okay?", "Can't we cuddle first?"],
+      "shy": ["Do I have to? If somebody is watching …", "Maybe later … when I dare."]
+    }
+  },
+  "chemistry": {
+    "clash": [
+      ["Your screen is quite a mess.", "That's not a mess, that's style."],
+      ["I can do everything better than you!", "Except being quiet, as we can hear."],
+      ["Why do you look so grim?", "This is my friendly face."]
+    ],
+    "banter": [
+      ["So, did you miss me?", "About as much as the hiccups."],
+      ["I got here faster than you could look!", "I looked away on purpose so you'd feel good."],
+      ["Bet I can stand still longer than you?", "You already lost by talking."]
+    ],
+    "timid": [
+      ["Um … you first.", "No, no … you first."],
+      ["It's nice and quiet here with you.", "Yes … with you even the silence is nice."],
+      ["I didn't know what to say.", "Me neither. So that fits."]
+    ],
+    "cozy": [
+      ["Scoot over, I want to sit next to you.", "Even closer? Gladly!"],
+      ["I'm very fond of you, you know that?", "And I of you, to the edge of the screen and back."],
+      ["Shall we just stay like this all day?", "All month, if you like."]
+    ]
+  }
+}

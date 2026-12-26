@@ -2396,7 +2396,6 @@ async fn stage_event_loop(ctx: Ctx) {
                 blossom_color,
                 ui_language,
                 figure_language,
-                temperament,
                 strict_needs,
                 reads_titles,
                 notices_typing,
@@ -2441,7 +2440,6 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.blossom_color = blossom_color.unwrap_or(s.blossom_color);
                     s.ui_language = ui_language.unwrap_or(s.ui_language);
                     s.figure_language = figure_language.unwrap_or(s.figure_language);
-                    s.temperament = temperament.unwrap_or(s.temperament);
                     s.strict_needs = strict_needs.unwrap_or(s.strict_needs);
                     s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
@@ -2499,6 +2497,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
             StageToDaemon::FigureShown { file, name, stamp } => {
                 ctx.identity.shown(&file, name.as_deref(), stamp);
+                life::lock(ctx.life.companion()).is_figure(&file);
                 if let Err(err) = ctx.speak_as(&file).await {
                     tracing::warn!("voice of the figure not stored: {err:#}");
                 }
@@ -2541,6 +2540,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 if day.is_some_and(|day| life::lock(ctx.life.companion()).tear_out(day)) {
                     ctx.backups.forget();
                 }
+            }
+            StageToDaemon::ResetCharacter => {
+                life::lock(ctx.life.companion()).forgets_character();
             }
             StageToDaemon::LookForUpdates => ctx.wants_updates.notify_one(),
             StageToDaemon::RequestDances => {
