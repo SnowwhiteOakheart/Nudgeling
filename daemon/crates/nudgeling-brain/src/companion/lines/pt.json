@@ -151,7 +151,7 @@
     "out_of_breath": ["Ufa... deixa eu recuperar o fôlego.", "Nossa, fiquei sem fôlego!"],
     "spun_around": ["Ufa, que tontura.", "Opa, tudo continua girando.", "Espera... onde é a frente?"],
     "can_do": ["Eu sei marcar timers, jogar dados, jogar pedra, papel e tesoura, dançar, ler, pescar e mais.", "Pergunte as horas, peça um timer, me dê tarefas para a lista ou jogue comigo. Também sei piadas e histórias!"],
-    "games_are": ["Eu conheço pedra, papel e tesoura, adivinhar o número, esconde-esconde, jogo da velha, quatro em linha e bola. O que vamos jogar?"],
+    "games_are": ["Eu conheço pedra, papel e tesoura, adivinhar o número, mímica, esconde-esconde, jogo da velha, quatro em linha e bola. O que vamos jogar?"],
     "joke": ["O que um pixel faz nas férias? Ele se dissolve.", "Eu queria arrumar tudo, mas a lixeira era tão confortável.", "Qual é o lanche preferido dos computadores? Chips.", "Como se chama um bumerangue que não volta? Pau.", "Por que os fantasmas mentem mal? Porque dá para ver através deles.", "O que a abelha faz na academia? Zumba!"],
     "not_understood": ["Desculpa, isso eu não entendo.", "Não entendi direito. Pode dizer de outro jeito?", "Hmm. É um jogo, um timer ou a lista?"],
     "rps_invite": ["Oba! Pedra, papel ou tesoura?"],

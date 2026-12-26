@@ -5,6 +5,7 @@ use std::time::Duration;
 use egui::{Context, Id, LayerId, Order, Pos2, Rect};
 
 use crate::bubble::{Bubble, Question};
+use crate::charades::Answers;
 use crate::draw;
 use crate::effects::{Effect, Effects};
 use crate::hand::Hand;
@@ -23,6 +24,7 @@ const FOOD_SHARE: f32 = 0.085;
 pub struct Ui {
     menu: Menu,
     ring: Ring,
+    charades: Answers,
     bubble: Bubble,
     effects: Effects,
     food: Option<FoodView>,
@@ -46,6 +48,7 @@ impl Ui {
         Self {
             menu: Menu::new(),
             ring: Ring::default(),
+            charades: Answers::default(),
             bubble: Bubble::default(),
             effects: Effects::default(),
             food: None,
@@ -78,6 +81,11 @@ impl Ui {
             .show(ctx, input, self.menu.language(input), &mut self.events);
         self.menu.show(ctx, input, &mut self.events);
         let language = self.menu.language(input);
+        if self.menu.rect().is_none() && !self.ring.is_open() {
+            self.charades.show(ctx, input, language, &mut self.events);
+        } else {
+            self.charades.rect = None;
+        }
         self.bubble.show(ctx, input, language, &mut self.events);
         if let Some(view) = self.food {
             paint_food(ctx, view);
@@ -205,6 +213,7 @@ impl Ui {
             .rect()
             .into_iter()
             .chain(self.ring.rects().iter().copied())
+            .chain(self.charades.rect)
             .chain(self.bubble.rect)
             .collect()
     }

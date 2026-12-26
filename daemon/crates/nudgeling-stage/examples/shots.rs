@@ -299,6 +299,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => s.front.show_page(Page::Home),
                 }
             }
+            // "charades", "charades_en": the answers beside the figure.
+            charades if charades.starts_with("charades") => {
+                let choices = if charades.ends_with("_en") {
+                    s.tell(json!({"type": "stage_settings", "ui_language": "en", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                        "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                        "barge_in": false, "needs_name": false}))?;
+                    ["Waving", "Hiding from rain", "Push-ups", "Getting a fright"]
+                } else {
+                    ["Winken", "Vor Regen schützen", "Liegestütze", "Erschrecken"]
+                };
+                s.tell(json!({"type": "play_gesture", "gesture": "wave"}))?;
+                s.tell(json!({"type": "charades", "choices": choices, "wrong": [2], "round": 2, "rounds": 5, "score": 1}))?;
+                s.play(1.0);
+            }
             // The ring of a middle click: "ring", "ring_food", "ring_games";
             // "_en" for English, "_edge" at the edge of the screen.
             ring if ring.starts_with("ring") => {

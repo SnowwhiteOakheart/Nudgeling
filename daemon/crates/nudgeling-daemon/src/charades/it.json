@@ -1,0 +1,251 @@
+{
+  "acts": {
+    "wave": {
+      "name": "Salutare",
+      "words": [
+        "salut*",
+        "ciao",
+        "mano"
+      ],
+      "hint": "Si dice ciao senza parole."
+    },
+    "stretch": {
+      "name": "Stirarsi",
+      "words": [
+        "stir*",
+        "allung*",
+        "stretch*"
+      ],
+      "hint": "Fa bene dopo essere stati seduti."
+    },
+    "yawn": {
+      "name": "Sbadigliare",
+      "words": [
+        "sbadigli*",
+        "sonno",
+        "stanc*"
+      ],
+      "hint": "È contagioso."
+    },
+    "cheer": {
+      "name": "Esultare",
+      "words": [
+        "esult*",
+        "vint*",
+        "vincere",
+        "evviva",
+        "festegg*",
+        "gioia"
+      ],
+      "hint": "Ecco cosa succede quando va bene."
+    },
+    "startle": {
+      "name": "Spaventarsi",
+      "words": [
+        "spavent*",
+        "paura",
+        "sorpres*",
+        "sussult*"
+      ],
+      "hint": "Oh! Non se l'aspettava nessuno."
+    },
+    "sulk": {
+      "name": "Fare il broncio",
+      "words": [
+        "broncio",
+        "offes*",
+        "arrabbiat*",
+        "imbronciat*"
+      ],
+      "hint": "Qualcuno non è contento di te."
+    },
+    "bow": {
+      "name": "Fare un inchino",
+      "words": [
+        "inchin*",
+        "riverenza"
+      ],
+      "hint": "Educato, come dopo uno spettacolo."
+    },
+    "heart": {
+      "name": "Fare un cuore",
+      "words": [
+        "cuore",
+        "amore",
+        "voglio bene"
+      ],
+      "hint": "Ha a che fare con l'affetto."
+    },
+    "think": {
+      "name": "Pensare",
+      "words": [
+        "pens*",
+        "rifle*"
+      ],
+      "hint": "Serve la testa."
+    },
+    "dance": {
+      "name": "Ballare",
+      "words": [
+        "ball*",
+        "danz*"
+      ],
+      "hint": "Meglio con la musica."
+    },
+    "clap": {
+      "name": "Applaudire",
+      "words": [
+        "applaud*",
+        "applaus*",
+        "battere le mani"
+      ],
+      "hint": "Fa rumore con due mani."
+    },
+    "shrug": {
+      "name": "Alzare le spalle",
+      "words": [
+        "spalle",
+        "boh",
+        "non lo so",
+        "nessuna idea"
+      ],
+      "hint": "Vuol dire: chi lo sa?"
+    },
+    "shiver": {
+      "name": "Avere freddo",
+      "words": [
+        "freddo",
+        "trem*",
+        "gel*"
+      ],
+      "hint": "Mi serve una giacca."
+    },
+    "fan": {
+      "name": "Avere caldo",
+      "words": [
+        "caldo",
+        "sud*",
+        "ventaglio",
+        "afa"
+      ],
+      "hint": "Uff, il sole picchia."
+    },
+    "shelter": {
+      "name": "Ripararsi dalla pioggia",
+      "words": [
+        "pioggia",
+        "piove",
+        "ombrello",
+        "ripar*"
+      ],
+      "hint": "Qualcosa cade dall'alto."
+    },
+    "push_ups": {
+      "name": "Fare flessioni",
+      "words": [
+        "flession*",
+        "piegament*",
+        "sport",
+        "allenament*",
+        "esercizi*"
+      ],
+      "hint": "Fa venire braccia forti."
+    },
+    "kick": {
+      "name": "Dare un calcio",
+      "words": [
+        "calci*",
+        "pallone"
+      ],
+      "hint": "La gamba è importante."
+    },
+    "pirouette": {
+      "name": "Fare una piroetta",
+      "words": [
+        "piroetta*",
+        "gir*",
+        "balletto"
+      ],
+      "hint": "Gira su una gamba."
+    },
+    "read": {
+      "name": "Leggere",
+      "words": [
+        "legg*",
+        "libro",
+        "libri"
+      ],
+      "hint": "Si fa con le pagine."
+    },
+    "tea": {
+      "name": "Bere il tè",
+      "words": [
+        "tè",
+        "te",
+        "bev*",
+        "tazza",
+        "caffè"
+      ],
+      "hint": "Scalda e profuma."
+    },
+    "work": {
+      "name": "Lavorare",
+      "words": [
+        "lavor*",
+        "scriv*",
+        "computer",
+        "portatile",
+        "programm*"
+      ],
+      "hint": "Qualcuno batte sui tasti."
+    }
+  },
+  "start": "Sciarade! Io mimo qualcosa e tu indovini.",
+  "ask": [
+    "Che cosa sto facendo?",
+    "E adesso, che cos'è?",
+    "Guardami! Che faccio?"
+  ],
+  "right": [
+    "Sì! Era: {act}.",
+    "Esatto! {act}.",
+    "Ce l'hai! {act}."
+  ],
+  "wrong": [
+    "No, non è quello. Guarda ancora!",
+    "Quasi, ma no. Riprova!",
+    "Eh eh, no. Guarda bene!"
+  ],
+  "hint": "Indizio: {hint}",
+  "reveal": "Era: {act}.",
+  "over": "Finito! Ne hai indovinate {score} su {rounds}.",
+  "stopped": "Va bene, smettiamo. Indovinate: {score} su {rounds}.",
+  "stop_words": [
+    "stop",
+    "basta",
+    "smettiamo",
+    "ferma",
+    "fine"
+  ],
+  "hint_words": [
+    "indizio",
+    "aiuto",
+    "aiutami"
+  ],
+  "give_up_words": [
+    "non lo so",
+    "non so",
+    "nessuna idea",
+    "mi arrendo",
+    "dimmelo",
+    "la risposta"
+  ],
+  "guess_marks": [
+    "stai",
+    "è ",
+    "e ",
+    "sei",
+    "forse",
+    "fai"
+  ]
+}

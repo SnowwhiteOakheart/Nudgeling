@@ -409,6 +409,7 @@ impl Stage {
     pub fn on_disconnected(&mut self) {
         tracing::info!("the daemon is gone, trying again");
         self.ui.online = false;
+        self.ui.charades = None;
         self.tells_clicks = false;
         self.streamed_pointer = None;
         self.portrait_due = None;
@@ -1277,6 +1278,7 @@ impl Stage {
             || self.ball.is_playing()
             || self.is_menu_open
             || self.ring.is_open()
+            || self.ui.charades.is_some()
             || self.asks_to_stay.is_some()
             || self.game.is_playing()
             || self.corner.is_playing()

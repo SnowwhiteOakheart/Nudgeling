@@ -1,0 +1,279 @@
+{
+  "acts": {
+    "wave": {
+      "name": "Winken",
+      "words": [
+        "wink*",
+        "gewunken",
+        "hallo sagen",
+        "begrüß*"
+      ],
+      "hint": "So sagt man Hallo, ohne ein Wort."
+    },
+    "stretch": {
+      "name": "Strecken",
+      "words": [
+        "streck*",
+        "reckst",
+        "rekeln",
+        "räkel*"
+      ],
+      "hint": "Das tut gut nach langem Sitzen."
+    },
+    "yawn": {
+      "name": "Gähnen",
+      "words": [
+        "gähn*",
+        "müde",
+        "schläfrig"
+      ],
+      "hint": "Das steckt an."
+    },
+    "cheer": {
+      "name": "Jubeln",
+      "words": [
+        "jubel*",
+        "jubelst",
+        "freuen",
+        "freust",
+        "gewonnen",
+        "hurra"
+      ],
+      "hint": "So sieht es aus, wenn etwas geklappt hat."
+    },
+    "startle": {
+      "name": "Erschrecken",
+      "words": [
+        "erschreck*",
+        "erschrocken",
+        "schreck*",
+        "angst"
+      ],
+      "hint": "Huch! Damit hat niemand gerechnet."
+    },
+    "sulk": {
+      "name": "Schmollen",
+      "words": [
+        "schmoll*",
+        "beleidigt",
+        "eingeschnappt",
+        "sauer",
+        "trotzig"
+      ],
+      "hint": "Jemand ist nicht gut auf dich zu sprechen."
+    },
+    "bow": {
+      "name": "Verbeugen",
+      "words": [
+        "verbeug*",
+        "knicks*",
+        "verneig*"
+      ],
+      "hint": "Höflich, wie nach einem Auftritt."
+    },
+    "heart": {
+      "name": "Ein Herz zeigen",
+      "words": [
+        "herz",
+        "herzchen",
+        "liebe",
+        "liebst"
+      ],
+      "hint": "Es hat mit Zuneigung zu tun."
+    },
+    "think": {
+      "name": "Nachdenken",
+      "words": [
+        "nachdenk*",
+        "denkst",
+        "denken",
+        "überleg*",
+        "grübel*"
+      ],
+      "hint": "Dafür braucht man den Kopf."
+    },
+    "dance": {
+      "name": "Tanzen",
+      "words": [
+        "tanz*",
+        "tänzer*"
+      ],
+      "hint": "Am besten mit Musik."
+    },
+    "clap": {
+      "name": "Klatschen",
+      "words": [
+        "klatsch*",
+        "applaus",
+        "applaudier*",
+        "beifall"
+      ],
+      "hint": "Das macht Krach mit zwei Händen."
+    },
+    "shrug": {
+      "name": "Schultern zucken",
+      "words": [
+        "zuck*",
+        "achsel*",
+        "schultern",
+        "keine ahnung haben",
+        "ratlos"
+      ],
+      "hint": "So sagt man: Wer weiß?"
+    },
+    "shiver": {
+      "name": "Frieren",
+      "words": [
+        "frier*",
+        "frierst",
+        "zitter*",
+        "kalt",
+        "kälte"
+      ],
+      "hint": "Ich brauche eine Jacke."
+    },
+    "fan": {
+      "name": "Schwitzen",
+      "words": [
+        "schwitz*",
+        "heiß",
+        "hitze",
+        "fächel*",
+        "luft zufächeln"
+      ],
+      "hint": "Puh, die Sonne meint es gut."
+    },
+    "shelter": {
+      "name": "Vor Regen schützen",
+      "words": [
+        "regen",
+        "regnet",
+        "unterstellen",
+        "schirm"
+      ],
+      "hint": "Etwas fällt von oben."
+    },
+    "push_ups": {
+      "name": "Liegestütze",
+      "words": [
+        "liegestütz*",
+        "liegestuetz*",
+        "sport",
+        "training",
+        "trainier*",
+        "fitness"
+      ],
+      "hint": "Das macht starke Arme."
+    },
+    "kick": {
+      "name": "Treten",
+      "words": [
+        "tritt*",
+        "trittst",
+        "treten",
+        "kick*",
+        "fußball",
+        "fussball",
+        "schießen"
+      ],
+      "hint": "Das Bein ist wichtig."
+    },
+    "pirouette": {
+      "name": "Pirouette",
+      "words": [
+        "pirouette*",
+        "drehst",
+        "drehen",
+        "ballett*"
+      ],
+      "hint": "Rundherum, auf einem Bein."
+    },
+    "read": {
+      "name": "Lesen",
+      "words": [
+        "les*",
+        "liest",
+        "buch",
+        "bücher"
+      ],
+      "hint": "Das macht man mit Seiten."
+    },
+    "tea": {
+      "name": "Tee trinken",
+      "words": [
+        "tee*",
+        "trink*",
+        "tasse",
+        "kaffee"
+      ],
+      "hint": "Das wärmt und duftet."
+    },
+    "work": {
+      "name": "Arbeiten",
+      "words": [
+        "arbeit*",
+        "tipp*",
+        "laptop",
+        "computer",
+        "programmier*"
+      ],
+      "hint": "Es wird fleißig getippt."
+    }
+  },
+  "start": "Scharade! Ich spiele etwas vor, und du errätst es.",
+  "ask": [
+    "Was mache ich?",
+    "Und jetzt: Was ist das?",
+    "Pass auf! Was bin ich gerade am Tun?"
+  ],
+  "right": [
+    "Richtig! Das war: {act}.",
+    "Ja! {act}, genau.",
+    "Erraten! {act}."
+  ],
+  "wrong": [
+    "Nein, das ist es nicht. Schau noch mal!",
+    "Knapp daneben. Versuch es noch mal!",
+    "Hihi, nein. Noch einmal hinsehen!"
+  ],
+  "hint": "Tipp: {hint}",
+  "reveal": "Das war: {act}.",
+  "over": "Fertig! Du hast {score} von {rounds} erraten.",
+  "stopped": "Okay, Schluss für heute. Erraten: {score} von {rounds}.",
+  "stop_words": [
+    "stopp",
+    "stop",
+    "aufhören",
+    "aufhöre*",
+    "ende",
+    "genug",
+    "schluss",
+    "beenden",
+    "abbrechen"
+  ],
+  "hint_words": [
+    "tipp",
+    "hinweis",
+    "hilfe",
+    "hilf mir"
+  ],
+  "give_up_words": [
+    "weiß nicht",
+    "weiss nicht",
+    "keine ahnung",
+    "gib auf",
+    "gebe auf",
+    "aufgeben",
+    "auflösen",
+    "sag es",
+    "verrat es"
+  ],
+  "guess_marks": [
+    "bist du",
+    "ist es",
+    "ist das",
+    "du bist",
+    "machst du",
+    "vielleicht"
+  ]
+}

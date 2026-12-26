@@ -72,6 +72,8 @@ pub struct UiModel {
     pub packs: Vec<String>,
     pub inspecting: Option<nudgeling_stage_ui::InspectTarget>,
     pub inspected: Option<nudgeling_stage_ui::Inspected>,
+    /// A round of charades.
+    pub charades: Option<nudgeling_stage_ui::CharadesView>,
 }
 
 /// See [`DaemonToStage::Everyday`].

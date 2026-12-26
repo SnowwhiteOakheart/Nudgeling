@@ -8,7 +8,7 @@
 //! to the model.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Local;
 use nudgeling_brain::companion::Now;
@@ -25,6 +25,7 @@ use nudgeling_protocol::{
 };
 use serde_json::json;
 
+use crate::charades;
 use crate::games;
 use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
@@ -92,6 +93,8 @@ pub enum Game {
     Hands,
     /// The user guesses its number.
     Guessing,
+    /// It acts and the user guesses what.
+    Charades,
     /// One the stage runs.
     OnStage(StageGame),
 }
@@ -173,7 +176,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 81] = [
+pub const ABILITIES: [Ability; 82] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -251,6 +254,7 @@ pub const ABILITIES: [Ability; 81] = [
     going("play_ball", Move::Ball, "spielst mit dem Nutzer Ball (er klickt den Ball an, um ihn zurückzuwerfen)", "play ball with the user (they click the ball to hit it back)"),
     game("play_rock_paper_scissors", Game::Hands, "spielst mit dem Nutzer Schere, Stein, Papier (er zeigt oder sagt seine Hand)", "play rock, paper, scissors with the user (they show or say their hand)"),
     game("guess_the_number", Game::Guessing, "denkst dir eine geheime Zahl von 1 bis 100 aus, die der Nutzer raten soll", "think of a secret number from 1 to 100 for the user to guess"),
+    game("play_charades", Game::Charades, "spielst Scharade: du spielst etwas vor, der Nutzer rät. Verrate nicht, was du vorspielst", "play charades: you act something out, the user guesses. Do not give away what you act"),
     game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich hinter Fenstern, der Nutzer sucht dich", "play hide and seek: you hide behind windows, the user looks for you"),
     game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
     game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
@@ -359,6 +363,9 @@ impl Ability {
             (Answer::Does, Move::Game(Game::Hands)) => Topic::RpsInvite,
             (Answer::Does, Move::Game(Game::Guessing)) => {
                 return guessing::Event::Started(Range::default()).bubble(companion.language());
+            }
+            (Answer::Does, Move::Game(Game::Charades)) => {
+                return charades::Game::opening(companion.language()).to_owned();
             }
             (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
@@ -635,6 +642,14 @@ impl Body {
                     text: event.bubble(language),
                     duration_ms: GAME_BUBBLE_MS,
                 });
+            }
+            Game::Charades => {
+                self.frees_hands();
+                let language = life::lock(&self.companion).language();
+                let moves = games().charades.start(language, Instant::now());
+                for message in moves.send {
+                    self.hub.send(message);
+                }
             }
             Game::OnStage(game) => self.hub.send(DaemonToStage::StartGame { game }),
         }

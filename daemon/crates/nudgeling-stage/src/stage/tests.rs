@@ -314,6 +314,25 @@ fn opens_the_menu_with_a_right_click() {
 }
 
 #[test]
+fn charades_shows_its_answers_until_it_is_over() {
+    let mut stage = stage();
+    let answers = DaemonToStage::Charades {
+        choices: vec!["Waving".into()],
+        wrong: Vec::new(),
+        round: 1,
+        rounds: 5,
+        score: 0,
+    };
+    stage.on_message(answers.clone());
+    assert!(stage.ui.charades.is_some());
+    stage.on_message(DaemonToStage::CharadesOver);
+    assert!(stage.ui.charades.is_none());
+    stage.on_message(answers);
+    stage.on_disconnected();
+    assert!(stage.ui.charades.is_none(), "nobody would end it");
+}
+
+#[test]
 fn a_middle_click_opens_the_ring_and_closes_it() {
     let mut stage = stage();
     let at = stage.controller.anchor - vec2(0.0, 100.0);

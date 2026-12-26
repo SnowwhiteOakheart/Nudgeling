@@ -1,0 +1,262 @@
+{
+  "acts": {
+    "wave": {
+      "name": "Waving",
+      "words": [
+        "wave*",
+        "waving",
+        "hello",
+        "greet*"
+      ],
+      "hint": "It says hello without a word."
+    },
+    "stretch": {
+      "name": "Stretching",
+      "words": [
+        "stretch*"
+      ],
+      "hint": "It feels good after sitting for long."
+    },
+    "yawn": {
+      "name": "Yawning",
+      "words": [
+        "yawn*",
+        "tired",
+        "sleepy"
+      ],
+      "hint": "It is catching."
+    },
+    "cheer": {
+      "name": "Cheering",
+      "words": [
+        "cheer*",
+        "hooray",
+        "winning",
+        "won",
+        "celebrat*"
+      ],
+      "hint": "That is what it looks like when something worked."
+    },
+    "startle": {
+      "name": "Getting a fright",
+      "words": [
+        "startl*",
+        "scared",
+        "fright*",
+        "frighten*",
+        "surpris*",
+        "shock*"
+      ],
+      "hint": "Oh! Nobody saw that coming."
+    },
+    "sulk": {
+      "name": "Sulking",
+      "words": [
+        "sulk*",
+        "pout*",
+        "offended",
+        "angry",
+        "grumpy",
+        "upset"
+      ],
+      "hint": "Somebody is not happy with you."
+    },
+    "bow": {
+      "name": "Bowing",
+      "words": [
+        "bow",
+        "bowing",
+        "curtsy",
+        "curtsey*"
+      ],
+      "hint": "Polite, like after a show."
+    },
+    "heart": {
+      "name": "Making a heart",
+      "words": [
+        "heart",
+        "hearts",
+        "love",
+        "loving"
+      ],
+      "hint": "It is about affection."
+    },
+    "think": {
+      "name": "Thinking",
+      "words": [
+        "think*",
+        "ponder*",
+        "wonder*"
+      ],
+      "hint": "You need your head for this."
+    },
+    "dance": {
+      "name": "Dancing",
+      "words": [
+        "danc*"
+      ],
+      "hint": "Best with music."
+    },
+    "clap": {
+      "name": "Clapping",
+      "words": [
+        "clap*",
+        "applaud*",
+        "applause"
+      ],
+      "hint": "It makes noise with two hands."
+    },
+    "shrug": {
+      "name": "Shrugging",
+      "words": [
+        "shrug*",
+        "no idea",
+        "who knows",
+        "clueless"
+      ],
+      "hint": "That says: who knows?"
+    },
+    "shiver": {
+      "name": "Freezing",
+      "words": [
+        "freez*",
+        "cold",
+        "shiver*",
+        "chilly"
+      ],
+      "hint": "I need a jacket."
+    },
+    "fan": {
+      "name": "Feeling hot",
+      "words": [
+        "hot",
+        "heat",
+        "sweat*",
+        "fanning"
+      ],
+      "hint": "Phew, the sun is busy."
+    },
+    "shelter": {
+      "name": "Hiding from rain",
+      "words": [
+        "rain*",
+        "umbrella",
+        "shelter*"
+      ],
+      "hint": "Something falls from above."
+    },
+    "push_ups": {
+      "name": "Push-ups",
+      "words": [
+        "push up*",
+        "pushup*",
+        "press up*",
+        "exercis*",
+        "workout",
+        "training"
+      ],
+      "hint": "It makes strong arms."
+    },
+    "kick": {
+      "name": "Kicking",
+      "words": [
+        "kick*",
+        "football",
+        "soccer"
+      ],
+      "hint": "The leg matters."
+    },
+    "pirouette": {
+      "name": "Pirouette",
+      "words": [
+        "pirouette*",
+        "spin*",
+        "twirl*",
+        "ballet"
+      ],
+      "hint": "Round and round, on one leg."
+    },
+    "read": {
+      "name": "Reading",
+      "words": [
+        "read*",
+        "book*"
+      ],
+      "hint": "It is done with pages."
+    },
+    "tea": {
+      "name": "Drinking tea",
+      "words": [
+        "tea",
+        "drink*",
+        "coffee",
+        "cup"
+      ],
+      "hint": "It warms and smells nice."
+    },
+    "work": {
+      "name": "Working",
+      "words": [
+        "work*",
+        "typing",
+        "laptop",
+        "computer",
+        "coding",
+        "programm*"
+      ],
+      "hint": "Somebody types away."
+    }
+  },
+  "start": "Charades! I act something out, and you guess it.",
+  "ask": [
+    "What am I doing?",
+    "And now, what is this?",
+    "Watch me! What am I up to?"
+  ],
+  "right": [
+    "Right! It was: {act}.",
+    "Yes! {act}, exactly.",
+    "You got it! {act}."
+  ],
+  "wrong": [
+    "No, that is not it. Look again!",
+    "Close, but no. Try again!",
+    "Hehe, no. Have another look!"
+  ],
+  "hint": "Hint: {hint}",
+  "reveal": "It was: {act}.",
+  "over": "Done! You guessed {score} of {rounds}.",
+  "stopped": "Okay, that is it for now. Guessed: {score} of {rounds}.",
+  "stop_words": [
+    "stop",
+    "quit",
+    "enough",
+    "end the game",
+    "no more"
+  ],
+  "hint_words": [
+    "hint",
+    "help",
+    "clue",
+    "help me"
+  ],
+  "give_up_words": [
+    "don t know",
+    "dont know",
+    "no idea",
+    "give up",
+    "i give up",
+    "tell me",
+    "reveal"
+  ],
+  "guess_marks": [
+    "are you",
+    "is it",
+    "is that",
+    "you are",
+    "you re",
+    "youre",
+    "maybe",
+    "perhaps"
+  ]
+}

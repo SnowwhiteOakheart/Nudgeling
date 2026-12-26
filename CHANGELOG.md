@@ -18,6 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Choose the key that hides your companion and brings it back yourself, under System in the settings. It is Ctrl+Alt+N until you change it.
 - Click your companion with the middle mouse button for a small ring of the most common things: write, feed, play, rest, behind your windows, settings and hide. It works with the arrow keys and Enter too.
 - A new page under Figure, Look into the files, shows what your figure files and content folders hold: size, expressions, clothes, wings, missing bones and why something is left out.
+- Play charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers. It has hints and a score, needs no language model and works in all ten languages.
 - Every figure keeps its own voice, and under Voice in the settings you choose how fast it speaks.
 - On request you hear quietly what your companion does: steps, turning pages, typing, hammering, the teacup or a splash while fishing. Switch it on under Voice in the settings, where it has a volume of its own.
 - Your companion greets you when it starts, with words that fit the time of day, the season and, if you named a place, the weather.

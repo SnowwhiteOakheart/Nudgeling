@@ -7,12 +7,12 @@
 
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
-    BallState, BlossomColor, BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage,
-    Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture, Hand,
-    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
-    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect, Shown,
-    SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
+    BallState, BlossomColor, BoardResult, CarryState, CatchItem, CharadesPick, DaemonToStage,
+    Descent, DiaryPage, Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound, Food, Gesture,
+    Hand, HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse,
+    Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
+    MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours, ScreenPoint, ScreenRect,
+    Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, TouchKind,
     TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
     WindowInteraction, WornAt,
 };
@@ -945,6 +945,38 @@ fn putting_the_figure_away() {
 }
 
 #[test]
+fn playing_charades() {
+    assert_daemon(
+        &DaemonToStage::Charades {
+            choices: vec!["Waving".into(), "Reading".into()],
+            wrong: vec![1],
+            round: 2,
+            rounds: 5,
+            score: 1,
+        },
+        json!({"type": "charades", "choices": ["Waving", "Reading"], "wrong": [1],
+               "round": 2, "rounds": 5, "score": 1}),
+    );
+    assert_daemon(
+        &DaemonToStage::CharadesOver,
+        json!({"type": "charades_over"}),
+    );
+    for (pick, json) in [
+        (
+            CharadesPick::Choice { index: 3 },
+            json!({"kind": "choice", "index": 3}),
+        ),
+        (CharadesPick::Hint, json!({"kind": "hint"})),
+        (CharadesPick::Stop, json!({"kind": "stop"})),
+    ] {
+        assert_stage(
+            &StageToDaemon::Charades { pick },
+            json!({"type": "charades", "pick": json}),
+        );
+    }
+}
+
+#[test]
 fn doing_things_together() {
     for (what, json) in [
         (Together::Ball, json!({"kind": "ball"})),
@@ -971,6 +1003,7 @@ fn doing_things_together() {
         (Together::Coin, json!({"kind": "coin"})),
         (Together::Dice, json!({"kind": "dice"})),
         (Together::GuessNumber, json!({"kind": "guess_number"})),
+        (Together::Charades, json!({"kind": "charades"})),
         (Together::Dance, json!({"kind": "dance"})),
         (
             Together::Activity {

@@ -50,7 +50,10 @@ impl Menu {
                     (view.t(T::GuessNumber), Together::GuessNumber),
                     (view.t(T::PlayBall), Together::Ball),
                 ],
-                &[(view.t(T::Invite), Together::Invite)],
+                &[
+                    (view.t(T::Charades), Together::Charades),
+                    (view.t(T::Invite), Together::Invite),
+                ],
             ] {
                 if let Some(chosen) = choice(ui, row) {
                     self.close(events);

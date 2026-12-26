@@ -3,9 +3,10 @@
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
-    CatchItem, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom,
-    MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem, StageGame, StageToDaemon,
-    TaskItem, Temperament, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    CatchItem, CharadesPick, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse,
+    Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem,
+    StageGame, StageToDaemon, TaskItem, Temperament, Thing, Together, UiLanguage, VoiceProblem,
+    VoiceState, WeatherProblem,
 };
 
 macro_rules! settings {
@@ -264,6 +265,21 @@ pub struct InspectTarget {
     pub is_pack: bool,
 }
 
+/// The answers to choose from in a game of charades.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CharadesView {
+    /// What it could be.
+    pub choices: Vec<String>,
+    /// Places in `choices` that are wrong.
+    pub wrong: Vec<u8>,
+    /// Which round, from 1.
+    pub round: u8,
+    /// How many there are.
+    pub rounds: u8,
+    /// Guessed so far.
+    pub score: u8,
+}
+
 /// Whether a figure has wings that move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WingClips {
@@ -514,6 +530,8 @@ pub struct UiInput {
     pub inspecting: Option<InspectTarget>,
     /// What was found in it, or in what was looked at before.
     pub inspected: Option<Inspected>,
+    /// A round of charades waits for a guess.
+    pub charades: Option<CharadesView>,
 }
 
 impl Default for UiInput {
@@ -554,6 +572,7 @@ impl Default for UiInput {
             packs: Vec::new(),
             inspecting: None,
             inspected: None,
+            charades: None,
         }
     }
 }
@@ -607,6 +626,8 @@ pub enum UiEvent {
     /// Wants to see the content folders and what is in the current figure
     /// (`None`), or what is in this.
     Inspect(Option<InspectTarget>),
+    /// Guesses, asks for help or gives up in charades.
+    Charades(CharadesPick),
     /// Offers a snack.
     FoodServed(Food),
     /// Wants to play hide and seek.

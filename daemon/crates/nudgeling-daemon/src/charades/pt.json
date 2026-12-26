@@ -1,0 +1,267 @@
+{
+  "acts": {
+    "wave": {
+      "name": "Acenar",
+      "words": [
+        "acen*",
+        "olá",
+        "ola",
+        "tchau",
+        "cumpriment*"
+      ],
+      "hint": "É assim que se diz olá sem palavras."
+    },
+    "stretch": {
+      "name": "Se espreguiçar",
+      "words": [
+        "espregui*",
+        "esticar*",
+        "alonga*"
+      ],
+      "hint": "É bom depois de ficar sentado."
+    },
+    "yawn": {
+      "name": "Bocejar",
+      "words": [
+        "bocej*",
+        "sono",
+        "cansad*"
+      ],
+      "hint": "É contagioso."
+    },
+    "cheer": {
+      "name": "Comemorar",
+      "words": [
+        "comemor*",
+        "venc*",
+        "ganhou",
+        "ganhar",
+        "viva",
+        "festej*",
+        "alegr*"
+      ],
+      "hint": "É assim quando algo dá certo."
+    },
+    "startle": {
+      "name": "Levar um susto",
+      "words": [
+        "susto",
+        "assust*",
+        "medo",
+        "surpres*"
+      ],
+      "hint": "Ai! Ninguém esperava."
+    },
+    "sulk": {
+      "name": "Fazer bico",
+      "words": [
+        "bico",
+        "emburrad*",
+        "chatead*",
+        "brav*",
+        "ofendid*"
+      ],
+      "hint": "Alguém não está contente com você."
+    },
+    "bow": {
+      "name": "Fazer reverência",
+      "words": [
+        "reverência",
+        "reverencia",
+        "curv*"
+      ],
+      "hint": "Educado, como depois de um show."
+    },
+    "heart": {
+      "name": "Fazer um coração",
+      "words": [
+        "coração",
+        "coracao",
+        "amor",
+        "amo"
+      ],
+      "hint": "Tem a ver com carinho."
+    },
+    "think": {
+      "name": "Pensar",
+      "words": [
+        "pens*",
+        "refletir",
+        "reflet*"
+      ],
+      "hint": "Precisa da cabeça."
+    },
+    "dance": {
+      "name": "Dançar",
+      "words": [
+        "danç*",
+        "danc*"
+      ],
+      "hint": "Melhor com música."
+    },
+    "clap": {
+      "name": "Bater palmas",
+      "words": [
+        "palmas",
+        "aplaud*",
+        "aplauso*"
+      ],
+      "hint": "Faz barulho com as duas mãos."
+    },
+    "shrug": {
+      "name": "Dar de ombros",
+      "words": [
+        "ombros",
+        "sei lá",
+        "não sei"
+      ],
+      "hint": "Quer dizer: quem sabe?"
+    },
+    "shiver": {
+      "name": "Sentir frio",
+      "words": [
+        "frio",
+        "trem*",
+        "gelad*"
+      ],
+      "hint": "Preciso de um casaco."
+    },
+    "fan": {
+      "name": "Sentir calor",
+      "words": [
+        "calor",
+        "suar",
+        "suando",
+        "leque",
+        "aban*"
+      ],
+      "hint": "Ufa, o sol está forte."
+    },
+    "shelter": {
+      "name": "Se proteger da chuva",
+      "words": [
+        "chuva",
+        "chovendo",
+        "guarda chuva",
+        "proteg*",
+        "abrig*"
+      ],
+      "hint": "Algo cai de cima."
+    },
+    "push_ups": {
+      "name": "Fazer flexões",
+      "words": [
+        "flex*",
+        "exercício",
+        "exercicio",
+        "esporte",
+        "trein*"
+      ],
+      "hint": "Deixa os braços fortes."
+    },
+    "kick": {
+      "name": "Dar um chute",
+      "words": [
+        "chut*",
+        "pontapé",
+        "futebol"
+      ],
+      "hint": "A perna é importante."
+    },
+    "pirouette": {
+      "name": "Fazer uma pirueta",
+      "words": [
+        "pirueta*",
+        "gir*",
+        "rodopi*",
+        "balé"
+      ],
+      "hint": "Gira numa perna só."
+    },
+    "read": {
+      "name": "Ler",
+      "words": [
+        "ler",
+        "lendo",
+        "lê",
+        "livro*",
+        "leitura"
+      ],
+      "hint": "Se faz com páginas."
+    },
+    "tea": {
+      "name": "Tomar chá",
+      "words": [
+        "chá",
+        "cha",
+        "beb*",
+        "tom*",
+        "xícara",
+        "café"
+      ],
+      "hint": "Esquenta e cheira bem."
+    },
+    "work": {
+      "name": "Trabalhar",
+      "words": [
+        "trabalh*",
+        "digit*",
+        "computador",
+        "notebook",
+        "programa*"
+      ],
+      "hint": "Alguém está digitando."
+    }
+  },
+  "start": "Mímica! Eu faço algo e você adivinha.",
+  "ask": [
+    "O que estou fazendo?",
+    "E agora, o que é isto?",
+    "Olha só! O que eu faço?"
+  ],
+  "right": [
+    "Isso! Era: {act}.",
+    "Exato! {act}.",
+    "Acertou! {act}."
+  ],
+  "wrong": [
+    "Não, não é isso. Olhe de novo!",
+    "Quase, mas não. Tente outra vez!",
+    "Hihi, não. Olhe bem!"
+  ],
+  "hint": "Dica: {hint}",
+  "reveal": "Era: {act}.",
+  "over": "Pronto! Você acertou {score} de {rounds}.",
+  "stopped": "Tá bom, chega. Acertos: {score} de {rounds}.",
+  "stop_words": [
+    "para",
+    "parar",
+    "pare",
+    "stop",
+    "chega",
+    "fim",
+    "terminar"
+  ],
+  "hint_words": [
+    "dica",
+    "ajuda",
+    "me ajuda"
+  ],
+  "give_up_words": [
+    "não sei",
+    "nao sei",
+    "sem ideia",
+    "desisto",
+    "me conta",
+    "a resposta"
+  ],
+  "guess_marks": [
+    "você está",
+    "voce esta",
+    "está",
+    "é ",
+    "talvez",
+    "você",
+    "voce"
+  ]
+}

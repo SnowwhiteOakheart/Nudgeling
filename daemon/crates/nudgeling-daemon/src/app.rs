@@ -1941,6 +1941,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     }
     tasks.spawn(stage_event_loop(ctx.clone()));
     tasks.spawn(mood_ticker(ctx.clone()));
+    tasks.spawn(ctx.reflexes.clone().charades_clock(shutdown.clone()));
     tasks.spawn(backups.run(shutdown.clone()));
     tasks.spawn(quiet_while_hidden(ctx.clone()));
     tasks.spawn(follow_day(ctx.clone()));
@@ -2683,6 +2684,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 what: Together::Invite,
             } => ctx.invitation.notify_one(),
             StageToDaemon::DoTogether { what } => ctx.life.do_together(&ctx.reflexes, what),
+            StageToDaemon::Charades { pick } => ctx.reflexes.picks_charades(pick),
             StageToDaemon::PutBehind { behind } => {
                 if let Err(err) = ctx.put_behind(behind).await {
                     tracing::warn!("place of the figure not stored: {err:#}");

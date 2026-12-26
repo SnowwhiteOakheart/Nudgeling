@@ -17,6 +17,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wähle die Taste, die deine Figur versteckt und zurückholt, in den Einstellungen unter System selbst aus. Bis dahin bleibt es Strg+Alt+N.
 - Ein Klick mit der mittleren Maustaste auf deine Figur öffnet einen kleinen Ring mit den häufigsten Dingen: schreiben, füttern, spielen, ausruhen, hinter deine Fenster, Einstellungen und ausblenden. Das geht auch mit Pfeiltasten und Eingabetaste.
 - Eine neue Seite unter Figur, Dateien ansehen, zeigt, was deine Figurendateien und Inhaltsordner enthalten: Größe, Gesichtsausdrücke, Kleidung, Flügel, fehlende Knochen und warum etwas ausgelassen wird.
+- Spiel Scharade: Deine Figur spielt etwas vor und du rätst, getippt, gesprochen oder mit einem Klick auf eine von vier Antworten. Es gibt Tipps und Punkte, braucht kein Sprachmodell und geht in allen zehn Sprachen.
 - Jede Figur behält ihre eigene Stimme, und in den Einstellungen unter Stimme wählst du, wie schnell sie spricht.
 - Auf Wunsch hörst du leise, was deine Figur tut: Schritte, Umblättern, Tippen, Hämmern, die Teetasse oder ein Platschen beim Angeln. Schalte das in den Einstellungen unter Stimme ein, dort hat es auch eine eigene Lautstärke.
 - Deine Figur begrüßt dich beim Start, passend zu Tageszeit, Jahreszeit und, wenn du einen Ort angegeben hast, zum Wetter.

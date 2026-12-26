@@ -33,6 +33,10 @@ texts! {
     VoiceTab: "Stimme", "Voice";
     System: "System", "System";
     ChooseFigure: "Figur wählen", "Choose a figure";
+    Charades: "Scharade", "Charades";
+    CharadesCount: "Runde {round} von {rounds} · erraten: {score}", "Round {round} of {rounds} · guessed: {score}";
+    CharadesHint: "Tipp", "Hint";
+    CharadesStop: "Aufhören", "Stop";
     LookInside: "Dateien ansehen", "Look into the files";
     Reading: "Wird gelesen …", "Reading …";
     BrokenFigure: "Diese Datei lässt sich nicht als Figur lesen.", "This file cannot be read as a figure.";

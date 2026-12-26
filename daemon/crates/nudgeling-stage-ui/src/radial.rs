@@ -47,6 +47,7 @@ enum Act {
     HideAndSeek,
     Board(StageGame),
     Ball,
+    Charades,
     Back,
 }
 
@@ -91,6 +92,7 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
             Act::Board(StageGame::TicTacToe),
             Act::Board(StageGame::FourInARow),
             Act::Ball,
+            Act::Charades,
             Act::Back,
         ],
     }
@@ -265,6 +267,7 @@ impl Ring {
             Act::HideAndSeek => UiEvent::HideAndSeek,
             Act::Board(game) => UiEvent::BoardWanted(game),
             Act::Ball => UiEvent::Together(Together::Ball),
+            Act::Charades => UiEvent::Together(Together::Charades),
         };
         self.close(events);
         events.push(event);
@@ -287,6 +290,7 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Board(StageGame::FourInARow) => T::FourInARow,
         Act::Board(_) => T::TicTacToe,
         Act::Ball => T::PlayBall,
+        Act::Charades => T::Charades,
         Act::Back => T::Back,
     }
     .get(language)
@@ -395,6 +399,17 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
             line(
                 &[(-7.0, 8.0), (0.0, 1.0), (7.0, 8.0)],
                 Stroke::new(1.8, TEXT),
+            );
+        }
+        // A theatre mask.
+        Act::Charades => {
+            p.circle_filled(c, 11.0, ACCENT);
+            for x in [-4.0, 4.0] {
+                p.circle_filled(at(x, -3.0), 2.0, BACK);
+            }
+            line(
+                &[(-5.0, 3.0), (0.0, 6.5), (5.0, 3.0)],
+                Stroke::new(2.0, BACK),
             );
         }
         Act::Back => draw::chevron(p, c, 8.0, -1.0, Stroke::new(2.5, TEXT)),

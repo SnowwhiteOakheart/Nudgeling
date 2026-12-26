@@ -28,7 +28,7 @@ struct Known {
     names: &'static [&'static str],
 }
 
-const GAMES: [Known; 6] = [
+const GAMES: [Known; 7] = [
     Known {
         ability: "play_rock_paper_scissors",
         german: "Schere, Stein, Papier",
@@ -45,6 +45,12 @@ const GAMES: [Known; 6] = [
         german: "Zahlenraten",
         english: "guess the number",
         names: &["zahlenraten", "zahlen raten", "guess the number"],
+    },
+    Known {
+        ability: "play_charades",
+        german: "Scharade",
+        english: "charades",
+        names: &["scharade", "scharaden", "pantomime", "charades"],
     },
     Known {
         ability: "play_hide_and_seek",
@@ -263,6 +269,7 @@ mod tests {
             ("Versteck dich mal", "play_hide_and_seek"),
             ("Wollen wir Verstecken spielen?", "play_hide_and_seek"),
             ("Verstecken!", "play_hide_and_seek"),
+            ("Lass uns Scharade spielen", "play_charades"),
             ("Starte Tic-Tac-Toe", "play_tic_tac_toe"),
             ("Ich will Vier gewinnt spielen", "play_four_in_a_row"),
             ("Wie wäre es mit Vier gewinnt?", "play_four_in_a_row"),

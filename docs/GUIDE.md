@@ -58,6 +58,9 @@ you talked about only gets in if it may remember conversations.
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
   * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
+* charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers, over five
+  rounds. "Hint" helps, "stop" ends it. It works without a language model, in all ten languages; it also ends by itself
+  after two rounds without a right answer, or when a meeting begins.
 * timer, pomodoro (with a goal, if you like) and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reminders that come back ("Remind me every two hours to drink", "Remind me every Monday at 8 to take out the bins")
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;

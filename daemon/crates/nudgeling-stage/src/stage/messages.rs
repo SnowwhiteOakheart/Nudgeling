@@ -7,6 +7,7 @@ use nudgeling_figure::thing::{Place, Thing};
 use nudgeling_protocol::{
     Accessory, Activity, BlossomColor, DaemonToStage, Expression, StageGame, WornAt,
 };
+use nudgeling_stage_ui::CharadesView;
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -320,6 +321,22 @@ impl Stage {
                     c.greet(how, from_point(meet));
                 }
             }
+            M::Charades {
+                choices,
+                wrong,
+                round,
+                rounds,
+                score,
+            } => {
+                self.ui.charades = Some(CharadesView {
+                    choices,
+                    wrong,
+                    round,
+                    rounds,
+                    score,
+                });
+            }
+            M::CharadesOver => self.ui.charades = None,
             M::PlayHands => {
                 self.make_room();
                 let c = &mut self.controller;

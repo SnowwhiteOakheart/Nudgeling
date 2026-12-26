@@ -176,6 +176,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
+| `charades` / `charades_over` | the answers to choose from in a round of charades, those already wrong, round and score / take them away |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
@@ -244,7 +245,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
-| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, dance, playing ball, a pastime, inviting a friend |
+| `charades` | the user chose an answer, wants a hint or stops |
+| `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
@@ -508,6 +510,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   (`hands.rs`): three hands float in front of the figure to click, both count along and open their hands together.
 * **Guess my number** (`guessing.rs`) works the same way: the daemon keeps the number, understands digits and German
   (and, unless the figure speaks German, English) number words, and the model only hears "higher", "lower" or "found". It learns the number when the game is over.
+* **Charades** (`charades.rs`, words in `charades/*.json`): the daemon acts with `play_gesture` and `start_activity`, offers
+  four answers (`charades`) and hears guesses after the number game; a sentence that names no act only counts once nothing
+  else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
+  round and ends the game in a meeting or without a stage.
 * **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
   names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage
