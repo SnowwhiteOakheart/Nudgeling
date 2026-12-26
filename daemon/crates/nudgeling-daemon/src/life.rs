@@ -16,6 +16,7 @@ use chrono::{Local, NaiveDate};
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
 use nudgeling_brain::companion::hello::{News, Wants};
+use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
 use nudgeling_brain::companion::needs::{IdleAction, Temperament};
 use nudgeling_brain::companion::pastimes::Pastime;
@@ -480,6 +481,8 @@ pub struct Life {
     has_visitor: Arc<AtomicBool>,
     /// What the menu shows of its inner life and its alarms.
     shown: Arc<Mutex<[Option<DaemonToStage>; 5]>>,
+    /// What the stage knows of its keepsakes.
+    keepsakes: Arc<Mutex<Option<DaemonToStage>>>,
     /// The user put it away: no stage, and it keeps quiet until an alarm.
     hidden: Arc<watch::Sender<bool>>,
     wants_front: Arc<Notify>,
@@ -548,6 +551,7 @@ impl Life {
             eyes: Arc::default(),
             has_visitor: Arc::default(),
             shown: Arc::default(),
+            keepsakes: Arc::default(),
             hidden: Arc::default(),
             wants_front: Arc::default(),
             percher,
@@ -1135,6 +1139,7 @@ impl Life {
             ..StageView::default()
         };
         *self.lock_shown() = [const { None }; 5];
+        *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
     }
 
@@ -1202,6 +1207,29 @@ impl Life {
                 self.hub.send(new.clone());
                 *shown = Some(new);
             }
+        }
+        self.tell_keepsakes();
+    }
+
+    fn lock_keepsakes(&self) -> MutexGuard<'_, Option<DaemonToStage>> {
+        self.keepsakes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What stands at its favourite place, if that has changed.
+    fn tell_keepsakes(&self) {
+        let (items, spot) = {
+            let companion = lock(&self.companion);
+            let state = companion.state();
+            (keepsakes::of(state), state.habits.favorite_spot())
+        };
+        let spot = spot.and_then(|share| self.lock_stage().point(share));
+        let new = DaemonToStage::Keepsakes { items, spot };
+        let mut told = self.lock_keepsakes();
+        if told.as_ref() != Some(&new) {
+            self.hub.send(new.clone());
+            *told = Some(new);
         }
     }
 

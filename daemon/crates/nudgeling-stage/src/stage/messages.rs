@@ -143,10 +143,12 @@ impl Stage {
                 accessory,
                 ref accessories,
                 comic_effects,
+                keepsakes,
                 ..
             } => {
                 c.ragdoll_falls = ragdoll_falls;
                 self.emotes.switch(comic_effects);
+                self.keepsakes.switch(keepsakes);
                 let color = blossom_color.unwrap_or_default();
                 self.blossom = if blossom == Some(true) {
                     color_name(color)
@@ -409,6 +411,7 @@ impl Stage {
                 self.commands
                     .push_back(UiCommand::ShowBubble { text, duration_ms });
             }
+            M::Keepsakes { items, spot } => self.keepsakes.set(items, spot),
             M::ShowNote {
                 text,
                 duration_ms,

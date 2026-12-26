@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur wird rot, wenn du sie streichelst, lobst oder in Verlegenheit bringst, egal welche Figur du benutzt.
 - Bei Regen spannt deine Figur einen Schirm auf, bei Hitze fächelt sie sich mit einem Fächer Luft zu, und bei Frost trägt sie einen Schal und man sieht ihren Atem.
 - Ab und zu kommt eine Erinnerung, ein Wecker oder eine Bemerkung per Papierflieger oder steht auf einem kleinen Schild statt in der Sprechblase.
+- Am Lieblingsplatz deiner Figur sammeln sich kleine Andenken, zum Beispiel ein Kissen, eine Pflanze oder eine Tasse. Sie kommen mit dem, was ihr zusammen erlebt, und lassen sich in den Einstellungen unter Figur abschalten.
 
 ## [0.7.0] - 2026-12-25
 

@@ -284,6 +284,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.tell(json!({"type": "show_bubble", "text": "Kuckuck! Was machst du da Spannendes?", "duration_ms": 8000}))?;
                 }
             }
+            // At its favourite place: from milestones, and with gifts.
+            "keepsakes" | "gifts" => {
+                let items = if name == "gifts" { ["lantern", "shell", "cushion"] } else { ["cushion", "plant", "cup"] };
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "barge_in": false, "needs_name": false}))?;
+                let at = s.stage.window().x as f32 + s.stage.ui().figure.center().x;
+                s.tell(json!({"type": "keepsakes", "items": items, "spot": {"x": at as i32, "y": 0}}))?;
+            }
             // Something to read that is no bubble.
             "letter" | "plane" | "signpost" => {
                 let look = if name == "signpost" { "sign" } else { "paper_plane" };

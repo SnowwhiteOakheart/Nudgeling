@@ -175,7 +175,7 @@ fn frost(c: &Controller, time: f32, out: f32) -> Vec<Prop> {
     props
 }
 
-fn tube(points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) -> Prop {
+pub(crate) fn tube(points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) -> Prop {
     Prop {
         shape: PropShape::Tube {
             points: points.into_iter().collect(),
@@ -186,7 +186,7 @@ fn tube(points: impl IntoIterator<Item = Vec3>, radius: f32, color: [f32; 4]) ->
     }
 }
 
-fn mesh_at(mesh: &Arc<PropMesh>, transform: Affine3A, color: [f32; 4]) -> Prop {
+pub(crate) fn mesh_at(mesh: &Arc<PropMesh>, transform: Affine3A, color: [f32; 4]) -> Prop {
     Prop {
         shape: PropShape::Mesh(Arc::clone(mesh)),
         transform,
@@ -262,7 +262,7 @@ fn pleats() -> PropMesh {
 }
 
 /// Seen from both sides.
-fn quad(mesh: &mut PropMesh, [a, b, c, d]: [Vec3; 4]) {
+pub(crate) fn quad(mesh: &mut PropMesh, [a, b, c, d]: [Vec3; 4]) {
     let normal = (c - a).cross(d - b).normalize_or(Vec3::Y);
     for (corners, normal) in [([a, b, c, d], normal), ([d, c, b, a], -normal)] {
         #[allow(clippy::cast_possible_truncation)]

@@ -9,11 +9,11 @@ use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AudioDevice, AudioUse, BallState, BlossomColor,
     BoardResult, CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FigureVoice,
     FirstItem, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
-    InterruptReason, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel,
-    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, QuietHours,
-    ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Temperament,
-    Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceState,
-    WeatherProblem, WindowId, WindowInteraction, WornAt,
+    InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem,
+    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure,
+    QuietHours, ScreenPoint, ScreenRect, Shown, SkillItem, StageGame, StageToDaemon, TaskItem,
+    Temperament, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame,
+    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1089,6 +1089,20 @@ fn play_gesture_and_bubble() {
             duration_ms: 4000,
         },
         json!({"type": "show_bubble", "text": "Hallo!", "duration_ms": 4000}),
+    );
+    assert_daemon(
+        &DaemonToStage::Keepsakes {
+            items: vec![
+                Keepsake::Cushion,
+                Keepsake::Plant,
+                Keepsake::Cup,
+                Keepsake::Shell,
+                Keepsake::Lantern,
+            ],
+            spot: Some(ScreenPoint::new(400, 1080)),
+        },
+        json!({"type": "keepsakes", "items": ["cushion", "plant", "cup", "shell", "lantern"],
+            "spot": {"x": 400, "y": 1080}}),
     );
     for (look, name) in [
         (NoteLook::PaperPlane, "paper_plane"),

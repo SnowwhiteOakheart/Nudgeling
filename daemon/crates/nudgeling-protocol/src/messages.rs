@@ -201,6 +201,15 @@ pub enum DaemonToStage {
         look: NoteLook,
     },
 
+    /// What stands at its favourite place; sent on every change.
+    Keepsakes {
+        /// A few at most, the most important first.
+        items: Vec<Keepsake>,
+        /// The middle of the place on the floor, desktop pixels; `None` as long
+        /// as it has none.
+        spot: Option<ScreenPoint>,
+    },
+
     /// The user's switches: some concern the stage, all are shown in its menu.
     /// Sent after connecting and on every change.
     StageSettings {
@@ -948,6 +957,22 @@ pub enum Expression {
     Blink,
     /// Red cheeks beside any other face; they fade by themselves.
     Blush,
+}
+
+/// Something small it keeps at its favourite place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keepsake {
+    /// To sit on, with a book.
+    Cushion,
+    /// In a pot.
+    Plant,
+    /// Tea on a stool.
+    Cup,
+    /// From fishing.
+    Shell,
+    /// It glows.
+    Lantern,
 }
 
 /// What a text can be on besides a bubble.

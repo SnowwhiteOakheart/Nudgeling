@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion blushes when you pet it, praise it or make it shy, whatever figure you use.
 - In the rain your companion opens an umbrella, in the heat it uses a hand fan, and in the frost it wears a scarf and you can see its breath.
 - Now and then a reminder, an alarm or a remark arrives on a paper plane or stands on a small sign instead of being in the speech bubble.
+- Small keepsakes gather at the favourite place of your companion, for example a cushion, a plant or a cup. They come with what you experience together and can be switched off under Figure in the settings.
 
 ## [0.7.0] - 2026-12-25
 

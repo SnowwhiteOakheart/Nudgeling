@@ -32,6 +32,7 @@ use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
 use crate::interaction::{Interaction, Phase};
+use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
 use crate::meal::Meal;
 use crate::options::Options;
@@ -122,6 +123,7 @@ pub struct Stage {
     touch: Touch,
     caress: Caress,
     emotes: Emotes,
+    keepsakes: Keepsakes,
     shove: Shove,
     game: HideAndSeek,
     meal: Meal,
@@ -202,6 +204,7 @@ impl Stage {
             touch: Touch::default(),
             caress: Caress::default(),
             emotes: Emotes::default(),
+            keepsakes: Keepsakes::default(),
             shove: Shove::default(),
             game: HideAndSeek::default(),
             meal: Meal::default(),
@@ -333,6 +336,7 @@ impl Stage {
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
+        props.extend(self.keepsakes.props(&self.controller));
         props
     }
 
@@ -811,6 +815,12 @@ impl Stage {
         self.is_occupied = hands_are_full;
         self.update_shoes(delta);
         let c = &mut self.controller;
+        let has_room = !self.bedtime.is_playing()
+            && !self.closeup.is_playing()
+            && !self.corner.is_playing()
+            && !self.doorway.is_crossing()
+            && !self.game.is_playing();
+        self.keepsakes.update(delta, has_room, c);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         if self.opacity() > 0.9 {
@@ -830,6 +840,7 @@ impl Stage {
             || self.dice.is_playing()
             || self.doorway.is_crossing()
             || self.corner.is_playing()
+            || self.keepsakes.is_moving()
             || self.groove.is_playing()
             || self.bedtime.is_lively();
         self.calm_time = if is_lively {
