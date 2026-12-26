@@ -257,7 +257,8 @@ const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenste
     auf, bevor du antwortest; behaupte nie, dir etwas gemerkt zu haben, ohne remember aufzurufen. \
     Behaupte nie, ein Fenster bewegt zu haben, ohne move_window in DIESER Antwort aufzurufen. \
     Für Wecker, Timer und Erinnerungen zu einer Uhrzeit rufe set_alarm auf; ohne diesen Aufruf ist \
-    kein Wecker gestellt. Nennt der Nutzer einen Termin mit Tag und Uhrzeit, rufe add_appointment \
+    kein Wecker gestellt. Du spürst nicht, wie viel Zeit vergeht: Sag nie, dass ein Timer abgelaufen \
+    ist (das meldet das Programm), und nenne Restzeiten nur aus den Angaben hier oder aus list_alarms. Nennt der Nutzer einen Termin mit Tag und Uhrzeit, rufe add_appointment \
     auf, nicht remember. \
     Wenn ein Ergebnis mit 'not done' beginnt, ist nichts passiert: sag das ehrlich. \
     Nach einem Werkzeugaufruf kommentierst du das Ergebnis kurz und natürlich.";
@@ -268,7 +269,8 @@ const TOOL_GUIDE_EN: &str = "\n\nTools: when the user asks you to push, pull or 
     to remember something, ALWAYS call remember before you answer; never claim to have remembered \
     something without calling remember. Never claim to have moved a window without calling \
     move_window in THIS answer. For alarms, timers and reminders at a time call set_alarm; without \
-    that call no alarm is set. If the user names an appointment with day and time, call \
+    that call no alarm is set. You cannot feel time pass: never say that a timer is over (the \
+    program reports that), and give the time left only from what is stated here or from list_alarms. If the user names an appointment with day and time, call \
     add_appointment, not remember. If a result begins with 'not done', nothing happened: say so honestly. After a tool call you \
     comment on the result briefly and naturally.";
 

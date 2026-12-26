@@ -2055,14 +2055,12 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     if config.tray {
         tasks.spawn(tray_loop(ctx.clone()));
     }
-    if ctx.desktop.backend().hides_cursor_from_clients() {
-        tasks.spawn(cursor_stream(
-            Arc::clone(&ctx.desktop),
-            ctx.hub.clone(),
-            ctx.life.clone(),
-            shutdown.clone(),
-        ));
-    }
+    tasks.spawn(watch_pointer(
+        Arc::clone(&ctx.desktop),
+        ctx.hub.clone(),
+        ctx.life.clone(),
+        shutdown.clone(),
+    ));
     tasks.spawn(ctx.life.clone().run(shutdown.clone()));
     match voice_config {
         Some(Ok(voice)) => {
@@ -2611,7 +2609,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::Garments { items } => ctx.closet.has_garments(items),
             StageToDaemon::FigureShown { file, name, stamp } => {
                 ctx.identity.shown(&file, name.as_deref(), stamp);
-                life::lock(ctx.life.companion()).is_figure(&file);
+                ctx.life.figure_moves_in(&file);
                 if let Err(err) = ctx.speak_as(&file).await {
                     tracing::warn!("voice of the figure not stored: {err:#}");
                 }
@@ -2917,8 +2915,9 @@ async fn diary_loop(ctx: Ctx) {
     }
 }
 
-/// Tells the stage where the mouse is while it moves.
-async fn cursor_stream(
+/// Hears knocking, and tells a stage that cannot see the mouse beside itself
+/// where it is while it moves.
+async fn watch_pointer(
     desktop: Arc<dyn DesktopAdapter>,
     hub: StageHub,
     life: Life,
@@ -2927,6 +2926,7 @@ async fn cursor_stream(
     if !desktop.capabilities().cursor_position {
         return;
     }
+    let streams = desktop.backend().hides_cursor_from_clients();
     let mut interval = tokio::time::interval(CURSOR_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last = None;
@@ -2954,7 +2954,7 @@ async fn cursor_stream(
             let life = life.clone();
             tokio::spawn(async move { life.knocked(at).await });
         }
-        if last != Some(position) {
+        if streams && last != Some(position) {
             last = Some(position);
             hub.send(DaemonToStage::Cursor { position });
         }
@@ -3190,7 +3190,7 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             }
         }
         ConsoleCommand::Lounge(how) => match ctx.life.lounge(how, SIT_ON_COMMAND) {
-            Ok(window) => format!("makes itself comfortable at '{}'", window.title),
+            Ok(place) => format!("makes itself comfortable at '{place}'"),
             Err(err) => format!("error: {err}"),
         },
         ConsoleCommand::Icon => match ctx.life.play_with_icon().await {

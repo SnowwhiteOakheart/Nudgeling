@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use chrono::Timelike as _;
-use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes};
+use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime, parse_minutes, parse_seconds};
 use nudgeling_brain::companion::needs::Lounge;
 use nudgeling_brain::companion::recurrence::Repeat;
 use nudgeling_protocol::{Descent, Expression, Gesture, HorizontalDirection, LookTarget};
@@ -31,7 +31,7 @@ commands:
            touch_nose|finger_to_lips|touch_cheeks|touch_ears|cover_eyes|touch_head|
            touch_belly|touch_shoulders|touch_knees|hands_on_hips|thumbs_up|victory>
   sit [title...]                            sit down on a window
-  rest <belly|floor|beside>                 lie on a window, or sit or stand against its side
+  rest <belly|ground|floor|beside>          lie on a window or the floor, or sit or stand against its side
   stand                                     get up from it
   peek                                      hide behind a window and look over it
   corner                                    look in from a corner with a giant head
@@ -47,7 +47,7 @@ commands:
   audit                                     what the model did lately
   mood                                      print current mood
   bond                                      print bond, habits and needs
-  alarm <minutes> [text...]                 timer, e.g. alarm 25 Tee
+  alarm <minutes>|<seconds>s [text...]      timer, e.g. alarm 25 Tee, alarm 30s
   alarm [daily] <HH:MM> [text...]           alarm at a time of day
   alarms                                    list alarms
   alarm cancel <number>                     remove an alarm
@@ -216,8 +216,7 @@ pub fn parse_gesture(name: &str) -> Option<Gesture> {
 }
 
 fn parse_alarm(words: &[&str]) -> Result<ConsoleCommand, ParseError> {
-    const USAGE: &str =
-        "usage: alarm <minutes>|[daily] <HH:MM>|every <minutes> [text...] | alarm cancel <number>";
+    const USAGE: &str = "usage: alarm <minutes>|<seconds>s|[daily] <HH:MM>|every <minutes> [text...] | alarm cancel <number>";
     let (daily, words) = match words {
         ["cancel", id] => {
             return id
@@ -239,12 +238,12 @@ fn parse_alarm(words: &[&str]) -> Result<ConsoleCommand, ParseError> {
         return err(USAGE);
     };
     let clock = time.contains(':').then(|| ClockTime::parse(time)).flatten();
-    let wish = match (clock, parse_minutes(time)) {
+    let wish = match (clock, parse_seconds(time)) {
         (Some(clock), _) => AlarmWish::At {
             clock,
             repeat: if daily { Repeat::Daily } else { Repeat::Once },
         },
-        (None, Some(minutes)) if !daily && !time.contains(':') => AlarmWish::In { minutes },
+        (None, Some(seconds)) if !daily && !time.contains(':') => AlarmWish::In { seconds },
         _ => return err(USAGE),
     };
     Ok(ConsoleCommand::Alarm {
@@ -279,9 +278,10 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
         }),
         "rest" => ConsoleCommand::Lounge(match rest.as_slice() {
             ["belly"] => Lounge::Belly,
+            ["ground"] => Lounge::Ground,
             ["floor"] => Lounge::Floor,
             ["beside"] => Lounge::Beside,
-            _ => return err("usage: rest <belly|floor|beside>"),
+            _ => return err("usage: rest <belly|ground|floor|beside>"),
         }),
         "peek" => ConsoleCommand::Peek,
         "icon" => ConsoleCommand::Icon,
@@ -499,7 +499,7 @@ mod tests {
         assert_eq!(
             parse("alarm 25 Tee holen").expect("ok"),
             Some(ConsoleCommand::Alarm {
-                wish: AlarmWish::In { minutes: 25 },
+                wish: AlarmWish::in_minutes(25),
                 text: "Tee holen".into(),
             })
         );

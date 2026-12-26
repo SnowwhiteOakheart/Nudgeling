@@ -52,6 +52,7 @@
   "today": "今天{time}",
   "tomorrow": "明天{time}",
   "on_day": "{month}月{day}日{time}",
+  "in_seconds": "{n}秒后",
   "every_day": "每天",
   "workdays": "工作日",
   "weekends": "周末",

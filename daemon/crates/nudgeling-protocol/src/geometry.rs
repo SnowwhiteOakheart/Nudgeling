@@ -14,6 +14,12 @@ use serde::{Deserialize, Serialize};
 #[serde(transparent)]
 pub struct WindowId(pub u64);
 
+impl WindowId {
+    /// No window but the floor: the avatar names it as its seat while it lies
+    /// there.
+    pub const FLOOR: Self = Self(0);
+}
+
 impl std::fmt::Display for WindowId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "0x{:x}", self.0)

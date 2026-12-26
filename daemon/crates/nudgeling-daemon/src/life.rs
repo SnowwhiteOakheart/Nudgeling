@@ -693,6 +693,23 @@ impl Life {
         }
     }
 
+    /// The user sends it to another monitor: if it has to stay on one, it is
+    /// that from now on.
+    pub(crate) fn moves_home(&self, to: ScreenRect) {
+        const WALKS: Duration = Duration::from_secs(20);
+        if self.everyday.discretion().may_change_monitor() {
+            return;
+        }
+        if self.settings().stays_on_monitor
+            && let Some((_, settings)) = &self.nudges
+        {
+            settings.change(|s| s.home = Some(to));
+        }
+        self.set_home(Some(to));
+        // It is on its way already.
+        self.lock_senses().next_way_home = Some(Instant::now() + WALKS);
+    }
+
     fn set_home(&self, home: Option<ScreenRect>) {
         self.lock_stage().home = home;
         self.percher.stays_on(home);
@@ -772,7 +789,7 @@ impl Life {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
 
-    fn settings(&self) -> Settings {
+    pub(crate) fn settings(&self) -> Settings {
         self.nudges
             .as_ref()
             .map_or_else(Settings::default, |(_, settings)| settings.get())
@@ -1451,6 +1468,21 @@ impl Life {
     pub fn needs_draw_the_mood(&self, passed: Duration) {
         let pull = lock(&self.companion).pull(passed.as_secs_f32() / 60.0);
         self.apply_mood(pull);
+    }
+
+    /// Another figure is shown: it has its own friendship, needs and mood.
+    pub fn figure_moves_in(&self, file: &str) {
+        let (mood, resting) = {
+            let engine = self.lock_mood();
+            (engine.vector(), engine.baseline())
+        };
+        let now = Now::at(&Local::now());
+        let its_mood = lock(&self.companion).moves_in(file, now, mood, resting);
+        if let Some(mood) = its_mood {
+            let snapshot = self.lock_mood().set(mood);
+            self.hub.send(DaemonToStage::SetMood(snapshot));
+            self.hub.send(self.bond());
+        }
     }
 
     /// The user chose something to do together in the menu.
@@ -3005,8 +3037,8 @@ impl Life {
             IdleAction::Sit { share, seconds } => self.sit_down(share, seconds),
             IdleAction::Lounge { how, seconds } => {
                 match self.lounge(how, Duration::from_secs(u64::from(seconds))) {
-                    Ok(window) => {
-                        tracing::info!(window = %window.id, ?how, seconds, "gets comfortable");
+                    Ok(_) => {
+                        tracing::info!(?how, seconds, "gets comfortable");
                         true
                     }
                     Err(err) => {
@@ -3066,11 +3098,12 @@ impl Life {
         self.body().explore(must, wanted)
     }
 
-    /// Lies down on a window or leans against one for `stay`.
+    /// Lies down on a window or the floor, or leans against a window for `stay`.
+    /// Returns the title of the window.
     ///
     /// # Errors
     /// See [`PerchError`].
-    pub fn lounge(&self, how: Lounge, stay: Duration) -> Result<WindowInfo, PerchError> {
+    pub fn lounge(&self, how: Lounge, stay: Duration) -> Result<String, PerchError> {
         self.body().lounge(how, stay)
     }
 
@@ -3152,7 +3185,7 @@ mod tests {
         let first = life(Arc::new(MockDesktop::new()), Arc::clone(&memory));
         first.touched(TouchKind::Tap, TouchZone::Head);
         lock(first.companion())
-            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &Local::now())
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &Local::now())
             .expect("alarm");
         let before = lock(first.companion()).state().clone();
         assert!(first.save().await);
@@ -3394,7 +3427,7 @@ mod tests {
         let life = life(Arc::new(MockDesktop::new()), memory());
         let past = Local::now() - chrono::TimeDelta::minutes(10);
         lock(life.companion())
-            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         // No stage, no voice: it stays in the list.
         life.tick(&mut Bell::new()).await;
@@ -3415,7 +3448,7 @@ mod tests {
         assert!(life.is_hidden(), "nothing to tell");
         let past = Local::now() - chrono::TimeDelta::minutes(10);
         lock(life.companion())
-            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         life.tick(&mut Bell::new()).await;
         assert!(!life.is_hidden(), "it wants to be seen");
@@ -3453,7 +3486,7 @@ mod tests {
         let mut sent = life.hub.subscribe_commands();
         let past = Local::now() - chrono::TimeDelta::minutes(10);
         lock(life.companion())
-            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         let alarm = lock(life.companion())
             .take_due_alarm(&Local::now(), false)
@@ -3482,7 +3515,7 @@ mod tests {
         life.hidden().send_replace(true);
         let past = Local::now() - chrono::TimeDelta::minutes(10);
         lock(life.companion())
-            .add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &past)
+            .add_alarm(AlarmWish::in_minutes(5), "Tee", &past)
             .expect("alarm");
         let alarm = lock(life.companion())
             .take_due_alarm(&Local::now(), false)

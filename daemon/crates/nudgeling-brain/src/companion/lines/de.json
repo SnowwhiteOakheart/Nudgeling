@@ -52,6 +52,7 @@
   "today": "heute um {time}",
   "tomorrow": "morgen um {time}",
   "on_day": "am {day}.{month}. um {time}",
+  "in_seconds": "in {n} Sekunden",
   "every_day": "jeden Tag",
   "workdays": "an Werktagen",
   "weekends": "am Wochenende",

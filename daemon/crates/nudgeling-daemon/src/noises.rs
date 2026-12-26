@@ -40,15 +40,13 @@ pub enum Noise {
     Yawn,
     /// Weary or relieved.
     Sigh,
-    /// Content.
-    Hum,
     /// That was hard work.
     Oof,
 }
 
 impl Noise {
     /// Every one.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 8] = [
         Self::Huff,
         Self::Giggle,
         Self::Whoa,
@@ -56,7 +54,6 @@ impl Noise {
         Self::Gasp,
         Self::Yawn,
         Self::Sigh,
-        Self::Hum,
         Self::Oof,
     ];
 
@@ -67,7 +64,6 @@ impl Noise {
             Gesture::Sulk | Gesture::FlingAway => Some(Self::Huff),
             Gesture::Yawn => Some(Self::Yawn),
             Gesture::Sigh => Some(Self::Sigh),
-            Gesture::Nuzzle => Some(Self::Hum),
             Gesture::Flinch | Gesture::PushAway => Some(Self::Hey),
             Gesture::PushUps | Gesture::Handstand | Gesture::TouchToes => Some(Self::Oof),
             _ => None,
@@ -85,7 +81,6 @@ impl Noise {
             (Some(Expression::Smirk), _) => Some(Self::Giggle),
             (Some(Expression::Surprised), _) => Some(Self::Gasp),
             (Some(Expression::Sad), Some(Stimulus::Startled)) => Some(Self::Oof),
-            (Some(Expression::Happy), Some(Stimulus::Petted)) => Some(Self::Hum),
             _ => None,
         }
     }
@@ -179,18 +174,6 @@ impl Noise {
                 "Эх…",
                 "唉……",
             ],
-            Self::Hum => [
-                "Mmmh…",
-                "Mmmh…",
-                "Mmmh…",
-                "Mmmh…",
-                "Mmmh…",
-                "んん…",
-                "음…",
-                "Mmmh…",
-                "М-м-м…",
-                "嗯……",
-            ],
             Self::Oof => [
                 "Uff!",
                 "Oof!",
@@ -229,7 +212,6 @@ impl Noise {
             Self::Gasp => "surprised gasp",
             Self::Yawn => "yawning, sleepy",
             Self::Sigh => "sighing",
-            Self::Hum => "content, humming softly",
             Self::Oof => "straining, exhausted",
         }
     }
@@ -353,7 +335,7 @@ mod tests {
             face: Some((Expression::Happy, 1000)),
             ..Reaction::default()
         };
-        assert_eq!(Noise::of(&petted), Some(Noise::Hum));
+        assert_eq!(Noise::of(&petted), None, "being petted is quiet");
         assert_eq!(Noise::of(&Reaction::default()), None);
         for noise in Noise::ALL {
             for language in Language::ALL {

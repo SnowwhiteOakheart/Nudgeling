@@ -671,16 +671,20 @@ impl DesktopTools {
                 minutes: u32::try_from(minutes).unwrap_or(u32::MAX),
             }
         } else {
-            let minutes = args
-                .get("minutes")
-                .and_then(Value::as_f64)
-                .filter(|m| (0.0..=100_000.0).contains(m));
-            let Some(minutes) = minutes else {
-                return "error: give either 'minutes', 'time' or 'every_minutes'".into();
+            // "1 minute 30 seconds" may come as both.
+            let number = |name: &str| {
+                (args.get(name).and_then(Value::as_f64)).filter(|n| (0.0..=100_000.0).contains(n))
+            };
+            let seconds = match (number("minutes"), number("seconds")) {
+                (None, None) => {
+                    return "error: give one of 'seconds', 'minutes', 'time' or 'every_minutes'"
+                        .into();
+                }
+                (minutes, seconds) => minutes.unwrap_or(0.0) * 60.0 + seconds.unwrap_or(0.0),
             };
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let minutes = minutes.ceil() as u32;
-            AlarmWish::In { minutes }
+            let seconds = seconds.ceil() as u32;
+            AlarmWish::In { seconds }
         };
         let now = Local::now();
         let mut companion = life::lock(companion);
@@ -755,11 +759,13 @@ impl DesktopTools {
             ToolSpec {
                 name: "set_alarm".into(),
                 description: "Set a timer, alarm or reminder for the user. You will tell them \
-                    when it is time. Give either 'minutes', 'time' or 'every_minutes'."
+                    when it is time. Give 'seconds' or 'minutes' for a timer, or 'time', or \
+                    'every_minutes'."
                     .into(),
                 parameters: json!({
                     "type": "object",
                     "properties": {
+                        "seconds": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Seconds from now, for short timers"},
                         "minutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Minutes from now"},
                         "time": {"type": "string", "description": "Local time of day, 24 h, 'HH:MM'"},
                         "daily": {"type": "boolean", "description": "Every day at 'time'"},
@@ -771,7 +777,9 @@ impl DesktopTools {
             },
             ToolSpec {
                 name: "list_alarms".into(),
-                description: "List the user's alarms with their numbers.".into(),
+                description: "List the user's alarms and timers with their numbers and the exact \
+                    time left. Call it when the user asks how long a timer still runs."
+                    .into(),
                 parameters: json!({"type": "object", "properties": {}}),
             },
             ToolSpec {
@@ -1724,6 +1732,9 @@ mod tests {
             .call("set_alarm", &json!({"minutes": 10, "text": "Tee!"}))
             .await;
         assert!(r.starts_with("alarm set: Nr. 1"), "{r}");
+        let r = tools.call("set_alarm", &json!({"seconds": 45})).await;
+        assert!(r.contains("läuft noch 45 s"), "{r}");
+        tools.call("cancel_alarm", &json!({"number": 2})).await;
         let r = tools
             .call("set_alarm", &json!({"time": "07:30", "daily": true}))
             .await;

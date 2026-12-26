@@ -325,6 +325,8 @@ enum How {
     Sits,
     /// There as well, on its belly.
     Lies,
+    /// On its belly on the floor.
+    OnFloor,
     /// Behind it, looking over the edge.
     Peeks,
     /// Against its side.
@@ -464,6 +466,7 @@ impl Sitting {
                 side,
                 sits,
             },
+            How::OnFloor => DaemonToStage::LieOnFloor { at: self.seat },
             How::Sits | How::Lies => DaemonToStage::SitOnWindow {
                 window,
                 seat: self.seat,
@@ -549,6 +552,18 @@ impl Percher {
     #[must_use]
     pub fn is_sitting(&self) -> bool {
         self.lock().sitting.is_some()
+    }
+
+    /// Does it sit upright on the edge of a window or is it on its way there?
+    pub(crate) fn sits_upright(&self) -> bool {
+        self.lock().sitting.is_some_and(|s| s.how == How::Sits)
+    }
+
+    /// Does it lie on its belly or is it about to? `on_floor`: there and not on
+    /// a window.
+    pub(crate) fn lies(&self, on_floor: bool) -> bool {
+        let how = if on_floor { How::OnFloor } else { How::Lies };
+        self.lock().sitting.is_some_and(|s| s.how == how)
     }
 
     /// Does it sit already, not only on its way?
@@ -667,6 +682,30 @@ impl Percher {
         })
     }
 
+    /// Lies down on the floor for `stay` near `x`, where there is room for all
+    /// of it. Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn lie_on_floor(&self, x: i32, stay: Duration) -> Result<(), PerchError> {
+        if self.hub.connected_stages() == 0 {
+            return Err(PerchError::NoStage);
+        }
+        let mut state = self.lock();
+        let screen = (state.screens.iter())
+            .min_by_key(|s| (x - x.clamp(s.x, s.right())).abs())
+            .copied()
+            .ok_or(PerchError::NoStage)?;
+        let room = HALF_WIDTH_PX + LYING_PX;
+        let (from, to) = (screen.x + room, screen.right() - room);
+        let x = x.clamp(from.min(to), to.max(from));
+        // The stage knows where the floor is.
+        let at = ScreenPoint::new(x, screen.bottom() - 1);
+        let place = (WindowId::FLOOR, screen);
+        self.settle(&mut state, place, How::OnFloor, at, stay);
+        Ok(())
+    }
+
     /// Leans against the nearest side of a window from where it stands;
     /// `sits`: on the floor with its back to it. Returns the window. Must be
     /// called inside the tokio runtime.
@@ -693,7 +732,7 @@ impl Percher {
         let at = ScreenPoint::new(leaned_x(window.rect, side), stand.at.y);
         self.settle(
             &mut state,
-            &window,
+            (window.id, window.rect),
             How::Leans { side, sits, rest },
             at,
             stay,
@@ -715,7 +754,7 @@ impl Percher {
         let (index, x) = find(&windows, &state.screens).ok_or(PerchError::NoSeat)?;
         let window = windows.swap_remove(index);
         let seat = ScreenPoint::new(x, window.rect.y);
-        self.settle(&mut state, &window, how, seat, stay);
+        self.settle(&mut state, (window.id, window.rect), how, seat, stay);
         Ok(window)
     }
 
@@ -723,7 +762,7 @@ impl Percher {
     fn settle(
         &self,
         state: &mut State,
-        window: &WindowInfo,
+        (window, rect): (WindowId, ScreenRect),
         how: How,
         seat: ScreenPoint,
         stay: Duration,
@@ -732,10 +771,10 @@ impl Percher {
         state.turns += 1;
         let sitting = Sitting {
             how,
-            rect: window.rect,
+            rect,
             turn: state.turns,
-            window: window.id,
-            offset: seat.x - window.rect.x,
+            window,
+            offset: seat.x - rect.x,
             seat,
             until: now + stay,
             arrive_by: now + ARRIVE_WITHIN,
@@ -859,7 +898,9 @@ impl Percher {
         if let Some(sitting) = was {
             self.hub.send(DaemonToStage::LeaveSeat {
                 window: sitting.window,
-                window_gone: is_gone || self.desktop.window_info(sitting.window).is_err(),
+                window_gone: is_gone
+                    || (sitting.how != How::OnFloor
+                        && self.desktop.window_info(sitting.window).is_err()),
             });
         }
         was.is_some()
@@ -909,6 +950,9 @@ impl Percher {
         }
         if !sitting.arrived && now >= sitting.arrive_by {
             return Keep::Leave("did not get there");
+        }
+        if sitting.how == How::OnFloor {
+            return Keep::Stay;
         }
         let Ok(window) = self.desktop.window_info(sitting.window) else {
             return Keep::Leave("window closed");
@@ -1395,6 +1439,32 @@ mod tests {
         }
         assert!(matches!(percher.keep_seat(1, false), Keep::Falls(_)));
         assert!(percher.gets_up(true) && !percher.is_sitting());
+    }
+
+    #[tokio::test]
+    async fn lies_on_the_floor_without_any_window() {
+        let (percher, _desktop) = percher();
+        percher.hub.has_stage_for_test();
+        let mut stage = percher.hub.subscribe_commands();
+        let far = Duration::from_secs(60);
+        percher.lie_on_floor(SCREEN.right(), far).expect("room");
+        let Ok(DaemonToStage::LieOnFloor { at }) = stage.try_recv() else {
+            panic!("it lies down");
+        };
+        assert!(at.x < SCREEN.right() - LYING_PX, "all of it is visible");
+        let turn = percher.lock().turns;
+        percher.stage_seated(Some(WindowId::FLOOR));
+        assert!(matches!(percher.keep_seat(turn, true), Keep::Stay));
+        assert!(percher.is_sitting() && percher.lies(true) && !percher.has_arrived());
+        percher.leave();
+        let gone = std::iter::from_fn(|| stage.try_recv().ok()).last();
+        assert_eq!(
+            gone,
+            Some(DaemonToStage::LeaveSeat {
+                window: WindowId::FLOOR,
+                window_gone: false,
+            })
+        );
     }
 
     #[tokio::test]

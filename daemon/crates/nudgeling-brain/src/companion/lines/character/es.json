@@ -206,6 +206,7 @@
     "rematch": ["El otro día perdí un montón de veces. ¿Me das la revancha?", "¿Te apetece una revancha? Esta vez pondré más atención."],
     "finally_won": ["¡He ganado! ¡Por fin! ¡Después de tantas derrotas!", "¡He ganado! ¡Se acabó la mala racha!"],
     "rhythm_no_music": ["Para eso necesitamos música. ¡Pon algo!", "Sin música no hay ritmo. ¿Qué canción ponemos?"],
+    "rhythm_deaf": ["Ahora no puedo escuchar la música. ¡Activa en los ajustes que baile con ella!", "Tienes desactivado que baile con la música. Actívalo en los ajustes y jugamos."],
     "rhythm_good": ["¡{hits} de {beats}! ¡Llevas el ritmo en la sangre!", "¡Vaya, has acertado {hits} de {beats}!"],
     "rhythm_bad": ["{hits} de {beats}. ¡Hay que practicarlo otra vez!", "{hits} de {beats} … Es que ese ritmo tenía trampa."]
   },

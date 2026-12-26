@@ -17,7 +17,12 @@ use crate::skeleton::Skeleton;
 const TAKES_S: f32 = 0.7;
 /// Middle of the hips above the ground.
 const SITS_AT: f32 = 0.085;
-const LIES_AT: f32 = 0.062;
+const LIES_AT: f32 = 0.075;
+/// Lying: how thick an elbow is, how steep the forearms are (1 = upright), and
+/// how far below the middle of the head the hands hold the chin.
+const ELBOW: f32 = 0.04;
+const FOREARM_RISES: f32 = 0.95;
+const JAW: f32 = 0.022;
 /// Its back is against the wall this far behind the hips.
 pub const BACK: f32 = 0.11;
 /// Its shoulder touches the wall there: beside the feet, and above them.
@@ -83,6 +88,14 @@ impl Lounge {
         }
     }
 
+    /// How far it lies on its belly.
+    pub(crate) fn lies(&self) -> f32 {
+        match self.now() {
+            Some((Lounging::Belly, weight)) => weight,
+            _ => 0.0,
+        }
+    }
+
     /// Turns the whole figure over: on its belly, the head ahead.
     pub(crate) fn root(&self, hips: f32, height: f32) -> Affine3A {
         let Some((Lounging::Belly, weight)) = self.now() else {
@@ -120,9 +133,8 @@ impl Lounge {
             Lounging::Beside(is_left) => cross_ankles(skeleton, height, is_left, weight),
             Lounging::Belly => {
                 skeleton.rotate_bone(B::Hips, Vec3::X, -0.12 * weight);
-                skeleton.rotate_bone(B::Spine, Vec3::X, -0.3 * weight);
-                skeleton.rotate_bone(B::Chest, Vec3::X, -0.26 * weight);
                 skeleton.rotate_bone(B::Neck, Vec3::X, -0.3 * weight);
+                raise_chest(skeleton, height, weight);
                 for (is_left, phase) in [(true, 0.0), (false, 2.5)] {
                     let [upper, lower, _] = LEGS[usize::from(is_left)];
                     let swing = (self.time * 1.9 + phase).sin();
@@ -177,10 +189,10 @@ impl Lounge {
                         skeleton.turn(node) * skeleton.rest_turns[node].inverse()
                     });
                     // Below the jaw, wherever the head is turned.
-                    let jaw = Vec3::new(out * 0.034, -0.022, 0.03) * height;
+                    let jaw = Vec3::new(out * 0.034, -JAW, 0.03) * height;
                     let at = Vec3::from(head.translation) + turn * jaw;
                     // The elbows rest on the edge in front of it.
-                    let pole = Vec3::new(out * 0.25, 0.25, 1.0);
+                    let pole = Vec3::new(out * 0.3, 0.1, 1.0);
                     solve_limb(skeleton, arm, at, weight, pole);
                     let fingers = turn * Vec3::new(out * 0.3, 1.0, -0.25).normalize();
                     let palm = turn * Vec3::new(-out, 0.35, -0.3).normalize();
@@ -217,6 +229,47 @@ impl Lounge {
         let (yaw, pitch) = yaw_pitch(turned.inverse() * want);
         Some((yaw * gaze, pitch * gaze))
     }
+}
+
+/// Bends its back so far that the head is where the forearms can carry it, with
+/// the elbows on the ground. That depends on how long the arms are.
+fn raise_chest(skeleton: &mut Skeleton, height: f32, weight: f32) {
+    /// Shares of the spine and the chest, and the most they bend together.
+    const SHARES: [(B, f32); 2] = [(B::Spine, 0.54), (B::Chest, 0.46)];
+    const MOST: f32 = 0.9;
+    const STEPS: u8 = 12;
+    let [_, elbow, wrist] = ARMS[1].map(|bone| skeleton.bone(bone));
+    let (Some(elbow), Some(wrist), Some(head)) = (elbow, wrist, skeleton.bone(B::Head)) else {
+        return;
+    };
+    let forearm = skeleton.rest_at(elbow).distance(skeleton.rest_at(wrist));
+    // Lying, what is behind the body is above it.
+    let wanted = ELBOW * height + forearm * FOREARM_RISES + JAW * height;
+    let raised = |s: &Skeleton| LIES_AT * height - s.at(head).z;
+    let bend = |s: &mut Skeleton, angle: f32| {
+        for (bone, share) in SHARES {
+            s.rotate_bone(bone, Vec3::X, -angle * share);
+        }
+    };
+    let step = MOST / f32::from(STEPS);
+    let (mut angle, mut before) = (0.0, raised(skeleton));
+    for _ in 0..STEPS {
+        if before >= wanted {
+            break;
+        }
+        bend(skeleton, step);
+        let now = raised(skeleton);
+        angle += step;
+        if now >= wanted {
+            // Back to where it was right.
+            let too_far = step * (now - wanted) / (now - before).max(1e-6);
+            bend(skeleton, -too_far);
+            angle -= too_far;
+            break;
+        }
+        before = now;
+    }
+    bend(skeleton, -angle * (1.0 - weight));
 }
 
 fn sit_down(skeleton: &mut Skeleton, height: f32, is_mirrored: bool, weight: f32) {

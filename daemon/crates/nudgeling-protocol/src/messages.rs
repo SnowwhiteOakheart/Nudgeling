@@ -89,6 +89,14 @@ pub enum DaemonToStage {
         lies: bool,
     },
 
+    /// Lie down on the floor, on its belly with the chin in its hands, until
+    /// `leave_seat`. The avatar goes there and names [`WindowId::FLOOR`] as its
+    /// seat in [`StageToDaemon::AvatarState`] once it lies.
+    LieOnFloor {
+        /// Where on the floor.
+        at: ScreenPoint,
+    },
+
     /// Walk to the side of a window and lean on it until `leave_seat`. Sent
     /// again when the window comes closer and pushes it along. The stage names
     /// the window as its seat in [`StageToDaemon::AvatarState`] once it leans.

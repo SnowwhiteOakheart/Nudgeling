@@ -316,6 +316,8 @@ pub enum Lounge {
     Beside,
     /// On the floor with its back against the side.
     Floor,
+    /// On its belly on the floor, which needs no window.
+    Ground,
 }
 
 /// Something it wants to do, and why.

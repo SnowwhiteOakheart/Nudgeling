@@ -53,6 +53,10 @@ impl Controller {
             to.x = layout.walkable_x(self.anchor, to.x, SIDE_MARGIN);
             to.y = layout.walk_height(layout.index_at(self.anchor), to.x);
         }
+        if locomotion == Locomotion::Float {
+            // Not into the taskbar.
+            to.y = to.y.min(self.space.layout.floor_at(to));
+        }
         if locomotion == Locomotion::Teleport {
             self.teleport(to);
             self.events.push(Event::Arrived);

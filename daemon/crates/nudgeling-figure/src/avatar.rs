@@ -703,6 +703,7 @@ impl Rig for Avatar {
             let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
             costume.sit(&mut self.skeleton, seated, free);
             costume.spread(&mut self.skeleton, delta, wish, idle);
+            costume.raise_wings(&mut self.skeleton, self.ik.lounge.lies());
         }
         self.constraints.apply(&mut self.skeleton);
         let upright = self.upright_root();
@@ -710,6 +711,9 @@ impl Rig for Avatar {
             center: upright.transform_point3(Tumble::center(self.height)),
             speed: upright.transform_vector3(self.whirls),
             over: 0.5 - 0.5 * self.tumble.angle().cos(),
+            lies: self.ik.lounge.lies(),
+            // The hem is wider than the bones in it.
+            floor: self.position.y + 0.05 * self.height,
         };
         self.springs
             .update(&mut self.skeleton, &root, &upright, whirl, delta);

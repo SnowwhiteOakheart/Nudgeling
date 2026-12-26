@@ -1327,17 +1327,29 @@ fn sees_a_pointer_waved_before_its_nose() {
     run(&mut stage, 0.5);
     let bounds = Rect::from(stage.controller.screen_bounds());
     let nose = bounds.center() - vec2(0.0, bounds.size().y * 0.4);
-    let wave = |stage: &mut Stage, at: Vec2| {
+    // Waved and petted so often.
+    let wave = |stage: &mut Stage, at: Vec2, share: f32| {
         for i in 0..100 {
-            let x = (i as f32 * DT * 12.0).sin() * bounds.size().y * 0.35;
+            let x = (i as f32 * DT * 12.0).sin() * bounds.size().y * share;
+            stage.on_pointer(PointerEvent::Moved, at + vec2(x, 0.0));
             stage.update(DT, Some(at + vec2(x, 0.0)));
         }
-        told(stage)
+        let told = told(stage);
+        let waved = told.iter().filter(|m| **m == StageToDaemon::PointerWaved);
+        let petted = told
             .iter()
-            .filter(|m| **m == StageToDaemon::PointerWaved)
-            .count()
+            .filter(|m| matches!(m, StageToDaemon::AvatarTouched { .. }));
+        (waved.count(), petted.count())
     };
-    assert_eq!(wave(&mut stage, nose), 1);
+    assert_eq!(wave(&mut stage, nose, 0.35), (1, 0));
+    run(&mut stage, 3.0);
+    assert_eq!(wave(&mut stage, nose, 0.15), (1, 0), "right before it");
+    run(&mut stage, 3.0);
+    let (waved, petted) = wave(&mut stage, nose, 0.07);
+    assert!(waved == 0 && petted > 0, "gently it is petting");
+    run(&mut stage, 3.0);
+    let belly = nose + vec2(0.0, bounds.size().y * 0.35);
+    assert_eq!(wave(&mut stage, belly, 0.15).0, 0, "not its belly");
     let elsewhere = nose - vec2(900.0, 300.0);
-    assert_eq!(wave(&mut stage, elsewhere), 0);
+    assert_eq!(wave(&mut stage, elsewhere, 0.35), (0, 0));
 }

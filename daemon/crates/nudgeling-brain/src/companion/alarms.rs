@@ -15,6 +15,9 @@ pub const MAX_ALARMS: usize = 20;
 pub const TEXT_MAX: usize = 120;
 /// Longest timer: beyond a day a time of day is meant.
 const MAX_MINUTES: u32 = 24 * 60;
+const MAX_SECONDS: u32 = MAX_MINUTES * 60;
+/// So close to its end a timer is told in seconds.
+const IN_SECONDS_MS: i64 = 100_000;
 const MIN_MS: i64 = 60_000;
 /// Rung later than this it says when it was meant for.
 const LATE_MS: i64 = 2 * MIN_MS;
@@ -28,7 +31,7 @@ pub enum AlarmError {
     #[error("there are already {MAX_ALARMS} alarms")]
     Full,
     /// Timer length out of range.
-    #[error("a timer runs 1 to {MAX_MINUTES} minutes")]
+    #[error("a timer runs 1 second to {MAX_MINUTES} minutes")]
     Duration,
     /// Not a time of day.
     #[error("not a time of day")]
@@ -77,6 +80,20 @@ impl ClockTime {
     }
 }
 
+/// Reads a duration in seconds: `30s`, `90 sec`, or what [`parse_minutes`]
+/// reads.
+#[must_use]
+pub fn parse_seconds(text: &str) -> Option<u32> {
+    let lower = text.trim().to_lowercase();
+    let seconds = ["sek", "sec", "s"]
+        .iter()
+        .find_map(|unit| lower.strip_suffix(unit));
+    match seconds {
+        Some(number) => (number.trim().parse().ok()).filter(|s| (1..=MAX_SECONDS).contains(s)),
+        None => parse_minutes(text).map(|minutes| minutes * 60),
+    }
+}
+
 /// Reads a duration in minutes: `25`, `90m`, `1:30`, `2h`, `1,5h`.
 #[must_use]
 pub fn parse_minutes(text: &str) -> Option<u32> {
@@ -109,8 +126,8 @@ pub fn parse_minutes(text: &str) -> Option<u32> {
 pub enum AlarmWish {
     /// After a while.
     In {
-        /// Minutes from now.
-        minutes: u32,
+        /// Seconds from now.
+        seconds: u32,
     },
     /// At a time of day.
     At {
@@ -124,6 +141,16 @@ pub enum AlarmWish {
         /// Minutes in between.
         minutes: u32,
     },
+}
+
+impl AlarmWish {
+    /// After so many minutes.
+    #[must_use]
+    pub const fn in_minutes(minutes: u32) -> Self {
+        Self::In {
+            seconds: minutes.saturating_mul(60),
+        }
+    }
 }
 
 /// One alarm.
@@ -210,14 +237,53 @@ impl Alarm {
     /// When it rings, as the figure says it.
     #[must_use]
     pub fn when<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: Language) -> String {
-        when(self.at_ms, now, lines::of(language))
+        let lines = lines::of(language);
+        let left = self.at_ms - now.timestamp_millis();
+        if self.is_timer() && (1..IN_SECONDS_MS).contains(&left) {
+            let seconds = (left + 999) / 1000;
+            return lines::fill(&lines.in_seconds, &[("{n}", &seconds.to_string())]);
+        }
+        when(self.at_ms, now, lines)
     }
 
-    /// Short description for lists and the language model.
+    /// It runs from when it was set, once.
+    fn is_timer(&self) -> bool {
+        self.clock.is_none() && self.repeat == Repeat::Once
+    }
+
+    /// How long a timer still runs, exactly: nobody should have to guess.
+    fn time_left<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> Option<String> {
+        let left = self.at_ms - now.timestamp_millis();
+        if !self.is_timer() || left <= 0 {
+            return None;
+        }
+        let seconds = (left + 999) / 1000;
+        let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+        let parts: Vec<String> = [
+            (hours, language.pick("Std.", "h")),
+            (minutes, "min"),
+            (seconds, "s"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, unit)| format!("{count} {unit}"))
+        .collect();
+        Some(match language {
+            UiLanguage::De => format!("läuft noch {}", parts.join(" ")),
+            UiLanguage::En => format!("{} left", parts.join(" ")),
+        })
+    }
+
+    /// Short description for lists and the language model, with the time that is
+    /// left of a timer.
     #[must_use]
     pub fn describe<Tz: TimeZone>(&self, now: &DateTime<Tz>, language: UiLanguage) -> String {
         let number = language.pick("Nr.", "No.");
-        format!("{number} {}, {}", self.id, self.summary(now, language))
+        let summary = self.summary(now, language);
+        match self.time_left(now, language) {
+            Some(left) => format!("{number} {}, {summary}, {left}", self.id),
+            None => format!("{number} {}, {summary}", self.id),
+        }
     }
 
     /// The same without its number.
@@ -340,8 +406,8 @@ impl AlarmList {
             return Err(AlarmError::Full);
         }
         let (at_ms, clock, repeat) = match wish {
-            AlarmWish::In { minutes } if (1..=MAX_MINUTES).contains(&minutes) => (
-                now.timestamp_millis() + i64::from(minutes) * MIN_MS,
+            AlarmWish::In { seconds } if (1..=MAX_SECONDS).contains(&seconds) => (
+                now.timestamp_millis() + i64::from(seconds) * 1000,
                 None,
                 Repeat::Once,
             ),
@@ -536,6 +602,37 @@ mod tests {
     }
 
     #[test]
+    fn timers_run_for_seconds() {
+        for (text, seconds) in [("10s", 10), ("90 sek", 90), ("5", 300), ("2h", 7200)] {
+            assert_eq!(parse_seconds(text), Some(seconds), "{text}");
+        }
+        for text in ["0s", "s", "-3s", "86401s", "abc"] {
+            assert_eq!(parse_seconds(text), None, "{text}");
+        }
+        let now = time(3, 8, 0);
+        let later = |seconds| now + TimeDelta::seconds(seconds);
+        let mut list = AlarmList::default();
+        let timer = list
+            .add(AlarmWish::In { seconds: 10 }, "", &now)
+            .expect("add");
+        assert_eq!(timer.when(&now, Language::De), "in 10 Sekunden");
+        assert_eq!(timer.when(&later(4), Language::En), "in 6 seconds");
+        assert!(list.take_due(&later(9), false).is_none());
+        assert_eq!(list.take_due(&later(10), false), Some(timer));
+        // What is left is told, not guessed.
+        let timer = list.add(AlarmWish::in_minutes(65), "", &now).expect("add");
+        assert_eq!(timer.when(&now, Language::De), "heute um 09:05");
+        assert_eq!(
+            timer.describe(&later(30), UiLanguage::De),
+            "Nr. 1, heute um 09:05, läuft noch 1 Std. 4 min 30 s"
+        );
+        assert_eq!(
+            timer.describe(&later(3600), UiLanguage::En),
+            "No. 1, today at 09:05, 5 min left"
+        );
+    }
+
+    #[test]
     fn parses_clock_times() {
         for (text, hour, minute) in [
             ("7:30", 7, 30),
@@ -577,10 +674,8 @@ mod tests {
     fn due_alarms_come_one_by_one() {
         let now = time(3, 8, 0);
         let mut list = AlarmList::default();
-        list.add(AlarmWish::In { minutes: 10 }, "b", &now)
-            .expect("add");
-        list.add(AlarmWish::In { minutes: 5 }, "a", &now)
-            .expect("add");
+        list.add(AlarmWish::in_minutes(10), "b", &now).expect("add");
+        list.add(AlarmWish::in_minutes(5), "a", &now).expect("add");
         assert_eq!(list.take_due(&now, false), None);
         let later = time(3, 8, 11);
         assert_eq!(
@@ -668,29 +763,28 @@ mod tests {
         let now = time(3, 8, 0);
         let mut list = AlarmList::default();
         let alarm = list
-            .add(AlarmWish::In { minutes: 1 }, " *Tee*\n [kochen] ", &now)
+            .add(AlarmWish::in_minutes(1), " *Tee*\n [kochen] ", &now)
             .expect("add");
         assert_eq!(alarm.text, "Tee kochen");
         assert_eq!(alarm.words(&time(3, 8, 1), Language::En), "Tee kochen");
         for minutes in [0, 1441] {
             assert_eq!(
-                list.add(AlarmWish::In { minutes }, "", &now),
+                list.add(AlarmWish::in_minutes(minutes), "", &now),
                 Err(AlarmError::Duration)
             );
         }
         for _ in 1..MAX_ALARMS {
-            list.add(AlarmWish::In { minutes: 9 }, &"x".repeat(500), &now)
+            list.add(AlarmWish::in_minutes(9), &"x".repeat(500), &now)
                 .expect("add");
         }
         assert!(list.iter().all(|a| a.text.len() <= TEXT_MAX));
         assert_eq!(
-            list.add(AlarmWish::In { minutes: 9 }, "", &now),
+            list.add(AlarmWish::in_minutes(9), "", &now),
             Err(AlarmError::Full)
         );
         assert!(list.cancel(1) && !list.cancel(1));
         assert_eq!(
-            list.add(AlarmWish::In { minutes: 9 }, "", &now)
-                .map(|a| a.id),
+            list.add(AlarmWish::in_minutes(9), "", &now).map(|a| a.id),
             Ok(1)
         );
     }

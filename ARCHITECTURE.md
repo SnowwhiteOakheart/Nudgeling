@@ -80,7 +80,9 @@ mount that changes with every start, which the autostart entry cannot name.
   and is told once more afterwards (`Companion::withhold`). *With others watching* (`in_public`) memories, window titles, diary
   and appointments stay out of what it says, out of the context note and out of the tools, and the history of the talk is dropped at the start.
   `still_in_public` also keeps it at its spot. *Stays on this monitor* (`stays_on_monitor`, `home`): strolls, windows, bed and hiding places are
-  taken from that monitor only; carrying the figure sets a new one. Tray and menu show the first two and end them.
+  taken from that monitor only; carrying the figure sets a new one. Said by voice it only lasts until the program ends (`stays_for_now`, left out by `Settings::save`);
+  the menu's switch is stored. Sent to another monitor (`Body::changes_screen`), it takes that one as its home; where no monitors
+  touch side by side (`discretion::can_walk`) it floats there. Tray and menu show the first two and end them.
 * **Mute** (not stored): the conversation goes on in the speech bubble. Moving the volume slider ends it.
 * **Backups** (`backup.rs`, `<data>/backups`): one copy a day and on demand, written with `VACUUM INTO`, checked, and without
   `windows_used`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
@@ -158,6 +160,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
+| `lie_on_floor` | lie down on its belly at this spot of the floor |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
@@ -360,7 +363,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   beside it (`find_side`), and sends `lean_on_window`. A window that comes closer pushes it along; one that goes away more
   than 8 px, is minimized, maximized or closed sends `leave_seat` with `window_gone`, and `Controller::lose_support` lets it
   fall over as a ragdoll and answers `support_lost`. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
-  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. Console `rest <belly|floor|beside>`.
+  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on its belly on the floor or taskbar, without a window. Console `rest <belly|ground|floor|beside>`.
 * **Shadows and light**: `shadows.rs` puts soft ellipses (`PropShape::Soft`) just behind the figure where it touches
   something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the
   dark. The daemon takes the hour and, on Windows, whether apps are set to dark (`DesktopAdapter::prefers_dark`).
@@ -698,6 +701,11 @@ Checked with Qwen3-VL-30B: 1.7 s for four exchanges (`voice-test --diary`).
 
 Pure state (time and randomness are passed in), stored as JSON in the `facts` table
 (`companion_state`). Works without a language model or voice.
+
+* **One life per figure** (`lives.rs`): bond, days, needs, meals, wishes, rivalry and mood belong to the figure file. `moves_in`
+  puts away what the last figure had and brings back the other's, or starts a new one. Alarms, tasks, profile, diary, album,
+  catches and unlocked gifts are shared.
+* **Alarms** count in seconds. The prompt lists what runs with the exact time left, so the model need not guess.
 
 * **Bond**: +10 per day together, care (petting, talking, doing things) up to 60 points a day,
   six levels, never drops (but see strict needs). A day together starts at 4 a.m.

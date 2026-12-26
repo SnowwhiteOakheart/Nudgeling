@@ -9,28 +9,28 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **The figure on the real desktop**
 - playing with desktop icons, peeking over a window, looking in from a corner, the hand as mouse pointer
-- visitors, private places, rock-paper-scissors with the figure, coin and dice
+- private places, rock-paper-scissors with the figure, coin and dice
 - the livelier idle life, what it notices of the user's work, its reactions to the weather
 - the wings, the acrobatics (somersaults, handstands that last or fail, cartwheel, pirouette) and the moves of head, hips and shoulders
 - touching nose, ears and so on; taking off the shoes and fetching them; being out of breath; eyes that follow the hand; loose sleeves; starting every game by voice, with and without a language model
 - the greeting at the start with real weather and real memories, aloud and in the quiet hours
 - the icon beside the clock with its shortcut
 - the list of figures to download, clicked through in the menu
-
 - the character: whether its growth over weeks feels right, its postures and the play of its face while it talks
-- its sounds without words and the quiet sounds of what it does, judged by ear
-- shaking a window it sits on, knocking, waving the pointer, telling touches apart, and pranks with real desktop icons (they snap to a grid)
-- leaning on real windows, lying on them and falling over when they go away; shadows and evening light on real desktops
-- jumping between real windows, the hand-off when switching figures, and dropping real files onto the figure (on Wayland the window library does not report them)
-- the firefly, and clicking to the beat of real music
+- the remaining sounds without words (after removing `Noise::Hum`) and the other quiet foley sounds besides reading, judged by ear
+- knocking (now on Windows too), waving the pointer in front of the face, side-poke reactions, and pointer/front-of-window pranks (desktop icon swapping worked)
+- lying on real windows and on the taskbar (new pose, phrases and place; leaning and falling over worked)
+- the firefly led by the pointer, and clicking to the beat of real music while it already dances
+- walking to another monitor on request, staying on one for the session, and flying where no way leads on foot
+- switching figures with a life of its own for each
+- climbing down from a window and then doing what was asked
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
-- the ring on the middle mouse button: keyboard focus after the click, clicks beside it, the middle button also as a shortcut
-- charades: whether its acts can be guessed, and guessing by voice
-- visits: distances and overlap of the two, their pace, knocking, the switch to the front when they meet, and sitting side by side
-- paper planes and little signs, the props for the weather, the keepsakes, and whether taking a photo makes it stutter
+- the ring on the middle mouse button: the new band, keyboard focus after the click, clicks beside it, the middle button also as a shortcut
+- charades: buttons in the menu's language with an English-speaking figure, and guessing by voice
+- paper planes and little signs, timers in seconds, and the props for the weather
 
 **Music, weather and games**
-- dancing to the beat of real music; telling songs from videos with many real titles
+- telling songs from videos with many real titles (dancing to real music worked)
 - the location service of Windows for the weather
 - the gamepad and the comments beside a real game
 - making room on the graphics card beside a real game; starting on the monitor without one

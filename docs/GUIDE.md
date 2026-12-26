@@ -66,7 +66,7 @@ you talked about only gets in if it may remember conversations.
   rounds. "Hint" helps, "stop" ends it. It works without a language model, in all ten languages; it also ends by itself
   after two rounds without a right answer, or when a meeting begins.
 * chasing a firefly that you lead around with the mouse pointer, and clicking to the beat of the music that is playing
-* timer, pomodoro (with a goal, if you like) and a list of tasks ("Add buy milk to my list", "Buy milk is done")
+* timer ("Timer 30 seconds", "Timer 10 minutes"), pomodoro (with a goal, if you like) and a list of tasks ("Add buy milk to my list", "Buy milk is done")
 * reminders that come back ("Remind me every two hours to drink", "Remind me every Monday at 8 to take out the bins")
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
@@ -161,6 +161,9 @@ list", "Buy milk is done". Without a voice it writes into its speech bubble.
 "What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
+
+With more than one monitor, "Go to the next screen" (or the left or right one) sends it there. "Stay on this screen" keeps it
+where it is until you say "You may go everywhere again" or the program ends; the switch under "Settings" → "Behavior" lasts.
 
 It knows what it wears and what else it has: "What are you wearing?", "Take off your wings", "Put on the crown", spoken or written.
 That covers everything under "To wear" and "Wardrobe" in the menu, and nothing else: clothes with nothing below them stay on.

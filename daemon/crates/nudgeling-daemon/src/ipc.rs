@@ -150,6 +150,12 @@ impl StageHub {
         self.connected.load(Ordering::Acquire)
     }
 
+    /// As if a stage had connected.
+    #[cfg(test)]
+    pub(crate) fn has_stage_for_test(&self) {
+        self.connected.fetch_add(1, Ordering::AcqRel);
+    }
+
     fn publish_event(&self, mut event: StageEvent) {
         // The stage repeats its hello when the monitors change; the token is
         // nobody's business behind this point.

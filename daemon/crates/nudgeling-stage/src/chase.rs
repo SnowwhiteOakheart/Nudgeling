@@ -28,10 +28,11 @@ const HOPS_S: f32 = 1.5;
 const CATCHES: u8 = 3;
 /// ... and darts away in between (s).
 const FLEES_S: f32 = 1.4;
-/// It stays this close to the figure, so that it can be seen, in body heights.
-const LEADS: Vec2 = vec2(0.62, 0.35);
-/// Follows its goal at this pace (1/s).
-const FOLLOWS: f32 = 4.5;
+/// So far from its chest it gets away, in body heights.
+const FLEES: Vec2 = vec2(0.9, 0.35);
+/// Follows the pointer at this pace, and darts away at that one (1/s).
+const FOLLOWS: f32 = 14.0;
+const DARTS: f32 = 4.5;
 
 #[derive(Debug, Clone, Copy)]
 struct Running {
@@ -193,24 +194,23 @@ impl Chase {
 }
 
 impl Firefly {
-    /// Between the figure and the pointer, or away from it for a moment.
+    /// To the pointer, wherever that is, or away from the figure for a moment.
     fn fly(&mut self, delta: f32, time: f32, c: &Controller) {
         let height = c.height_px();
-        let chest = c.anchor - vec2(0.0, height * 0.75);
         self.flees.1 -= delta;
-        let way = if self.flees.1 > 0.0 {
-            vec2(self.flees.0, -1.0) * LEADS * height
+        let (to, pace) = if self.flees.1 > 0.0 {
+            let chest = c.anchor - vec2(0.0, height * 0.75);
+            (chest + vec2(self.flees.0, -1.0) * FLEES * height, DARTS)
         } else {
-            let most = LEADS * height;
-            (c.pointer - chest).clamp(-most, most)
+            (c.pointer, FOLLOWS)
         };
         let flutter = vec2((time * 7.0).sin(), (time * 9.3).cos()) * height * 0.03;
         // Where the figure cannot go, it could never be caught.
         let screens = c.space.layout.screens();
         let screen = screens[c.space.layout.index_at(c.anchor)].rect;
         let screen = Rect::from(screen);
-        let goal = (chest + way + flutter).clamp(screen.min, screen.max);
-        self.at += (goal - self.at) * (FOLLOWS * delta).min(1.0);
+        let goal = (to + flutter).clamp(screen.min, screen.max);
+        self.at += (goal - self.at) * (pace * delta).min(1.0);
     }
 }
 
@@ -218,6 +218,26 @@ impl Firefly {
 mod tests {
     use super::*;
     use crate::test_rig::{DT, controller, run};
+
+    #[test]
+    fn the_firefly_is_where_the_pointer_is() {
+        let (mut c, mut chase, mut out) = (controller(), Chase::default(), Vec::new());
+        chase.start(40, false, true, &mut c);
+        // Far above and beside it, there it cannot be caught.
+        for way in [vec2(-500.0, -700.0), vec2(450.0, -600.0)] {
+            c.pointer = c.anchor + way;
+            let pointer = c.pointer;
+            for _ in 0..(1.0 / DT) as usize {
+                c.pointer = pointer;
+                run(&mut c, DT);
+                chase.update(DT, &mut c, &mut out);
+            }
+            let at = chase.running.and_then(|run| run.firefly).map(|f| f.at);
+            let off = at.expect("a firefly").distance(pointer);
+            assert!(off < c.height_px() * 0.1, "{off} px away");
+        }
+        assert!(out.is_empty());
+    }
 
     #[test]
     fn the_firefly_gets_away_twice() {

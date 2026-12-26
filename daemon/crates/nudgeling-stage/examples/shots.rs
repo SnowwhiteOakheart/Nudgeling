@@ -406,6 +406,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}, "lies": true}))?;
                 s.play(8.0);
             }
+            "belly_floor" => {
+                s.tell(json!({"type": "lie_on_floor", "at": {"x": 1200, "y": 1040}}))?;
+                s.play(6.0);
+            }
             "lean" | "lean_other" | "lean_gone" | "floor" | "floor_other" | "floor_gone" => {
                 let side = if name.ends_with("_other") { "left" } else { "right" };
                 let sits = name.starts_with("floor");

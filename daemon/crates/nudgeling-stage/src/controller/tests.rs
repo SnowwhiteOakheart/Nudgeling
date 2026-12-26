@@ -941,6 +941,30 @@ fn leans_on_a_window_until_it_is_taken_away() {
 }
 
 #[test]
+fn lies_on_the_floor_and_stands_up() {
+    let (mut c, seen) = controller_and_rig();
+    let floor = c.anchor.y;
+    let there = c.anchor.x + 200.0;
+    c.lie_on_floor(vec2(there, floor + 40.0));
+    run(&mut c, 0.2);
+    assert_eq!(c.seated_on(), None, "walks there first");
+    run(&mut c, 8.0);
+    assert_eq!(c.seated_on(), Some(WindowId::FLOOR));
+    assert_eq!(seen.borrow().state, BodyState::LieOnBelly);
+    assert_eq!(c.anchor, vec2(there, floor));
+    c.sit_up();
+    run(&mut c, 3.0);
+    assert!(c.is_free() && c.anchor.y == floor);
+    // From a window it jumps down there.
+    c.sit_on(WINDOW, vec2(1500.0, 700.0), false);
+    run(&mut c, 12.0);
+    c.lie_on_floor(vec2(1200.0, floor));
+    run(&mut c, 6.0);
+    assert_eq!(c.seated_on(), Some(WindowId::FLOOR));
+    assert_eq!(c.anchor, vec2(1200.0, floor));
+}
+
+#[test]
 fn lies_on_a_window_and_sits_up() {
     let (mut c, seen) = controller_and_rig();
     let seat = vec2(1500.0, 700.0);

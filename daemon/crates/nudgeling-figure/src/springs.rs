@@ -46,6 +46,9 @@ struct Chain {
     /// Hair and loose sleeves always hang to the ground, other clothes do not,
     /// see [`Springs::update`].
     is_free: bool,
+    /// Clothes that sink down on a figure that lies. Those on the shins stay in
+    /// shape, the shins are in the air.
+    is_limp: bool,
     /// Loose sleeves: they lie on the floor around the hands.
     is_sleeve: bool,
     center: Option<NodeId>,
@@ -64,6 +67,10 @@ pub(crate) struct Whirl {
     pub(crate) speed: Vec3,
     /// 0 = upright, 1 = upside down.
     pub(crate) over: f32,
+    /// How far the figure lies on its belly, and the height of what it lies on:
+    /// clothes sink down there and spread out.
+    pub(crate) lies: f32,
+    pub(crate) floor: f32,
 }
 
 impl Whirl {
@@ -74,8 +81,11 @@ impl Whirl {
         const MOST: f32 = 0.22;
         /// Upside down it weighs the other way.
         const SAGS: f32 = 0.18;
+        /// Lying they are limp.
+        const SINKS: f32 = 1.1;
         let wind = -self.speed.cross(at - self.center) * DRAG;
-        wind.clamp_length_max(MOST) + Vec3::Y * SAGS * self.over
+        let weight = SAGS * self.over - SINKS * self.lies;
+        wind.clamp_length_max(MOST) + Vec3::Y * weight
     }
 }
 
@@ -164,7 +174,12 @@ impl Springs {
                     .zip(first)
                     .is_none_or(|(head, first)| skeleton.is_within(first, head));
                 let is_sleeve = spring.name == crate::sleeves::SLEEVE;
+                let on_shin = [HumanBone::LeftLowerLeg, HumanBone::RightLowerLeg]
+                    .into_iter()
+                    .filter_map(|bone| skeleton.bone(bone))
+                    .any(|shin| first.is_some_and(|first| skeleton.is_within(first, shin)));
                 Chain {
+                    is_limp: !is_hair && !is_sleeve && !on_shin,
                     is_free: is_hair || is_sleeve,
                     is_sleeve,
                     joints: joints.collect(),
@@ -255,6 +270,10 @@ impl Springs {
                 };
                 let mut force = target * joint.stiffness + joint.gravity;
                 if !chain.is_free {
+                    let whirl = Whirl {
+                        lies: if chain.is_limp { whirl.lies } else { 0.0 },
+                        ..whirl
+                    };
                     let wind = bend.map_or(1.0, |(_, angle)| (1.0 - angle * 2.0).max(0.0));
                     force += whirl.force(from) * joint.stiffness * wind;
                 }
@@ -279,6 +298,9 @@ impl Springs {
                 {
                     next = body.push(which, next, joint.hit_radius, from, joint.length, straight);
                 }
+                if chain.is_limp && whirl.lies > 0.0 {
+                    next = spread_out(next, from, whirl, joint.length);
+                }
                 if chain.is_sleeve {
                     next = crate::sleeves::above_floor(next, from, at.y, joint.length, straight);
                 }
@@ -295,6 +317,19 @@ impl Springs {
             }
         }
     }
+}
+
+/// Cloth on a figure that lies does not hang below what it lies on, even if it
+/// begins there.
+fn spread_out(end: Vec3, from: Vec3, whirl: Whirl, length: f32) -> Vec3 {
+    let up = whirl.floor - end.y;
+    if up <= 0.0 {
+        return end;
+    }
+    let rise = (end.y - from.y + up * whirl.lies).clamp(-length, length * 0.7);
+    let wide = (length * length - rise * rise).max(0.0).sqrt();
+    let out = (end - from).with_y(0.0).try_normalize().unwrap_or(Vec3::X);
+    from + out * wide + Vec3::Y * rise
 }
 
 impl Collider {
@@ -429,6 +464,7 @@ mod tests {
             center: Vec3::ZERO,
             speed: Vec3::X * speed,
             over,
+            ..Whirl::default()
         };
         let hem = Vec3::new(0.1, -0.3, 0.1);
         assert_eq!(whirl(0.0, 0.0).force(hem), Vec3::ZERO);

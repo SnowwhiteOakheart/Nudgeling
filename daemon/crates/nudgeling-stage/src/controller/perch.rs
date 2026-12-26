@@ -121,6 +121,16 @@ impl Controller {
         self.start_moving(seat, Locomotion::Walk, speed);
     }
 
+    /// Lies down on the floor near `at`, from a window as well.
+    pub fn lie_on_floor(&mut self, at: Vec2) {
+        // In the air it has other worries.
+        if self.is_carried() {
+            return;
+        }
+        let floor = self.space.layout.floor_at(at);
+        self.sit_on(WindowId::FLOOR, vec2(at.x, floor), true);
+    }
+
     /// The user let go above a window: it lands on the edge, not on the floor.
     fn drop_onto(&mut self, window: WindowId, seat: Vec2) {
         self.perch.window = window;
@@ -268,7 +278,14 @@ impl Controller {
             self.set_hands_px(self.anchor, self.anchor, 0.0);
         }
         match self.perch.state {
-            Perch::Approach if !self.walk.is_moving => self.jump(),
+            Perch::Approach if !self.walk.is_moving => {
+                if self.perch.window == WindowId::FLOOR {
+                    // It is there already and only lies down.
+                    self.sit();
+                } else {
+                    self.jump();
+                }
+            }
             Perch::Jump => self.update_jump(delta),
             Perch::Hang => {
                 self.perch.jump_time += delta;
@@ -366,7 +383,7 @@ impl Controller {
         }
     }
 
-    /// Lies on its belly on a window.
+    /// Lies on its belly on a window or on the floor.
     #[must_use]
     pub fn lies_on_window(&self) -> bool {
         self.perch.lies && self.perch.state == Perch::Seated
@@ -382,9 +399,12 @@ impl Controller {
         }
     }
 
-    /// Its hands or its balance are needed: from its belly it sits up.
+    /// Its hands or its balance are needed: from its belly it sits up, or stands
+    /// up from the floor.
     pub fn sit_up(&mut self) {
-        if self.lies_on_window() {
+        if self.lies_on_window() && self.perch.window == WindowId::FLOOR {
+            self.leave_seat();
+        } else if self.lies_on_window() {
             self.perch.lies = false;
             self.sit();
             self.anchor = self.seat_anchor();

@@ -21,10 +21,11 @@ const HEAD_SHARE: f32 = 0.24;
 /// Down to here a tap is one on the shoulder, and on its side.
 const SHOULDER_SHARE: f32 = 0.36;
 const SIDE_SHARE: f32 = 0.58;
-/// The pointer is in front of its nose this close to its head, in body heights,
-/// and is waved with swings of this size.
-const WAVES_NEAR: f32 = 0.9;
-const WAVES_SHARE: f32 = 0.3;
+/// The pointer is in front of its nose this far beside the top of its head, and
+/// above and below it, in body heights. Waving swings wider than petting, which
+/// stays on the head.
+const WAVES_NEAR: Vec2 = Vec2::new(0.75, 0.32);
+const WAVES_SHARE: f32 = 0.22;
 /// Smallest petting swing, as a share of the body height.
 const STROKE_SWING_SHARE: f32 = 0.09;
 
@@ -85,21 +86,19 @@ impl Touch {
         }
     }
 
-    /// Every frame: whether the pointer is waved in front of its nose, not on
-    /// it.
+    /// Every frame: whether the pointer is waved to and fro before its nose.
     pub fn is_waved_at(&mut self, c: &Controller, now: f64) -> bool {
         let height = c.height_px();
         let from_head = c.joint_px(nudgeling_figure::Joint::HeadTop) - c.pointer;
-        let is_near = from_head.abs().max_element() < height * WAVES_NEAR;
-        if !is_near || self.is_pressed() || Self::is_on_figure(c, c.pointer) {
-            // Across it is fine, somewhere else is not.
-            if !is_near || self.is_pressed() {
-                self.waves.reset();
-            }
+        let is_near = from_head.abs().cmplt(WAVES_NEAR * height).all();
+        if !is_near || self.is_pressed() {
+            self.waves.reset();
             return false;
         }
         self.waves.min_swing = height * WAVES_SHARE;
-        self.waves.moved(c.pointer, now)
+        // Up and down is petting.
+        let at = Vec2::new(c.pointer.x, 0.0);
+        self.waves.moved(at, now)
     }
 
     /// The pointer moved without a button; where it petted the figure, if it did.
@@ -111,6 +110,11 @@ impl Touch {
         out: &mut Vec<StageToDaemon>,
     ) -> Option<TouchZone> {
         if self.is_pressed() || !Self::is_on_figure(c, pointer) {
+            return None;
+        }
+        if self.waves.is_going_on(now) {
+            self.stroke.reset();
+            self.slow.reset();
             return None;
         }
         self.stroke.min_swing = c.height_px() * STROKE_SWING_SHARE;

@@ -206,6 +206,7 @@
     "rematch": ["J'ai perdu tellement de fois l'autre jour. Tu me donnes ma revanche ?", "Une petite revanche ? Cette fois, je ferai plus attention."],
     "finally_won": ["J'ai gagné ! Enfin ! Après toutes ces défaites !", "J'ai gagné ! Fini, la poisse !"],
     "rhythm_no_music": ["Il nous faut de la musique. Mets quelque chose !", "Pas de musique, pas de rythme. On prend quelle chanson ?"],
+    "rhythm_deaf": ["Je n'ai pas le droit d'écouter la musique. Active la danse en musique dans les réglages !", "La danse en musique est désactivée. Réactive-la dans les réglages et on joue !"],
     "rhythm_good": ["{hits} sur {beats} ! Tu as le rythme dans la peau !", "Waouh, {hits} sur {beats} !"],
     "rhythm_bad": ["{hits} sur {beats}. On s'entraîne encore !", "{hits} sur {beats} … Il faut dire que ce rythme était vache."]
   },

@@ -52,6 +52,7 @@
   "today": "aujourd'hui à {time}",
   "tomorrow": "demain à {time}",
   "on_day": "le {day}/{month} à {time}",
+  "in_seconds": "dans {n} secondes",
   "every_day": "chaque jour",
   "workdays": "en semaine",
   "weekends": "le week-end",

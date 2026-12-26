@@ -52,6 +52,7 @@
   "today": "oggi alle {time}",
   "tomorrow": "domani alle {time}",
   "on_day": "il {day}/{month} alle {time}",
+  "in_seconds": "tra {n} secondi",
   "every_day": "ogni giorno",
   "workdays": "nei giorni feriali",
   "weekends": "nel fine settimana",

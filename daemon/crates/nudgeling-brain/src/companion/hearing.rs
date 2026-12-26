@@ -287,6 +287,26 @@ mod tests {
             ("今天我真的好累", Language::Zh, "user_tired"),
             ("ちょっと疲れたよ", Language::Ja, "user_tired"),
             ("Bleib bitte auf diesem Monitor", Language::De, "stay_here"),
+            (
+                "Du sollst dich nur auf dem jetzigen Bildschirm bewegen",
+                Language::De,
+                "stay_here",
+            ),
+            (
+                "Bleib auf dem jetzigen Bildschirm",
+                Language::De,
+                "stay_here",
+            ),
+            (
+                "Geh nicht auf den anderen Bildschirm",
+                Language::De,
+                "stay_here",
+            ),
+            (
+                "Du darfst dich wieder überall bewegen",
+                Language::De,
+                "stay_free",
+            ),
             ("Das Meeting ist jetzt vorbei", Language::De, "meeting_over"),
             ("I'm sharing my screen now", Language::En, "stream_on"),
         ] {

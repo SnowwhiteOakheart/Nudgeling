@@ -248,15 +248,19 @@ impl Companion {
         }
     }
 
-    /// The user clicked along to the music: `hits` of `beats`, 0 = there is no
-    /// music.
-    pub fn rhythm_over(&mut self, now: Now, hits: u8, beats: u8) -> Reaction {
+    /// The user clicked along to the music: `hits` of `beats`, 0 = it heard no
+    /// beat. `hears`: it may listen to the music.
+    pub fn rhythm_over(&mut self, now: Now, hits: u8, beats: u8, hears: bool) -> Reaction {
         self.user_active(now);
         if beats == 0 {
             return Reaction {
                 face: Some((Expression::Doubt, 2500)),
                 gesture: Some(Gesture::Shrug),
-                line: self.thread_words(Thread::RhythmNoMusic),
+                line: self.thread_words(if hears {
+                    Thread::RhythmNoMusic
+                } else {
+                    Thread::RhythmDeaf
+                }),
                 ..Reaction::default()
             };
         }

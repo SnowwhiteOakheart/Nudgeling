@@ -52,6 +52,7 @@
   "today": "오늘 {time}",
   "tomorrow": "내일 {time}",
   "on_day": "{month}월 {day}일 {time}",
+  "in_seconds": "{n}초 후",
   "every_day": "매일",
   "workdays": "평일마다",
   "weekends": "주말마다",

@@ -260,7 +260,16 @@ impl DefaultMoodEngine {
         self.mood
     }
 
-    fn baseline(&self) -> MoodVector {
+    /// Another mood at once.
+    pub fn set(&mut self, mood: MoodVector) -> MoodSnapshot {
+        self.mood = mood.clamped();
+        self.label = nearest_label(self.mood);
+        self.snapshot()
+    }
+
+    /// What the mood comes back to.
+    #[must_use]
+    pub fn baseline(&self) -> MoodVector {
         v(
             self.personality.baseline_energy,
             self.personality.baseline_valence,

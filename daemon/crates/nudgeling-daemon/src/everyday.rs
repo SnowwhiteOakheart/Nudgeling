@@ -16,7 +16,7 @@ use nudgeling_protocol::{AppointmentItem, DaemonToStage, Language, UiLanguage};
 use crate::backup::Backups;
 use crate::discretion::Discretion;
 use crate::life::{self, SharedCompanion};
-use crate::settings::SharedSettings;
+use crate::settings::{Settings, SharedSettings};
 
 /// A mode the user switches by voice or in the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -274,6 +274,12 @@ impl Everyday {
         })
     }
 
+    /// It stays on this monitor until the program ends or it may go again.
+    pub fn stays_for_now(&self) -> String {
+        self.settings.change(Settings::stay_for_now);
+        self.words(Topic::StayOn)
+    }
+
     /// All of it for the menu.
     #[must_use]
     pub fn for_stage<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> DaemonToStage {
@@ -452,5 +458,16 @@ mod tests {
         assert_eq!(it.settings.get().home, None, "where it stands now");
         it.switch(Mode::Stay, false);
         assert!(it.discretion_at(0).may_change_monitor());
+        // Said, that is forgotten with the next start; the menu's is not.
+        let memory = nudgeling_brain::memory::SqliteMemoryStore::open_in_memory().expect("memory");
+        let stored = || {
+            it.settings.get().save(&memory).expect("saved");
+            Settings::load(Some(&memory), Settings::default()).stays_on_monitor
+        };
+        it.stays_for_now();
+        assert!(!it.discretion_at(0).may_change_monitor() && !stored());
+        it.switch(Mode::Stay, true);
+        it.stays_for_now();
+        assert!(!it.discretion_at(0).may_change_monitor() && stored());
     }
 }

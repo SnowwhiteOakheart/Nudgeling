@@ -45,8 +45,9 @@ play_four_in_a_row|jouons à puissance quatre
 tasks_are|qu'est-ce qu'il y a sur ma liste|montre-moi mes tâches|qu'est-ce que je dois encore faire
 appointments_are|quels rendez-vous ai-je|qu'est-ce qu'il y a dans mon agenda|montre-moi mes rendez-vous
 meeting_over|la réunion est finie|la réunion est terminée|tu peux reparler maintenant
-stay_here|reste sur cet écran|reste sur ce moniteur|ne change plus d'écran
-stay_free|tu peux à nouveau changer d'écran|tu peux aller sur les autres écrans|tu n'es plus obligé de rester sur cet écran
+stay_here|reste sur cet écran|reste sur ce moniteur|ne change plus d'écran|déplace-toi seulement sur cet écran
+stay_free|tu peux à nouveau changer d'écran|tu peux aller sur les autres écrans|tu n'es plus obligé de rester sur cet écran|tu peux à nouveau aller partout
+next_screen|va sur l'autre écran|marche jusqu'à l'écran suivant
 stream_on|je streame maintenant|active le mode stream|lance le mode présentation|je partage mon écran
 stream_off|le stream est terminé|désactive le mode stream|arrête le mode présentation|je ne partage plus mon écran
 work_along|travaille avec moi|travaillons ensemble|prends ton ordinateur

@@ -284,6 +284,11 @@ pub struct Characters {
 }
 
 impl Characters {
+    /// File of the figure that lives here, empty if unknown.
+    pub(super) fn now(&self) -> &str {
+        &self.now
+    }
+
     pub(super) fn nature(&self) -> Option<&Nature> {
         self.known.get(&self.now)
     }
@@ -316,8 +321,9 @@ pub struct Portrait {
 }
 
 impl Companion {
-    /// The figure in this file lives here from now on.
-    pub fn is_figure(&mut self, file: &str) {
+    /// The figure in this file lives here from now on. Only its character, see
+    /// [`Self::moves_in`].
+    pub(super) fn is_figure(&mut self, file: &str) {
         let characters = &mut self.state.characters;
         let file = key(file);
         if characters.now == file {

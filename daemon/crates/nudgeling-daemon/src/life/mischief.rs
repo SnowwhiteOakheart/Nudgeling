@@ -225,11 +225,12 @@ impl Life {
         self.react(reaction);
     }
 
-    /// They clicked along to the music, or there was none (`beats` = 0).
+    /// They clicked along to the music, or it heard none (`beats` = 0).
     pub(crate) fn rhythm_over(&self, hits: u8, beats: u8) {
         let now = Now::at(&Local::now());
         self.lock_initiative().attention(now.ms);
-        let reaction = lock(&self.companion).rhythm_over(now, hits, beats);
+        let hears = self.settings().dances_along;
+        let reaction = lock(&self.companion).rhythm_over(now, hits, beats, hears);
         self.react(reaction);
     }
 

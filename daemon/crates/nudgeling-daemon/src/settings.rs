@@ -122,6 +122,10 @@ pub struct Settings {
     pub evening_chat: bool,
     /// It does not change to another monitor by itself.
     pub stays_on_monitor: bool,
+    /// Only until the program ends: the user said so instead of switching it on
+    /// in the menu.
+    #[serde(skip)]
+    pub stays_for_now: bool,
     /// The monitor it stays on; `None` until it knows where it stands.
     pub home: Option<ScreenRect>,
     /// Others watch, as in a stream or a presentation.
@@ -224,6 +228,7 @@ impl Default for Settings {
             morning_summary: false,
             evening_chat: false,
             stays_on_monitor: false,
+            stays_for_now: false,
             home: None,
             in_public: false,
             still_in_public: false,
@@ -244,6 +249,15 @@ impl Settings {
             self.home = None;
         }
         self.stays_on_monitor = on;
+        self.stays_for_now = false;
+    }
+
+    /// The same until the program ends, unless that is switched on anyway.
+    pub const fn stay_for_now(&mut self) {
+        if !self.stays_on_monitor {
+            self.stay(true);
+            self.stays_for_now = true;
+        }
     }
 
     /// What counts as long as the user has not changed anything in the menu:
@@ -345,7 +359,11 @@ impl Settings {
     /// # Errors
     /// If the memory cannot be written.
     pub fn save(&self, memory: &dyn MemoryStore) -> anyhow::Result<()> {
-        memory.set_fact(KEY, &serde_json::to_string(self)?)?;
+        let mut lasting = *self;
+        if lasting.stays_for_now {
+            lasting.stay(false);
+        }
+        memory.set_fact(KEY, &serde_json::to_string(&lasting)?)?;
         Ok(())
     }
 
@@ -477,6 +495,7 @@ mod tests {
             morning_summary: true,
             evening_chat: true,
             stays_on_monitor: true,
+            stays_for_now: false,
             home: Some(ScreenRect::new(-1920, 0, 1920, 1080)),
             in_public: true,
             still_in_public: true,

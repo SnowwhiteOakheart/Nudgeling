@@ -185,6 +185,13 @@ impl Bond {
         self.points = self.points.saturating_sub(points);
     }
 
+    /// What the friendship with another figure brought stays.
+    pub(super) fn keeps_gifts_of(&mut self, other: &Self) {
+        self.best = self.best.max(other.best).max(other.points);
+        self.told_of_blossom |= other.told_of_blossom;
+        self.told_of_colors |= other.told_of_colors;
+    }
+
     /// The user is here on `day`; a new day counts once.
     pub fn visit(&mut self, day: NaiveDate) -> Visit {
         // A clock set back must not count days twice.

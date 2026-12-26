@@ -22,6 +22,9 @@ const BUTTON: Vec2 = vec2(84.0, 60.0);
 /// From the middle of the ring to the middle of a button, sideways and up:
 /// wider than high, so that the head stays free.
 const RADIUS_PT: Vec2 = vec2(142.0, 116.0);
+/// The band the buttons lie on: how wide it is, and points along an ellipse.
+const BAND: f32 = 46.0;
+const STEPS: usize = 96;
 /// Room to the edge of the area.
 const MARGIN: f32 = 4.0;
 
@@ -98,16 +101,19 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
     }
 }
 
+/// Where button `i` of `count` is, as an angle from the middle.
+#[allow(clippy::cast_precision_loss)]
+fn angle(i: usize, count: usize) -> f32 {
+    let step = std::f32::consts::TAU / count.max(1) as f32;
+    step * (i as f32 + 0.5) - std::f32::consts::FRAC_PI_2
+}
+
 /// Places for `count` buttons around `center`, going clockwise from just right
 /// of the top; moved as a whole so that all of them are inside `area`.
 pub(crate) fn places(count: usize, center: Pos2, area: Rect) -> Vec<Rect> {
-    #[allow(clippy::cast_precision_loss)]
-    let step = std::f32::consts::TAU / count.max(1) as f32;
-    #[allow(clippy::cast_precision_loss)]
     let rects: Vec<Rect> = (0..count)
         .map(|i| {
-            let angle = step * (i as f32 + 0.5) - std::f32::consts::FRAC_PI_2;
-            let at = center + RADIUS_PT * Vec2::angled(angle);
+            let at = center + RADIUS_PT * Vec2::angled(angle(i, count));
             Rect::from_center_size(at, BUTTON)
         })
         .collect();
@@ -175,7 +181,10 @@ impl Ring {
         if !self.open {
             return;
         }
-        let rects = places(all.len(), input.body.center(), input.area);
+        // Around its head, so that the band does not cover its face.
+        let body = input.body;
+        let head = pos2(body.center().x, body.top() + body.height() * 0.2);
+        let rects = places(all.len(), head, input.area);
         let Some(bounds) = rects.iter().copied().reduce(Rect::union) else {
             return;
         };
@@ -185,6 +194,11 @@ impl Ring {
             .constrain(false)
             .fade_in(false)
             .show(ctx, |ui| {
+                // The ring may have moved away from the edge of the screen.
+                if let Some(first) = rects.first() {
+                    let middle = first.center() - RADIUS_PT * Vec2::angled(angle(0, all.len()));
+                    band(ui.painter(), middle, self.chosen, all.len());
+                }
                 for (i, (&act, &rect)) in all.iter().zip(&rects).enumerate() {
                     let id = ui.scope_id().with(("ring", self.level as u8, i));
                     let button = ui.interact(rect, id, Sense::click());
@@ -294,6 +308,33 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Back => T::Back,
     }
     .get(language)
+}
+
+/// The ring itself, behind the buttons; the part below `chosen` glows.
+fn band(p: &Painter, middle: Pos2, chosen: Option<usize>, count: usize) {
+    #[allow(clippy::cast_precision_loss)]
+    let arc = |wider: f32, from: f32, length: f32| -> Vec<Pos2> {
+        (0..STEPS)
+            .map(|i| {
+                let angle = from + length * i as f32 / STEPS as f32;
+                middle + (RADIUS_PT + Vec2::splat(wider)) * Vec2::angled(angle)
+            })
+            .collect()
+    };
+    let around = |wider: f32| arc(wider, 0.0, std::f32::consts::TAU);
+    let line = |wider: f32, stroke: Stroke| {
+        p.add(egui::Shape::closed_line(around(wider), stroke));
+    };
+    line(0.0, Stroke::new(BAND, BACK.gamma_multiply(0.62)));
+    line(BAND / 2.0, Stroke::new(1.5, ACCENT.gamma_multiply(0.75)));
+    line(-BAND / 2.0, Stroke::new(1.0, ACCENT.gamma_multiply(0.4)));
+    if let Some(chosen) = chosen.filter(|i| *i < count) {
+        #[allow(clippy::cast_precision_loss)]
+        let length = std::f32::consts::TAU / count as f32;
+        let part = arc(0.0, angle(chosen, count) - length / 2.0, length);
+        let glow = Stroke::new(BAND, ACCENT.gamma_multiply(0.3));
+        p.add(egui::Shape::line(part, glow));
+    }
 }
 
 fn paint(p: &Painter, rect: Rect, act: Act, name: &str, lit: bool) {

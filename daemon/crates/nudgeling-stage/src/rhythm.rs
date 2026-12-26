@@ -19,6 +19,9 @@ const TOLERANCE_S: f32 = 0.17;
 const TOLERANCE: f32 = 0.35;
 /// Ends without music for this long (s).
 const SILENCE_S: f32 = 3.0;
+/// Waits so long for a beat and for its body before it gives up (s): its own
+/// voice drowns the music for a moment.
+const WAITS_S: f32 = 8.0;
 /// Where the dot is and how large, in body heights.
 const BESIDE: f32 = 0.5;
 const UP: f32 = 0.72;
@@ -70,6 +73,8 @@ struct Game {
 #[derive(Debug, Default)]
 pub struct RhythmGame {
     game: Option<Game>,
+    /// It will begin as soon as there is a beat; gives up after (s).
+    waits: Option<f32>,
 }
 
 /// How far the beat is from one dot to the next, and how long that takes.
@@ -83,21 +88,34 @@ fn over(hits: u8, beats: u8) -> StageToDaemon {
 }
 
 impl RhythmGame {
-    /// `beat`: beats so far and seconds from one to the next. Without music it
-    /// is over at once.
-    pub fn start(
+    /// It begins with the next beat. Whatever the figure does ends; without
+    /// music the game is over after a while.
+    pub fn start(&mut self, c: &mut Controller) {
+        if self.game.is_none() {
+            c.stop_gesture();
+            c.stop_moving();
+            self.waits = Some(WAITS_S);
+        }
+    }
+
+    /// `beat`: beats so far and seconds from one to the next.
+    fn wait(
         &mut self,
+        delta: f32,
         beat: Option<(f32, f32)>,
         c: &Controller,
         out: &mut Vec<StageToDaemon>,
     ) {
-        if self.game.is_some() {
-            return;
-        }
+        let Some(left) = &mut self.waits else { return };
+        *left -= delta;
         let Some(beat) = beat.filter(|_| c.is_free()) else {
-            out.push(over(0, 0));
+            if *left <= 0.0 {
+                self.waits = None;
+                out.push(over(0, 0));
+            }
             return;
         };
+        self.waits = None;
         let area = c.space.visible_area(c.anchor);
         let at = c.space.to_local(c.anchor).x;
         let has_room = at + c.height_px() * (BESIDE + SIZE * WIDE) < area.max.x;
@@ -159,6 +177,7 @@ impl RhythmGame {
     }
 
     pub fn stop(&mut self, out: &mut Vec<StageToDaemon>) {
+        self.waits = None;
         if let Some(game) = self.game.take() {
             let beats = u8::try_from(game.dot.clamp(0, i32::from(BEATS))).unwrap_or(0);
             // Broken off before it began there is nothing to say.
@@ -175,6 +194,7 @@ impl RhythmGame {
         c: &Controller,
         out: &mut Vec<StageToDaemon>,
     ) {
+        self.wait(delta, beat, c, out);
         let Some(game) = &mut self.game else { return };
         game.flash = game
             .flash
@@ -242,9 +262,12 @@ mod tests {
     /// Plays to the end; `clicks` says whether to click at this share of the
     /// way to the next dot.
     fn play(clicks: impl Fn(f32, f32) -> bool) -> (u8, u8) {
-        let (c, mut game, mut out) = (controller(), RhythmGame::default(), Vec::new());
+        let (mut c, mut game, mut out) = (controller(), RhythmGame::default(), Vec::new());
         let mut beats = 0.3;
-        game.start(Some((beats, PERIOD)), &c, &mut out);
+        c.play(nudgeling_figure::Gesture::Dance);
+        game.start(&mut c);
+        assert!(!c.is_gesturing(), "it stops dancing");
+        game.update(0.0, Some((beats, PERIOD)), &c, &mut out);
         assert!(game.target(&c).is_some() && game.props(&c).len() > 2);
         let mut before = 0.0;
         for _ in 0..(60.0 / DT) as usize {
@@ -279,11 +302,22 @@ mod tests {
 
     #[test]
     fn needs_music() {
-        let (c, mut game, mut out) = (controller(), RhythmGame::default(), Vec::new());
-        game.start(None, &c, &mut out);
-        assert!(!game.is_playing());
+        let (mut c, mut game, mut out) = (controller(), RhythmGame::default(), Vec::new());
+        game.start(&mut c);
+        for _ in 0..(WAITS_S / DT) as usize - 5 {
+            game.update(DT, None, &c, &mut out);
+        }
+        assert!(
+            !game.is_playing() && out.is_empty(),
+            "there may be some soon"
+        );
+        for _ in 0..10 {
+            game.update(DT, None, &c, &mut out);
+        }
         assert_eq!(out, [over(0, 0)]);
-        game.start(Some((0.0, PERIOD)), &c, &mut out);
+        game.start(&mut c);
+        game.update(DT, Some((0.0, PERIOD)), &c, &mut out);
+        assert!(game.is_playing());
         for _ in 0..(4.0 / DT) as usize {
             game.update(DT, None, &c, &mut out);
         }

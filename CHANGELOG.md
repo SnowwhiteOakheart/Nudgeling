@@ -19,7 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - With a language model your companion and its visitor make up short talks of their own. The model hears nothing of what you said for that.
 - On your birthday and around New Year friends come wearing a party hat, if you allow visitors.
 - Choose the key that hides your companion and brings it back yourself, under System in the settings. It is Ctrl+Alt+N until you change it.
-- Click your companion with the middle mouse button for a small ring of the most common things: write, feed, play, rest, behind your windows, settings and hide. It works with the arrow keys and Enter too.
+- Click your companion with the middle mouse button for a ring of the most common things: write, feed, play, rest, behind your windows, settings and hide. It works with the arrow keys and Enter too.
 - A new page under Figure, Look into the files, shows what your figure files and content folders hold: size, expressions, clothes, wings, missing bones and why something is left out.
 - Play charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers. It has hints and a score, needs no language model and works in all ten languages.
 - Every figure keeps its own voice, and under Voice in the settings you choose how fast it speaks.
@@ -31,17 +31,18 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - During a meeting your companion is silent, stands behind your windows and stays on its monitor. Alarms and reminders only show up as a silent speech bubble. You can end this early in the menu or beside the clock.
 - A pomodoro can have a goal. In the break your companion asks how it is going, and it celebrates a little when you tick off a task.
 - If you like, the first greeting of the day tells you the weather, your appointments and open tasks, and in the evening your companion asks how your day was. Both are off at first, under Behavior in the settings.
-- Say "Stay on this monitor" or switch it on under Behavior, and your companion no longer changes monitor by itself. If you carry it to another one, it stays there.
+- Say "Stay on this monitor", and your companion no longer changes monitor by itself until you allow it again or the program ends. The switch under Behavior keeps it there for good. If you carry it to another monitor, it stays there.
+- Say "Go to the next screen", or the left or right one, and your companion walks over. If there is no way on foot, it flies.
 - For streams and presentations there is Others are watching, in the settings and beside the clock: your companion then keeps memories, window titles, diary and appointments to itself, and stays where it is if you like.
 - Every figure has a character of its own, from cheeky to shy, and it slowly grows with how you treat it: petting makes it affectionate, teasing makes it cheeky, and it gets to like what you often give it. It talks and answers accordingly, and visitors bring theirs along. You see it in the settings under Figure, where it can go back to its origin. This takes the place of the five temperaments; what you had chosen stays the start for your figure.
 - You can see how your companion feels before it says a word: it stands there sulking, cocky, proud, tender or shy, walks accordingly, and its face goes with what it says, down to a raised eyebrow or a smirk in the middle of a sentence.
 - If you hurt your companion, it sulks. Petting it once is not enough then: it turns its head away and only gives in at the second try, for its favorite snack or when you say sorry.
-- Your companion makes sounds without words, with its own voice: it giggles, sighs, yawns, hums when you pet it or huffs when it is offended. A switch and a volume of their own are under “Voice”.
+- Your companion makes sounds without words, with its own voice: it giggles, sighs, yawns or huffs when it is offended. A switch and a volume of their own are under “Voice”.
 - Shake a window your companion sits on, and it clings to it, balances or enjoys the ride, each figure in its own way. Shake it wildly and it falls off, and has something to say about that.
-- Click a free spot on the desktop or the upper edge of a window, and your companion comes to look. Wave the pointer in front of its nose, and it runs after it or swats it away.
+- Click a free spot on the desktop or the upper edge of a window, and your companion comes to look. Wave the pointer to and fro in front of its face, and it runs after it or swats it away.
 - Your companion tells touches apart: a tap on the shoulder makes it turn to you, a poke in the side tickles, and slow strokes over its head calm it down.
 - If you allow it, your companion plays harmless pranks: it shoves the mouse pointer away, steps in front of your window or swaps two icons on the desktop, which go back by themselves. Laugh or scold, it answers in its own way and remembers. Off at first, under Behavior in the settings.
-- Your companion makes itself comfortable at your windows: it sits on the floor with its back against one, leans casually on its side or lies on top with its chin in its hands and swings its feet. Take the window away, and it falls over and has its say.
+- Your companion makes itself comfortable at your windows: it sits on the floor with its back against one, leans casually on its side or lies on top with its chin in its hands and swings its feet. It lies down on the taskbar too, if you ask. Take the window away, and it falls over and has its say.
 - Soft shadows show where your companion touches the floor or a window. In the evening, or if your desktop is set to dark, its light is softer and warmer, and it reads by a small lantern.
 - Your companion sets itself goals of its own that take days: finishing a thick book, a handstand without falling over, or catching a golden carp. You see it practise, sigh when it gets stuck and celebrate when it is done.
 - It notices when you are up unusually late, and after days away each figure greets you in its own way, from overjoyed to reproachful.
@@ -49,11 +50,14 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - When you switch figures, the old one waves goodbye and fades, and the new one steps in and waves.
 - While it sits on a window, your companion sometimes jumps straight over to another one nearby.
 - Chase a firefly: your companion runs after a small light that you lead around with the mouse pointer. It slips away twice before it is caught.
-- Click to the beat: while music is playing, a ring closes in on a dot beside your companion, and you click when they meet. Both games are in the menu under Together, or just ask for them.
+- Click to the beat: while music is playing, a ring closes in on a dot beside your companion, and you click when they meet. If it hears no beat, it says so. Both games are in the menu under Together, or just ask for them.
 - Drop files onto your companion: it changes into a figure (.vrm or .glb) at once, keeps content folders for the next start, and says something about a picture or a text if its language model on this computer is running. Your files stay as they are.
 
 ### Changed
 
+- Every figure has a life of its own with you: friendship, days together, needs and mood are kept for each one and come back when you switch. What you have now stays with the figure you use; the others start anew. Reminders, tasks, diary, album and what it knows about you are shared.
+- Timers understand seconds: "Timer 30 seconds". Ask how long is left and you get the exact time.
+- If your companion sits on a window and you ask for a handstand, a dance or a game on the floor, it climbs down first and then does it.
 - If the graphics memory is too full for all models, your companion tells you and runs part of them on the processor. Before, voice or language model could be missing then.
 
 ### Fixed

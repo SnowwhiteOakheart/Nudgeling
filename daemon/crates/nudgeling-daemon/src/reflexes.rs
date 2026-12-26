@@ -93,6 +93,8 @@ pub(crate) struct Games {
     pub(crate) hands: rps::Game,
     pub(crate) guessing: guessing::Game,
     pub(crate) charades: charades::Game,
+    /// Counts what was asked of the body; what waits for its turn looks here.
+    pub(crate) turn: u64,
     shows: Option<Shows>,
 }
 
@@ -494,7 +496,8 @@ impl Reflexes {
             body.frees_hands();
         }
         let language = self.language();
-        let moves = self.games().charades.start(language, Instant::now());
+        let shown = self.settings.get().ui_language;
+        let moves = self.games().charades.start(language, shown, Instant::now());
         self.moved_on(moves)
     }
 
@@ -556,7 +559,7 @@ impl Reflexes {
     fn mode(&self, meaning: &str) -> Option<String> {
         Some(match meaning {
             "meeting_over" => self.everyday.ends_meeting(Local::now().timestamp_millis()),
-            "stay_here" => self.everyday.switch(Mode::Stay, true),
+            "stay_here" => self.everyday.stays_for_now(),
             "stay_free" => self.everyday.switch(Mode::Stay, false),
             "stream_on" => self.everyday.switch(Mode::Public, true),
             "stream_off" => self.everyday.switch(Mode::Public, false),
@@ -1107,7 +1110,7 @@ impl Reflexes {
                 return None;
             }
             Together::Timer { minutes } => {
-                self.set_alarm(AlarmWish::In { minutes }, "", &Local::now())
+                self.set_alarm(AlarmWish::in_minutes(minutes), "", &Local::now())
             }
             Together::CancelAlarm { id } => {
                 life::lock(&self.companion).cancel_alarm(id);
@@ -1644,8 +1647,8 @@ pub(crate) fn number(word: &str) -> Option<u32> {
 fn when(words: &[&str], alone: bool) -> Option<(AlarmWish, std::ops::Range<usize>)> {
     datebook::every(words)
         .or_else(|| {
-            let (minutes, used) = duration(words)?;
-            Some((AlarmWish::In { minutes }, used))
+            let (seconds, used) = duration_s(words)?;
+            Some((AlarmWish::In { seconds }, used))
         })
         .or_else(|| {
             let (clock, used) = clock(words)?;
@@ -1656,31 +1659,41 @@ fn when(words: &[&str], alone: bool) -> Option<(AlarmWish, std::ops::Range<usize
             let i = words.iter().position(|w| alone && number(w).is_some())?;
             // "Wecker 7:30" was a time of day above.
             let minutes = number(words[i])?;
-            Some((AlarmWish::In { minutes }, i..i + 1))
+            Some((AlarmWish::in_minutes(minutes), i..i + 1))
         })
 }
 
-/// "10 Minuten", "eine halbe Stunde", "1 Stunde 30 Minuten".
+/// Whole minutes, see [`duration_s`].
 pub(crate) fn duration(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
+    let (seconds, used) = duration_s(words)?;
+    (seconds % 60 == 0).then_some((seconds / 60, used))
+}
+
+/// "10 Sekunden", "eine halbe Stunde", "1 Stunde 30 Minuten", in seconds.
+fn duration_s(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
     let unit = |word: &str| match word {
-        "minute" | "minuten" | "min" | "minutes" | "mins" => Some(1),
-        "stunde" | "stunden" | "std" | "h" | "hour" | "hours" => Some(60),
+        "sekunde" | "sekunden" | "sek" | "s" | "second" | "seconds" | "sec" | "secs" => Some(1),
+        "minute" | "minuten" | "min" | "minutes" | "mins" => Some(60),
+        "stunde" | "stunden" | "std" | "h" | "hour" | "hours" => Some(3600),
         _ => None,
     };
     let (mut total, mut from, mut to) = (0_u32, None, 0);
     for (i, word) in words.iter().enumerate() {
         let whole = match *word {
-            "viertelstunde" => Some(15),
-            "dreiviertelstunde" => Some(45),
+            "viertelstunde" => Some(15 * 60),
+            "dreiviertelstunde" => Some(45 * 60),
             _ => None,
         };
         // "10min"
         let digits = word.trim_end_matches(char::is_alphabetic);
         let joined = (!digits.is_empty() && digits.len() < word.len())
-            .then(|| Some(digits.parse::<u32>().ok()? * unit(&word[digits.len()..])?))
+            .then(|| {
+                let count = digits.parse::<u32>().ok()?;
+                count.checked_mul(unit(&word[digits.len()..])?)
+            })
             .flatten();
-        let (minutes, start) = if let Some(minutes) = whole.or(joined) {
-            (minutes, i)
+        let (seconds, start) = if let Some(seconds) = whole.or(joined) {
+            (seconds, i)
         } else if let (Some(unit), Some(before)) = (unit(word), i.checked_sub(1)) {
             match words[before] {
                 "halbe" | "halben" | "half" => (unit / 2, before),
@@ -1699,7 +1712,7 @@ pub(crate) fn duration(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> 
         } else {
             continue;
         };
-        total = total.checked_add(minutes)?;
+        total = total.checked_add(seconds)?;
         from.get_or_insert(start);
         to = i + 1;
     }
@@ -1839,9 +1852,28 @@ mod tests {
             ("Set a timer for twenty minutes", 20, ""),
             ("Remind me in half an hour to call Anna", 30, "call Anna"),
         ] {
-            let wish = AlarmWish::In { minutes };
+            let wish = AlarmWish::in_minutes(minutes);
             assert_eq!(alarm(text), Some((wish, about.into())), "{text}");
         }
+    }
+
+    #[test]
+    fn hears_timers_of_seconds() {
+        for (text, seconds, about) in [
+            ("Timer 10 Sekunden", 10, ""),
+            ("Stell einen Timer auf zehn Sekunden", 10, ""),
+            ("10 Sekunden Timer", 10, ""),
+            ("Timer 45s", 45, ""),
+            ("Timer eine halbe Minute", 30, ""),
+            ("Timer eine Minute 30 Sekunden", 90, ""),
+            ("Erinner mich in 20 Sekunden an den Tee", 20, "den Tee"),
+            ("Set a timer for ten seconds", 10, ""),
+        ] {
+            let wish = AlarmWish::In { seconds };
+            assert_eq!(alarm(text), Some((wish, about.into())), "{text}");
+        }
+        let words = ["in", "90", "sekunden"];
+        assert_eq!(duration(&words), None, "no whole minutes");
     }
 
     #[test]

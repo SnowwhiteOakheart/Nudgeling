@@ -20,7 +20,7 @@ use nudgeling_brain::companion::progress::{Skill, Skills};
 use nudgeling_brain::companion::will::Excuse;
 use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
-use nudgeling_desktop::{DesktopAdapter, WindowInfo};
+use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
     Activity, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion, MoodLabel,
     Posture, ScreenPoint, StageGame, UiLanguage,
@@ -28,6 +28,7 @@ use nudgeling_protocol::{
 use serde_json::json;
 
 use crate::charades;
+use crate::discretion;
 use crate::games;
 use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
@@ -64,6 +65,19 @@ pub enum Way {
     Middle,
     /// To the mouse pointer.
     Pointer,
+    /// To another monitor.
+    Screen(Which),
+}
+
+/// Another monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    /// The next one to the right, after the last one the first.
+    Next,
+    /// The one to the left.
+    Left,
+    /// The one to the right.
+    Right,
 }
 
 /// What the body does.
@@ -218,7 +232,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 109] = [
+pub const ABILITIES: [Ability; 112] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -284,11 +298,15 @@ pub const ABILITIES: [Ability; 109] = [
     going("walk_left", Move::Walk(Way::Left), "gehst nach links", "walk to the left"),
     going("walk_right", Move::Walk(Way::Right), "gehst nach rechts", "walk to the right"),
     going("walk_to_middle", Move::Walk(Way::Middle), "gehst in die Mitte", "walk to the middle"),
+    going("next_screen", Move::Walk(Way::Screen(Which::Next)), "gehst auf den nächsten Bildschirm", "walk to the next monitor"),
+    going("left_screen", Move::Walk(Way::Screen(Which::Left)), "gehst auf den linken Bildschirm", "walk to the monitor on the left"),
+    going("right_screen", Move::Walk(Way::Screen(Which::Right)), "gehst auf den rechten Bildschirm", "walk to the monitor on the right"),
     going("come_here", Move::Walk(Way::Pointer), "kommst zum Mauszeiger des Nutzers", "come to the user's mouse pointer"),
     going("jump_to_next_window", Move::NextWindow, "springst auf das nächste Fenster und setzt dich darauf", "jump onto the next window and sit down on it"),
     going("get_down", Move::GetDown, "kommst vom Fenster herunter", "get down from the window"),
     going("sit_down", Move::Sit, "setzt dich auf eine Fensterkante", "sit down on the edge of a window"),
     going("lie_on_window", Move::Lounge(Lounge::Belly), "legst dich bäuchlings auf ein Fenster und stützt das Kinn in die Hände", "lie on your belly on a window with your chin in your hands"),
+    going("lie_on_floor", Move::Lounge(Lounge::Ground), "legst dich bäuchlings auf den Boden und stützt das Kinn in die Hände", "lie on your belly on the floor with your chin in your hands"),
     going("lean_on_window", Move::Lounge(Lounge::Beside), "lehnst dich im Stehen lässig an die Seite eines Fensters", "lean casually against the side of a window"),
     going("sit_on_floor", Move::Lounge(Lounge::Floor), "setzt dich auf den Boden und lehnst den Rücken an ein Fenster", "sit on the floor with your back against a window"),
     pastime("read_a_book", Activity::Read, "liest eine Weile in einem Buch", "read a book for a while"),
@@ -320,7 +338,6 @@ pub const ABILITIES: [Ability; 109] = [
     shows("look_angry", Move::Face(Expression::Angry), "guckst böse", "look angry"),
     shows("giggle", Move::Noise(Noise::Giggle), "kicherst hörbar", "giggle out loud"),
     shows("huff", Move::Noise(Noise::Huff), "machst ein beleidigtes „Hmpf!“", "make an offended huff"),
-    shows("hum", Move::Noise(Noise::Hum), "summst zufrieden", "hum contentedly"),
     shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
     going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
     going("shove_pointer", Move::Prank(Prank::Pointer), "schubst zum Spaß den Mauszeiger weg", "shove the mouse pointer away for fun"),
@@ -522,7 +539,10 @@ impl Body {
             mood.snapshot().label == MoodLabel::Grumpy
         };
         // Nobody has to be asked twice for that.
-        let is_welcome = matches!(ability.what, Move::LowerLeg | Move::Game(_) | Move::Tidy);
+        let is_welcome = matches!(
+            ability.what,
+            Move::LowerLeg | Move::Game(_) | Move::Tidy | Move::Walk(Way::Screen(_))
+        );
         let excuse = if is_welcome {
             None
         } else {
@@ -569,14 +589,6 @@ impl Body {
                 ) {
                     life::lock(&self.companion).exercised();
                 }
-                let stunt = match ability.what {
-                    Move::Gesture(gesture) => Stunt::of(gesture),
-                    _ => None,
-                };
-                self.stage
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .stunt = stunt;
                 Answer::Does
             }
             Err(why) => Answer::Cannot(why),
@@ -596,42 +608,19 @@ impl Body {
     }
 
     fn can(&self, what: Move) -> Result<(), &'static str> {
-        let sits = self.percher.is_sitting();
+        let already = Err("you are doing that already");
         match what {
-            Move::Sit | Move::Lounge(_) if sits => {
-                Err("you are sitting on a window or leaning on one already")
+            Move::Sit if self.percher.sits_upright() => already,
+            Move::Lounge(Lounge::Belly) if self.percher.lies(false) => already,
+            Move::Lounge(Lounge::Ground) if self.percher.lies(true) => already,
+            Move::GetDown if !self.percher.is_sitting() => {
+                Err("you are standing on the floor already")
             }
-            Move::GetDown if !sits => Err("you are standing on the floor already"),
-            Move::Chase if sits => Err("you are sitting on a window and have to get down first"),
             Move::Prank(_) => self.life.as_ref().map_or(Err(NO_LIFE), |l| l.may_prank()),
             Move::Tidy if self.life.is_none() => Err(NO_LIFE),
             Move::LowerLeg if !self.view().one_leg => {
                 Err("both your feet are on the floor already")
             }
-            Move::Gesture(
-                Gesture::Dance
-                | Gesture::Jump
-                | Gesture::Crouch
-                | Gesture::TurnAround
-                | Gesture::PushUps
-                | Gesture::RaiseRightLeg
-                | Gesture::RaiseLeftLeg
-                | Gesture::ShowBack
-                | Gesture::TurnLeft
-                | Gesture::TurnRight
-                | Gesture::SwayHips
-                | Gesture::CircleHips
-                | Gesture::TouchToes
-                | Gesture::Kick
-                | Gesture::Pirouette
-                | Gesture::TouchKnees
-                | Gesture::Frontflip
-                | Gesture::Backflip
-                | Gesture::Handstand
-                | Gesture::HandstandFront
-                | Gesture::HandstandSide
-                | Gesture::Cartwheel,
-            ) if sits => Err("you are sitting on a window and have to get down first"),
             _ => Ok(()),
         }
     }
@@ -659,8 +648,13 @@ impl Body {
                 | Move::Face(_)
                 | Move::Noise(_)
         );
+        self.stage
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .stunt = None;
         if !goes_with_a_book {
             self.pastimes.stop();
+            self.takes_turn();
         }
         match what {
             Move::Sit => {
@@ -671,17 +665,41 @@ impl Body {
                 })?;
                 Ok(())
             }
-            Move::Lounge(how) => self.lounge(how, STAY).map(|_| ()).map_err(|err| {
-                tracing::debug!(%err, ?how, "no place for that");
-                match how {
-                    Lounge::Belly => {
-                        "there is no window with a free upper edge that is long enough"
+            Move::Lounge(Lounge::Beside | Lounge::Floor) if self.percher.is_sitting() => {
+                let Move::Lounge(how) = what else {
+                    return Ok(());
+                };
+                self.on_the_floor(move |body| {
+                    if let Err(err) = body.lounge(how, STAY) {
+                        tracing::debug!(%err, ?how, "no place for that");
                     }
-                    Lounge::Beside | Lounge::Floor => {
-                        "there is no window beside you that comes down far enough to lean on"
+                });
+                Ok(())
+            }
+            Move::Lounge(how) => self
+                .lounge(how, STAY)
+                .or_else(|err| {
+                    // Without a long window the floor will do.
+                    let gives_in = how == Lounge::Belly && matches!(err, PerchError::NoSeat);
+                    if gives_in {
+                        self.lounge(Lounge::Ground, STAY)
+                    } else {
+                        Err(err)
                     }
-                }
-            }),
+                })
+                .map(|_| ())
+                .map_err(|err| {
+                    tracing::debug!(%err, ?how, "no place for that");
+                    match how {
+                        Lounge::Belly => {
+                            "there is no window with a free upper edge that is long enough"
+                        }
+                        Lounge::Ground => "you cannot lie down right now",
+                        Lounge::Beside | Lounge::Floor => {
+                            "there is no window beside you that comes down far enough to lean on"
+                        }
+                    }
+                }),
             Move::Pastime(activity) => self.pass_time(activity),
             Move::Ball => {
                 self.play_ball();
@@ -699,9 +717,18 @@ impl Body {
                 Ok(())
             }
             Move::Gesture(gesture) => {
-                self.hub.send(DaemonToStage::PlayGesture { gesture });
-                if let Some(noise) = Noise::with(gesture) {
-                    self.sounds(noise);
+                let shows = move |body: &Self| {
+                    body.hub.send(DaemonToStage::PlayGesture { gesture });
+                    if let Some(noise) = Noise::with(gesture) {
+                        body.sounds(noise);
+                    }
+                    let mut stage = body.stage.lock().unwrap_or_else(PoisonError::into_inner);
+                    stage.stunt = Stunt::of(gesture);
+                };
+                if needs_the_floor(gesture) {
+                    self.on_the_floor(shows);
+                } else {
+                    shows(self);
                 }
                 Ok(())
             }
@@ -734,7 +761,7 @@ impl Body {
                 Ok(())
             }
             Move::Chase => {
-                self.hub.send(DaemonToStage::ChasePointer {
+                self.plays_on_the_floor(DaemonToStage::ChasePointer {
                     seconds: 10,
                     swats: false,
                     firefly: false,
@@ -813,7 +840,9 @@ impl Body {
             Game::Charades => {
                 self.frees_hands();
                 let language = life::lock(&self.companion).language();
-                let moves = games().charades.start(language, Instant::now());
+                let shown = self.life.as_ref().map(|life| life.settings().ui_language);
+                let shown = shown.unwrap_or_else(|| language.of_prompts());
+                let moves = games().charades.start(language, shown, Instant::now());
                 for message in moves.send {
                     self.hub.send(message);
                 }
@@ -842,21 +871,38 @@ impl Body {
         self.plays_on_the_floor(ball);
     }
 
-    /// Sends the start of a game; gets down from its window first if it sits on
-    /// one.
+    /// Whatever waited until it is on the floor is off now. Returns the turn of
+    /// what comes instead.
+    fn takes_turn(&self) -> u64 {
+        let mut games = self.games.lock().unwrap_or_else(PoisonError::into_inner);
+        games.turn += 1;
+        games.turn
+    }
+
+    /// Sends the start of a game once it stands on the floor.
     fn plays_on_the_floor(&self, game: DaemonToStage) {
+        self.on_the_floor(move |body| body.hub.send(game));
+    }
+
+    /// Does `what` at once, or gets down from its window or up from the floor
+    /// first, unless something else is wanted by then.
+    fn on_the_floor(&self, what: impl FnOnce(&Self) + Send + 'static) {
         const PATIENCE: Duration = Duration::from_secs(12);
-        if !self.percher.is_sitting() {
-            self.hub.send(game);
+        let turn = self.takes_turn();
+        if !self.percher.leave() && !self.view().is_busy() {
+            what(self);
             return;
         }
-        self.percher.leave();
         let body = self.clone();
         tokio::spawn(async move {
             let since = tokio::time::Instant::now();
             // It lands and gets up.
             loop {
                 tokio::time::sleep(Duration::from_millis(700)).await;
+                let games = || body.games.lock().unwrap_or_else(PoisonError::into_inner);
+                if games().turn != turn {
+                    return;
+                }
                 if !body.percher.is_sitting() && !body.view().is_busy() {
                     break;
                 }
@@ -864,7 +910,7 @@ impl Body {
                     return;
                 }
             }
-            body.hub.send(game);
+            what(&body);
         });
     }
 
@@ -897,10 +943,55 @@ impl Body {
         })
     }
 
+    /// Goes to another monitor; flies if it cannot walk there.
+    fn changes_screen(&self, which: Which) -> Result<(), &'static str> {
+        const SPEED_PX: f32 = 320.0;
+        let stand = self.view().stand().ok_or("you do not know where you are")?;
+        let mut screens = self.percher.all_screens();
+        screens.sort_unstable_by_key(|s| (s.x, s.y));
+        let here = discretion::monitor_at(&screens, stand.at);
+        let at = (screens.iter()).position(|s| Some(*s) == here);
+        let (Some(at), 2..) = (at, screens.len()) else {
+            return Err("there is only one monitor");
+        };
+        let to = match which {
+            Which::Next => (at + 1) % screens.len(),
+            Which::Left => at.checked_sub(1).ok_or("there is no monitor to the left")?,
+            Which::Right => at + 1,
+        };
+        let (from, to) = (
+            screens[at],
+            *screens.get(to).ok_or("there is no monitor to the right")?,
+        );
+        // A few steps into it.
+        let inset = to.width * 3 / 10;
+        let x = if to.x >= from.x {
+            to.x + inset
+        } else {
+            to.right() - inset
+        };
+        let walks = discretion::can_walk(&screens, from, to);
+        if let Some(life) = &self.life {
+            life.moves_home(to);
+        }
+        self.plays_on_the_floor(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: ScreenPoint::new(x, to.bottom()),
+            locomotion: if walks {
+                Locomotion::Walk
+            } else {
+                Locomotion::Float
+            },
+            speed_px_per_s: SPEED_PX,
+        });
+        Ok(())
+    }
+
     fn walk(&self, way: Way) -> Result<(), &'static str> {
         const UNKNOWN: &str = "you do not know where you are";
         let (overlay, x) = self.view().place().ok_or(UNKNOWN)?;
         let wanted = match way {
+            Way::Screen(which) => return self.changes_screen(which),
             Way::Left => x - WALK_PX,
             Way::Right => x + WALK_PX,
             Way::Middle => overlay.x + overlay.width / 2,
@@ -914,7 +1005,7 @@ impl Body {
         if (target - x).abs() < LEAST_WALK_PX {
             return Err("you are there already");
         }
-        self.hub.send(DaemonToStage::MoveAvatar {
+        self.plays_on_the_floor(DaemonToStage::MoveAvatar {
             action_id: 0,
             // The stage puts it onto its floor.
             target: ScreenPoint::new(target, overlay.bottom()),
@@ -924,21 +1015,27 @@ impl Body {
         Ok(())
     }
 
-    /// Lies down on a window or leans against one for `stay`.
+    /// Lies down on a window or the floor, or leans against a window for `stay`.
+    /// Returns the title of the window.
     ///
     /// # Errors
     /// See [`PerchError`].
-    pub(crate) fn lounge(&self, how: Lounge, stay: Duration) -> Result<WindowInfo, PerchError> {
+    pub(crate) fn lounge(&self, how: Lounge, stay: Duration) -> Result<String, PerchError> {
         let sits = match how {
             Lounge::Belly => {
                 let roll = life::lock(&self.companion).roll();
-                return self.percher.lie_down(roll, stay);
+                return self.percher.lie_down(roll, stay).map(|w| w.title);
+            }
+            Lounge::Ground => {
+                let x = self.view().x().ok_or(PerchError::NoStage)?;
+                self.percher.lie_on_floor(x, stay)?;
+                return Ok("floor".to_owned());
             }
             Lounge::Beside => false,
             Lounge::Floor => true,
         };
         let stand = self.view().stand().ok_or(PerchError::NoStage)?;
-        self.percher.lean(stand, sits, stay)
+        self.percher.lean(stand, sits, stay).map(|w| w.title)
     }
 
     /// Walks around on its window; how it gets down is up to its mood, or
@@ -1127,13 +1224,67 @@ const PUSH_UPS_DE: &[&str] = &[
     "pushups",
     "pushup",
 ];
+const SCREEN_DE: &[&str] = &["bildschirm", "monitor", "display"];
+const GO_SCREEN_DE: &[&str] = &[
+    "geh", "gehe", "lauf", "laufe", "komm", "spring", "wechsel", "wechsle", "flieg",
+];
+const GOING_SCREEN_DE: &[&str] = &[
+    "gehen",
+    "laufen",
+    "kommen",
+    "springen",
+    "wechseln",
+    "fliegen",
+    "rübergehen",
+];
+const SCREEN_EN: &[&str] = &["screen", "monitor", "display"];
+const GO_SCREEN_EN: &[&str] = &[
+    "go", "walk", "run", "move", "switch", "change", "come", "jump", "fly",
+];
+const LYING_DE: &[&str] = &["legen", "hinlegen"];
+const FLOOR_DE: &[&str] = &["boden", "fußboden", "taskleiste", "startleiste"];
+const FLOOR_EN: &[&str] = &["floor", "ground", "taskbar"];
+/// Not while it sits, lies or leans.
+const fn needs_the_floor(gesture: Gesture) -> bool {
+    matches!(
+        gesture,
+        Gesture::Dance
+            | Gesture::Jump
+            | Gesture::Crouch
+            | Gesture::TurnAround
+            | Gesture::PushUps
+            | Gesture::RaiseRightLeg
+            | Gesture::RaiseLeftLeg
+            | Gesture::ShowBack
+            | Gesture::TurnLeft
+            | Gesture::TurnRight
+            | Gesture::SwayHips
+            | Gesture::CircleHips
+            | Gesture::TouchToes
+            | Gesture::Kick
+            | Gesture::Pirouette
+            | Gesture::TouchKnees
+            | Gesture::Frontflip
+            | Gesture::Backflip
+            | Gesture::Handstand
+            | Gesture::HandstandFront
+            | Gesture::HandstandSide
+            | Gesture::Cartwheel
+    )
+}
+
 const RIGHT_DE: &[&str] = &["rechten", "rechte", "rechtes"];
 const LEFT_DE: &[&str] = &["linken", "linke", "linkes"];
 
 /// The first one that fits counts: special ones before general ones.
 #[rustfmt::skip]
 const GERMAN: &[Phrase] = &[
-    phrase("lie_on_window", &["leg", "lege"], &["legen", "hinlegen"], &[&["dich"], &["bauch"]]),
+    phrase("left_screen", GO_SCREEN_DE, GOING_SCREEN_DE, &[SCREEN_DE, &["links", "linken"]]),
+    phrase("right_screen", GO_SCREEN_DE, GOING_SCREEN_DE, &[SCREEN_DE, &["rechts", "rechten"]]),
+    phrase("next_screen", GO_SCREEN_DE, GOING_SCREEN_DE, &[SCREEN_DE, &["nächsten", "nächster", "anderen", "zweiten"]]),
+    phrase("next_screen", &["wechsel", "wechsle"], &["wechseln"], &[SCREEN_DE]),
+    phrase("lie_on_floor", &["leg", "lege"], LYING_DE, &[&["dich"], FLOOR_DE]),
+    phrase("lie_on_window", &["leg", "lege"], LYING_DE, &[&["dich"], &["bauch", "fenster", "fensterrand", "titelleiste"]]),
     phrase("backflip", MAKE_DE, MAKING_DE, &[BACKFLIP_DE]),
     phrase("backflip", MAKE_DE, MAKING_DE, &[FLIP_DE, BACKWARDS_DE]),
     Phrase { most: 3, ..phrase("backflip", BACKFLIP_DE, BACKFLIP_DE, &[]) },
@@ -1355,6 +1506,9 @@ const ENGLISH: &[Phrase] = &[
     phrase("jump", &["jump", "hop"], &["jump", "hop"], &[]),
     phrase("point_left", &["point"], &["point"], &[&["left"]]),
     phrase("point_right", &["point"], &["point"], &[&["right"]]),
+    phrase("left_screen", GO_SCREEN_EN, GO_SCREEN_EN, &[SCREEN_EN, &["left"]]),
+    phrase("right_screen", GO_SCREEN_EN, GO_SCREEN_EN, &[SCREEN_EN, &["right"]]),
+    phrase("next_screen", GO_SCREEN_EN, GO_SCREEN_EN, &[SCREEN_EN, &["next", "other", "second"]]),
     phrase("walk_left", GO_EN, GO_EN, &[&["left"]]),
     phrase("walk_right", GO_EN, GO_EN, &[&["right"]]),
     phrase("walk_to_middle", GO_EN, GO_EN, &[&["middle", "center", "centre"]]),
@@ -1378,7 +1532,8 @@ const ENGLISH: &[Phrase] = &[
     phrase("cheer", &["cheer"], &["cheer"], &[]),
     phrase("sit_on_floor", &["sit"], &["sit"], &[&["floor", "ground"]]),
     phrase("lean_on_window", &["lean"], &["lean"], &[&["window", "against", "on"]]),
-    phrase("lie_on_window", &["lie", "lay"], &["lie"], &[&["belly", "stomach", "tummy"]]),
+    phrase("lie_on_floor", &["lie", "lay"], &["lie", "lay"], &[FLOOR_EN]),
+    phrase("lie_on_window", &["lie", "lay"], &["lie", "lay"], &[&["belly", "stomach", "tummy", "window", "windows"]]),
     phrase("sit_down", &["sit", "take"], &["sit", "take"], &[&["down", "seat"]]),
     Phrase { most: 4, ..phrase("get_down", &["stand", "get"], &["stand"], &[&["up"]]) },
     phrase("read_a_book", &["read"], &["read"], &[&["book"]]),
@@ -1664,6 +1819,12 @@ mod tests {
             ("Spring runter vom Fenster", "get_down"),
             ("Komm runter", "get_down"),
             ("Komm her", "come_here"),
+            ("Lauf zum nächsten Bildschirm", "next_screen"),
+            ("Geh bitte auf den anderen Monitor", "next_screen"),
+            ("Kannst du auf den anderen Bildschirm gehen?", "next_screen"),
+            ("Wechsel mal den Bildschirm", "next_screen"),
+            ("Geh auf den linken Monitor", "left_screen"),
+            ("Geh nach rechts auf den anderen Bildschirm", "right_screen"),
             ("Komm mal zu mir", "come_here"),
             ("Geh in die Mitte", "walk_to_middle"),
             ("Geh bitte nach rechts", "walk_right"),
@@ -1739,6 +1900,10 @@ mod tests {
             ("Lehn dich mal an", "lean_on_window"),
             ("Fang das Glühwürmchen!", "chase_firefly"),
             ("Leg dich auf den Bauch", "lie_on_window"),
+            ("Leg dich auf ein Fenster", "lie_on_window"),
+            ("Kannst du dich auf das Fenster legen?", "lie_on_window"),
+            ("Leg dich auf die Taskleiste", "lie_on_floor"),
+            ("Leg dich bitte mit dem Bauch auf den Boden", "lie_on_floor"),
             ("Steh auf", "get_down"),
             ("Lies ein Buch", "read_a_book"),
             ("Lies mal was", "read_a_book"),
@@ -1806,6 +1971,9 @@ mod tests {
             ("Jump!", "jump"),
             ("Get down from there", "get_down"),
             ("Come here", "come_here"),
+            ("Go to the next screen", "next_screen"),
+            ("Can you walk to the other monitor?", "next_screen"),
+            ("Move to the left screen", "left_screen"),
             ("Peek from the corner", "peek_from_corner"),
             ("Please turn around", "show_back"),
             ("Show me your back", "show_back"),
@@ -1840,6 +2008,10 @@ mod tests {
             ("Sit on the floor", "sit_on_floor"),
             ("Lean against the window", "lean_on_window"),
             ("Lie on your belly", "lie_on_window"),
+            ("Lie on a window", "lie_on_window"),
+            ("Can you lie down on the window?", "lie_on_window"),
+            ("Lie down on the taskbar", "lie_on_floor"),
+            ("Lie on your belly on the floor", "lie_on_floor"),
             ("Catch the firefly!", "chase_firefly"),
             ("Can you read a book?", "read_a_book"),
             ("Go fishing", "go_fishing"),
@@ -1919,6 +2091,74 @@ mod tests {
         *body.stage.lock().expect("lock") =
             StageView::at(ScreenRect::new(-1000, 0, 2000, 800), 0, true);
         assert!(matches!(body.asked(get("nod")), Answer::Cannot(_)), "busy");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn gets_down_first_and_then_does_it() {
+        let desktop = Arc::new(MockDesktop::new());
+        let body = body(Arc::clone(&desktop));
+        body.hub.has_stage_for_test();
+        let mut sent = body.hub.subscribe_commands();
+        let screen = ScreenRect::new(0, 0, 2000, 1000);
+        body.percher.stage_connected(screen, vec![screen]);
+        *body.stage.lock().expect("lock") = StageView::at(screen, 900, false);
+        let mut after = async |moves: &[Move]| {
+            body.percher
+                .lie_on_floor(900, Duration::from_secs(600))
+                .expect("lies");
+            for what in moves {
+                assert_eq!(body.does(*what), Ok(()));
+            }
+            assert!(!body.percher.is_sitting());
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            std::iter::from_fn(|| sent.try_recv().ok())
+                .filter(|m| !matches!(m, DaemonToStage::LieOnFloor { .. }))
+                .collect::<Vec<_>>()
+        };
+        let down = DaemonToStage::LeaveSeat {
+            window: nudgeling_protocol::WindowId::FLOOR,
+            window_gone: false,
+        };
+        let flip = Move::Gesture(Gesture::Backflip);
+        let shows = |gesture| DaemonToStage::PlayGesture { gesture };
+        let sent = after(&[flip]).await;
+        assert_eq!(sent, [down.clone(), shows(Gesture::Backflip)]);
+        assert!(body.view().stunt.is_some());
+        // Only the last wish counts.
+        let sent = after(&[flip, Move::Gesture(Gesture::Dance)]).await;
+        assert_eq!(sent.first(), Some(&down));
+        assert_eq!(sent.last(), Some(&shows(Gesture::Dance)));
+        assert!(!sent.contains(&shows(Gesture::Backflip)));
+    }
+
+    #[test]
+    fn goes_to_another_monitor() {
+        let body = body(Arc::new(MockDesktop::new()));
+        let mut sent = body.hub.subscribe_commands();
+        let (left, right) = (
+            ScreenRect::new(-1920, 0, 1920, 1080),
+            ScreenRect::new(0, 0, 2560, 1440),
+        );
+        let above = ScreenRect::new(200, -1080, 1920, 1080);
+        let mut goes = |screens: &[ScreenRect], x: i32, which| -> Result<_, &str> {
+            body.percher.stage_connected(right, screens.to_vec());
+            *body.stage.lock().expect("lock") = StageView::at(right, x, false);
+            body.does(Move::Walk(Way::Screen(which)))?;
+            match sent.try_recv() {
+                Ok(DaemonToStage::MoveAvatar {
+                    target, locomotion, ..
+                }) => Ok((target, locomotion)),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!(goes(&[right], 900, Which::Next).is_err(), "only one");
+        let both = [right, left];
+        let (at, how) = goes(&both, 900, Which::Next).expect("goes");
+        assert!(left.x < at.x && at.x < left.right() && how == Locomotion::Walk);
+        assert_eq!(goes(&both, 900, Which::Left), Ok((at, how)));
+        assert!(goes(&both, 900, Which::Right).is_err());
+        let (at, how) = goes(&[right, above], 900, Which::Next).expect("goes");
+        assert!(at.y == above.bottom() && how == Locomotion::Float);
     }
 
     #[test]

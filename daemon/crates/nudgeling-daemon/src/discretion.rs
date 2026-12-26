@@ -76,6 +76,36 @@ pub fn monitor_at(screens: &[ScreenRect], at: ScreenPoint) -> Option<ScreenRect>
     screens.iter().copied().min_by_key(beside)
 }
 
+/// Whether one can walk from the monitor `from` to `to`, as the stage sees it:
+/// over monitors that touch side by side.
+pub(crate) fn can_walk(screens: &[ScreenRect], from: ScreenRect, to: ScreenRect) -> bool {
+    const TOUCH_PX: i32 = 8;
+    let overlap = |a: &ScreenRect, b: &ScreenRect| a.bottom().min(b.bottom()) - a.y.max(b.y);
+    [false, true].into_iter().any(|to_right| {
+        let mut at = from;
+        for _ in 0..screens.len() {
+            if at == to {
+                return true;
+            }
+            let gap = |s: &ScreenRect| {
+                if to_right {
+                    s.x - at.right()
+                } else {
+                    at.x - s.right()
+                }
+            };
+            let next = (screens.iter())
+                .filter(|s| **s != at && gap(s).abs() <= TOUCH_PX && overlap(&at, s) > 0)
+                .max_by_key(|s| overlap(&at, s));
+            match next {
+                Some(next) => at = *next,
+                None => return false,
+            }
+        }
+        at == to
+    })
+}
+
 /// The monitor it stays on: `chosen` if that is still there, else the one where
 /// it stands.
 #[must_use]
@@ -103,6 +133,17 @@ pub(crate) const fn layer_for(settings: &Settings, meeting: bool) -> Option<bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn walks_only_where_monitors_touch() {
+        let left = ScreenRect::new(-1920, 0, 1920, 1080);
+        let middle = ScreenRect::new(0, 0, 2560, 1440);
+        let right = ScreenRect::new(2560, 200, 1920, 1080);
+        let above = ScreenRect::new(0, -1080, 1920, 1080);
+        let all = [middle, above, right, left];
+        assert!(can_walk(&all, left, right) && can_walk(&all, right, left));
+        assert!(!can_walk(&all, middle, above) && !can_walk(&all, above, left));
+    }
 
     #[test]
     fn a_meeting_only_undoes_what_it_did() {

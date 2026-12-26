@@ -52,6 +52,7 @@
   "today": "今日の{time}",
   "tomorrow": "明日の{time}",
   "on_day": "{month}月{day}日の{time}",
+  "in_seconds": "{n}秒後",
   "every_day": "毎日",
   "workdays": "平日",
   "weekends": "週末",

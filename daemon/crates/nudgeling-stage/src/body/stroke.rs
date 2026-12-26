@@ -94,6 +94,12 @@ impl StrokeDetector {
         self.axes = [Axis::default(), Axis::default()];
     }
 
+    /// It turned already and may become a stroke soon, or just was one.
+    #[must_use]
+    pub fn is_going_on(&self, now: f64) -> bool {
+        now < self.cool_until || self.axes.iter().any(|axis| !axis.turns.is_empty())
+    }
+
     /// Pointer moved to `at`; true when this movement completes a stroke.
     pub fn moved(&mut self, at: Vec2, now: f64) -> bool {
         if now - self.last_time > self.idle_reset {

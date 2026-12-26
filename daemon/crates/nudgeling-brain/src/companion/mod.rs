@@ -24,6 +24,7 @@ pub mod hello;
 pub mod journal;
 pub mod keepsakes;
 pub mod lines;
+pub mod lives;
 pub mod needs;
 pub mod pastimes;
 pub mod play;
@@ -109,6 +110,8 @@ const LONG_AWAY_DAYS: i64 = 4;
 const FADES_PER_COMPLAINT: u32 = 2;
 const FADES_PER_DAY: u32 = 5;
 const FADES_AT_MOST: u32 = 60;
+/// So many alarms the language model hears about without asking.
+const TOLD_ALARMS: usize = 5;
 /// It thinks aloud for the first time so long after the start.
 const FIRST_THOUGHT_MS: i64 = 4 * 60_000;
 
@@ -207,6 +210,8 @@ pub struct CompanionState {
     pub withheld: Vec<String>,
     /// How the games against the user went.
     pub rivalry: threads::Rivalry,
+    /// The other figures, as they were when they left.
+    pub lives: lives::Lives,
 }
 
 /// It falls asleep or wakes up.
@@ -294,6 +299,8 @@ pub struct Companion {
     playing: play::Playing,
     /// When it asked how the day was.
     evening_ms: Option<i64>,
+    /// How the other figures felt.
+    reasons: std::collections::BTreeMap<String, lives::Reasons>,
 }
 
 impl Companion {
@@ -334,6 +341,7 @@ impl Companion {
             discreet: false,
             playing: play::Playing::default(),
             evening_ms: None,
+            reasons: std::collections::BTreeMap::new(),
         }
     }
 
@@ -1423,13 +1431,15 @@ impl Companion {
             };
             note.push_str(&format!(" {label}: {}.", tasks.join("; ")));
         }
-        if let Some(next) = self.state.alarms.iter().next() {
-            let label = if german {
-                "Nächster Wecker"
-            } else {
-                "Next alarm"
-            };
-            note.push_str(&format!(" {label}: {}.", next.describe(now, language)));
+        let next: Vec<String> = (self.state.alarms.iter().take(TOLD_ALARMS))
+            .map(|alarm| alarm.describe(now, language))
+            .collect();
+        if !next.is_empty() {
+            let label = language.pick(
+                "Wecker und Timer, die gerade laufen (die Restzeit ist genau, rechne oder schätze nicht selbst)",
+                "Alarms and timers running now (the time left is exact, do not work it out or guess)",
+            );
+            note.push_str(&format!(" {label}: {}.", next.join("; ")));
         }
         if let Some(pomodoro) = &self.state.pomodoro {
             let left = pomodoro.minutes_left(at.ms);
@@ -1674,7 +1684,7 @@ mod tests {
         let start = time(2, 14, 0);
         let mut c = companion(&start);
         c.talked(Now::at(&start));
-        c.add_alarm(AlarmWish::In { minutes: 5 }, "Tee", &start)
+        c.add_alarm(AlarmWish::in_minutes(5), "Tee", &start)
             .expect("alarm");
         let json = serde_json::to_string(c.state()).expect("json");
         let back: CompanionState = serde_json::from_str(&json).expect("parse");
@@ -1688,7 +1698,7 @@ mod tests {
         let start = time(2, 14, 5);
         let mut c = companion(&start);
         c.user_active(Now::at(&start));
-        c.add_alarm(AlarmWish::In { minutes: 25 }, "Tee", &start)
+        c.add_alarm(AlarmWish::in_minutes(25), "Tee", &start)
             .expect("alarm");
         let note = c.prompt_note(&start);
         assert!(note.contains("Montag, 2026-03-02, 14:05 Uhr"), "{note}");
@@ -1698,7 +1708,8 @@ mod tests {
         assert_eq!(
             c.prompt_note(&start),
             "It is Monday, 2026-03-02, 14:05. You two are new to each other (day 1 together). \
-             Next alarm: No. 1, today at 14:30, „Tee“."
+             Alarms and timers running now (the time left is exact, do not work it out or \
+             guess): No. 1, today at 14:30, „Tee“, 25 min left."
         );
         let hello = c
             .take_greeting(Now::at(&start), &News::default())

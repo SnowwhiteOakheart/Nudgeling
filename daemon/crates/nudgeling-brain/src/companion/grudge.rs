@@ -32,6 +32,16 @@ pub(super) struct Grudge {
     tried_ms: Option<i64>,
 }
 
+#[cfg(test)]
+impl Grudge {
+    pub(super) const fn for_test(until_ms: i64) -> Self {
+        Self {
+            until_ms,
+            tried_ms: None,
+        }
+    }
+}
+
 impl Companion {
     /// It was hurt and lets the user feel it.
     pub(super) fn sulks(&mut self, now: Now) {

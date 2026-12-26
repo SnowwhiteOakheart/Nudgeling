@@ -1151,6 +1151,12 @@ fn sitting_on_windows() {
         },
         json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}, "lies": true}),
     );
+    assert_daemon(
+        &DaemonToStage::LieOnFloor {
+            at: ScreenPoint { x: 640, y: 1040 },
+        },
+        json!({"type": "lie_on_floor", "at": {"x": 640, "y": 1040}}),
+    );
     for (sits, wire) in [
         (
             false,

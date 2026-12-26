@@ -563,6 +563,8 @@ pub struct Lines {
     pub tomorrow: String,
     /// With `{day}`, `{month}` and `{time}`.
     pub on_day: String,
+    /// Very soon, with `{n}`.
+    pub in_seconds: String,
     /// Rings every day.
     pub every_day: String,
     /// Rings from Monday to Friday.

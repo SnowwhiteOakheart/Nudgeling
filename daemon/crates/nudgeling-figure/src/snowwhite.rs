@@ -148,6 +148,17 @@ impl Costume {
         }
     }
 
+    /// Lying on its belly the wings stand up over its back. Else they would
+    /// cover its head.
+    pub(crate) fn raise_wings(&self, s: &mut Skeleton, share: f32) {
+        const UP: f32 = 0.95;
+        if share > 0.0 {
+            for id in self.roots {
+                s.rotate(id, Quat::from_rotation_x(-UP * share));
+            }
+        }
+    }
+
     /// Bring knees together and rest empty hands on top of the fabric.
     /// Let IK control hands holding a book, laptop or other prop.
     pub(crate) fn sit(&self, s: &mut Skeleton, share: f32, free: bool) {

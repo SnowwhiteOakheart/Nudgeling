@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use nudgeling_brain::companion::lines::fill;
-use nudgeling_protocol::{Activity, DaemonToStage, Gesture, Language};
+use nudgeling_protocol::{Activity, DaemonToStage, Gesture, Language, UiLanguage};
 use serde::Deserialize;
 
 /// Rounds of one game.
@@ -261,7 +261,10 @@ enum Phase {
 
 #[derive(Debug)]
 struct Running {
+    /// What the figure speaks.
     language: Language,
+    /// What the answers are written in.
+    shown: Language,
     /// Acts that were not yet shown.
     left: Vec<usize>,
     round: u8,
@@ -311,12 +314,17 @@ impl Game {
         &words_of(language).start
     }
 
-    /// Begins a new one.
-    pub fn start(&mut self, language: Language, now: Instant) -> Moves {
+    /// Begins a new one. The figure speaks `language`, the answers are written
+    /// as the menus are, in `shown`; guesses count in both.
+    pub fn start(&mut self, language: Language, shown: UiLanguage, now: Instant) -> Moves {
         let mut moves = self.end();
         let words = words_of(language);
         let mut running = Running {
             language,
+            shown: match shown {
+                UiLanguage::De => Language::De,
+                UiLanguage::En => Language::En,
+            },
             left: (0..ACTS.len()).collect(),
             round: 0,
             score: 0,
@@ -363,35 +371,11 @@ impl Game {
     #[must_use]
     pub fn hear(&self, text: &str, rest: bool) -> Option<Heard> {
         let running = self.0.as_ref()?;
-        let words = words_of(running.language);
-        let said = Said::new(text, running.language);
-        if !said.may_be_a_guess() || said.words == 0 {
-            return None;
-        }
-        if rest {
-            return said
-                .starts_like(&words.guess_marks)
-                .then_some(Heard::Nonsense);
-        }
-        if said.is_short() {
-            if said.has_any(&words.stop_words) {
-                return Some(Heard::Stop);
-            }
-            if said.has_any(&words.give_up_words) {
-                return Some(Heard::GiveUp);
-            }
-            if said.has_any(&words.hint_words) {
-                return Some(Heard::Hint);
-            }
-        }
-        let mut named = ACTS
-            .iter()
-            .enumerate()
-            .filter(|(_, act)| (words.acts.get(act.key)).is_some_and(|a| said.has_any(&a.words)));
-        match (named.next(), named.next()) {
-            (Some((act, _)), None) => Some(Heard::Guess(act)),
-            _ => None,
-        }
+        hear_in(running.language, text, rest).or_else(|| {
+            (running.shown != running.language)
+                .then(|| hear_in(running.shown, text, rest))
+                .flatten()
+        })
     }
 
     /// Does what was heard.
@@ -527,6 +511,39 @@ impl Game {
     }
 }
 
+/// What `text` means to the game in one language.
+fn hear_in(language: Language, text: &str, rest: bool) -> Option<Heard> {
+    let words = words_of(language);
+    let said = Said::new(text, language);
+    if !said.may_be_a_guess() || said.words == 0 {
+        return None;
+    }
+    if rest {
+        return said
+            .starts_like(&words.guess_marks)
+            .then_some(Heard::Nonsense);
+    }
+    if said.is_short() {
+        if said.has_any(&words.stop_words) {
+            return Some(Heard::Stop);
+        }
+        if said.has_any(&words.give_up_words) {
+            return Some(Heard::GiveUp);
+        }
+        if said.has_any(&words.hint_words) {
+            return Some(Heard::Hint);
+        }
+    }
+    let mut named = ACTS
+        .iter()
+        .enumerate()
+        .filter(|(_, act)| (words.acts.get(act.key)).is_some_and(|a| said.has_any(&a.words)));
+    match (named.next(), named.next()) {
+        (Some((act, _)), None) => Some(Heard::Guess(act)),
+        _ => None,
+    }
+}
+
 /// Stops what takes until it is stopped.
 fn quiet(act: usize, moves: &mut Moves) {
     if matches!(ACTS[act].show, Show::Activity(_)) {
@@ -594,7 +611,7 @@ impl Running {
         let Phase::Acting { choices, wrong, .. } = &self.phase else {
             return None;
         };
-        let words = words_of(self.language);
+        let words = words_of(self.shown);
         Some(DaemonToStage::Charades {
             choices: choices.iter().map(|c| name(words, *c).to_owned()).collect(),
             wrong: wrong.clone(),
@@ -637,7 +654,7 @@ mod tests {
                 assert!(!act_words.hint.is_empty(), "{language:?} {}", act.key);
                 // Who says the name of an answer has guessed it, and only it.
                 let mut game = Game::default();
-                game.start(language, Instant::now());
+                game.start(language, UiLanguage::De, Instant::now());
                 assert_eq!(
                     game.hear(&act_words.name, false),
                     Some(Heard::Guess(position(act.key))),
@@ -657,10 +674,30 @@ mod tests {
     }
 
     #[test]
+    fn the_answers_are_written_as_the_menus_are() {
+        let mut game = Game::default();
+        let moves = game.start(Language::En, UiLanguage::De, Instant::now());
+        let (_, shown) = acting(&game);
+        let german: Vec<String> = (shown.iter())
+            .map(|act| name(words_of(Language::De), *act).to_owned())
+            .collect();
+        let sent = moves.send.iter().find_map(|m| match m {
+            DaemonToStage::Charades { choices, .. } => Some(choices),
+            _ => None,
+        });
+        assert_eq!(sent, Some(&german));
+        assert_eq!(moves.line.as_deref(), Some(Game::opening(Language::En)));
+        // Said in either language.
+        let wave = Some(Heard::Guess(position("wave")));
+        assert_eq!(game.hear("Winken", false), wave);
+        assert_eq!(game.hear("Waving", false), wave);
+    }
+
+    #[test]
     fn five_rounds_with_four_different_answers() {
         let mut game = Game::default();
         let mut now = Instant::now();
-        game.start(Language::En, now);
+        game.start(Language::En, UiLanguage::En, now);
         for round in 1..=ROUNDS {
             let (act, choices) = acting(&game);
             assert_eq!(choices.len(), CHOICES);
@@ -686,7 +723,7 @@ mod tests {
     fn a_wrong_answer_is_crossed_out() {
         let mut game = Game::default();
         let now = Instant::now();
-        game.start(Language::En, now);
+        game.start(Language::En, UiLanguage::En, now);
         let (act, choices) = acting(&game);
         let index = choices.iter().position(|c| *c != act).expect("another");
         let index = u8::try_from(index).expect("small");
@@ -705,7 +742,7 @@ mod tests {
     fn nobody_answers_and_it_ends() {
         let mut game = Game::default();
         let mut now = Instant::now();
-        game.start(Language::De, now);
+        game.start(Language::De, UiLanguage::De, now);
         now += PATIENCE;
         let first = game.tick(now);
         assert!(first.line.expect("reveal").starts_with("Das war"));
@@ -721,7 +758,7 @@ mod tests {
     #[test]
     fn it_hears_guesses_and_leaves_talk_alone() {
         let mut game = Game::default();
-        game.start(Language::De, Instant::now());
+        game.start(Language::De, UiLanguage::De, Instant::now());
         let wave = Some(Heard::Guess(position("wave")));
         assert_eq!(game.hear("Du winkst!", false), wave);
         assert_eq!(game.hear("Stopp", false), Some(Heard::Stop));

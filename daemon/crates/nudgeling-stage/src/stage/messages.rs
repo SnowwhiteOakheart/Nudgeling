@@ -35,6 +35,7 @@ impl Stage {
                 | M::PushWindow(_)
                 | M::PullWindow(_)
                 | M::SitOnWindow { .. }
+                | M::LieOnFloor { .. }
                 | M::LeanOnWindow { .. }
                 | M::PeekOverWindow { .. }
                 | M::Avatar { .. }
@@ -47,6 +48,7 @@ impl Stage {
                 | M::PushWindow(_)
                 | M::PullWindow(_)
                 | M::SitOnWindow { .. }
+                | M::LieOnFloor { .. }
                 | M::LeanOnWindow { .. }
                 | M::PeekOverWindow { .. }
                 | M::PlayWithIcon { .. }
@@ -97,6 +99,7 @@ impl Stage {
             M::ReleaseWindow { action_id, outcome } => {
                 self.interaction.release(action_id, outcome, c)
             }
+            M::LieOnFloor { at } => c.lie_on_floor(from_point(at)),
             M::SitOnWindow { window, seat, lies } => c.sit_on(window, from_point(seat), lies),
             M::LeanOnWindow {
                 window,
@@ -399,7 +402,7 @@ impl Stage {
             M::PlayRhythm => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);
-                self.rhythm.start(self.groove.beat(), c, &mut self.outgoing);
+                self.rhythm.start(c);
             }
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);

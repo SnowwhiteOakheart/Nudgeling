@@ -52,6 +52,7 @@
   "today": "сегодня в {time}",
   "tomorrow": "завтра в {time}",
   "on_day": "{day}.{month}. в {time}",
+  "in_seconds": "через {n} сек.",
   "every_day": "каждый день",
   "workdays": "по будням",
   "weekends": "по выходным",

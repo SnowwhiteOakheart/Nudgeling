@@ -30,17 +30,18 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Während einer Besprechung ist deine Figur still, steht hinter deinen Fenstern und bleibt auf ihrem Monitor. Wecker und Erinnerungen erscheinen nur als stumme Sprechblase. Im Menü oder neben der Uhr kannst du das vorzeitig beenden.
 - Ein Pomodoro kann ein Ziel haben. In der Pause fragt deine Figur, wie es läuft, und wenn du eine Aufgabe abhakst, feiert sie ein bisschen.
 - Wenn du magst, nennt dir die erste Begrüßung des Tages Wetter, Termine und offene Aufgaben, und abends fragt deine Figur, wie dein Tag war. Beides ist anfangs aus und steht in den Einstellungen unter Verhalten.
-- Sag „Bleib auf diesem Monitor“ oder schalte es unter Verhalten ein, dann wechselt deine Figur den Monitor nicht mehr von selbst. Trägst du sie auf einen anderen, bleibt sie dort.
+- Sag „Bleib auf diesem Monitor“, dann wechselt deine Figur den Monitor nicht mehr von selbst, bis du es wieder erlaubst oder das Programm endet. Der Schalter unter Verhalten gilt auf Dauer. Trägst du sie auf einen anderen Monitor, bleibt sie dort.
+- Sag „Geh auf den nächsten Bildschirm“, oder auf den linken oder rechten, und deine Figur läuft hinüber. Führt kein Weg zu Fuß dorthin, fliegt sie.
 - Für Streams und Vorträge gibt es Vor Publikum, in den Einstellungen und neben der Uhr: Erinnerungen, Fenstertitel, Tagebuch und Termine behält deine Figur dann für sich, und wenn du magst, bleibt sie dabei an ihrem Platz.
 - Jede Figur hat ihren eigenen Charakter, von frech bis schüchtern, und er wächst langsam damit, wie du mit ihr umgehst: Streicheln macht anhänglich, Necken macht frech, und sie gewinnt lieb, was du ihr oft gibst. Danach redet und antwortet sie, und Besuch bringt seinen mit. Du siehst ihn in den Einstellungen unter Figur, dort kann er auch auf den Ursprung zurück. Das löst die fünf Temperamente ab; was du gewählt hattest, bleibt der Anfang für deine Figur.
 - Du siehst deiner Figur an, wie es ihr geht, noch bevor sie etwas sagt: Sie steht schmollend, übermütig, stolz, sanft oder schüchtern da, geht auch so, und ihr Gesicht spielt beim Reden mit, bis zur hochgezogenen Augenbraue oder dem schiefen Grinsen mitten im Satz.
 - Kränkst du deine Figur, dann schmollt sie. Einmal streicheln reicht dann nicht: Sie dreht den Kopf weg und gibt erst beim zweiten Versuch nach, bei ihrem Lieblingssnack oder wenn du dich entschuldigst.
-- Deine Figur gibt Laute ohne Worte von sich, mit ihrer eigenen Stimme: Sie kichert, seufzt, gähnt, summt beim Streicheln oder macht beleidigt „Hmpf!“. Schalter und eigene Lautstärke findest du unter „Stimme“.
+- Deine Figur gibt Laute ohne Worte von sich, mit ihrer eigenen Stimme: Sie kichert, seufzt, gähnt oder macht beleidigt „Hmpf!“. Schalter und eigene Lautstärke findest du unter „Stimme“.
 - Rüttle an einem Fenster, auf dem deine Figur sitzt, und sie klammert sich fest, balanciert oder genießt die Fahrt, jede auf ihre Art. Rüttelst du wild, fällt sie herunter und hat dazu etwas zu sagen.
-- Klick auf eine freie Stelle des Desktops oder die obere Kante eines Fensters, und deine Figur kommt nachsehen. Wedle mit dem Mauszeiger vor ihrer Nase, und sie rennt ihm nach oder schlägt ihn weg.
+- Klick auf eine freie Stelle des Desktops oder die obere Kante eines Fensters, und deine Figur kommt nachsehen. Wedle mit dem Mauszeiger vor ihrem Gesicht hin und her, und sie rennt ihm nach oder schlägt ihn weg.
 - Deine Figur unterscheidet Berührungen: Tippst du ihr auf die Schulter, wendet sie sich dir zu, ein Pieks in die Seite kitzelt, und langsames Streicheln über den Kopf beruhigt sie.
 - Wenn du es erlaubst, spielt deine Figur harmlose Streiche: Sie schubst den Mauszeiger weg, stellt sich vor dein Fenster oder vertauscht zwei Symbole auf dem Desktop, die von selbst zurückkommen. Ob du lachst oder schimpfst, sie antwortet auf ihre Art und merkt es sich. Anfangs aus, in den Einstellungen unter Verhalten.
-- Deine Figur macht es sich an deinen Fenstern bequem: Sie sitzt mit dem Rücken an einem auf dem Boden, lehnt lässig an seiner Seite oder liegt oben auf dem Bauch, das Kinn in den Händen, und wippt mit den Füßen. Ziehst du ihr das Fenster weg, kippt sie um und hat etwas dazu zu sagen.
+- Deine Figur macht es sich an deinen Fenstern bequem: Sie sitzt mit dem Rücken an einem auf dem Boden, lehnt lässig an seiner Seite oder liegt oben auf dem Bauch, das Kinn in den Händen, und wippt mit den Füßen. Auf Wunsch legt sie sich auch auf die Taskleiste. Ziehst du ihr das Fenster weg, kippt sie um und hat etwas dazu zu sagen.
 - Weiche Schatten zeigen, wo deine Figur den Boden oder ein Fenster berührt. Abends, oder wenn dein Desktop dunkel eingestellt ist, wird ihr Licht sanfter und wärmer, und zum Lesen stellt sie eine kleine Laterne auf.
 - Deine Figur nimmt sich selbst etwas vor, das Tage dauert: ein dickes Buch zu Ende lesen, einen Handstand ohne Umfallen schaffen oder einen Goldkarpfen fangen. Du siehst sie üben, seufzen, wenn es hakt, und jubeln, wenn es geschafft ist.
 - Sie merkt, wenn du ungewöhnlich spät noch wach bist, und nach Tagen ohne dich begrüßt dich jede Figur auf ihre Art, von überglücklich bis vorwurfsvoll.
@@ -48,11 +49,14 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Wechselst du die Figur, winkt die alte zum Abschied und verblasst, und die neue tritt auf und winkt.
 - Sitzt deine Figur auf einem Fenster, springt sie manchmal direkt auf ein anderes in der Nähe.
 - Glühwürmchen jagen: Deine Figur rennt einem kleinen Licht nach, das du mit dem Mauszeiger führst. Zweimal entwischt es ihr, dann hat sie es.
-- Im Takt klicken: Läuft Musik, zieht sich neben deiner Figur ein Ring um einen Punkt zusammen, und du klickst, wenn sie sich treffen. Beide Spiele stehen im Menü unter Zusammen, oder du fragst einfach danach.
+- Im Takt klicken: Läuft Musik, zieht sich neben deiner Figur ein Ring um einen Punkt zusammen, und du klickst, wenn sie sich treffen. Hört sie keinen Takt, sagt sie es. Beide Spiele stehen im Menü unter Zusammen, oder du fragst einfach danach.
 - Zieh Dateien auf deine Figur: In eine Figur (.vrm oder .glb) verwandelt sie sich sofort, Inhaltsordner behält sie für den nächsten Start, und zu einem Bild oder Text sagt sie etwas, wenn ihr Sprachmodell auf diesem Computer läuft. Deine Dateien bleiben, wie sie sind.
 
 ### Changed
 
+- Jede Figur hat ihr eigenes Leben mit dir: Freundschaft, gemeinsame Tage, Bedürfnisse und Stimmung werden für jede einzeln gemerkt und sind beim Wechsel wieder da. Was du jetzt hast, bleibt bei der Figur, die du gerade nutzt; die anderen fangen neu an. Erinnerungen, Aufgaben, Tagebuch, Album und was sie über dich weiß, teilen sich alle.
+- Timer gehen auch in Sekunden: „Timer 30 Sekunden“. Fragst du, wie lange er noch läuft, bekommst du die genaue Zeit.
+- Sitzt deine Figur auf einem Fenster und du wünschst dir einen Handstand, einen Tanz oder ein Spiel am Boden, klettert sie erst herunter und macht es dann.
 - Ist der Grafikspeicher zu voll für alle Modelle, sagt deine Figur das und lässt einen Teil auf dem Prozessor rechnen. Bisher konnten Stimme oder Sprachmodell dann fehlen.
 
 ### Fixed
