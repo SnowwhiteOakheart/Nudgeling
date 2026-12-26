@@ -52,6 +52,9 @@ rustix = { version = "1", features = ["process"] }
 # 6 has no blocking API any more, and keyring needs 5 anyway.
 zbus = "5"
 
+# Webcam: V4L2 ioctls without bindgen (Linux only)
+linuxvideo = "0.3"
+
 # Pictures of windows for the vision model: scaling and JPEG only
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # Icon of the programs on Windows (build scripts).

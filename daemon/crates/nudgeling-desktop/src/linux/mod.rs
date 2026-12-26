@@ -11,6 +11,7 @@
 //! Every adapter is crash-free: missing access yields
 //! [`DesktopError::Unsupported`] and empty [`Capabilities`].
 
+pub(crate) mod camera;
 mod hyprland;
 mod kwin;
 mod media;
