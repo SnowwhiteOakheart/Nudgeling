@@ -748,6 +748,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   write a talk of a few lines; if it is slow, fails or writes anything else, they say fixed lines.
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
+* **Looking into files** (`inspect.rs` in `nudgeling-figure`, `inspecting.rs` in the stage): the menu's page and the
+  `inspect` example read figures and content folders with the same code, in the stage always on a thread of its own.
 * **Acrobatics** (`moves.rs` in `nudgeling-figure`): the whole body turns over around its middle (`Tumble`), hands and feet are
   held where they touch the floor. Hair and loose sleeves feel that. Other clothing springs use an upright frame with a
   bounded push (`Whirl` in `springs.rs`). During a tumble, linked skirt folds instead bend around

@@ -301,6 +301,9 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         chosen_name: model.chosen_name.clone(),
         online_figures: model.online_figures.clone(),
         offers_dances: model.offers_dances,
+        packs: model.packs.clone(),
+        inspecting: model.inspecting.clone(),
+        inspected: model.inspected.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
@@ -338,6 +341,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::UpdatesRequested => UiEvent::Tell(StageToDaemon::LookForUpdates),
         E::FoodServed(food) => UiEvent::FoodChosen(food),
         E::HideAndSeek => UiEvent::HideAndSeekWanted,
+        E::Inspect(target) => UiEvent::Inspect(target),
         E::MenuWanted { settings } => UiEvent::MenuWanted { settings },
         E::BoardWanted(game) => UiEvent::BoardWanted(game),
         E::BehindWanted(behind) => UiEvent::Tell(StageToDaemon::PutBehind { behind }),

@@ -33,6 +33,25 @@ texts! {
     VoiceTab: "Stimme", "Voice";
     System: "System", "System";
     ChooseFigure: "Figur wählen", "Choose a figure";
+    LookInside: "Dateien ansehen", "Look into the files";
+    Reading: "Wird gelesen …", "Reading …";
+    BrokenFigure: "Diese Datei lässt sich nicht als Figur lesen.", "This file cannot be read as a figure.";
+    NotAFigure: "Als Figur lässt sie sich nicht verwenden.", "It cannot be used as a figure.";
+    BrokenPack: "Diesen Ordner lässt das Programm aus.", "The program leaves this folder out.";
+    FileSize: "Größe der Datei", "Size of the file";
+    Triangles: "Dreiecke", "Triangles";
+    Wings: "Flügel", "Wings";
+    WingsNone: "Keine eigenen Flügelbewegungen", "No wing motions of its own";
+    WingsComplete: "Falten, Schlagen und Gleiten", "Folding, beating and gliding";
+    WingsIncomplete: "Unvollständig, darum stehen sie still", "Incomplete, so they stay still";
+    Expressions: "Gesichtsausdrücke", "Expressions";
+    Garments: "Zum An- und Ausziehen", "To put on and take off";
+    MissingBones: "Fehlende Knochen", "Missing bones";
+    NothingOfIt: "Keine", "None";
+    ContentFolders: "Inhaltsordner", "Content folders";
+    NoContentFolders: "Es gibt noch keinen. Wie man einen macht, steht in docs/PACKS.md.", "There is none yet. docs/PACKS.md says how to make one.";
+    PackDances: "Tänze", "Dances";
+    PackLines: "Sätze", "Lines";
     Name: "Name", "Name";
     NameHelp: "So heißt die Figur, und darauf hört sie. Leer: der Name aus ihrer Datei.", "What the figure is called and listens to. Empty: the name in its file.";
     GiveName: "Übernehmen", "Apply";
@@ -378,7 +397,23 @@ pub const fn spoken_name(language: Language) -> &'static str {
     }
 }
 
-/// Name of a snack.
+/// The size of a file in words: "1,5 MB".
+#[must_use]
+#[allow(clippy::cast_precision_loss)]
+pub fn bytes(language: UiLanguage, bytes: u64) -> String {
+    let (number, unit) = match bytes {
+        0..1_000 => return format!("{bytes} B"),
+        1_000..1_000_000 => (bytes as f64 / 1e3, "kB"),
+        _ => (bytes as f64 / 1e6, "MB"),
+    };
+    let number = format!("{number:.1}");
+    match language {
+        UiLanguage::De => format!("{} {unit}", number.replace('.', ",")),
+        UiLanguage::En => format!("{number} {unit}"),
+    }
+}
+
+/// The text for a snack.
 #[must_use]
 pub const fn food(food: Food) -> T {
     match food {

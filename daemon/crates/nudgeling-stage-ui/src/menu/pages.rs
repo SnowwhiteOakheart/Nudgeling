@@ -37,6 +37,9 @@ impl Menu {
         if more.clicked() {
             self.go(Page::MoreFigures, events);
         }
+        if widgets::link(ui, view.t(T::LookInside), "").clicked() {
+            self.go(Page::Inspector, events);
+        }
         let own =
             widgets::Button::new(view.t(T::AddFigures), Kind::Normal).sized(ui, vec2(width, 34.0));
         if own.clicked() {

@@ -16,6 +16,7 @@ use nudgeling_protocol::{
     CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageGame,
     StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
+use nudgeling_stage_ui::InspectTarget;
 
 use crate::ball::BallGame;
 use crate::bedtime::Bedtime;
@@ -32,6 +33,7 @@ use crate::groove::Groove;
 use crate::hands::HandGame;
 use crate::hide_and_seek::HideAndSeek;
 use crate::icon_play::IconPlay;
+use crate::inspecting::{self, Job};
 use crate::interaction::{Interaction, Phase};
 use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
@@ -107,6 +109,8 @@ pub enum Request {
     LoadModel(PathBuf),
     /// Show this folder in the file manager.
     OpenFolder(PathBuf),
+    /// Look into files on a thread and answer with [`Stage::inspected`].
+    Inspect(Job),
     /// Put the mouse pointer there (desktop pixels).
     MovePointer(ScreenPoint),
     /// Draw the figure as in a mirror and send it as
@@ -560,6 +564,7 @@ impl Stage {
                 self.meal.serve(food, &mut self.controller);
             }
             UiEvent::HideAndSeekWanted => self.start_game(StageGame::HideAndSeek),
+            UiEvent::Inspect(target) => self.look_into(target),
             UiEvent::FigureChosen(file) => {
                 self.is_model_fixed = false;
                 self.outgoing.push(StageToDaemon::AvatarChosen { file });
@@ -572,6 +577,45 @@ impl Stage {
             }
             UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
             UiEvent::QuitWanted => self.beg_to_stay(),
+        }
+    }
+
+    /// What the menu wants to know about a file or a content folder; without
+    /// a target the folders and the figure on screen.
+    fn look_into(&mut self, target: Option<InspectTarget>) {
+        let packs = data_dir().join("packs");
+        let list = target.is_none().then(|| packs.clone());
+        let target = target.or_else(|| {
+            let key = self.ui.current_figure.clone();
+            (!key.is_empty()).then_some(InspectTarget {
+                key,
+                is_pack: false,
+            })
+        });
+        let look = target.and_then(|target| {
+            let path = if target.is_pack {
+                // Only a name that the stage listed itself.
+                (self.ui.packs.contains(&target.key)).then(|| packs.join(&target.key))
+            } else {
+                self.options.figures.find(&target.key)
+            };
+            Some((target, path?))
+        });
+        self.ui.inspecting = look.as_ref().map(|(target, _)| target.clone());
+        self.requests
+            .push(Request::Inspect(inspecting::Job { packs: list, look }));
+    }
+
+    /// Answers [`Request::Inspect`].
+    pub fn inspected(&mut self, outcome: inspecting::Outcome) {
+        if let Some(packs) = outcome.packs {
+            self.ui.packs = packs;
+        }
+        // Not what the user turned away from.
+        if let Some(found) = outcome.found
+            && self.ui.inspecting.as_ref() == Some(&found.target)
+        {
+            self.ui.inspected = Some(found);
         }
     }
 

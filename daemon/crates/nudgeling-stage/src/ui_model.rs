@@ -68,6 +68,10 @@ pub struct UiModel {
     pub online_figures: Option<Vec<OnlineFigure>>,
     /// The daemon can load more dances.
     pub offers_dances: bool,
+    /// Content folders, and what the user looks into.
+    pub packs: Vec<String>,
+    pub inspecting: Option<nudgeling_stage_ui::InspectTarget>,
+    pub inspected: Option<nudgeling_stage_ui::Inspected>,
 }
 
 /// See [`DaemonToStage::Everyday`].
@@ -251,6 +255,8 @@ pub enum UiEvent {
     /// `confirmation_answered`, `board_game`, `request_memories`,
     /// `forget_memory`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
     Tell(StageToDaemon),
+    /// See [`nudgeling_stage_ui::UiEvent::Inspect`].
+    Inspect(Option<nudgeling_stage_ui::InspectTarget>),
     FoodChosen(Food),
     HideAndSeekWanted,
     /// The menu, to write or for the settings.

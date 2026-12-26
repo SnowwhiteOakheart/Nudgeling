@@ -255,6 +255,95 @@ pub struct FigureEntry {
     pub title: String,
 }
 
+/// Something the user wants to look into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InspectTarget {
+    /// File name of a figure, or name of a content folder.
+    pub key: String,
+    /// A content folder.
+    pub is_pack: bool,
+}
+
+/// Whether a figure has wings that move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WingClips {
+    /// No clips for wings.
+    None,
+    /// All of them.
+    Complete,
+    /// Some are missing.
+    Incomplete,
+}
+
+/// What a figure file holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FigureReport {
+    /// Size of the file.
+    pub bytes: u64,
+    /// Triangles to draw.
+    pub triangles: usize,
+    /// Titles of what it brings to put on or take off.
+    pub garments: Vec<String>,
+    /// Its wings.
+    pub wings: WingClips,
+    /// Faces it can make.
+    pub expressions: Vec<String>,
+    /// Bones it lacks, as Blender users know them.
+    pub missing_bones: Vec<String>,
+    /// Why it cannot be used as a figure.
+    pub unusable: Option<String>,
+}
+
+/// A file in a content folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackFile {
+    /// Name of the file.
+    pub name: String,
+    /// Size of the file.
+    pub bytes: u64,
+    /// Why it is left out.
+    pub problem: Option<String>,
+}
+
+/// What a content folder holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackReport {
+    /// Its title, or the name of the folder.
+    pub title: String,
+    /// Who made it.
+    pub author: String,
+    /// Under which licence.
+    pub license: String,
+    /// Why the whole folder is left out.
+    pub problem: Option<String>,
+    /// Things to wear.
+    pub things: Vec<PackFile>,
+    /// Dances.
+    pub dances: Vec<PackFile>,
+    /// Lines to say.
+    pub lines: Vec<PackFile>,
+}
+
+/// What was found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    /// A figure.
+    Figure(FigureReport),
+    /// A content folder.
+    Pack(PackReport),
+    /// The file cannot be read; the reason for who made it.
+    Broken(String),
+}
+
+/// The answer to [`UiEvent::Inspect`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inspected {
+    /// What it is about.
+    pub target: InspectTarget,
+    /// What it holds.
+    pub report: Report,
+}
+
 /// The snack in the figure's hand.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FoodView {
@@ -419,6 +508,12 @@ pub struct UiInput {
     pub offers_dances: bool,
     /// Version of the program, shown under System.
     pub version: String,
+    /// Names of the content folders.
+    pub packs: Vec<String>,
+    /// What the user looks into right now.
+    pub inspecting: Option<InspectTarget>,
+    /// What was found in it, or in what was looked at before.
+    pub inspected: Option<Inspected>,
 }
 
 impl Default for UiInput {
@@ -456,6 +551,9 @@ impl Default for UiInput {
             online_figures: None,
             offers_dances: false,
             version: String::new(),
+            packs: Vec::new(),
+            inspecting: None,
+            inspected: None,
         }
     }
 }
@@ -506,6 +604,9 @@ pub enum UiEvent {
     KeysKept,
     /// Something from a content folder to wear, by its `name`.
     ThingChosen(String),
+    /// Wants to see the content folders and what is in the current figure
+    /// (`None`), or what is in this.
+    Inspect(Option<InspectTarget>),
     /// Offers a snack.
     FoodServed(Food),
     /// Wants to play hide and seek.

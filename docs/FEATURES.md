@@ -69,7 +69,7 @@ a will of its own, but gives in when you ask again.
 * **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
 * **Watching you play.** While a game fills one screen, it sits on the other with popcorn or a controller. If you like, it comments on the game now and then.
 * **Keeping out of the way:** quiet hours, silence while an app fills the screen, and graphics memory handed back when a game needs it.
-* **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories.
+* **Your own additions:** [plugins](GUIDE.md#plugins) for new abilities, [content packs](PACKS.md) for lines, dances and accessories. A page in the menu shows what figure files and these packs hold, and why something is left out.
 
 ## A character of its own
 

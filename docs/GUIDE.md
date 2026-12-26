@@ -260,6 +260,9 @@ send and asks every time. Still, only install plugins you trust: like any progra
 
 More to say, dances and things to wear can be added as plain files, without programming: [Content packs](PACKS.md).
 
+To see what a figure or a content folder holds, open **Figure** > **Choose a figure** > **Look into the files**. It shows
+size, triangles, expressions, what can be taken off, wings and missing bones, and says why a file is left out.
+
 ## Developer commands
 
 Run these commands from the `daemon` directory.

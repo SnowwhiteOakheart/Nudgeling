@@ -25,8 +25,9 @@ pub use bubble::{Question, place as place_bubble};
 pub use effects::Effect;
 pub use menu::{Page, page_height, place as place_menu};
 pub use model::{
-    Album, AudioDevices, Bond, Everyday, FigureEntry, FoodView, GarmentEntry, HandView, Hours,
-    InnerLife, Settings, SettingsChange, Shortcuts, UiEvent, UiInput, Voice, WeatherPlace,
+    Album, AudioDevices, Bond, Everyday, FigureEntry, FigureReport, FoodView, GarmentEntry,
+    HandView, Hours, InnerLife, InspectTarget, Inspected, PackFile, PackReport, Report, Settings,
+    SettingsChange, Shortcuts, UiEvent, UiInput, Voice, WeatherPlace, WingClips,
 };
 pub use notes::Look;
 pub use ui::Ui;

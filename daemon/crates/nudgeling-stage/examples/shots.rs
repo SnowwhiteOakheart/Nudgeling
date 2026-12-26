@@ -64,11 +64,17 @@ impl Scene {
             self.picture.textures.append(output.textures_delta);
             self.picture.pixels_per_point = output.pixels_per_point;
             for request in self.stage.take_requests() {
-                if let Request::LoadModel(path) = request {
-                    let rig = nudgeling_stage::app::load(&path)
-                        .ok()
-                        .map(|a| Box::new(a) as _);
-                    self.stage.model_loaded(&path, rig);
+                match request {
+                    Request::LoadModel(path) => {
+                        let rig = nudgeling_stage::app::load(&path)
+                            .ok()
+                            .map(|a| Box::new(a) as _);
+                        self.stage.model_loaded(&path, rig);
+                    }
+                    Request::Inspect(job) => {
+                        self.stage.inspected(nudgeling_stage::inspecting::run(&job));
+                    }
+                    _ => {}
                 }
             }
             for message in self.stage.take_outgoing() {
@@ -221,7 +227,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             "talk" => s.tell(json!({"type": "show_bubble", "text": "Hallo! Schön hier auf deinem Desktop, oder?", "duration_ms": 8000}))?,
             "ask" => s.tell(json!({"type": "ask_confirmation", "id": 1, "text": "Soll ich den Editor öffnen?", "timeout_ms": 20000, "offers_session": true}))?,
-            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" => {
+            "menu" | "field" | "text" | "together" | "figure" | "behaviour" | "weather" | "weather_place" | "about" | "voice" | "microphones" | "system" | "album" | "diary" | "wardrobe" | "tasks" | "four" | "more_figures" | "inspector" | "figures" => {
                 s.tell(json!({"type": "bond", "title": "gute Freunde", "days": 12, "progress": 0.6}))?;
                 s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": false}))?;
                 s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "Hat Hunger und denkt an Kuchen.", "wish": "etwas zu essen"}))?;
@@ -268,6 +274,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.front.show_page(Page::Microphones);
                     }
                     "system" => s.front.show_page(Page::System),
+                    "figures" => s.front.show_page(Page::Figures),
+                    "inspector" => s.front.show_page(Page::Inspector),
                     "weather" => {
                         s.tell(json!({"type": "weather_place", "can_locate": true, "problem": "not_found"}))?;
                         s.front.show_page(Page::Weather);
