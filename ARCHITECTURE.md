@@ -323,6 +323,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   windows: the renderer leaves out what the window covers (`Renderer::hide_behind`), and clicks there go to the window.
 * `InteractionKind::Squeeze` looks like a push to the stage, but only the pushed edge gives way (`set_window_rect`).
   `ActionRunner` remembers the former size and gives it back, unless the user changed the window meanwhile.
+* A squeezed window is noted in `<data>/narrowed.json` before it is touched and while it moves (`narrowed.rs`, own thread). After a crash the next
+  start gives it its size back, but only if handle, process, start time of the process and program are the same, it is not maximized and its
+  frame is exactly the noted one (in the middle of the push: only the pushed edge at most 24 px further in). Otherwise the note is dropped.
 * `Corner` in the stage shows only the head, very large, in a lower corner. The figure is the same, drawn at a larger scale
   and tipped over, with its feet far below the screen; `Space::pin` keeps the window over the corner meanwhile. The daemon
   hears that it is busy at its old place. `Companion::take_idle` has the idea, at most every 40 minutes. A click or

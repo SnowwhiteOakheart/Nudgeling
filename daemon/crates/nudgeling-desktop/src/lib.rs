@@ -371,6 +371,25 @@ pub trait DesktopAdapter: Send + Sync + std::fmt::Debug {
         })
     }
 
+    /// When the process started, as a number that only ever compares equal for
+    /// the same process: ids are used again.
+    ///
+    /// # Errors
+    /// [`DesktopError::Unsupported`] if the system does not tell, or the
+    /// process is gone or belongs to somebody else.
+    fn process_started(&self, process_id: u32) -> Result<u64> {
+        #[cfg(target_os = "linux")]
+        if let Some(started) = linux::process_started(process_id) {
+            return Ok(started);
+        }
+        let _ = process_id;
+        Err(DesktopError::Unsupported {
+            backend: self.backend(),
+            operation: "process_started",
+            hint: "a window that is narrow when the program crashes stays so",
+        })
+    }
+
     /// Excludes all windows of `process_id` from enumeration (used for the
     /// overlay stage process so the buddy never pushes itself).
     fn exclude_process(&self, process_id: u32);

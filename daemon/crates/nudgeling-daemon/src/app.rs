@@ -42,6 +42,7 @@ use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
+use crate::narrowed;
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::playtime::{self, Playtime, Room};
@@ -1513,11 +1514,17 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         Arc::clone(&conversation),
         life::load_companion(memory.as_deref(), config.temperament, seed),
     );
-    let runner = Arc::new(ActionRunner::new(
-        Arc::clone(&desktop),
-        hub.clone(),
-        ActionConfig::default(),
-    ));
+    let note = config.data_dir.join(narrowed::FILE);
+    {
+        // A window that is still narrow since a crash.
+        let (note, desktop) = (note.clone(), Arc::clone(&desktop));
+        let done = tokio::task::spawn_blocking(move || narrowed::recover(&note, desktop.as_ref()));
+        if let Err(err) = done.await {
+            tracing::warn!(%err, "no look at the window of the last run");
+        }
+    }
+    let runner = ActionRunner::new(Arc::clone(&desktop), hub.clone(), ActionConfig::default());
+    let runner = Arc::new(runner.with_notes(note));
     let voice_config = config
         .voice
         .then(|| VoiceConfig::load_or_create(&config.data_dir.join("voice.toml")));
