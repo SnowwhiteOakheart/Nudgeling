@@ -459,9 +459,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
             }
             // Pushes the bed in, hops, lies, pulls the blanket up, sleeps, fades.
-            "bed" | "hop" | "lie" | "cover" | "sleep" | "asleep" => {
+            // "other_": at the left edge, which is nearer then.
+            "bed" | "hop" | "lie" | "cover" | "sleep" | "asleep" | "other_bed" | "other_hop"
+            | "other_cover" | "other_sleep" => {
+                let what = name.strip_prefix("other_");
+                if what.is_some() {
+                    let x = 1920.0 - s.stage.window().x as f32 - s.stage.ui().figure.center().x;
+                    s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 0.0, "target": {"x": x as i32, "y": 1040}, "locomotion": "teleport"}))?;
+                }
                 s.tell(json!({"type": "start_activity", "activity": "sleep"}))?;
-                s.play(match name.as_str() {
+                s.play(match what.unwrap_or(&name) {
                     "bed" => 3.8,
                     "hop" => 5.3,
                     "lie" => 5.75,

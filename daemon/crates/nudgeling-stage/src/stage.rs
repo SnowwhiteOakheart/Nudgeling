@@ -393,9 +393,9 @@ impl Stage {
             * self.relay.opacity()
     }
 
-    /// The figure lies below a blanket to the left of this x, in the world.
+    /// Where the figure lies below a blanket.
     #[must_use]
-    pub fn covered_to(&self) -> Option<f32> {
+    pub fn covered_to(&self) -> Option<nudgeling_render::Cover> {
         self.bedtime.covered_to(&self.controller)
     }
 

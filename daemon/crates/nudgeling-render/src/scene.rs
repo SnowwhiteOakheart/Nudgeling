@@ -54,6 +54,14 @@ impl Camera {
     }
 }
 
+/// A blanket: from its hem at `x` in the world on, the figure is not drawn.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cover {
+    pub x: f32,
+    /// What is covered lies to the right of `x`, otherwise to the left.
+    pub is_right: bool,
+}
+
 /// A light from far away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Light {
@@ -113,7 +121,7 @@ impl Frame {
         size: (u32, u32),
         samples: u32,
         figure_scale: f32,
-        covered_to: Option<f32>,
+        covered_to: Option<Cover>,
     ) -> Self {
         let (w, h) = (size.0 as f32, size.1 as f32);
         let dir = |l: &Light| l.direction.normalize_or(Vec3::Z).extend(0.0).to_array();
@@ -125,9 +133,13 @@ impl Frame {
                 camera.screen_height / h,
                 w / h,
                 samples as f32,
-                covered_to.unwrap_or(f32::MIN),
+                covered_to.map_or(0.0, |cover| cover.x),
             ],
-            key_dir: dir(&lights.key),
+            key_dir: {
+                let [x, y, z, _] = dir(&lights.key);
+                let side = covered_to.map_or(0.0, |c| if c.is_right { -1.0 } else { 1.0 });
+                [x, y, z, side]
+            },
             key: color(lights.key.color),
             fill_dir: dir(&lights.fill),
             fill: color(lights.fill.color),

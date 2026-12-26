@@ -751,7 +751,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
-  The stage plays it (`bedtime.rs`): walks off the right edge, comes back pushing a bed into the lower right corner, hops in,
+  The stage plays it (`bedtime.rs`): walks off the nearer edge, comes back pushing a bed into the lower corner there, hops in,
   pulls the blanket up, z Z z. Below the blanket the figure is not drawn, so clothes cannot stick out. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
 * **Wishes**: one small thing at a time (a snack, a dance, a talk ...). Granted it is happy and the bond grows, otherwise
   the wish fades within an hour, without consequences.

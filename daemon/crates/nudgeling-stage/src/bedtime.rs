@@ -1,5 +1,5 @@
-//! How it goes to sleep: walks off the desktop, comes back pushing a bed into
-//! the lower right corner, hops in, pulls the blanket up and snores (z Z z)
+//! How it goes to sleep: walks off the desktop over the nearer edge, comes back
+//! pushing a bed into the lower corner there, hops in, pulls the blanket up and snores (z Z z)
 //! while the picture slowly fades. The pointer on the bed brings the picture
 //! back; the daemon says when it wakes up.
 
@@ -8,10 +8,11 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Prop, PropShape};
 use nudgeling_protocol::{Expression, Locomotion, LookTarget};
+use nudgeling_render::Cover;
 
 use crate::controller::Controller;
 use crate::geom::{Rect, lerp, move_toward, smoothstep};
-use crate::layout::Side;
+use crate::layout::{Screen, Side};
 
 /// Off the desktop it needs this long to find the bed (s).
 const AWAY_S: f32 = 0.9;
@@ -35,7 +36,8 @@ const RETURN_S: f32 = 0.5;
 const STAYS_S: f32 = 5.0;
 const EYES_MS: u32 = 700;
 
-// The bed in body heights: x along it (the head is at +x), y up, z to the user.
+// The bed in body heights: x along it (the head is at +x, where the edge of the
+// desktop is; on the left all of it is mirrored), y up, z to the user.
 const LENGTH: f32 = 1.24;
 const DEPTH: f32 = 0.46;
 /// Upper side of the mattress.
@@ -82,7 +84,7 @@ enum Phase {
     BedGoes,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Bedtime {
     phase: Phase,
     /// In this phase (s).
@@ -91,8 +93,9 @@ pub struct Bedtime {
     is_wanted: bool,
     /// Middle of the bed on the floor, desktop pixels.
     bed: Vec2,
-    /// Right edge of the desktop there.
+    /// Edge of the desktop there, and which one it is.
     edge: f32,
+    side: Side,
     /// How far the blanket is up, `0.0..=1.0`.
     cover: f32,
     /// How much of the picture has faded, `0.0..=1.0`.
@@ -100,6 +103,23 @@ pub struct Bedtime {
     /// Not fading for this long (s).
     stays: f32,
     props: Vec<Prop>,
+}
+
+impl Default for Bedtime {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Off,
+            time: 0.0,
+            is_wanted: false,
+            bed: Vec2::ZERO,
+            edge: 0.0,
+            side: Side::Right,
+            cover: 0.0,
+            faded: 0.0,
+            stays: 0.0,
+            props: Vec::new(),
+        }
+    }
 }
 
 impl Bedtime {
@@ -171,14 +191,14 @@ impl Bedtime {
             Phase::Leaves => self.walk_to_the_edge(c),
             Phase::Vanishes => {
                 self.step(1.0, LEAVE_SPEED * height * delta, c);
-                if c.anchor.x > self.edge + height * 0.5 {
+                if self.beyond(c) > height * 0.5 {
                     c.visible = false;
                     self.enter(Phase::Away);
                 }
             }
             Phase::Away if self.time >= AWAY_S => {
                 c.visible = true;
-                c.teleport(vec2(self.edge + height * (LENGTH + REACH), self.bed.y));
+                c.teleport(vec2(self.out(height * (LENGTH + REACH)), self.bed.y));
                 self.enter(Phase::Pushes);
             }
             Phase::Pushes => self.push(height * delta, c),
@@ -230,7 +250,8 @@ impl Bedtime {
     fn let_go(&mut self, next: Phase, c: &mut Controller) {
         if self.phase == Phase::Pushes {
             // The bed stays where it got to.
-            self.bed.x = c.anchor.x - c.height_px() * (REACH + LENGTH * 0.5);
+            let way = c.height_px() * (REACH + LENGTH * 0.5);
+            self.bed.x = c.anchor.x - self.side.sign() * way;
         }
         show_asleep(false, c);
         c.visible = true;
@@ -244,9 +265,9 @@ impl Bedtime {
         if c.is_free() && !c.is_walking() {
             c.turn_to(0.0);
             c.rig_mut().set_body_state(BodyState::Idle);
-            if c.anchor.x > self.edge {
+            if self.beyond(c) > 0.0 {
                 // Back to where it can be seen.
-                let inside = self.edge - c.height_px() * (REACH + ROOM);
+                let inside = self.out(-c.height_px() * (REACH + ROOM));
                 c.teleport(vec2(self.edge, self.bed.y));
                 c.move_to(vec2(inside, self.bed.y), Locomotion::Walk, 0.0);
             }
@@ -254,51 +275,64 @@ impl Bedtime {
         self.enter(next);
     }
 
+    /// So many pixels beyond the edge.
+    fn out(&self, pixels: f32) -> f32 {
+        self.edge + self.side.sign() * pixels
+    }
+
+    /// How far the figure is beyond the edge (pixels).
+    fn beyond(&self, c: &Controller) -> f32 {
+        (c.anchor.x - self.edge) * self.side.sign()
+    }
+
     fn walk_to_the_edge(&mut self, c: &mut Controller) {
         if !c.is_free() || c.is_walking() {
             return;
         }
         let height = c.height_px();
-        let screen = c.space.layout.screens()[right_end(c)];
-        self.edge = screen.rect.right() as f32;
+        let (index, side) = nearest_end(c);
+        let screen = c.space.layout.screens()[index];
+        self.side = side;
+        self.edge = edge_of(&screen, side);
         // Where the figure stands when the bed is in its place.
-        let stand = self.edge - height * ROOM;
-        self.bed = vec2(stand - height * (REACH + LENGTH * 0.5), screen.floor);
+        let bed = self.out(-height * (ROOM + REACH + LENGTH * 0.5));
+        self.bed = vec2(bed, screen.floor);
         let door = c
             .space
             .layout
-            .walkable_x(c.anchor, self.edge - 3.0, height * 0.2);
-        if door - c.anchor.x > 2.0 {
-            let speed = (LEAVE_SPEED * height).max((door - c.anchor.x) / LONGEST_WAY_S);
+            .walkable_x(c.anchor, self.out(-3.0), height * 0.2);
+        let way = (door - c.anchor.x) * side.sign();
+        if way > 2.0 {
+            let speed = (LEAVE_SPEED * height).max(way / LONGEST_WAY_S);
             c.move_to(vec2(door, screen.floor), Locomotion::Walk, speed);
             return;
         }
         let speed = LEAVE_SPEED * height / c.space.pixels_per_meter();
         c.rig_mut().set_walk_speed(speed);
-        c.turn_to(1.0);
+        c.turn_to(side.sign());
         c.rig_mut().set_body_state(BodyState::Walk);
         self.enter(Phase::Vanishes);
     }
 
-    /// Walks where no monitor is.
+    /// Walks where no monitor is, outwards or back (`way` = -1).
     fn step(&self, way: f32, pixels: f32, c: &mut Controller) {
-        c.teleport(vec2(c.anchor.x + way * pixels, self.bed.y));
+        let x = c.anchor.x + way * self.side.sign() * pixels;
+        c.teleport(vec2(x, self.bed.y));
     }
 
     fn push(&mut self, height_step: f32, c: &mut Controller) {
         let height = c.height_px();
-        let goal = self.edge - height * ROOM;
         // Gives a jolt with every step.
         let jolt = 1.0 + 0.45 * (self.time * TAU * 1.1).sin();
-        let left = c.anchor.x - goal;
+        let left = self.beyond(c) + height * ROOM;
         let step = (PUSH_SPEED * jolt * height_step).min(left.max(0.0));
         self.step(-1.0, step, c);
-        c.turn_to(-1.0);
+        c.turn_to(-self.side.sign());
         c.set_effort(0.7, 0.8);
         c.set_expression(Expression::Strain, 0.5, 200);
         let at = |z: f32| self.at(c, vec3(LENGTH * 0.5 + 0.02, MATTRESS + 0.2, z));
-        // It faces to the left: its left hand is nearer to the user.
-        let (left_hand, right_hand) = (at(0.09), at(-0.09));
+        // Facing to the left its left hand is nearer to the user.
+        let (left_hand, right_hand) = self.mirrored(at(0.09), at(-0.09));
         c.rig_mut().set_hand_targets(left_hand, right_hand, 1.0);
         if left <= step + 0.5 {
             let rest = c.rig().position();
@@ -313,24 +347,33 @@ impl Bedtime {
     /// `share`: 0 = stands beside the bed, 1 = lies in it.
     fn lie(&self, share: f32, c: &mut Controller) {
         let height = c.height_px();
-        let stand = self.edge - height * ROOM;
+        let stand = self.out(-height * ROOM);
         c.teleport(vec2(lerp(stand, self.bed.x, share), self.bed.y));
         // Feet first over the end of the bed.
         let hop = (share * PI).sin() * 0.42;
         let up = (MATTRESS + LIES) * share + hop;
         let meters = c.rig().height();
-        c.offset(vec3(FEET * share, up, 0.0) * meters);
+        let sign = self.side.sign();
+        c.offset(vec3(sign * FEET * share, up, 0.0) * meters);
         c.rig_mut()
-            .set_tilt(FRAC_PI_2 * smoothstep(0.1, 0.95, share));
-        c.turn_to(FACING * share);
+            .set_tilt(sign * FRAC_PI_2 * smoothstep(0.1, 0.95, share));
+        c.turn_to(sign * FACING * share);
         c.set_look_target(LookTarget::User);
+    }
+
+    /// Left and right hand; on the left side of the desktop they change roles.
+    fn mirrored<T>(&self, left: T, right: T) -> (T, T) {
+        match self.side {
+            Side::Right => (left, right),
+            Side::Left => (right, left),
+        }
     }
 
     /// Both hands at the upper end of the blanket.
     fn hold_blanket(&self, weight: f32, c: &mut Controller) {
         let x = self.blanket_end() + 0.01;
         let at = |z: f32| self.at(c, vec3(x, MATTRESS + LIES + 0.07, z));
-        let (left, right) = (at(0.1), at(-0.02));
+        let (left, right) = self.mirrored(at(0.1), at(-0.02));
         c.rig_mut().set_hand_targets(left, right, weight);
     }
 
@@ -361,20 +404,25 @@ impl Bedtime {
         let height = c.rig().height();
         let mut middle = c.space.screen_to_world(self.bed, 0.0);
         if self.phase == Phase::Pushes {
-            middle = c.ground() - Vec3::X * (REACH + LENGTH * 0.5) * height;
+            let way = self.side.sign() * (REACH + LENGTH * 0.5);
+            middle = c.ground() - Vec3::X * way * height;
         }
-        middle + p * height
+        middle + vec3(p.x * self.side.sign(), p.y, p.z) * height
     }
 
     /// Below the blanket nothing of the figure is drawn, else wide clothes
-    /// stick out of it: up to this x in the world, the middle of the hem.
+    /// stick out of it: up to this x in the world, the middle of the hem, seen
+    /// from its feet.
     #[must_use]
-    pub fn covered_to(&self, c: &Controller) -> Option<f32> {
+    pub fn covered_to(&self, c: &Controller) -> Option<Cover> {
         let is_covered = matches!(
             self.phase,
             Phase::CoversUp | Phase::Sleeps | Phase::Uncovers
         );
-        is_covered.then(|| self.at(c, Vec3::X * (self.blanket_end() - HEM)).x)
+        is_covered.then(|| Cover {
+            x: self.at(c, Vec3::X * (self.blanket_end() - HEM)).x,
+            is_right: self.side == Side::Left,
+        })
     }
 
     fn blanket_end(&self) -> f32 {
@@ -390,8 +438,11 @@ impl Bedtime {
         let height = c.rig().height();
         let whole = Affine3A::from_translation(self.at(c, Vec3::ZERO))
             * Affine3A::from_scale(Vec3::splat(height));
+        let sign = self.side.sign();
         let mut props = Vec::with_capacity(24);
+        // The shapes are symmetric: it is enough to mirror where and how they are.
         let mut add = |shape, size: Vec3, turn: Quat, at: Vec3, color: [f32; 4]| {
+            let at = vec3(at.x * sign, at.y, at.z);
             props.push(Prop {
                 shape,
                 transform: whole * Affine3A::from_scale_rotation_translation(size, turn, at),
@@ -439,7 +490,7 @@ impl Bedtime {
             SHEET,
         );
         let pillow = vec3(0.24, 0.12, DEPTH * 0.8);
-        let tipped = Quat::from_rotation_z(0.25);
+        let tipped = Quat::from_rotation_z(0.25 * sign);
         add(
             PropShape::Sphere,
             pillow,
@@ -502,7 +553,8 @@ impl Bedtime {
             let large = if number % 2.0 == 0.0 { 0.75 } else { 1.15 };
             let size = 0.11 * large * (0.45 + 0.75 * age);
             let sway = 0.035 * (age * TAU * 1.2 + number).sin();
-            let at = vec3(0.36 - 0.16 * age + sway, MATTRESS + 0.27 + 0.52 * age, 0.2);
+            let x = (0.36 - 0.16 * age + sway) * self.side.sign();
+            let at = vec3(x, MATTRESS + 0.27 + 0.52 * age, 0.2);
             let turn = Quat::from_rotation_z(0.25 * (age * TAU + number).sin());
             let alpha = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.65, 1.0, age));
             let points: Vec<Vec3> = [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
@@ -536,18 +588,38 @@ fn show_asleep(asleep: bool, c: &mut Controller) {
     c.set_expression(Expression::Blink, if asleep { 1.0 } else { 0.0 }, EYES_MS);
 }
 
-/// The last monitor to the right that it can walk to; the one it is on, if it
-/// stays there.
-fn right_end(c: &Controller) -> usize {
+fn edge_of(screen: &Screen, side: Side) -> f32 {
+    match side {
+        Side::Left => screen.rect.x as f32,
+        Side::Right => screen.rect.right() as f32,
+    }
+}
+
+/// The nearer end of the monitors it can walk between, and the monitor there.
+/// If it stays on its monitor, the ends of that one, if possible one where no
+/// other monitor begins.
+fn nearest_end(c: &Controller) -> (usize, Side) {
     let layout = &c.space.layout;
-    let mut index = layout.index_at(c.anchor);
-    if c.stays_on_monitor {
-        return index;
+    let own = layout.index_at(c.anchor);
+    let way =
+        |(index, side): (usize, Side)| (edge_of(&layout.screens()[index], side) - c.anchor.x).abs();
+    let (left, right) = if c.stays_on_monitor {
+        let is_outer = |side| layout.neighbour(own, side).is_none();
+        match Side::BOTH.map(is_outer) {
+            [true, false] => return (own, Side::Left),
+            [false, true] => return (own, Side::Right),
+            _ => (own, own),
+        }
+    } else {
+        let chain = layout.walkway(own);
+        (chain[0], chain[chain.len() - 1])
+    };
+    let ends = ((left, Side::Left), (right, Side::Right));
+    if way(ends.0) < way(ends.1) {
+        ends.0
+    } else {
+        ends.1
     }
-    while let Some(next) = layout.neighbour(index, Side::Right) {
-        index = next;
-    }
-    index
 }
 
 #[cfg(test)]
@@ -573,17 +645,26 @@ mod tests {
     }
 
     #[test]
-    fn sleeps_on_its_own_monitor_if_it_stays_there() {
-        for (stays, right) in [(true, 0.0), (false, 2560.0)] {
+    fn sleeps_at_the_nearer_edge() {
+        for (stays, x, edge) in [
+            // Not in the middle of the desktop, although that is nearer.
+            (true, -600.0, -2400.0),
+            (false, -600.0, -2400.0),
+            (true, 300.0, 2560.0),
+            (false, 300.0, 2560.0),
+            (false, 1500.0, 2560.0),
+        ] {
             let (mut c, _seen) = controller_and_rig();
-            c.teleport(vec2(-600.0, 1290.0));
+            let floor = c.space.layout.floor_at(vec2(x, 1000.0));
+            c.teleport(vec2(x, floor));
             c.stays_on_monitor = stays;
             let mut b = Bedtime::default();
             b.start();
             play(&mut b, &mut c, 40.0);
             assert_eq!(b.phase, Phase::Sleeps);
-            assert_eq!(b.edge, right);
-            assert!(b.bed.x < right && b.bed.x > right - 1000.0, "{}", b.bed.x);
+            assert_eq!(b.edge, edge);
+            let inside = (edge - b.bed.x) * b.side.sign();
+            assert!((0.0..1000.0).contains(&inside), "{}", b.bed.x);
         }
     }
 
@@ -603,6 +684,8 @@ mod tests {
         assert!((seen.borrow().tilt - FRAC_PI_2).abs() < 1e-3);
         assert!(b.bed.x > 2560.0 * 0.8 && b.bed.x < 2560.0);
         let hem = b.covered_to(&c).expect("a blanket");
+        assert!(!hem.is_right);
+        let hem = hem.x;
         let (feet, head) = (b.at(&c, Vec3::X * FEET).x, b.at(&c, Vec3::X * 0.36).x);
         assert!(
             feet < hem && hem < head,
@@ -628,6 +711,39 @@ mod tests {
         assert_eq!(seen.borrow().state, BodyState::Idle);
         assert!(seen.borrow().tilt.abs() < 1e-6);
         assert!(c.anchor.x < 2560.0, "stands beside the bed");
+    }
+
+    /// The whole scene, mirrored.
+    #[test]
+    fn fetches_its_bed_from_the_left() {
+        let (mut c, seen) = controller_and_rig();
+        c.pointer = vec2(0.0, 0.0);
+        c.teleport(vec2(-2000.0, 1290.0));
+        let mut b = Bedtime::default();
+        b.start();
+        until(&mut b, &mut c, Phase::Away);
+        assert!(!c.visible && c.anchor.x < -2400.0, "it left the desktop");
+        until(&mut b, &mut c, Phase::Pushes);
+        play(&mut b, &mut c, 0.5);
+        assert_eq!(seen.borrow().facing, 1.0);
+        let (left, right, _) = seen.borrow().hands;
+        assert!(right.z > left.z, "the right hand is nearer to the user");
+        assert!(b.at(&c, Vec3::ZERO).x > seen.borrow().position.x);
+        until(&mut b, &mut c, Phase::Sleeps);
+        assert!((seen.borrow().tilt + FRAC_PI_2).abs() < 1e-3);
+        assert!(b.bed.x > -2400.0 && b.bed.x < -1900.0);
+        let hem = b.covered_to(&c).expect("a blanket");
+        let (feet, head) = (b.at(&c, Vec3::X * FEET).x, b.at(&c, Vec3::X * 0.36).x);
+        assert!(hem.is_right && head < hem.x && hem.x < feet);
+        b.stop(&mut c);
+        until(&mut b, &mut c, Phase::Off);
+        assert!(c.anchor.x > -2400.0, "stands beside the bed");
+        // Woken while it is away it comes back over the same edge.
+        b.start();
+        until(&mut b, &mut c, Phase::Away);
+        b.stop(&mut c);
+        play(&mut b, &mut c, 5.0);
+        assert!(c.visible && c.anchor.x > -2400.0);
     }
 
     #[test]

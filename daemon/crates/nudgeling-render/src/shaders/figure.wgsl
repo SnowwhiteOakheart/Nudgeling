@@ -288,7 +288,7 @@ fn coverage(alpha: f32) -> u32 {
 
 // Below a blanket: clothes must not stick out of it.
 fn is_covered(in: VertexOut) -> bool {
-    return in.world.x < frame.screen.w;
+    return (in.world.x - frame.screen.w) * frame.key_dir.w < 0.0;
 }
 
 @fragment

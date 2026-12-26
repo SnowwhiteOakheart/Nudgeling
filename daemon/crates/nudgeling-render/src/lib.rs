@@ -17,4 +17,4 @@ mod targets;
 mod textures;
 
 pub use renderer::Renderer;
-pub use scene::{Camera, Light, Lights};
+pub use scene::{Camera, Cover, Light, Lights};

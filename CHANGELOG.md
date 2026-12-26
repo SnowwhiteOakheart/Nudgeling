@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Lying on its belly, your companion rests its elbows on the edge instead of holding them a little above it.
 - If you hold the firefly too high, your companion stretches both arms up while it jumps, tells you in its own way that it cannot reach that, and rests before it tries again.
 - Visitors no longer look far too small beside your companion: their size comes closer to its own, small ones stay a little smaller, and they follow when you change the size during the visit.
+- When it goes to sleep, your companion fetches its bed from the nearer edge of the desktop instead of always walking to the far right.
 
 ## [0.8.0] - 2026-12-26
 

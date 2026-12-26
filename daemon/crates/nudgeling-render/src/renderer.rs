@@ -12,7 +12,7 @@ use crate::buffer::Cached;
 use crate::figure::Figure;
 use crate::pipelines::Pipelines;
 use crate::props::Props;
-use crate::scene::{Camera, Frame, Lights};
+use crate::scene::{Camera, Cover, Frame, Lights};
 use crate::targets::Targets;
 
 /// Draws one figure and its props. Does not own the window.
@@ -29,7 +29,7 @@ pub struct Renderer {
     props: Props,
     hidden_by: Option<[i32; 4]>,
     opacity: f64,
-    covered_to: Option<f32>,
+    covered_to: Option<Cover>,
 }
 
 impl Renderer {
@@ -83,10 +83,9 @@ impl Renderer {
         self.hidden_by = rect;
     }
 
-    /// Leaves out the figure (not the props) to the left of this x, in the
-    /// world: a blanket lies on it there.
-    pub fn cover_to(&mut self, x: Option<f32>) {
-        self.covered_to = x;
+    /// Leaves out the figure (not the props) where a blanket lies on it.
+    pub fn cover_to(&mut self, cover: Option<Cover>) {
+        self.covered_to = cover;
     }
 
     /// How much of the whole picture shows, `0.0..=1.0`.
