@@ -161,7 +161,7 @@ cd daemon
 cargo test --workspace
 ```
 
-[Architecture](ARCHITECTURE.md) · [Developer commands](docs/GUIDE.md#developer-commands) · [Contributing conventions](AGENTS.md) · [Content packs](docs/PACKS.md)
+[Architecture](ARCHITECTURE.md) · [Developer commands](docs/GUIDE.md#developer-commands) · [Contributing](CONTRIBUTING.md) · [Developer conventions](AGENTS.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md) · [Content packs](docs/PACKS.md)
 
 ## Credits
 

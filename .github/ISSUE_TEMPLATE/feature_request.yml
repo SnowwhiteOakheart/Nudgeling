@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a new idea, improvement, or companion interaction.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea! You can check [ROADMAP.md](https://github.com/SnowwhiteOakheart/Nudgeling/blob/main/ROADMAP.md) to see what is already open or planned.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What would you like Nudgeling to do?
+      description: Describe the feature or improvement clearly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why would this be helpful or fun?
+      description: Share the problem this solves or the experience you are hoping for.
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context (optional)
+      description: Add any alternatives considered, sketches, references, or links.
