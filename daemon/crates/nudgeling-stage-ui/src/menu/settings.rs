@@ -632,6 +632,32 @@ impl Menu {
                 |change, value| change.foley_volume = Some(value),
             );
         }
+        let has_voice = view.input.voice.is_some_and(|v| v.state != VoiceState::Off);
+        if widgets::switch(
+            ui,
+            view.t(T::Noises),
+            view.t(T::NoisesHelp),
+            settings.noises,
+            has_voice,
+        ) {
+            self.change(
+                SettingsChange {
+                    noises: Some(!settings.noises),
+                    ..SettingsChange::default()
+                },
+                events,
+            );
+        }
+        if settings.noises && has_voice {
+            self.percent(
+                ui,
+                events,
+                view.t(T::NoisesVolume),
+                settings.noises_volume,
+                (0, 100, 5),
+                |change, value| change.noises_volume = Some(value),
+            );
+        }
         let mut change = SettingsChange::default();
         if widgets::switch(
             ui,

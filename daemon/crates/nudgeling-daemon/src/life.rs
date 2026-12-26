@@ -51,6 +51,7 @@ use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
 use crate::foley::Foley;
 use crate::ipc::StageHub;
+use crate::noises::Noise;
 use crate::notes::Notes;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
@@ -1223,6 +1224,7 @@ impl Life {
             stage: Arc::clone(&self.stage),
             pastimes: self.pastimes.clone(),
             games: Arc::clone(&self.games),
+            life: Some(Box::new(self.clone())),
         }
     }
 
@@ -1991,6 +1993,27 @@ impl Life {
         }
         if let Some(gesture) = reaction.gesture {
             self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+        if let Some(noise) = Noise::of(reaction) {
+            self.makes(noise);
+        }
+    }
+
+    /// Makes a sound without words, unless it would disturb.
+    pub(crate) fn makes(&self, noise: Noise) {
+        let settings = self.settings();
+        let hours = settings.quiet_hours;
+        let minute = Now::at(&Local::now()).minute;
+        let held = self.everyday.discretion();
+        let may = settings.noises
+            && settings.noises_volume > 0
+            && !is_quiet(minute, (hours.from, hours.to))
+            && !self.is_hidden()
+            && held.may_speak()
+            && !held.public
+            && !self.desktop.is_fullscreen_active().unwrap_or(false);
+        if let Some(conversation) = self.conversation.get().filter(|_| may) {
+            conversation.makes(noise, settings.noises_volume);
         }
     }
 
@@ -2837,6 +2860,9 @@ impl Life {
         match action {
             IdleAction::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
+                if let Some(noise) = Noise::with(gesture) {
+                    self.makes(noise);
+                }
                 true
             }
             // It stays where it is.

@@ -57,6 +57,8 @@ fn input(language: UiLanguage) -> UiInput {
             figure_voice: Some(FigureVoice::Vivian),
             foley: true,
             foley_volume: 50,
+            noises: true,
+            noises_volume: 80,
             ..Settings::default()
         },
         voice: Some(Voice {

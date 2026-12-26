@@ -30,6 +30,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Every figure has a character of its own, from cheeky to shy, and it slowly grows with how you treat it: petting makes it affectionate, teasing makes it cheeky, and it gets to like what you often give it. It talks and answers accordingly, and visitors bring theirs along. You see it in the settings under Figure, where it can go back to its origin. This takes the place of the five temperaments; what you had chosen stays the start for your figure.
 - You can see how your companion feels before it says a word: it stands there sulking, cocky, proud, tender or shy, walks accordingly, and its face goes with what it says, down to a raised eyebrow or a smirk in the middle of a sentence.
 - If you hurt your companion, it sulks. Petting it once is not enough then: it turns its head away and only gives in at the second try, for its favorite snack or when you say sorry.
+- Your companion makes sounds without words, with its own voice: it giggles, sighs, yawns, hums when you pet it or huffs when it is offended. A switch and a volume of their own are under “Voice”.
 
 ### Changed
 

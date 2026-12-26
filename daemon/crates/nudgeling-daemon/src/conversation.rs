@@ -41,6 +41,7 @@ use crate::closet;
 use crate::identity;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, bubble_ms};
+use crate::noises::{self, Noise, Noises, Voicing};
 use crate::nuances;
 use crate::plugins;
 use crate::recollection::Talk;
@@ -136,6 +137,9 @@ pub struct Conversation {
     pace: AtomicU8,
     /// Visemes waiting for their clip to start playing.
     pending_visemes: Mutex<HashMap<u64, Vec<VisemeFrame>>>,
+    /// Its sounds without words, and the clip of the last one.
+    noises: Noises,
+    noise: Mutex<Option<u64>>,
     /// Words of the clip that begins next or plays.
     words: Mutex<Option<(u64, String)>>,
     /// clip id -> started instant, for latency measurement.
@@ -481,6 +485,8 @@ impl Conversation {
             next_clip: AtomicU64::new(1),
             pace: AtomicU8::new(100),
             pending_visemes: Mutex::new(HashMap::new()),
+            noises: Noises::default(),
+            noise: Mutex::default(),
             words: Mutex::default(),
             started_at: Mutex::new(HashMap::new()),
             finished: Notify::new(),
@@ -528,7 +534,88 @@ impl Conversation {
     /// `true` while audio is queued or playing.
     #[must_use]
     pub fn is_speaking(&self) -> bool {
+        let noise = *self.lock_noise();
+        self.voice.as_ref().is_some_and(|v| {
+            !v.speaker.is_idle() && noise.is_none_or(|noise| !v.speaker.is_only(noise))
+        })
+    }
+
+    /// `true` while anything of it is heard, words or not.
+    #[must_use]
+    pub fn is_heard(&self) -> bool {
         self.voice.as_ref().is_some_and(|v| !v.speaker.is_idle())
+    }
+
+    fn lock_noise(&self) -> MutexGuard<'_, Option<u64>> {
+        self.noise.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn voicing(&self, voice: &Voice) -> Voicing {
+        Voicing {
+            voice: voice.tts.voice(),
+            language: self.language(),
+        }
+    }
+
+    /// Makes a sound without words, unless it speaks. A line may follow at
+    /// once. `volume` is in percent of its voice.
+    pub fn makes(self: &Arc<Self>, noise: Noise, volume: u8) {
+        let Some(voice) = self.voice().filter(|v| v.speaker.is_idle()) else {
+            return;
+        };
+        let of = self.voicing(voice);
+        let Some(pcm) = self.noises.take(noise, &of, Instant::now()) else {
+            self.prepares_noises();
+            return;
+        };
+        let gain = f32::from(volume.min(100)) / 100.0;
+        let mut pcm = Pcm::clone(&pcm);
+        pcm.samples.iter_mut().for_each(|s| *s *= gain);
+        let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
+        let mut lips = LipSync::new(noise.spelled(of.language));
+        self.lock_visemes().insert(id, lips.push(&pcm));
+        *self.lock_noise() = Some(id);
+        voice.speaker.begin(id, pcm);
+        voice.speaker.finish(id);
+    }
+
+    /// Makes its sounds without words in the background, whenever it does not
+    /// speak. Does nothing if they are there.
+    pub fn prepares_noises(self: &Arc<Self>) {
+        let Some(voice) = self.voice() else { return };
+        let of = self.voicing(voice);
+        if !self.settings.get().noises || !self.noises.begins(&of) {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let made = this.make_noises(&of).await;
+            if let Err(err) = &made {
+                tracing::warn!(%err, "no sounds without words");
+            }
+            this.noises.ends(made.is_ok_and(|all| all).then_some(of));
+        });
+    }
+
+    /// `false` if the voice changed or went away meanwhile.
+    async fn make_noises(&self, of: &Voicing) -> Result<bool, SpeechError> {
+        for noise in Noise::ALL {
+            while self.is_busy() {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            let Some(voice) = self.voice().filter(|v| self.voicing(v) == *of) else {
+                return Ok(false);
+            };
+            let (text, language) = (noise.spelled(of.language), of.language.code());
+            let made = voice
+                .tts
+                .synthesize(text, language, Some(noise.style()))
+                .await?;
+            if let Some(pcm) = noises::trimmed(made) {
+                self.noises.keep(noise, pcm);
+            }
+        }
+        Ok(true)
     }
 
     fn lock_rest(&self) -> MutexGuard<'_, Rest> {
@@ -571,7 +658,7 @@ impl Conversation {
 
     /// Only writes from now on, or speaks again. Cuts off what it is saying.
     pub fn set_silent(&self, silent: bool) {
-        if !self.silent.swap(silent, Ordering::Relaxed) && silent && self.is_speaking() {
+        if !self.silent.swap(silent, Ordering::Relaxed) && silent && self.is_heard() {
             self.interrupt();
         }
     }

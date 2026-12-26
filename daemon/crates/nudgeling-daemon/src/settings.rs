@@ -46,6 +46,10 @@ pub struct Settings {
     pub foley: bool,
     /// How loud that is, in percent.
     pub foley_volume: u8,
+    /// It giggles, sighs and huffs with its voice (`noises.rs`).
+    pub noises: bool,
+    /// How loud that is, in percent of its voice.
+    pub noises_volume: u8,
     /// Size of the figure, in percent.
     pub figure_size: u8,
     /// The user may interrupt it by speaking.
@@ -181,6 +185,8 @@ impl Default for Settings {
             pace: 100,
             foley: false,
             foley_volume: 50,
+            noises: true,
+            noises_volume: 80,
             figure_size: 100,
             barge_in: true,
             needs_name: false,
@@ -323,6 +329,7 @@ impl Settings {
             volume: self.volume.min(100),
             pace: self.pace.clamp(*PACES.start(), *PACES.end()),
             foley_volume: self.foley_volume.min(100),
+            noises_volume: self.noises_volume.min(100),
             figure_size: self
                 .figure_size
                 .clamp(*FIGURE_SIZE.start(), *FIGURE_SIZE.end()),
@@ -356,6 +363,8 @@ impl Settings {
             pace: self.pace,
             foley: self.foley,
             foley_volume: self.foley_volume,
+            noises: self.noises,
+            noises_volume: self.noises_volume,
             figure_size: self.figure_size,
             barge_in: self.barge_in,
             needs_name: self.needs_name,
@@ -428,6 +437,8 @@ mod tests {
             pace: 110,
             foley: true,
             foley_volume: 70,
+            noises: false,
+            noises_volume: 40,
             figure_size: 120,
             barge_in: true,
             needs_name: false,

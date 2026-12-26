@@ -28,7 +28,8 @@ use serde_json::json;
 use crate::games;
 use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
-use crate::life::{self, SharedCompanion, StageView, Stunt};
+use crate::life::{self, Life, SharedCompanion, StageView, Stunt};
+use crate::noises::Noise;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
 use crate::reflexes::{GAME_BUBBLE_MS, Games};
@@ -89,6 +90,8 @@ pub enum Move {
     Pose(Posture),
     /// Makes a face.
     Face(Expression),
+    /// Makes a sound without words.
+    Noise(Noise),
 }
 
 /// A game it can begin; its ball is [`Move::Ball`].
@@ -195,7 +198,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 94] = [
+pub const ABILITIES: [Ability; 98] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -289,6 +292,10 @@ pub const ABILITIES: [Ability; 94] = [
     shows("look_surprised", Move::Face(Expression::Surprised), "guckst überrascht", "look surprised"),
     shows("look_sad", Move::Face(Expression::Sad), "guckst traurig", "look sad"),
     shows("look_angry", Move::Face(Expression::Angry), "guckst böse", "look angry"),
+    shows("giggle", Move::Noise(Noise::Giggle), "kicherst hörbar", "giggle out loud"),
+    shows("huff", Move::Noise(Noise::Huff), "machst ein beleidigtes „Hmpf!“", "make an offended huff"),
+    shows("hum", Move::Noise(Noise::Hum), "summst zufrieden", "hum contentedly"),
+    shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
     going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
 ];
 
@@ -440,6 +447,8 @@ pub struct Body {
     pub(crate) pastimes: Pastimes,
     /// Shared with [`crate::reflexes::Reflexes`], which hears the user's moves.
     pub(crate) games: Arc<Mutex<Games>>,
+    /// Lets it be heard; without it the body is silent.
+    pub(crate) life: Option<Box<Life>>,
 }
 
 impl Body {
@@ -447,6 +456,12 @@ impl Body {
     pub(crate) fn feels(&self, gesture: Gesture) {
         if self.pastimes.doing().is_none() {
             self.hub.send(DaemonToStage::PlayGesture { gesture });
+        }
+    }
+
+    fn sounds(&self, noise: Noise) {
+        if let Some(life) = &self.life {
+            life.makes(noise);
         }
     }
 
@@ -487,6 +502,11 @@ impl Body {
                     Excuse::Grumpy => Gesture::ShakeHead,
                     Excuse::NoDesire => Gesture::Shrug,
                 },
+            });
+            self.sounds(match excuse {
+                Excuse::Tired => Noise::Yawn,
+                Excuse::Grumpy => Noise::Huff,
+                Excuse::NoDesire => Noise::Sigh,
             });
             return Answer::Refuses(excuse);
         }
@@ -598,6 +618,7 @@ impl Body {
                     | Gesture::CircleShoulders
             ) | Move::Pose(_)
                 | Move::Face(_)
+                | Move::Noise(_)
         );
         if !goes_with_a_book {
             self.pastimes.stop();
@@ -629,12 +650,19 @@ impl Body {
             }
             Move::Gesture(gesture) => {
                 self.hub.send(DaemonToStage::PlayGesture { gesture });
+                if let Some(noise) = Noise::with(gesture) {
+                    self.sounds(noise);
+                }
                 Ok(())
             }
             Move::Pose(posture) => {
                 let now = Now::at(&Local::now());
                 life::lock(&self.companion).poses(now, posture);
                 self.hub.send(DaemonToStage::SetPosture { posture });
+                Ok(())
+            }
+            Move::Noise(noise) => {
+                self.sounds(noise);
                 Ok(())
             }
             Move::Face(expression) => {
@@ -1723,6 +1751,7 @@ mod tests {
             companion,
             stage: Arc::default(),
             games: Arc::default(),
+            life: None,
         }
     }
 

@@ -151,6 +151,7 @@ impl VoiceStack {
             self.conversation.warm_voice(),
             warm_hearing(self.stt.as_ref()),
         );
+        self.conversation.prepares_noises();
         if let Err(err) = warmed {
             tracing::warn!("prompt cache warm-up failed: {err:#}");
         }
@@ -433,6 +434,7 @@ pub async fn start(
         conversation.warm_voice(),
         warm_hearing(stt_client.as_ref()),
     );
+    conversation.prepares_noises();
     match warmed {
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),
         Err(e) => tracing::warn!("prompt cache warm-up failed: {e:#}"),
@@ -1232,7 +1234,7 @@ fn listen<M: Send + 'static>(
                 held.hear(&chunk);
                 continue;
             }
-            let speaking = conversation.is_speaking();
+            let speaking = conversation.is_heard();
             if was_speaking && !speaking {
                 // Drop the echo tail of our own voice, but not what the user
                 // is saying.

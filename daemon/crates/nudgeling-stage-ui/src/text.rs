@@ -175,6 +175,9 @@ texts! {
     Foley: "Leise Geräusche", "Quiet sounds";
     FoleyHelp: "Schritte, Umblättern, Tippen oder die Tasse, passend zu dem, was deine Figur tut. Still in der Ruhezeit und bei Vollbild.", "Steps, turning pages, typing or the cup, as your companion does it. Silent in the quiet hours and in full screen.";
     FoleyVolume: "Lautstärke der Geräusche", "Volume of the sounds";
+    Noises: "Laute ohne Worte", "Sounds without words";
+    NoisesHelp: "Kichern, Seufzen, Gähnen oder ein beleidigtes „Hmpf!“ mit der eigenen Stimme. Still in der Ruhezeit, bei Vollbild, in Terminen und wenn andere zusehen.", "Giggles, sighs, yawns or an offended “Hmph!” with its own voice. Silent in the quiet hours, in full screen, during appointments and when others watch.";
+    NoisesVolume: "Lautstärke der Laute", "Volume of those sounds";
     VoiceVivian: "Hell und ein bisschen frech.", "Bright and a little cheeky.";
     VoiceSerena: "Warm und sanft.", "Warm and gentle.";
     VoiceOnoAnna: "Leicht und verspielt.", "Light and playful.";

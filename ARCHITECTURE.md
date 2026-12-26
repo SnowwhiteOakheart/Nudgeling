@@ -682,6 +682,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.
 * **Play of features** (`nuances.rs`): punctuation of each sentence moves brows, eyes and mouth while it is said; without words something
   crosses its face now and then (stage). `doubt`, `smirk` and `squint` come from shapes of that name, ARKit, VRoid or a mixture.
+* **Sounds without words** (`noises.rs`; own switch and volume): nine short clips (huff, giggle, whoa …) from the speech server, made in the
+  background per voice and language, trimmed, equally loud and kept in memory. Reactions, gestures, refusals and `use_body` trigger them. They
+  play through the speaker of the conversation (lip-sync, echo and mute included) but do not count as talking, so a line may follow at once.
+  Silent in quiet hours, in full screen, in a meeting, when muted, hidden or watched by others.
 * **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.

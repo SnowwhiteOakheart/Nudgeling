@@ -67,6 +67,8 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         pace: 100,
         foley: false,
         foley_volume: 50,
+        noises: true,
+        noises_volume: 80,
         figure_size,
         barge_in: false,
         needs_name: false,

@@ -29,6 +29,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Jede Figur hat ihren eigenen Charakter, von frech bis schüchtern, und er wächst langsam damit, wie du mit ihr umgehst: Streicheln macht anhänglich, Necken macht frech, und sie gewinnt lieb, was du ihr oft gibst. Danach redet und antwortet sie, und Besuch bringt seinen mit. Du siehst ihn in den Einstellungen unter Figur, dort kann er auch auf den Ursprung zurück. Das löst die fünf Temperamente ab; was du gewählt hattest, bleibt der Anfang für deine Figur.
 - Du siehst deiner Figur an, wie es ihr geht, noch bevor sie etwas sagt: Sie steht schmollend, übermütig, stolz, sanft oder schüchtern da, geht auch so, und ihr Gesicht spielt beim Reden mit, bis zur hochgezogenen Augenbraue oder dem schiefen Grinsen mitten im Satz.
 - Kränkst du deine Figur, dann schmollt sie. Einmal streicheln reicht dann nicht: Sie dreht den Kopf weg und gibt erst beim zweiten Versuch nach, bei ihrem Lieblingssnack oder wenn du dich entschuldigst.
+- Deine Figur gibt Laute ohne Worte von sich, mit ihrer eigenen Stimme: Sie kichert, seufzt, gähnt, summt beim Streicheln oder macht beleidigt „Hmpf!“. Schalter und eigene Lautstärke findest du unter „Stimme“.
 
 ### Changed
 

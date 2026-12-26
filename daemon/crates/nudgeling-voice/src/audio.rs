@@ -525,6 +525,13 @@ impl Speaker {
         self.lock().clips.is_empty()
     }
 
+    /// `true` when clip `id` plays and nothing waits behind it.
+    #[must_use]
+    pub fn is_only(&self, id: u64) -> bool {
+        let queue = self.lock();
+        !queue.clips.is_empty() && queue.clips.iter().all(|c| c.id == id)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -86,6 +86,10 @@ settings!(
     foley: bool,
     /// Percent.
     foley_volume: u8,
+    /// It giggles, sighs and huffs.
+    noises: bool,
+    /// How loud that is, in percent.
+    noises_volume: u8,
     /// Percent.
     figure_size: u8,
     /// May be interrupted.
@@ -152,6 +156,8 @@ impl Default for Settings {
             pace: 100,
             foley: false,
             foley_volume: 100,
+            noises: false,
+            noises_volume: 100,
             figure_size: 100,
             barge_in: false,
             needs_name: false,
@@ -654,6 +660,8 @@ mod tests {
             pace: 90,
             foley: true,
             foley_volume: 60,
+            noises: true,
+            noises_volume: 80,
             figure_size: 100,
             barge_in: false,
             needs_name: true,

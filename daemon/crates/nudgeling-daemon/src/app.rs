@@ -50,6 +50,7 @@ use crate::ipc::{IpcServer, StageHub};
 use crate::life::{self, Life};
 use crate::more_figures::{self, Offer};
 use crate::narrowed;
+use crate::noises::Noise;
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::photos::Photos;
@@ -2389,6 +2390,8 @@ async fn stage_event_loop(ctx: Ctx) {
                 pace,
                 foley,
                 foley_volume,
+                noises,
+                noises_volume,
                 figure_size,
                 barge_in,
                 needs_name,
@@ -2433,6 +2436,8 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.pace = pace.unwrap_or(s.pace);
                     s.foley = foley.unwrap_or(s.foley);
                     s.foley_volume = foley_volume.unwrap_or(s.foley_volume);
+                    s.noises = noises.unwrap_or(s.noises);
+                    s.noises_volume = noises_volume.unwrap_or(s.noises_volume);
                     s.figure_size = figure_size.unwrap_or(s.figure_size);
                     s.barge_in = barge_in.unwrap_or(s.barge_in);
                     s.needs_name = needs_name.unwrap_or(s.needs_name);
@@ -2469,6 +2474,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 if foley.is_some() || foley_volume.is_some() {
                     // So that the user hears how loud it is.
                     ctx.play_foley(FoleySound::Cup);
+                }
+                if noises.is_some() || noises_volume.is_some() {
+                    ctx.life.makes(Noise::Giggle);
                 }
                 if accessory.is_some()
                     && let Err(err) = ctx.wear(None).await

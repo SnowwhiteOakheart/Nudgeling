@@ -251,6 +251,12 @@ pub enum DaemonToStage {
         /// How loud that is, in percent.
         #[serde(default = "hundred")]
         foley_volume: u8,
+        /// It giggles, sighs and huffs with its voice, without words.
+        #[serde(default)]
+        noises: bool,
+        /// How loud that is, in percent of its voice.
+        #[serde(default = "hundred")]
+        noises_volume: u8,
         /// Size of the figure, in percent.
         figure_size: u8,
         /// The user may interrupt it by speaking.
@@ -1558,6 +1564,12 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         foley_volume: Option<u8>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        noises: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        noises_volume: Option<u8>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         figure_size: Option<u8>,

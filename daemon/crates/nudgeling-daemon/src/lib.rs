@@ -57,6 +57,7 @@ pub mod ipc;
 pub mod life;
 pub mod more_figures;
 pub mod narrowed;
+pub mod noises;
 pub mod notes;
 pub mod nuances;
 pub mod packs;
