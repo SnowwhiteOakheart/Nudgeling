@@ -166,14 +166,14 @@ impl Talk {
         self.exchanges.drain(..excess);
     }
 
-    /// Takes a finished conversation out; short ones are dropped.
+    /// Takes a finished conversation out.
     pub fn take_finished(&mut self) -> Option<Vec<Exchange>> {
         if self.last?.elapsed() < OVER_AFTER {
             return None;
         }
         self.last = None;
         let exchanges = std::mem::take(&mut self.exchanges);
-        (exchanges.len() >= MIN_EXCHANGES).then_some(exchanges)
+        (!exchanges.is_empty()).then_some(exchanges)
     }
 
     /// Takes everything out, finished or not.
@@ -497,7 +497,9 @@ pub async fn look_after(
         if count > 0 {
             tracing::info!(count, "found something to ask about later");
         }
-        if write_episode(llm, memory, &talk, today, language).await? {
+        // One sentence is enough to tell of an exam, but not for an episode.
+        let is_long = talk.len() >= MIN_EXCHANGES;
+        if is_long && write_episode(llm, memory, &talk, today, language).await? {
             is_written.store(true, Ordering::Relaxed);
             tracing::info!("wrote down what the conversation was about");
             condense(llm, memory, language).await?;
@@ -594,7 +596,7 @@ mod tests {
         let mut short = Talk::default();
         short.add("hallo", "hi");
         tokio::time::advance(OVER_AFTER).await;
-        assert!(short.take_finished().is_none());
+        assert_eq!(short.take_finished().map(|talk| talk.len()), Some(1));
         assert!(short.exchanges.is_empty(), "does not pile up");
     }
 
@@ -681,10 +683,9 @@ mod tests {
     /// The user told of an exam, and that was some time ago.
     fn after_a_talk(answer: &str) -> Arc<Conversation> {
         let conversation = crate::conversation::tests::with_model(Arc::new(says(answer)));
-        for _ in 0..MIN_EXCHANGES {
-            let mut talk = conversation.talk();
-            talk.add("Morgen habe ich eine Prüfung.", "Viel Glück!");
-        }
+        conversation
+            .talk()
+            .add("Morgen habe ich eine Prüfung.", "Viel Glück!");
         conversation.talk().last = Instant::now().checked_sub(OVER_AFTER);
         conversation
     }

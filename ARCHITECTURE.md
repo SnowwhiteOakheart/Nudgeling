@@ -390,6 +390,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on its belly on the floor or taskbar, without a window. Console `rest <belly|ground|floor|beside>`.
 * **A seat that is gone**: if the window it sits or lies on is closed or minimized, `Percher::drops` looks for an edge below and sends
   `sit_on_window` right after `leave_seat`; the stage catches the fall there. Only a drop by the user's hand reports `landed`.
+* **Walking** (`body/stride.rs`, `controller/locomotion.rs`): it picks up speed, brakes so that it stops exactly at its target, and brakes first before it
+  goes the other way. The clip of the steps follows the present speed. Before a longer way it turns there for 0.25 s; `hurry_to` leaves that out.
 * **Dragged windows** (`life/drag.rs`, setting `follows_windows`, only while it is lively): a press of the button on a window starts a
   look at the frame of that window until it is up again. Moved far enough, the figure may run after it (`Companion::follows_window`, at most
   every 5 minutes) and hops on when it rests. If the figure stands in the gap between that window and another one and the gap gets
@@ -834,6 +836,10 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   something the user told it; holidays, birthdays and round days together once each.
 * **The user** (`profile.rs`): name, birthday (day and month, never the year) and a few favourites, told in passing or answered to
   one question a day (each at most twice). On this computer only; to read and delete in the menu with the other memories.
+* **Open topics** (`open_topics.rs`, `recollection::find_open_topics`): after a talk, also a short one (only with `remembers_talks`), the model names at most
+  two things the user has ahead of them, one line `day | topic | question` each; an answer of any other form stores nothing. From 17:00 on that day, or within
+  five days after it, the figure asks once, at most one thing a day, in the greeting or in a calm moment, and not if the user told about it already. Shared by
+  all figures, 12 at most, in the context of the model unless others watch; to read and delete in the menu with the other memories.
 * **Tasks** (`tasks.rs`): "Setz Milch auf die Liste", "Milch ist erledigt", "Was steht auf der Liste?", or the page "Aufgaben".
 * **Notepad** (`notepad.rs`, page in `menu/notepad.rs`): up to 40 sheets of 20,000 characters, kept as one fact in the memory database, so
   they are in the backups; throwing one away calls `Backups::forget`. The daemon has the text. The user's typing arrives after short pauses with

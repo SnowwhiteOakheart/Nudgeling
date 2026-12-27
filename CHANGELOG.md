@@ -11,6 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - You hear the games: the pen as it draws crosses and circles in tic-tac-toe, and in four in a row how the discs rattle down and land. Switch on “Quiet sounds” in the settings for it.
 - With a language model, face and voice follow what each sentence is about: a sad sentence sounds and looks sad, a funny one cheeky.
 - You can move the settings and all other pages: take them at the top beside the title and drag them where you like.
+- Your companion remembers what you have ahead of you, such as an exam or a trip, and asks once how it went. You can look at this and delete it with its memories.
 
 ### Fixed
 
@@ -19,6 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Changed
 
 - If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it.
+- Your companion walks with more weight: it picks up speed, slows down before it stops and looks where it is going before a longer way.
 
 ## [0.10.0] - 2026-12-27
 

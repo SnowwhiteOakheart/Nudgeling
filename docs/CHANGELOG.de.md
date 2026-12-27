@@ -10,6 +10,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Die Spiele sind jetzt zu hören: bei Tic-Tac-Toe der Stift, wenn er Kreuze und Kreise zeichnet, und bei Vier gewinnt, wie die Münzen herunterfallen und aufkommen. Schalte dafür in den Einstellungen „Leise Geräusche“ ein.
 - Mit einem Sprachmodell passen Gesicht und Stimme zu jedem einzelnen Satz: Ein trauriger klingt und sieht traurig aus, ein lustiger frech.
 - Du kannst die Einstellungen und alle anderen Seiten verschieben: Fass sie oben neben dem Titel an und zieh sie, wohin du willst.
+- Deine Figur merkt sich, was du noch vorhast, zum Beispiel eine Prüfung oder eine Reise, und fragt einmal nach, wie es war. Bei den Erinnerungen kannst du das ansehen und löschen.
 
 ### Fixed
 
@@ -18,6 +19,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Changed
 
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie.
+- Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
 
 ## [0.10.0] - 2026-12-27
 
