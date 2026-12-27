@@ -173,6 +173,7 @@ texts! {
     DrinkTea: "Tee trinken", "Drink tea";
     Fish: "Angeln", "Fish";
     Sleep: "Schlafen", "Sleep";
+    Television: "Fernsehen", "Watch television";
     WorkAlong: "Mitarbeiten", "Work along";
     Notepad: "Notizblock", "Notepad";
     NewSheet: "Neues Blatt", "New sheet";
@@ -542,6 +543,7 @@ pub const fn activity(activity: Activity) -> T {
         Activity::Sleep => T::Sleep,
         Activity::Work => T::WorkAlong,
         Activity::Watch => T::WatchGame,
+        Activity::Television => T::Television,
     }
 }
 

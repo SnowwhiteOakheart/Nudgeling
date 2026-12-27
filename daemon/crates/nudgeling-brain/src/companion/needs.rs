@@ -763,7 +763,12 @@ mod tests {
             let mut needs = Needs::default();
             needs.levels.curiosity = 1.0;
             let before = needs.levels;
-            let idea = needs.choose(Some(0.25), 0, (Temperament::Curious, [0.0; 6]), &mut rng);
+            let idea = needs.choose(
+                Some(0.25),
+                0,
+                (Temperament::Curious, [0.0; PASTIMES.len()]),
+                &mut rng,
+            );
             assert_eq!(needs.levels, before, "nothing is done yet");
             match idea.action {
                 IdleAction::Stroll { share } => {

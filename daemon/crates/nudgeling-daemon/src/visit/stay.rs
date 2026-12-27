@@ -10,8 +10,8 @@ use nudgeling_brain::companion::friends::{Deed, Friend, Manner, Score, Visit, mo
 use nudgeling_brain::companion::lines::{self, fill};
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Expression, Gesture, HandstandState, Language, Locomotion, LookTarget,
-    MusicBeat, ScreenPoint, StageToDaemon, UiLanguage,
+    Activity, DaemonToStage, Expression, Film, Gesture, HandstandState, HorizontalDirection,
+    Language, Locomotion, LookTarget, MusicBeat, ScreenPoint, Show, StageToDaemon, UiLanguage,
 };
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, timeout};
@@ -23,6 +23,7 @@ use super::{
 };
 use crate::confirm::Decision;
 use crate::conversation::GuestVoice;
+use crate::discretion;
 use crate::ipc::StageHub;
 use crate::life::{Stand, bubble_ms, lock};
 use crate::perch::Percher;
@@ -47,6 +48,9 @@ const DANCE: Duration = Duration::from_secs(40);
 const DANCE_STEPS: Duration = Duration::from_secs(7);
 const SHOW_HAND: Duration = Duration::from_millis(3400);
 const TEA: Duration = Duration::from_secs(50);
+const FILM: Duration = Duration::from_secs(120);
+/// They watch without a word for so long, and begin no talk so shortly before the end.
+const WATCHES: Duration = Duration::from_secs(9);
 const READING: Duration = Duration::from_secs(50);
 const FISHING: Duration = Duration::from_secs(70);
 const SITTING: Duration = Duration::from_secs(30);
@@ -81,6 +85,8 @@ const GOSSIP: f32 = 0.35;
 const ASKS_FOR_DAY: f32 = 0.55;
 const TALKS_BETWEEN: f32 = 0.7;
 const MAKES_UP: f32 = 0.5;
+/// How often they talk about the film again, and not about something else.
+const ON_FILM: f32 = 0.55;
 
 /// Follows the music that the figure hears, as the visitor's stage hears
 /// nothing of it. Never ends as long as there is a hub.
@@ -115,6 +121,51 @@ pub(super) struct Stay<'a> {
 
 /// `None`: something came in between, mostly the user.
 type Done = Option<()>;
+
+/// What stands between the two while they do something for a while.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shared {
+    Nothing,
+    /// Its centre.
+    Table(ScreenPoint),
+    /// The foot of its middle, and what they watch.
+    Sofa(ScreenPoint, Show),
+}
+
+impl Shared {
+    /// The visitor is still where it can reach it.
+    fn is_near(self, guest: Stand) -> bool {
+        let (center, is_low) = match self {
+            Self::Nothing => return true,
+            Self::Table(center) => (center, guest.at.y > center.y),
+            Self::Sofa(middle, _) => (middle, (guest.at.y - middle.y).abs() <= EXACTLY * 2),
+        };
+        let distance = (guest.at.x - center.x).abs();
+        is_low && distance >= guest.height / 8 && distance <= guest.height * 2 / 5
+    }
+}
+
+/// How far apart they sit on the sofa: the stage's seats are 0.23 body heights
+/// from its middle.
+fn seats_apart((host, guest): (Stand, Stand)) -> i32 {
+    (host.height + guest.height) / 2 * 46 / 100
+}
+
+/// The foot of the middle of a sofa for both; `None`: they do not stand right.
+fn sofa_middle(pair: (Stand, Stand)) -> Option<ScreenPoint> {
+    let (host, guest) = pair;
+    let distance = (host.at.x - guest.at.x).abs();
+    if !on_one_floor(&pair)
+        || host.height + guest.height <= 0
+        || (distance - seats_apart(pair)).abs() > EXACTLY * 2
+    {
+        return None;
+    }
+    Some(ScreenPoint::new(
+        host.at.x.midpoint(guest.at.x),
+        host.at.y.midpoint(guest.at.y),
+    ))
+}
 
 /// A common tabletop in physical desktop pixels, reachable from both chairs.
 fn tea_table(pair: (Stand, Stand)) -> Option<ScreenPoint> {
@@ -568,7 +619,11 @@ impl Stay<'_> {
         if let Some(talk) = self.makes_up(subject, &[]).await {
             return self.recites(talk).await;
         }
-        let special = (subject != Subject::WhatIf).then_some(Fits::Story);
+        let special = match subject {
+            Subject::WhatIf => None,
+            Subject::Watching(_) => Some(Fits::Tv),
+            _ => Some(Fits::Story),
+        };
         self.talks(special, None).await
     }
 
@@ -708,6 +763,7 @@ impl Stay<'_> {
             Deed::Story => self.tell_stories().await,
             Deed::Read => self.read().await,
             Deed::Prank => self.tease().await,
+            Deed::Television => self.watch_television().await,
         }
     }
 
@@ -888,26 +944,75 @@ impl Stay<'_> {
     async fn drink_tea(&self) -> Done {
         self.line(Side::Host, Say::TeaAsk).await?;
         self.line(Side::Guest, Say::Accepts).await?;
+        let apart = |pair: (Stand, Stand)| (pair.0.height + pair.1.height) / 4;
+        let table = self.meets_at(apart, tea_table).await?;
+        let subject = self.any_subject();
+        self.together(Activity::Tea, TEA, Shared::Table(table), Some(subject))
+            .await
+    }
+
+    /// The visitor comes as close as `apart` says, on the floor. Returns what
+    /// `between` finds between the two then.
+    async fn meets_at(
+        &self,
+        apart: impl Fn((Stand, Stand)) -> i32,
+        between: impl Fn((Stand, Stand)) -> Option<ScreenPoint>,
+    ) -> Option<ScreenPoint> {
         if self.visits.life.percher().is_sitting() || self.percher.is_sitting() {
             self.gets_down().await;
         }
         let stands = || self.visits.life.stand().zip(*self.place.borrow());
-        let pair = stands()?;
-        let apart = (pair.0.height + pair.1.height) / 4;
-        self.come_near(apart, EXACTLY).await;
-        let at = timeout(Duration::from_secs(3), async {
+        self.come_near(apart(stands()?), EXACTLY).await;
+        let found = async {
             loop {
                 sleep(LOOK_EVERY).await;
-                if let Some(center) = stands().and_then(tea_table) {
-                    break center;
+                if let Some(point) = stands().and_then(&between) {
+                    break point;
                 }
             }
-        })
-        .await
-        .ok()?;
-        let subject = self.any_subject();
-        self.together(Activity::Tea, TEA, Some(at), Some(subject))
+        };
+        timeout(Duration::from_secs(3), found).await.ok()
+    }
+
+    /// Side by side on one sofa. They talk about the film, or about something
+    /// else.
+    async fn watch_television(&self) -> Done {
+        self.line(Side::Host, Say::TvAsk).await?;
+        self.line(Side::Guest, Say::Accepts).await?;
+        let middle = self.meets_at(seats_apart, sofa_middle).await?;
+        let films = u32::try_from(Film::ALL.len()).unwrap_or(1);
+        let film = Film::ALL[games::part(self.roll(), films) as usize];
+        // The television stands where there is more room.
+        let screens = self.visits.life.percher().all_screens();
+        let screen = discretion::monitor_at(&screens, middle)
+            .or_else(|| self.visits.life.place().map(|(desktop, _)| desktop))?;
+        let side = if middle.x > screen.x + screen.width / 2 {
+            HorizontalDirection::Left
+        } else {
+            HorizontalDirection::Right
+        };
+        let sofa = Shared::Sofa(middle, Show { film, side });
+        let subject = Subject::Watching(film);
+        self.together(Activity::Television, FILM, sofa, Some(subject))
             .await
+    }
+
+    /// One talk after the other until shortly before `end`, with quiet moments
+    /// in between.
+    async fn talks_about_film(&self, film: Subject, end: Instant) {
+        let mut subject = film;
+        while Instant::now() + WATCHES * 3 < end {
+            if self.chats(subject).await.is_none() {
+                // The user talks, or it is over.
+                return;
+            }
+            sleep(WATCHES).await;
+            subject = if self.roll() < ON_FILM {
+                film
+            } else {
+                self.any_subject()
+            };
+        }
     }
 
     /// Side by side, and they tell each other what they read.
@@ -915,7 +1020,8 @@ impl Stay<'_> {
         let asks = self.either();
         self.line(asks, Say::ReadAsk).await?;
         self.line(other(asks), Say::Accepts).await?;
-        self.together(Activity::Read, READING, None, Some(Subject::Book))
+        let book = Some(Subject::Book);
+        self.together(Activity::Read, READING, Shared::Nothing, book)
             .await
     }
 
@@ -933,13 +1039,14 @@ impl Stay<'_> {
         &self,
         activity: Activity,
         length: Duration,
-        at: Option<ScreenPoint>,
+        shared: Shared,
         talk_about: Option<Subject>,
     ) -> Done {
         let pastimes = self.visits.life.body().pastimes;
-        let result = match at {
-            Some(table) => pastimes.serve_tea(table, length),
-            None => pastimes.start(activity, length),
+        let (result, at, show) = match shared {
+            Shared::Nothing => (pastimes.start(activity, length), None, None),
+            Shared::Table(at) => (pastimes.serve_tea(at, length), Some(at), None),
+            Shared::Sofa(at, show) => (pastimes.share_sofa(at, show, length), Some(at), Some(show)),
         };
         if let Err(err) = result {
             tracing::debug!(%err, ?activity, "not together");
@@ -947,17 +1054,12 @@ impl Stay<'_> {
         }
         self.visits
             .guests
-            .send(DaemonToStage::StartActivity { activity, at });
+            .send(DaemonToStage::StartActivity { activity, at, show });
+        let end = Instant::now() + length;
         let done = async {
             while pastimes.doing() == Some(activity) {
-                if let Some(center) = at
-                    && self.place.borrow().is_none_or(|guest| {
-                        let distance = (guest.at.x - center.x).abs();
-                        distance < guest.height / 8
-                            || distance > guest.height * 2 / 5
-                            || guest.at.y <= center.y
-                    })
-                {
+                let guest = *self.place.borrow();
+                if shared != Shared::Nothing && !guest.is_some_and(|g| shared.is_near(g)) {
                     break;
                 }
                 sleep(LOOK_EVERY).await;
@@ -975,7 +1077,11 @@ impl Stay<'_> {
         let talks = async {
             if let Some(subject) = talk_about {
                 sleep(PAUSE / 2).await;
-                self.chats(subject).await;
+                if matches!(shared, Shared::Sofa(..)) {
+                    self.talks_about_film(subject, end).await;
+                } else {
+                    self.chats(subject).await;
+                }
             }
         };
         let (lasted, ()) = tokio::join!(lasts, talks);
@@ -1028,7 +1134,12 @@ impl Stay<'_> {
         self.line(Side::Guest, Say::Accepts).await?;
         self.sit_together(FISHING).await?;
         let done = self
-            .together(Activity::Fish, FISHING, None, Some(self.any_subject()))
+            .together(
+                Activity::Fish,
+                FISHING,
+                Shared::Nothing,
+                Some(self.any_subject()),
+            )
             .await;
         self.gets_down().await;
         done
@@ -1116,6 +1227,31 @@ async fn held(hub: &StageHub) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_fit_on_the_sofa_whatever_their_size() {
+        for (h, g) in [(320, 320), (320, 240), (150, 200)] {
+            let stand = |x, height| Stand {
+                at: ScreenPoint::new(x, 900),
+                height,
+            };
+            let host = stand(-700, h);
+            let apart = seats_apart((host, stand(0, g)));
+            let guest = stand(-700 - apart, g);
+            let middle = sofa_middle((host, guest)).expect("a sofa");
+            assert_eq!(middle, ScreenPoint::new((-1400 - apart) / 2, 900));
+            let show = Show {
+                film: Film::Ocean,
+                side: HorizontalDirection::Left,
+            };
+            let sofa = Shared::Sofa(middle, show);
+            assert!(sofa.is_near(guest), "{h} {g}");
+            assert!(!sofa.is_near(stand(-700 - 3 * apart, g)));
+            let mut above = guest;
+            above.at.y -= 300;
+            assert!(!sofa.is_near(above) && sofa_middle((host, above)).is_none());
+        }
+    }
 
     #[test]
     fn shared_table_needs_two_nearby_seats_on_one_floor() {

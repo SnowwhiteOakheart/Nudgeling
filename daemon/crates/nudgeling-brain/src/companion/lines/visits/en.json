@@ -109,6 +109,12 @@
       ["I'm reading a book about a dragon who is afraid of fire.", "Poor thing! I hope it finds a friend with a bucket."],
       ["Once upon a time there was a star that would rather be a lamp.", "Then somebody switched it on, and it was so happy that it flickered."],
       ["I'm making up a story: a ship sails across the taskbar …", "… and discovers an island made of icons!"]
+    ],
+    "tv": [
+      ["Scoot over, it's getting exciting!", "Only if you share the popcorn."],
+      ["I already know how this ends!", "Shh! Don't tell me!"],
+      ["What would you do in their place?", "Eat some popcorn first."],
+      ["The music sounds strange. Something is about to happen!", "I'll cover my eyes, just in case."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["Yes, exactly!", "You guessed it!"],
     "story_ask": ["Come on, let's tell each other something!", "I really have to tell you something."],
     "read_ask": ["Shall we read together for a bit?", "I have two books. Sit down with me!"],
+    "tv_ask": ["There's room for two on the sofa. Shall we watch a film?", "A film is about to start. Come and sit with me!"],
     "prank_idea": ["Psst … shall we play a prank on the human out there?", "Hey, I have a cheeky idea …"],
     "prank_agrees": ["Oh yes! But quietly!", "Hehe, I'll do it!"],
     "prank_done": ["Did you see that face? Hehe!", "It wasn't us. Honestly!"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "Next time you'll never guess me! Bye!", "recall": "Charades with {name} was so funny!"},
     "story": {"bye": "Your stories are the best. See you soon!", "recall": "{name} tells the loveliest stories."},
     "read": {"bye": "I have to go home, my book is so exciting!", "recall": "Reading next to {name} is cosy."},
-    "prank": {"bye": "I was never here if anyone asks! Hehe, bye!", "recall": "{name} and I played a prank. Psst!"}
+    "prank": {"bye": "I was never here if anyone asks! Hehe, bye!", "recall": "{name} and I played a prank. Psst!"},
+    "television": {"bye": "That film was great! Next time I'll pick one. Bye!", "recall": "On the sofa with {name}, every film is good."}
   },
   "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star", "a little lantern"],
   "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups"}

@@ -1,5 +1,5 @@
 //! Relaxed poses: sitting on the floor with its back against something,
-//! leaning beside it and lying on its belly on an edge. Laid over the idle
+//! leaning beside it, lying on its belly on an edge and on its back on a sofa. Laid over the idle
 //! clip, all in model space; distances in body heights.
 
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -18,6 +18,9 @@ const TAKES_S: f32 = 0.7;
 /// Middle of the hips above the ground.
 const SITS_AT: f32 = 0.085;
 const LIES_AT: f32 = 0.075;
+const RECLINES_AT: f32 = 0.08;
+/// How far its trunk is tipped back on a sofa (radians).
+const RECLINES: f32 = 1.0;
 /// Lying: how far the joint of an elbow is above what the elbow rests on, how steep the forearms are (1 = upright), and
 /// how far below the middle of the head the hands hold the chin.
 const ELBOW: f32 = 0.02;
@@ -37,6 +40,9 @@ pub(crate) enum Lounging {
     Beside(bool),
     /// Lies on its belly, the chin in its hands.
     Belly,
+    /// Lies on its back, propped up by the arm of a sofa: one hand behind its
+    /// head, the other one on its belly.
+    Back,
 }
 
 impl Lounging {
@@ -46,6 +52,7 @@ impl Lounging {
             BodyState::LeanLeft => Some(Self::Beside(true)),
             BodyState::LeanRight => Some(Self::Beside(false)),
             BodyState::LieOnBelly => Some(Self::Belly),
+            BodyState::Recline => Some(Self::Back),
             _ => None,
         }
     }
@@ -83,7 +90,7 @@ impl Lounge {
     /// How far its skirt lies as on a seat.
     pub(crate) fn seated(&self) -> f32 {
         match self.now() {
-            Some((Lounging::Floor, weight)) => weight,
+            Some((Lounging::Floor | Lounging::Back, weight)) => weight,
             _ => 0.0,
         }
     }
@@ -114,6 +121,7 @@ impl Lounge {
         let (behind, before, up) = match pose {
             Lounging::Floor => (0.16, 0.5, 0.56),
             Lounging::Belly => (0.36, 0.5, 0.4),
+            Lounging::Back => (0.48, 0.5, 0.48),
             Lounging::Beside(_) => return None,
         };
         let side: f32 = if ahead < 0.0 { -1.0 } else { 1.0 };
@@ -132,6 +140,7 @@ impl Lounge {
         };
         match pose {
             Lounging::Floor => sit_down(skeleton, height, self.is_mirrored, weight),
+            Lounging::Back => lie_back(skeleton, height, self.is_mirrored, self.time, weight),
             Lounging::Beside(is_left) => cross_ankles(skeleton, height, is_left, weight),
             Lounging::Belly => {
                 skeleton.rotate_bone(B::Hips, Vec3::X, -0.12 * weight);
@@ -173,6 +182,32 @@ impl Lounge {
                     solve_limb(skeleton, arm, on, weight, pole);
                     let fingers = Vec3::new(-out * 0.25, -0.35, 1.0).normalize();
                     aim_hand(skeleton, is_left, fingers, Vec3::NEG_Y, weight * 0.8);
+                }
+                Lounging::Back => {
+                    let (Some(hips), Some(chest), Some(head)) = (
+                        bone(skeleton, B::Hips),
+                        bone(skeleton, B::Chest),
+                        skeleton.bone(B::Head),
+                    ) else {
+                        continue;
+                    };
+                    // Away from the back it lies on.
+                    let up = (chest - hips).normalize_or(Vec3::Y);
+                    let front = Vec3::X.cross(up);
+                    // The arm at the back of the sofa goes behind the head.
+                    if is_left == self.is_mirrored {
+                        let on = hips.lerp(chest, 0.45)
+                            + (front * 0.085 + Vec3::X * out * 0.02) * height;
+                        solve_limb(skeleton, arm, on, weight, Vec3::new(out, -0.3, -0.4));
+                        let fingers = Vec3::new(-out, 0.1, 0.25).normalize();
+                        aim_hand(skeleton, is_left, fingers, -front, weight);
+                    } else {
+                        let head = skeleton.at(head);
+                        let on = head + (Vec3::X * out * 0.05 - front * 0.05 + up * 0.03) * height;
+                        solve_limb(skeleton, arm, on, weight, Vec3::new(out, 0.5, -0.1));
+                        let fingers = (Vec3::X * -out + up * 0.3).normalize();
+                        aim_hand(skeleton, is_left, fingers, front, weight);
+                    }
                 }
                 Lounging::Beside(_) => {
                     let Some(hips) = bone(skeleton, B::Hips) else {
@@ -292,6 +327,43 @@ fn sit_down(skeleton: &mut Skeleton, height: f32, is_mirrored: bool, weight: f32
             (Vec3::new(out * 0.055, 0.045, 0.27), 0.0)
         };
         let pole = Vec3::new(out * 0.12, 1.0, 0.1);
+        solve_limb(skeleton, bones, ankle * height, weight, pole);
+        if let Some(foot) = skeleton.bone(bones[2]) {
+            let flat = Quat::from_rotation_x(toes) * skeleton.rest_turns[foot];
+            skeleton.set_turn(foot, skeleton.turn(foot).slerp(flat, weight));
+        }
+    }
+}
+
+/// The back rests at an angle on the arm of the sofa, one leg is stretched out,
+/// the knee of the other one is up a little and sways.
+fn lie_back(skeleton: &mut Skeleton, height: f32, is_mirrored: bool, time: f32, weight: f32) {
+    let Some(hips) = skeleton.bone(B::Hips) else {
+        return;
+    };
+    let at = skeleton.at(hips);
+    let down = Vec3::new(0.0, RECLINES_AT * height, 0.0);
+    skeleton.move_to(hips, at.lerp(down, weight));
+    skeleton.rotate(hips, Quat::from_rotation_x(-RECLINES * weight));
+    skeleton.rotate_bone(B::Spine, Vec3::X, 0.12 * weight);
+    skeleton.rotate_bone(B::Chest, Vec3::X, 0.14 * weight);
+    skeleton.rotate_bone(B::Neck, Vec3::X, 0.3 * weight);
+    for is_left in [true, false] {
+        let out = side(is_left);
+        let bones = LEGS[usize::from(is_left)];
+        // The leg at the back of the sofa is the one drawn up.
+        let is_up = is_left != is_mirrored;
+        let sway = if is_up {
+            0.02 * (time * 0.8).sin()
+        } else {
+            0.0
+        };
+        let (ankle, toes) = if is_up {
+            (Vec3::new(out * 0.05, 0.045, 0.33), -0.1)
+        } else {
+            (Vec3::new(out * 0.045, 0.04, 0.485), -1.1)
+        };
+        let pole = Vec3::new(out * (0.15 + sway * 4.0), 1.0, 0.1);
         solve_limb(skeleton, bones, ankle * height, weight, pole);
         if let Some(foot) = skeleton.bone(bones[2]) {
             let flat = Quat::from_rotation_x(toes) * skeleton.rest_turns[foot];

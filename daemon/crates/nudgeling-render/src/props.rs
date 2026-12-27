@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
-use nudgeling_figure::rig::{Prop, PropMesh, PropShape};
+use nudgeling_figure::rig::{GLOWS, Prop, PropMesh, PropShape};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{Buffer, BufferUsages, Device, Queue, RenderPass, RenderPipeline};
 
@@ -137,7 +137,11 @@ impl Props {
                         linear(r),
                         linear(g),
                         linear(b),
-                        if is_soft { -a.min(1.0) } else { a.min(1.0) },
+                        match (is_soft, a > 1.0) {
+                            (true, _) => -a.min(1.0),
+                            (false, true) => GLOWS,
+                            (false, false) => a,
+                        },
                     ],
                 },
             });

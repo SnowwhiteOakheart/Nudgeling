@@ -29,6 +29,8 @@ pub struct Ambience {
     evening: f32,
     lamp: f32,
     time: f32,
+    /// Side and color of the light from a television.
+    screen: Option<(f32, Vec3)>,
 }
 
 impl Ambience {
@@ -58,6 +60,11 @@ impl Ambience {
         self.lamp = move_toward(self.lamp, lit, delta / LIT_S);
     }
 
+    /// The light of a television on this side (-1 left, 1 right).
+    pub const fn shine(&mut self, screen: Option<(f32, Vec3)>) {
+        self.screen = screen;
+    }
+
     /// The lantern comes or goes.
     #[must_use]
     pub fn is_changing(&self) -> bool {
@@ -76,7 +83,7 @@ impl Ambience {
         let lamp = smoothstep(0.0, 1.0, self.lamp);
         let mix = |from: Vec3, to: Vec3| from.lerp(to, e);
         let fill = mix(day.fill.color, vec3(0.13, 0.115, 0.15));
-        Lights {
+        let lights = Lights {
             key: Light {
                 direction: day.key.direction,
                 color: mix(day.key.color, vec3(0.6, 0.45, 0.31)) * (1.0 - 0.25 * lamp),
@@ -92,6 +99,22 @@ impl Ambience {
             },
             sky: mix(day.sky, vec3(0.2, 0.175, 0.19)),
             ground: mix(day.ground, vec3(0.125, 0.1, 0.09)),
+        };
+        let Some((side, color)) = self.screen else {
+            return lights;
+        };
+        // By day one hardly sees it.
+        let share = 0.35 + 0.5 * e;
+        Lights {
+            fill: Light {
+                direction: lights
+                    .fill
+                    .direction
+                    .lerp(vec3(side * 0.85, 0.1, 0.5), share)
+                    .normalize_or(Vec3::Z),
+                color: lights.fill.color + color * (0.1 + 0.3 * e),
+            },
+            ..lights
         }
     }
 

@@ -36,6 +36,10 @@ fn fs_prop(in: VertexOut) -> @location(0) vec4<f32> {
         let fade = max(1.0 - dot(in.local, in.local), 0.0);
         return premultiplied(in.color.rgb, -in.color.a * fade * fade);
     }
+    if in.color.a > 1.5 {
+        // A screen: it shines by itself.
+        return vec4(in.color.rgb, 1.0);
+    }
     let n = safe_normal(in.normal);
     // Wrapped around, so that small things do not get a black side.
     let key = dot(n, frame.key_dir.xyz) * 0.4 + 0.6;

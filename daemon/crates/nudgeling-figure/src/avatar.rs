@@ -274,7 +274,8 @@ impl Avatar {
             | BodyState::SitOnFloor
             | BodyState::LeanLeft
             | BodyState::LeanRight
-            | BodyState::LieOnBelly => Role::Idle,
+            | BodyState::LieOnBelly
+            | BodyState::Recline => Role::Idle,
         };
         self.body.play(role);
     }
@@ -297,7 +298,8 @@ impl Avatar {
             | BodyState::SitOnFloor
             | BodyState::LeanLeft
             | BodyState::LeanRight
-            | BodyState::LieOnBelly => Some(Wish::Folded),
+            | BodyState::LieOnBelly
+            | BodyState::Recline => Some(Wish::Folded),
             // In the way of a friend's arms.
             BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
             BodyState::Idle if self.prone > 0.1 || self.tumble != Tumble::default() => {

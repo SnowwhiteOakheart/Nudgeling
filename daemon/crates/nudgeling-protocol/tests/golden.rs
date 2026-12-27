@@ -9,13 +9,13 @@ use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
     BallRole, BallState, BallThrow, BlossomColor, BoardMoment, BoardResult, CarryState, CatchItem,
     CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice,
-    FirstItem, FirstPhoto, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand,
+    Film, FirstItem, FirstPhoto, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand,
     HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
     Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
     NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Posture, QuietHours, Ride, ScreenPoint,
-    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Shown, SkillItem, StageGame, StageToDaemon,
-    TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem,
-    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
+    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, StageGame,
+    StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme,
+    VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -612,6 +612,7 @@ fn watches_a_game() {
         &DaemonToStage::StartActivity {
             activity: Activity::Watch,
             at: Some(ScreenPoint::new(-960, 540)),
+            show: None,
         },
         json!({"type": "start_activity", "activity": "watch", "at": {"x": -960, "y": 540}}),
     );
@@ -623,6 +624,7 @@ fn activities() {
         &DaemonToStage::StartActivity {
             activity: Activity::Tea,
             at: Some(ScreenPoint::new(-480, 732)),
+            show: None,
         },
         json!({"type":"start_activity","activity":"tea","at":{"x":-480,"y":732}}),
     );
@@ -632,9 +634,14 @@ fn activities() {
         (Activity::Fish, "fish"),
         (Activity::Sleep, "sleep"),
         (Activity::Work, "work"),
+        (Activity::Television, "television"),
     ] {
         assert_daemon(
-            &DaemonToStage::StartActivity { activity, at: None },
+            &DaemonToStage::StartActivity {
+                activity,
+                at: None,
+                show: None,
+            },
             json!({"type": "start_activity", "activity": name}),
         );
     }
@@ -642,6 +649,27 @@ fn activities() {
         &DaemonToStage::StopActivity,
         json!({"type": "stop_activity"}),
     );
+}
+
+#[test]
+fn an_evening_on_the_sofa() {
+    for (film, name) in Film::ALL
+        .into_iter()
+        .zip(["space", "ocean", "western", "castle", "race", "mystery"])
+    {
+        assert_daemon(
+            &DaemonToStage::StartActivity {
+                activity: Activity::Television,
+                at: Some(ScreenPoint::new(900, 1040)),
+                show: Some(Show {
+                    film,
+                    side: HorizontalDirection::Right,
+                }),
+            },
+            json!({"type": "start_activity", "activity": "television", "at": {"x": 900, "y": 1040},
+                "show": {"film": name, "side": "right"}}),
+        );
+    }
 }
 
 #[test]

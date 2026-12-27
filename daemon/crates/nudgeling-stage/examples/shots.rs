@@ -570,6 +570,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type":"start_activity","activity":activity}))?;
                 s.play(if name == "cup" { 1.0 } else { 16.9 });
             }
+            // "sofa@s", "sofa_left@s", "sofa_host@s", "sofa_guest@s", with "_<film>" before
+            // the "@"; alone it sits or lies as chance has it.
+            sofa if sofa.starts_with("sofa") => {
+                let (what, at) = sofa.split_once('@').unwrap_or((sofa, "6"));
+                let part = |name: &str| what.split('_').any(|part| part == name);
+                let films = ["space", "ocean", "western", "castle", "race", "mystery"];
+                let film = films.into_iter().find(|film| part(film)).unwrap_or("space");
+                let side = if part("left") { "left" } else { "right" };
+                let mut start = json!({"type":"start_activity","activity":"television",
+                    "show":{"film":film,"side":side}});
+                if part("big") {
+                    s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                        "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
+                        "barge_in": false, "needs_name": false}))?;
+                    s.play(1.0);
+                }
+                if part("evening") {
+                    s.tell(json!({"type": "set_light", "evening": 1.0}))?;
+                }
+                if part("host") || part("guest") {
+                    let mut own = s.stage.anchor().x as i32;
+                    if part("guest") {
+                        own = 1000;
+                        s.tell(json!({"type":"move_avatar","action_id":0,"speed_px_per_s":720.0,
+                            "target":{"x":own,"y":1040},"locomotion":"walk"}))?;
+                        s.play(5.0);
+                    }
+                    let half = (s.stage.height_px() * 0.23) as i32;
+                    let half = if part("guest") { -half } else { half };
+                    start["at"] = json!({"x": own + half, "y": 1040});
+                }
+                s.tell(start)?;
+                s.play(at.parse::<f32>()?);
+            }
             // Large, to see how the hands hold it.
             // "read_close@7.4": so long after it began, to see it turn a page;
             // "watch_close@2.6": with popcorn at its mouth.

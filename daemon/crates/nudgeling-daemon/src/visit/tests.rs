@@ -321,6 +321,7 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
                     DaemonToStage::StartActivity {
                         activity: nudgeling_protocol::Activity::Tea,
                         at,
+                        ..
                     } => Some(*at),
                     _ => None,
                 })
@@ -332,6 +333,25 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
             "{seed}: {served:?}"
         );
         assert_eq!(served, tables(&seen.guest));
+        let films = |messages: &[DaemonToStage]| {
+            messages
+                .iter()
+                .filter_map(|message| match message {
+                    DaemonToStage::StartActivity {
+                        activity: nudgeling_protocol::Activity::Television,
+                        at,
+                        show,
+                    } => Some((*at, *show)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let watched = films(&seen.host);
+        assert!(
+            matches!(watched.as_slice(), [] | [(Some(_), Some(_))]),
+            "{seed}: {watched:?}"
+        );
+        assert_eq!(watched, films(&seen.guest));
         let took = started.elapsed();
         assert!(took > MINUTE && took < LONGEST_VISIT, "{seed}: {took:?}");
         let (host, guest) = (Played::bubbles(&seen.host), Played::bubbles(&seen.guest));

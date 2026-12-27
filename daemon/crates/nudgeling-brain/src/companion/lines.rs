@@ -181,6 +181,8 @@ topics! {
     Read,
     /// Begins to drink tea.
     Tea,
+    /// Turns on the television.
+    Television,
     /// Begins to fish.
     Fish,
     /// Falls asleep.
@@ -189,6 +191,8 @@ topics! {
     ReadDone,
     /// Finished its tea.
     TeaDone,
+    /// Turns the television off.
+    TelevisionDone,
     /// Stops fishing.
     FishDone,
     /// Wants to be petted.

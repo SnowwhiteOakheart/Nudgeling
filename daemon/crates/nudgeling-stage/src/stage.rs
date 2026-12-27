@@ -422,6 +422,7 @@ impl Stage {
             && !self.bedtime.is_playing()
             && !self.corner.is_playing()
             && !self.closeup.is_playing()
+            && self.pastime.area(&self.controller).is_none()
         {
             props.extend(shadows::props(&self.controller, self.light.evening()));
         }
@@ -1112,7 +1113,8 @@ impl Stage {
         self.update_shoes(delta);
         let c = &mut self.controller;
         let more = self.doorway.area(c).or(self.board.area());
-        if let Some(area) = more.or(self.toss.area()) {
+        let more = more.or(self.toss.area());
+        if let Some(area) = more.or(self.pastime.area(c)) {
             c.space.show_also(Some(area));
         }
         let has_room = !self.bedtime.is_playing()
@@ -1123,6 +1125,7 @@ impl Stage {
         self.keepsakes.update(delta, has_room, c);
         let reads = has_room && self.pastime.is_reading();
         self.light.update(delta, reads);
+        self.light.shine(self.pastime.screen_light());
         // Its hands are busy otherwise.
         let may_point = has_room
             && self.pastime.props().is_empty()

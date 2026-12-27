@@ -9,7 +9,7 @@ use anyhow::{Context as _, bail};
 use futures_util::StreamExt as _;
 use nudgeling_brain::companion::friends::{Deed, Manner};
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
-use nudgeling_protocol::{Language, UiLanguage};
+use nudgeling_protocol::{Film, Language, UiLanguage};
 
 /// Lines of a talk.
 const LINES: std::ops::RangeInclusive<usize> = 2..=8;
@@ -62,6 +62,8 @@ pub(super) enum Subject {
     Story,
     /// What would be if.
     WhatIf,
+    /// The film they are watching on the sofa right now.
+    Watching(Film),
     /// Anything, while they play this.
     Playing(Deed),
 }
@@ -120,7 +122,7 @@ impl Subject {
     const fn lines(self) -> usize {
         match self {
             Self::Day | Self::WhatIf => 4,
-            Self::Film | Self::Book | Self::Playing(_) => 6,
+            Self::Film | Self::Book | Self::Watching(_) | Self::Playing(_) => 6,
             Self::Story => 8,
         }
     }
@@ -151,6 +153,13 @@ impl Subject {
                 Self::WhatIf => "Sie spinnen eine verrückte Frage weiter, die mit „Was wäre, wenn“ \
                                  beginnt."
                     .into(),
+                Self::Watching(film) => format!(
+                    "Sie sitzen nebeneinander auf dem Sofa und schauen im Fernsehen einen Film mit \
+                     {}. Der Film läuft gerade. Sie reden über das, was sie eben gesehen haben: \
+                     staunen, raten, wie es weitergeht, machen Witze oder sagen, was sie selbst \
+                     tun würden. Wie er ausgeht, wissen sie nicht.",
+                    shown(film, prompts)
+                ),
                 Self::Playing(deed) => format!(
                     "Sie spielen gerade {} und plaudern nebenher über etwas anderes. Wer gewinnt, \
                      ist noch offen, einzelne Züge kommen nicht vor.",
@@ -171,6 +180,13 @@ impl Subject {
                                 on, with a surprise and a proper ending."
                     .into(),
                 Self::WhatIf => "They spin out a crazy question that begins with “What if”.".into(),
+                Self::Watching(film) => format!(
+                    "They sit side by side on the sofa and watch a film on television with {}. The \
+                     film is on right now. They talk about what they have just seen: they marvel, \
+                     guess what comes next, joke or say what they would do themselves. They do not \
+                     know how it ends.",
+                    shown(film, prompts)
+                ),
                 Self::Playing(deed) => format!(
                     "They are playing {} right now and chat about something else meanwhile. Who \
                      wins is still open; single moves do not come up.",
@@ -178,6 +194,33 @@ impl Subject {
                 ),
             },
         }
+    }
+}
+
+/// What the stage shows in this film.
+const fn shown(film: Film, prompts: UiLanguage) -> &'static str {
+    match film {
+        Film::Space => prompts.pick(
+            "einer kleinen Rakete, die an Sternen und einem Planeten mit Ringen vorbeifliegt",
+            "a small rocket that flies past stars and a planet with rings",
+        ),
+        Film::Ocean => prompts.pick(
+            "bunten Fischen, Luftblasen und einem großen Wal unter Wasser",
+            "colorful fish, bubbles and a big whale under water",
+        ),
+        Film::Western => prompts.pick(
+            "jemandem, der auf einem Pferd durch die Wüste in die Abendsonne galoppiert",
+            "somebody who gallops on a horse through the desert into the evening sun",
+        ),
+        Film::Castle => prompts.pick(
+            "einer Burg bei Nacht, über der ein grüner Drache kreist und Feuer speit",
+            "a castle at night and a green dragon that circles above it and breathes fire",
+        ),
+        Film::Race => prompts.pick("einem spannenden Autorennen", "an exciting car race"),
+        Film::Mystery => prompts.pick(
+            "jemandem mit Hut und Taschenlampe, der nachts in einer dunklen Straße Spuren sucht",
+            "somebody with a hat and a torch who looks for clues in a dark street at night",
+        ),
     }
 }
 

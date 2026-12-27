@@ -627,7 +627,11 @@ impl Running {
         };
         moves.send.push(match ACTS[act].show {
             Show::Gesture(gesture) => DaemonToStage::PlayGesture { gesture },
-            Show::Activity(activity) => DaemonToStage::StartActivity { activity, at: None },
+            Show::Activity(activity) => DaemonToStage::StartActivity {
+                activity,
+                at: None,
+                show: None,
+            },
         });
         moves.send.extend(self.board());
         // The first round was just announced.

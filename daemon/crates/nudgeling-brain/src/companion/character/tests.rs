@@ -191,3 +191,14 @@ fn tells_the_menu_and_the_model() {
     let note = figure(NIA).character_note(UiLanguage::En).expect("a note");
     assert!(note.contains("very cheeky"), "{note}");
 }
+
+#[test]
+fn a_nature_from_before_there_was_a_television_is_kept() {
+    let mut nature = Nature::default();
+    nature.pastimes[1] = 0.25;
+    nature.shift[2] = 0.125;
+    let mut json = serde_json::to_value(&nature).expect("JSON");
+    json["pastimes"].as_array_mut().expect("a list").pop();
+    let read: Nature = serde_json::from_value(json).expect("still readable");
+    assert_eq!(read, nature);
+}

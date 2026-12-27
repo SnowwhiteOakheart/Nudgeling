@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use jiff::civil::Date;
 use nudgeling_protocol::{Activity, Food, UiLanguage};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::friends::Manner;
 use super::needs::{Character as _, Taste, Temperament};
@@ -221,6 +221,16 @@ fn key(file: &str) -> String {
     name.to_lowercase()
 }
 
+/// There may have been fewer pastimes when this was stored.
+fn as_many_as_now<'de, D: Deserializer<'de>>(stored: D) -> Result<[f32; PASTIMES.len()], D::Error> {
+    let stored = Vec::<f32>::deserialize(stored)?;
+    let mut pastimes = [0.0; PASTIMES.len()];
+    for (now, before) in pastimes.iter_mut().zip(stored) {
+        *now = before;
+    }
+    Ok(pastimes)
+}
+
 /// What became of a figure so far.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -235,7 +245,8 @@ pub struct Nature {
     /// the days it last did.
     foods: [f32; FOODS],
     fed_on: [Option<Date>; FOODS],
-    /// The same for what it does for minutes.
+    /// The same for what it does for minutes, in the order of [`PASTIMES`].
+    #[serde(deserialize_with = "as_many_as_now")]
     pastimes: [f32; PASTIMES.len()],
     /// What it wants to achieve.
     pub(super) goals: Goals,

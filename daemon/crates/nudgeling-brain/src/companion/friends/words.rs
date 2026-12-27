@@ -61,6 +61,8 @@ pub enum Fits {
     Dreamy,
     /// They tell each other a story, or of a film or a book.
     Story,
+    /// They watch a film together.
+    Tv,
 }
 
 /// A single line and what it is for.
@@ -192,6 +194,8 @@ pub enum Say {
     StoryAsk,
     /// Shall they read?
     ReadAsk,
+    /// Shall they watch a film?
+    TvAsk,
     /// Has an idea for a prank on the user.
     PrankIdea,
     /// Agrees to it.
@@ -396,7 +400,7 @@ mod tests {
         }
         // One of each at the end of its list: the file holds as many names.
         assert_eq!(words.lines.len(), Say::Misses as usize + 1);
-        assert_eq!(words.pairs.len(), Fits::Story as usize + 1);
+        assert_eq!(words.pairs.len(), Fits::Tv as usize + 1);
         assert_eq!(words.tells.len(), Tell::Nothing as usize + 1);
         assert_eq!(words.presents.len(), super::super::PRESENTS);
     }

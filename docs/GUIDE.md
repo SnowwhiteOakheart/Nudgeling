@@ -75,8 +75,8 @@ you talked about only gets in if it may remember conversations.
 * reminders that come back ("Remind me every two hours to drink", "Remind me every Monday at 8 to take out the bins")
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
-* reading, tea, fishing, working along, dancing
-* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games and ball, compete, dance or have tea
+* reading, tea, fishing, working along, dancing, watching television on the sofa ("Watch TV")
+* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games and ball, compete, dance, have tea or watch a film on the sofa
 
 **Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
 ([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With a text or a

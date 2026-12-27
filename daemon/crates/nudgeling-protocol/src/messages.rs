@@ -612,9 +612,13 @@ pub enum DaemonToStage {
     StartActivity {
         /// What.
         activity: Activity,
-        /// The watched point for `watch`, or the centre of a shared tabletop for `tea`.
+        /// The watched point for `watch`, the centre of a shared tabletop for `tea`, or
+        /// the foot of the middle of a shared sofa for `television`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<ScreenPoint>,
+        /// What is on, for `television`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        show: Option<Show>,
     },
 
     /// End the activity, if there is one.
@@ -2373,6 +2377,47 @@ pub enum Activity {
     Work,
     /// Watches the user play, with popcorn.
     Watch,
+    /// Watches a film on television, on a sofa.
+    Television,
+}
+
+/// What is on television, and where the set stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Show {
+    /// The kind of film.
+    pub film: Film,
+    /// Side of the sofa the set stands on.
+    pub side: HorizontalDirection,
+}
+
+/// Kinds of films; the stage has moving pictures for each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Film {
+    /// A rocket among the stars.
+    Space,
+    /// Fish, bubbles and a whale.
+    Ocean,
+    /// A rider in the evening sun.
+    Western,
+    /// A castle at night and a dragon.
+    Castle,
+    /// A car race.
+    Race,
+    /// Somebody with a torch in a dark street.
+    Mystery,
+}
+
+impl Film {
+    /// All of them.
+    pub const ALL: [Self; 6] = [
+        Self::Space,
+        Self::Ocean,
+        Self::Western,
+        Self::Castle,
+        Self::Race,
+        Self::Mystery,
+    ];
 }
 
 /// When the models leave the graphics card to a game.

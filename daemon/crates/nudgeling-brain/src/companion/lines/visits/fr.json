@@ -109,6 +109,12 @@
       ["Je lis un livre sur un dragon qui a peur du feu.", "Le pauvre ! Pourvu qu'il trouve un ami avec un seau."],
       ["Il était une fois une étoile qui aurait préféré être une lampe.", "Alors quelqu'un l'a allumée, et elle a clignoté de joie."],
       ["J'invente une histoire : un bateau navigue sur la barre des tâches …", "… et découvre une île faite d'icônes !"]
+    ],
+    "tv": [
+      ["Pousse-toi un peu, ça devient passionnant !", "Seulement si tu partages le pop-corn."],
+      ["Je sais déjà comment ça finit !", "Chut ! Ne dis rien !"],
+      ["Tu ferais quoi à leur place ?", "Je mangerais d'abord du pop-corn."],
+      ["La musique devient bizarre. Il va se passer quelque chose !", "Je me cache déjà les yeux."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["Oui, exactement !", "Bien deviné !"],
     "story_ask": ["Viens, on se raconte quelque chose !", "Il faut absolument que je te raconte quelque chose."],
     "read_ask": ["On lit un peu ensemble ?", "J'ai deux livres. Assieds-toi avec moi !"],
+    "tv_ask": ["Il y a de la place pour deux sur le canapé. On regarde un film ?", "Un film va commencer. Viens t'asseoir avec moi !"],
     "prank_idea": ["Psst … on fait une farce à l'humain là dehors ?", "Dis, j'ai une idée coquine …"],
     "prank_agrees": ["Oh oui ! Mais sans bruit !", "Hihi, je m'en charge !"],
     "prank_done": ["Tu as vu sa tête ? Hihi !", "Ce n'était pas nous. Promis !"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "La prochaine fois, tu ne devineras jamais ! Salut !", "recall": "Les charades avec {name}, c'était si drôle !"},
     "story": {"bye": "Tes histoires sont les meilleures. À bientôt !", "recall": "{name} raconte les plus belles histoires."},
     "read": {"bye": "Je rentre, mon livre est trop passionnant !", "recall": "Lire à côté de {name}, c'est douillet."},
-    "prank": {"bye": "Si on demande, je n'étais pas là ! Hihi, salut !", "recall": "{name} et moi avons fait une farce. Chut !"}
+    "prank": {"bye": "Si on demande, je n'étais pas là ! Hihi, salut !", "recall": "{name} et moi avons fait une farce. Chut !"},
+    "television": {"bye": "Ce film était génial ! La prochaine fois, c'est moi qui choisis. Salut !", "recall": "Sur le canapé avec {name}, tous les films sont bons."}
   },
   "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier", "une petite lanterne"],
   "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes"}

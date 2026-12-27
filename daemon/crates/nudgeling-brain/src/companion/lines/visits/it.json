@@ -109,6 +109,12 @@
       ["Leggo un libro su un drago che ha paura del fuoco.", "Poverino! Speriamo che trovi un amico con un secchio."],
       ["C'era una volta una stella che voleva essere una lampada.", "Poi qualcuno l'accese, e lei tremolò di gioia."],
       ["Invento una storia: una nave naviga sulla barra delle applicazioni …", "… e scopre un'isola fatta di icone!"]
+    ],
+    "tv": [
+      ["Fammi posto, adesso viene il bello!", "Solo se dividi i popcorn."],
+      ["So già come va a finire!", "Shh! Non dirmelo!"],
+      ["Tu che cosa faresti al posto loro?", "Prima mangerei i popcorn."],
+      ["La musica si fa strana. Sta per succedere qualcosa!", "Io intanto mi copro gli occhi."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["Sì, esatto!", "Indovinato!"],
     "story_ask": ["Dai, raccontiamoci qualcosa!", "Devo assolutamente raccontarti una cosa."],
     "read_ask": ["Leggiamo un po' insieme?", "Ho due libri. Siediti con me!"],
+    "tv_ask": ["Sul divano c'è posto per due. Guardiamo un film?", "Sta per iniziare un film. Siediti qui con me!"],
     "prank_idea": ["Psst … facciamo uno scherzo all'umano là fuori?", "Senti, ho un'idea birichina …"],
     "prank_agrees": ["Oh sì! Ma piano!", "Hihi, ci penso io!"],
     "prank_done": ["Hai visto che faccia? Hihi!", "Non siamo stati noi. Davvero!"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "La prossima volta non mi indovini mai! Ciao!", "recall": "Il mimo con {name} è stato divertentissimo!"},
     "story": {"bye": "Le tue storie sono le migliori. A presto!", "recall": "{name} racconta le storie più belle."},
     "read": {"bye": "Devo andare, il mio libro è troppo avvincente!", "recall": "Leggere accanto a {name} è rilassante."},
-    "prank": {"bye": "Se chiedono, io non c'ero! Hihi, ciao!", "recall": "{name} e io abbiamo fatto uno scherzo. Sst!"}
+    "prank": {"bye": "Se chiedono, io non c'ero! Hihi, ciao!", "recall": "{name} e io abbiamo fatto uno scherzo. Sst!"},
+    "television": {"bye": "Che bel film! La prossima volta lo scelgo io. Ciao!", "recall": "Sul divano con {name} ogni film è bello."}
   },
   "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta", "una piccola lanterna"],
   "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni"}

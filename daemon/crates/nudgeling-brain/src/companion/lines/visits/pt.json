@@ -109,6 +109,12 @@
       ["Estou a ler um livro sobre um dragão que tem medo do fogo.", "Coitadinho! Oxalá encontre um amigo com um balde."],
       ["Era uma vez uma estrela que preferia ser um candeeiro.", "Então alguém a acendeu, e ela tremeluziu de alegria."],
       ["Vou inventar uma história: um navio navega pela barra de tarefas …", "… e descobre uma ilha feita de ícones!"]
+    ],
+    "tv": [
+      ["Chega pra lá, agora vai ficar emocionante!", "Só se você dividir a pipoca."],
+      ["Eu já sei como isso acaba!", "Psiu! Não me conta!"],
+      ["O que você faria no lugar deles?", "Primeiro, comeria pipoca."],
+      ["A música ficou estranha. Vai acontecer alguma coisa!", "Eu já vou tapando os olhos."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["Sim, exatamente!", "Acertaste!"],
     "story_ask": ["Anda, vamos contar coisas um ao outro!", "Tenho mesmo de te contar uma coisa."],
     "read_ask": ["Lemos um bocadinho juntos?", "Tenho dois livros. Senta-te comigo!"],
+    "tv_ask": ["No sofá cabem dois. Vamos ver um filme?", "Um filme vai começar. Senta aqui comigo!"],
     "prank_idea": ["Psst … pregamos uma partida ao humano lá fora?", "Olha, tenho uma ideia marota …"],
     "prank_agrees": ["Oh sim! Mas baixinho!", "Hihi, eu trato disso!"],
     "prank_done": ["Viste aquela cara? Hihi!", "Não fomos nós. A sério!"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "Da próxima vez nunca me adivinhas! Adeus!", "recall": "A mímica com {name} foi tão divertida!"},
     "story": {"bye": "As tuas histórias são as melhores. Até breve!", "recall": "{name} conta as histórias mais bonitas."},
     "read": {"bye": "Tenho de ir, o meu livro está tão emocionante!", "recall": "Ler ao lado de {name} é tão bom."},
-    "prank": {"bye": "Se perguntarem, eu não estive aqui! Hihi, adeus!", "recall": "{name} e eu pregámos uma partida. Chiu!"}
+    "prank": {"bye": "Se perguntarem, eu não estive aqui! Hihi, adeus!", "recall": "{name} e eu pregámos uma partida. Chiu!"},
+    "television": {"bye": "O filme foi ótimo! Da próxima vez eu escolho. Tchau!", "recall": "No sofá com {name}, todo filme é bom."}
   },
   "presents": ["uma concha", "uma pedrinha lisa", "um biscoito", "uma pena colorida", "uma bolinha de gude", "um trevo seco", "um botão brilhante", "uma estrela de papel", "uma lanterninha"],
   "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira", "tic_tac_toe": "Jogo do galo", "four": "Quatro em linha", "push_ups": "Flexões"}

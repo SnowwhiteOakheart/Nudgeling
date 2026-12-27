@@ -35,6 +35,9 @@ pub enum BodyState {
     LeanRight,
     /// Lies on its belly, the chin in its hands, the head where it faces.
     LieOnBelly,
+    /// Lies on its back on a sofa, propped up against its arm, the feet where
+    /// it faces.
+    Recline,
 }
 
 /// One frame of the figure, ready to be drawn.
@@ -319,6 +322,9 @@ pub struct Prop {
     /// sRGB color with alpha.
     pub color: [f32; 4],
 }
+
+/// Opacity of something that shines by itself, whatever the light: a screen.
+pub const GLOWS: f32 = 2.0;
 
 #[derive(Debug, Clone)]
 pub enum PropShape {

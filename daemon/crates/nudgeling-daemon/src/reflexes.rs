@@ -1243,6 +1243,7 @@ impl Reflexes {
                     Activity::Read => "read_a_book",
                     Activity::Tea => "drink_tea",
                     Activity::Fish => "go_fishing",
+                    Activity::Television => "watch_television",
                     Activity::Sleep => "sleep",
                     Activity::Work => "work_along",
                     // By itself, once a game runs.

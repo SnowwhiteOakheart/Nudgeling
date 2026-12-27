@@ -80,11 +80,13 @@ pub enum Deed {
     Read,
     /// Tease the user, if the user allows pranks.
     Prank,
+    /// Watch television side by side on a sofa.
+    Television,
 }
 
 impl Deed {
     /// All of them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Talk,
         Self::Dance,
         Self::Guess,
@@ -103,6 +105,7 @@ impl Deed {
         Self::Story,
         Self::Read,
         Self::Prank,
+        Self::Television,
     ];
 
     /// Somebody can win it.
@@ -144,6 +147,9 @@ impl Deed {
             Self::Story => language.pick("uns Geschichten erzählt", "told each other stories"),
             Self::Read => language.pick("zusammen gelesen", "read together"),
             Self::Prank => language.pick("einen Streich gespielt", "played a prank"),
+            Self::Television => {
+                language.pick("zusammen ferngesehen", "watched television together")
+            }
         }
     }
 }
@@ -213,15 +219,16 @@ impl Manner {
     /// How much it likes to do something.
     const fn likes(self, what: Deed) -> f32 {
         // Dance, guess, hands, tea, fish, sit, handstand, hide; tic-tac-toe, four
-        // in a row, ball, push-ups, tricks, charades, story, read, prank.
+        // in a row, ball, push-ups, tricks, charades, story, read, prank,
+        // television.
         #[rustfmt::skip]
-        let likes: [f32; 17] = match self {
-            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0, 3.0, 3.0, 1.5, 0.4, 0.4, 0.6, 3.0, 4.0, 0.5],
-            Self::Boastful => [2.0, 2.0, 2.0, 1.0, 2.0, 1.0, 5.0, 1.0, 2.0, 3.0, 2.0, 6.0, 5.0, 1.0, 2.0, 0.5, 2.0],
-            Self::Dancer => [60.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 3.0, 2.0, 4.0, 3.0, 1.0, 0.5, 1.0],
-            Self::Curious => [1.0, 3.0, 1.5, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 2.0],
-            Self::Joker => [2.0, 1.5, 2.0, 1.0, 1.0, 1.0, 2.0, 5.0, 2.0, 2.0, 3.0, 1.5, 3.0, 4.0, 3.0, 0.5, 7.0],
-            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0, 1.5, 1.5, 1.0, 0.4, 0.6, 1.0, 6.0, 5.0, 0.6],
+        let likes: [f32; 18] = match self {
+            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0, 3.0, 3.0, 1.5, 0.4, 0.4, 0.6, 3.0, 4.0, 0.5, 3.5],
+            Self::Boastful => [2.0, 2.0, 2.0, 1.0, 2.0, 1.0, 5.0, 1.0, 2.0, 3.0, 2.0, 6.0, 5.0, 1.0, 2.0, 0.5, 2.0, 1.5],
+            Self::Dancer => [60.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 3.0, 2.0, 4.0, 3.0, 1.0, 0.5, 1.0, 1.0],
+            Self::Curious => [1.0, 3.0, 1.5, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 3.0],
+            Self::Joker => [2.0, 1.5, 2.0, 1.0, 1.0, 1.0, 2.0, 5.0, 2.0, 2.0, 3.0, 1.5, 3.0, 4.0, 3.0, 0.5, 7.0, 2.5],
+            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0, 1.5, 1.5, 1.0, 0.4, 0.6, 1.0, 6.0, 5.0, 0.6, 4.0],
         };
         match what {
             // They talk anyway.

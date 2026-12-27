@@ -132,6 +132,7 @@ fn small_sounds_are_only_told_if_somebody_wants_them() {
     let read = DaemonToStage::StartActivity {
         activity: nudgeling_protocol::Activity::Read,
         at: None,
+        show: None,
     };
     stage.on_message(read);
     let pages = |stage: &mut Stage| {
@@ -1381,6 +1382,7 @@ fn hides_although_it_watches_a_game() {
     let watch = DaemonToStage::StartActivity {
         activity: nudgeling_protocol::Activity::Watch,
         at: Some(ScreenPoint::new(2600, 500)),
+        show: None,
     };
     stage.on_message(watch.clone());
     run(&mut stage, 3.0);

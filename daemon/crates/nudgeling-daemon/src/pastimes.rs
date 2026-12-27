@@ -1,4 +1,4 @@
-//! Runs what it does for minutes: reading, tea, fishing, sleeping, watching. The brain
+//! Runs what it does for minutes: reading, tea, fishing, sleeping, watching, television. The brain
 //! says what it feels like ([`nudgeling_brain::companion::pastimes`]), the
 //! stage shows it, and this keeps the time in between.
 
@@ -8,7 +8,7 @@ use std::time::Duration;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::companion::{Now, Reaction};
-use nudgeling_protocol::{Activity, DaemonToStage, ScreenPoint};
+use nudgeling_protocol::{Activity, DaemonToStage, ScreenPoint, Show};
 use tokio::time::Instant;
 
 use crate::ipc::StageHub;
@@ -26,8 +26,10 @@ const LAST_MOMENTS: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, Copy)]
 struct Current {
     activity: Activity,
-    /// What it watches, or the centre of a shared tea table.
+    /// What it watches, or the centre of what it shares with a friend.
     at: Option<ScreenPoint>,
+    /// `None`: the stage picks a film.
+    show: Option<Show>,
     asked: Instant,
     /// Not yet while it is on its way to a window.
     begun: Option<Instant>,
@@ -40,6 +42,7 @@ impl Current {
         DaemonToStage::StartActivity {
             activity: self.activity,
             at: self.at,
+            show: self.show,
         }
     }
 
@@ -86,29 +89,44 @@ impl Pastimes {
     /// # Errors
     /// It needs a window to sit on and there is none.
     pub fn start(&self, activity: Activity, length: Duration) -> Result<(), PerchError> {
-        self.begin(activity, None, length)
+        self.begin(activity, None, None, length)
     }
 
     /// Watches what goes on around `at`, until it is stopped; after `length`
     /// it has all of its company.
     pub(crate) fn watch(&self, at: ScreenPoint, length: Duration) {
-        if let Err(err) = self.begin(Activity::Watch, Some(at), length) {
+        if let Err(err) = self.begin(Activity::Watch, Some(at), None, length) {
             tracing::debug!(%err, "cannot watch");
         }
     }
 
     /// Set one table at the same desktop point in both stage windows.
     pub(crate) fn serve_tea(&self, table: ScreenPoint, length: Duration) -> Result<(), PerchError> {
-        self.begin(Activity::Tea, Some(table), length)
+        self.begin(Activity::Tea, Some(table), None, length)
+    }
+
+    /// Watches `show` on one half of a sofa. `middle`: the foot of its middle.
+    pub(crate) fn share_sofa(
+        &self,
+        middle: ScreenPoint,
+        show: Show,
+        length: Duration,
+    ) -> Result<(), PerchError> {
+        self.begin(Activity::Television, Some(middle), Some(show), length)
     }
 
     fn begin(
         &self,
         activity: Activity,
         at: Option<ScreenPoint>,
+        show: Option<Show>,
         length: Duration,
     ) -> Result<(), PerchError> {
         self.stop();
+        if activity == Activity::Television {
+            // The sofa stands on the floor.
+            self.percher.leave();
+        }
         let mut begun = Some(Instant::now());
         if Pastime::of(activity).needs_window && !self.percher.has_arrived() {
             if !self.percher.is_sitting() {
@@ -120,6 +138,7 @@ impl Pastimes {
         let current = Current {
             activity,
             at,
+            show,
             asked: Instant::now(),
             begun,
             length,
@@ -249,6 +268,31 @@ mod tests {
         tokio::time::advance(minute * 9).await;
         assert_eq!(pastimes.tick(), None);
         assert_eq!(pastimes.stop(), Some(Activity::Watch));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tells_the_stage_which_film_the_friends_watch() {
+        let pastimes = pastimes();
+        let mut stage = pastimes.hub.subscribe_commands();
+        let middle = ScreenPoint::new(500, 1040);
+        let show = Show {
+            film: nudgeling_protocol::Film::Castle,
+            side: nudgeling_protocol::HorizontalDirection::Left,
+        };
+        let length = Duration::from_secs(60);
+        pastimes.share_sofa(middle, show, length).expect("starts");
+        let message = DaemonToStage::StartActivity {
+            activity: Activity::Television,
+            at: Some(middle),
+            show: Some(show),
+        };
+        assert_eq!(stage.try_recv().expect("told"), message);
+        // A stage that starts anew hears the same.
+        pastimes.stage_connected();
+        assert_eq!(stage.try_recv().expect("told again"), message);
+        tokio::time::advance(length).await;
+        assert!(pastimes.tick().is_some_and(|r| r.line.is_some()));
+        assert_eq!(pastimes.doing(), None);
     }
 
     #[tokio::test]

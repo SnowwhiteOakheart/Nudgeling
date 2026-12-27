@@ -109,6 +109,12 @@
       ["Estoy leyendo un libro sobre un dragón que tiene miedo al fuego.", "¡Pobrecito! Ojalá encuentre un amigo con un cubo."],
       ["Érase una vez una estrella que prefería ser una lámpara.", "Entonces alguien la encendió, y parpadeó de alegría."],
       ["Me invento una historia: un barco navega por la barra de tareas …", "… ¡y descubre una isla hecha de iconos!"]
+    ],
+    "tv": [
+      ["¡Hazme sitio, que se pone emocionante!", "Solo si compartes las palomitas."],
+      ["¡Ya sé cómo acaba!", "¡Chis! ¡No me lo cuentes!"],
+      ["¿Qué harías tú en su lugar?", "Primero, comer palomitas."],
+      ["La música suena rara. ¡Va a pasar algo!", "Yo ya me tapo los ojos."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["¡Sí, exacto!", "¡Has acertado!"],
     "story_ask": ["¡Ven, vamos a contarnos algo!", "Tengo que contarte una cosa sin falta."],
     "read_ask": ["¿Leemos un poco juntos?", "Tengo dos libros. ¡Siéntate conmigo!"],
+    "tv_ask": ["En el sofá hay sitio para dos. ¿Vemos una película?", "Va a empezar una película. ¡Siéntate conmigo!"],
     "prank_idea": ["Psst … ¿le gastamos una broma al humano de ahí fuera?", "Oye, tengo una idea traviesa …"],
     "prank_agrees": ["¡Sí! ¡Pero sin ruido!", "¡Jiji, ya voy yo!"],
     "prank_done": ["¿Has visto qué cara? ¡Jiji!", "No hemos sido nosotros. ¡De verdad!"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "¡La próxima vez no me adivinas! ¡Adiós!", "recall": "¡La mímica con {name} fue divertidísima!"},
     "story": {"bye": "Tus historias son las mejores. ¡Hasta pronto!", "recall": "{name} cuenta las historias más bonitas."},
     "read": {"bye": "Me voy a casa, ¡mi libro está muy emocionante!", "recall": "Leer al lado de {name} es muy agradable."},
-    "prank": {"bye": "Si preguntan, yo no he estado aquí. ¡Jiji, adiós!", "recall": "{name} y yo gastamos una broma. ¡Chis!"}
+    "prank": {"bye": "Si preguntan, yo no he estado aquí. ¡Jiji, adiós!", "recall": "{name} y yo gastamos una broma. ¡Chis!"},
+    "television": {"bye": "¡Qué película tan buena! La próxima la elijo yo. ¡Adiós!", "recall": "En el sofá con {name}, todas las películas son buenas."}
   },
   "presents": ["una concha", "una piedra muy lisa", "una galleta", "una pluma de colores", "una canica de cristal", "un trébol seco", "un botón brillante", "una estrella de papel", "un farolillo"],
   "games": {"dance": "bailar", "guess": "adivinar números", "hands": "piedra, papel o tijera", "handstand": "hacer el pino", "tic_tac_toe": "Tres en raya", "four": "Cuatro en raya", "push_ups": "Flexiones"}

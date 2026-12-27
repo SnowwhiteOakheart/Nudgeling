@@ -109,6 +109,12 @@
       ["Ich les gerade ein Buch über einen Drachen, der Angst vor Feuer hat.", "Der Arme! Hoffentlich findet er einen Freund mit Eimer."],
       ["Es war einmal ein Stern, der wollte lieber eine Lampe sein.", "Dann hat ihn jemand eingeschaltet, und er war so froh, dass er flackerte."],
       ["Ich denk mir eine Geschichte aus: Ein Schiff segelt über die Taskleiste …", "… und entdeckt eine Insel aus lauter Symbolen!"]
+    ],
+    "tv": [
+      ["Rück ein Stück, gleich wird's spannend!", "Nur, wenn du das Popcorn teilst."],
+      ["Ich weiß schon, wie das ausgeht!", "Pst! Nicht verraten!"],
+      ["Was würdest du jetzt an deren Stelle tun?", "Erst mal Popcorn essen."],
+      ["Die Musik wird so komisch. Gleich passiert was!", "Ich halt mir schon mal die Augen zu."]
     ]
   },
   "lines": {
@@ -174,6 +180,7 @@
     "act_right": ["Ja, genau!", "Richtig geraten!"],
     "story_ask": ["Komm, wir erzählen uns was!", "Ich muss dir unbedingt was erzählen."],
     "read_ask": ["Lesen wir ein bisschen zusammen?", "Ich hab zwei Bücher. Setz dich zu mir!"],
+    "tv_ask": ["Auf dem Sofa ist Platz für zwei. Schauen wir einen Film?", "Gleich fängt ein Film an. Setz dich zu mir!"],
     "prank_idea": ["Pssst … wollen wir dem Menschen da draußen einen Streich spielen?", "Du, ich hab eine freche Idee …"],
     "prank_agrees": ["Au ja! Aber leise!", "Hihi, ich mach's!"],
     "prank_done": ["Hast du das Gesicht gesehen? Hihi!", "Wir waren das nicht. Ehrlich!"],
@@ -213,7 +220,8 @@
     "charades": {"bye": "Nächstes Mal errätst du mich nie! Tschüss!", "recall": "Scharade mit {name} war so lustig!"},
     "story": {"bye": "Deine Geschichten sind die besten. Bis bald!", "recall": "{name} erzählt die schönsten Geschichten."},
     "read": {"bye": "Ich muss heim, mein Buch ist so spannend!", "recall": "Neben {name} liest es sich gemütlich."},
-    "prank": {"bye": "Ich war nie hier, falls jemand fragt! Hihi, tschüss!", "recall": "{name} und ich haben einen Streich gespielt. Pssst!"}
+    "prank": {"bye": "Ich war nie hier, falls jemand fragt! Hihi, tschüss!", "recall": "{name} und ich haben einen Streich gespielt. Pssst!"},
+    "television": {"bye": "Der Film war toll! Nächstes Mal such ich einen aus. Tschüss!", "recall": "Mit {name} auf dem Sofa ist jeder Film gut."}
   },
   "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier", "eine kleine Laterne"],
   "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze"}

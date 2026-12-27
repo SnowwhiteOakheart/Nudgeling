@@ -32,7 +32,7 @@ pub struct Pastime {
 
 /// All of them.
 #[rustfmt::skip]
-pub const PASTIMES: [Pastime; 6] = [
+pub const PASTIMES: [Pastime; 7] = [
     Pastime {
         activity: Activity::Read, need: Need::Curiosity, ease: 0.7, seconds: (120, 300),
         needs_window: false, liked: [1.0, 0.6, 0.3, 0.6, 1.6],
@@ -64,6 +64,11 @@ pub const PASTIMES: [Pastime; 6] = [
         needs_window: false, liked: [0.0; 5],
         begins: Topic::SeeGame, ends: Topic::SeeGame,
     },
+    Pastime {
+        activity: Activity::Television, need: Need::Rest, ease: 0.5, seconds: (150, 360),
+        needs_window: false, liked: [0.8, 1.6, 0.8, 1.0, 0.8],
+        begins: Topic::Television, ends: Topic::TelevisionDone,
+    },
 ];
 
 impl Pastime {
@@ -77,6 +82,7 @@ impl Pastime {
             Activity::Sleep => 3,
             Activity::Work => 4,
             Activity::Watch => 5,
+            Activity::Television => 6,
         };
         &PASTIMES[index]
     }

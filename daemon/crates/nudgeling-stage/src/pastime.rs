@@ -1,20 +1,23 @@
 //! What the figure does for minutes: reads, drinks tea, fishes, types, watches
-//! a game with popcorn or plays along (sleeping is in `bedtime.rs`). The
+//! a game with popcorn or plays along, watches television on a sofa (sleeping
+//! is in `bedtime.rs`). The
 //! daemon says when it starts and ends. Here it sits down (on a window it
 //! sits already, on the floor there is an armchair), holds its things and lets
 //! go of them while it has something else to do.
 
+mod films;
 mod service;
+mod sofa;
 
 use std::f32::consts::PI;
 
-use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
-use nudgeling_protocol::{Activity, FoleySound, LookTarget};
+use nudgeling_protocol::{Activity, FoleySound, Locomotion, LookTarget, Show};
 
 use crate::controller::Controller;
 use crate::foley::passes;
-use crate::geom::{lerp, move_toward, smoothstep, to_point};
+use crate::geom::{Rect, lerp, move_toward, smoothstep, to_point};
 
 /// Takes its things out or puts them away within this time (s).
 const TAKE_S: f32 = 0.45;
@@ -58,8 +61,12 @@ pub struct Pastime {
     /// It put the figure onto the armchair.
     is_sitting: bool,
     has_hands: bool,
-    /// The armchair lifts the figure.
+    /// The armchair or the sofa lifts the figure.
     is_raised: bool,
+    /// The sofa instead of the armchair, until it is gone.
+    sofa: Option<sofa::Sofa>,
+    /// It went where there is room for the sofa.
+    made_room: bool,
     props: Vec<Prop>,
 }
 
@@ -86,9 +93,44 @@ impl Pastime {
                 self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
             }
             self.time = 0.0;
+            self.sofa = None;
         }
         self.doing = Some(activity);
         self.watched = watched;
+    }
+
+    /// Watches `show` on a sofa. `middle`: the foot of its middle on the desktop if
+    /// a friend sits on the other half.
+    pub fn watch_television(
+        &mut self,
+        show: Option<Show>,
+        middle: Option<Vec2>,
+        c: &mut Controller,
+    ) {
+        let is_new = self.doing != Some(Activity::Television);
+        self.start(Activity::Television, middle, c);
+        if is_new {
+            let posture = sofa::Posture::ALL[self.rng.pick(sofa::Posture::ALL.len())];
+            let show = show.unwrap_or_else(|| sofa::anything(&mut self.rng, c));
+            self.made_room = false;
+            self.sofa = Some(sofa::Sofa::new(show, middle, posture, c));
+        }
+    }
+
+    /// Sofa and television on the desktop: the window has to show them as well.
+    #[must_use]
+    pub fn area(&self, c: &Controller) -> Option<Rect> {
+        self.sofa
+            .as_ref()
+            .filter(|_| self.chair > 0.0)
+            .map(|sofa| sofa.area(c))
+    }
+
+    /// Side and color of the light from the television.
+    #[must_use]
+    pub fn screen_light(&self) -> Option<(f32, Vec3)> {
+        let sofa = self.sofa.as_ref().filter(|_| self.chair > 0.0)?;
+        Some((sofa.side(), sofa.light(self.time) * self.chair))
     }
 
     pub fn stop(&mut self, c: &mut Controller) {
@@ -131,6 +173,10 @@ impl Pastime {
     /// `is_blocked`: the figure plays something else.
     pub fn update(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
         self.props.clear();
+        if self.sofa.is_some() {
+            self.update_sofa(delta, is_blocked, c);
+            return;
+        }
         if self.doing.is_some() && !is_blocked {
             // It needs its hands.
             c.sit_up();
@@ -180,18 +226,7 @@ impl Pastime {
             pose(activity, self.time)
         };
         self.has_hands = true;
-        c.rig_mut()
-            .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
-        for (is_left, grip) in [false, true].into_iter().zip(pose.grips) {
-            let Some(grip) = grip else { continue };
-            let grip = Grip {
-                fingers: body.frame.transform_vector3(grip.fingers),
-                palm: body.frame.transform_vector3(grip.palm),
-                ..grip
-            };
-            c.rig_mut().set_grip(is_left, grip);
-        }
-        c.rig_mut().set_effort(pose.lean * out, 0.0);
+        hold(&pose, &body, out, c);
         let looks_at = pose.looks_at.filter(|_| holds && !c.is_talking());
         let looks_at = looks_at.map(|at| c.space.world_to_screen(body.at(at)));
         c.set_look_target(
@@ -221,7 +256,79 @@ impl Pastime {
                         .extend(gamepad(&body, self.time, out * pad, self.design));
                 }
             }
-            Activity::Sleep => {}
+            // The sofa has its own way, see above.
+            Activity::Sleep | Activity::Television => {}
+        }
+    }
+
+    /// On the sofa: sits or lies there, alone or beside a friend.
+    fn update_sofa(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
+        let Some(mut sofa) = self.sofa.take() else {
+            return;
+        };
+        let is_on = self.doing == Some(Activity::Television);
+        if is_on && !is_blocked {
+            // The sofa stands on the floor.
+            c.sit_up();
+            if c.leans() || c.seated_on().is_some() {
+                c.leave_seat();
+            }
+        }
+        let mut active = is_on && c.visible && !is_blocked && c.is_free() && !c.is_walking();
+        if active && !self.is_sitting && !self.made_room {
+            self.made_room = true;
+            if let Some(x) = sofa.steps_to(c) {
+                c.move_to(vec2(x, c.anchor.y), Locomotion::Walk, 0.0);
+                active = false;
+            }
+        }
+        if active {
+            if !self.is_sitting {
+                self.is_sitting = true;
+                self.place = c.ground();
+                sofa.settle(c);
+            }
+            c.turn_to(sofa.facing());
+            c.rig_mut().set_body_state(sofa.state());
+        } else {
+            self.stand_up(c);
+        }
+        let chair = if self.is_sitting { 1.0 } else { 0.0 };
+        self.chair = move_toward(self.chair, chair, delta / CHAIR_S);
+        let share = smoothstep(0.0, 1.0, self.chair);
+        if self.chair > 0.0 || self.is_raised {
+            self.is_raised = self.chair > 0.0;
+            c.offset(Vec3::Y * share * sofa.lifts(c));
+            sofa.draw(self.place, share, self.time, c, &mut self.props);
+        }
+        let holds = active && !c.is_gesturing();
+        self.out = move_toward(self.out, if holds { 1.0 } else { 0.0 }, delta / TAKE_S);
+        if active {
+            self.time += delta;
+        }
+        if active && self.out > 0.0 {
+            let out = smoothstep(0.0, 1.0, self.out);
+            let look = sofa.looks_at(self.place, self.time, c);
+            if sofa.has_hands() {
+                self.has_hands = true;
+                let body = Body::of(c);
+                let pose = sofa.pose(self.time);
+                hold(&pose, &body, out, c);
+                sofa.things(&body, self.time, out, &mut self.props);
+                let eats = pose.looks_at.map(|at| c.space.world_to_screen(body.at(at)));
+                let eats = eats.map(|at| LookTarget::Screen {
+                    point: to_point(at),
+                });
+                c.set_look_target(eats.unwrap_or(look));
+            } else {
+                c.set_look_target(look);
+                self.has_hands = true;
+            }
+        } else {
+            self.let_go(c);
+        }
+        if is_on || self.chair > 0.0 {
+            self.sofa = Some(sofa);
         }
     }
 
@@ -243,6 +350,22 @@ impl Pastime {
             c.rig_mut().set_body_state(BodyState::Idle);
         }
     }
+}
+
+/// Brings the hands to where `pose` wants them.
+fn hold(pose: &Pose, body: &Body, out: f32, c: &mut Controller) {
+    c.rig_mut()
+        .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
+    for (is_left, grip) in [false, true].into_iter().zip(pose.grips) {
+        let Some(grip) = grip else { continue };
+        let grip = Grip {
+            fingers: body.frame.transform_vector3(grip.fingers),
+            palm: body.frame.transform_vector3(grip.palm),
+            ..grip
+        };
+        c.rig_mut().set_grip(is_left, grip);
+    }
+    c.rig_mut().set_effort(pose.lean * out, 0.0);
 }
 
 /// The figure as a frame of reference: body heights from between its eyes.
@@ -311,7 +434,7 @@ fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
             let is_heard = ((time / tap).floor() * 2.4).sin() > -0.4;
             (time % THINKS_S < 7.0 && passes(tap, 0.0) && is_heard).then_some(FoleySound::Key)
         }
-        Activity::Watch | Activity::Sleep => None,
+        Activity::Watch | Activity::Television | Activity::Sleep => None,
     }
 }
 
@@ -364,7 +487,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 grips: [Some(holds_right), Some(holds_left)],
             }
         }
-        Activity::Fish | Activity::Sleep => {
+        Activity::Fish | Activity::Television | Activity::Sleep => {
             let (left, holds_left) = around_rod(GRIP);
             let (right, holds_right) = around_rod(GRIP - ROD_WAY.normalize() * 0.08);
             Pose {

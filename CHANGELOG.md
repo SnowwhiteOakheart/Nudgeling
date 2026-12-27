@@ -14,6 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Visits are less predictable: the two play tic-tac-toe or four in a row and comment on the moves, throw a ball, see who can do more push-ups, copy each other's tricks, play charades, read side by side and, if you allow pranks, tease you together.
 - With a language model, friends make up stories together and talk about films and books they did not have yet, also over tea or while fishing. If looking things up is allowed, they search the internet for films and books; nothing about you is in that search.
 - Your companion comments on the moves when you play tic-tac-toe or four in a row with it: a cheeky one a lot, a shy one seldom.
+- Your companion watches television on its own sofa: it sits there with popcorn, leans back or lies on its belly, by itself, from the wheel under “Keep busy” or when you say “Watch TV”. During a visit the two sit side by side and talk about the film or something else.
 
 ### Changed
 

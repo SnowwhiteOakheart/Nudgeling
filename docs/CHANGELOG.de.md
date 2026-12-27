@@ -13,6 +13,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Besuche laufen nicht mehr immer gleich ab: Die beiden spielen Tic-Tac-Toe oder Vier gewinnt und kommentieren die Züge, werfen sich einen Ball zu, wetteifern um die meisten Liegestütze, machen sich Kunststücke nach, spielen Scharade, lesen nebeneinander und ärgern dich gemeinsam, wenn du Streiche erlaubst.
 - Mit einem Sprachmodell denken sich Freunde zusammen Geschichten aus und reden über Filme und Bücher, die sie noch nicht hatten, auch beim Tee oder beim Angeln. Darf deine Figur nachschlagen, suchen sie im Internet nach Filmen und Büchern; über dich steht nichts in dieser Suche.
 - Deine Figur kommentiert die Züge, wenn du mit ihr Tic-Tac-Toe oder Vier gewinnt spielst: eine freche oft, eine schüchterne selten.
+- Deine Figur schaut auf ihrem eigenen Sofa fern: Sie sitzt dort mit Popcorn, lehnt sich zurück oder liegt auf dem Bauch, von selbst, über das Rad unter „Beschäftigen“ oder wenn du „Schau fern“ sagst. Kommt Besuch, sitzen die beiden nebeneinander und reden über den Film oder etwas anderes.
 
 ### Changed
 

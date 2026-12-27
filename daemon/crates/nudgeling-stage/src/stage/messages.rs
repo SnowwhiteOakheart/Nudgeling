@@ -218,7 +218,15 @@ impl Stage {
                 self.pastime.stop(c);
                 self.bedtime.start();
             }
-            M::StartActivity { activity, at } => {
+            M::StartActivity {
+                activity: Activity::Television,
+                at,
+                show,
+            } => {
+                self.bedtime.stop(c);
+                self.pastime.watch_television(show, at.map(from_point), c);
+            }
+            M::StartActivity { activity, at, .. } => {
                 self.bedtime.stop(c);
                 self.pastime.start(activity, at.map(from_point), c);
             }

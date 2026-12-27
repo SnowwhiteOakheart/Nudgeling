@@ -183,7 +183,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film and the side of the set, without it the stage picks both; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
@@ -786,7 +786,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   moment for it, `worked_on` takes real handstands, reading and fishing. `Habits::hours` counts on which days the user was there in which
   hour, so `take_late` speaks up once a night only if that is unusual (silent in quiet hours). `Rivalry` counts lost games in a row; from
   three on it wants a rematch on a later day. All of it stands in the context of the model; without the words of a language it stays silent.
-* **Pastimes** (`pastimes.rs`): reads, drinks tea, fishes from the edge of a window, for minutes. One table says which need each one
+* **Pastimes** (`pastimes.rs`): reads, drinks tea, watches television, fishes from the edge of a window, for minutes. One table says which need each one
   is for, how long it takes and what it says. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
   The stage plays it (`bedtime.rs`): walks off the nearer edge, comes back pushing a bed into the lower corner there, hops in,
@@ -869,7 +869,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   host has the same; then another one. Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
 * **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do three to five things that fit the
   visitor's `Manner`, in an order of their own each time, and talk between most of them: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
-  rock-paper-scissors, handstands, tea, fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of
+  rock-paper-scissors, handstands, tea, a film on one sofa (`Shared::Sofa`: both stages get the same place and `Show`, the talks are about that film or anything else), fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of
   its own), hide and seek, and in `visit/stay/pair.rs` board games, ball, push-ups, tricks, charades and, if the user allows them,
   a prank (`Life::prank` with all its rules; only the host touches anything of the user's). For board and ball the daemon decides every
   move and throw and sends it to both stages, so they cannot disagree; a guard puts the things away however the visit ends.
@@ -878,7 +878,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   companion's state. Tearing out a diary page also deletes what they did on that day. The words are in `lines/visits/*.json`.
 * **What a visitor hears** is only about the figure: `may_tell` in `friends.rs` decides for each kind of event, and diary pages are not
   used, as the user's talks are in there. The same sentences are all of its life that `visit/small_talk.rs` gives to a language model, which may
-  write a talk of a few lines about that day, a film, a book, a story made up by turns or a crazy question; if it is slow, fails or
+  write a talk of a few lines about that day, a film, a book, the film they are watching, a story made up by turns or a crazy question; if it is slow, fails or
   writes anything else, they say fixed lines. For films and books `Search::look_up` is asked first if the user allows looking things
   up: with fixed words only (`Subject::question`), and what comes back is quoted text for a model without tools.
 * **Remarks on a game** (`friends/board.rs`): the rules tell what was special about a move (`nudgeling_games::moment`). In a game with

@@ -160,6 +160,7 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
             busy(Activity::Read),
             busy(Activity::Tea),
             busy(Activity::Fish),
+            busy(Activity::Television),
             busy(Activity::Work),
             busy(Activity::Sleep),
         ],
@@ -836,6 +837,16 @@ fn pastime(p: &Painter, c: Pos2, what: Together) {
                 p.circle_filled(at(3.5, -4.0), 10.5, BACK);
                 p.circle_filled(at(10.0, -6.0), 2.0, DIM);
                 p.circle_filled(at(7.0, 6.0), 1.5, DIM);
+            }
+            // A set with its picture on two feet.
+            Activity::Television => {
+                let screen = Rect::from_center_size(at(0.0, -2.0), vec2(25.0, 16.0));
+                p.rect_stroke(screen, 2.0, pen, StrokeKind::Middle);
+                let play = vec![at(-3.0, -6.5), at(5.0, -2.0), at(-3.0, 2.5)];
+                p.add(Shape::convex_polygon(play, ACCENT, Stroke::NONE));
+                for side in [-1.0, 1.0] {
+                    line(&[(side * 5.0, 7.0), (side * 8.0, 10.5)], pen);
+                }
             }
             // A laptop.
             _ => {
