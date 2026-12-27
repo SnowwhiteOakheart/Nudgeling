@@ -240,6 +240,12 @@ pub enum DaemonToStage {
         posture: Posture,
     },
 
+    /// What it pays attention to in a talk with the user.
+    SetAttention {
+        /// The new state; every other one ends with it.
+        attention: Attention,
+    },
+
     /// Blend a facial expression.
     SetExpression {
         /// Expression preset.
@@ -872,6 +878,15 @@ pub enum DaemonToStage {
         frames: Vec<VisemeFrame>,
     },
 
+    /// What its hands and head do while it says that utterance. Sent once, before
+    /// or right after its first [`DaemonToStage::SpeakViseme`]; ends with it.
+    SpeechBeats {
+        /// Utterance (sentence chunk) id.
+        utterance_id: u64,
+        /// Sorted by `at_ms`, from the start of its audio.
+        beats: Vec<SpeechBeat>,
+    },
+
     /// Abort all lip-sync of the given utterance (barge-in).
     StopSpeaking {
         /// Utterance to stop.
@@ -1353,6 +1368,73 @@ pub enum Expression {
     Smirk,
     /// Sizes something up with narrowed eyes.
     Squint,
+}
+
+/// Its part in a talk while it says nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Attention {
+    /// No talk: it looks around as it likes.
+    #[default]
+    Free,
+    /// The user speaks: it turns to them and keeps its eyes on them.
+    Listens,
+    /// The user pauses and may go on: the moment for a small nod.
+    Pauses,
+    /// The user is done and it looks for an answer.
+    Thinks,
+}
+
+impl Attention {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 4] = [Self::Free, Self::Listens, Self::Pauses, Self::Thinks];
+}
+
+/// One small movement that goes with a word.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SpeechBeat {
+    /// When the word is said, from the start of the audio.
+    pub at_ms: u32,
+    /// Which movement.
+    pub kind: BeatKind,
+    /// How large it is, `0.0..=1.0`.
+    pub strength: f32,
+}
+
+/// What a [`SpeechBeat`] looks like. The stage picks the hand and varies it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeatKind {
+    /// A stressed word: a short stroke of a hand, the head goes along a little.
+    Stress,
+    /// Offers or asks something: an open palm.
+    Open,
+    /// Does not know, or does not care: shoulders and palms go up.
+    Shrug,
+    /// Yes: a small nod.
+    Yes,
+    /// No: a small shake of the head.
+    No,
+    /// Means itself: a hand to its chest.
+    Me,
+    /// Means the user: a hand towards them.
+    You,
+    /// A question: the head tilts.
+    Ask,
+}
+
+impl BeatKind {
+    /// All of them, in the order of their declaration.
+    pub const ALL: [Self; 8] = [
+        Self::Stress,
+        Self::Open,
+        Self::Shrug,
+        Self::Yes,
+        Self::No,
+        Self::Me,
+        Self::You,
+        Self::Ask,
+    ];
 }
 
 /// How it holds itself until it is told otherwise, beside its mood.

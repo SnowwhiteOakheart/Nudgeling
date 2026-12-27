@@ -9,16 +9,17 @@
 #![recursion_limit = "256"]
 
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
-    BallRole, BallState, BallThrow, BlossomColor, BoardMoment, BoardResult, CarryState, CatchItem,
-    CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice,
-    Film, FirstItem, FirstPhoto, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand,
-    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
-    Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
-    MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Posture, QuietHours, Ride,
-    ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem,
-    StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme,
-    VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
+    Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, Attention, AudioDevice,
+    AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
+    CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse,
+    Expression, FigureVoice, Film, FirstItem, FirstPhoto, FoleySound, Food, FriendBoard,
+    FriendSide, Gesture, Hand, HandstandState, HideState, HorizontalDirection, InterruptReason,
+    Keepsake, KeyUse, Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel,
+    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet,
+    Posture, QuietHours, Ride, ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish,
+    Show, Shown, SkillItem, SpeechBeat, StageGame, StageToDaemon, TaskItem, Thing, Together,
+    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
+    WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1496,6 +1497,32 @@ fn play_gesture_and_bubble() {
         assert_daemon(
             &DaemonToStage::PlayGesture { gesture },
             json!({"type": "play_gesture", "gesture": name}),
+        );
+    }
+    for (attention, name) in Attention::ALL
+        .into_iter()
+        .zip(["free", "listens", "pauses", "thinks"])
+    {
+        assert_daemon(
+            &DaemonToStage::SetAttention { attention },
+            json!({"type": "set_attention", "attention": name}),
+        );
+    }
+    for (kind, name) in BeatKind::ALL
+        .into_iter()
+        .zip(["stress", "open", "shrug", "yes", "no", "me", "you", "ask"])
+    {
+        assert_daemon(
+            &DaemonToStage::SpeechBeats {
+                utterance_id: 7,
+                beats: vec![SpeechBeat {
+                    at_ms: 420,
+                    kind,
+                    strength: 0.5,
+                }],
+            },
+            json!({"type": "speech_beats", "utterance_id": 7,
+                "beats": [{"at_ms": 420, "kind": name, "strength": 0.5}]}),
         );
     }
     for (posture, name) in

@@ -179,6 +179,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
+| `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
@@ -230,6 +231,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `show_bubble` | text + duration of a speech bubble |
 | `show_note` | the same text on a `paper_plane` that unfolds into a letter, or on a `sign` on the floor; the time counts from when it can be read |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
+| `speech_beats` | small movements of hands and head (`stress`, `open`, `shrug`, `yes`, `no`, `me`, `you`, `ask`) for the words of one utterance |
 
 | Stage → Daemon | Purpose |
 |---|---|

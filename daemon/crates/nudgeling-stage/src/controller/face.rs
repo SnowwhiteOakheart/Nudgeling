@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use glam::{Vec2, Vec3, vec3};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Posture, Viseme, VisemeFrame};
+use nudgeling_protocol::{
+    Attention, Expression, LookTarget, MoodLabel, Posture, SpeechBeat, Viseme, VisemeFrame,
+};
 
 use super::Controller;
 use super::carry::{Carry, SWING_SPEED};
@@ -220,6 +222,9 @@ impl Controller {
         self.take_posture();
         self.wear_face();
     }
+
+    /// Listens to the user, or thinks about what they said.
+    pub fn set_attention(&mut self, _attention: Attention) {}
 
     /// Factor on its walking speed.
     pub(super) fn pace(&self) -> f32 {
@@ -606,6 +611,9 @@ impl Controller {
             start: None,
         });
     }
+
+    /// What hands and head do while it says that utterance.
+    pub fn set_beats(&mut self, _utterance: u64, _beats: Vec<SpeechBeat>) {}
 
     pub fn stop_speaking(&mut self, utterance: u64) {
         if self

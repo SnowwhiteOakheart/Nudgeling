@@ -285,6 +285,7 @@ impl Stage {
                 self.ui.mood = Some(mood.label);
             }
             M::SetPosture { posture } => c.set_posture(posture),
+            M::SetAttention { attention } => c.set_attention(attention),
             M::SetExpression {
                 expression,
                 weight,
@@ -587,6 +588,10 @@ impl Stage {
                 utterance_id,
                 frames,
             } => c.speak(utterance_id, frames),
+            M::SpeechBeats {
+                utterance_id,
+                beats,
+            } => c.set_beats(utterance_id, beats),
             M::StopSpeaking { utterance_id } => c.stop_speaking(utterance_id),
         }
     }
