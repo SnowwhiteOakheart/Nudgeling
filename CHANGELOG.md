@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
 ### Added
 
 - You and your companion share a notepad: open it in the wheel under “Your day” and write drafts, letters or scripts together. Both of you can change the text at any time, even at the same moment.

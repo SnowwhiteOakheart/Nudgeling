@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
 ### Added
 
 - Du und deine Figur habt jetzt einen gemeinsamen Notizblock: Öffne ihn im Rad unter „Alltag“ und schreibt zusammen an Entwürfen, Briefen oder Skripten. Beide könnt ihr den Text jederzeit ändern, sogar gleichzeitig.
