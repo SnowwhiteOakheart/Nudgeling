@@ -145,6 +145,8 @@ pub struct Conversation {
     words: Mutex<Option<(u64, String)>>,
     /// clip id -> started instant, for latency measurement.
     started_at: Mutex<HashMap<u64, Instant>>,
+    /// Ends the faces that go with the words, when it is interrupted.
+    faces: Mutex<CancellationToken>,
     finished: Notify,
     /// It has a voice but the user wants it silent: it writes.
     silent: AtomicBool,
@@ -309,6 +311,9 @@ const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is
     in a window or on the desktop through look_at_window in THIS answer. If the user asks about that or wants you to \
     look at something, ALWAYS call look_at_window first and never make up any content. For the \
     whole desktop or screen the target is 'screen'.";
+
+/// The beginnings of so many clips are remembered.
+const STARTS_KEPT: u64 = 500;
 
 /// Without it the model says that it cannot open files.
 const FILE_GUIDE: &str = " Du kannst Dateien und Ordner auf dem Computer des Nutzers lesen, aber \
@@ -518,6 +523,7 @@ impl Conversation {
             noise: Mutex::default(),
             words: Mutex::default(),
             started_at: Mutex::new(HashMap::new()),
+            faces: Mutex::default(),
             finished: Notify::new(),
             silent: AtomicBool::new(false),
             rest: Mutex::default(),
@@ -528,7 +534,12 @@ impl Conversation {
                 let Some(this) = weak.upgrade() else { return };
                 match event {
                     PlaybackEvent::Started(id) => {
-                        this.lock_started().insert(id, Instant::now());
+                        {
+                            let mut started = this.lock_started();
+                            started.insert(id, Instant::now());
+                            // No turn asks for older ones.
+                            started.retain(|old, _| old + STARTS_KEPT > id);
+                        }
                         this.plays_features(id);
                         // Locked until they are sent: what comes later follows.
                         let mut waiting = this.lock_visemes();
@@ -552,6 +563,10 @@ impl Conversation {
         self.pending_visemes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_faces(&self) -> std::sync::MutexGuard<'_, CancellationToken> {
+        self.faces.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn lock_started(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Instant>> {
@@ -923,11 +938,21 @@ impl Conversation {
                 fade_ms: 350,
             });
         };
+        let is_over = self.lock_faces().clone();
         tokio::spawn(async move {
             for nuance in nuances {
-                tokio::time::sleep(nuance.at.saturating_sub(started.elapsed())).await;
+                let wait = nuance.at.saturating_sub(started.elapsed());
+                if is_over
+                    .run_until_cancelled(tokio::time::sleep(wait))
+                    .await
+                    .is_none()
+                {
+                    return;
+                }
                 show(nuance.face, nuance.weight);
-                tokio::time::sleep(nuances::SHOWS).await;
+                is_over
+                    .run_until_cancelled(tokio::time::sleep(nuances::SHOWS))
+                    .await;
                 show(nuance.face, 0.0);
             }
         });
@@ -1084,6 +1109,7 @@ impl Conversation {
         {
             token.cancel();
         }
+        std::mem::take(&mut *self.lock_faces()).cancel();
         // Locked: a piece that is just coming in must not move the lips again.
         let mut waiting = self.lock_visemes();
         for id in self.voice.iter().flat_map(|voice| voice.speaker.stop_all()) {
@@ -1149,7 +1175,7 @@ impl Conversation {
 
     /// Per-turn context (mood, recalled memories), prepended to the user
     /// message so it sits at the *end* of the prompt.
-    fn context_note(&self, user_text: &str, like: Option<Likeness>) -> String {
+    async fn context_note(&self, user_text: &str, like: Option<Likeness>) -> String {
         let hint = self
             .mood
             .lock()
@@ -1185,18 +1211,20 @@ impl Conversation {
         }
         // While others watch the model knows nothing it could reveal.
         let may_tell = self.reflexes.everyday().discretion().may_tell_private();
-        if let Some(memory) = self.memory.as_ref().filter(|_| may_tell) {
-            if self.settings.get().keeps_titles() {
-                note.push_str(&windows_note(memory.as_ref(), prompts));
-            }
-            let recalled = memory
-                .recall(&MemoryQuery {
-                    text: Some(user_text.to_owned()),
-                    kinds: vec![],
-                    limit: 4,
-                    like,
-                })
-                .unwrap_or_default();
+        if let Some(memory) = self.memory.clone().filter(|_| may_tell) {
+            let keeps_titles = self.settings.get().keeps_titles();
+            let query = MemoryQuery {
+                text: Some(user_text.to_owned()),
+                kinds: vec![],
+                limit: 4,
+                like,
+            };
+            let looked = tokio::task::spawn_blocking(move || {
+                let windows = keeps_titles.then(|| windows_note(memory.as_ref(), prompts));
+                (windows, memory.recall(&query).unwrap_or_default())
+            });
+            let (windows, recalled) = looked.await.unwrap_or_default();
+            note.push_str(&windows.unwrap_or_default());
             if !recalled.is_empty() {
                 note.push_str(prompts.pick(
                     " Was du über den Nutzer weißt:",
@@ -1306,7 +1334,7 @@ impl Conversation {
             Some(associations) => associations.of(user_text).await,
             None => None,
         };
-        let note = self.context_note(user_text, like);
+        let note = self.context_note(user_text, like).await;
         ChatMessage::text(Role::User, format!("{note}\n{user_text}"))
     }
 

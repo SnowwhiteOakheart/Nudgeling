@@ -632,6 +632,11 @@ impl Rig for Avatar {
         self.ik.meeting = at;
     }
 
+    fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
+        let now = doll_pose::points(&self.skeleton, false, self.height)?;
+        Some(self.root().transform_point3(now[joint.index()]))
+    }
+
     fn make_ragdoll(&self, velocity: Vec3) -> Option<Ragdoll> {
         let rest = self.ik.rest_points?;
         let now = doll_pose::points(&self.skeleton, false, self.height)?;

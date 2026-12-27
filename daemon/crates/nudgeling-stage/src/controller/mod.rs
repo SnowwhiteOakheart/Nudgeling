@@ -264,10 +264,7 @@ impl Controller {
     pub fn joint(&self, joint: Joint) -> Option<glam::Vec3> {
         match &self.carry.doll {
             Some(doll) => Some(doll.at(joint)),
-            None => self
-                .rig
-                .make_ragdoll(glam::Vec3::ZERO)
-                .map(|doll| doll.at(joint)),
+            None => self.rig.joint(joint),
         }
     }
 

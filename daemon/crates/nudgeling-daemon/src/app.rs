@@ -1874,9 +1874,11 @@ impl Ctx {
                 None => drops::first_line(&text),
             }
         };
-        let done = match self.settings().ui_language {
-            UiLanguage::De => format!("Ich habe {} Aufgaben auf die Liste gesetzt.", tasks.len()),
-            UiLanguage::En => format!("I put {} tasks on the list.", tasks.len()),
+        let done = match (self.settings().ui_language, tasks.len()) {
+            (UiLanguage::De, 1) => "Ich habe eine Aufgabe auf die Liste gesetzt.".to_owned(),
+            (UiLanguage::En, 1) => "I put one task on the list.".to_owned(),
+            (UiLanguage::De, many) => format!("Ich habe {many} Aufgaben auf die Liste gesetzt."),
+            (UiLanguage::En, many) => format!("I put {many} tasks on the list."),
         };
         self.life.add_tasks(&tasks, done);
         Ok(())
@@ -2265,7 +2267,11 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         let hidden = ctx.life.hidden().subscribe();
         let (gave_up, needs_stage) = (Arc::clone(&gave_up), config.needs_stage);
         tasks.spawn(async move {
-            let patience = Patience::default();
+            let mut patience = Patience::default();
+            if needs_stage {
+                // The shipped figure only starts through this program.
+                patience.existing = Duration::ZERO;
+            }
             let end = stage_process::look_after(
                 command,
                 desktop,
@@ -2391,8 +2397,8 @@ async fn watch_keys(ctx: Ctx) {
         let settings = ctx.settings();
         let is_idle = ctx.wanted_key.borrow().what.is_none()
             && settings.talk_key.is_none()
-            && settings.layer_key.is_none()
-            && settings.hides_with().is_none();
+            && !layer.is_watched(settings.layer_key)
+            && !hide.is_watched(settings.hides_with());
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             () = ctx.life.wants_front().notified() => {
@@ -3266,12 +3272,21 @@ async fn watch_pointer(
             last = None;
             continue;
         }
-        let desktop = Arc::clone(&desktop);
-        let position = tokio::task::spawn_blocking(move || {
+        let look = |desktop: &dyn DesktopAdapter| {
             let is_down = desktop.primary_button().unwrap_or(false);
             desktop.get_cursor_position().map(|at| (at, is_down))
-        });
-        let Ok(Ok((position, is_down))) = position.await else {
+        };
+        // Only a compositor has to be asked over a socket.
+        let seen = if streams {
+            let desktop = Arc::clone(&desktop);
+            match tokio::task::spawn_blocking(move || look(desktop.as_ref())).await {
+                Ok(seen) => seen,
+                Err(_) => continue,
+            }
+        } else {
+            look(desktop.as_ref())
+        };
+        let Ok((position, is_down)) = seen else {
             continue;
         };
         // Only where a short click was, and only for this moment.

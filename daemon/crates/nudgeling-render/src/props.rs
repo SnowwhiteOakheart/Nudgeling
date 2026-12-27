@@ -1,6 +1,9 @@
 //! Small shapes beside the figure.
 
+use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
+use std::ops::Range;
+use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
@@ -34,21 +37,29 @@ struct Mesh {
 struct Draw {
     /// In the buffers of the tubes and meshes, not in those of the fixed shapes.
     tube: bool,
-    indices: std::ops::Range<u32>,
+    indices: Range<u32>,
     blended: bool,
     depth: f32,
     instance: Instance,
+}
+
+impl Draw {
+    /// Whether both can go in one draw.
+    fn is_alike(&self, other: &Self) -> bool {
+        let shape = |d: &Self| (d.blended, d.tube, d.indices.clone());
+        shape(self) == shape(other)
+    }
 }
 
 #[derive(Debug)]
 pub(crate) struct Props {
     vertices: Buffer,
     indices: Buffer,
-    sphere: std::ops::Range<u32>,
-    cylinder: std::ops::Range<u32>,
-    cube: std::ops::Range<u32>,
+    sphere: Range<u32>,
+    cylinder: Range<u32>,
+    cube: Range<u32>,
     /// Its shape is made by the shader.
-    soft: std::ops::Range<u32>,
+    soft: Range<u32>,
     tube_vertices: Cached,
     tube_indices: Cached,
     instances: Cached,
@@ -87,6 +98,8 @@ impl Props {
     pub fn set(&mut self, device: &Device, queue: &Queue, props: &[Prop], eye: Vec3) {
         self.draws.clear();
         let mut tubes = Mesh::default();
+        // The same thing many times over is there once, like the discs of a board.
+        let mut copied: HashMap<*const PropMesh, Range<u32>> = HashMap::new();
         for p in props.iter().filter(|p| p.color[3] > 0.0) {
             let mut transform = Mat4::from(p.transform);
             let (tube, indices, centre) = match &p.shape {
@@ -96,7 +109,10 @@ impl Props {
                 PropShape::Soft => (false, self.soft.clone(), transform.w_axis.truncate()),
                 PropShape::Mesh(mesh) => {
                     let centre = transform.w_axis.truncate();
-                    (true, tubes.add(|m| m.copy(mesh)), centre)
+                    let indices = copied
+                        .entry(Arc::as_ptr(mesh))
+                        .or_insert_with(|| tubes.add(|m| m.copy(mesh)));
+                    (true, indices.clone(), centre)
                 }
                 PropShape::Tube { points, radius } => {
                     transform = Mat4::IDENTITY;
@@ -126,8 +142,17 @@ impl Props {
                 },
             });
         }
-        self.draws
-            .sort_by(|a, b| a.blended.cmp(&b.blended).then(b.depth.total_cmp(&a.depth)));
+        // Only the others need their order; equal shapes go together in one draw.
+        self.draws.sort_by(|a, b| {
+            let shape = |d: &Draw| (d.tube, d.indices.start);
+            a.blended.cmp(&b.blended).then_with(|| {
+                if a.blended {
+                    b.depth.total_cmp(&a.depth)
+                } else {
+                    shape(a).cmp(&shape(b))
+                }
+            })
+        });
         let instances: Vec<Instance> = self.draws.iter().map(|d| d.instance).collect();
         self.instances
             .write(device, queue, bytemuck::cast_slice(&instances));
@@ -148,7 +173,13 @@ impl Props {
         }
         pass.set_pipeline(pipeline);
         pass.set_vertex_buffer(1, self.instances.buffer.slice(..));
-        for (i, d) in (0..).zip(&self.draws).filter(|(_, d)| d.blended == blended) {
+        let mut from = 0;
+        for same in self.draws.chunk_by(Draw::is_alike) {
+            let (d, instances) = (&same[0], from..from + same.len() as u32);
+            from = instances.end;
+            if d.blended != blended {
+                continue;
+            }
             let (vertices, indices) = if d.tube {
                 (&self.tube_vertices.buffer, &self.tube_indices.buffer)
             } else {
@@ -156,7 +187,7 @@ impl Props {
             };
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(d.indices.clone(), 0, i..i + 1);
+            pass.draw_indexed(d.indices.clone(), 0, instances);
         }
     }
 }
@@ -178,7 +209,7 @@ fn circle(i: u32, of: u32) -> Vec3 {
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 impl Mesh {
-    fn add(&mut self, build: impl FnOnce(&mut Self)) -> std::ops::Range<u32> {
+    fn add(&mut self, build: impl FnOnce(&mut Self)) -> Range<u32> {
         let start = self.indices.len() as u32;
         build(self);
         start..self.indices.len() as u32

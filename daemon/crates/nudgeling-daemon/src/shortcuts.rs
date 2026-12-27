@@ -131,6 +131,14 @@ impl<K> Default for OneShot<K> {
 }
 
 impl<K> OneShot<K> {
+    /// Whether `key` needs a look all the time; one that is registered with
+    /// the system tells by itself.
+    #[must_use]
+    pub fn is_watched(&self, key: Option<KeyChord>) -> bool {
+        let is_registered = matches!(&self.registered, Some((own, Some(_))) if Some(*own) == key);
+        key.is_some() && !is_registered
+    }
+
     /// Follows the choice of `key`. Returns whether a watched one was pressed;
     /// a registered one tells by itself. While the user `is_choosing` a key,
     /// none does anything.
@@ -188,6 +196,17 @@ mod tests {
         assert_eq!(choose(&[None, Some(RIGHT_CTRL), None]), key(RIGHT_CTRL));
         // Still held from before.
         assert_eq!(choose(&[Some(MOUSE), Some(MOUSE)]), (None, false));
+    }
+
+    #[test]
+    fn only_looks_for_what_the_system_does_not_tell() {
+        let mut key = OneShot::default();
+        assert!(!key.is_watched(None));
+        assert!(key.is_watched(Some(MOUSE)), "not registered yet");
+        key.look(Some(MOUSE), false, |_| false, |_| Some(()));
+        assert!(!key.is_watched(Some(MOUSE)));
+        key.look(Some(LETTER), false, |_| false, |_| None);
+        assert!(key.is_watched(Some(LETTER)), "taken by another program");
     }
 
     #[test]

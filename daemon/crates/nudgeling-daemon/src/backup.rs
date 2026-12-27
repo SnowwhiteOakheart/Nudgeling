@@ -215,13 +215,20 @@ impl Backups {
                 () = tokio::time::sleep(LOOK_EVERY) => continue,
                 () = self.forgotten.notified() => {}
             }
-            let _guard = self.work.lock().await;
-            self.throw_away().await;
-            // If the program ends now there is a new one at the next start.
-            tokio::select! {
-                () = shutdown.cancelled() => return,
-                () = tokio::time::sleep(SETTLED) => {}
+            loop {
+                {
+                    let _guard = self.work.lock().await;
+                    self.throw_away().await;
+                }
+                // If the program ends now there is a new one at the next start.
+                tokio::select! {
+                    () = shutdown.cancelled() => return,
+                    () = tokio::time::sleep(SETTLED) => break,
+                    // The user goes on deleting.
+                    () = self.forgotten.notified() => {}
+                }
             }
+            let _guard = self.work.lock().await;
             if let Err(err) = self.make_one().await {
                 tracing::warn!("no backup of the memory: {err:#}");
             }

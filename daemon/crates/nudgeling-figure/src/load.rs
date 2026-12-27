@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use serde_json::Value;
@@ -22,6 +24,8 @@ const MAX_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The figure is some hundred pixels high: more is only a waste of memory.
 const MAX_TEXTURE: u32 = 1024;
+/// So many textures are decoded at the same time.
+const AT_ONCE: usize = 6;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -188,15 +192,26 @@ fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
         })
         .collect();
     // Decoding takes most of the loading time.
+    // A few at a time: each needs up to 64 MB until it is made smaller.
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let next = AtomicUsize::new(0);
+    let done: Vec<OnceLock<Texture>> = sources.iter().map(|_| OnceLock::new()).collect();
     std::thread::scope(|scope| {
-        let jobs: Vec<_> = sources
-            .iter()
-            .map(|(data, repeat)| scope.spawn(move || decode(data.unwrap_or_default(), *repeat)))
-            .collect();
-        jobs.into_iter()
-            .map(|j| j.join().unwrap_or_else(|_| white()))
-            .collect()
-    })
+        for _ in 0..cores.min(AT_ONCE).min(sources.len()) {
+            scope.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((data, repeat)) = sources.get(i) else {
+                        return;
+                    };
+                    let _ = done[i].set(decode(data.unwrap_or_default(), *repeat));
+                }
+            });
+        }
+    });
+    done.into_iter()
+        .map(|texture| texture.into_inner().unwrap_or_else(white))
+        .collect()
 }
 
 fn decode(data: &[u8], repeat: bool) -> Texture {
@@ -209,10 +224,8 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
                 rgba: picture.into_raw(),
                 repeat,
             };
-            while out.width.max(out.height) > MAX_TEXTURE
-                && out.width.is_multiple_of(2)
-                && out.height.is_multiple_of(2)
-            {
+            while out.width.max(out.height) > MAX_TEXTURE && out.width.min(out.height) > 1 {
+                make_even(&mut out);
                 out = halved(&out);
             }
             out
@@ -221,6 +234,21 @@ fn decode(data: &[u8], repeat: bool) -> Texture {
             tracing::warn!(%error, "a texture of the figure cannot be read");
             white()
         }
+    }
+}
+
+/// Without the last row or column if their number is odd.
+fn make_even(texture: &mut Texture) {
+    let row = texture.width as usize * 4;
+    if !texture.width.is_multiple_of(2) {
+        let lines = texture.rgba.chunks_exact(row);
+        texture.rgba = lines.flat_map(|line| &line[..row - 4]).copied().collect();
+        texture.width -= 1;
+    }
+    if !texture.height.is_multiple_of(2) {
+        texture.height -= 1;
+        let bytes = texture.width as usize * 4 * texture.height as usize;
+        texture.rgba.truncate(bytes);
     }
 }
 
@@ -1430,5 +1458,19 @@ mod tests {
         assert_eq!((small.width, small.height), (1, 1));
         assert!(small.rgba[0] > 250 && small.rgba[1] < 5);
         assert_eq!(small.rgba[3], 64);
+    }
+
+    #[test]
+    fn an_odd_size_loses_its_last_row_and_column() {
+        let mut texture = Texture {
+            width: 3,
+            height: 3,
+            rgba: (0..9).flat_map(|i| [i; 4]).collect(),
+            repeat: false,
+        };
+        make_even(&mut texture);
+        assert_eq!((texture.width, texture.height), (2, 2));
+        let left: Vec<u8> = texture.rgba.iter().step_by(4).copied().collect();
+        assert_eq!(left, [0, 1, 3, 4]);
     }
 }

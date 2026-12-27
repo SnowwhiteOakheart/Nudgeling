@@ -151,11 +151,11 @@ impl Renderer {
             let mut pass = begin(encoder, targets);
             pass.set_bind_group(0, &self.frame_group, &[]);
             if let Some(figure) = figure {
-                figure.draw_solid(&mut pass, &self.pipelines);
+                figure.draw_solid(&mut pass, &self.pipelines, self.covered_to.is_some());
             }
             self.props.draw(&mut pass, &self.pipelines.prop, false);
             if let Some(figure) = figure {
-                figure.draw_blended(&mut pass, &self.pipelines);
+                figure.draw_blended(&mut pass, &self.pipelines, self.covered_to.is_some());
             }
             self.props.draw(&mut pass, &self.pipelines.prop_blend, true);
         }

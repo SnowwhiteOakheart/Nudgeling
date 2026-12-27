@@ -136,14 +136,22 @@ impl Playtime {
     /// Looks at the desktop when the program starts: a game that is there
     /// already counts at once.
     pub fn first_look(&mut self, desktop: &dyn DesktopAdapter) -> bool {
-        self.game = Self::in_front(desktop);
+        let full = desktop.fullscreen_windows().unwrap_or_default();
+        let shown = desktop.get_visible_windows().unwrap_or_default();
+        self.game = Self::in_front(&full, &shown);
         self.game.is_some()
     }
 
     /// Looks again; `true` while a game goes on.
     pub fn look(&mut self, desktop: &dyn DesktopAdapter) -> bool {
         let now = Instant::now();
-        if let Some(window) = Self::in_front(desktop) {
+        let full = desktop.fullscreen_windows().unwrap_or_default();
+        let shown = if full.is_empty() && self.game.is_none() {
+            Vec::new()
+        } else {
+            desktop.get_visible_windows().unwrap_or_default()
+        };
+        if let Some(window) = Self::in_front(&full, &shown) {
             let since = match self.candidate {
                 Some((same, since)) if same == window => since,
                 _ => now,
@@ -157,7 +165,7 @@ impl Playtime {
             self.candidate = None;
         }
         let Some(game) = self.game else { return false };
-        match Self::whereabouts(desktop, game) {
+        match Self::whereabouts(desktop, &full, &shown, game) {
             Ok(screen) => {
                 self.away = None;
                 self.screen = Some(screen);
@@ -177,28 +185,25 @@ impl Playtime {
         self.game.is_some()
     }
 
-    fn in_front(desktop: &dyn DesktopAdapter) -> Option<WindowId> {
-        let full = desktop.fullscreen_windows().ok()?;
-        if full.is_empty() {
-            return None;
-        }
-        desktop
-            .get_visible_windows()
-            .ok()?
-            .into_iter()
+    fn in_front(full: &[ScreenRect], shown: &[WindowInfo]) -> Option<WindowId> {
+        shown
+            .iter()
             .find(|w| w.is_foreground)
             .filter(|w| full.contains(&w.rect) && may_be_game(w))
             .map(|w| w.id)
     }
 
     /// The screen that `game` still fills, otherwise how long to wait for it.
-    fn whereabouts(desktop: &dyn DesktopAdapter, game: WindowId) -> Result<ScreenRect, Duration> {
-        let shown = desktop.get_visible_windows().unwrap_or_default();
-        let Some(window) = shown.into_iter().find(|w| w.id == game) else {
+    fn whereabouts(
+        desktop: &dyn DesktopAdapter,
+        full: &[ScreenRect],
+        shown: &[WindowInfo],
+        game: WindowId,
+    ) -> Result<ScreenRect, Duration> {
+        let Some(window) = shown.iter().find(|w| w.id == game) else {
             let exists = desktop.window_info(game).is_ok();
             return Err(if exists { PUT_AWAY } else { GONE });
         };
-        let full = desktop.fullscreen_windows().unwrap_or_default();
         full.contains(&window.rect)
             .then_some(window.rect)
             .ok_or(SMALL)

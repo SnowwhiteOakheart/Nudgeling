@@ -346,26 +346,38 @@ impl Figure {
         true
     }
 
-    pub fn draw_solid(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines) {
-        self.draw(pass, pipelines, &self.solid, &self.joints, &self.hidden);
+    pub fn draw_solid(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines, is_covered: bool) {
+        self.draw(
+            pass,
+            (pipelines, is_covered),
+            &self.solid,
+            &self.joints,
+            &self.hidden,
+        );
         if !self.not_left.is_empty() {
             let (joints, hidden) = (&self.left_joints, &self.not_left);
-            self.draw(pass, pipelines, &self.solid, joints, hidden);
+            self.draw(pass, (pipelines, is_covered), &self.solid, joints, hidden);
         }
     }
 
-    pub fn draw_blended(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines) {
+    pub fn draw_blended(&self, pass: &mut RenderPass<'_>, pipelines: &Pipelines, is_covered: bool) {
         if !self.not_left.is_empty() {
             let (joints, hidden) = (&self.left_joints, &self.not_left);
-            self.draw(pass, pipelines, &self.blended, joints, hidden);
+            self.draw(pass, (pipelines, is_covered), &self.blended, joints, hidden);
         }
-        self.draw(pass, pipelines, &self.blended, &self.joints, &self.hidden);
+        self.draw(
+            pass,
+            (pipelines, is_covered),
+            &self.blended,
+            &self.joints,
+            &self.hidden,
+        );
     }
 
     fn draw(
         &self,
         pass: &mut RenderPass<'_>,
-        pipelines: &Pipelines,
+        (pipelines, is_covered): (&Pipelines, bool),
         draws: &[Draw],
         joints: &BindGroup,
         hidden: &[bool],
@@ -382,7 +394,7 @@ impl Figure {
         for d in draws.iter().filter(|d| !is_hidden(d)) {
             if d.pipeline != pipeline {
                 pipeline = d.pipeline;
-                pass.set_pipeline(pipelines.figure(pipeline));
+                pass.set_pipeline(pipelines.figure(pipeline, is_covered));
             }
             if d.material != material {
                 material = d.material;
@@ -452,7 +464,31 @@ fn slots(model: &Model) -> (Vec<Slots>, Vec<(usize, usize)>) {
     (slots, starts)
 }
 
+/// A vertex that has no place yet.
+const UNUSED: u32 = u32::MAX;
+
 impl Geometry {
+    /// Where a vertex of the primitive lies; adds it if it is new.
+    #[allow(clippy::cast_possible_truncation)]
+    fn place(
+        &mut self,
+        p: &Primitive,
+        old: usize,
+        place: &mut [u32],
+        first_slot: usize,
+        slots: usize,
+    ) -> u32 {
+        if place[old] == UNUSED {
+            place[old] = self.moved.len() as u32;
+            self.moved.push(Moved {
+                position: p.positions[old].to_array(),
+                normal: p.normals.get(old).copied().unwrap_or(Vec3::Y).to_array(),
+            });
+            self.fixed.push(fixed(p, old, first_slot, slots));
+        }
+        place[old]
+    }
+
     /// Adds a primitive, without the vertices none of its triangles uses
     /// (often all primitives of a mesh share one large list). Returns its indices.
     #[allow(clippy::cast_possible_truncation)]
@@ -463,26 +499,29 @@ impl Geometry {
         slots: usize,
         mirrored: bool,
     ) -> std::ops::Range<u32> {
-        const UNUSED: u32 = u32::MAX;
         let base = self.moved.len();
         let start = self.indices.len() as u32;
         let mut place = vec![UNUSED; p.positions.len()];
-        for triangle in p.indices.as_chunks::<3>().0 {
-            if triangle.iter().any(|i| *i as usize >= p.positions.len()) {
-                continue;
+        // Those that a face moves come first: they are sent to the card again
+        // and again, the others between them would only go along.
+        let mut is_moving = vec![false; p.positions.len()];
+        for v in p.morphs.iter().flat_map(|m| &m.vertices) {
+            if let Some(is_moving) = is_moving.get_mut(*v as usize) {
+                *is_moving = true;
             }
-            let mut corners = triangle.map(|old| {
-                let old = old as usize;
-                if place[old] == UNUSED {
-                    place[old] = self.moved.len() as u32;
-                    self.moved.push(Moved {
-                        position: p.positions[old].to_array(),
-                        normal: p.normals.get(old).copied().unwrap_or(Vec3::Y).to_array(),
-                    });
-                    self.fixed.push(fixed(p, old, first_slot, slots));
-                }
-                place[old]
-            });
+        }
+        let triangles = || {
+            let all = p.indices.as_chunks::<3>().0.iter();
+            all.filter(|t| t.iter().all(|i| (*i as usize) < p.positions.len()))
+        };
+        for old in triangles().flatten().map(|i| *i as usize) {
+            if is_moving[old] {
+                self.place(p, old, &mut place, first_slot, slots);
+            }
+        }
+        for triangle in triangles() {
+            let mut corners =
+                triangle.map(|old| self.place(p, old as usize, &mut place, first_slot, slots));
             if mirrored {
                 corners.swap(1, 2);
             }
@@ -832,7 +871,7 @@ mod tests {
         let range = g.add(&square(), 0, 1, true);
         assert_eq!(range, 3..6, "the broken triangle is left out");
         assert_eq!(g.moved.len(), 6);
-        assert_eq!(g.indices, [0, 1, 2, 3, 5, 4], "mirrored the second time");
+        assert_eq!(g.indices, [1, 0, 2, 4, 5, 3], "mirrored the second time");
     }
 
     #[test]
@@ -840,7 +879,7 @@ mod tests {
         let mut g = Geometry::default();
         g.add(&square(), 0, 1, false);
         let face = &mut g.faces[0];
-        assert_eq!((face.first, face.rest.len()), (1, 1));
+        assert_eq!((face.first, face.rest.len()), (0, 1));
         assert!(face.follow(&[0.0, 0.0]).is_none());
         assert!(face.follow(&[0.0, 1.0]).is_none(), "moves no vertex in use");
         let moved = face.follow(&[0.5]).expect("changed");

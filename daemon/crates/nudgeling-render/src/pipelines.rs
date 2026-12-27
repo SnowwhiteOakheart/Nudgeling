@@ -60,6 +60,8 @@ pub(crate) struct Pipelines {
     pub joints: BindGroupLayout,
     pub finish_group: BindGroupLayout,
     figure: Vec<RenderPipeline>,
+    /// The opaque ones below a blanket, in the same order.
+    covered: Vec<RenderPipeline>,
     pub prop: RenderPipeline,
     pub prop_blend: RenderPipeline,
     pub finish: RenderPipeline,
@@ -134,7 +136,11 @@ impl Pipelines {
         );
         let groups = [Some(&frame), Some(&material), Some(&joints)];
         let figure = Variant::all()
-            .map(|v| make.figure(&shader, &groups, v))
+            .map(|v| make.figure(&shader, &groups, v, false))
+            .collect();
+        let covered = Variant::all()
+            .filter(|v| v.alpha == Alpha::Opaque)
+            .map(|v| make.figure(&shader, &groups, v, true))
             .collect();
         let shader = make.shader(
             "prop",
@@ -148,6 +154,7 @@ impl Pipelines {
             prop_blend: make.prop(&shader, &frame, true),
             finish: finish(device, &finish_group, target),
             figure,
+            covered,
             frame,
             material,
             joints,
@@ -155,8 +162,15 @@ impl Pipelines {
         }
     }
 
-    pub fn figure(&self, variant: usize) -> &RenderPipeline {
-        &self.figure[variant]
+    /// `is_covered`: a blanket lies on the figure.
+    pub fn figure(&self, variant: usize, is_covered: bool) -> &RenderPipeline {
+        // Every fourth is opaque, see [`Variant::index`]; the others look
+        // below the blanket in any case.
+        if is_covered && variant.is_multiple_of(4) {
+            &self.covered[variant / 4]
+        } else {
+            &self.figure[variant]
+        }
     }
 }
 
@@ -186,6 +200,7 @@ impl Make<'_> {
         shader: &ShaderModule,
         groups: &[Option<&BindGroupLayout>],
         v: Variant,
+        is_covered: bool,
     ) -> RenderPipeline {
         let vertex = if v.outline {
             "vs_outline"
@@ -193,6 +208,8 @@ impl Make<'_> {
             "vs_surface"
         };
         let fragment = match (v.outline, v.alpha) {
+            (false, Alpha::Opaque) if is_covered => "fs_opaque_covered",
+            (true, Alpha::Opaque) if is_covered => "fs_outline_opaque_covered",
             (false, Alpha::Opaque) => "fs_opaque",
             (false, Alpha::Mask) => "fs_mask",
             (false, Alpha::Blend) => "fs_blend",

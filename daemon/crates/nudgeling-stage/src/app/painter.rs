@@ -23,8 +23,8 @@ pub struct Painter {
     renderer: Renderer,
     ui: egui_wgpu::Renderer,
     format: TextureFormat,
-    /// Address and size of the model on the card.
-    uploaded: Option<(usize, usize, usize)>,
+    /// Name, address and sizes of the model on the card.
+    uploaded: Option<(String, [usize; 5])>,
 }
 
 /// What egui wants to be drawn.
@@ -47,14 +47,18 @@ impl Painter {
     }
 
     fn upload(&mut self, model: &Model) {
-        let key = (
+        // The next figure may lie at the address of the last one.
+        let key = [
             std::ptr::from_ref(model).addr(),
             model.nodes.len(),
             model.primitives.len(),
-        );
-        if self.uploaded != Some(key) {
+            model.materials.len(),
+            model.textures.iter().map(|t| t.rgba.len()).sum(),
+        ];
+        let is_there = |(name, sizes): &(String, _)| *name == model.name && *sizes == key;
+        if !self.uploaded.as_ref().is_some_and(is_there) {
             self.renderer.upload(model);
-            self.uploaded = Some(key);
+            self.uploaded = Some((model.name.clone(), key));
         }
     }
 
@@ -161,12 +165,6 @@ impl Painter {
         self.renderer
             .draw(&mut encoder, target, &camera, pose, &props, &lights);
 
-        for (id, deltas) in &ui.textures.set {
-            for delta in deltas {
-                self.ui
-                    .update_texture(&card.device, &card.queue, *id, delta);
-            }
-        }
         let screen = ScreenDescriptor {
             size_in_pixels: [size.0, size.1],
             pixels_per_point: ui.pixels_per_point,
@@ -198,7 +196,22 @@ impl Painter {
         }
         commands.push(encoder.finish());
         card.queue.submit(commands);
-        for id in &ui.textures.free {
+        self.free_textures(&ui.textures);
+    }
+
+    /// New letters and pictures of the UI; has to come before [`Self::paint`].
+    pub fn take_textures(&mut self, card: &Card, textures: &TexturesDelta) {
+        for (id, deltas) in &textures.set {
+            for delta in deltas {
+                self.ui
+                    .update_texture(&card.device, &card.queue, *id, delta);
+            }
+        }
+    }
+
+    /// What the UI needs no more; only after the picture that still shows it.
+    pub fn free_textures(&mut self, textures: &TexturesDelta) {
+        for id in &textures.free {
             self.ui.free_texture(id);
         }
     }

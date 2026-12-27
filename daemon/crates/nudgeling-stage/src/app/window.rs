@@ -37,6 +37,8 @@ const SINK_AGAIN: Duration = Duration::from_millis(300);
 const RAISES: u32 = 10;
 /// A longer pause (standby) is no movement.
 const LONGEST_STEP_S: f32 = 0.1;
+/// Between two frames that nobody sees, like while the screen is locked (s).
+const HIDDEN_S: f32 = 0.1;
 /// The graphics card may come back this often (driver update).
 const NEW_CARDS: u32 = 5;
 
@@ -259,10 +261,14 @@ impl Running {
                 }
             }
             // Windows resizes it on a monitor with another scale.
-            WindowEvent::ScaleFactorChanged { .. }
-            | WindowEvent::Resized(_)
-            | WindowEvent::Moved(_) => {
-                self.placed = None;
+            WindowEvent::ScaleFactorChanged { .. } => self.placed = None,
+            // Mostly the answer to its own wish.
+            WindowEvent::Resized(size) => {
+                self.placed.take_if(|place| size_of(*place) != *size);
+            }
+            WindowEvent::Moved(at) => {
+                self.placed
+                    .take_if(|place| (place.x, place.y) != (at.x, at.y));
             }
             WindowEvent::DroppedFile(path) => self.stage.on_drop(path),
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -343,7 +349,7 @@ impl Running {
             textures: output.textures_delta,
             pixels_per_point: output.pixels_per_point,
         };
-        self.paint(&picture)?;
+        let is_seen = self.paint(&picture)?;
 
         for message in self.stage.take_outgoing() {
             self.client.send(message);
@@ -391,7 +397,10 @@ impl Running {
                 Request::Quit => event_loop.exit(),
             }
         }
-        let pause = if self.front.is_lively() {
+        let pause = if !is_seen {
+            // Nothing waits for the monitor then.
+            HIDDEN_S
+        } else if self.front.is_lively() {
             0.0
         } else {
             self.stage.frame_time()
@@ -401,18 +410,26 @@ impl Running {
         Ok(())
     }
 
-    fn paint(&mut self, picture: &UiPicture) -> anyhow::Result<()> {
+    /// Whether there was something to draw on.
+    fn paint(&mut self, picture: &UiPicture) -> anyhow::Result<bool> {
         if self.graphics.is_none() {
             self.renew_graphics()?;
             // The new card knows no font yet; the next frame brings all of it.
-            return Ok(());
+            return Ok(true);
         }
         let Some((gpu, painter)) = &mut self.graphics else {
-            return Ok(());
+            return Ok(true);
         };
         let place = size_of(self.stage.window());
         gpu.resize(place.width, place.height);
-        match gpu.acquire() {
+        // Told only once, so also while there is nothing to draw on.
+        painter.take_textures(&gpu.card, &picture.textures);
+        let target = gpu.acquire();
+        let is_seen = !matches!(target, Ok(None));
+        if !matches!(target, Ok(Some(_))) {
+            painter.free_textures(&picture.textures);
+        }
+        match target {
             Ok(Some(target)) => {
                 painter.paint(&gpu.card, &target.view, gpu.size(), &self.stage, picture);
                 gpu.present(target);
@@ -428,7 +445,7 @@ impl Running {
             }
             Err(err) => return Err(err.into()),
         }
-        Ok(())
+        Ok(is_seen)
     }
 
     /// After a driver update or when the card was unplugged.

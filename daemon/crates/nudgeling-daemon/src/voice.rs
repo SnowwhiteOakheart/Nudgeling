@@ -1131,7 +1131,7 @@ fn listen<M: Send + 'static>(
     mut names: watch::Receiver<Vec<String>>,
     mut listening: watch::Receiver<Listening>,
     shutdown: CancellationToken,
-    open: impl Fn() -> anyhow::Result<(M, UnboundedReceiver<Vec<f32>>)> + Send + 'static,
+    open: impl Fn() -> anyhow::Result<(M, UnboundedReceiver<Vec<f32>>)> + Send + Sync + 'static,
 ) -> anyhow::Result<tokio::task::JoinHandle<()>> {
     const ECHO_TAIL: std::time::Duration = std::time::Duration::from_millis(400);
     let mut how = *listening.borrow_and_update();
@@ -1140,6 +1140,7 @@ fn listen<M: Send + 'static>(
     } else {
         None
     };
+    let open = Arc::new(open);
     let known = names.borrow_and_update().clone();
     let mut wake_word = WakeWord::new(&known);
     if !known.is_empty() {
@@ -1157,6 +1158,8 @@ fn listen<M: Send + 'static>(
         let mut vad = Vad::neural(VadConfig::default());
         let mut draft: Option<Draft> = None;
         let mut talk_over: Option<(TalkOver, Looks)> = None;
+        // A look at an utterance that still goes on.
+        let mut part = tokio::task::JoinSet::new();
         let mut held: Option<HeldTalk> = None;
         let mut was_speaking = false;
         let mut quiet_since = Instant::now();
@@ -1190,12 +1193,15 @@ fn listen<M: Send + 'static>(
                     }
                     let is_wanted = how.on || held.is_some();
                     if is_wanted != mic.is_some() {
-                        mic = None;
+                        close(mic.take()).await;
                         draft = None;
                         talk_over = None;
                         vad.reset();
                         if is_wanted {
-                            mic = open()
+                            let open = Arc::clone(&open);
+                            mic = tokio::task::spawn_blocking(move || open())
+                                .await
+                                .unwrap_or_else(|err| Err(err.into()))
                                 .inspect_err(|e| tracing::warn!(%e, "microphone unavailable"))
                                 .ok();
                         } else {
@@ -1215,7 +1221,7 @@ fn listen<M: Send + 'static>(
                 }
                 () = HeldTalk::over(held.as_ref()) => {
                     if !how.on {
-                        mic = None;
+                        close(mic.take()).await;
                         tracing::info!("microphone closed");
                     }
                     if let Some(samples) = held.take().and_then(HeldTalk::into_speech) {
@@ -1293,6 +1299,8 @@ fn listen<M: Send + 'static>(
                         let conversation = Arc::clone(&conversation);
                         let early = draft.take().filter(|_| settled);
                         let moment = talk_over.take().map(|(moment, _)| moment);
+                        // All of it is more important than a piece.
+                        part.abort_all();
                         let stt = stt.clone();
                         let wake_word = Arc::clone(&wake_word);
                         let ended = Instant::now();
@@ -1321,9 +1329,12 @@ fn listen<M: Send + 'static>(
                     }
                 }
             }
+            while part.try_join_next().is_some() {}
             // Does not wait until the user has finished.
             if let (Some((moment, looks)), Some(heard)) = (&mut talk_over, vad.so_far())
                 && !moment.is_decided()
+                // One at a time: a slow computer must not fall behind.
+                && part.is_empty()
                 && looks.is_due(audio_time(heard))
             {
                 let look = Draft::start(
@@ -1333,10 +1344,17 @@ fn listen<M: Send + 'static>(
                     None,
                     Some((moment.clone(), Heard::Part)),
                 );
-                tokio::spawn(look.finish());
+                part.spawn(look.finish());
             }
         }
     }))
+}
+
+/// Closes the microphone, which waits for its thread.
+async fn close<M: Send + 'static>(mic: Option<M>) {
+    if let Some(mic) = mic {
+        let _ = tokio::task::spawn_blocking(move || drop(mic)).await;
+    }
 }
 
 /// Waits for another value; forever if there will be none.

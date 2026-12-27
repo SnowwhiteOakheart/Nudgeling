@@ -157,7 +157,7 @@ impl Bedtime {
     /// Every frame counts.
     #[must_use]
     pub fn is_lively(&self) -> bool {
-        !matches!(self.phase, Phase::Off | Phase::Sleeps) || self.stays > 0.0
+        !matches!(self.phase, Phase::Off | Phase::Sleeps) || (self.stays > 0.0 && self.faded > 0.0)
     }
 
     /// How much of the picture is left.

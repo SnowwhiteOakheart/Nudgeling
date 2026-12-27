@@ -142,14 +142,15 @@ fn unpacked(texel: vec4<f32>, multiplied: u32) -> vec4<f32> {
 
 fn mapped_normal(in: VertexOut) -> vec3<f32> {
     let n = safe_normal(in.normal);
+    // The same for the whole draw, so the derivatives below stay allowed.
+    if material.surface.z == 0.0 {
+        return n;
+    }
     let dx = dpdx(in.world);
     let dy = dpdy(in.world);
     let uv = placed(in.uv, NORMAL);
     let du = dpdx(uv);
     let dv = dpdy(uv);
-    if material.surface.z == 0.0 {
-        return n;
-    }
     // The files' tangents are not loaded, so the frame comes from the derivatives.
     let a = cross(dy, n);
     let b = cross(n, dx);
@@ -255,10 +256,10 @@ fn shaded(in: VertexOut, base: vec3<f32>, front: bool, outline: bool) -> vec3<f3
 }
 
 fn lighted(in: VertexOut, base: vec3<f32>, front: bool, outline: bool) -> vec3<f32> {
-    var n = mapped_normal(in);
     if material.kind.x == 2u {
         return base;
     }
+    var n = mapped_normal(in);
     if !front {
         n = -n;
     }
@@ -294,6 +295,14 @@ fn is_covered(in: VertexOut) -> bool {
 @fragment
 fn fs_opaque(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let in = moved(raw);
+    return premultiplied(shaded(in, base_color(in).rgb, front, false), 1.0);
+}
+
+// Apart, because a shader that leaves out pixels is only tested for depth
+// after it ran.
+@fragment
+fn fs_opaque_covered(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let in = moved(raw);
     let color = shaded(in, base_color(in).rgb, front, false);
     if is_covered(raw) {
         discard;
@@ -328,6 +337,12 @@ fn fs_blend(raw: VertexOut, @builtin(front_facing) front: bool) -> @location(0) 
 // The hull shows its inner side; its normals point outwards all the same.
 @fragment
 fn fs_outline_opaque(raw: VertexOut) -> @location(0) vec4<f32> {
+    let in = moved(raw);
+    return premultiplied(shaded(in, base_color(in).rgb, true, true), 1.0);
+}
+
+@fragment
+fn fs_outline_opaque_covered(raw: VertexOut) -> @location(0) vec4<f32> {
     let in = moved(raw);
     let color = shaded(in, base_color(in).rgb, true, true);
     if is_covered(raw) {

@@ -475,10 +475,17 @@ impl Speaker {
 
     /// The next piece of clip `id`; nothing happens if that was dropped.
     pub fn append(&self, id: u64, pcm: &Pcm) {
-        let mut queue = self.lock();
-        if let Some(clip) = queue.clips.iter_mut().find(|c| c.id == id) {
-            let mut samples = resample(&pcm.samples, pcm.sample_rate, clip.pcm.sample_rate);
-            self.hush(&mut samples);
+        let rate = |queue: &Queue| {
+            let clip = queue.clips.iter().find(|c| c.id == id);
+            clip.map(|clip| clip.pcm.sample_rate)
+        };
+        let Some(rate) = rate(&self.lock()) else {
+            return;
+        };
+        // Not while the queue is locked: the sound card waits for it.
+        let mut samples = resample(&pcm.samples, pcm.sample_rate, rate);
+        self.hush(&mut samples);
+        if let Some(clip) = self.lock().clips.iter_mut().find(|c| c.id == id) {
             clip.pcm.samples.append(&mut samples);
         }
     }
@@ -663,6 +670,7 @@ pub(crate) fn open_playing(
         }
     };
     on_rate(rate);
+    let mut samples: Vec<f32> = Vec::new();
     let stream = match format {
         SampleFormat::F32 => device.build_output_stream::<f32, _, _>(
             config,
@@ -673,9 +681,10 @@ pub(crate) fn open_playing(
         SampleFormat::I16 => device.build_output_stream::<i16, _, _>(
             config,
             move |out, _| {
-                let mut tmp = vec![0.0f32; out.len()];
-                fill(&mut tmp, channels);
-                for (o, s) in out.iter_mut().zip(tmp) {
+                samples.clear();
+                samples.resize(out.len(), 0.0);
+                fill(&mut samples, channels);
+                for (o, s) in out.iter_mut().zip(&samples) {
                     #[allow(clippy::cast_possible_truncation)]
                     let v = (s.clamp(-1.0, 1.0) * 32767.0) as i16;
                     *o = v;

@@ -31,6 +31,9 @@ impl SqliteMemoryStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, MemoryError> {
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // With WAL a power cut can cost the last seconds, never the file; it
+        // does not wait for the disk with every small note.
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         Self::init(conn)
     }
 
@@ -399,7 +402,8 @@ impl MemoryStore for SqliteMemoryStore {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .ok_or_else(|| MemoryError::Corrupt("unserializable mood label".into()))?;
-        self.lock().execute(
+        let conn = self.lock();
+        conn.execute(
             "INSERT INTO mood_log (ts_ms, label, energy, valence, playfulness)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
@@ -409,6 +413,10 @@ impl MemoryStore for SqliteMemoryStore {
                 f64::from(mood.valence),
                 f64::from(mood.playfulness)
             ],
+        )?;
+        conn.execute(
+            "DELETE FROM mood_log WHERE id <= ?1",
+            params![conn.last_insert_rowid() - AUDIT_ROWS],
         )?;
         Ok(())
     }

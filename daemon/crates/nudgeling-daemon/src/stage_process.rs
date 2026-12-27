@@ -19,14 +19,17 @@ use tokio_util::sync::CancellationToken;
 use crate::crash;
 use crate::ipc::StageHub;
 
-/// A stage that runs already gets this long to connect before one is started.
-const EXISTING: Duration = Duration::from_secs(3);
+/// A larger log starts anew with the stage.
+const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 /// How often to check whether a foreign stage is still there.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 /// When to try again and when to give up.
 #[derive(Debug, Clone, Copy)]
 pub struct Patience {
+    /// A stage that runs already gets this long to connect before one is
+    /// started. Zero where nobody else starts one.
+    pub existing: Duration,
     /// Wait after the first crash; doubled for each further one.
     pub first_wait: Duration,
     /// This many crashes ...
@@ -38,6 +41,7 @@ pub struct Patience {
 impl Default for Patience {
     fn default() -> Self {
         Self {
+            existing: Duration::from_secs(3),
             first_wait: Duration::from_secs(1),
             crashes: 5,
             within: Duration::from_secs(600),
@@ -142,7 +146,16 @@ impl StageCommand {
         self
     }
 
+    /// Empties a log that got too long.
+    fn trim_log(&self) {
+        let is_large = std::fs::metadata(&self.log).is_ok_and(|m| m.len() > LOG_LIMIT);
+        if is_large && let Err(err) = std::fs::write(&self.log, "") {
+            tracing::warn!(%err, log = %self.log.display(), "the log stays long");
+        }
+    }
+
     pub(crate) fn spawn(&self) -> std::io::Result<tokio::process::Child> {
+        self.trim_log();
         if let Some(dir) = self.log.parent() {
             std::fs::create_dir_all(dir)?;
         }
@@ -180,7 +193,7 @@ pub async fn look_after(
     shutdown: CancellationToken,
 ) -> End {
     let work = async {
-        tokio::time::sleep(EXISTING).await;
+        tokio::time::sleep(patience.existing).await;
         let mut crashes: VecDeque<Instant> = VecDeque::new();
         loop {
             if hidden.wait_for(|hidden| !hidden).await.is_err() {
@@ -192,6 +205,7 @@ pub async fn look_after(
                 tokio::time::sleep(LOOK_EVERY).await;
             }
             let is_lean = *lean.borrow_and_update();
+            command.trim_log();
             let logged = crash::length(&command.log);
             let start = command
                 .with_lean_graphics(is_lean)
@@ -288,6 +302,7 @@ mod tests {
 
     fn quick() -> Patience {
         Patience {
+            existing: Duration::ZERO,
             first_wait: Duration::from_millis(1),
             crashes: 3,
             within: Duration::from_secs(60),

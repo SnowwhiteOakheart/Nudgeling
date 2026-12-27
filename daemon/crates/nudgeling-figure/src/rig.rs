@@ -263,6 +263,10 @@ pub trait Rig {
     fn set_meeting(&mut self, at: Option<Vec3>) {
         let _ = at;
     }
+    /// Where a joint is right now, world space; `None` if the figure has none.
+    fn joint(&self, joint: crate::ragdoll::Joint) -> Option<Vec3> {
+        self.make_ragdoll(Vec3::ZERO).map(|doll| doll.at(joint))
+    }
     /// The body as a ragdoll in its present pose, moving with `velocity`.
     fn make_ragdoll(&self, velocity: Vec3) -> Option<crate::ragdoll::Ragdoll>;
     /// Lets the body follow the ragdoll by `weight`; `None` = not at all.

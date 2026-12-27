@@ -73,11 +73,15 @@ impl ClickSwitch {
     ) -> Option<bool> {
         self.since_look += delta;
         let hz = if c.is_lively() { UPDATE_HZ } else { CALM_HZ };
-        if self.reach.is_none() || self.since_look >= 1.0 / hz {
+        let at = c.space.to_local(c.pointer);
+        let size = c.space.window().size();
+        let is_beside = !(0.0..=size.x).contains(&at.x) || !(0.0..=size.y).contains(&at.y);
+        if !c.visible || is_beside {
+            self.reach = None;
+        } else if self.reach.is_none() || self.since_look >= 1.0 / hz {
             self.since_look = 0.0;
             self.reach = Some(silhouette(c, food).grown());
         }
-        let at = c.space.to_local(c.pointer);
         let on_panel = |panel: &Rect| panel.grow(PANEL_SLACK_PX).contains(at);
         let takes_clicks = c.is_in_hand()
             // A slider keeps the pointer until the button is up again.
@@ -160,6 +164,13 @@ mod tests {
             None,
             "the closed menu is no obstacle"
         );
+        c.visible = false;
+        assert_eq!(
+            at(&mut c, chest, &[], false, REPEAT_S),
+            Some(false),
+            "nobody is there"
+        );
+        c.visible = true;
         c.pick_up(chest);
         assert_eq!(
             at(&mut c, beside, &[], false, 0.01),

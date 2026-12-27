@@ -322,6 +322,17 @@ const fn fills(window: ScreenRect, monitor: ScreenRect, is_maximized: bool) -> b
     !is_maximized && window.contains_rect(&monitor)
 }
 
+/// Where the window is if it has its monitor for itself.
+fn filled(hwnd: HWND) -> Option<ScreenRect> {
+    let rect = rect_from(visible_frame(hwnd).ok()?);
+    // SAFETY: plain queries on a handle.
+    let (style, zoomed) = unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE), IsZoomed(hwnd)) };
+    // Styles occupy the low 32 bits.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let framed = style as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0;
+    fills(rect, monitor_rect(hwnd)?, framed && zoomed.as_bool()).then_some(rect)
+}
+
 impl DesktopAdapter for Win32Desktop {
     fn backend(&self) -> BackendKind {
         BackendKind::Win32
@@ -421,9 +432,7 @@ impl DesktopAdapter for Win32Desktop {
         if SHELL_CLASSES.contains(&window_class(foreground).as_str()) {
             return Ok(false);
         }
-        let rect = rect_from(window_rect(foreground).map_err(|e| os_error(&e))?);
-
-        Ok(monitor_rect(foreground).is_some_and(|monitor| rect.contains_rect(&monitor)))
+        Ok(filled(foreground).is_some())
     }
 
     fn fullscreen_windows(&self) -> Result<Vec<ScreenRect>> {
@@ -435,16 +444,7 @@ impl DesktopAdapter for Win32Desktop {
             .filter(|&hwnd| is_user_window(hwnd, shell, &excluded))
             // Overlays of other programs that lie over everything.
             .filter(|&hwnd| ex_style(hwnd) & WS_EX_TRANSPARENT.0 == 0)
-            .filter_map(|hwnd| {
-                let rect = rect_from(visible_frame(hwnd).ok()?);
-                // SAFETY: plain queries on a handle.
-                let (style, zoomed) =
-                    unsafe { (GetWindowLongPtrW(hwnd, GWL_STYLE), IsZoomed(hwnd)) };
-                // Styles occupy the low 32 bits.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let framed = style as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0;
-                fills(rect, monitor_rect(hwnd)?, framed && zoomed.as_bool()).then_some(rect)
-            })
+            .filter_map(filled)
             .collect())
     }
 
