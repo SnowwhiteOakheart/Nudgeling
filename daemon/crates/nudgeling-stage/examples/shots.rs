@@ -523,7 +523,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Large, to see how the hands hold it.
             // "read_close@7.4": so long after it began, to see it turn a page;
             // "watch_close@2.6": with popcorn at its mouth.
-            close if close.starts_with("read_close") || close.starts_with("watch_close") => {
+            close if close.contains("_close") => {
                 let at = close.split_once('@').map_or("5.2", |(_, at)| at);
                 let activity = close.split('_').next().unwrap_or_default();
                 s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,

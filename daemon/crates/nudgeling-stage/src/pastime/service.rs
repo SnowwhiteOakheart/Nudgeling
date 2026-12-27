@@ -1,6 +1,6 @@
 //! Both stages see the same tabletop point in desktop pixels. Only the
 //! host builds the table. Each stage takes its own cup up to its mouth.
-use super::{BRASS, Body, CUP, Pose, TEA, part, placed_cup, sips, tea};
+use super::{AHEAD, BRASS, Body, CUP, PALM, Pose, TEA, blend, part, placed_cup, sips, tea};
 use crate::{controller::Controller, geom::smoothstep};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
 use nudgeling_figure::rig::{Grip, Prop, PropShape};
@@ -9,8 +9,6 @@ use std::f32::consts::PI;
 pub(super) const SECOND_POUR: f32 = 2.35;
 const SPOUT: Vec3 = vec3(0.113, 0.049, 0.);
 const HANDLE: Vec3 = vec3(-0.084, 0.013, 0.);
-/// From the wrist to what the hand holds: along it and in front of the palm.
-const PALM: Vec2 = Vec2::new(0.05, 0.016);
 const PORCELAIN: [f32; 4] = [0.19, 0.18, 0.37, 1.];
 
 pub(super) struct Seat {
@@ -78,13 +76,17 @@ impl Seat {
         let mut pose = drinking_pose(saucer, cup, drink);
         // Keep sleeves and fingers behind the rim until the pot is down.
         let take = smoothstep(3.85, 4.48, drink);
-        pose.right = (saucer + vec3(-0.072, 0.018, -0.104)).lerp(pose.right, take);
+        let mut waits = saucer + vec3(-0.072, 0.018, -0.104);
         if self.guest {
             // A smaller visitor can have the tabletop at chest height.
             // Keep both hands in the lap until it is time to lift the cup.
             pose.left = vec3(0.095, -0.31, 0.115);
-            pose.right = vec3(-0.095, -0.31, 0.115).lerp(pose.right, take);
+            waits = vec3(-0.095, -0.31, 0.115);
         }
+        let holds = (pose.right, pose.grips[0].unwrap_or(resting(-1.)));
+        let (right, grip) = blend((waits, resting(-1.)), holds, take);
+        pose.right = right;
+        pose.grips[0] = Some(grip);
         let fill = smoothstep(1.46, 2.66, pour);
         if !self.guest {
             self.table(out, props);
@@ -102,12 +104,23 @@ impl Seat {
                 .normalize_or(Vec3::X);
             let hand = local(pot.transform_point3(HANDLE)) - Vec3::Z * PALM.x - palm * PALM.y;
             let rest = saucer + vec3(0.068 * self.side, 0.018, -0.104);
-            let active = if self.side > 0. {
-                &mut pose.right
-            } else {
-                &mut pose.left
+            let around = Grip {
+                fingers: Vec3::Z,
+                palm,
+                weight: 1.0,
+                curl: 1.0,
             };
-            *active = active.lerp(hand, weight);
+            let is_left = self.side < 0.;
+            let active = if is_left {
+                &mut pose.left
+            } else {
+                &mut pose.right
+            };
+            let grip = &mut pose.grips[usize::from(is_left)];
+            let before = (*active, grip.unwrap_or(around));
+            let (at, holds) = blend(before, (hand, around), weight);
+            *active = at;
+            *grip = Some(holds);
             if weight > 0. {
                 let other = if self.side > 0. {
                     &mut pose.left
@@ -117,12 +130,6 @@ impl Seat {
                 *other = other.lerp(rest, weight);
                 pose.looks_at = Some(local(spout));
                 pose.lean = 0.13 * weight;
-                pose.grips[usize::from(self.side < 0.)] = Some(Grip {
-                    fingers: Vec3::Z,
-                    palm,
-                    weight,
-                    curl: 1.0,
-                });
             }
             self.pot(pot, props);
             let (x, t) = if self.shared && time < 3.25 {
@@ -272,17 +279,43 @@ fn pot_at(t: f32, delay: f32, own: f32, side: f32, out: f32) -> (Affine3A, f32) 
     )
 }
 
+/// A hand that lies on the table or in the lap.
+fn resting(side: f32) -> Grip {
+    Grip {
+        fingers: vec3(-0.25 * side, 0., 1.).normalize(),
+        palm: Vec3::NEG_Y,
+        weight: 1.,
+        curl: 0.2,
+    }
+}
+
+/// The right hand closes around the handle of the cup and comes round to the
+/// front with it, or it would be in its own face.
+fn around_cup(cup: Affine3A, time: f32) -> (Vec3, Grip) {
+    const HANDLE: Vec3 = vec3(-0.043, 0., 0.);
+    let (sin, cos) = (0.3 + 0.5 * sips(time)).sin_cos();
+    let grip = Grip {
+        fingers: cup.transform_vector3(vec3(sin, 0., cos)),
+        palm: cup.transform_vector3(vec3(cos, 0., -sin)),
+        weight: 1.,
+        curl: 1.,
+    };
+    let at = cup.transform_point3(HANDLE);
+    (at - grip.fingers * PALM.x - grip.palm * PALM.y, grip)
+}
+
 pub(super) fn drinking_pose(saucer: Vec3, cup: Affine3A, time: f32) -> Pose {
+    let (right, holds) = around_cup(cup, time);
     Pose {
         left: saucer + vec3(0.078, 0.018, -0.102),
-        right: cup.transform_point3(vec3(-0.043, 0., 0.)),
+        right,
         looks_at: if sips(time) > 0. {
-            Some(Vec3::Z)
+            Some(AHEAD)
         } else {
             Some(saucer)
         },
         lean: 0.04,
-        grips: [None; 2],
+        grips: [Some(holds), Some(resting(1.))],
     }
 }
 

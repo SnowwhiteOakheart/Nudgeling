@@ -336,12 +336,19 @@ fn pose(activity: Activity, time: f32) -> Pose {
             let types = 1.0 - smoothstep(7.0, 7.4, time % THINKS_S);
             let tap = |phase: f32| 0.012 * types * ((time * TAPS + phase).sin().max(0.0));
             let slide = |phase: f32| 0.018 * types * (time * 2.3 + phase).sin();
+            // Bent fingers on the keys, the wrists in front of them.
+            let grip = |side: f32| Grip {
+                fingers: base.transform_vector3(vec3(-0.15 * side, 0.1, 1.0)),
+                palm: base.transform_vector3(Vec3::NEG_Y),
+                weight: 1.0,
+                curl: 0.3,
+            };
             Pose {
-                left: base.transform_point3(vec3(0.05 + slide(0.0), 0.026 + tap(0.0), -0.018)),
-                right: base.transform_point3(vec3(-0.05 + slide(1.4), 0.026 + tap(PI), -0.018)),
+                left: base.transform_point3(vec3(0.06 + slide(0.0), 0.016 + tap(0.0), -0.06)),
+                right: base.transform_point3(vec3(-0.06 + slide(1.4), 0.016 + tap(PI), -0.06)),
                 looks_at: Some(LAPTOP + vec3(0.0, 0.1, 0.1)),
                 lean: 0.12,
-                grips: [None; 2],
+                grips: [Some(grip(-1.0)), Some(grip(1.0))],
             }
         }
         Activity::Watch => {
@@ -357,15 +364,22 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 grips: [Some(holds_right), Some(holds_left)],
             }
         }
-        Activity::Fish | Activity::Sleep => Pose {
-            left: GRIP,
-            right: GRIP - ROD_WAY.normalize() * 0.08,
-            looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
-            lean: 0.12,
-            grips: [None; 2],
-        },
+        Activity::Fish | Activity::Sleep => {
+            let (left, holds_left) = around_rod(GRIP);
+            let (right, holds_right) = around_rod(GRIP - ROD_WAY.normalize() * 0.08);
+            Pose {
+                left,
+                right,
+                looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
+                lean: 0.12,
+                grips: [Some(holds_right), Some(holds_left)],
+            }
+        }
     }
 }
+
+/// From the wrist to what a closed hand holds: along it and in front of the palm.
+const PALM: Vec2 = Vec2::new(0.05, 0.016);
 
 /// From one way to hold something to another one.
 fn blend(from: (Vec3, Grip), to: (Vec3, Grip), share: f32) -> (Vec3, Grip) {
@@ -1117,9 +1131,22 @@ fn gamepad(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
 
 // --- Rod ----------------------------------------------------------------------
 
-const GRIP: Vec3 = vec3(0.09, -0.33, 0.18);
+const GRIP: Vec3 = vec3(0.07, -0.285, 0.21);
 /// From the grip to the tip.
 const ROD_WAY: Vec3 = vec3(0.62, 0.3, 0.1);
+
+/// A hand that closes around the rod at `at`, from above.
+fn around_rod(at: Vec3) -> (Vec3, Grip) {
+    let fingers = Vec3::Z.reject_from(ROD_WAY).normalize();
+    let grip = Grip {
+        fingers,
+        palm: ROD_WAY.cross(fingers).normalize(),
+        weight: 1.0,
+        curl: 1.0,
+    };
+    // The cork is thick: far forward, or the fingers end behind it.
+    (at - fingers * 0.01 - grip.palm * 0.022, grip)
+}
 /// Something bites this often, and pulls this long (s).
 const BITE_S: f32 = 19.0;
 const PULL_S: f32 = 2.2;
@@ -1594,6 +1621,34 @@ mod tests {
                 assert!(grip.is_some_and(|g| g.weight > 0.99 && g.curl > 0.2));
             }
         }
+    }
+
+    #[test]
+    fn the_hands_hold_the_cup_the_rod_and_the_keys() {
+        let mut last = pose(Activity::Tea, 0.0).right;
+        for step in 0..=1600u16 {
+            let time = f32::from(step) * 0.01;
+            let now = pose(Activity::Tea, time);
+            assert!(now.right.distance(last) < 0.012, "jumps at {time}");
+            last = now.right;
+            // What the fist closes around is the handle, wherever the cup is.
+            let [Some(grip), Some(_)] = now.grips else {
+                panic!("an open hand at {time}");
+            };
+            let held = now.right + grip.fingers * PALM.x + grip.palm * PALM.y;
+            let handle = cup_at(time).transform_point3(vec3(-0.043, 0.0, 0.0));
+            assert!(held.distance(handle) < 1e-3 && grip.curl > 0.9);
+            // And the hand is beside its face while it drinks.
+            assert!(sips(time) < 0.9 || now.right.x < MOUTH.x - 0.05, "{time}");
+        }
+        for activity in [Activity::Tea, Activity::Work, Activity::Fish] {
+            for grip in pose(activity, 3.0).grips {
+                assert!(grip.is_some_and(|g| g.weight > 0.99 && g.curl > 0.1));
+            }
+        }
+        // Next to each other on the handle, not in one place.
+        let rod = pose(Activity::Fish, 3.0);
+        assert!(rod.left.distance(rod.right) > 0.07);
     }
 
     #[test]

@@ -22,6 +22,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - While reading, your companion holds the book from outside with both hands instead of reaching through it, and turns every page by hand.
 - While watching a game your companion holds the bucket, takes the popcorn with its fingers and brings it to its mouth, and its hands close around the gamepad.
+- Your companion holds the teacup by its handle, closes both hands around the fishing rod and types with bent fingers.
 - Your companion also hides when you ask for hide and seek in a longer sentence or say that it is its turn, and it puts away its popcorn or gamepad for that.
 - Hair and clothes no longer fly off for a moment while you type or click in the menu.
 - “Others are watching” now also pauses a permission to look at the screen that you gave for the session.

@@ -21,6 +21,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Beim Lesen hält deine Figur das Buch mit beiden Händen von außen, statt hindurchzugreifen, und blättert jede Seite mit der Hand um.
 - Beim Zuschauen hält deine Figur den Eimer fest, nimmt das Popcorn mit den Fingern und führt es zum Mund, und ihre Hände umfassen den Controller.
+- Deine Figur hält die Teetasse am Henkel, umfasst die Angel mit beiden Händen und tippt mit gebeugten Fingern.
 - Deine Figur versteckt sich auch, wenn du dir Verstecken in einem längeren Satz wünschst oder sagst, dass sie dran ist, und legt dafür Popcorn oder Controller weg.
 - Haare und Kleidung fliegen nicht mehr kurz weg, während du im Menü tippst oder klickst.
 - „Vor Publikum“ setzt jetzt auch eine Erlaubnis für den Bildschirm aus, die du für die Sitzung gegeben hast.
