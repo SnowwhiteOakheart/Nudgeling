@@ -9,6 +9,10 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **The figure on the real desktop**
 - dragged windows: whether it runs after them at the right moments, and how being squeezed, stumbling and landing on the next window feel
+- behind the windows: how it feels to be shoved aside by a dragged window, up to the edge of the screen
+- a menu that is moved, also over to another monitor with another scale
+- a friend and the figure talking close together: whether the bubble that matters is always in front
+- its body in a talk: gaze, listening, movements for words, and how walking starts and stops
 - the character: whether its growth over weeks feels right
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
@@ -18,6 +22,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 
 **Sound, voice and camera**
 - being called by names in Chinese, Japanese and Korean speech
+- the feeling of each sentence in face and voice, and whether the moments when it asks how something went are good ones
 - the voices and the translated lines of the ten languages, judged by people who speak them
 
 **Models and downloads**

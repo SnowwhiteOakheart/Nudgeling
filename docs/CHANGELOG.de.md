@@ -19,7 +19,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
-- Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie.
+- Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
 
 ## [0.10.0] - 2026-12-27

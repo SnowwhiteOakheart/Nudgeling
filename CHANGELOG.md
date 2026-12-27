@@ -20,7 +20,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
-- If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it.
+- If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it. The switch for dragged windows under Settings, Behavior has to be on for it.
 - Your companion walks with more weight: it picks up speed, slows down before it stops and looks where it is going before a longer way.
 
 ## [0.10.0] - 2026-12-27
