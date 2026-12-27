@@ -137,6 +137,8 @@
     "present_thanks": ["Ah, valeu! Vai ficar num lugar de honra.", "Para mim? Que gentileza!"],
     "present_back": ["Também tenho uma coisa para você, porque seu presente foi tão bonito: {what}!", "Da última vez você me deu um presente. Agora é a sua vez: {what}!"],
     "bye_short": ["Já tenho que ir. Até logo!", "Até a próxima!"],
+    "rings": ["Oh, a campainha! Quem será?", "Tocaram a campainha! Temos visita?", "Opa, tem alguém na porta!"],
+    "lets_in": ["Pode entrar!", "Entra, entra!", "A porta está aberta, entra!"],
     "not_today": ["Tudo bem, fica para outro dia.", "Tá bom, hoje não."],
     "misses": ["Estou com um pouco de saudade de {name}.", "O que será que {name} está fazendo agora?"]
   },

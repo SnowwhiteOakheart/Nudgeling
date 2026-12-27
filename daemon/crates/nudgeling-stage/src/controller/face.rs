@@ -40,6 +40,8 @@ const FLICKER_WEIGHT: f32 = 0.55;
 /// Turned away it glances at the user after so many seconds, for so long.
 const PEEKS_EVERY: (f32, f32) = (3.5, 8.0);
 const PEEK_S: f64 = 0.9;
+/// How far it turns to a friend beside it; the head does the rest.
+const TO_FRIEND: f32 = 0.42;
 
 /// Red cheeks.
 #[derive(Debug, Clone, Copy, Default)]
@@ -463,7 +465,26 @@ impl Controller {
     // --- Gaze -----------------------------------------------------------------
 
     pub fn set_look_target(&mut self, target: LookTarget) {
-        self.face.look = target;
+        let was = std::mem::replace(&mut self.face.look, target);
+        let is_friend = |look| matches!(look, LookTarget::Friend { .. });
+        if is_friend(was) && !is_friend(target) && self.may_turn() {
+            self.rig.set_facing(0.0);
+        }
+    }
+
+    /// It stands there and does nothing that has a direction of its own.
+    fn may_turn(&self) -> bool {
+        self.is_free() && !self.walk.is_moving && !self.is_gesturing() && !self.stands_sideways()
+    }
+
+    /// Turns a little to the friend it looks at.
+    pub(super) fn turn_to_friend(&mut self) {
+        if let LookTarget::Friend { point } = self.face.look {
+            let side = from_point(point).x - self.anchor.x;
+            if side.abs() > 1.0 && self.may_turn() {
+                self.rig.set_facing(side.signum() * TO_FRIEND);
+            }
+        }
     }
 
     /// Looks straight ahead as long as it is in front of the mirror.
@@ -500,6 +521,7 @@ impl Controller {
                 }
                 LookTarget::Cursor => self.attention_point(eyes),
                 LookTarget::Screen { point } => self.space.screen_to_world(from_point(point), 0.6),
+                LookTarget::Friend { point } => self.space.screen_to_world(from_point(point), 0.0),
                 LookTarget::User | LookTarget::Forward => user,
             }
         };

@@ -754,8 +754,12 @@ pub enum DaemonToStage {
     /// and very large. It returns by itself.
     PeekFromCorner,
 
-    /// Only for a visitor (`guest` in [`StageToDaemon::Hello`]): walks off the
-    /// desktop, then its stage ends.
+    /// Only for a visitor (`guest` in [`StageToDaemon::Hello`]): its closed door
+    /// appears at the edge of the desktop. The next
+    /// [`MoveAvatar`](Self::MoveAvatar) opens it and lets the visitor in.
+    StandAtDoor,
+
+    /// Only for a visitor: goes out through its door, then its stage ends.
     Leave,
 
     /// How close the buddy and the user are, for the menu. Sent after
@@ -1088,17 +1092,20 @@ pub enum FoleySound {
     Key,
     /// The cup touches the saucer.
     Cup,
+    /// A visitor rings at the door. No stage sends it: the daemon knows first.
+    Bell,
 }
 
 impl FoleySound {
     /// All of them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Step,
         Self::Hammer,
         Self::Page,
         Self::Splash,
         Self::Key,
         Self::Cup,
+        Self::Bell,
     ];
 }
 
@@ -1544,6 +1551,11 @@ pub enum LookTarget {
     /// Look at a fixed screen point.
     Screen {
         /// Physical desktop pixel.
+        point: ScreenPoint,
+    },
+    /// Look another figure in the face, and turn a little to it.
+    Friend {
+        /// Its head, physical desktop pixel.
         point: ScreenPoint,
     },
     /// Look into the camera (at the user).

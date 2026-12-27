@@ -200,6 +200,14 @@ fn look_at_variants() {
         },
         json!({"type": "look_at", "target": {"kind": "screen", "point": {"x": 5, "y": 6}}}),
     );
+    assert_daemon(
+        &DaemonToStage::LookAt {
+            target: LookTarget::Friend {
+                point: ScreenPoint::new(-5, 6),
+            },
+        },
+        json!({"type": "look_at", "target": {"kind": "friend", "point": {"x": -5, "y": 6}}}),
+    );
 }
 
 #[test]
@@ -517,7 +525,7 @@ fn stage_settings() {
 fn foley() {
     for (sound, name) in FoleySound::ALL
         .into_iter()
-        .zip(["step", "hammer", "page", "splash", "key", "cup"])
+        .zip(["step", "hammer", "page", "splash", "key", "cup", "bell"])
     {
         assert_stage(
             &StageToDaemon::Foley { sound },
@@ -1733,6 +1741,10 @@ fn peek_from_corner() {
 
 #[test]
 fn visitors() {
+    assert_daemon(
+        &DaemonToStage::StandAtDoor,
+        json!({"type": "stand_at_door"}),
+    );
     assert_daemon(&DaemonToStage::Leave, json!({"type": "leave"}));
     assert_stage(
         &StageToDaemon::Hello {

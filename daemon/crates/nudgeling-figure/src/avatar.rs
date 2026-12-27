@@ -352,7 +352,9 @@ impl Avatar {
         let quiet = !self.talking || self.ik.posture.is_meant();
         let hands_free = idle && quiet && gesture.is_none();
         let lounges = Lounging::of(self.state);
-        self.ik.lounge.update(lounges, self.facing, delta);
+        self.ik
+            .lounge
+            .update(lounges, self.facing.clamp(-1.0, 1.0), delta);
         let stays = idle || sits || lounges.is_some();
         self.ik.posture.update(delta, hands_free, stays);
         self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
@@ -445,7 +447,7 @@ impl Rig for Avatar {
     }
 
     fn set_facing(&mut self, direction: f32) {
-        self.facing = direction.clamp(-1.0, 1.0);
+        self.facing = direction.clamp(-2.0, 2.0);
     }
 
     fn set_expression(&mut self, name: &str, weight: f32) {

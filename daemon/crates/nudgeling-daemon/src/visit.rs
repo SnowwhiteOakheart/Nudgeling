@@ -1,4 +1,5 @@
-//! A friend visits: a second stage with another figure knocks and comes in, the
+//! A friend visits: a second stage with another figure rings at the [`door`] and
+//! comes in, the
 //! two talk, play and dance for a few minutes ([`stay`]), then it goes home. It
 //! has no mind of its own: what both say are fixed lines
 //! ([`nudgeling_brain::companion::friends`]) or a short talk that a language
@@ -8,6 +9,7 @@
 //! Its connection has a [`StageHub`] of its own, so nothing that is meant for
 //! the figure reaches the visitor or the other way round.
 
+pub mod door;
 mod games;
 mod small_talk;
 mod stay;
@@ -36,6 +38,7 @@ use tokio::time::{Instant, sleep, timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::confirm::{Confirmer, Decision};
+use crate::figure_voices::FigureVoices;
 use crate::identity::Identity;
 use crate::ipc::{StageEvent, StageHub};
 use crate::life::{Life, Stand, lock};
@@ -43,6 +46,7 @@ use crate::perch::Percher;
 use crate::settings::SharedSettings;
 use crate::stage_process::StageCommand;
 use crate::weather::Weather;
+use door::{Bell, Door};
 use stay::{Heard, Stay};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -50,6 +54,8 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// has to go.
 const LOOK_EVERY: Duration = Duration::from_secs(20);
 const WATCH_EVERY: Duration = Duration::from_secs(1);
+/// So often the visitor's look follows the figure.
+const LOOKS_EVERY: Duration = Duration::from_millis(400);
 /// First visit after the start, then between visits: at least this long, and up
 /// to as long again on top.
 const FIRST_AFTER: Duration = Duration::from_secs(25 * 60);
@@ -62,6 +68,13 @@ const ARRIVES_WITHIN: Duration = Duration::from_secs(40);
 const SHOWN_WITHIN: Duration = Duration::from_secs(30);
 /// Then it goes home, whatever came in between.
 const LONGEST_VISIT: Duration = Duration::from_secs(15 * 60);
+/// The door is there, then it rings, then the figure hears it. After what it
+/// says about it comes the question, at the latest after this time.
+const RINGS_AFTER: Duration = Duration::from_millis(900);
+const HEARS_AFTER: Duration = Duration::from_millis(1400);
+const TALKS_WITHIN: Duration = Duration::from_secs(20);
+/// The user may be on the way to the computer, or say it.
+const WAITS_AT_DOOR: Duration = Duration::from_secs(45);
 const WALKS_WITHIN: Duration = Duration::from_secs(40);
 /// Distance between the two at a size of 100 % (pixels), and how far one may
 /// be from its place.
@@ -84,8 +97,14 @@ pub struct Visits {
     pub settings: SharedSettings,
     /// Remembers who visits it.
     pub identity: Identity,
+    /// How the visitor speaks.
+    pub voices: FigureVoices,
     /// Asks the user whether the visitor may come in, and who danced better.
     pub confirmer: Confirmer,
+    /// The user may also answer with words.
+    pub door: Door,
+    /// At the door.
+    pub bell: Bell,
     /// They talk about it.
     pub weather: Weather,
     /// Notified when the user invites somebody.
@@ -247,9 +266,20 @@ impl Visits {
             self.guests.send(DaemonToStage::ClickSwitchReady);
         }
         self.dress(self.settings.get().figure_size, occasion);
-        self.guests.send(DaemonToStage::LookAt {
-            target: LookTarget::Cursor,
-        });
+    }
+
+    /// The visitor looks at the figure, not at the user.
+    async fn looks_at_host(&self) {
+        let mut before = None;
+        loop {
+            let head = self.life.head();
+            if let Some(point) = head.filter(|_| head != before) {
+                let target = LookTarget::Friend { point };
+                self.guests.send(DaemonToStage::LookAt { target });
+                before = head;
+            }
+            sleep(LOOKS_EVERY).await;
+        }
     }
 
     /// It knows nothing of the friendship and wears nothing, but a hat if there
@@ -308,6 +338,7 @@ impl Visits {
         let end = tokio::select! {
             () = self.attend(events, arrived.process, &seen, &percher, occasion) => Ok(()),
             () = self.keeps_fitting(&seen, occasion) => Ok(()),
+            () = self.looks_at_host() => Ok(()),
             () = self.must_go(invited) => Err(NoVisit::BadMoment),
             end = self.come_in(&seen, &percher, invited, occasion, &record) => end,
         };
@@ -327,7 +358,7 @@ impl Visits {
         Ok(())
     }
 
-    /// Knocks, unless it was invited, and stays for a while.
+    /// Rings, asks unless it was invited, and stays for a while.
     async fn come_in(
         &self,
         seen: &Seen,
@@ -342,8 +373,9 @@ impl Visits {
         let who = who.ok().and_then(|who| who.ok()?.clone());
         let who = who.unwrap_or_default();
         let name = self.identity.called(&who.file, who.name.as_deref());
+        self.rings(seen).await;
         if !invited {
-            self.knock(name.as_deref()).await?;
+            self.asks(name.as_deref()).await?;
         }
         self.life.receives(true);
         self.identity.is_visited();
@@ -377,10 +409,40 @@ impl Visits {
         Ok(())
     }
 
-    /// Asks the user whether it may come in.
-    async fn knock(&self, name: Option<&str>) -> Result<(), NoVisit> {
-        let question = knocks(name, self.settings.get().ui_language);
-        match self.confirmer.ask(&question).await {
+    /// The door appears, the bell rings, and only then the figure takes notice.
+    async fn rings(&self, seen: &Seen) {
+        self.guests.send(DaemonToStage::StandAtDoor);
+        sleep(RINGS_AFTER).await;
+        self.bell.rings(&self.life, self.settings.get().volume);
+        sleep(HEARS_AFTER).await;
+        let door = *seen.place.borrow();
+        if let Some(point) = door.map(Stand::head) {
+            let target = LookTarget::Friend { point };
+            self.life.glance(target, 3 * HEARS_AFTER);
+        }
+        self.life.hears_bell();
+        sleep(HEARS_AFTER).await;
+        let has_spoken = async {
+            while self.life.is_talking() {
+                sleep(LOOKS_EVERY).await;
+            }
+        };
+        let _ = timeout(TALKS_WITHIN, has_spoken).await;
+    }
+
+    /// Asks the user whether it may come in; a click or words count.
+    async fn asks(&self, name: Option<&str>) -> Result<(), NoVisit> {
+        let question = at_door(name, self.settings.get().ui_language);
+        let confirmer = self.confirmer.clone().with_patience(WAITS_AT_DOOR);
+        let mut waiting = self.door.waits();
+        let decision = tokio::select! {
+            decision = confirmer.ask(&question) => decision,
+            Some(comes_in) = waiting.answered() => {
+                // The figure answers these words itself.
+                return if comes_in { Ok(()) } else { Err(NoVisit::NotToday) };
+            }
+        };
+        match decision {
             Decision::Accepted | Decision::AcceptedForSession => Ok(()),
             Decision::Declined => {
                 let line = lock(self.life.companion()).visit_words(Say::NotToday);
@@ -463,14 +525,16 @@ impl Visits {
 }
 
 /// The question at the door.
-fn knocks(name: Option<&str>, language: UiLanguage) -> String {
+fn at_door(name: Option<&str>, language: UiLanguage) -> String {
     let name = name.unwrap_or(language.pick("Eine andere Figur", "Another figure"));
     match language {
         UiLanguage::De => format!(
-            "Es klopft! {name} möchte zu Besuch kommen. Darf {name} rein? (Nein heißt: heute nicht.)"
+            "Es hat geklingelt! {name} möchte zu Besuch kommen. Darf {name} rein? Du kannst auch \
+             „Komm rein“ sagen. (Nein heißt: heute nicht.)"
         ),
         UiLanguage::En => format!(
-            "Knock, knock! {name} would like to visit. May {name} come in? (No means: not today.)"
+            "The doorbell! {name} would like to visit. May {name} come in? You can also say \
+             “come in”. (No means: not today.)"
         ),
     }
 }

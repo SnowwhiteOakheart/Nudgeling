@@ -86,6 +86,33 @@ pub struct Voice {
     pub speaker: Arc<Speaker>,
 }
 
+/// How a visitor is heard, from the same speakers.
+#[derive(Debug, Clone)]
+pub struct GuestVoice {
+    /// Its stage: the lips move there.
+    pub hub: StageHub,
+    /// `None` if the speech server has no choice of voices.
+    pub voice: Option<FigureVoice>,
+    /// How fast it speaks, in percent.
+    pub pace: u8,
+    /// How high its voice is compared with what the speech server makes, in
+    /// percent.
+    pub pitch: u8,
+}
+
+/// Speaks with a higher or deeper voice: the sound is played faster or slower,
+/// and [`stretch_for`] makes up for the length.
+fn pitched(mut pcm: Pcm, percent: u8) -> Pcm {
+    pcm.sample_rate = pcm.sample_rate * u32::from(percent) / 100;
+    pcm
+}
+
+/// The stretch that leads to `pace` at this `pitch`, both in percent.
+fn stretch_for(pace: u8, pitch: u8) -> Stretch {
+    let percent = u32::from(pace) * 100 / u32::from(pitch.max(1));
+    Stretch::new(u8::try_from(percent).unwrap_or(u8::MAX))
+}
+
 /// What it does without while its models leave the graphics card to a game.
 #[derive(Debug, Clone, Default)]
 pub struct Rest {
@@ -138,6 +165,8 @@ pub struct Conversation {
     pace: AtomicU8,
     /// Visemes waiting for their clip to start playing.
     pending_visemes: Mutex<HashMap<u64, Vec<VisemeFrame>>>,
+    /// Stages of the visitors that say a clip; all others are its own.
+    guest_clips: Mutex<HashMap<u64, StageHub>>,
     /// Its sounds without words, and the clip of the last one.
     noises: Noises,
     noise: Mutex<Option<u64>>,
@@ -519,6 +548,7 @@ impl Conversation {
             next_clip: AtomicU64::new(1),
             pace: AtomicU8::new(100),
             pending_visemes: Mutex::new(HashMap::new()),
+            guest_clips: Mutex::default(),
             noises: Noises::default(),
             noise: Mutex::default(),
             words: Mutex::default(),
@@ -546,13 +576,16 @@ impl Conversation {
                         let frames = waiting.remove(&id).unwrap_or_default();
                         if !frames.is_empty() {
                             tracing::debug!(clip = id, frames = frames.len(), "lip-sync sent");
-                            this.hub.send(DaemonToStage::SpeakViseme {
+                            this.stage_of(id).send(DaemonToStage::SpeakViseme {
                                 utterance_id: id,
                                 frames,
                             });
                         }
                     }
-                    PlaybackEvent::Finished(_) => this.finished.notify_waiters(),
+                    PlaybackEvent::Finished(id) => {
+                        this.lock_guest_clips().remove(&id);
+                        this.finished.notify_waiters();
+                    }
                 }
             }
         });
@@ -563,6 +596,18 @@ impl Conversation {
         self.pending_visemes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn lock_guest_clips(&self) -> MutexGuard<'_, HashMap<u64, StageHub>> {
+        self.guest_clips
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The stage of whoever says this clip.
+    fn stage_of(&self, clip: u64) -> StageHub {
+        let guests = self.lock_guest_clips();
+        guests.get(&clip).unwrap_or(&self.hub).clone()
     }
 
     fn lock_faces(&self) -> std::sync::MutexGuard<'_, CancellationToken> {
@@ -802,6 +847,12 @@ impl Conversation {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// See [`Reflexes::is_for_door`].
+    #[must_use]
+    pub fn is_for_door(&self, text: &str) -> bool {
+        self.reflexes.is_for_door(text)
+    }
+
     /// The language model, if there is one right now.
     pub(crate) fn llm(&self) -> Option<Arc<dyn LlmProvider>> {
         let rest = self.lock_rest();
@@ -828,6 +879,20 @@ impl Conversation {
         style: &str,
         cancel: &CancellationToken,
     ) -> Result<Option<u64>, SpeechError> {
+        self.voice_out_as(None, voice, text, language, style, cancel)
+            .await
+    }
+
+    /// The same for a visitor, whose lips move and whose pace counts then.
+    async fn voice_out_as(
+        &self,
+        guest: Option<&GuestVoice>,
+        voice: &Voice,
+        text: &str,
+        language: Language,
+        style: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Option<u64>, SpeechError> {
         let started = Instant::now();
         /// With this much in reserve the model may work at full speed again.
         const LEAD_SECS: f32 = 1.2;
@@ -839,7 +904,11 @@ impl Conversation {
         let mut lips = LipSync::new(text);
         // The speech server knows no pace. Whatever comes after this, lip-sync
         // included, sees only what is played.
-        let mut stretch = Stretch::new(self.pace.load(Ordering::Relaxed));
+        let (pace, pitch) = guest.map_or_else(
+            || (self.pace.load(Ordering::Relaxed), 100),
+            |guest| (guest.pace, guest.pitch),
+        );
+        let mut stretch = stretch_for(pace, pitch);
         let mut speech = tokio::select! {
             () = cancel.cancelled() => return Ok(None),
             speech = voice.tts.speak(text, language.code(), Some(style)) => speech?,
@@ -857,7 +926,7 @@ impl Conversation {
                 piece = speech.next() => piece,
             };
             let (piece, is_over) = match piece {
-                Ok(Some(pcm)) => (Some(stretch.push(pcm)), false),
+                Ok(Some(pcm)) => (Some(stretch.push(pitched(pcm, pitch))), false),
                 Ok(None) => (stretch.finish(), true),
                 Err(err) if clip.is_none() => return Err(err),
                 Err(err) => {
@@ -882,7 +951,12 @@ impl Conversation {
             if let Some(pcm) = waiting.take_if(may_begin) {
                 let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
                 self.lock_visemes().insert(id, lips.push(&pcm));
-                *self.lock_words() = Some((id, text.to_owned()));
+                match guest {
+                    Some(guest) => {
+                        self.lock_guest_clips().insert(id, guest.hub.clone());
+                    }
+                    None => *self.lock_words() = Some((id, text.to_owned())),
+                }
                 voice.speaker.begin(id, pcm);
                 tracing::debug!(
                     clip = id,
@@ -968,11 +1042,22 @@ impl Conversation {
         if let Some(earlier) = waiting.get_mut(&clip) {
             earlier.extend(frames);
         } else if !frames.is_empty() {
-            self.hub.send(DaemonToStage::SpeakViseme {
+            self.stage_of(clip).send(DaemonToStage::SpeakViseme {
                 utterance_id: clip,
                 frames,
             });
         }
+    }
+
+    /// Begins a turn that `cancel` ends; `None` if a conversation is going on.
+    fn claims(&self, cancel: &CancellationToken) -> Option<u64> {
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.is_some() || self.is_speaking() {
+            return None;
+        }
+        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
+        *current = Some((turn, cancel.clone()));
+        Some(turn)
     }
 
     /// Forgets the current turn if it is still `turn`.
@@ -1006,14 +1091,9 @@ impl Conversation {
             return Ok(false);
         };
         let cancel = CancellationToken::new();
-        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
-        {
-            let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-            if current.is_some() || self.is_speaking() {
-                return Ok(false);
-            }
-            *current = Some((turn, cancel.clone()));
-        }
+        let Some(turn) = self.claims(&cancel) else {
+            return Ok(false);
+        };
         let (language, style) = (self.language(), self.style());
         let clip = self.voice_out(voice, text, language, style, &cancel).await;
         let spoken = match clip {
@@ -1033,6 +1113,35 @@ impl Conversation {
         spoken
     }
 
+    /// A visitor says a fixed line with a voice of its own. The language model
+    /// never hears of it. Returns `false` as [`Self::say`] does.
+    ///
+    /// # Errors
+    /// TTS failure.
+    pub async fn say_as_guest(&self, text: &str, guest: &GuestVoice) -> anyhow::Result<bool> {
+        const STYLE: &str = "cheerful, friendly";
+        let Some(own) = self.voice() else {
+            return Ok(false);
+        };
+        let cancel = CancellationToken::new();
+        let Some(turn) = self.claims(&cancel) else {
+            return Ok(false);
+        };
+        let voice = Voice {
+            tts: match guest.voice {
+                Some(voice) => own.tts.for_another(voice.code()),
+                None => own.tts.clone(),
+            },
+            speaker: Arc::clone(&own.speaker),
+        };
+        let language = self.language();
+        let clip = self
+            .voice_out_as(Some(guest), &voice, text, language, STYLE, &cancel)
+            .await;
+        self.clear_current(turn);
+        Ok(clip?.is_some())
+    }
+
     /// Reads `pieces` aloud, one after the other, until `stop`. The language
     /// model never hears of it. Returns `false` if it could not begin: it has
     /// no voice, or a conversation is going on.
@@ -1048,14 +1157,9 @@ impl Conversation {
             return Ok(false);
         };
         let cancel = stop.child_token();
-        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
-        {
-            let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-            if current.is_some() || self.is_speaking() {
-                return Ok(false);
-            }
-            *current = Some((turn, cancel.clone()));
-        }
+        let Some(turn) = self.claims(&cancel) else {
+            return Ok(false);
+        };
         let (language, style) = (self.language(), self.style());
         let mut done = Ok(true);
         for piece in pieces {
@@ -1113,9 +1217,10 @@ impl Conversation {
         // Locked: a piece that is just coming in must not move the lips again.
         let mut waiting = self.lock_visemes();
         for id in self.voice.iter().flat_map(|voice| voice.speaker.stop_all()) {
-            self.hub
+            self.stage_of(id)
                 .send(DaemonToStage::StopSpeaking { utterance_id: id });
         }
+        self.lock_guest_clips().clear();
         waiting.clear();
         drop(waiting);
         self.finished.notify_waiters();
@@ -1731,6 +1836,24 @@ mod tests {
     use nudgeling_brain::memory::SqliteMemoryStore;
     use nudgeling_brain::mood::Personality;
     use nudgeling_protocol::Temperament;
+
+    #[test]
+    fn a_higher_voice_takes_as_long() {
+        let sound = Pcm {
+            sample_rate: 24_000,
+            samples: (0..48_000_u16)
+                .map(|i| (f32::from(i) * 0.05).sin())
+                .collect(),
+        };
+        for (pace, pitch) in [(100, 100), (100, 118), (90, 118), (120, 100)] {
+            let mut stretch = stretch_for(pace, pitch);
+            let begin = stretch.push(pitched(sound.clone(), pitch));
+            let end = stretch.finish().map_or(0.0, |pcm| pcm.duration_secs());
+            let expected = 200.0 / f32::from(pace);
+            let took = begin.duration_secs() + end;
+            assert!((took - expected).abs() < 0.08, "{pace} {pitch}: {took}");
+        }
+    }
 
     #[test]
     fn begins_to_speak_only_well_ahead() {

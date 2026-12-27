@@ -78,9 +78,10 @@ impl Touch {
     /// The clickable region is a bit larger than the figure.
     #[must_use]
     pub fn is_on_figure(c: &Controller, pointer: Vec2) -> bool {
-        Rect::from(c.screen_bounds())
-            .grow(EDGE_PX)
-            .contains(pointer)
+        c.visible
+            && Rect::from(c.screen_bounds())
+                .grow(EDGE_PX)
+                .contains(pointer)
             && !c.is_covered(pointer)
     }
 

@@ -381,7 +381,11 @@ impl Stage {
     /// The figure's things: peg, hammer and rope, the blossom, a book ...
     #[must_use]
     pub fn props(&self) -> Vec<Prop> {
-        let mut props = self.rig().props();
+        let mut props = self.doorway.props(&self.controller);
+        if !self.is_visible() {
+            return props;
+        }
+        props.extend(self.rig().props());
         props.extend_from_slice(self.controller.props());
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
@@ -395,8 +399,13 @@ impl Stage {
         props.extend(weather_props::props(&self.controller));
         props.extend(self.keepsakes.props(&self.controller));
         props.extend(self.light.props(&self.controller));
-        // In bed and leaning in from a corner it stands nowhere.
-        if !self.bedtime.is_playing() && !self.corner.is_playing() && !self.closeup.is_playing() {
+        // In bed and leaning in from a corner it stands nowhere, and in a door
+        // it stands further back.
+        if !self.doorway.is_crossing()
+            && !self.bedtime.is_playing()
+            && !self.corner.is_playing()
+            && !self.closeup.is_playing()
+        {
             props.extend(shadows::props(&self.controller, self.light.evening()));
         }
         props
@@ -1082,6 +1091,9 @@ impl Stage {
         self.is_occupied = hands_are_full;
         self.update_shoes(delta);
         let c = &mut self.controller;
+        if let Some(door) = self.doorway.area(c) {
+            c.space.show_also(Some(door));
+        }
         let has_room = !self.bedtime.is_playing()
             && !self.closeup.is_playing()
             && !self.corner.is_playing()
@@ -1119,7 +1131,7 @@ impl Stage {
             || self.rhythm.is_playing()
             || self.closeup.is_playing()
             || self.dice.is_playing()
-            || self.doorway.is_crossing()
+            || self.doorway.is_lively()
             || self.relay.is_playing()
             || self.corner.is_playing()
             || self.keepsakes.is_moving()

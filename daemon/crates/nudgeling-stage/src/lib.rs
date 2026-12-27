@@ -17,6 +17,7 @@ pub mod clicks;
 pub mod closeup;
 pub mod controller;
 pub mod corner;
+pub mod door;
 pub mod doorway;
 pub mod emotes;
 pub mod figures;

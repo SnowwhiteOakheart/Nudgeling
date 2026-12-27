@@ -835,13 +835,16 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **The computer** (`around.rs`): battery low, plugged in or full, and a processor that is busy for 3 min, each seldom.
 * **Visitors** (`visit.rs`): a second stage process with `--guest` shows another of the figures. Its connection has a
   `StageHub` of its own, so messages never get mixed up. Its size makes up for
-  half of the difference between the heights in their files (`beside_host`), also when the user changes the size meanwhile. It walks in over the right edge (`doorway.rs`) and they wave; if both
+  half of the difference between the heights in their files (`beside_host`), also when the user changes the size meanwhile. It waits behind a door at the right edge (`stand_at_door`, `doorway.rs`, `door.rs` in the stage), opens it, walks in and they wave; if both
   stand on the same floor it comes as close as their size asks for, and they hug, bump fists or do a high five. Meanwhile the
   figure starts nothing by itself. A visit takes a few minutes; on a right-click, in the quiet hours or for a fullscreen app it
   is over at once. `Identity::visit_note` tells the language model who is there and what they said last, and for three hours who
   was. On invitation, or every few hours if the user wants it (off at first, because a second figure costs memory on the
-  graphics card), sooner on the user's birthday, at Christmas, Halloween and New Year. Uninvited it knocks: its stage waits
-  unseen while a `Confirmer` asks. Without an answer nobody comes, after a no nobody does for the rest of the day.
+  graphics card), sooner on the user's birthday, at Christmas, Halloween and New Year. The bell rings first
+  (`visit/door.rs`), then the figure hears it; uninvited, a `Confirmer` asks next. Here words count as well as a click, spoken or typed
+  (`Reflexes::play_or_move`, `friends/door.rs` in the brain): a visitor let in by mistake does no harm. While it waits, no name is needed. Without an answer nobody comes, after a no nobody does for the rest of the day.
+* **The visitor's voice** (`GuestVoice` in `conversation.rs`, `FigureVoices::of_guest`): the one the user chose for that figure, unless the
+  host has the same; then another one. Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
 * **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do two to four things that fit the
   visitor's `Manner`: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
   rock-paper-scissors, handstands, tea, fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of

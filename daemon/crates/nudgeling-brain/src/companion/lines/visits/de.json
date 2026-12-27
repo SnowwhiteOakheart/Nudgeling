@@ -137,6 +137,8 @@
     "present_thanks": ["Oh, danke! Das bekommt einen Ehrenplatz.", "Für mich? Du bist lieb!"],
     "present_back": ["Ich hab auch was für dich, weil dein Geschenk so schön war: {what}!", "Letztes Mal hast du mir was geschenkt. Jetzt bist du dran: {what}!"],
     "bye_short": ["Ich muss schon wieder los. Bis bald!", "Bis zum nächsten Mal!"],
+    "rings": ["Oh, es klingelt! Wer kann das sein?", "Es hat geklingelt! Kriegen wir Besuch?", "Huch, da ist jemand an der Tür!"],
+    "lets_in": ["Komm rein!", "Hereinspaziert!", "Die Tür ist offen, komm rein!"],
     "not_today": ["Alles klar, dann ein andermal.", "Okay, heute nicht."],
     "misses": ["Ich vermisse {name} ein bisschen.", "Was {name} wohl gerade macht?"]
   },

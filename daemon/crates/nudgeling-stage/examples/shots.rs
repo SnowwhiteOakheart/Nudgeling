@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             is_primary: true,
         };
         let mut scene_options = options.clone();
-        if name == "tea_guest" {
+        if name == "tea_guest" || name.starts_with("door") {
             scene_options.guest = true;
         }
         let mut s = Scene::new(&scene_options, monitor, wgpu::PowerPreference::LowPower)?;
@@ -490,6 +490,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.tell(start)?;
                 s.play(if scene == "tea_ready" { 2.95 } else { 0.93 });
+            }
+            // A visitor's door: closed, and so long after it was asked in or
+            // sent home again.
+            "door" => {
+                s.tell(json!({"type": "stand_at_door"}))?;
+                s.play(1.0);
+            }
+            door if door.starts_with("door_in@") || door.starts_with("door_out@") => {
+                let (way, at) = door.split_once('@').unwrap_or((door, "1"));
+                // Large, to see the hands.
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 150,
+                    "barge_in": false, "needs_name": false}))?;
+                s.play(0.5);
+                s.tell(json!({"type": "stand_at_door"}))?;
+                s.play(1.0);
+                s.tell(json!({"type": "look_at", "target": {"kind": "friend", "point": {"x": 1000, "y": 800}}}))?;
+                s.tell(json!({"type": "move_avatar", "action_id": 0, "speed_px_per_s": 0.0,
+                    "target": {"x": 1300, "y": 1040}, "locomotion": "walk"}))?;
+                if way == "door_out" {
+                    s.play(9.0);
+                    s.tell(json!({"type": "leave"}))?;
+                }
+                s.play(at.parse::<f32>()?);
             }
             "cup" | "rod" => {
                 let activity = if name == "cup" { "tea" } else { "fish" };

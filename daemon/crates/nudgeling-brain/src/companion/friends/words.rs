@@ -127,6 +127,10 @@ pub enum Say {
     PresentBack,
     /// Says goodbye after a very short visit.
     ByeShort,
+    /// Somebody rings at the door.
+    Rings,
+    /// The user asked the visitor in.
+    LetsIn,
     /// The user wants no visit today.
     NotToday,
     /// Misses `{name}`.

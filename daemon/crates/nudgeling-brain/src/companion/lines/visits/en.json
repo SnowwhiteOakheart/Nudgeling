@@ -137,6 +137,8 @@
     "present_thanks": ["Oh, thank you! That gets a place of honor.", "For me? You're so kind!"],
     "present_back": ["I've got something for you too, because your present was so nice: {what}!", "Last time you gave me something. Now it's your turn: {what}!"],
     "bye_short": ["I have to go already. See you soon!", "Until next time!"],
+    "rings": ["Oh, the doorbell! Who can that be?", "Somebody rang! Do we have a visitor?", "Oh, there is someone at the door!"],
+    "lets_in": ["Come in!", "Come on in!", "The door is open, come in!"],
     "not_today": ["All right, some other time then.", "Okay, not today."],
     "misses": ["I miss {name} a little.", "I wonder what {name} is doing right now."]
   },

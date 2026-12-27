@@ -101,6 +101,15 @@ impl TtsClient {
         *self.voice.lock().unwrap_or_else(PoisonError::into_inner) = Some(voice.to_owned());
     }
 
+    /// The same server for somebody else, whose voice changes nothing here.
+    #[must_use]
+    pub fn for_another(&self, voice: &str) -> Self {
+        Self {
+            voice: Arc::new(Mutex::new(Some(voice.to_owned()))),
+            ..self.clone()
+        }
+    }
+
     /// Synthesizes one chunk. `language` is a code, e.g. `de`; `style` an
     /// optional speaking-style instruction (Qwen3-TTS CustomVoice), e.g.
     /// `"cheerful, playful"`.

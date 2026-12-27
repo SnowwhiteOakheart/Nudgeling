@@ -137,6 +137,8 @@
     "present_thanks": ["Oh, grazie! Avrà un posto d'onore.", "Per me? Che pensiero gentile!"],
     "present_back": ["Anch'io ho qualcosa per te, il tuo regalo era così bello: {what}!", "L'ultima volta mi hai fatto un regalo. Adesso tocca a te: {what}!"],
     "bye_short": ["Devo già scappare. A presto!", "Alla prossima!"],
+    "rings": ["Oh, il campanello! Chi sarà?", "Hanno suonato! Abbiamo visite?", "Oh, c'è qualcuno alla porta!"],
+    "lets_in": ["Avanti!", "Entra pure!", "La porta è aperta, entra!"],
     "not_today": ["Va bene, un'altra volta.", "Ok, oggi no."],
     "misses": ["Mi manca un po' {name}.", "Chissà che cosa fa {name} adesso."]
   },

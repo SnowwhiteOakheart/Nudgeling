@@ -26,6 +26,44 @@ struct Speaks {
     pace: u8,
 }
 
+/// For a figure whose voice nobody chose yet. Those that come along with
+/// Nudgeling have one that suits them; any other gets always the same one.
+fn suits(file: &str) -> FigureVoice {
+    let name = file
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(file)
+        .to_lowercase();
+    match name.trim_end_matches(".vrm") {
+        "nia_quill" => FigureVoice::Vivian,
+        "lyra_sternenhain" => FigureVoice::Serena,
+        "snowwhite_oakheart" => FigureVoice::Sohee,
+        "finn_flinkfuss" => FigureVoice::Dylan,
+        "leo_winter" => FigureVoice::Aiden,
+        other => {
+            let sum = other
+                .bytes()
+                .fold(7_usize, |sum, byte| (sum * 31 + usize::from(byte)) % 9973);
+            FigureVoice::ALL[sum % FigureVoice::ALL.len()]
+        }
+    }
+}
+
+/// Another voice of the same kind: a woman's or a man's.
+fn another(voice: FigureVoice) -> FigureVoice {
+    match voice {
+        FigureVoice::Vivian => FigureVoice::OnoAnna,
+        FigureVoice::Serena => FigureVoice::Sohee,
+        FigureVoice::OnoAnna => FigureVoice::Vivian,
+        FigureVoice::Sohee => FigureVoice::Serena,
+        FigureVoice::Ryan => FigureVoice::Aiden,
+        FigureVoice::Aiden => FigureVoice::Dylan,
+        FigureVoice::Dylan => FigureVoice::Ryan,
+        FigureVoice::Eric => FigureVoice::Aiden,
+        FigureVoice::UncleFu => FigureVoice::Eric,
+    }
+}
+
 #[derive(Debug, Default)]
 struct State {
     /// By the file of the figure.
@@ -99,6 +137,27 @@ impl FigureVoices {
         false
     }
 
+    /// Voice and pace of the figure of `file` while it visits the one that
+    /// speaks as `settings` say. Never the same voice: a figure that was once on
+    /// screen may only have taken over what was set. `None` if there is no choice.
+    #[must_use]
+    pub fn of_guest(&self, file: &str, settings: &Settings) -> (Option<FigureVoice>, u8) {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let stored = state.all.get(file);
+        let pace = Settings {
+            pace: stored.map_or(100, |speaks| speaks.pace),
+            ..*settings
+        }
+        .in_range()
+        .pace;
+        let voice = settings.figure_voice.map(|host| {
+            let chosen = stored.and_then(|speaks| speaks.voice);
+            let voice = chosen.filter(|v| *v != host).unwrap_or_else(|| suits(file));
+            if voice == host { another(voice) } else { voice }
+        });
+        (voice, pace)
+    }
+
     /// The user chose something: the figure on screen keeps it. Returns whether
     /// [`Self::store`] has something to write.
     pub fn chosen(&self, settings: &Settings) -> bool {
@@ -163,6 +222,34 @@ mod tests {
         assert_eq!(how(&now), (Some(FigureVoice::Eric), 100));
         assert!(!voices.shown("b.vrm", &mut now));
         assert_eq!(how(&now), (Some(FigureVoice::Ryan), 120));
+    }
+
+    #[test]
+    fn a_guest_never_speaks_like_the_figure_it_visits() {
+        let voices = FigureVoices::default();
+        for host in FigureVoice::ALL {
+            let mut now = settings(Some(host), 120);
+            // It only took over what was set.
+            voices.shown("leo_winter.vrm", &mut now);
+            for file in ["leo_winter.vrm", "nia_quill.vrm", "Rin.vrm", ""] {
+                let (voice, _) = voices.of_guest(file, &settings(Some(host), 100));
+                assert!(voice.is_some_and(|voice| voice != host), "{file} {host:?}");
+            }
+            assert_ne!(another(host), host);
+        }
+        assert_eq!(
+            voices.of_guest("Rin.vrm", &settings(None, 120)),
+            (None, 100)
+        );
+    }
+
+    #[test]
+    fn a_guest_keeps_what_the_user_chose_for_it() {
+        let voices = FigureVoices::default();
+        voices.shown("a.vrm", &mut settings(Some(FigureVoice::Eric), 85));
+        let host = settings(Some(FigureVoice::Vivian), 110);
+        let expected = (Some(FigureVoice::Eric), 85);
+        assert_eq!(voices.of_guest("a.vrm", &host), expected);
     }
 
     #[test]

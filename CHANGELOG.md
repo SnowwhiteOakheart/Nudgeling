@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- Friends who visit speak aloud too, each with its own voice and never with that of your companion.
+- When a friend visits, the doorbell rings and a door appears at the edge of the screen. Your companion hears the bell, and once you ask the friend in, it opens the door and walks over.
+- You can ask a friend in with words, for example “Come in”, or send it away with “Not today”, without calling your companion by its name.
+
+### Changed
+
+- A friend looks at your companion during the visit and no longer at your pointer, and your companion looks back while they talk.
+
 ### Fixed
 
 - While reading, your companion holds the book from outside with both hands instead of reaching through it, and turns every page by hand.

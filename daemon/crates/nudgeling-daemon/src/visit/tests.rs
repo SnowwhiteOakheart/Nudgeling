@@ -8,7 +8,7 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_desktop::{MockDesktop, WindowInfo};
-use nudgeling_protocol::{HandstandState, Language, MusicBeat, WindowId};
+use nudgeling_protocol::{Expression, HandstandState, Language, MusicBeat, WindowId};
 
 use super::*;
 use crate::life;
@@ -118,7 +118,10 @@ fn home(seed: u64) -> Home {
         desktop: desktop.clone(),
         settings: SharedSettings::default(),
         identity: Identity::default(),
+        voices: FigureVoices::default(),
         confirmer: Confirmer::new(hub.clone()),
+        door: Door::default(),
+        bell: Bell::default(),
         weather: Weather::default(),
         invitation: Arc::default(),
     };
@@ -152,7 +155,9 @@ impl Played {
     fn bubbles(all: &[DaemonToStage]) -> Vec<&str> {
         all.iter()
             .filter_map(|m| match m {
-                DaemonToStage::ShowBubble { text, .. } => Some(text.as_str()),
+                DaemonToStage::ShowBubble { text, .. } | DaemonToStage::ShowNote { text, .. } => {
+                    Some(text.as_str())
+                }
                 _ => None,
             })
             .collect()
@@ -367,7 +372,7 @@ async fn the_visitor_hears_the_same_music() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn knocks_before_it_comes_in() {
+async fn rings_before_it_comes_in() {
     let home = home(1);
     let seen = Seen::default();
     seen.who.send_replace(Some(Who {
@@ -379,6 +384,8 @@ async fn knocks_before_it_comes_in() {
     let mut to_guest = guests.subscribe_commands();
     let percher = Percher::new(home.desktop.clone(), guests);
     for (answer, not_today) in [(Some(false), true), (None, false)] {
+        let host = Arc::default();
+        let keeper = tokio::spawn(keeps(home.hub.clone(), Arc::clone(&host)));
         let user = tokio::spawn(plays_stage(
             home.hub.clone(),
             Some(home.visits.life.clone()),
@@ -392,13 +399,76 @@ async fn knocks_before_it_comes_in() {
             .come_in(&seen, &percher, false, None, &record)
             .await;
         user.abort();
+        keeper.abort();
         let end = end.expect_err("nobody opened");
         assert_eq!(matches!(end, NoVisit::NotToday), not_today, "{end}");
         assert_eq!(record.into_inner().expect("record"), None);
+        let host = host.lock().expect("seen");
+        let find = |what: fn(&DaemonToStage) -> bool| host.iter().position(what);
+        let hears = find(|m| {
+            matches!(
+                m,
+                DaemonToStage::SetExpression {
+                    expression: Expression::Surprised,
+                    ..
+                }
+            )
+        });
+        let asks = find(|m| matches!(m, DaemonToStage::AskConfirmation { .. }));
+        assert!(hears.is_some() && hears < asks, "{hears:?} {asks:?}");
+        assert_eq!(to_guest.try_recv(), Ok(DaemonToStage::StandAtDoor));
+        assert!(to_guest.try_recv().is_err(), "it stayed outside");
     }
-    assert!(to_guest.try_recv().is_err(), "it stayed outside");
-    let question = knocks(Some("Rin"), UiLanguage::De);
-    assert!(question.starts_with("Es klopft! Rin möchte"), "{question}");
+    let question = at_door(Some("Rin"), UiLanguage::De);
+    assert!(
+        question.starts_with("Es hat geklingelt! Rin möchte"),
+        "{question}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_user_can_say_that_it_may_come_in() {
+    for comes_in in [true, false] {
+        let home = home(2);
+        home.visits.settings.change(|s| s.has_visitors = true);
+        let door = home.visits.door.clone();
+        let user = tokio::spawn(async move {
+            while !door.answer(comes_in) {
+                sleep(Duration::from_millis(100)).await;
+            }
+        });
+        let (end, seen) = visit(&home, false, None).await;
+        assert!(user.is_finished(), "nobody waited at the door: {end:?}");
+        let came = |m: &DaemonToStage| matches!(m, DaemonToStage::MoveAvatar { .. });
+        assert_eq!(seen.guest.iter().any(came), comes_in);
+        assert_eq!(matches!(end, Err(NoVisit::NotToday)), !comes_in);
+        let closed = |m: &DaemonToStage| matches!(m, DaemonToStage::CloseConfirmation { .. });
+        assert!(seen.host.iter().any(closed), "nobody needs the buttons now");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_visitor_looks_at_the_figure_and_not_at_the_user() {
+    let home = home(5);
+    let (end, seen) = visit(&home, true, None).await;
+    end.expect("a visit");
+    let looks = |all: &[DaemonToStage]| -> Vec<LookTarget> {
+        all.iter()
+            .filter_map(|m| match m {
+                DaemonToStage::LookAt { target } => Some(*target),
+                _ => None,
+            })
+            .collect()
+    };
+    let is_friend = |look: &LookTarget| matches!(look, LookTarget::Friend { .. });
+    let guest = looks(&seen.guest);
+    assert!(
+        !guest.is_empty() && guest.iter().all(is_friend),
+        "{guest:?}"
+    );
+    let point = ScreenPoint::new(1000, 1040 - 270);
+    assert_eq!(guest[0], LookTarget::Friend { point });
+    assert!(looks(&seen.host).iter().any(is_friend), "and back");
 }
 
 /// The next time they remember who won, and the present is returned.

@@ -155,7 +155,7 @@ impl Painter {
             .device
             .create_command_encoder(&CommandEncoderDescriptor::default());
         let visible = stage.is_visible();
-        let props: Vec<Prop> = if visible { stage.props() } else { Vec::new() };
+        let props: Vec<Prop> = stage.props();
         let seen = stage.camera();
         #[allow(clippy::cast_precision_loss)]
         let camera = Camera {

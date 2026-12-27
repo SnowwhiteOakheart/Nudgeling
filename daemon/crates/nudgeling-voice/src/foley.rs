@@ -244,6 +244,21 @@ pub fn make(sound: FoleySound, seed: u64) -> Pcm {
             s.hiss(c, 0.0, 3200.0, 1.0, 0.3, 0.003);
             s.finish(0.07 * level)
         }
+        FoleySound::Bell => {
+            // Always the same door: hardly out of tune.
+            let tune = c.between(0.995, 1.005);
+            let mut s = Sketch::new(1.9);
+            let dong = c.between(0.5, 0.56);
+            for (at, hz, loud) in [(0.0, 659.3, 0.9), (dong, 523.3, 1.0)] {
+                // The bar, its tube, and what the mallet adds.
+                for (times, share, dies) in [(1.0, 1.0, 0.48), (2.0, 0.22, 0.3), (4.07, 0.16, 0.09)]
+                {
+                    s.tone(at, hz * tune * times, 0.0, loud * share, dies);
+                }
+                s.hiss(c, at, 2400.0, 1.0, 0.12, 0.004);
+            }
+            s.finish(0.14 * level)
+        }
     }
 }
 
@@ -446,7 +461,8 @@ mod tests {
                 let peak = loudest(s);
                 assert!((0.03..=0.14).contains(&peak), "{what}: peak {peak}");
                 let seconds = pcm.duration_secs();
-                assert!((0.08..=0.75).contains(&seconds), "{what}: {seconds} s");
+                let longest = if sound == FoleySound::Bell { 2.0 } else { 0.75 };
+                assert!((0.08..=longest).contains(&seconds), "{what}: {seconds} s");
                 #[allow(clippy::cast_precision_loss)]
                 let mean = s.iter().sum::<f32>() / s.len() as f32;
                 assert!(mean.abs() < 0.01 * peak, "{what}: constant part {mean}");

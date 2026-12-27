@@ -279,8 +279,9 @@ impl Stage {
                 c.set_expression(expression, weight, fade_ms);
             }
             M::LookAt { target } => c.set_look_target(target),
+            M::StandAtDoor if self.options.guest => self.doorway.stand_at_door(c),
             M::Leave if self.options.guest => self.doorway.leave(c),
-            M::Leave => {}
+            M::StandAtDoor | M::Leave => {}
             M::Things { items, worn } => {
                 if worn.as_ref() != self.thing.as_ref().map(|(name, _)| name) {
                     self.thing = items

@@ -137,6 +137,8 @@
     "present_thanks": ["Oh, merci ! Je vais lui trouver une belle place.", "Pour moi ? C'est trop gentil !"],
     "present_back": ["Moi aussi, j'ai quelque chose pour toi, ton cadeau était si joli : {what} !", "La dernière fois, tu m'as fait un cadeau. À ton tour : {what} !"],
     "bye_short": ["Je dois déjà filer. À bientôt !", "À la prochaine !"],
+    "rings": ["Oh, on sonne ! Qui ça peut être ?", "On a sonné ! On a de la visite ?", "Oh, il y a quelqu'un à la porte !"],
+    "lets_in": ["Entre !", "Entre donc !", "La porte est ouverte, entre !"],
     "not_today": ["D'accord, une autre fois alors.", "OK, pas aujourd'hui."],
     "misses": ["{name} me manque un peu.", "Je me demande ce que fait {name} en ce moment."]
   },

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hearing;
 use nudgeling_brain::companion::lines::{self, Topic, fill};
 use nudgeling_brain::companion::profile::Heard;
@@ -40,6 +41,7 @@ use crate::life::{self, BLUSH, Life, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
+use crate::visit::door::Door;
 use crate::voice_config::DEFAULT_NAME;
 use crate::weather::{Day, Report, Weather, WeatherError};
 
@@ -128,6 +130,8 @@ pub struct Reflexes {
     /// Name of what plays, since [`Self::listen`].
     song: Arc<Mutex<Option<String>>>,
     weather: Weather,
+    /// Somebody may wait there.
+    door: Door,
     /// What the user hears about it and how the figure takes it, since
     /// [`Self::listen`].
     forecast: Arc<Mutex<Option<Forecast>>>,
@@ -160,6 +164,7 @@ impl Reflexes {
             desktop: None,
             song: Arc::default(),
             weather: Weather::default(),
+            door: Door::default(),
             forecast: Arc::default(),
         }
     }
@@ -222,6 +227,45 @@ impl Reflexes {
     pub fn with_weather(mut self, weather: Weather) -> Self {
         self.weather = weather;
         self
+    }
+
+    /// The user can ask in or send away who waits at this door.
+    #[must_use]
+    pub fn with_door(mut self, door: Door) -> Self {
+        self.door = door;
+        self
+    }
+
+    /// Whether `text` answers somebody at the door: then the figure is meant
+    /// without being called by its name.
+    #[must_use]
+    pub fn is_for_door(&self, text: &str) -> bool {
+        self.door.understands(text, &self.languages()).is_some()
+    }
+
+    /// Asks in or sends away who waits at the door.
+    fn answers_door(&self, text: &str) -> Option<Handled> {
+        let comes_in = self.door.understands(text, &self.languages())?;
+        if !self.door.answer(comes_in) {
+            return None;
+        }
+        let (what, note) = if comes_in {
+            (
+                Say::LetsIn,
+                "A friend of yours rang at the door. The user just asked it in and it is coming in \
+                 now. Call to it in one very short sentence that it may come in.",
+            )
+        } else {
+            (
+                Say::NotToday,
+                "A friend of yours rang at the door. The user wants no visit today, so it goes home. \
+                 Say in one very short sentence that this is all right.",
+            )
+        };
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line: life::lock(&self.companion).visit_words(what),
+        })
     }
 
     /// Finds out what plays or how the weather is if `text` asks for it; for
@@ -409,6 +453,9 @@ impl Reflexes {
 
     /// Plays along or moves if `text` asks for it.
     pub fn play_or_move(&self, text: &str) -> Option<Handled> {
+        if let Some(handled) = self.answers_door(text) {
+            return Some(handled);
+        }
         let language = self.language();
         let languages = self.languages();
         // English comes on top of German there.

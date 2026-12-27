@@ -10,8 +10,8 @@ use nudgeling_brain::companion::friends::{Deed, Friend, Manner, Score, Visit, mo
 use nudgeling_brain::companion::lines::{self, fill};
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Expression, Gesture, HandstandState, Language, Locomotion, MusicBeat,
-    ScreenPoint, StageToDaemon, UiLanguage,
+    Activity, DaemonToStage, Expression, Gesture, HandstandState, Language, Locomotion, LookTarget,
+    MusicBeat, ScreenPoint, StageToDaemon, UiLanguage,
 };
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, timeout};
@@ -22,6 +22,7 @@ use super::{
     on_one_floor, reach,
 };
 use crate::confirm::Decision;
+use crate::conversation::GuestVoice;
 use crate::ipc::StageHub;
 use crate::life::{Stand, bubble_ms, lock};
 use crate::perch::Percher;
@@ -54,6 +55,11 @@ const HANDSTANDS_WITHIN: Duration = Duration::from_secs(45);
 /// The model writes a talk within this time or not at all.
 const WRITES_WITHIN: Duration = Duration::from_secs(12);
 const SKY_WITHIN: Duration = Duration::from_secs(5);
+/// How high the visitor speaks if the speech server knows only one voice, in
+/// percent.
+const OTHER_PITCH: u8 = 118;
+/// So long the figure looks at the visitor after one of them said something.
+const LISTENS: Duration = Duration::from_secs(6);
 /// They ask the user only if they are at the computer.
 const USER_THERE: Duration = Duration::from_secs(60);
 /// The pointer is so close that they whisper, in body heights.
@@ -224,11 +230,12 @@ impl Stay<'_> {
     /// Says it and leaves time to read it.
     async fn says(&self, side: Side, text: &str) -> Done {
         self.is_free().await?;
+        self.host_looks_at_guest();
         match side {
             Side::Host => self.visits.life.answers(text),
             Side::Guest => {
                 self.guest_face(Expression::Happy);
-                self.guest_bubble(text);
+                self.guest_says(text);
             }
         }
         self.reads(text).await;
@@ -238,9 +245,34 @@ impl Stay<'_> {
         Some(())
     }
 
+    /// While they talk the figure looks at the visitor, who does so anyway.
+    fn host_looks_at_guest(&self) {
+        if let Some(guest) = *self.place.borrow() {
+            let target = LookTarget::Friend {
+                point: guest.head(),
+            };
+            self.visits.life.glance(target, LISTENS);
+        }
+    }
+
     async fn reads(&self, text: &str) {
         let ms = u64::from(bubble_ms(text).min(5000));
         sleep(Duration::from_millis(ms)).await;
+    }
+
+    /// In a bubble and with its own voice.
+    fn guest_says(&self, text: &str) {
+        self.guest_bubble(text);
+        let settings = self.visits.settings.get();
+        let (voice, pace) = self.visits.voices.of_guest(&self.file, &settings);
+        let guest = GuestVoice {
+            hub: self.visits.guests.clone(),
+            voice,
+            pace,
+            // Nobody could tell the two apart otherwise.
+            pitch: if voice.is_some() { 100 } else { OTHER_PITCH },
+        };
+        self.visits.life.friend_says(text, guest);
     }
 
     fn guest_bubble(&self, text: &str) {
@@ -361,6 +393,7 @@ impl Stay<'_> {
         // How well it stands on its hands is different every time.
         let skill = self.roll();
         self.visits.guests.send(DaemonToStage::Fitness { skill });
+        self.host_looks_at_guest();
         self.come_near(self.apart(), CLOSE_ENOUGH).await;
         self.visits.life.welcomes();
         self.plays(Side::Guest, Gesture::Wave);
@@ -609,7 +642,7 @@ impl Stay<'_> {
             Side::Guest => {
                 self.guest_face(Expression::Sad);
                 self.plays(Side::Guest, Gesture::Sulk);
-                self.guest_bubble(&line);
+                self.guest_says(&line);
             }
         }
         self.reads(&line).await;

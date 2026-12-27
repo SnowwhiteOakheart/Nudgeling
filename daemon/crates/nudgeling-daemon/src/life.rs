@@ -18,6 +18,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hello::{News, Wants};
 use nudgeling_brain::companion::keepsakes;
 use nudgeling_brain::companion::lines::Topic;
@@ -51,7 +52,7 @@ use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
 use crate::console::Attention;
-use crate::conversation::Conversation;
+use crate::conversation::{Conversation, GuestVoice};
 use crate::discretion::{self, Discretion};
 use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
@@ -302,6 +303,13 @@ fn evening(time: &ZonedDateTime, is_dark: bool) -> f32 {
 pub(crate) struct Stand {
     pub at: ScreenPoint,
     pub height: i32,
+}
+
+impl Stand {
+    /// About where its eyes are.
+    pub(crate) const fn head(self) -> ScreenPoint {
+        ScreenPoint::new(self.at.x, self.at.y - self.height * 9 / 10)
+    }
 }
 
 /// Where the avatar is, as last reported by the stage.
@@ -583,6 +591,8 @@ pub struct Life {
     stage: Arc<Mutex<StageView>>,
     /// Counts faces, so an old timer does not wipe a newer face.
     faces: Arc<AtomicU64>,
+    /// Counts the glances: only the last one ends with a look at the pointer.
+    glances: Arc<AtomicU64>,
     /// Bubbles, letters and signs take turns.
     notes: Arc<Notes>,
     /// The voice is still loading; greetings and alarms wait until then.
@@ -711,6 +721,7 @@ impl Life {
             companion,
             stage: Arc::default(),
             faces: Arc::default(),
+            glances: Arc::default(),
             notes: Arc::default(),
             voice_wait: Arc::default(),
             news: Arc::default(),
@@ -1024,14 +1035,18 @@ impl Life {
     }
 
     /// Looks at `target` for a while, then follows the pointer again.
-    fn glance(&self, target: LookTarget, time: Duration) {
+    pub(crate) fn glance(&self, target: LookTarget, time: Duration) {
+        let mine = self.glances.fetch_add(1, Ordering::Relaxed) + 1;
         self.hub.send(DaemonToStage::LookAt { target });
         let hub = self.hub.clone();
+        let glances = Arc::clone(&self.glances);
         tokio::spawn(async move {
             tokio::time::sleep(time).await;
-            hub.send(DaemonToStage::LookAt {
-                target: LookTarget::Cursor,
-            });
+            if glances.load(Ordering::Relaxed) == mine {
+                hub.send(DaemonToStage::LookAt {
+                    target: LookTarget::Cursor,
+                });
+            }
         });
     }
 
@@ -1881,6 +1896,27 @@ impl Life {
         stage.stand.filter(|_| !stage.busy)
     }
 
+    /// Where its head is, whatever it does.
+    pub(crate) fn head(&self) -> Option<ScreenPoint> {
+        self.lock_stage().stand.map(Stand::head)
+    }
+
+    /// Whether a bell would disturb nobody. Who must be alone gets no visit at
+    /// all.
+    pub(crate) fn may_ring(&self) -> bool {
+        !self.is_hidden() && self.everyday.discretion().may_speak()
+    }
+
+    /// Hears the bell.
+    pub(crate) fn hears_bell(&self) {
+        let line = lock(&self.companion).visit_words(Say::Rings);
+        self.react(Reaction {
+            face: Some((Expression::Surprised, 2500)),
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
     /// Greets the friend with its hands.
     pub(crate) fn greets(&self, how: Greeting, meet: ScreenPoint) {
         self.hub.send(DaemonToStage::GreetFriend { how, meet });
@@ -1931,6 +1967,22 @@ impl Life {
             line: Some(line.to_owned()),
             ..Reaction::default()
         });
+    }
+
+    /// The friend says something aloud, as far as the figure may speak now.
+    pub(crate) fn friend_says(&self, line: &str, guest: GuestVoice) {
+        if self.is_hidden() || !self.everyday.discretion().may_speak() {
+            return;
+        }
+        let conversation = self.conversation.get().filter(|c| c.has_voice());
+        if let Some(conversation) = conversation.cloned() {
+            let line = line.to_owned();
+            tokio::spawn(async move {
+                if let Err(err) = conversation.say_as_guest(&line, &guest).await {
+                    tracing::warn!("the visitor cannot speak: {err:#}");
+                }
+            });
+        }
     }
 
     /// Moves along with the friend.

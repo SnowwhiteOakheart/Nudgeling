@@ -5,6 +5,16 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Freunde, die zu Besuch kommen, sprechen jetzt auch hörbar, jeder mit seiner eigenen Stimme und nie mit der deiner Figur.
+- Kommt ein Freund zu Besuch, klingelt es und am Bildschirmrand erscheint eine Tür. Deine Figur hört die Klingel, und sobald du den Freund hereinbittest, öffnet er die Tür und läuft zu ihr.
+- Du kannst einen Freund mit Worten hereinbitten, zum Beispiel „Komm rein“, oder mit „Heute nicht“ wegschicken, ohne deine Figur beim Namen zu rufen.
+
+### Changed
+
+- Ein Freund sieht beim Besuch deine Figur an und nicht mehr deinen Mauszeiger, und deine Figur sieht zurück, solange sie reden.
+
 ### Fixed
 
 - Beim Lesen hält deine Figur das Buch mit beiden Händen von außen, statt hindurchzugreifen, und blättert jede Seite mit der Hand um.

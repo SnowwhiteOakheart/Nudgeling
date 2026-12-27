@@ -208,6 +208,8 @@ pub trait Rig {
     }
 
     /// -1 = faces screen-left, 1 = screen-right, 0 = the user.
+    /// -1 to the left of the screen, 0 to the viewer, 1 to the right, 2 or -2
+    /// away from the viewer.
     fn set_facing(&mut self, direction: f32);
     fn set_expression(&mut self, name: &str, weight: f32);
     /// Sets this viseme and resets the others.

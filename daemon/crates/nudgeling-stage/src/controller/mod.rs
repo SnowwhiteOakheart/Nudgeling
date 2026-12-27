@@ -320,6 +320,7 @@ impl Controller {
         self.space.aim(self.anchor, Some(delta));
         self.update_gesture(delta);
         self.keep_stance();
+        self.turn_to_friend();
         self.update_offsets(delta);
         self.update_expressions(delta);
         self.update_breath(delta);

@@ -72,6 +72,7 @@ use crate::tray::{View, Wish};
 use crate::updates;
 use crate::updates::itself::Way;
 use crate::visit::Visits;
+use crate::visit::door::{Bell, Door};
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::{PersonaConfig, VoiceConfig};
 use crate::voice_tools::{DesktopTools, NotepadOrder, RestrictedDesktop};
@@ -2389,6 +2390,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     if let Some(Ok(voice)) = &voice_config {
         identity.configure(voice);
     }
+    let (door, muted) = (Door::default(), Arc::new(AtomicBool::new(false)));
     let ctx = Ctx {
         reflexes: Reflexes::new(
             hub.clone(),
@@ -2402,11 +2404,12 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_identity(identity.clone())
         .with_desktop(Arc::clone(&desktop))
         .with_everyday(everyday.clone())
-        .with_weather(weather.clone()),
+        .with_weather(weather.clone())
+        .with_door(door.clone()),
         backups: backups.clone(),
         restart: Arc::default(),
         installer: Arc::default(),
-        muted: Arc::default(),
+        muted,
         news: Arc::new(Mutex::new(repair.map(|r| r.words(stored.ui_language)))),
         logs: config.data_dir.join("logs"),
         confirmer: Confirmer::new(hub.clone()),
@@ -2469,6 +2472,12 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             desktop: Arc::clone(&ctx.desktop),
             settings: ctx.settings.clone(),
             identity: ctx.identity.clone(),
+            voices: ctx.figure_voices.clone(),
+            door,
+            bell: Bell {
+                audio: Some(ctx.audio.clone()),
+                muted: Arc::clone(&ctx.muted),
+            },
             confirmer: ctx.confirmer.clone(),
             weather: ctx.weather.clone(),
             invitation: Arc::clone(&ctx.invitation),

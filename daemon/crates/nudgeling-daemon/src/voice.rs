@@ -1319,7 +1319,8 @@ fn listen<M: Send + 'static>(
                             };
                             // An answer is as loud as ever.
                             drop(moment);
-                            if !lock(&wake_word).accepts(&text, ended) {
+                            let is_meant = lock(&wake_word).accepts(&text, ended);
+                            if !is_meant && !conversation.is_for_door(&text) {
                                 tracing::debug!("not called by name");
                                 return;
                             }

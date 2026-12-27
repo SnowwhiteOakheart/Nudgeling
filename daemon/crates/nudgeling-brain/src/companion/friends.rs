@@ -5,6 +5,7 @@
 //! goes into it: a visitor hears only of the figure's own doings
 //! ([`Companion::tells_of_its_day`]).
 
+pub mod door;
 pub mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
