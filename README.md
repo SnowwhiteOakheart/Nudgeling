@@ -203,6 +203,7 @@ cargo test --workspace
 | `nudgeling-render` | The renderer |
 | `nudgeling-stage-ui` | Wheel, menu and speech bubbles |
 | `nudgeling-games`, `nudgeling-protocol`, `nudgeling-setup` | Rules of the board games, messages between the programs, installer |
+| `nudgeling-studio` | Plays stories on a virtual screen, for [our films](film/README.md) |
 
 [Architecture](ARCHITECTURE.md) · [Developer commands](docs/GUIDE.md#developer-commands) · [Contributing](CONTRIBUTING.md) · [Developer conventions](AGENTS.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md) · [Content packs](docs/PACKS.md)
 

@@ -12,6 +12,7 @@ members = [
     "crates/nudgeling-stage",
     "crates/nudgeling-stage-ui",
     "crates/nudgeling-setup",
+    "crates/nudgeling-studio",
 ]
 
 [workspace.package]
@@ -29,6 +30,7 @@ nudgeling-brain = { path = "crates/nudgeling-brain" }
 nudgeling-voice = { path = "crates/nudgeling-voice" }
 nudgeling-figure = { path = "crates/nudgeling-figure" }
 nudgeling-render = { path = "crates/nudgeling-render" }
+nudgeling-stage = { path = "crates/nudgeling-stage" }
 nudgeling-stage-ui = { path = "crates/nudgeling-stage-ui" }
 nudgeling-daemon = { path = "crates/nudgeling-daemon" }
 

@@ -49,6 +49,7 @@ The packaged program (after `package.ps1`), without anything on the desktop:
 .\test-package.ps1        # start, second start, backup, visitor, "Beenden"; own port and data directory
 ```
 ```powershell
+.\film\studio.ps1 film    # the long film and the shorts, on a virtual screen (film/README.md)
 .\test-setup.ps1          # after `package.ps1 -Setup`: install, start, remove; own folders and registry entry
 ```
 ```powershell
@@ -142,13 +143,14 @@ daemon/                     Rust workspace
   crates/nudgeling-stage/       the stage: behaviour, connection, window (`app/`)
   crates/nudgeling-daemon/      binaries (`nudgeling` for users, `nudgeling-daemon`) + orchestration (+ tests/ipc_roundtrip.rs)
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
+  crates/nudgeling-studio/      plays stories on a virtual screen, for the films (only for us, not in the program)
 daemon/assets/              program icon and how it is made
 package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too, as EXE and ZIP
 package-linux.sh            the same for Linux, as an archive; files for it in packaging/linux/
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 editor/                     tool for character and values of the figures, and a look into the database (editor/LIESMICH.md); own workspace, not packaged
-film/                       makes the demo video, its subtitles and the clips (film/README.md)
+film/                       makes the films and shorts, their subtitles and the clips (film/README.md)
 avatars/                    figures that are part of the program; own ones are not committed
 docs/CHANGELOG.de.md        the changelog in German, for the about page
 docs/FEATURES.md            what the program can do, with clips

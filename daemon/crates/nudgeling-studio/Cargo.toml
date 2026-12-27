@@ -1,0 +1,28 @@
+[package]
+name = "nudgeling-studio"
+description = "Films the figure on a virtual screen, for videos (a tool, not part of the program)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+nudgeling-daemon = { workspace = true }
+nudgeling-figure = { workspace = true }
+nudgeling-protocol = { workspace = true }
+nudgeling-render = { workspace = true }
+nudgeling-stage = { workspace = true }
+nudgeling-stage-ui = { workspace = true }
+nudgeling-voice = { workspace = true }
+anyhow = { workspace = true }
+egui = { workspace = true }
+glam = { workspace = true }
+image = { workspace = true, features = ["png"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+wgpu = { workspace = true }
+
+[lints]
+workspace = true

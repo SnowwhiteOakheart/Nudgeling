@@ -133,10 +133,11 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-stage-ui` ✅ | Wheel with the text field, menu (album, lists, boards, settings), bubble, games | `Ui`, `UiInput`, `UiEvent` |
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
+| `nudgeling-studio` ✅ | Films on a virtual screen; not part of the program | `Story`, commands `props`, `lines`, `shoot`, `words` (see [film/README.md](film/README.md)) |
 
 Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
 `{protocol, games} ← stage-ui`, `{protocol, games, desktop, brain, voice} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
-`{desktop, brain, daemon, stage-ui} ← setup`. Daemon and stage share only the protocol and the rules of the board games. `brain` and `desktop` never depend on each other.
+`{desktop, brain, daemon, stage-ui} ← setup`, `{protocol, figure, render, stage-ui, stage, voice, daemon} ← studio`. Daemon and stage share only the protocol and the rules of the board games. `brain` and `desktop` never depend on each other.
 
 ---
 

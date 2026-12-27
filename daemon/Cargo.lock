@@ -2957,6 +2957,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nudgeling-studio"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "egui",
+ "glam",
+ "image",
+ "nudgeling-daemon",
+ "nudgeling-figure",
+ "nudgeling-protocol",
+ "nudgeling-render",
+ "nudgeling-stage",
+ "nudgeling-stage-ui",
+ "nudgeling-voice",
+ "serde",
+ "serde_json",
+ "toml",
+ "wgpu",
+]
+
+[[package]]
 name = "nudgeling-voice"
 version = "0.10.0"
 dependencies = [

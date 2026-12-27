@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<!-- The drawn windows, the background and the pointer of the clips that clips.ps1 makes.
-     ?what=notes|photos|mail|back|pointer; the size is that of the browser window. -->
+<!-- The drawn windows, the background and the pointer, for clips.ps1 and the studio.
+     ?what= one of the names at the end; the size is that of the browser window, or &w= and &h=. -->
 <meta charset="utf-8">
 <style>
   * { box-sizing: border-box; margin: 0; }
@@ -24,10 +24,27 @@
   .back { position: absolute; inset: 0; background: url(background.jpg) center / cover; }
   .task { position: absolute; inset: auto 0 0; height: 40px; background: #171228; border-top: 1px solid #ffffff1c; display: flex; gap: 12px; justify-content: center; align-items: center; }
   .task i { width: 22px; height: 22px; border-radius: 6px; background: var(--c); opacity: .85; }
+  .browser main, main.browser { padding: 0; background: #fbf9ff; color: #2b2540; }
+  .address { height: 40px; background: #e9e4f8; display: flex; align-items: center; gap: 10px; padding: 0 14px; font-size: 13px; color: #6d6390; }
+  .address span { flex: 1; background: #fff; border-radius: 13px; padding: 4px 14px; }
+  .page { padding: 22px 28px; } .page h1 { font-size: 27px; margin-bottom: 10px; } .page p { line-height: 1.55; margin-bottom: 11px; color: #4c4468; }
+  .sky { height: 130px; border-radius: 10px; margin-bottom: 18px; background: radial-gradient(circle at 78% 30%, #fff8d8 0 8%, transparent 9%), radial-gradient(ellipse at 25% 85%, #fff 0 22%, transparent 23%),
+    radial-gradient(ellipse at 45% 90%, #fff 0 26%, transparent 27%), linear-gradient(#7fb6f5, #cfe8ff); }
+  main.code { font: 14px/1.65 Consolas, monospace; white-space: pre; background: #17132a; color: #cfc8ee; }
+  .code b { color: #ff9ecb; font-weight: 400; } .code i { color: #8fe3cf; font-style: normal; } .code u { color: #ffcf6b; text-decoration: none; } .code s { color: #7c719f; text-decoration: none; }
+  main.game { padding: 0; position: relative; background: linear-gradient(#25306e 0 35%, #7a5bb0 65%, #f0a08c); }
+  .game svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  main.music { display: flex; gap: 24px; align-items: center; } .cover { flex: none; width: 128px; height: 128px; border-radius: 12px; background: conic-gradient(from 40deg, #a48cff, #e58fc0, #ffcf6b, #7fe3d2, #a48cff); }
+  .music h1 { margin: 0 0 4px; } .music p { color: #b7addd; } .wave { display: flex; gap: 4px; align-items: center; height: 46px; margin-top: 12px; } .wave i { width: 5px; border-radius: 3px; background: #a48cff; }
+  .card { position: absolute; inset: 40px; border-radius: 26px; background: #1d1638f2; border: 2px solid #a48cff; color: #fff; text-align: center; padding: 34px; box-shadow: 0 10px 34px #000a; }
+  .card img { width: 170px; } .card h1 { font-size: 74px; margin: 6px 0 2px; } .card p { font-size: 27px; color: #b8f3f0; margin-bottom: 16px; } .card span { font-size: 25px; color: #cfc6f5; display: block; line-height: 1.5; }
+  .around { position: absolute; inset: 0; background: linear-gradient(#0d0920e0, #0d0920c0 30%, #0d0920f0 80%), url(background.jpg) center / cover; }
+  .around p { position: absolute; bottom: 60px; width: 100%; text-align: center; color: #cfc6f5; font-size: 34px; }
 </style>
 <body></body>
 <script>
-  const what = new URLSearchParams(location.search).get("what");
+  const query = new URLSearchParams(location.search), what = query.get("what");
+  if (query.get("w")) Object.assign(document.body.style, { width: `${query.get("w")}px`, height: `${query.get("h")}px`, position: "relative" });
   const buttons = `<b><svg viewBox="0 0 12 12"><path d="M0 6h12"/></svg><svg viewBox="0 0 12 12"><path d="M.5.5h11v11H.5z"/></svg><svg viewBox="0 0 12 12"><path d="m0 0 12 12M12 0 0 12"/></svg></b>`;
   const frame = (title, color, inside) => `<div class="room"><div class="window"><div class="bar" style="--c:${color}"><i></i>${title}${buttons}</div><main class="${what}">${inside}</main></div></div>`;
   const colors = [["#3b2a7a", "#251a4d", "#e58fc0"], ["#0f5b78", "#0b3346", "#9be8df"], ["#7a3b5e", "#3d1d3a", "#ffc58a"], ["#28406e", "#182544", "#b9a4ff"]];
@@ -36,6 +53,12 @@
     photos: () => frame("Photos", "#7fe3d2", `${Array.from({ length: 24 }, (_, i) => { const [a, b, c] = colors[(i * 3 + (i >> 2)) % 4]; return `<div style="--a:${a};--b:${b};--c:${c}"></div>`; }).join("")}`),
     mail: () => frame("Inbox", "#a48cff", ["Garden club|Seeds are here", "Library|Your book is ready", "Sam|Movie on Friday?", "Bakery|Today: apple pie", "Mira|Look at this cloud"].map(m => { const [a, b] = m.split("|"); return `<p><strong>${a}</strong>${b}</p>`; }).join("")),
     back: () => `<div class="back"></div><div class="task">${["#a48cff", "#ffcf6b", "#7fe3d2", "#e58fc0", "#8ab4ff"].map(c => `<i style="--c:${c}"></i>`).join("")}</div>`,
+    browser: () => frame("The Cloud Watcher", "#8ab4ff", `<div class="address">&#8592; &#8594; <span>cloud-watcher.example</span></div><div class="page"><div class="sky"></div><h1>How to spot a perfect cloud</h1><p>Go outside, lie down in the grass and wait. The good ones come when nobody is in a hurry.</p><p>Flat bottoms and round tops are a sign of a friendly afternoon. If one of them looks like a rabbit, write it down.</p><p>Bring a blanket, something to drink and a friend who does not talk too much.</p></div>`),
+    code: () => frame("main.rs", "#ff9ecb", `<s>// The best part of the day.</s>\n<b>fn</b> <i>main</i>() {\n    <b>let</b> tea = kettle.<i>boil</i>(<u>3</u>);\n    <b>for</b> bug <b>in</b> bugs {\n        bug.<i>fix</i>();\n        tea.<i>sip</i>();\n    }\n    <i>println!</i>(<u>"Done for today!"</u>);\n}`),
+    game: () => frame("Sky Hopper", "#ffcf6b", `<svg viewBox="0 0 600 340" preserveAspectRatio="xMidYMid slice"><circle cx="470" cy="80" r="30" fill="#ffe9b0"/><path d="M0 250 90 180 190 250 300 160 420 250 520 190 600 240V340H0Z" fill="#4b3a86"/><path d="M0 290H190V320H0ZM250 250H370V275H250ZM430 210H560V235H430Z" fill="#63d3a6"/><path d="M0 320H600V340H0Z" fill="#241a4a"/><g fill="#ffcf6b"><circle cx="280" cy="225" r="9"/><circle cx="310" cy="225" r="9"/><circle cx="340" cy="225" r="9"/><circle cx="495" cy="185" r="9"/></g><rect x="120" y="258" width="24" height="32" rx="8" fill="#ff8fbf"/><circle cx="136" cy="268" r="3" fill="#241a4a"/><text x="20" y="34" fill="#fff" font-size="20" font-weight="600">Score 1280</text></svg>`),
+    music: () => frame("Music", "#e58fc0", `<div class="cover"></div><div><h1>Paper Lanterns</h1><p>The Tuesday Orchestra</p><div class="wave">${Array.from({ length: 34 }, (_, i) => `<i style="height:${8 + Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.37)) * 38}px"></i>`).join("")}</div></div>`),
+    card: () => `<div class="card"><img src="../daemon/assets/nudgeling.png"><h1>Nudgeling</h1><p>A 3D companion that lives on your windows</p><span>Free and open source, for Windows</span><span>github.com/SnowwhiteOakheart/Nudgeling</span></div>`,
+    around: () => `<div class="around"><p>Nudgeling &middot; free &amp; open source</p></div>`,
     pointer: () => `<svg width="32" height="32" viewBox="0 0 32 32"><path d="M4 2v22l5.4-5 3.6 8.4 3.8-1.6-3.6-8.2h7.3Z" fill="#fff" stroke="#111" stroke-width="1.6"/></svg>`,
   }[what]();
 </script>
