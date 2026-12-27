@@ -1036,6 +1036,28 @@ fn is_squashed_between_two_windows_and_springs_back() {
 }
 
 #[test]
+fn a_window_shoves_it_along_but_never_pulls_it_back() {
+    let (mut c, seen) = controller_and_rig();
+    let (x, height) = (c.anchor.x, c.height_px());
+    let half = 0.18 * height;
+    c.shove_aside(x + 100.0 - half, 1.0);
+    run(&mut c, 0.5);
+    assert!((c.anchor.x - x - 100.0).abs() < 1.0, "{}", c.anchor.x);
+    assert!(c.is_squeezed() && (seen.borrow().squash - 1.0).abs() < 0.01);
+    assert_eq!(seen.borrow().hands.2, 1.0, "holds against it");
+    c.shove_aside(x - half, 1.0);
+    run(&mut c, 0.3);
+    assert!((c.anchor.x - x - 100.0).abs() < 1.0, "stays there");
+    // Another window on the other side: now it is caught.
+    c.squeeze_between(x + 60.0, x + 60.0 + 0.2 * height);
+    run(&mut c, 0.5);
+    assert!(seen.borrow().squash < 0.7);
+    c.squeeze_ends();
+    run(&mut c, 2.0);
+    assert!(c.is_free() && seen.borrow().hands.2 == 0.0);
+}
+
+#[test]
 fn lies_on_the_floor_and_stands_up() {
     let (mut c, seen) = controller_and_rig();
     let floor = c.anchor.y;

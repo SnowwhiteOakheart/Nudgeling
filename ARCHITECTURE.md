@@ -170,6 +170,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `lie_on_floor` | lie down on its belly at this spot of the floor |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `squeeze_between` / `squeeze_ends` | two windows close in on it, with the edges on its left and right; sent again whenever one moves (§4.1) |
+| `shove_aside` | the `edge` of a dragged window pushes it `to` the left or right, until `squeeze_ends` (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `peek_over_window` | go behind that window and look over its upper edge at `spot`, until `leave_seat`; sent again when the window moves (§4.3) |
 | `play_with_icon` | the picture of a desktop icon as a copy to play with, and where the recycle bin is (§4.4) |
@@ -393,7 +394,9 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   look at the frame of that window until it is up again. Moved far enough, the figure may run after it (`Companion::follows_window`, at most
   every 5 minutes) and hops on when it rests. If the figure stands in the gap between that window and another one and the gap gets
   narrower than 62 % of its height, both edges go to the stage, whose `squeeze.rs` braces the hands and squashes the picture
-  (`Rig::set_squash`). It ends with more room, with hardly any, after 20 s, or 6 s after the button is up. Without
+  (`Rig::set_squash`). It ends with more room, with hardly any, after 20 s, or 6 s after the button is up.
+  Behind the windows (`is_behind`) a dragged window also shoves it along (`Shove`, `shove_aside`) and presses it against the end of the desktop. Only without any room left
+  it stays where it is, and the window covers it until it has left it once. Without
   `primary_button` (Linux) nothing of this happens. No title is read and nothing is kept.
 * **Shadows and light**: `shadows.rs` puts soft ellipses (`PropShape::Soft`) just behind the figure where it touches
   something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the

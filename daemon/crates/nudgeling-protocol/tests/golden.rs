@@ -1335,6 +1335,13 @@ fn sitting_on_windows() {
         },
         json!({"type": "squeeze_between", "left": -20, "right": 130}),
     );
+    assert_daemon(
+        &DaemonToStage::ShoveAside {
+            edge: 640,
+            to: HorizontalDirection::Right,
+        },
+        json!({"type": "shove_aside", "edge": 640, "to": "right"}),
+    );
     assert_daemon(&DaemonToStage::SqueezeEnds, json!({"type": "squeeze_ends"}));
     assert_daemon(
         &DaemonToStage::SitOnWindow {

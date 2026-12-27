@@ -1,5 +1,6 @@
 //! The user drags a window: it runs after it and hops on, or it is caught
-//! between that window and another one. Only frames of windows are looked at,
+//! between that window and another one. If the user has put it behind the
+//! windows, the window shoves it along as long as there is room. Only frames of windows are looked at,
 //! only while the button is held or it is squeezed, and nothing is kept.
 
 use std::sync::Arc;
@@ -33,6 +34,10 @@ const FREE: i32 = 72;
 const CLOSED: i32 = 14;
 /// So far beside the gap it may stand to be caught, in percent of its height.
 const BESIDE: i32 = 20;
+/// Half of its width without its arms, in percent of its height, as in the stage.
+const HALF: i32 = 18;
+/// A window so far away no longer shoves it.
+const LEAVES: i32 = 8;
 /// It gets out after this time at the latest, and once the button is up.
 const SQUEEZED_AT_MOST: Duration = Duration::from_secs(20);
 const HELD_ON: Duration = Duration::from_secs(6);
@@ -175,6 +180,89 @@ impl Squeeze {
     }
 }
 
+/// What a window does to it that comes across it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Push {
+    /// It shoves it along with this edge.
+    Aside(i32, HorizontalDirection),
+    /// It presses it against the end of the desktop.
+    Against(i32, i32),
+    /// It lets go of it.
+    Ends,
+}
+
+/// The window shoves it along, or will once it touches it.
+#[derive(Debug, Default)]
+struct Shove {
+    /// The window was beside it before, and where it has to go then; `None`:
+    /// the window covers it already, so it stays behind it.
+    to: Option<Option<HorizontalDirection>>,
+    /// Where it is while it is shoved; quicker than its reports.
+    stand: Option<Stand>,
+    since: Option<Instant>,
+    /// What was told last.
+    told: Option<Push>,
+}
+
+impl Shove {
+    /// Goes on with the frame of the dragged window. `stand`: where it stands,
+    /// `ground`: from where to where it may go. Returns what is new.
+    fn step(&mut self, rect: ScreenRect, stand: Stand, ground: (i32, i32)) -> Option<Push> {
+        let mut stand = self.stand.unwrap_or(stand);
+        let heights = wall_heights(stand);
+        let half = percent(stand.height, HALF);
+        let is_there = rect.y <= heights.0 && rect.bottom() >= heights.1;
+        let (left, right) = (stand.at.x - half, stand.at.x + half);
+        // Room between it and the window.
+        let away = (left - rect.right()).max(rect.x - right);
+        if !is_there || away >= 0 {
+            if self.stand.is_none() || !is_there || away > percent(stand.height, LEAVES) {
+                self.to = Some(match () {
+                    () if !is_there => None,
+                    () if rect.right() <= left => Some(HorizontalDirection::Right),
+                    () => Some(HorizontalDirection::Left),
+                });
+                return self.lets_go();
+            }
+            return None;
+        }
+        // From above: the shorter way out.
+        let to = (*self.to.as_ref()?).unwrap_or(if stand.at.x > middle(&rect).x {
+            HorizontalDirection::Right
+        } else {
+            HorizontalDirection::Left
+        });
+        self.to = Some(Some(to));
+        let (edge, end) = match to {
+            HorizontalDirection::Right => (rect.right(), ground.1),
+            HorizontalDirection::Left => (rect.x, ground.0),
+        };
+        let room = (end - edge) * to.sign();
+        let push = if room >= 2 * half {
+            stand.at.x = edge + to.sign() * half;
+            Push::Aside(edge, to)
+        } else if room > percent(stand.height, CLOSED) {
+            stand.at.x = i32::midpoint(edge, end);
+            Push::Against(edge.min(end), edge.max(end))
+        } else {
+            return self.gives_up();
+        };
+        self.stand = Some(stand);
+        (self.told.replace(push) != Some(push)).then_some(push)
+    }
+
+    /// There is no room any more: from now on it is behind the window.
+    fn gives_up(&mut self) -> Option<Push> {
+        self.to = None;
+        self.lets_go()
+    }
+
+    fn lets_go(&mut self) -> Option<Push> {
+        (self.told, self.since) = (None, None);
+        self.stand.take().map(|_| Push::Ends)
+    }
+}
+
 /// It runs after the window.
 #[derive(Debug)]
 struct Run {
@@ -211,6 +299,7 @@ impl Life {
         let (mut squeeze, mut run): (Option<Squeeze>, Option<Run>) = (None, None);
         // Not caught again before there was room, and asked once whether it runs.
         let (mut may_catch, mut was_asked) = (true, false);
+        let mut shove = self.settings().is_behind.then(Shove::default);
         let mut tick = 0u32;
         loop {
             let is_moving = drag.moved.elapsed() < RESTS && drag.rect != first.rect;
@@ -231,9 +320,15 @@ impl Life {
                     continue;
                 }
                 self.hub.send(DaemonToStage::SqueezeEnds);
+                if let Some(shove) = &mut shove {
+                    let _ = shove.gives_up();
+                }
                 (squeeze, may_catch) = (None, false);
             }
             if !is_held || frame.is_err() {
+                if shove.as_mut().and_then(Shove::lets_go).is_some() {
+                    self.hub.send(DaemonToStage::SqueezeEnds);
+                }
                 if run.is_some() && frame.is_ok() {
                     self.hops_on(window, drag.rect);
                 }
@@ -249,13 +344,17 @@ impl Life {
             if let Some(dragged) = windows.iter_mut().find(|w| w.id == window) {
                 dragged.rect = drag.rect;
             }
-            if let Some(stand) = self.may_be_squeezed() {
+            let shoved = shove.as_ref().and_then(|s| s.stand);
+            if let Some(stand) = shoved.or_else(|| self.may_be_squeezed()) {
                 let walls = walls_around(&windows, window, stand);
                 let width = walls.map(|w| w.width());
                 may_catch |= width.is_none_or(|w| w > percent(stand.height, FREE));
                 let caught = percent(stand.height, CLOSED)..=percent(stand.height, NARROW);
                 if let Some(walls) = walls.filter(|w| may_catch && caught.contains(&w.width())) {
                     run = None;
+                    if let Some(shove) = &mut shove {
+                        let _ = shove.lets_go();
+                    }
                     self.is_caught(walls);
                     squeeze = Some(Squeeze {
                         walls,
@@ -264,6 +363,15 @@ impl Life {
                         let_go: None,
                     });
                     continue;
+                }
+                if let Some(shove) = &mut shove {
+                    let is_closed = shoved.is_some()
+                        && width.is_some_and(|w| w < percent(stand.height, CLOSED));
+                    self.shoves(shove, drag.rect, stand, is_closed);
+                    if shove.stand.is_some() {
+                        run = None;
+                        continue;
+                    }
                 }
             }
             if !was_asked && drag.is_noticed(now) {
@@ -286,6 +394,32 @@ impl Life {
                 }
             }
         }
+    }
+
+    /// The dragged window comes across it, and it gives way.
+    fn shoves(&self, shove: &mut Shove, window: ScreenRect, stand: Stand, is_closed: bool) {
+        let Some((ground, _)) = self.lock_stage().place() else {
+            return;
+        };
+        let is_taken = shove
+            .since
+            .is_some_and(|since| self.lock_carried().is_some_and(|at| at > since));
+        let push = if is_closed || is_taken || self.is_hidden() {
+            shove.gives_up()
+        } else {
+            shove.step(window, stand, (ground.x, ground.right()))
+        };
+        let Some(push) = push else { return };
+        if push != Push::Ends && shove.since.is_none() {
+            shove.since = Some(Instant::now());
+            // It no longer leans there.
+            self.percher.leave();
+        }
+        self.hub.send(match push {
+            Push::Aside(edge, to) => DaemonToStage::ShoveAside { edge, to },
+            Push::Against(left, right) => DaemonToStage::SqueezeBetween { left, right },
+            Push::Ends => DaemonToStage::SqueezeEnds,
+        });
     }
 
     /// Where it stands, if windows can catch it there now: on the floor, free or
@@ -530,6 +664,69 @@ mod tests {
         assert!(gaps[0] <= 186 && gaps.last().is_some_and(|gap| *gap < 80));
         let ends = |m: &&DaemonToStage| **m == DaemonToStage::SqueezeEnds;
         assert_eq!(told.iter().filter(ends).count(), 1);
+    }
+
+    #[test]
+    fn gives_way_to_a_window_while_there_is_room() {
+        use HorizontalDirection::{Left, Right};
+        let ground = (0, 1920);
+        let mut shove = Shove::default();
+        let mut step = |x: i32| shove.step(window(2, x, 700).rect, STAND, ground);
+        assert_eq!(step(100), None, "not there yet");
+        assert_eq!(step(260), Some(Push::Aside(960, Right)));
+        assert_eq!(step(260), None, "nothing new");
+        assert_eq!(step(700), Some(Push::Aside(1400, Right)), "past its middle");
+        assert_eq!(step(690), None, "stays where it is");
+        assert_eq!(step(1150), Some(Push::Against(1850, 1920)));
+        assert_eq!(step(1200), Some(Push::Ends), "behind it from now on");
+        assert_eq!(step(1100), None);
+        // The stage has not told yet that it was shoved, so it is at 1000 here.
+        assert_eq!(step(1100), None, "the window has left it");
+        assert_eq!(step(1040), Some(Push::Aside(1040, Left)));
+        assert_eq!(step(1100), Some(Push::Ends));
+    }
+
+    #[test]
+    fn stays_behind_a_window_that_covered_it_before() {
+        let mut shove = Shove::default();
+        let mut step = |x: i32| shove.step(window(2, x, 700).rect, STAND, (0, 1920));
+        assert_eq!(step(700), None);
+        assert_eq!(step(800), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn is_shoved_only_behind_the_windows() {
+        for is_behind in [true, false] {
+            let (life, desktop) = life_with(&[window(2, 1200, 700)], 3);
+            let runner = Arc::new(crate::actions::ActionRunner::new(
+                Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
+                StageHub::new(),
+                crate::actions::ActionConfig::default(),
+            ));
+            let settings = crate::settings::Settings {
+                is_behind,
+                ..Default::default()
+            };
+            let settings = crate::settings::SharedSettings::new(settings);
+            let life = life.with_nudges(runner, settings);
+            let mut stage = life.hub.subscribe_commands();
+            desktop.hold_primary_button(true);
+            let watcher = life.clone();
+            let watch = tokio::spawn(async move { watcher.watch_drag(WindowId(2)).await });
+            for x in (800..1200).rev().step_by(10) {
+                let to = ScreenPoint::new(x, 300);
+                desktop.set_window_position(WindowId(2), to).expect("move");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            desktop.hold_primary_button(false);
+            watch.await.expect("ends by itself");
+            let told: Vec<_> = std::iter::from_fn(|| stage.try_recv().ok()).collect();
+            let shoves = |m: &&DaemonToStage| matches!(m, DaemonToStage::ShoveAside { .. });
+            let count = told.iter().filter(shoves).count();
+            assert_eq!(count > 5, is_behind, "{told:?}");
+            let ends = told.contains(&DaemonToStage::SqueezeEnds);
+            assert_eq!(ends, is_behind);
+        }
     }
 
     #[tokio::test(start_paused = true)]

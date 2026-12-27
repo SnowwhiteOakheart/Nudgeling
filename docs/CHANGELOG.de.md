@@ -15,6 +15,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
 
+### Changed
+
+- Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added

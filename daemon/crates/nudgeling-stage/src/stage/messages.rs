@@ -132,6 +132,7 @@ impl Stage {
             } => c.lose_support(stumbles),
             M::LeaveSeat { .. } => c.stop_peeking(),
             M::SqueezeBetween { left, right } => c.squeeze_between(left as f32, right as f32),
+            M::ShoveAside { edge, to } => c.shove_aside(edge as f32, to.sign() as f32),
             M::SqueezeEnds => c.squeeze_ends(),
             M::PlayWithIcon {
                 side,

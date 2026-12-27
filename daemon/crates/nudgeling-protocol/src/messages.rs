@@ -165,7 +165,18 @@ pub enum DaemonToStage {
         right: i32,
     },
 
-    /// There is room again after [`DaemonToStage::SqueezeBetween`].
+    /// A window shoves it aside: it slides along in front of that edge and holds
+    /// against it in vain. Sent again whenever the window moves. It counts as
+    /// busy until [`DaemonToStage::SqueezeEnds`].
+    ShoveAside {
+        /// Edge of the window that touches it, desktop x.
+        edge: i32,
+        /// Where it has to go.
+        to: HorizontalDirection,
+    },
+
+    /// There is room again after [`DaemonToStage::SqueezeBetween`] or
+    /// [`DaemonToStage::ShoveAside`].
     SqueezeEnds,
 
     /// Fetch a copy of a desktop icon, look at it and get rid of it. Only the

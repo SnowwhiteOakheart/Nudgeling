@@ -16,6 +16,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - The settings no longer open so low that the taskbar covers part of them.
 
+### Changed
+
+- If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added
