@@ -26,6 +26,7 @@ pub mod keepsakes;
 pub mod lines;
 pub mod lives;
 pub mod needs;
+pub mod open_topics;
 pub mod pastimes;
 pub mod play;
 pub mod presence;
@@ -59,6 +60,7 @@ use habits::Habits;
 use journal::Journal;
 use lines::{Lines, Topic};
 use needs::{Character as _, Happening, Idea, IdleAction, Need, Needs, Taste, Temperament};
+use open_topics::OpenTopics;
 use pastimes::Pastime;
 use presence::{Greeting, Presence};
 use profile::{About, Profile};
@@ -191,6 +193,8 @@ pub struct CompanionState {
     pub celebrated: Option<(Date, u8)>,
     /// The user's tasks.
     pub tasks: TaskList,
+    /// What it wants to ask the user about later.
+    pub open_topics: OpenTopics,
     /// What it practises.
     pub skills: Skills,
     /// What it caught while fishing.
@@ -297,6 +301,10 @@ pub struct Companion {
     skill_up: Option<(Skill, usize)>,
     /// See [`Self::set_discreet`].
     discreet: bool,
+    /// See [`Self::set_asks_back`].
+    asks_back: bool,
+    /// Not before this it asks about an open topic.
+    asks_from_ms: Option<i64>,
     playing: play::Playing,
     /// When it asked how the day was.
     evening_ms: Option<i64>,
@@ -340,6 +348,8 @@ impl Companion {
             asked: None,
             skill_up: None,
             discreet: false,
+            asks_back: true,
+            asks_from_ms: None,
             playing: play::Playing::default(),
             evening_ms: None,
             reasons: std::collections::BTreeMap::new(),
@@ -1163,6 +1173,7 @@ impl Companion {
 
     /// Lets time pass for its needs.
     pub fn drift(&mut self, now: Now) {
+        self.clears_topics(now);
         let before = self.state.needs.at_ms;
         let asleep = self.is_asleep();
         let temperament = self.temperament();
@@ -1348,26 +1359,16 @@ impl Companion {
     /// language of the prompts.
     #[must_use]
     pub fn prompt_note(&self, now: &ZonedDateTime) -> String {
-        const WEEKDAYS: [&str; 7] = [
-            "Montag",
-            "Dienstag",
-            "Mittwoch",
-            "Donnerstag",
-            "Freitag",
-            "Samstag",
-            "Sonntag",
-        ];
         let language = self.language.of_prompts();
         let german = language == UiLanguage::De;
         let at = Now::at(now);
         let local = now.datetime();
         let time = local.strftime("%Y-%m-%d, %H:%M");
         let (title, days) = (self.state.bond.title(language), self.state.bond.days.max(1));
+        let weekday = crate::dates::weekday_name(local.weekday(), language);
         let mut note = if german {
-            let weekday = WEEKDAYS[local.weekday().to_monday_zero_offset() as usize];
             format!("Es ist {weekday}, {time} Uhr. Ihr seid {title} (Tag {days} zusammen).")
         } else {
-            let weekday = local.strftime("%A");
             format!("It is {weekday}, {time}. You two are {title} (day {days} together).")
         };
         if let Some(needs) = self.state.needs.prompt_note(at, language) {
@@ -1434,6 +1435,10 @@ impl Companion {
                 "The user's tasks"
             };
             note.push_str(&format!(" {label}: {}.", tasks.join("; ")));
+        }
+        if let Some(topics) = self.topics_note(at, language) {
+            note.push(' ');
+            note.push_str(&topics);
         }
         let next: Vec<String> = (self.state.alarms.iter().take(TOLD_ALARMS))
             .map(|alarm| alarm.describe(now, language))

@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time, Weekday};
 use jiff::tz::TimeZone;
+use nudgeling_protocol::UiLanguage;
 
 /// The day, if there is one.
 #[must_use]
@@ -42,6 +43,20 @@ pub fn weekday(name: &str) -> Option<Weekday> {
         .cycle_forward()
         .zip(NAMES)
         .find_map(|(day, (short, long))| (name == short || name == long).then_some(day))
+}
+
+/// What the day of the week is called.
+#[must_use]
+pub const fn weekday_name(day: Weekday, language: UiLanguage) -> &'static str {
+    match day {
+        Weekday::Monday => language.pick("Montag", "Monday"),
+        Weekday::Tuesday => language.pick("Dienstag", "Tuesday"),
+        Weekday::Wednesday => language.pick("Mittwoch", "Wednesday"),
+        Weekday::Thursday => language.pick("Donnerstag", "Thursday"),
+        Weekday::Friday => language.pick("Freitag", "Friday"),
+        Weekday::Saturday => language.pick("Samstag", "Saturday"),
+        Weekday::Sunday => language.pick("Sonntag", "Sunday"),
+    }
 }
 
 /// How many days `day` is after `earlier`, negative if it is before.

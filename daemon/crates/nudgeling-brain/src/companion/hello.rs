@@ -48,6 +48,8 @@ pub struct News {
     pub past: Option<String>,
     /// If the user wants to hear what is ahead.
     pub day: Option<DayAhead>,
+    /// It may ask about something that was open. Not where nobody hears it.
+    pub asks_back: bool,
 }
 
 /// How long ago something was, as an index into [`lines::Lines::when`]; `None`
@@ -129,13 +131,22 @@ impl Companion {
         }
         let mut line = self.hello(now, greeting, punctual);
         let weather = wants.weather.then(|| self.outside(now, news.weather));
-        let past = wants
-            .past
-            .then(|| news.past.clone().or_else(|| self.remembers(now)));
-        let day = news.day.as_ref().filter(|_| wants.day);
-        // One question about the day before is enough.
-        let past = past.filter(|_| day.is_none_or(|day| day.yesterday.is_none()));
-        let day = day.map(|day| Some(self.looks_ahead(day)));
+        let mut day = news.day.clone().filter(|_| wants.day);
+        if let Some(day) = &mut day {
+            day.yesterday.take_if(|title| self.knows_about(title));
+        }
+        // One question about the days before is enough.
+        let yesterday = day.as_ref().and_then(|day| day.yesterday.as_deref());
+        let past = if let Some(title) = yesterday {
+            self.asks_about_appointment(now, title);
+            self.looked_back(now);
+            None
+        } else if wants.past {
+            Some(self.looks_back(now, news))
+        } else {
+            None
+        };
+        let day = day.map(|day| Some(self.looks_ahead(&day)));
         for more in [weather, past, day].into_iter().flatten().flatten() {
             line = joined(&line, &more);
         }
@@ -149,6 +160,20 @@ impl Companion {
             }),
             line: Some(line),
         })
+    }
+
+    /// Asks about something that was open, or picks up what they talked about or
+    /// did.
+    fn looks_back(&mut self, now: Now, news: &News) -> Option<String> {
+        let asks = news.asks_back.then(|| self.asks_about_topic(now)).flatten();
+        let asked_before = |past: &str| past.contains(['?', '？']) && self.knows_about(past);
+        let line = asks
+            .or_else(|| news.past.clone().filter(|past| !asked_before(past)))
+            .or_else(|| self.remembers(now));
+        if line.is_some() {
+            self.looked_back(now);
+        }
+        line
     }
 
     /// The first words.

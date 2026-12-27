@@ -16,7 +16,7 @@ use nudgeling_brain::companion::lines;
 use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
-use nudgeling_brain::companion::{Now, Reaction};
+use nudgeling_brain::companion::{CompanionState, Now, Reaction};
 use nudgeling_brain::dates;
 use nudgeling_brain::llm::LlmProvider;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
@@ -275,7 +275,9 @@ impl Ctx {
                 });
             }
             None => {
-                life::lock(self.life.companion()).talked(Now::at(&ZonedDateTime::now()));
+                let now = Now::at(&ZonedDateTime::now());
+                life::lock(self.life.companion()).talked(now);
+                life::lock(self.life.companion()).hears_about(now, &text);
                 self.apply_mood(Stimulus::ConversationTurn);
                 let tone = self.reflexes.hear_tone(&text);
                 if let Some(stimulus) = tone.and_then(|t| t.stimulus) {
@@ -442,18 +444,7 @@ async fn audit_text(ctx: &Ctx) -> String {
 async fn memory_items(ctx: &Ctx) -> anyhow::Result<Vec<MemoryItem>> {
     const SHOWN: usize = 50;
     let language = ctx.settings().ui_language;
-    let mut items: Vec<MemoryItem> = life::lock(ctx.life.companion())
-        .state()
-        .profile
-        .iter()
-        .map(|(about, text)| {
-            let (de, en) = about.names();
-            MemoryItem {
-                id: number_of(about),
-                text: format!("{}: {text}", language.pick(de, en)),
-            }
-        })
-        .collect();
+    let mut items = about_user(life::lock(ctx.life.companion()).state(), language);
     let Some(memory) = ctx.memory.clone() else {
         return Ok(items);
     };
@@ -465,9 +456,32 @@ async fn memory_items(ctx: &Ctx) -> anyhow::Result<Vec<MemoryItem>> {
     Ok(items)
 }
 
+/// What it knows about the user and wants to ask, for the menu.
+fn about_user(state: &CompanionState, language: UiLanguage) -> Vec<MemoryItem> {
+    let known = state.profile.iter().map(|(about, text)| {
+        let (de, en) = about.names();
+        MemoryItem {
+            id: number_of(about),
+            text: format!("{}: {text}", language.pick(de, en)),
+        }
+    });
+    let open = state.open_topics.iter().map(|topic| MemoryItem {
+        id: number_of_topic(topic.id),
+        text: topic.describe(language),
+    });
+    known.chain(open).collect()
+}
+
 /// What it knows about the user has numbers below zero in the menu.
 fn number_of(about: About) -> i64 {
     -1 - about as i64
+}
+
+/// Open topics are below those.
+const TOPICS_FROM: i64 = -1000;
+
+fn number_of_topic(id: u32) -> i64 {
+    TOPICS_FROM - i64::from(id)
 }
 
 /// The newest memories with their numbers.
@@ -490,6 +504,14 @@ async fn memories_text(ctx: &Ctx) -> String {
 async fn forget(ctx: &Ctx, id: i64) -> String {
     if let Some(about) = About::ALL.into_iter().find(|a| number_of(*a) == id) {
         life::lock(ctx.life.companion()).forget_user(Some(about));
+        ctx.backups.forget();
+        return format!("{id} forgotten");
+    }
+    if id <= TOPICS_FROM {
+        let topic = u32::try_from(TOPICS_FROM - id).ok();
+        if !topic.is_some_and(|topic| life::lock(ctx.life.companion()).forget_topic(topic)) {
+            return format!("error: there is no open topic {id}");
+        }
         ctx.backups.forget();
         return format!("{id} forgotten");
     }
@@ -3437,7 +3459,7 @@ async fn recollect_loop(ctx: Ctx) {
         let allowed = ctx.settings().remembers_talks;
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
-            () = recollection::look_after(conversation, &memory, allowed) => {}
+            () = recollection::look_after(conversation, &memory, ctx.life.companion(), allowed) => {}
         }
     }
 }

@@ -1735,6 +1735,7 @@ impl Conversation {
         self.feel(Stimulus::ConversationTurn);
         if let Some(companion) = &self.companion {
             life::lock(companion).talked(Now::at(&ZonedDateTime::now()));
+            life::lock(companion).hears_about(Now::at(&ZonedDateTime::now()), user_text);
         }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
@@ -2037,6 +2038,9 @@ impl Conversation {
         if !reply.is_empty() {
             self.talk()
                 .add(user_text, diary_line(&reply, outside, language));
+            if let Some(companion) = &self.companion {
+                life::lock(companion).may_have_asked(Now::at(&ZonedDateTime::now()), &reply);
+            }
         }
         self.clear_current(turn);
         let report = TurnReport {

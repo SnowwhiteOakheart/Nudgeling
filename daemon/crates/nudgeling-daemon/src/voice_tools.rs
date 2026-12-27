@@ -685,24 +685,43 @@ impl DesktopTools {
             })
             .map_err(|e| e.to_string())?
             .into_iter()
-            .next()
-            .ok_or("you remember nothing about that")?;
+            .next();
+        // What it wants to ask about that goes with it.
+        let open = self.companion.clone().map(|companion| {
+            let topics = life::lock(&companion).topics_about(about);
+            (companion, topics)
+        });
+        let topics = open.iter().flat_map(|(_, topics)| topics);
+        let content: Vec<String> = (found.iter().map(|memory| memory.content.clone()))
+            .chain(topics.map(|topic| topic.text.clone()))
+            .collect();
+        if content.is_empty() {
+            return Err("you remember nothing about that".into());
+        }
+        let content = content.join("; ");
         Ok(Prepared {
             question: match self.languages().0 {
-                UiLanguage::De => {
-                    format!("Soll ich das für immer vergessen?\n„{}“", found.content)
-                }
-                UiLanguage::En => format!("Shall I forget this for good?\n“{}”", found.content),
+                UiLanguage::De => format!("Soll ich das für immer vergessen?\n„{content}“"),
+                UiLanguage::En => format!("Shall I forget this for good?\n“{content}”"),
             },
-            run: Box::new(move || match memory.forget(found.id) {
-                Ok(true) => {
-                    if let Some(backups) = backups {
-                        backups.forget();
+            run: Box::new(move || {
+                let mut is_gone = false;
+                if let Some((companion, topics)) = open {
+                    let mut companion = life::lock(&companion);
+                    for topic in topics {
+                        is_gone |= companion.forget_topic(topic.id);
                     }
-                    format!("forgotten: {}", found.content)
                 }
-                Ok(false) => "it was already forgotten".into(),
-                Err(e) => format!("error: {e}"),
+                let result = found.map_or(Ok(false), |found| memory.forget(found.id));
+                is_gone |= matches!(result, Ok(true));
+                if let Some(backups) = backups.filter(|_| is_gone) {
+                    backups.forget();
+                }
+                match result {
+                    Err(e) => format!("error: {e}"),
+                    Ok(_) if is_gone => format!("forgotten: {content}"),
+                    Ok(_) => "it was already forgotten".into(),
+                }
             }),
         })
     }
@@ -2075,6 +2094,26 @@ mod tests {
             .await;
         assert!(r.contains("removed"), "{r}");
         assert_eq!(list().await, "no appointments");
+    }
+
+    #[tokio::test]
+    async fn forgets_what_it_wanted_to_ask() {
+        let companion = life::load_companion(None, Temperament::Curious, 1);
+        let (tools, _, _) = tools();
+        let tools = tools.with_companion(Arc::clone(&companion));
+        let draft = nudgeling_brain::companion::open_topics::Draft {
+            day: ZonedDateTime::now().date(),
+            text: "Prüfung".into(),
+            question: "Wie lief deine Prüfung?".into(),
+        };
+        life::lock(&companion).keeps_open(vec![draft], Language::De);
+        let about = |what: &str| tools.prepare("forget", &json!({"about": what}));
+        assert!(about("Urlaub").is_err());
+        let prepared = about("die Prüfung").expect("knows it");
+        assert!(prepared.question.contains("Prüfung"));
+        assert!((prepared.run)().starts_with("forgotten"));
+        let left = life::lock(&companion).state().open_topics.iter().count();
+        assert_eq!(left, 0);
     }
 
     #[tokio::test]

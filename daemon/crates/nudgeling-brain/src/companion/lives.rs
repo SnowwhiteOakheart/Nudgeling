@@ -1,6 +1,6 @@
 //! Every figure lives its own life with the user: how close they are, what it
-//! needs, how it feels. What the user owns or taught (alarms, tasks, diary,
-//! skills, catches) stays when another figure moves in, and so do the things
+//! needs, how it feels. What the user owns or taught (alarms, tasks, open
+//! topics, diary, skills, catches) stays when another figure moves in, and so do the things
 //! their friendship brought.
 
 use std::collections::BTreeMap;

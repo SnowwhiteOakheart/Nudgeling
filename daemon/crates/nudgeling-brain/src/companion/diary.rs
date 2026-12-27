@@ -256,7 +256,7 @@ impl Companion {
         fill(&self.words(Topic::AboutUser), &[("{list}", &list)])
     }
 
-    /// Forgets `about`, or everything it knows about the user.
+    /// Forgets `about`, or everything it knows about the user and wants to ask.
     pub fn forget_user(&mut self, about: Option<About>) -> bool {
         self.dirty = true;
         self.asked = None;
@@ -267,7 +267,7 @@ impl Companion {
         for about in About::ALL {
             forgot |= self.state.profile.forget(about);
         }
-        forgot
+        forgot | self.state.open_topics.clear()
     }
 
     // --- Tasks -------------------------------------------------------------------------

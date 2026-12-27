@@ -2651,6 +2651,7 @@ impl Life {
         let settings = self.settings();
         let held = self.everyday.discretion_at(now.ms);
         lock(&self.companion).set_discreet(!held.may_tell_private());
+        lock(&self.companion).set_asks_back(settings.remembers_talks);
         self.everyday.clear_past(now.ms);
         lock(&self.companion).set_may_prank(settings.mischief);
         self.keeps_home(held);
@@ -2861,7 +2862,9 @@ impl Life {
                     .or_else(|| companion.take_rematch(now))
                     .or_else(|| companion.take_wish(now));
                 if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
-                    reaction = companion.take_thought(now);
+                    reaction = companion
+                        .take_open_question(now)
+                        .or_else(|| companion.take_thought(now));
                 }
             }
             let has_time = reaction.is_none() && has_stage && !typing && doing.is_none();
@@ -2940,14 +2943,24 @@ impl Life {
         let mut pending = self.news.lock().unwrap_or_else(PoisonError::into_inner);
         let wants = lock(&self.companion).greeting_due(now).unwrap_or_default();
         let may_tell = self.everyday.discretion_at(now.ms).may_tell_private();
+        let settings = self.settings();
+        let hours = (settings.quiet_hours.from, settings.quiet_hours.to);
+        // In the quiet hours it is only written: no time for a question.
+        let asks_back = wants.past
+            && may_tell
+            && !is_quiet(now.minute, hours)
+            && lock(&self.companion).has_due_topic(now);
         let wants = Wants {
-            past: wants.past && may_tell,
-            day: wants.day && may_tell && self.settings().morning_summary,
+            past: wants.past && may_tell && !asks_back,
+            day: wants.day && may_tell && settings.morning_summary,
             ..wants
         };
         if wants == Wants::default() {
             *pending = None;
-            return Some(News::default());
+            return Some(News {
+                asks_back,
+                ..News::default()
+            });
         }
         if let Some(answer) = pending.as_mut() {
             let news = match answer.try_recv() {
@@ -2978,6 +2991,7 @@ impl Life {
                 day: wants
                     .day
                     .then(|| life.everyday.day_ahead(&ZonedDateTime::now())),
+                asks_back,
             });
         });
         None
@@ -4053,6 +4067,61 @@ mod tests {
         let greeting = lock(life.companion()).take_greeting(now, &news);
         assert!(greeting.and_then(|g| g.line).is_some());
         assert_eq!(life.news_for_greeting(now), nothing);
+    }
+
+    #[tokio::test]
+    async fn a_greeting_asks_about_something_open_only_when_it_may() {
+        let open = |quiet: (u16, u16), remembers_talks: bool, in_public: bool| {
+            let settings = SharedSettings::new(Settings {
+                quiet_hours: nudgeling_protocol::QuietHours {
+                    from: quiet.0,
+                    to: quiet.1,
+                },
+                remembers_talks,
+                in_public,
+                morning_summary: false,
+                ..Settings::default()
+            });
+            let desktop = Arc::new(MockDesktop::new());
+            let runner = Arc::new(ActionRunner::new(
+                Arc::clone(&desktop) as Arc<dyn DesktopAdapter>,
+                StageHub::new(),
+                crate::actions::ActionConfig::default(),
+            ));
+            let life = life(desktop, memory()).with_nudges(runner, settings.clone());
+            let companion = Arc::clone(life.companion());
+            let life = life.with_everyday(Everyday::load(settings, companion, None));
+            let now = comes_on_a_new_day(&life);
+            let draft = nudgeling_brain::companion::open_topics::Draft {
+                day: now.day.yesterday().expect("day"),
+                text: "Prüfung".into(),
+                question: "Wie lief deine Prüfung?".into(),
+            };
+            let mut companion = lock(life.companion());
+            companion.keeps_open(vec![draft], Language::De);
+            companion.set_asks_back(remembers_talks);
+            drop(companion);
+            (life, now)
+        };
+        let asks = async |(life, now): (Life, Now)| {
+            let look = async {
+                loop {
+                    if let Some(news) = life.news_for_greeting(now) {
+                        return news.asks_back;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            };
+            let wait = tokio::time::timeout(Duration::from_secs(5), look);
+            wait.await.expect("an answer")
+        };
+        let minute = Now::at(&ZonedDateTime::now()).minute;
+        // Two hours that are not now.
+        let other = ((minute + 600) % 1440, (minute + 720) % 1440);
+        assert!(asks(open(other, true, false)).await);
+        assert!(!asks(open(other, false, false)).await, "switched off");
+        assert!(!asks(open(other, true, true)).await, "others watch");
+        assert!(!asks(open((0, 1440), true, false)).await, "quiet hours");
     }
 
     #[tokio::test]
