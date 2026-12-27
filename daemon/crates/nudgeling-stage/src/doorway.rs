@@ -408,6 +408,28 @@ mod tests {
         assert!(d.is_gone() && !c.visible && !d.has_door());
     }
 
+    /// The door would tremble in a window that follows each step.
+    #[test]
+    fn the_window_stands_still_while_somebody_leaves() {
+        let (mut c, _) = controller_and_rig();
+        let mut d = Doorway::default();
+        d.leave(&mut c);
+        let (mut windows, mut frames) = (Vec::new(), 0);
+        for _ in 0..(30.0 / DT) as usize {
+            run(&mut c, DT);
+            d.update(DT, &mut c);
+            c.space.show_also(d.area(&c));
+            c.space.aim(c.anchor, Some(DT));
+            if d.has_door() {
+                frames += 1;
+                windows.push(c.space.window_px());
+            }
+        }
+        windows.dedup();
+        assert!(d.is_gone() && frames > 100);
+        assert!(windows.len() <= 2, "{windows:?}");
+    }
+
     /// Its size changes while it waits, and that ends games.
     #[test]
     fn nothing_shows_it_before_the_door_opens() {

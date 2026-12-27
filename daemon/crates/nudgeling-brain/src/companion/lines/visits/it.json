@@ -129,7 +129,7 @@
     "dance_anyway": ["Balliamo? La musica non serve!", "Ti va un balletto? Canticchio io!"],
     "dance_done": ["Uff! Siamo una bella squadra.", "Dobbiamo rifarlo assolutamente!"],
     "guess_ask": ["Penso a un numero da 1 a {highest}. Hai {tries} tentativi!", "Indovina il mio numero! Da 1 a {highest}, in {tries} tentativi."],
-    "guess_try": ["È il {number}?", "Mmh … {number}?"],
+    "guess_try": ["Potrebbe essere il numero {number}?", "Io dico che è il numero {number}!"],
     "hands_ask": ["Sasso, carta, forbici? Chi arriva prima a due!", "Una partita a sasso, carta, forbici?"],
     "handstand_ask": ["Chi resiste di più in verticale? Pronti, partenza, via!", "Scommetti che resisto di più sulle mani?"],
     "winner": ["Ho vinto! Evviva!", "Ah, questa è mia!", "Sììì! Hai visto?"],

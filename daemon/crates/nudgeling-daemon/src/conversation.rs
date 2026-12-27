@@ -1127,7 +1127,6 @@ impl Conversation {
     /// # Errors
     /// TTS failure.
     pub async fn say_as_guest(&self, text: &str, guest: &GuestVoice) -> anyhow::Result<bool> {
-        const STYLE: &str = "cheerful, friendly";
         let Some(own) = self.voice() else {
             return Ok(false);
         };
@@ -1143,8 +1142,13 @@ impl Conversation {
             speaker: Arc::clone(&own.speaker),
         };
         let language = self.language();
+        let style = match language {
+            // Said in German, every voice has less of an accent.
+            Language::De => "Fröhlich und freundlich. Sprich akzentfreies Hochdeutsch.",
+            _ => "cheerful, friendly",
+        };
         let clip = self
-            .voice_out_as(Some(guest), &voice, text, language, STYLE, &cancel)
+            .voice_out_as(Some(guest), &voice, text, language, style, &cancel)
             .await;
         self.clear_current(turn);
         Ok(clip?.is_some())

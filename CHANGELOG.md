@@ -28,6 +28,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - While watching a game your companion holds the bucket, takes the popcorn with its fingers and brings it to its mouth, and its hands close around the gamepad.
 - Your companion holds the teacup by its handle, closes both hands around the fishing rod and types with bent fingers.
 - Your companion also hides when you ask for hide and seek in a longer sentence or say that it is its turn, and it puts away its popcorn or gamepad for that.
+- A friend no longer speaks with a Chinese accent or says single numbers in Chinese: it gets a voice that is clear in your language, unless you chose one for it.
+- The door no longer trembles when a friend leaves.
 - Hair and clothes no longer fly off for a moment while you type or click in the menu.
 - “Others are watching” now also pauses a permission to look at the screen that you gave for the session.
 - When your companion reads the notepad aloud, the entries of a list are read one by one, “Stop reading” is there on every sheet, and it says so if the sheet is empty.

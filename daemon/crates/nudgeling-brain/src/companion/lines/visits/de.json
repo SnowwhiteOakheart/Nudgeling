@@ -129,7 +129,7 @@
     "dance_anyway": ["Tanzen wir? Musik brauchen wir gar nicht!", "Lust auf ein Tänzchen? Ich summe!"],
     "dance_done": ["Puh! Wir sind ein tolles Team.", "Das müssen wir unbedingt wiederholen!"],
     "guess_ask": ["Ich denk an eine Zahl von 1 bis {highest}. Du darfst {tries}-mal raten!", "Zahlenraten! 1 bis {highest}, und du hast {tries} Versuche."],
-    "guess_try": ["Ist es die {number}?", "Hm … {number}?"],
+    "guess_try": ["Ist es vielleicht die Zahl {number}?", "Ich tippe auf die Zahl {number}!"],
     "hands_ask": ["Schere, Stein, Papier? Wer zuerst zweimal gewinnt!", "Runde Schere, Stein, Papier?"],
     "handstand_ask": ["Wer bleibt länger im Handstand? Auf die Hände, fertig, los!", "Wetten, ich kann länger auf den Händen stehen?"],
     "winner": ["Gewonnen! Juhu!", "Ha, der Sieg geht an mich!", "Jaaa! Hast du das gesehen?"],

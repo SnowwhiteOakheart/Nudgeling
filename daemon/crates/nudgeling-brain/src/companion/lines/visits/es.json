@@ -129,7 +129,7 @@
     "dance_anyway": ["¿Bailamos? ¡No nos hace falta música!", "¿Te apetece bailar? ¡Yo tarareo!"],
     "dance_done": ["¡Uf! Hacemos un gran equipo.", "¡Esto hay que repetirlo!"],
     "guess_ask": ["Estoy pensando en un número del 1 al {highest}. ¡Tienes {tries} intentos!", "¡Adivina mi número! Del 1 al {highest}, en {tries} intentos."],
-    "guess_try": ["¿Es el {number}?", "Mmm … ¿{number}?"],
+    "guess_try": ["¿Puede ser el número {number}?", "¡Yo digo que es el número {number}!"],
     "hands_ask": ["¿Piedra, papel o tijera? ¡Gana quien consiga dos!", "¿Una partida de piedra, papel o tijera?"],
     "handstand_ask": ["¿Quién aguanta más haciendo el pino? ¡Preparados, listos, ya!", "¿A que aguanto más que tú sobre las manos?"],
     "winner": ["¡He ganado! ¡Yupi!", "¡Ja, esta es para mí!", "¡Sííí! ¿Has visto eso?"],

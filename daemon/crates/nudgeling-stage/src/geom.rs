@@ -61,6 +61,15 @@ impl Rect {
         other.min.cmpge(self.min).all() && other.max.cmple(self.max).all()
     }
 
+    /// The smallest area with both in it.
+    #[must_use]
+    pub fn union(&self, other: &Self) -> Self {
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+
     #[must_use]
     pub fn grow(&self, by: f32) -> Self {
         Self {

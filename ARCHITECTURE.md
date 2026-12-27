@@ -866,7 +866,7 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   Nobody is told who it is before the door opens. Here words count as well as a click, spoken or typed
   (`Reflexes::play_or_move`, `friends/door.rs` in the brain): a visitor let in by mistake does no harm. While it waits, no name is needed. Without an answer nobody comes, after a no nobody does for the rest of the day.
 * **The visitor's voice** (`GuestVoice` in `conversation.rs`, `FigureVoices::of_guest`): the one the user chose for that figure, unless the
-  host has the same; then another one. Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
+  host has the same; then another one. If nobody chose, none that slips into Chinese (`is_clear`). Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
 * **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do three to five things that fit the
   visitor's `Manner`, in an order of their own each time, and talk between most of them: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
   rock-paper-scissors, handstands, tea, a film on one sofa (`Shared::Sofa`: both stages get the same place and `Show`, the talks are about that film or anything else), fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of

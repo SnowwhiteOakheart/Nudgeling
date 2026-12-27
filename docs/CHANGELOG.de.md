@@ -27,6 +27,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Beim Zuschauen hält deine Figur den Eimer fest, nimmt das Popcorn mit den Fingern und führt es zum Mund, und ihre Hände umfassen den Controller.
 - Deine Figur hält die Teetasse am Henkel, umfasst die Angel mit beiden Händen und tippt mit gebeugten Fingern.
 - Deine Figur versteckt sich auch, wenn du dir Verstecken in einem längeren Satz wünschst oder sagst, dass sie dran ist, und legt dafür Popcorn oder Controller weg.
+- Ein Freund spricht nicht mehr mit chinesischem Akzent und sagt keine einzelnen Zahlen mehr auf Chinesisch: Er bekommt eine Stimme, die in deiner Sprache klar klingt, außer du hast ihm eine ausgesucht.
+- Die Tür zittert nicht mehr, wenn ein Freund geht.
 - Haare und Kleidung fliegen nicht mehr kurz weg, während du im Menü tippst oder klickst.
 - „Vor Publikum“ setzt jetzt auch eine Erlaubnis für den Bildschirm aus, die du für die Sitzung gegeben hast.
 - Liest deine Figur den Notizblock vor, liest sie die Punkte einer Liste einzeln, „Aufhören“ steht auf jedem Blatt, und sie sagt es, wenn das Blatt leer ist.

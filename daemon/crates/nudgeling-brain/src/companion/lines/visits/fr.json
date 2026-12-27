@@ -129,7 +129,7 @@
     "dance_anyway": ["On danse ? Pas besoin de musique !", "Une petite danse ? Je fredonne !"],
     "dance_done": ["Ouf ! On fait une super équipe.", "Il faut absolument recommencer !"],
     "guess_ask": ["Je pense à un nombre de 1 à {highest}. Tu as {tries} essais !", "Devine mon nombre ! De 1 à {highest}, en {tries} essais."],
-    "guess_try": ["C'est {number} ?", "Hum … {number} ?"],
+    "guess_try": ["Est-ce que c'est le nombre {number} ?", "Je dirais le nombre {number} !"],
     "hands_ask": ["Pierre, feuille, ciseaux ? En deux manches gagnantes !", "On joue à pierre, feuille, ciseaux ?"],
     "handstand_ask": ["Qui fait le poirier le plus longtemps ? À vos marques, prêts, partez !", "Je parie que je tiens plus longtemps sur les mains !"],
     "winner": ["Gagné ! Youpi !", "Ha, la victoire est pour moi !", "Ouiii ! Tu as vu ça ?"],

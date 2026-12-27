@@ -129,7 +129,7 @@
     "dance_anyway": ["Shall we dance? We don't even need music!", "Feel like dancing? I'll hum!"],
     "dance_done": ["Phew! We make a great team.", "We really have to do that again!"],
     "guess_ask": ["I'm thinking of a number from 1 to {highest}. You get {tries} guesses!", "Guess my number! 1 to {highest}, and you have {tries} tries."],
-    "guess_try": ["Is it {number}?", "Hm … {number}?"],
+    "guess_try": ["Could it be the number {number}?", "I guess it's number {number}!"],
     "hands_ask": ["Rock, paper, scissors? First to win twice!", "A round of rock, paper, scissors?"],
     "handstand_ask": ["Who can stay in a handstand for longer? Ready, steady, go!", "Bet I can stand on my hands for longer?"],
     "winner": ["I won! Yay!", "Ha, this one goes to me!", "Yesss! Did you see that?"],

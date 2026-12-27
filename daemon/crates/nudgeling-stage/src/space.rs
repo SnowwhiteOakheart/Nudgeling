@@ -23,6 +23,8 @@ const NEAR: f32 = 0.05;
 /// The window grows in such steps to show something else as well (pixels): it
 /// would cost too much to do so with every step of the figure.
 const WIDENS: f32 = 320.0;
+/// It gets narrower again if so much of it is not needed.
+const SPARE: f32 = 4.0 * WIDENS;
 
 /// Looks down -Z without rotation.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -77,6 +79,8 @@ pub struct Space {
     follower: Option<Follower>,
     /// See [`Self::show_also`].
     also: Option<Rect>,
+    /// The window shows it since the last [`Self::aim`].
+    is_widened: bool,
     /// See [`Self::pin`].
     pinned: Option<(Rect, Vec2)>,
     pixels_per_meter: f32,
@@ -100,6 +104,7 @@ impl Space {
             },
             follower: None,
             also: None,
+            is_widened: false,
             pinned: None,
             pixels_per_meter,
             fov: fov_degrees.to_radians(),
@@ -174,7 +179,8 @@ impl Space {
     }
 
     /// A window that follows the figure grows as far as this (desktop pixels)
-    /// from the next [`Self::aim`] on.
+    /// from the next [`Self::aim`] on. As long as both fit it stands still: what
+    /// stands on the desktop would tremble in a window that moves.
     pub fn show_also(&mut self, area: Option<Rect>) {
         self.also = area;
     }
@@ -208,7 +214,18 @@ impl Space {
                         focus - f.feet - Vec2::new(0.0, f.more_room.x),
                         f.size + Vec2::new(0.0, f.more_room.x + f.more_room.y),
                     );
-                    self.also.map_or(usual, |also| widened(usual, also))
+                    let shown = self.also.map(|also| {
+                        let both = usual.union(&also);
+                        let fits = self.window.encloses(&both)
+                            && self.window.size().x <= both.size().x + SPARE;
+                        if self.is_widened && fits {
+                            self.window
+                        } else {
+                            widened(both)
+                        }
+                    });
+                    self.is_widened = shown.is_some();
+                    shown.unwrap_or(usual)
                 }
             };
         }
@@ -290,12 +307,11 @@ impl Space {
     }
 }
 
-/// `usual` with whole steps more on the sides where `also` lies.
-fn widened(usual: Rect, also: Rect) -> Rect {
-    let steps = |missing: Vec2| (missing.max(Vec2::ZERO) / WIDENS).ceil() * WIDENS;
+/// As wide as whole steps on the desktop.
+fn widened(area: Rect) -> Rect {
     Rect {
-        min: usual.min - steps(usual.min - also.min),
-        max: usual.max + steps(also.max - usual.max),
+        min: Vec2::new((area.min.x / WIDENS).floor() * WIDENS, area.min.y.floor()),
+        max: Vec2::new((area.max.x / WIDENS).ceil() * WIDENS, area.max.y.ceil()),
     }
 }
 
@@ -364,16 +380,20 @@ mod tests {
         let shoes = Rect::at(vec2(1000.0, 950.0), vec2(60.0, 60.0));
         space.show_also(Some(shoes));
         space.aim(vec2(1100.0, 1000.0), None);
-        assert_eq!(space.window_px().width, 800, "in the picture anyway");
         let mut sizes = Vec::new();
         for x in 1100..2000_u16 {
             space.aim(vec2(f32::from(x), 1000.0), Some(0.02));
             let window = space.window();
             assert!(window.min.x <= shoes.min.x && window.max.x >= shoes.max.x);
-            sizes.push(space.window_px().width);
+            sizes.push(space.window_px());
+        }
+        // The way back.
+        for x in (1300..2000_u16).rev() {
+            space.aim(vec2(f32::from(x), 1000.0), Some(0.02));
+            sizes.push(space.window_px());
         }
         sizes.dedup();
-        assert_eq!(sizes, [800, 1120, 1440], "seldom");
+        assert!(sizes.len() <= 5, "seldom: {sizes:?}");
         space.show_also(None);
         space.aim(vec2(1000.0, 1000.0), None);
         assert_eq!(space.window_px(), ScreenRect::new(600, 400, 800, 700));

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use nudgeling_brain::memory::MemoryStore;
-use nudgeling_protocol::FigureVoice;
+use nudgeling_protocol::{FigureVoice, Language};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::Settings;
@@ -49,18 +49,29 @@ fn suits(file: &str) -> FigureVoice {
     }
 }
 
-/// Another voice of the same kind: a woman's or a man's.
+/// Some voices are at home in Chinese and slip into it in other languages, above
+/// all in short sentences. A visitor gets such a one only if the user chose it.
+const fn is_clear(voice: FigureVoice, language: Language) -> bool {
+    matches!(language, Language::Zh)
+        || !matches!(
+            voice,
+            FigureVoice::Serena | FigureVoice::Dylan | FigureVoice::Eric
+        )
+}
+
+/// Another voice of the same kind, a woman's or a man's, that is clear in every
+/// language.
 fn another(voice: FigureVoice) -> FigureVoice {
     match voice {
-        FigureVoice::Vivian => FigureVoice::OnoAnna,
+        FigureVoice::Vivian => FigureVoice::Sohee,
         FigureVoice::Serena => FigureVoice::Sohee,
-        FigureVoice::OnoAnna => FigureVoice::Vivian,
-        FigureVoice::Sohee => FigureVoice::Serena,
+        FigureVoice::OnoAnna => FigureVoice::Sohee,
+        FigureVoice::Sohee => FigureVoice::Vivian,
         FigureVoice::Ryan => FigureVoice::Aiden,
-        FigureVoice::Aiden => FigureVoice::Dylan,
+        FigureVoice::Aiden => FigureVoice::Ryan,
         FigureVoice::Dylan => FigureVoice::Ryan,
         FigureVoice::Eric => FigureVoice::Aiden,
-        FigureVoice::UncleFu => FigureVoice::Eric,
+        FigureVoice::UncleFu => FigureVoice::Ryan,
     }
 }
 
@@ -152,7 +163,13 @@ impl FigureVoices {
         .pace;
         let voice = settings.figure_voice.map(|host| {
             let chosen = stored.and_then(|speaks| speaks.voice);
-            let voice = chosen.filter(|v| *v != host).unwrap_or_else(|| suits(file));
+            if let Some(chosen) = chosen.filter(|voice| *voice != host) {
+                return chosen;
+            }
+            let mut voice = suits(file);
+            if !is_clear(voice, settings.figure_language) {
+                voice = another(voice);
+            }
             if voice == host { another(voice) } else { voice }
         });
         (voice, pace)
@@ -241,6 +258,29 @@ mod tests {
             voices.of_guest("Rin.vrm", &settings(None, 120)),
             (None, 100)
         );
+    }
+
+    #[test]
+    fn nobody_gave_a_guest_a_voice_with_an_accent() {
+        let voices = FigureVoices::default();
+        let files: Vec<String> = (0..60).map(|n| format!("own{n}.vrm")).collect();
+        for host in FigureVoice::ALL {
+            for file in files
+                .iter()
+                .map(String::as_str)
+                .chain(["lyra_sternenhain.vrm", "finn_flinkfuss.vrm"])
+            {
+                let (voice, _) = voices.of_guest(file, &settings(Some(host), 100));
+                let voice = voice.expect("a voice");
+                assert!(voice != host && is_clear(voice, Language::De), "{voice:?}");
+            }
+        }
+        let chinese = Settings {
+            figure_language: Language::Zh,
+            ..settings(Some(FigureVoice::Ryan), 100)
+        };
+        let (voice, _) = voices.of_guest("lyra_sternenhain.vrm", &chinese);
+        assert_eq!(voice, Some(FigureVoice::Serena), "at home there");
     }
 
     #[test]

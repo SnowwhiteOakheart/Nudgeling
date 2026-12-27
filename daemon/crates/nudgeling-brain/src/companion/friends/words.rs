@@ -92,6 +92,7 @@ pub enum Say {
     /// Has thought of a number up to `{highest}`; there are `{tries}`.
     GuessAsk,
     /// Is it `{number}`?
+    /// A whole sentence: alone, voices read numbers in another language.
     GuessTry,
     /// Rock-paper-scissors?
     HandsAsk,
