@@ -11,12 +11,20 @@ fn goes_on(line: &str, next: &str) -> bool {
 
 /// The line without the sign of a list, a heading or a quotation.
 fn plain(line: &str) -> String {
-    let line = line
-        .trim()
-        .trim_start_matches(['-', '•', '+', '#', '>', ' ']);
-    let line = line
-        .strip_prefix("[ ]")
-        .or_else(|| line.strip_prefix("[x]"))
+    let mut line = line.trim();
+    loop {
+        // Only as a sign of its own: "-5 degrees" stays below zero.
+        let is_sign = |rest: &str| rest.is_empty() || rest.starts_with([' ', '\t', '-', '+']);
+        let rest = line
+            .strip_prefix(['-', '+'])
+            .filter(|rest| is_sign(rest))
+            .or_else(|| line.strip_prefix(['•', '#', '>']));
+        let Some(rest) = rest else { break };
+        line = rest.trim_start();
+    }
+    let line = ["[ ]", "[x]", "[X]"]
+        .iter()
+        .find_map(|sign| line.strip_prefix(sign))
         .unwrap_or(line);
     // Between two stars there would be something to do instead of to say.
     line.replace('*', "").trim().to_owned()
@@ -67,5 +75,9 @@ mod tests {
             ]
         );
         assert!(pieces(" \n---\n").is_empty());
+        assert_eq!(
+            pieces("-5 Grad.\n- -3 Grad.\n+49 ist Deutschland.\n+ [X] Brot"),
+            ["-5 Grad.", "-3 Grad.", "+49 ist Deutschland.", "Brot"]
+        );
     }
 }

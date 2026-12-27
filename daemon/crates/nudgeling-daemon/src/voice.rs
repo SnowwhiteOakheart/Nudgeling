@@ -65,7 +65,6 @@ pub struct VoiceStack {
     is_cramped: bool,
     config: VoiceConfig,
     data_dir: PathBuf,
-    /// With the model that sees, if one does.
     /// Whoever needs the model on this machine: for pictures, and for files.
     eyes: Vec<(Eyes, Arc<dyn LlmProvider>)>,
     model_process: ModelProcess,
