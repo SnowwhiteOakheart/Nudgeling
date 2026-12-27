@@ -2,10 +2,12 @@
 //! the floor, a warm light shines behind it, and its leaf swings towards the
 //! viewer. How somebody walks through it is up to [`doorway`](crate::doorway).
 
+mod look;
+
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
-use nudgeling_figure::rig::{Prop, PropShape};
+use nudgeling_figure::rig::Prop;
 
 use crate::controller::Controller;
 use crate::geom::{Rect, move_toward, smoothstep};
@@ -28,14 +30,6 @@ const POPS_UP_S: f32 = 0.45;
 const SWINGS_S: f32 = 0.9;
 /// The knob, from the hinge and from the floor.
 const KNOB: Vec2 = vec2(0.55, 0.5);
-
-const CREAM: [f32; 4] = [0.95, 0.89, 0.79, 1.0];
-const LEAF: [f32; 4] = [0.15, 0.4, 0.44, 1.0];
-const PANEL: [f32; 4] = [0.2, 0.49, 0.52, 1.0];
-const BRASS: [f32; 4] = [1.0, 0.74, 0.32, 1.0];
-const LIGHT: [f32; 4] = [1.0, 0.83, 0.52, 1.0];
-const GLASS: [f32; 4] = [1.0, 0.9, 0.62, 1.0];
-const MAT: [f32; 4] = [0.55, 0.34, 0.22, 1.0];
 
 /// See the module.
 #[derive(Debug, Default)]
@@ -203,7 +197,7 @@ impl Door {
     #[must_use]
     pub fn area(&self, height: f32) -> Option<Rect> {
         self.is_there().then(|| Rect {
-            min: self.at - vec2(0.62, 1.4) * height,
+            min: self.at - vec2(0.66, 1.4) * height,
             max: self.at + vec2(FROM_EDGE, 0.08) * height,
         })
     }
@@ -213,96 +207,13 @@ impl Door {
         if self.shown <= 0.0 {
             return Vec::new();
         }
-        let mut props = Vec::with_capacity(32);
+        let mut props = Vec::with_capacity(160);
         let frame = self.frame(c);
-        let mut add = |shape: PropShape, to: Affine3A, size: Vec3, at: Vec3, color: [f32; 4]| {
-            props.push(Prop {
-                shape,
-                transform: to * Affine3A::from_scale_rotation_translation(size, Quat::IDENTITY, at),
-                color,
-            });
-        };
-        let (side, top) = ((WIDE + FRAME) * 0.5, TALL + FRAME * 0.5);
-        for x in [-side, side] {
-            let jamb = vec3(FRAME, TALL, 0.1);
-            add(
-                PropShape::Cube,
-                frame,
-                jamb,
-                vec3(x, TALL * 0.5, 0.0),
-                CREAM,
-            );
-            let foot = vec3(FRAME * 1.25, 0.08, 0.12);
-            add(PropShape::Cube, frame, foot, vec3(x, 0.04, 0.0), CREAM);
-        }
-        let lintel = vec3(WIDE + 2.0 * FRAME, FRAME, 0.1);
-        add(PropShape::Cube, frame, lintel, Vec3::Y * top, CREAM);
-        let ledge = vec3(WIDE + 2.0 * FRAME + 0.05, 0.022, 0.14);
-        let above = Vec3::Y * (TALL + FRAME + 0.011);
-        add(PropShape::Cube, frame, ledge, above, CREAM);
-        let sill = vec3(WIDE, 0.012, 0.1);
-        add(PropShape::Cube, frame, sill, Vec3::Y * 0.006, BRASS);
-        let mat = vec3(WIDE * 0.8, 0.01, 0.17);
-        add(PropShape::Cube, frame, mat, vec3(0.0, 0.005, 0.16), MAT);
-        // The bell the visitor rang.
-        let bell = vec3(-side, 0.6, 0.055);
-        add(
-            PropShape::Cube,
-            frame,
-            vec3(0.034, 0.055, 0.012),
-            bell,
-            BRASS,
-        );
-        let button = bell + Vec3::Z * 0.008;
-        add(PropShape::Sphere, frame, Vec3::splat(0.018), button, GLASS);
-
+        look::surround(frame, &mut props);
         if !self.is_closed() {
-            let size = vec3(WIDE + FRAME, TALL + FRAME * 0.6, 0.01);
-            let room = self.room(c);
-            add(PropShape::Cube, room, size, Vec3::Y * size.y * 0.5, LIGHT);
+            look::hall(self.room(c), &mut props);
         }
-
-        let leaf = frame * self.leaf();
-        let middle = |y: f32, z: f32| vec3(-WIDE * 0.5, y, z);
-        let board = vec3(WIDE - 0.01, TALL - 0.015, 0.035);
-        add(PropShape::Cube, leaf, board, middle(TALL * 0.5, 0.0), LEAF);
-        for z in [-0.019, 0.019] {
-            for (y, tall) in [(0.24, 0.32), (0.56, 0.2)] {
-                let size = vec3(WIDE * 0.7, tall, 0.012);
-                add(PropShape::Cube, leaf, size, middle(y, z), PANEL);
-            }
-            // A round window with a cross.
-            let ring = vec3(0.3, 0.3, 0.02);
-            add(PropShape::Sphere, leaf, ring, middle(0.87, z), CREAM);
-            let glass = vec3(0.24, 0.24, 0.03);
-            add(PropShape::Sphere, leaf, glass, middle(0.87, z), GLASS);
-            for bar in [vec3(0.24, 0.012, 0.036), vec3(0.012, 0.24, 0.036)] {
-                add(PropShape::Cube, leaf, bar, middle(0.87, z), CREAM);
-            }
-            let knob = vec3(-KNOB.x, KNOB.y, z * 2.4);
-            add(PropShape::Sphere, leaf, Vec3::splat(0.052), knob, BRASS);
-            let plate = vec3(-KNOB.x, KNOB.y, z);
-            add(
-                PropShape::Cube,
-                leaf,
-                vec3(0.042, 0.11, 0.008),
-                plate,
-                BRASS,
-            );
-        }
-        for y in [0.16, 0.95] {
-            let hinge = vec3(0.022, 0.07, 0.022);
-            add(PropShape::Cylinder, leaf, hinge, vec3(0.0, y, 0.022), BRASS);
-        }
-        let ground = vec3(WIDE + 0.4, 0.09, 1.0);
-        // Upright like all soft shapes: before the desktop, behind the frame.
-        add(
-            PropShape::Soft,
-            frame,
-            ground,
-            vec3(0.0, 0.0, -0.06),
-            [0.0, 0.0, 0.0, 0.4],
-        );
+        look::leaf(frame * self.leaf(), &mut props);
         props
     }
 }
