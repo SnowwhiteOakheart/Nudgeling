@@ -210,7 +210,8 @@ impl Doorway {
                     self.goes_on(Phase::Gone);
                 }
             }
-            Phase::Outside | Phase::Gone => {}
+            // Whatever it was told meanwhile: only the door is to be seen.
+            Phase::Outside | Phase::Gone => c.visible = false,
         }
     }
 
@@ -405,6 +406,20 @@ mod tests {
         assert!(c.visible && !d.is_gone());
         play(&mut d, &mut c, 25.0);
         assert!(d.is_gone() && !c.visible && !d.has_door());
+    }
+
+    /// Its size changes while it waits, and that ends games.
+    #[test]
+    fn nothing_shows_it_before_the_door_opens() {
+        let (mut d, mut c) = waiting();
+        d.stand_at_door(&mut c);
+        for _ in 0..5 {
+            crate::hide_and_seek::HideAndSeek::default().cancel(&mut c);
+            assert!(!c.visible);
+            c.visible = true;
+            play(&mut d, &mut c, 0.1);
+            assert!(!c.visible);
+        }
     }
 
     #[test]

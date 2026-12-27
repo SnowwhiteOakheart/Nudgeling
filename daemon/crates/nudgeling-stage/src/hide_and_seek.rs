@@ -84,9 +84,12 @@ impl HideAndSeek {
         if self.phase == Phase::Hidden {
             self.come_out(c);
         }
+        if self.is_playing() {
+            // Not without a game: a visitor behind its door stays out of sight.
+            c.visible = true;
+        }
         self.phase = Phase::Off;
         self.patience = 0.0;
-        c.visible = true;
     }
 
     fn enter(&mut self, phase: Phase) {
