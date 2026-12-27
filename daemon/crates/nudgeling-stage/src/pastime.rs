@@ -344,14 +344,19 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 grips: [None; 2],
             }
         }
-        Activity::Watch => Pose {
-            left: (BUCKET + vec3(0.045, -0.01, -0.005)).lerp(grip_at(time, 1.0), pads(time)),
-            right: snack_at(time).lerp(grip_at(time, -1.0), pads(time)),
-            // The mouth meets the hand; else it looks at the game.
-            looks_at: (bites(time) > 0.0).then_some(Vec3::Z),
-            lean: 0.03 + 0.2 * thrill(time),
-            grips: [None; 2],
-        },
+        Activity::Watch => {
+            let plays = pads(time);
+            let (left, holds_left) = blend(around_bucket(), pad_hand(time, 1.0), plays);
+            let (right, holds_right) = blend(snack_hand(time), pad_hand(time, -1.0), plays);
+            Pose {
+                left,
+                right,
+                // The mouth meets the hand; else it looks at the game.
+                looks_at: (bites(time) > 0.0).then_some(AHEAD),
+                lean: 0.03 + 0.2 * thrill(time),
+                grips: [Some(holds_right), Some(holds_left)],
+            }
+        }
         Activity::Fish | Activity::Sleep => Pose {
             left: GRIP,
             right: GRIP - ROD_WAY.normalize() * 0.08,
@@ -360,6 +365,18 @@ fn pose(activity: Activity, time: f32) -> Pose {
             grips: [None; 2],
         },
     }
+}
+
+/// From one way to hold something to another one.
+fn blend(from: (Vec3, Grip), to: (Vec3, Grip), share: f32) -> (Vec3, Grip) {
+    let (a, b) = (from.1, to.1);
+    let grip = Grip {
+        fingers: a.fingers.lerp(b.fingers, share),
+        palm: a.palm.lerp(b.palm, share),
+        weight: lerp(a.weight, b.weight, share),
+        curl: lerp(a.curl, b.curl, share),
+    };
+    (from.0.lerp(to.0, share), grip)
 }
 
 // --- Book ---------------------------------------------------------------------
@@ -804,6 +821,14 @@ const BUCKET_WIDE: f32 = 0.088;
 const BUCKET_HIGH: f32 = 0.1;
 /// Reaches into the bucket this often (s).
 const SNACK_S: f32 = 5.5;
+/// The hand is back by then.
+const EATEN_S: f32 = 3.5;
+/// From the wrist to what bent fingers hold: along the hand, and off its palm.
+const PINCH: Vec2 = Vec2::new(0.068, 0.022);
+/// Straight ahead, about as far away as [`LookTarget::Screen`] is taken to be:
+/// farther out it would look aside wherever it is not in the middle.
+const AHEAD: Vec3 = vec3(0.0, 0.0, 0.35);
+const LIPS: Vec3 = vec3(0.0, -0.066, 0.064);
 /// Something exciting happens this often, and holds it this long (s).
 const THRILL_S: f32 = 43.0;
 const THRILLED_S: f32 = 7.0;
@@ -816,22 +841,60 @@ fn thrill(time: f32) -> f32 {
     smoothstep(0.0, 0.7, t) * (1.0 - smoothstep(THRILLED_S - 0.9, THRILLED_S, t))
 }
 
-/// How far the hand is on its way from the bucket to the mouth.
-fn bites(time: f32) -> f32 {
-    if thrill(time) > 0.0 || pads(time) > 0.0 {
-        return 0.0;
-    }
-    let t = time % THRILL_S % SNACK_S;
-    smoothstep(1.6, 2.4, t) * (1.0 - smoothstep(2.8, 3.5, t))
+/// So long ago it reached for more; it does not begin what it could not eat
+/// before the next exciting moment.
+fn snacks(time: f32) -> Option<f32> {
+    let now = time % THRILL_S;
+    let t = now % SNACK_S;
+    (pads(time) <= 0.0 && now - t + EATEN_S <= THRILL_S - THRILLED_S).then_some(t)
 }
 
-fn snack_at(time: f32) -> Vec3 {
+/// How far the hand is on its way from the bucket to the mouth.
+fn bites(time: f32) -> f32 {
+    let Some(t) = snacks(time) else { return 0.0 };
+    smoothstep(1.6, 2.4, t) * (1.0 - smoothstep(2.8, EATEN_S, t))
+}
+
+/// What the bent fingers of a hand hold.
+fn between_fingers((wrist, grip): (Vec3, Grip)) -> Vec3 {
+    wrist + grip.fingers.normalize() * PINCH.x + grip.palm.normalize() * PINCH.y
+}
+
+/// The left hand lies around the bucket from outside.
+fn around_bucket() -> (Vec3, Grip) {
+    let grip = Grip {
+        fingers: vec3(-0.15, 0.0, 1.0),
+        palm: Vec3::NEG_X,
+        weight: 1.0,
+        curl: 0.3,
+    };
+    (
+        BUCKET + vec3(BUCKET_WIDE * 0.5 + 0.018, -0.01, -0.045),
+        grip,
+    )
+}
+
+/// The right hand reaches into the bucket from above and brings what it has
+/// between its fingers to the mouth.
+fn snack_hand(time: f32) -> (Vec3, Grip) {
     // Rummages a little before it takes some.
-    let t = time % THRILL_S % SNACK_S;
-    let digs = smoothstep(0.4, 0.7, t) * (1.0 - smoothstep(1.4, 1.6, t)) * (1.0 - thrill(time));
-    let rim = BUCKET + vec3(-0.03, BUCKET_HIGH * 0.5 + 0.03, 0.0);
-    let dug = rim + vec3(0.012 * (t * 9.0).sin(), -0.014, 0.0) * digs;
-    dug.lerp(MOUTH, bites(time))
+    let t = snacks(time).unwrap_or_default();
+    let digs = smoothstep(0.4, 0.7, t) * (1.0 - smoothstep(1.4, 1.6, t));
+    let takes = smoothstep(1.1, 1.5, t) * (1.0 - smoothstep(2.8, EATEN_S, t));
+    let hand = |holds: Vec3, fingers: Vec3, palm: Vec3| {
+        let grip = Grip {
+            fingers: fingers.normalize(),
+            palm: palm.normalize(),
+            weight: 1.0,
+            curl: lerp(0.35, 0.5, takes),
+        };
+        (holds - between_fingers((Vec3::ZERO, grip)), grip)
+    };
+    let heap = BUCKET + vec3(-0.012, BUCKET_HIGH * 0.5 + 0.03, 0.0);
+    let dug = heap + vec3(0.01 * (t * 9.0).sin(), -0.02, 0.0) * digs;
+    let above = hand(dug, vec3(0.75, -0.6, 0.25), vec3(-0.6, -0.75, 0.0));
+    let at_mouth = hand(LIPS, vec3(0.35, 0.65, -0.65), vec3(0.0, -0.7, -0.7));
+    blend(above, at_mouth, bites(time))
 }
 
 fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
@@ -896,9 +959,8 @@ fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         }
     }
     // In its fingers until it is in the mouth.
-    let t = time % THRILL_S % SNACK_S;
-    if thrill(time) <= 0.0 && pads(time) <= 0.0 && (1.5..2.7).contains(&t) {
-        props.push(corn(snack_at(time) + vec3(0.012, 0.012, 0.01), 0.022 * out));
+    if snacks(time).is_some_and(|t| (1.5..2.7).contains(&t)) {
+        props.push(corn(between_fingers(snack_hand(time)), 0.022 * out));
     }
     props
 }
@@ -940,10 +1002,25 @@ fn pad_at(time: f32) -> Affine3A {
     part(Vec3::splat(PAD_SIZE), turn, at)
 }
 
-/// The hand on its left (1) or right (-1) end.
+/// The wrist beside its left (1) or right (-1) handle.
 fn grip_at(time: f32, side: f32) -> Vec3 {
     let press = 0.003 * (time * 13.0 + side).sin().max(0.0);
-    pad_at(time).transform_point3(vec3(0.062 * side, -0.004 - press, -0.03))
+    pad_at(time).transform_point3(vec3(0.082 * side, -0.025 - press, -0.055))
+}
+
+/// The palm lies on the handle on this side from outside, the fingers go round
+/// it from below and the thumb over it.
+fn pad_hand(time: f32, side: f32) -> (Vec3, Grip) {
+    let pad = pad_at(time);
+    let grip = Grip {
+        fingers: pad
+            .transform_vector3(vec3(-0.2 * side, 0.12, 1.0))
+            .normalize(),
+        palm: pad.transform_vector3(vec3(-side, 0.1, 0.0)).normalize(),
+        weight: 1.0,
+        curl: 0.65,
+    };
+    (grip_at(time, side), grip)
 }
 
 fn gamepad(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
@@ -1492,6 +1569,29 @@ mod tests {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn the_hands_hold_the_popcorn_and_the_gamepad() {
+        let mut last = snack_hand(0.0).0;
+        for step in 0..=30_000u16 {
+            let time = f32::from(step) * 0.01;
+            let hand = snack_hand(time);
+            assert!(hand.0.distance(last) < 0.012, "jumps at {time}");
+            last = hand.0;
+            assert!(hand.1.curl > 0.3 && hand.1.fingers.length() > 0.3);
+        }
+        // The fingers meet the mouth and the popcorn, not the wrist.
+        let bite = snack_hand(2.6);
+        assert!(between_fingers(bite).distance(LIPS) < 1e-3);
+        assert!(bite.0.y < LIPS.y - 0.02 && bite.0.z > LIPS.z + 0.03);
+        let dug = between_fingers(snack_hand(1.0)) - BUCKET;
+        assert!(dug.with_y(0.0).length() < BUCKET_WIDE * 0.5 && dug.y < 0.07);
+        for time in [1.0, 2.6, EATS_S + 20.0] {
+            for grip in pose(Activity::Watch, time).grips {
+                assert!(grip.is_some_and(|g| g.weight > 0.99 && g.curl > 0.2));
             }
         }
     }

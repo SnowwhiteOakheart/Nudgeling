@@ -521,14 +521,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.play(if name == "cup" { 1.0 } else { 16.9 });
             }
             // Large, to see how the hands hold it.
-            // "read_close@7.4": so long after it began, to see it turn a page.
-            close if close.starts_with("read_close") => {
+            // "read_close@7.4": so long after it began, to see it turn a page;
+            // "watch_close@2.6": with popcorn at its mouth.
+            close if close.starts_with("read_close") || close.starts_with("watch_close") => {
                 let at = close.split_once('@').map_or("5.2", |(_, at)| at);
+                let activity = close.split('_').next().unwrap_or_default();
                 s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
                     "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 250,
                     "barge_in": false, "needs_name": false}))?;
                 s.play(1.0);
-                s.tell(json!({"type": "start_activity", "activity": "read"}))?;
+                s.tell(json!({"type": "start_activity", "activity": activity}))?;
                 s.play(at.parse::<f32>()?);
             }
             "read" | "tea" | "work" => {
