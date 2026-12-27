@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Added
 
 - You hear the games: the pen as it draws crosses and circles in tic-tac-toe, and in four in a row how the discs rattle down and land. Switch on “Quiet sounds” in the settings for it.
+- With a language model, face and voice follow what each sentence is about: a sad sentence sounds and looks sad, a funny one cheeky.
 
 ## [0.10.0] - 2026-12-27
 

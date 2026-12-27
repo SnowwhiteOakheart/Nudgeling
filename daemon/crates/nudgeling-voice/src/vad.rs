@@ -178,6 +178,12 @@ impl Vad {
         self.in_speech.then_some(&self.speech)
     }
 
+    /// Whether the utterance goes on right now, without a pause.
+    #[must_use]
+    pub const fn is_voiced(&self) -> bool {
+        self.in_speech && self.silence_frames == 0
+    }
+
     /// Current noise floor estimate (dBFS).
     #[must_use]
     pub const fn noise_floor_db(&self) -> f32 {

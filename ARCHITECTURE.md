@@ -785,6 +785,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   others. A grudge ends with the second petting, a favourite snack, an apology or by itself after 3 to 12 minutes.
 * **Play of features** (`nuances.rs`): punctuation of each sentence moves brows, eyes and mouth while it is said; without words something
   crosses its face now and then (stage). `doubt`, `smirk` and `squint` come from shapes of that name, ARKit, VRoid or a mixture.
+* **A feeling for every sentence** (`feeling.rs`): the model starts each sentence with a tag such as `[happy]`, one of 13. `Parts` takes the tags out
+  of the stream, also when one comes in pieces, so the bubble, the reply and the diary never show them; only the history for the model keeps them. The feeling
+  sets the style of the voice and the face of that sentence. Without a tag the mood decides as before.
+* **Movements for words** (`beats.rs`): from the words of a clip and its length come `speech_beats` (a stress, a shrug, a nod, pointing at itself or at the
+  user), at most one in 1.1 s; the livelier the feeling, the more. Word lists for all ten languages.
+* **Attention in a talk** (`Conversation::attend`, `Ears` in `voice.rs`): `set_attention` tells the stage when the user begins to speak, pauses, and when the model
+  thinks. A newer wish is not ended by an older one. After two utterances that were not meant for it, it no longer looks up at voices.
 * **Sounds without words** (`noises.rs`; own switch and volume): nine short clips (huff, giggle, whoa …) from the speech server, made in the
   background per voice and language, trimmed, equally loud and kept in memory. Reactions, gestures, refusals and `use_body` trigger them. They
   play through the speaker of the conversation (lip-sync, echo and mute included) but do not count as talking, so a line may follow at once.

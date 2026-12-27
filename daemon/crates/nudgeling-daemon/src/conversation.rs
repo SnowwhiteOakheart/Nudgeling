@@ -24,7 +24,7 @@ use nudgeling_brain::llm::{
 use nudgeling_brain::memory::{Likeness, MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
 use nudgeling_protocol::{
-    DaemonToStage, Expression, FigureVoice, Language, MoodLabel, UiLanguage, VisemeFrame,
+    Attention, DaemonToStage, Expression, FigureVoice, Language, MoodLabel, UiLanguage, VisemeFrame,
 };
 use nudgeling_voice::audio::{PlaybackEvent, Speaker};
 use nudgeling_voice::chunker::{SentenceChunker, speakable};
@@ -36,8 +36,10 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::association::Associations;
+use crate::beats;
 use crate::body;
 use crate::closet;
+use crate::feeling::{self, Feeling, Part, Parts};
 use crate::identity;
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion, bubble_ms};
@@ -174,7 +176,11 @@ pub struct Conversation {
     noises: Noises,
     noise: Mutex<Option<u64>>,
     /// Words of the clip that begins next or plays.
-    words: Mutex<Option<(u64, String)>>,
+    words: Mutex<HashMap<u64, Words>>,
+    /// The face of the sentence it says.
+    worn: Mutex<Option<(Expression, f32)>>,
+    /// Whether it listens or thinks, and how often that changed.
+    attention: Mutex<(u64, Attention)>,
     /// clip id -> started instant, for latency measurement.
     started_at: Mutex<HashMap<u64, Instant>>,
     /// Ends the faces that go with the words, when it is interrupted.
@@ -221,6 +227,47 @@ pub struct ConversationParts {
     /// Lets the voice go first when it is about to begin.
     pub model_process: ModelProcess,
 }
+
+/// How something is said.
+#[derive(Debug, Clone, Copy)]
+struct Manner {
+    /// For the voice.
+    style: &'static str,
+    /// For face and hands; `None`: nothing but its mood is known.
+    feeling: Option<Feeling>,
+}
+
+/// A clip that waits for its start.
+#[derive(Debug)]
+struct Words {
+    text: String,
+    language: Language,
+    feeling: Option<Feeling>,
+    is_guest: bool,
+}
+
+/// A sentence of an answer.
+#[derive(Debug, Clone)]
+struct Sentence {
+    text: String,
+    feeling: Option<Feeling>,
+}
+
+impl Sentence {
+    /// As the model wrote it: it goes on like that only if it reads that.
+    fn for_model(&self) -> String {
+        match self.feeling {
+            Some(feeling) => format!("[{}] {}", feeling.word(), self.text),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// How long the face of a written answer stays.
+const FACE_OF_WRITTEN: Duration = Duration::from_secs(5);
+/// Shorter pieces of an answer are said together with what follows, even if
+/// that is meant differently.
+const LEAST_WITH_A_FEELING: usize = 12;
 
 fn tts_style(label: MoodLabel) -> &'static str {
     match label {
@@ -557,6 +604,8 @@ impl Conversation {
             noises: Noises::default(),
             noise: Mutex::default(),
             words: Mutex::default(),
+            worn: Mutex::default(),
+            attention: Mutex::default(),
             started_at: Mutex::new(HashMap::new()),
             faces: Mutex::default(),
             finished: Notify::new(),
@@ -586,6 +635,9 @@ impl Conversation {
                     PlaybackEvent::Finished(id) => {
                         this.lock_guest_clips().remove(&id);
                         this.finished.notify_waiters();
+                        if !this.is_speaking() {
+                            this.wears(None);
+                        }
                     }
                 }
             }
@@ -806,15 +858,19 @@ impl Conversation {
         *self.lock_primed() = None;
     }
 
-    /// TTS style for the current mood.
-    fn style(&self) -> &'static str {
-        tts_style(
-            self.mood
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .snapshot()
-                .label,
-        )
+    /// How it says something that is meant like this in its present mood.
+    fn manner(&self, feeling: Option<Feeling>) -> Manner {
+        let mood = self
+            .mood
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .snapshot()
+            .label;
+        let style = feeling.and_then(|feeling| feeling.style(mood));
+        Manner {
+            style: style.unwrap_or_else(|| tts_style(mood)),
+            feeling,
+        }
     }
 
     /// Speaks without sound (tests).
@@ -884,10 +940,10 @@ impl Conversation {
         voice: &Voice,
         text: &str,
         language: Language,
-        style: &str,
+        manner: Manner,
         cancel: &CancellationToken,
     ) -> Result<Option<u64>, SpeechError> {
-        self.voice_out_as(None, voice, text, language, style, cancel)
+        self.voice_out_as(None, voice, text, language, manner, cancel)
             .await
     }
 
@@ -898,7 +954,7 @@ impl Conversation {
         voice: &Voice,
         text: &str,
         language: Language,
-        style: &str,
+        manner: Manner,
         cancel: &CancellationToken,
     ) -> Result<Option<u64>, SpeechError> {
         let started = Instant::now();
@@ -919,7 +975,7 @@ impl Conversation {
         let mut stretch = stretch_for(pace, pitch);
         let mut speech = tokio::select! {
             () = cancel.cancelled() => return Ok(None),
-            speech = voice.tts.speak(text, language.code(), Some(style)) => speech?,
+            speech = voice.tts.speak(text, language.code(), Some(manner.style)) => speech?,
         };
         let mut clip = None;
         let mut begun: Option<Instant> = None;
@@ -959,12 +1015,16 @@ impl Conversation {
             if let Some(pcm) = waiting.take_if(may_begin) {
                 let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
                 self.lock_visemes().insert(id, lips.push(&pcm));
-                match guest {
-                    Some(guest) => {
-                        self.lock_guest_clips().insert(id, guest.hub.clone());
-                    }
-                    None => *self.lock_words() = Some((id, text.to_owned())),
+                if let Some(guest) = guest {
+                    self.lock_guest_clips().insert(id, guest.hub.clone());
                 }
+                let words = Words {
+                    text: text.to_owned(),
+                    language,
+                    feeling: manner.feeling,
+                    is_guest: guest.is_some(),
+                };
+                self.lock_words().insert(id, words);
                 voice.speaker.begin(id, pcm);
                 tracing::debug!(
                     clip = id,
@@ -992,26 +1052,98 @@ impl Conversation {
         let Some(voice) = self.ready_voice() else {
             return;
         };
-        let (language, style) = (self.language().code(), self.style());
+        let (language, style) = (self.language().code(), self.manner(None).style);
         let speech = voice.tts.speak(ANYTHING, language, Some(style)).await;
         let Ok(mut speech) = speech else { return };
         while let Ok(Some(_)) = speech.next().await {}
     }
 
-    fn lock_words(&self) -> std::sync::MutexGuard<'_, Option<(u64, String)>> {
+    fn lock_words(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Words>> {
         self.words.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Lets its face go with the words of the clip that just began.
+    /// It has found its words.
+    fn stops_thinking(&self) {
+        let mut now = self
+            .attention
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if now.1 != Attention::Thinks {
+            return;
+        }
+        now.1 = Attention::Free;
+        drop(now);
+        let attention = Attention::Free;
+        self.hub.send(DaemonToStage::SetAttention { attention });
+        self.hub.send(DaemonToStage::SetExpression {
+            expression: Expression::Focused,
+            weight: 0.0,
+            fade_ms: 300,
+        });
+    }
+
+    /// The face of what it says now; `None`: that of its mood again.
+    fn wears(&self, feeling: Option<Feeling>) {
+        const FADE_MS: u32 = 350;
+        let next = feeling.and_then(Feeling::face);
+        let mut worn = self.worn.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = std::mem::replace(&mut *worn, next);
+        if before == next {
+            return;
+        }
+        let show = |expression, weight| {
+            self.hub.send(DaemonToStage::SetExpression {
+                expression,
+                weight,
+                fade_ms: FADE_MS,
+            });
+        };
+        if let Some((expression, _)) = before
+            && next.is_none_or(|(next, _)| next != expression)
+        {
+            show(expression, 0.0);
+        }
+        if let Some((expression, weight)) = next {
+            show(expression, weight);
+        }
+        if feeling.is_some_and(Feeling::blushes) {
+            show(Expression::Blush, 0.6);
+        }
+    }
+
+    /// Lets face and hands go with the words of the clip that just began.
     fn plays_features(&self, clip: u64) {
-        let Some((_, words)) = self.lock_words().take_if(|(id, _)| *id == clip) else {
+        let Some(Words {
+            text: words,
+            language,
+            feeling,
+            is_guest,
+        }) = self.lock_words().remove(&clip)
+        else {
             return;
         };
+        let pace = self.pace.load(Ordering::Relaxed);
+        let liveliness = feeling.map_or(1.0, Feeling::liveliness);
+        let beats = beats::of(&words, language, pace, liveliness);
+        if !beats.is_empty() {
+            self.stage_of(clip).send(DaemonToStage::SpeechBeats {
+                utterance_id: clip,
+                beats,
+            });
+        }
+        if is_guest {
+            return;
+        }
+        self.stops_thinking();
+        self.wears(feeling);
         let cheeky = self.companion.as_ref().is_some_and(|companion| {
             let traits = life::lock(companion).traits();
             traits.of(Trait::Cheeky).max(traits.of(Trait::Cocky)) >= 0.35
         });
-        let nuances = nuances::of(&words, self.pace.load(Ordering::Relaxed), cheeky);
+        let mut nuances = nuances::of(&words, pace, cheeky);
+        // They end with that face gone, so the one it wears is left out.
+        let worn = feeling.and_then(Feeling::face);
+        nuances.retain(|nuance| worn.is_none_or(|(face, _)| face != nuance.face));
         let (hub, started) = (self.hub.clone(), Instant::now());
         let show = move |expression, weight| {
             hub.send(DaemonToStage::SetExpression {
@@ -1054,6 +1186,32 @@ impl Conversation {
                 utterance_id: clip,
                 frames,
             });
+        }
+    }
+
+    /// Shows that it listens or thinks. Returns what [`Self::let_go`] needs to
+    /// end that.
+    pub fn attend(&self, attention: Attention) -> u64 {
+        let mut now = self
+            .attention
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        now.0 += 1;
+        if std::mem::replace(&mut now.1, attention) != attention {
+            self.hub.send(DaemonToStage::SetAttention { attention });
+        }
+        now.0
+    }
+
+    /// Ends what [`Self::attend`] began, unless something else came since.
+    pub fn let_go(&self, attended: u64) {
+        let mut now = self
+            .attention
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if now.0 == attended && std::mem::take(&mut now.1) != Attention::Free {
+            let attention = Attention::Free;
+            self.hub.send(DaemonToStage::SetAttention { attention });
         }
     }
 
@@ -1102,8 +1260,8 @@ impl Conversation {
         let Some(turn) = self.claims(&cancel) else {
             return Ok(false);
         };
-        let (language, style) = (self.language(), self.style());
-        let clip = self.voice_out(voice, text, language, style, &cancel).await;
+        let (language, manner) = (self.language(), self.manner(None));
+        let clip = self.voice_out(voice, text, language, manner, &cancel).await;
         let spoken = match clip {
             Ok(None) => Ok(false),
             Ok(Some(clip)) => {
@@ -1147,8 +1305,12 @@ impl Conversation {
             Language::De => "Fröhlich und freundlich. Sprich akzentfreies Hochdeutsch.",
             _ => "cheerful, friendly",
         };
+        let manner = Manner {
+            style,
+            feeling: None,
+        };
         let clip = self
-            .voice_out_as(Some(guest), &voice, text, language, style, &cancel)
+            .voice_out_as(Some(guest), &voice, text, language, manner, &cancel)
             .await;
         self.clear_current(turn);
         Ok(clip?.is_some())
@@ -1172,10 +1334,13 @@ impl Conversation {
         let Some(turn) = self.claims(&cancel) else {
             return Ok(false);
         };
-        let (language, style) = (self.language(), self.style());
+        let (language, manner) = (self.language(), self.manner(None));
         let mut done = Ok(true);
         for piece in pieces {
-            match self.voice_out(voice, piece, language, style, &cancel).await {
+            match self
+                .voice_out(voice, piece, language, manner, &cancel)
+                .await
+            {
                 // The next one is made while this one is heard.
                 Ok(Some(clip)) => self.until_begun(clip, &cancel).await,
                 Ok(None) => break,
@@ -1234,6 +1399,8 @@ impl Conversation {
             token.cancel();
         }
         std::mem::take(&mut *self.lock_faces()).cancel();
+        self.wears(None);
+        self.lock_words().clear();
         // Locked: a piece that is just coming in must not move the lips again.
         let mut waiting = self.lock_visemes();
         for id in self.voice.iter().flat_map(|voice| voice.speaker.stop_all()) {
@@ -1256,6 +1423,7 @@ impl Conversation {
         let identity = self.reflexes.identity();
         let mut prompt = identity.prompt(&self.persona, language);
         prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
+        prompt.push_str(&feeling::guide(language));
         if let Some(tools) = &self.tools {
             prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
             let specs = tools.specs();
@@ -1476,14 +1644,14 @@ impl Conversation {
     }
 
     /// Nobody can hear it: the words stand in the bubble and count as heard.
-    fn write(&self, words: &str, all: &str) -> (u64, String) {
+    fn write(&self, all: &str) -> u64 {
         let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
         self.has_begun(id);
         self.hub.send(DaemonToStage::ShowBubble {
             text: all.to_owned(),
             duration_ms: bubble_ms(all),
         });
-        (id, words.to_owned())
+        id
     }
 
     /// Waits until everything queued was heard, or the turn got cut.
@@ -1517,7 +1685,7 @@ impl Conversation {
         let line = self.reflexes.answer_after(user_text, handled).line;
         self.until_shown(cancel).await;
         if !cancel.is_cancelled() {
-            self.write(&line, &line);
+            self.write(&line);
         }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
@@ -1527,8 +1695,8 @@ impl Conversation {
         let mut first_audio = None;
         if let Some(voice) = self.voice() {
             let started = Instant::now();
-            let (language, style) = (self.language(), self.style());
-            match self.voice_out(voice, &line, language, style, cancel).await {
+            let (language, manner) = (self.language(), self.manner(None));
+            match self.voice_out(voice, &line, language, manner, cancel).await {
                 Ok(Some(clip)) => {
                     self.heard_out(cancel).await;
                     let begun = self.lock_started().get(&clip).copied();
@@ -1552,6 +1720,13 @@ impl Conversation {
     /// Runs one turn. A newer turn or [`Self::interrupt`] cancels it.
     pub async fn respond(self: &Arc<Self>, user_text: &str) -> TurnReport {
         self.interrupt();
+        let attended = self.attend(Attention::Thinks);
+        let report = self.run_turn(user_text).await;
+        self.let_go(attended);
+        report
+    }
+
+    async fn run_turn(self: &Arc<Self>, user_text: &str) -> TurnReport {
         let cancel = CancellationToken::new();
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
         *self.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((turn, cancel.clone()));
@@ -1618,33 +1793,45 @@ impl Conversation {
         let moves = tool_exchange.len();
 
         // TTS worker: synthesizes sentences in order and queues them.
-        let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<String>();
+        let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<Sentence>();
         let worker = {
             let this = Arc::clone(self);
             let cancel = cancel.clone();
             tokio::spawn(async move {
-                let style = this.style();
-                let mut spoken: Vec<(u64, String)> = Vec::new();
+                let mut spoken: Vec<(u64, Sentence)> = Vec::new();
                 let mut written = String::new();
                 while let Some(sentence) = sentence_rx.recv().await {
                     if cancel.is_cancelled() {
                         break;
                     }
-                    written.push_str(&sentence);
+                    written.push_str(&sentence.text);
                     written.push(' ');
                     let Some(voice) = this.voice() else {
-                        spoken.push(this.write(&sentence, written.trim_end()));
+                        this.wears(sentence.feeling);
+                        spoken.push((this.write(written.trim_end()), sentence));
                         continue;
                     };
-                    let said = this.voice_out(voice, &sentence, language, style, &cancel);
+                    let manner = this.manner(sentence.feeling);
+                    let said = this.voice_out(voice, &sentence.text, language, manner, &cancel);
                     match said.await {
                         Ok(Some(clip)) => spoken.push((clip, sentence)),
                         Ok(None) => break,
                         Err(e) => {
                             tracing::warn!(%e, "TTS failed, the sentence is only shown");
-                            spoken.push(this.write(&sentence, &sentence));
+                            spoken.push((this.write(&sentence.text), sentence));
                         }
                     }
+                }
+                if this.voice().is_none() && !cancel.is_cancelled() {
+                    // Nothing tells when the user has read it.
+                    tokio::spawn(async move {
+                        cancel
+                            .run_until_cancelled(tokio::time::sleep(FACE_OF_WRITTEN))
+                            .await;
+                        if !this.is_speaking() {
+                            this.wears(None);
+                        }
+                    });
                 }
                 spoken
             })
@@ -1653,6 +1840,8 @@ impl Conversation {
         // LLM stream → sentence chunks. Tool calls run between rounds; the
         // follow-up round streams the spoken reaction to their results.
         let mut chunker = SentenceChunker::default();
+        let mut parts = Parts::default();
+        let mut feeling = None;
         let mut first_token = None;
         let mut full_text = String::new();
         let mut said_anything = false;
@@ -1685,11 +1874,20 @@ impl Conversation {
                         first_token.get_or_insert_with(|| started.elapsed());
                         full_text.push_str(&text);
                         round_text.push_str(&text);
-                        for sentence in chunker.push(&text) {
-                            if let Some(s) = speakable(&sentence) {
+                        for part in parts.push(&text) {
+                            let (sentences, next) = match part {
+                                Part::Text(text) => (chunker.push(&text), feeling),
+                                // What stands before it was meant differently.
+                                Part::Feels(next) => {
+                                    let rest = chunker.finish_from(LEAST_WITH_A_FEELING);
+                                    (Vec::from_iter(rest), Some(next))
+                                }
+                            };
+                            for text in sentences.iter().filter_map(|s| speakable(s)) {
                                 said_anything = true;
-                                let _ = sentence_tx.send(s);
+                                let _ = sentence_tx.send(Sentence { text, feeling });
                             }
+                            feeling = next;
                         }
                     }
                     Some(Ok(LlmChunk::ToolCall {
@@ -1706,7 +1904,11 @@ impl Conversation {
                             && let Some(ack) = acknowledgement(&name, round, asks(), language)
                         {
                             said_anything = true;
-                            let _ = sentence_tx.send(ack.to_owned());
+                            let text = ack.to_owned();
+                            let _ = sentence_tx.send(Sentence {
+                                text,
+                                feeling: None,
+                            });
                         }
                         calls.push(ToolCallRequest {
                             id,
@@ -1730,8 +1932,8 @@ impl Conversation {
             // it twice would push the window twice as far.
             dedup_calls(&mut calls);
             // Speak what was said before the call ("Klar, ich schieb!") right away.
-            if let Some(rest) = chunker.finish().as_deref().and_then(speakable) {
-                let _ = sentence_tx.send(rest);
+            if let Some(text) = chunker.finish().as_deref().and_then(speakable) {
+                let _ = sentence_tx.send(Sentence { text, feeling });
             }
             let call_message = ChatMessage::assistant_tool_calls(round_text, calls.clone());
             tool_exchange.push(call_message.clone());
@@ -1764,9 +1966,9 @@ impl Conversation {
             }
         }
         if !cancel.is_cancelled()
-            && let Some(rest) = chunker.finish().as_deref().and_then(speakable)
+            && let Some(text) = chunker.finish().as_deref().and_then(speakable)
         {
-            let _ = sentence_tx.send(rest);
+            let _ = sentence_tx.send(Sentence { text, feeling });
         }
         drop(sentence_tx);
         let spoken = worker.await.unwrap_or_default();
@@ -1790,15 +1992,17 @@ impl Conversation {
             .first()
             .and_then(|(id, _)| started_map.get(id))
             .map(|t| t.duration_since(started));
-        let heard: Vec<&str> = spoken
+        let heard: Vec<&Sentence> = spoken
             .iter()
             .filter(|(id, _)| started_map.contains_key(id))
-            .map(|(_, s)| s.as_str())
+            .map(|(_, sentence)| sentence)
             .collect();
         drop(started_map);
-        let mut reply = heard.join(" ");
+        let mut reply = Vec::from_iter(heard.iter().map(|s| s.text.as_str())).join(" ");
+        let mut for_model = Vec::from_iter(heard.iter().map(|s| s.for_model())).join(" ");
         if interrupted && !reply.is_empty() {
             reply.push_str(" —");
+            for_model.push_str(" —");
         }
 
         {
@@ -1813,7 +2017,7 @@ impl Conversation {
                 if reply.is_empty() {
                     full_text.trim().to_owned()
                 } else {
-                    reply.clone()
+                    for_model
                 },
             ));
             let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1952,6 +2156,71 @@ pub(crate) mod tests {
             conversation.talk().take_all().len(),
             3,
             "remembers all of it"
+        );
+    }
+
+    #[tokio::test]
+    async fn keeps_its_feelings_to_itself_but_shows_them() {
+        let chunks = [
+            "[hap",
+            "py] Das ist ja toll! [sa",
+            "d] Schade um den Kuchen.",
+        ];
+        let model = ScriptedProvider::new(
+            ProviderDescriptor {
+                id: "feels".into(),
+                locality: Locality::Local,
+                vision: false,
+                tools: false,
+            },
+            (chunks.iter())
+                .map(|text| LlmChunk::TextDelta {
+                    text: (*text).into(),
+                })
+                .collect(),
+        );
+        let conversation = with_model(Arc::new(model));
+        let answer = conversation.respond("Hallo").await;
+        assert_eq!(
+            answer.reply, "Das ist ja toll! Schade um den Kuchen.",
+            "nobody reads the tags"
+        );
+        let kept = conversation.history.lock().expect("lock");
+        let last = format!("{:?}", kept.last());
+        assert!(last.contains("[happy]") && last.contains("[sad]"), "{last}");
+    }
+
+    #[tokio::test]
+    async fn an_old_wish_for_attention_does_not_end_a_new_one() {
+        let conversation = with_model(Arc::new(ScriptedProvider::new(
+            ProviderDescriptor {
+                id: "quiet".into(),
+                locality: Locality::Local,
+                vision: false,
+                tools: false,
+            },
+            Vec::new(),
+        )));
+        let mut stage = conversation.hub.subscribe_commands();
+        let first = conversation.attend(Attention::Listens);
+        let second = conversation.attend(Attention::Thinks);
+        conversation.let_go(first);
+        assert_eq!(
+            conversation.attention.lock().expect("lock").1,
+            Attention::Thinks
+        );
+        conversation.let_go(second);
+        assert_eq!(
+            conversation.attention.lock().expect("lock").1,
+            Attention::Free
+        );
+        let mut told = Vec::new();
+        while let Ok(DaemonToStage::SetAttention { attention }) = stage.try_recv() {
+            told.push(attention);
+        }
+        assert_eq!(
+            told,
+            [Attention::Listens, Attention::Thinks, Attention::Free]
         );
     }
 

@@ -10,6 +10,16 @@ use nudgeling_protocol::Expression;
 /// Korean scripts takes as long as [`WIDE`] others.
 const PER_SECOND: f32 = 14.0;
 const WIDE: f32 = 2.4;
+/// Characters it says in a second at `pace` percent.
+pub(crate) fn per_second(pace: u8) -> f32 {
+    PER_SECOND * f32::from(pace.clamp(50, 200)) / 100.0
+}
+
+/// How long a character takes, compared with a letter.
+pub(crate) const fn said(c: char) -> f32 {
+    if c >= '\u{3040}' { WIDE } else { 1.0 }
+}
+
 /// Before the first and between two of them.
 const LEAST_GAP: Duration = Duration::from_millis(900);
 /// How long one shows.
@@ -33,7 +43,7 @@ pub struct Nuance {
 pub fn of(text: &str, pace: u8, cheeky: bool) -> Vec<Nuance> {
     let mut found: Vec<Nuance> = Vec::new();
     let mut said = 0.0;
-    let speed = PER_SECOND * f32::from(pace.clamp(50, 200)) / 100.0;
+    let speed = per_second(pace);
     let mut before = ' ';
     for c in text.chars() {
         let face = match c {
@@ -58,7 +68,7 @@ pub fn of(text: &str, pace: u8, cheeky: bool) -> Vec<Nuance> {
             }
         }
         if !c.is_whitespace() || !before.is_whitespace() {
-            said += if u32::from(c) >= 0x3040 { WIDE } else { 1.0 };
+            said += self::said(c);
         }
         before = c;
     }

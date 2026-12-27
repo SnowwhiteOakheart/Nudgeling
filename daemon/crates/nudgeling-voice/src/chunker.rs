@@ -84,6 +84,16 @@ impl SentenceChunker {
         (!rest.is_empty()).then(|| rest.to_owned())
     }
 
+    /// Flushes what is there because something else begins; `None` if that is
+    /// less than `letters`, it stays then.
+    pub fn finish_from(&mut self, letters: usize) -> Option<String> {
+        if length(self.buffer.trim()) < letters {
+            return None;
+        }
+        self.emitted += 1;
+        self.finish()
+    }
+
     /// Byte index after which to cut, if a sentence end is complete.
     fn find_split(&self) -> Option<usize> {
         let chars: Vec<(usize, char)> = self.buffer.char_indices().collect();
@@ -244,6 +254,19 @@ mod tests {
         assert_eq!(speakable("おはよう 😄").as_deref(), Some("おはよう"));
         let long = format!("{}，然后还有", "很长的句子".repeat(20));
         assert_eq!(run(&[&long]).len(), 2);
+    }
+
+    #[test]
+    fn something_else_begins_only_after_enough_letters() {
+        let mut chunker = SentenceChunker::default();
+        assert!(chunker.push("Ja ").is_empty());
+        assert_eq!(chunker.finish_from(12), None);
+        assert!(chunker.push("klar, na sicher").is_empty());
+        assert_eq!(
+            chunker.finish_from(12).as_deref(),
+            Some("Ja klar, na sicher")
+        );
+        assert_eq!(chunker.finish(), None);
     }
 
     #[test]

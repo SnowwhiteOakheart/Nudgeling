@@ -10,6 +10,7 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -23,7 +24,7 @@ use nudgeling_brain::llm::{LlmProvider, LlmRouter, RoutedProvider};
 use nudgeling_brain::memory::{MemoryQuery, MemoryStore};
 use nudgeling_brain::mood::DefaultMoodEngine;
 use nudgeling_brain::openai::OpenAiCompatibleProvider;
-use nudgeling_protocol::{AudioUse, Language};
+use nudgeling_protocol::{Attention, AudioUse, Language};
 use nudgeling_voice::audio::{MicCapture, Speaker};
 use nudgeling_voice::devices::{AudioChoices, DeviceChoice};
 use nudgeling_voice::speech::{SttClient, TtsClient};
@@ -1041,6 +1042,70 @@ impl Draft {
     }
 }
 
+/// Shows that it listens while the user speaks. After sounds that were nothing
+/// for it, such as a film, it does not look up any more until it is talked to.
+#[derive(Default)]
+struct Ears {
+    /// Of the utterance that goes on, for [`Conversation::let_go`].
+    attended: Option<u64>,
+    /// Utterances in a row that were nothing for it.
+    in_vain: Arc<AtomicU32>,
+}
+
+impl Ears {
+    /// So many of them and it stops looking up.
+    const PATIENCE: u32 = 2;
+
+    /// The user begins to speak, or goes on.
+    fn listen(&mut self, conversation: &Conversation) {
+        if self.in_vain.load(Ordering::Relaxed) < Self::PATIENCE {
+            self.attended = Some(conversation.attend(Attention::Listens));
+        }
+    }
+
+    /// The user pauses.
+    fn pause(&mut self, conversation: &Conversation) {
+        if self.attended.is_some() {
+            self.attended = Some(conversation.attend(Attention::Pauses));
+        }
+    }
+
+    /// Nothing more comes.
+    fn stop(&mut self, conversation: &Conversation) {
+        if let Some(attended) = self.attended.take() {
+            conversation.let_go(attended);
+        }
+    }
+
+    /// The utterance is over: whoever finds out what it was gets this.
+    fn over(&mut self) -> Heed {
+        Heed {
+            attended: self.attended.take(),
+            in_vain: Arc::clone(&self.in_vain),
+        }
+    }
+}
+
+/// What it showed for one utterance.
+struct Heed {
+    attended: Option<u64>,
+    in_vain: Arc<AtomicU32>,
+}
+
+impl Heed {
+    /// `is_meant`: it answers. Otherwise it looks away again.
+    fn settle(self, conversation: &Conversation, is_meant: bool) {
+        if is_meant {
+            self.in_vain.store(0, Ordering::Relaxed);
+            return;
+        }
+        self.in_vain.fetch_add(1, Ordering::Relaxed);
+        if let Some(attended) = self.attended {
+            conversation.let_go(attended);
+        }
+    }
+}
+
 /// How to listen; the user may change it at any time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Listening {
@@ -1160,6 +1225,8 @@ fn listen<M: Send + 'static>(
         // A look at an utterance that still goes on.
         let mut part = tokio::task::JoinSet::new();
         let mut held: Option<HeldTalk> = None;
+        let mut ears = Ears::default();
+        let mut is_pausing = false;
         let mut was_speaking = false;
         let mut quiet_since = Instant::now();
         loop {
@@ -1186,6 +1253,9 @@ fn listen<M: Send + 'static>(
                             part.abort_all();
                             vad.reset();
                             conversation.interrupt();
+                            // The key says for whom it is.
+                            ears.in_vain.store(0, Ordering::Relaxed);
+                            ears.listen(&conversation);
                             let conversation = Arc::clone(&conversation);
                             tokio::spawn(async move { conversation.wake().await });
                         }
@@ -1193,6 +1263,9 @@ fn listen<M: Send + 'static>(
                     }
                     let is_wanted = how.on || held.is_some();
                     if is_wanted != mic.is_some() {
+                        if !is_wanted {
+                            ears.stop(&conversation);
+                        }
                         close(mic.take()).await;
                         draft = None;
                         talk_over = None;
@@ -1225,13 +1298,20 @@ fn listen<M: Send + 'static>(
                         close(mic.take()).await;
                         tracing::info!("microphone closed");
                     }
-                    if let Some(samples) = held.take().and_then(HeldTalk::into_speech) {
+                    let speech = held.take().and_then(HeldTalk::into_speech);
+                    if speech.is_none() {
+                        ears.stop(&conversation);
+                    }
+                    if let Some(samples) = speech {
+                        let heed = ears.over();
                         let conversation = Arc::clone(&conversation);
                         let wake_word = Arc::clone(&wake_word);
                         let language = conversation.language();
                         let draft = Draft::start(stt.clone(), samples, language, None, None);
                         tokio::spawn(async move {
-                            if let Some(text) = draft.finish().await {
+                            let text = draft.finish().await;
+                            heed.settle(&conversation, text.is_some());
+                            if let Some(text) = text {
                                 answer(&conversation, &wake_word, &text).await;
                             }
                         });
@@ -1268,6 +1348,7 @@ fn listen<M: Send + 'static>(
                 talk_over = None;
                 part.abort_all();
                 vad.reset();
+                ears.stop(&conversation);
                 continue;
             }
             vad.set_barge_in(speaking);
@@ -1278,13 +1359,20 @@ fn listen<M: Send + 'static>(
                             let moment = TalkOver::start(conversation.clone());
                             talk_over = Some((moment, Looks::default()));
                         }
+                        is_pausing = false;
                         if lock(&wake_word).is_attentive(Instant::now()) {
+                            // Talked over it goes on until it is sure.
+                            if !speaking {
+                                ears.listen(&conversation);
+                            }
                             let conversation = Arc::clone(&conversation);
                             tokio::spawn(async move { conversation.wake().await });
                         }
                     }
                     // Transcribed while waiting whether the user goes on.
                     VadEvent::Pause(samples) => {
+                        is_pausing = true;
+                        ears.pause(&conversation);
                         draft = Some(Draft::start(
                             stt.clone(),
                             samples,
@@ -1301,6 +1389,8 @@ fn listen<M: Send + 'static>(
                         let conversation = Arc::clone(&conversation);
                         let early = draft.take().filter(|_| settled);
                         let moment = talk_over.take().map(|(moment, _)| moment);
+                        is_pausing = false;
+                        let heed = ears.over();
                         // All of it is more important than a piece.
                         part.abort_all();
                         let stt = stt.clone();
@@ -1318,18 +1408,34 @@ fn listen<M: Send + 'static>(
                                 }
                             };
                             let Some(text) = transcript else {
+                                heed.settle(&conversation, false);
                                 return;
                             };
                             // An answer is as loud as ever.
                             drop(moment);
                             let is_meant = lock(&wake_word).accepts(&text, ended);
-                            if !is_meant && !conversation.is_for_door(&text) {
+                            let is_meant = is_meant || conversation.is_for_door(&text);
+                            heed.settle(&conversation, is_meant);
+                            if !is_meant {
                                 tracing::debug!("not called by name");
                                 return;
                             }
                             answer(&conversation, &wake_word, &text).await;
                         });
                     }
+                }
+            }
+            if ears.attended.is_none()
+                && vad.so_far().is_some()
+                && (talk_over.as_ref()).is_some_and(|(moment, _)| moment.is_decided())
+            {
+                // It fell silent to hear the rest.
+                ears.listen(&conversation);
+            }
+            if is_pausing && vad.is_voiced() {
+                is_pausing = false;
+                if ears.attended.is_some() {
+                    ears.listen(&conversation);
                 }
             }
             while part.try_join_next().is_some() {}
