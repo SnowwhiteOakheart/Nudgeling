@@ -9,6 +9,7 @@ pub mod writer;
 
 use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::Timestamp;
@@ -98,6 +99,8 @@ pub struct Notepad {
     backups: Option<Backups>,
     /// The newest text must be stored last.
     storing: Arc<tokio::sync::Mutex<()>>,
+    /// Somebody waits for that already.
+    is_due: Arc<AtomicBool>,
 }
 
 fn title(text: &str) -> String {
@@ -244,7 +247,7 @@ impl State {
             return false;
         };
         // What the user wrote since then stays.
-        sheet.text = merge(&written.after, &sheet.text, &written.before);
+        sheet.text = cut(&merge(&written.after, &sheet.text, &written.before));
         true
     }
 
@@ -320,6 +323,7 @@ impl Notepad {
             memory,
             backups: None,
             storing: Arc::default(),
+            is_due: Arc::default(),
         }
     }
 
@@ -344,6 +348,10 @@ impl Notepad {
     fn changed(&self) {
         self.send();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            if self.is_due.swap(true, Ordering::AcqRel) {
+                // One waits already and stores this as well.
+                return;
+            }
             let it = self.clone();
             runtime.spawn(async move { it.stored().await });
         }
@@ -355,6 +363,7 @@ impl Notepad {
             return;
         };
         let _turn = self.storing.lock().await;
+        self.is_due.store(false, Ordering::Release);
         let json = serde_json::to_string(&self.lock().pad);
         let done = tokio::task::spawn_blocking(move || {
             memory.set_fact(KEY, &json?)?;
@@ -426,6 +435,12 @@ impl Notepad {
         if self.lock().undo(id) {
             self.changed();
         }
+    }
+
+    /// Whether the figure writes on one of the sheets.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.lock().writing.is_some()
     }
 
     /// The figure stops writing.

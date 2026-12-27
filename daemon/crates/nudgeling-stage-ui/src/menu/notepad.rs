@@ -25,6 +25,8 @@ const LATEST_S: f64 = 3.0;
 const MOST_CHARS: usize = 20_000;
 const WISH_CHARS: usize = 600;
 const TITLE_CHARS: usize = 20;
+/// So long it says that the text was copied.
+const COPIED_S: f64 = 1.6;
 /// The text gets the height that the rows around it leave.
 const ROWS: f32 = 176.0;
 const LEAST_HEIGHT: f32 = 70.0;
@@ -52,6 +54,11 @@ pub(super) struct Pad {
     marked: Option<Range<usize>>,
     wish: String,
     is_code: bool,
+    /// Until when it says that the text was copied.
+    copied: Option<f64>,
+    /// The keys went into the text in the last picture. egui takes them away
+    /// at Escape before anybody else hears of it.
+    pub(super) has_keys: bool,
 }
 
 /// Letters from `start` to `end` of `new` are not in `old`.
@@ -115,6 +122,7 @@ impl Pad {
             self.waits = false;
             self.fresh = None;
             self.marked = None;
+            self.wish.clear();
             self.revision = open.revision;
             self.text.clone_from(&open.text);
             // Its undo steps belong to the other text.
@@ -158,6 +166,8 @@ impl Pad {
                 };
                 state.cursor.set_char_range(Some(range));
             }
+            // Its steps would also take back what the figure wrote.
+            state.clear_undoer();
             state.store(ctx, text_id());
         }
         ctx.request_repaint();
@@ -358,6 +368,7 @@ impl Menu {
             })
             .inner;
         self.pad.look_at_mark(ui.ctx());
+        self.pad.has_keys = edit.has_focus();
         if edit.changed() {
             let since = self.pad.typed.map_or(view.now, |(since, _)| since);
             self.pad.typed = Some((since, view.now));
@@ -396,8 +407,12 @@ impl Menu {
                 let part = self.pad.part();
                 events.push(UiEvent::Notepad(StageToDaemon::ReadSheet { id, part }));
             }
-            if small(T::CopyAll).enabled(!is_empty).show(ui).clicked() {
+            let is_copied = self.pad.copied.is_some_and(|until| view.now < until);
+            let words = if is_copied { T::Copied } else { T::CopyAll };
+            if small(words).enabled(!is_empty).show(ui).clicked() {
                 ui.ctx().copy_text(self.pad.text.clone());
+                self.pad.copied = Some(view.now + COPIED_S);
+                (ui.ctx()).request_repaint_after(Duration::from_secs_f64(COPIED_S));
             }
             let code = small(T::CodeFont).selected(self.pad.is_code);
             if code.show(ui).clicked() {
@@ -443,6 +458,9 @@ impl Menu {
         }
         let is_empty = self.pad.text.trim().is_empty();
         let mut wish = None;
+        if self.pad.marked.is_some() {
+            widgets::text(ui, view.t(T::OnlyMarked), DIM, SMALL_PX);
+        }
         ui.horizontal(|ui| {
             for (words, what) in [
                 (T::GoOnWriting, SheetWish::GoOn),
@@ -477,7 +495,12 @@ impl Menu {
                 self.used = Some(view.now);
             }
             let mut submit = line.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            submit |= widgets::icon_button(ui, view.t(T::TellWish), Kind::Accent, send, |p, r| {
+            let kind = if self.pad.wish.trim().is_empty() {
+                Kind::Normal
+            } else {
+                Kind::Accent
+            };
+            submit |= widgets::icon_button(ui, view.t(T::TellWish), kind, send, |p, r| {
                 draw::send(p, r.center(), 7.0);
             })
             .clicked();
@@ -486,9 +509,6 @@ impl Menu {
                 wish = Some(SheetWish::Tell { words });
             }
         });
-        if self.pad.marked.is_some() {
-            widgets::text(ui, view.t(T::OnlyMarked), DIM, SMALL_PX);
-        }
         if let Some(wish) = wish {
             self.pad.wants(wish, events);
         }

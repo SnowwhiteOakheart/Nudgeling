@@ -123,6 +123,9 @@ pub enum Ending {
     Restart,
 }
 
+/// Something dropped that waits for an answer, and the number of the question.
+type Offered = (u64, Option<(Kind, PathBuf)>);
+
 /// Shared handles used by command execution and event handling.
 #[derive(Debug, Clone)]
 struct Ctx {
@@ -147,7 +150,7 @@ struct Ctx {
     /// It looks at what the user dropped onto it.
     has_drop: Arc<AtomicBool>,
     /// The user has to say what to do with it.
-    offered_drop: Arc<Mutex<Option<(Kind, PathBuf)>>>,
+    offered_drop: Arc<Mutex<Offered>>,
     /// Texts they write together.
     notepad: Notepad,
     /// Sees once the models are up.
@@ -1760,22 +1763,30 @@ impl Ctx {
             name: name.into_owned(),
             can_look,
         });
-        let offer = Some((kind, path));
-        *self.lock_offered() = offer.clone();
+        let number = {
+            let mut offered = self.lock_offered();
+            offered.0 += 1;
+            offered.1 = Some((kind, path));
+            offered.0
+        };
         let ctx = self.clone();
         tokio::spawn(async move {
             tokio::select! {
                 () = ctx.shutdown.cancelled() => return,
                 () = tokio::time::sleep(OFFERS_FOR) => {}
             }
-            let is_forgotten = *ctx.lock_offered() == offer;
+            // The same file may have been dropped again since.
+            let is_forgotten = {
+                let offered = ctx.lock_offered();
+                offered.0 == number && offered.1.is_some()
+            };
             if is_forgotten {
                 ctx.settle_drop();
             }
         });
     }
 
-    fn lock_offered(&self) -> std::sync::MutexGuard<'_, Option<(Kind, PathBuf)>> {
+    fn lock_offered(&self) -> std::sync::MutexGuard<'_, Offered> {
         self.offered_drop
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1783,7 +1794,7 @@ impl Ctx {
 
     /// Nothing is asked any more; what it was about.
     fn settle_drop(&self) -> Option<(Kind, PathBuf)> {
-        let offer = self.lock_offered().take();
+        let offer = self.lock_offered().1.take();
         self.hub.send(DaemonToStage::DropSettled);
         offer
     }
@@ -1894,7 +1905,9 @@ impl Ctx {
             ));
             return;
         };
-        self.thinks_about_it();
+        if !self.notepad.is_busy() {
+            self.thinks_about_it();
+        }
         let language = life::lock(self.life.companion()).language();
         let work = tokio::select! {
             () = self.shutdown.cancelled() => return,
@@ -2973,7 +2986,11 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::UseDrop { how } => {
                 if let Some((kind, path)) = ctx.settle_drop() {
                     let ctx = ctx.clone();
-                    tokio::spawn(async move { ctx.uses_file(kind, path, how).await });
+                    tokio::spawn(async move {
+                        ctx.has_drop.store(true, Ordering::Relaxed);
+                        ctx.uses_file(kind, path, how).await;
+                        ctx.has_drop.store(false, Ordering::Relaxed);
+                    });
                 }
             }
             StageToDaemon::EditSheet {
@@ -3195,7 +3212,8 @@ async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver
                 continue;
             }
         };
-        if is_new && !ctx.notepad.open(None) {
+        // Without a new sheet that would stay empty.
+        if is_new && !ctx.notepad.is_busy() && !ctx.notepad.open(None) {
             ctx.has_too_many_sheets();
             continue;
         }

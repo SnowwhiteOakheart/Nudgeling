@@ -134,6 +134,19 @@ enum NoVisit {
 }
 
 impl Visits {
+    /// The user invited somebody and would wait for nothing.
+    fn nobody_came(&self) {
+        let line = self.settings.get().ui_language.pick(
+            "Schade, gerade kann niemand zu Besuch kommen.",
+            "What a pity, nobody can come to visit right now.",
+        );
+        let reaction = nudgeling_brain::companion::Reaction {
+            line: Some(line.to_owned()),
+            ..nudgeling_brain::companion::Reaction::default()
+        };
+        self.life.react_with(reaction, false);
+    }
+
     /// Has visitors until `shutdown`. `stage`: how a visitor starts, asked
     /// each time, as the user may have chosen another figure.
     pub async fn run<F: Future<Output = StageCommand>>(
@@ -175,7 +188,12 @@ impl Visits {
                     tracing::info!("no visitors today");
                     declined = Some(now.day);
                 }
-                Err(err) => tracing::warn!("no visit: {err}"),
+                Err(err) => {
+                    tracing::warn!("no visit: {err}");
+                    if invited && matches!(err, NoVisit::Start(_) | NoVisit::NobodyCame) {
+                        self.nobody_came();
+                    }
+                }
             }
             self.life.receives(false);
             next = Instant::now() + NEXT_AFTER + part_of(NEXT_AFTER);

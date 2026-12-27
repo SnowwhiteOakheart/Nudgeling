@@ -49,6 +49,14 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Escape while you choose a key only ends the choice and leaves the settings open.
 - Nudgeling starts about three seconds faster and needs less power while nothing happens.
 - After you interrupt your companion, its face no longer shows what belonged to the words you cut off.
+- White writing on purple buttons is easier to read, and a frame shows where you are when you use the keyboard. Sliders follow the arrow keys, and Escape answers a question with no.
+- The search in the settings also finds the names of areas, accessories and voices, and a cross clears it.
+- The picture in the settings shows your companion as it looks now, also after you change its clothes.
+- The notepad says when the text was copied, Escape first leaves the text, and undoing your own typing no longer takes back what your companion wrote.
+- In appointments and reminders Enter adds what you typed, and an appointment needs a title.
+- In four in a row and tic-tac-toe only fields light up that you can really use.
+- Hair and clothes swing the same at every frame rate.
+- If you invite a friend and nobody can come, your companion tells you.
 
 ## [0.8.0] - 2026-12-26
 

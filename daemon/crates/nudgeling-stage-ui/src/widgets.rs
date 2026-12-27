@@ -9,8 +9,8 @@ use egui::{
 };
 
 use crate::style::{
-    ACCENT, ACCENT_HOVER, AREA, CARD, CARD_HOVER, CARD_PRESSED, DIM, INNER_HOVER, RADIUS, SMALL_PX,
-    TEXT, TEXT_PX,
+    ACCENT, ACCENT_HOVER, AREA, AREA_HOVER, CARD, CARD_HOVER, CARD_PRESSED, DIM, INNER_HOVER,
+    RADIUS, SMALL_PX, TEXT, TEXT_PX,
 };
 
 /// Shadow below panels.
@@ -40,12 +40,12 @@ impl Kind {
     fn fill(self, response: &Response, selected: bool) -> Color32 {
         let [normal, hover, pressed] = match self {
             Self::Normal => [CARD, CARD_HOVER, CARD_PRESSED],
-            Self::Accent => [ACCENT, ACCENT_HOVER, ACCENT],
+            Self::Accent => [AREA, AREA_HOVER, AREA],
             Self::Inner => [CARD_PRESSED, INNER_HOVER, CARD_HOVER],
             Self::Flat | Self::Choice => [Color32::TRANSPARENT, CARD_HOVER, CARD_PRESSED],
         };
         if selected {
-            ACCENT
+            AREA
         } else if response.is_pointer_button_down_on() {
             pressed
         } else if response.hovered() {
@@ -162,9 +162,19 @@ impl<'a> Button<'a> {
             FontId::proportional(self.size),
             color.gamma_multiply(fade),
         );
+        focus_ring(ui, rect, &response);
         let name = self.name.unwrap_or(self.label);
         info(&response, self.enabled, self.selected, name);
         response
+    }
+}
+
+/// Shows where the keyboard is.
+pub fn focus_ring(ui: &Ui, rect: Rect, response: &Response) {
+    if response.has_focus() {
+        let pen = egui::Stroke::new(1.5, ACCENT_HOVER);
+        ui.painter()
+            .rect_stroke(rect, RADIUS, pen, egui::StrokeKind::Inside);
     }
 }
 
@@ -187,6 +197,7 @@ pub fn icon_button(
     ui.painter()
         .rect_filled(rect, RADIUS, kind.fill(&response, false));
     paint(ui.painter(), rect);
+    focus_ring(ui, rect, &response);
     info(&response, true, None, label);
     response
 }
@@ -378,6 +389,7 @@ pub fn switch<'a>(
         place.center().y,
     );
     painter.circle_filled(center, radius, TEXT.gamma_multiply(fade));
+    focus_ring(ui, rect, &response);
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, on, title));
     if let Some(fold) = fold {
         fold.show(ui);
@@ -420,6 +432,29 @@ pub fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) ->
             let exact = from + share * (to - from);
             slid.value = Some(((exact / step).round() * step).clamp(from, to) as u8);
         }
+        if response.has_focus() {
+            // Otherwise the arrows lead to the next field.
+            let filter = egui::EventFilter {
+                horizontal_arrows: true,
+                ..egui::EventFilter::default()
+            };
+            ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
+            let (less, more) = ui.input(|i| {
+                (
+                    i.key_pressed(egui::Key::ArrowLeft),
+                    i.key_pressed(egui::Key::ArrowRight),
+                )
+            });
+            if less != more {
+                let to = if more {
+                    value.saturating_add(step)
+                } else {
+                    value.saturating_sub(step)
+                };
+                slid.value = Some(to.clamp(range.0, range.1));
+                slid.released = true;
+            }
+        }
         let shown = f32::from(slid.value.unwrap_or(value));
         let share = ((shown - from) / (to - from)).clamp(0.0, 1.0);
         let at = left + share * (right - left);
@@ -435,6 +470,7 @@ pub fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) ->
             TEXT
         };
         painter.circle_filled(pos2(at, y), knob, color);
+        focus_ring(ui, rect.expand2(vec2(4.0, 2.0)), &response);
         response.widget_info(|| WidgetInfo::slider(true, f64::from(shown), title));
         slid
     })
@@ -456,6 +492,7 @@ pub fn choice(ui: &mut Ui, name: &str, selected: bool) -> Response {
     ui.painter().rect_filled(rect, RADIUS, fill);
     let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, TEXT);
+    focus_ring(ui, rect, &response);
     info(&response, true, Some(selected), name);
     response
 }
@@ -485,6 +522,7 @@ pub fn entry(
         FontId::proportional(TEXT_PX - 0.5),
         if quiet { DIM } else { TEXT },
     );
+    focus_ring(ui, rect, &response);
     info(&response, true, Some(selected), name);
     response
 }
@@ -513,6 +551,7 @@ pub fn link(ui: &mut Ui, title: &str, now: &str) -> Response {
         DIM,
     );
     crate::draw::chevron(painter, end, 5.0, 1.0, egui::Stroke::new(1.6, DIM));
+    focus_ring(ui, rect, &response);
     let label = if now.is_empty() {
         title.to_owned()
     } else {

@@ -8,6 +8,7 @@
 
 use std::fs;
 use std::io::Read as _;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -119,7 +120,21 @@ fn is_same(a: &Path, b: &Path) -> anyhow::Result<bool> {
     if fs::metadata(a)?.len() != fs::metadata(b)?.len() {
         return Ok(false);
     }
-    Ok(fs::read(a)? == fs::read(b)?)
+    // Piece by piece: figures may have some hundred megabytes.
+    let open = |path| fs::File::open(path).map(|file| BufReader::with_capacity(1 << 16, file));
+    let (mut a, mut b) = (open(a)?, open(b)?);
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let count = left.len().min(right.len());
+        if count == 0 {
+            return Ok(left.len() == right.len());
+        }
+        if left[..count] != right[..count] {
+            return Ok(false);
+        }
+        a.consume(count);
+        b.consume(count);
+    }
 }
 
 /// Copies what belongs to a content folder into `packs`. It counts from the

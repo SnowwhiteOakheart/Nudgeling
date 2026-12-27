@@ -286,7 +286,9 @@ impl Menu {
     fn character(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let input = view.input;
         let title = view.t(T::Character);
-        if input.character.is_empty() || !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title, view.t(T::CharacterHelp)];
+        words.extend(input.character.iter().map(String::as_str));
+        if input.character.is_empty() || !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::card(ui, |ui| {
@@ -330,7 +332,10 @@ impl Menu {
             return;
         }
         let title = view.t(T::Wears);
-        if !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title];
+        words.extend(owned.iter().map(|a| view.t(text::accessory(*a))));
+        words.extend(things.iter().map(|thing| thing.title.as_str()));
+        if !self.search.wants(ui, view, &words) {
             return;
         }
         let worn = view.input.worn_thing.as_ref();
@@ -390,7 +395,9 @@ impl Menu {
             return;
         };
         let title = view.t(T::BlossomColor);
-        if !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title];
+        words.extend(COLORS.map(|color| view.t(text::blossom(color))));
+        if !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::row(ui, title, "", 4.0 * 28.0, |ui| {
@@ -602,7 +609,9 @@ impl Menu {
             return;
         };
         let title = view.t(T::FigureVoice);
-        if !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title];
+        words.extend(FigureVoice::ALL.map(text::name_of_voice));
+        if !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::card(ui, |ui| {
@@ -775,7 +784,12 @@ impl Menu {
         const GAP: f32 = 4.0;
         let chosen = view.settings.makes_room;
         let title = view.t(T::MakesRoom);
-        if !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title];
+        for choice in MakesRoom::ALL {
+            let (name, help) = text::makes_room(choice);
+            words.extend([view.t(name), view.t(help)]);
+        }
+        if !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::card(ui, |ui| {
@@ -801,7 +815,9 @@ impl Menu {
 
     fn menu_language(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let title = view.t(T::MenuLanguage);
-        if !self.search.wants(ui, view, &[title]) {
+        let mut words = vec![title, view.t(T::MenuLanguageHelp)];
+        words.extend(text::UI_LANGUAGES.map(|(_, name)| name));
+        if !self.search.wants(ui, view, &words) {
             return;
         }
         widgets::card(ui, |ui| {

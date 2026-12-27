@@ -92,13 +92,16 @@ impl Painter {
     /// The figure with everything it holds, but without the desktop.
     pub fn photo(&mut self, card: &Card, stage: &Stage) -> Photo {
         let size = (photo::WIDTH, photo::HEIGHT);
-        self.still(card, stage, &photo::camera(stage.rig()), size)
+        let camera = photo::camera(stage.rig());
+        self.still(card, stage, &camera, size, &stage.props())
     }
 
     /// Only its face, as it looks right now.
     pub fn face(&mut self, card: &Card, stage: &Stage) -> Photo {
         let size = (photo::FACE, photo::FACE);
-        self.still(card, stage, &photo::face_camera(stage.rig()), size)
+        // Without what it holds, like a book before its nose.
+        let props = stage.rig().props();
+        self.still(card, stage, &photo::face_camera(stage.rig()), size, &props)
     }
 
     fn still(
@@ -107,6 +110,7 @@ impl Painter {
         stage: &Stage,
         camera: &Camera,
         (width, height): (u32, u32),
+        props: &[Prop],
     ) -> Photo {
         let rig = stage.rig();
         self.upload(rig.model());
@@ -121,7 +125,7 @@ impl Painter {
             .create_command_encoder(&CommandEncoderDescriptor::default());
         let (pose, lights) = (Some(rig.pose()), Lights::default());
         self.renderer
-            .draw(&mut encoder, &view, camera, pose, &stage.props(), &lights);
+            .draw(&mut encoder, &view, camera, pose, props, &lights);
         card.queue.submit([encoder.finish()]);
         Photo {
             card: card.clone(),

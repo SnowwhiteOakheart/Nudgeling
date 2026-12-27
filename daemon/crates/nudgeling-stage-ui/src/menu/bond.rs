@@ -1,6 +1,6 @@
 //! How close the two are and what the figure lacks, on top of the album.
 
-use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Vec2, pos2, vec2};
+use egui::{CornerRadius, FontId, Rect, Sense, Stroke, Vec2, pos2, vec2};
 use nudgeling_protocol::NeedBars;
 
 use super::View;
@@ -67,7 +67,9 @@ pub(crate) fn needs(ui: &mut egui::Ui, view: &View<'_>, needs: NeedBars) {
             let (place, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
             let painter = ui.painter();
             let font = FontId::proportional(SMALL_PX);
-            painter.text(place.left_top(), Align2::LEFT_TOP, name, font, DIM);
+            let mut words = egui::text::LayoutJob::simple_singleline(name.to_owned(), font, DIM);
+            words.wrap = egui::text::TextWrapping::truncate_at_width(width);
+            painter.galley(place.left_top(), painter.layout_job(words), DIM);
             let bar = Rect::from_min_max(pos2(place.left(), place.bottom() - 5.0), place.max);
             let round = CornerRadius::same(2);
             painter.rect_filled(bar, round, egui::Color32::from_white_alpha(26));
@@ -75,9 +77,10 @@ pub(crate) fn needs(ui: &mut egui::Ui, view: &View<'_>, needs: NeedBars) {
             let size = vec2(bar.width() * share, bar.height());
             let color = if percent < LOW { WAITING } else { GOOD };
             painter.rect_filled(Rect::from_min_size(bar.min, size), round, color);
+            let label = format!("{name}: {percent} %");
+            let response = response.on_hover_text(&label);
             response.widget_info(|| {
-                let label = format!("{name}: {percent} %");
-                egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, label)
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, &label)
             });
         }
     });

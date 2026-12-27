@@ -48,6 +48,14 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Escape beim Wählen einer Taste beendet nur die Auswahl, die Einstellungen bleiben offen.
 - Nudgeling startet etwa drei Sekunden schneller und braucht weniger Strom, wenn nichts passiert.
 - Unterbrichst du deine Figur, zeigt ihr Gesicht nicht mehr, was zu den abgeschnittenen Worten gehörte.
+- Weiße Schrift auf lila Knöpfen ist besser lesbar, und ein Rahmen zeigt, wo du mit der Tastatur bist. Schieberegler folgen den Pfeiltasten, und Escape beantwortet eine Frage mit Nein.
+- Die Suche in den Einstellungen findet auch die Namen von Bereichen, Zubehör und Stimmen, und ein Kreuz leert sie.
+- Das Bild in den Einstellungen zeigt deine Figur, wie sie gerade aussieht, auch nachdem du sie umgezogen hast.
+- Der Notizblock sagt, wenn der Text kopiert ist, Escape verlässt zuerst den Text, und wenn du dein eigenes Tippen rückgängig machst, verschwindet nicht mehr, was deine Figur geschrieben hat.
+- Bei Terminen und Erinnerungen trägt Enter ein, was du getippt hast, und ein Termin braucht einen Titel.
+- Bei Vier gewinnt und Tic-Tac-Toe leuchten nur noch Felder auf, die du wirklich benutzen kannst.
+- Haare und Kleidung schwingen bei jeder Bildrate gleich.
+- Lädst du einen Freund ein und niemand kann kommen, sagt dir deine Figur Bescheid.
 
 ## [0.8.0] - 2026-12-26
 

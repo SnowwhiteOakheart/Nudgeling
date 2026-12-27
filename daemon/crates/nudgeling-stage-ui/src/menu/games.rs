@@ -8,7 +8,7 @@ use super::{Menu, View};
 use crate::four::{COLUMNS, ROWS};
 use crate::model::UiEvent;
 use crate::random::Random;
-use crate::style::BACK;
+use crate::style::{BACK, EDGE};
 use crate::text::T;
 use crate::tictactoe::{Rules, Sign};
 use crate::widgets::{self, Kind};
@@ -174,6 +174,8 @@ impl Menu {
                 ui.add_space(stand);
                 egui::Frame::new()
                     .fill(BACK)
+                    .stroke(egui::Stroke::new(1.0, EDGE))
+                    .shadow(widgets::shadow())
                     .corner_radius(14)
                     .inner_margin(8)
                     .show(ui, |ui| {
@@ -211,7 +213,13 @@ impl Menu {
                     );
                     let b = ui.interact(rect, ui.make_persistent_id((four, i)), Sense::click());
                     b.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                    if b.hovered() || b.has_focus() {
+                    let is_free = if four {
+                        self.four.board.fields[n].contains(&Sign::Nobody)
+                    } else {
+                        self.board.board.fields[n] == Sign::Nobody
+                    };
+                    let can_move = is_free && matches!(status, T::YourTurn);
+                    if can_move && (b.hovered() || b.has_focus()) {
                         hover = Some(n);
                     }
                     if b.clicked() {
@@ -227,10 +235,12 @@ impl Menu {
 
                 egui::Frame::new()
                     .fill(BACK)
+                    .stroke(egui::Stroke::new(1.0, EDGE))
+                    .shadow(widgets::shadow())
                     .corner_radius(14)
-                    .inner_margin(6)
+                    .inner_margin(8)
                     .show(ui, |ui| {
-                        ui.set_width(WIDTH - 12.);
+                        ui.set_width(WIDTH - 16.);
                         ui.horizontal(|ui| {
                             ui.label(view.t(if four && matches!(status, T::YourTurn) {
                                 T::YourDisc
@@ -240,7 +250,9 @@ impl Menu {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if widgets::Button::new(view.t(T::NewRound), Kind::Normal)
+                                    let is_over = !matches!(status, T::YourTurn | T::Thinking);
+                                    let kind = if is_over { Kind::Accent } else { Kind::Normal };
+                                    if widgets::Button::new(view.t(T::NewRound), kind)
                                         .show(ui)
                                         .clicked()
                                     {

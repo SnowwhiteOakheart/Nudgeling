@@ -19,7 +19,7 @@ const GAP: f32 = 10.0;
 const TEXT_WIDTH: f32 = 270.0;
 const TEXT_SIZE: f32 = 15.0;
 const PADDING: Vec2 = vec2(14.0, 10.0);
-const BUTTON: Vec2 = vec2(76.0, 34.0);
+const BUTTON: Vec2 = vec2(82.0, 34.0);
 /// Width of the row of them.
 const BUTTONS: f32 = 2.0 * BUTTON.x + 6.0;
 const ROW_GAP: f32 = 10.0;
@@ -250,6 +250,12 @@ impl Bubble {
                 }
             });
 
+        if question.is_some()
+            && !guarded
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            answer = Some((false, false));
+        }
         if let (Some(id), Some((accepted, for_session))) = (question, answer) {
             events.push(UiEvent::ConfirmationAnswered {
                 id,

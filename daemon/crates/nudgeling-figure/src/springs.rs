@@ -106,6 +106,8 @@ pub(crate) struct Springs {
     colliders: Vec<Collider>,
     root: Vec3,
     fresh: bool,
+    /// Length of the last frame.
+    last: f32,
 }
 
 impl Springs {
@@ -195,6 +197,7 @@ impl Springs {
             colliders,
             root: Vec3::ZERO,
             fresh: true,
+            last: 0.0,
         }
     }
 
@@ -222,6 +225,16 @@ impl Springs {
         self.root = at;
         self.fresh = false;
         let delta = delta.clamp(0.0, MAX_DELTA);
+        let frames = delta * 60.0;
+        // The last way was made in another time.
+        let pace = if self.last > 0.0 {
+            delta / self.last
+        } else {
+            1.0
+        };
+        if delta > 0.0 {
+            self.last = delta;
+        }
         let roots = [root, upright];
         for c in &mut self.colliders {
             c.at = roots.map(|root| {
@@ -280,8 +293,13 @@ impl Springs {
                 let drag = bend.map_or(joint.drag, |(_, angle)| {
                     joint.drag.max((angle * 2.0).min(0.35))
                 });
-                let inertia = if delta > 0.0 { 1.0 - drag } else { 0.0 };
-                let next = tail + (tail - before) * inertia + force * delta;
+                // As at 60 frames a second, whatever the monitor does.
+                let inertia = if delta > 0.0 {
+                    (1.0 - drag).max(0.0).powf(frames) * pace
+                } else {
+                    0.0
+                };
+                let next = tail + (tail - before) * inertia + force * delta * frames;
                 let mut next = from + (next - from).normalize_or(straight) * joint.length;
                 for c in &chain.colliders {
                     next = self.colliders[*c].push(

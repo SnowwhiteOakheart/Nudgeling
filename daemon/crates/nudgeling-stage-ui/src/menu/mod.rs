@@ -513,6 +513,9 @@ impl Menu {
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             if (input.shortcuts.as_ref()).is_some_and(|s| s.choosing.is_some()) {
                 events.push(UiEvent::KeysKept);
+            } else if self.page == Page::Notepad && std::mem::take(&mut self.pad.has_keys) {
+                // Tab belongs to the text, so this is the way out of it, which
+                // egui has gone already.
             } else {
                 self.back(events);
             }
@@ -669,7 +672,7 @@ impl Menu {
                 Page::Microphones => devices(ui, view, AudioUse::Input, events),
                 Page::Figures => self.figures(ui, view, events),
                 Page::MoreFigures => self.more_figures(ui, view, events),
-                Page::Inspector => Self::inspector(ui, view, events),
+                Page::Inspector => self.inspector(ui, view, events),
                 Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),

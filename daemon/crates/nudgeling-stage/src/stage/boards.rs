@@ -59,7 +59,9 @@ impl Stand {
         })
     }
     pub(super) fn pose(&mut self, c: &mut Controller, delta: f32, allowed: bool) {
-        self.age = (self.age + delta / 0.42).min(1.);
+        if self.scene.is_some() {
+            self.age = (self.age + delta / 0.42).min(1.);
+        }
         if allowed && let Some(m) = self.model(c) {
             let target = if self.age < 1. {
                 Some((vec3(-m.side * 1.4, 0., 0.), (1. - self.age) * 0.85))

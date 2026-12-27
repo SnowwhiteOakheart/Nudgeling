@@ -156,7 +156,11 @@ fn explain(err: &anyhow::Error, logs: &Path) -> String {
         .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
         .any(|io| io.kind() == std::io::ErrorKind::AddrInUse);
     if runs_already {
-        "Nudgeling läuft schon.\nNudgeling is already running.".to_owned()
+        "Nudgeling läuft schon. Du findest es am Symbol neben der Uhr, und Strg+Alt+N holt \
+         deine Figur zurück, wenn sie ausgeblendet ist.\n\n\
+         Nudgeling is already running. Look for its icon beside the clock; Ctrl+Alt+N brings \
+         your companion back if it is hidden."
+            .to_owned()
     } else {
         format!(
             "Nudgeling kann nicht laufen / Nudgeling cannot run:\n{err:#}\n\nMehr dazu / More: {}",

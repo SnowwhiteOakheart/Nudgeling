@@ -36,6 +36,7 @@ texts! {
     Privacy: "Privatsphäre", "Privacy";
     System: "System", "System";
     SearchSetting: "Suchen …", "Search …";
+    ClearSearch: "Suche leeren", "Clear the search";
     Found: "Gefunden", "Found";
     NothingFound: "Dazu gibt es keine Einstellung.", "There is no setting for that.";
     MoreAbout: "Mehr dazu", "More about it";
@@ -189,6 +190,7 @@ texts! {
     ReadAloud: "Vorlesen", "Read aloud";
     StopReading: "Aufhören", "Stop reading";
     CopyAll: "Kopieren", "Copy";
+    Copied: "Kopiert!", "Copied!";
     CodeFont: "Code-Schrift", "Code font";
     ThrowAway: "Wegwerfen", "Throw away";
     ReallyThrowAway: "Wirklich weg?", "Really?";

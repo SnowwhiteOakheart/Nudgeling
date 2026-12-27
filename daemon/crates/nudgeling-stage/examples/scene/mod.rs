@@ -171,6 +171,7 @@ impl Scene {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.painter.take_textures(&self.card, &self.ui.textures);
         self.painter
             .paint(&self.card, &view, size, &self.stage, &self.ui);
         self.ui.textures.clear();

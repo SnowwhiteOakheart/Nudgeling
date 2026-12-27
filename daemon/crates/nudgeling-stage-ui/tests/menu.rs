@@ -1996,7 +1996,70 @@ fn asks_what_to_do_with_something_dropped() {
         events(&mut h),
         [DropUse::Note, DropUse::Task, DropUse::Nothing].map(UiEvent::DropUsed)
     );
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert_eq!(events(&mut h), [UiEvent::DropUsed(DropUse::Nothing)]);
     h.state_mut().input.dropped = None;
     h.run_steps(2);
     assert!(h.state().ui.rects().is_empty());
+}
+
+#[test]
+fn a_slider_follows_the_arrows() {
+    let mut h = open(input(), Page::Voice);
+    h.get_by_role_and_label(Role::Slider, "Lautstärke").focus();
+    h.run_steps(2);
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(3);
+    let sent = events(&mut h);
+    let Some(UiEvent::SettingsChanged(change)) = sent.first() else {
+        panic!("{sent:?}");
+    };
+    assert!(
+        change.volume.is_some_and(|v| (70..80).contains(&v)),
+        "{change:?}"
+    );
+}
+
+#[test]
+fn the_search_knows_areas_and_what_can_be_chosen() {
+    let mut h = open(input(), Page::Figure);
+    search(&mut h, "brille");
+    h.get_by_role_and_label(Role::Button, "Brille");
+    click(&mut h, "Suche leeren");
+    let field = h.get_by_role(Role::SearchInput).value();
+    assert_eq!(field.unwrap_or_default(), "");
+    search(&mut h, "privatsphäre fenster");
+    h.get_by_label("Privatsphäre · Was es bemerkt");
+}
+
+#[test]
+fn enter_notes_an_appointment_but_never_without_a_title() {
+    let mut h = open(input(), Page::Appointments);
+    click(&mut h, "Termin eintragen");
+    assert_eq!(events(&mut h), []);
+    write(&mut h, "Planung");
+    h.key_press(Key::Enter);
+    h.run_ok();
+    let sent = events(&mut h);
+    assert!(
+        matches!(
+            &sent[..],
+            [UiEvent::Everyday(StageToDaemon::AddAppointment { title, .. })] if title == "Planung"
+        ),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn escape_leaves_the_sheet_first_and_then_the_page() {
+    let mut h = open(input(), Page::Notepad);
+    type_on_sheet(&mut h, "x");
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert_eq!(h.state().ui.page(), Page::Notepad);
+    assert!(!events(&mut h).contains(&UiEvent::RingWanted));
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert!(events(&mut h).contains(&UiEvent::RingWanted));
 }

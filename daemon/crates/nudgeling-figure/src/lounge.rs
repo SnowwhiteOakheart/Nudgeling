@@ -108,8 +108,9 @@ impl Lounge {
 
     /// Its box around the feet if it is not as tall as usual. `ahead`: where
     /// it faces, `-1.0..=1.0` to the right.
-    pub(crate) fn bounds(&self, height: f32, ahead: f32) -> Option<Aabb> {
-        let (pose, _) = self.now().filter(|(_, weight)| *weight > 0.5)?;
+    /// Also how far it has got there, `0.0..=1.0`.
+    pub(crate) fn bounds(&self, height: f32, ahead: f32) -> Option<(Aabb, f32)> {
+        let (pose, weight) = self.now()?;
         let (behind, before, up) = match pose {
             Lounging::Floor => (0.16, 0.5, 0.56),
             Lounging::Belly => (0.36, 0.5, 0.4),
@@ -117,10 +118,11 @@ impl Lounge {
         };
         let side: f32 = if ahead < 0.0 { -1.0 } else { 1.0 };
         let (a, b) = (-behind * side, before * side);
-        Some(Aabb {
+        let low = Aabb {
             min: Vec3::new(a.min(b), 0.0, -0.1) * height,
             max: Vec3::new(a.max(b), up, 0.1) * height,
-        })
+        };
+        Some((low, weight.clamp(0.0, 1.0)))
     }
 
     /// Trunk and legs.

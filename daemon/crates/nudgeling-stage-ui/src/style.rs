@@ -29,6 +29,8 @@ pub const ACCENT: Color32 = Color32::from_rgb(0x8b, 0x7b, 0xff);
 pub const ACCENT_HOVER: Color32 = Color32::from_rgb(0xa0, 0x93, 0xff);
 /// The area of the settings that is open, as a chosen slice of the wheel.
 pub const AREA: Color32 = Color32::from_rgb(0x5a, 0x46, 0xd6);
+/// Buttons that stand out, below the pointer. White is readable on both.
+pub const AREA_HOVER: Color32 = Color32::from_rgb(0x6c, 0x5a, 0xe0);
 /// Behind the areas.
 pub const SIDE: Color32 = Color32::from_rgb(0x22, 0x1e, 0x33);
 /// Friendship.

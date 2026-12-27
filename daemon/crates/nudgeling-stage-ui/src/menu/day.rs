@@ -75,6 +75,7 @@ impl Menu {
             if line.changed() {
                 self.used = Some(view.now);
             }
+            let entered = is_entered(ui, &line) && !draft.reminder.trim().is_empty();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = GAP;
                 let size = vec2((ui.available_width() - GAP) / 2.0, 30.0);
@@ -97,7 +98,7 @@ impl Menu {
                 weekdays(ui, view, &mut draft.days);
                 widgets::text(ui, view.t(T::EveryDaysHelp), DIM, SMALL_PX);
             }
-            if add_button(ui, view.t(T::SetReminder)) {
+            if add_button(ui, view.t(T::SetReminder), true) || entered {
                 let is_timed = draft.every.is_none();
                 events.push(UiEvent::Everyday(StageToDaemon::AddReminder {
                     text: std::mem::take(&mut draft.reminder).trim().to_owned(),
@@ -130,12 +131,15 @@ impl Menu {
             });
         }
         let draft = &mut self.day;
+        let mut entered = false;
         widgets::card(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let hint = view.t(T::NewAppointment);
-            if field(ui, "appointment", hint, &mut draft.title).changed() {
+            let line = field(ui, "appointment", hint, &mut draft.title);
+            if line.changed() {
                 self.used = Some(view.now);
             }
+            entered = is_entered(ui, &line);
             let names = (T::DayEarlier, T::DayLater);
             let day = text::day(view.language, draft.in_days);
             let step = stepper(ui, view, T::When, names, &day);
@@ -157,7 +161,8 @@ impl Menu {
         if widgets::switch(ui, name, help, draft.is_meeting, true) {
             draft.is_meeting = !draft.is_meeting;
         }
-        if add_button(ui, view.t(T::AddAppointment)) {
+        let has_title = !draft.title.trim().is_empty();
+        if add_button(ui, view.t(T::AddAppointment), has_title) || (entered && has_title) {
             events.push(UiEvent::Everyday(StageToDaemon::AddAppointment {
                 title: std::mem::take(&mut draft.title).trim().to_owned(),
                 in_days: draft.in_days,
@@ -290,11 +295,17 @@ fn field(ui: &mut egui::Ui, id: &str, hint: &str, words: &mut String) -> Respons
         .inner
 }
 
-fn add_button(ui: &mut egui::Ui, name: &str) -> bool {
+fn add_button(ui: &mut egui::Ui, name: &str, enabled: bool) -> bool {
     let size = vec2(ui.available_width(), 34.0);
     widgets::Button::new(name, Kind::Accent)
+        .enabled(enabled)
         .sized(ui, size)
         .clicked()
+}
+
+/// Enter in a line of text.
+fn is_entered(ui: &egui::Ui, field: &Response) -> bool {
+    field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
 /// A value between two buttons, with its name on the left: -1, 0 or 1.

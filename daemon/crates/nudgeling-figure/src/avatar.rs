@@ -409,14 +409,14 @@ impl Rig for Avatar {
 
     fn world_aabb(&self) -> Aabb {
         let h = self.height;
-        if let Some(low) = self.ik.lounge.bounds(h, self.yaw) {
-            let corners = low.corners().map(|p| self.position + p);
-            return Aabb::of(&corners).unwrap_or(low);
-        }
-        let upright = Aabb {
+        let mut upright = Aabb {
             min: Vec3::new(-h * 0.2, 0.0, -h * 0.1),
             max: Vec3::new(h * 0.2, h, h * 0.1),
         };
+        if let Some((low, share)) = self.ik.lounge.bounds(h, self.yaw) {
+            upright.min = upright.min.lerp(low.min, share);
+            upright.max = upright.max.lerp(low.max, share);
+        }
         let turn = Quat::from_rotation_z(-self.tilt);
         Aabb::of(&upright.corners().map(|p| self.position + turn * p)).unwrap_or(upright)
     }

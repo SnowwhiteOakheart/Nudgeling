@@ -83,6 +83,8 @@ const QUIT_PATIENCE: f32 = 3.0;
 /// So long a portrait waits for the figure to look up, for a calm moment and for
 /// being seen at all (s).
 const PORTRAIT_LOOK_S: f32 = 0.8;
+/// Clothes and figures are there by then.
+const FACE_AFTER_S: f32 = 0.5;
 const PORTRAIT_POSE_S: f32 = 2.0;
 const PORTRAIT_PATIENCE_S: f32 = 8.0;
 /// `avatar_state` is sent this often at most (s).
@@ -178,6 +180,8 @@ pub struct Stage {
     monitors: Vec<Monitor>,
     ui: UiModel,
     is_menu_open: bool,
+    /// Its face looks different now; so long until the settings show that.
+    face_due: Option<f32>,
     /// The ring of actions around the figure.
     ring: Ring,
     /// The user wants it behind their windows.
@@ -263,6 +267,7 @@ impl Stage {
             monitors,
             ui,
             is_menu_open: false,
+            face_due: None,
             ring: Ring::default(),
             is_behind: false,
             blossom: "",
@@ -851,6 +856,7 @@ impl Stage {
         /// Right after the start it simply is the figure the user chose.
         const RELAYS_AFTER_S: f64 = 10.0;
         let is_there = rig.is_some();
+        self.face_due = Some(FACE_AFTER_S);
         self.controller.model_loaded(path, rig);
         let c = &mut self.controller;
         if self.relay.is_playing()
@@ -1048,7 +1054,13 @@ impl Stage {
         self.keepsakes.update(delta, has_room, c);
         let reads = has_room && self.pastime.is_reading();
         self.light.update(delta, reads);
-        self.board.pose(c, delta, has_room);
+        // Its hands are busy otherwise.
+        let may_point = has_room
+            && self.pastime.props().is_empty()
+            && !self.controller.is_carried()
+            && !self.controller.is_walking();
+        let c = &mut self.controller;
+        self.board.pose(c, delta, may_point);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);
@@ -1083,6 +1095,10 @@ impl Stage {
         } else {
             self.calm_time + delta
         };
+        self.face_due = self.face_due.map(|left| left - delta);
+        if self.face_due.take_if(|left| *left <= 0.0).is_some() && self.is_menu_open {
+            self.requests.push(Request::TakeFace);
+        }
         self.update_portrait(delta);
         self.update_photos(delta);
         self.update_clicks(delta);
@@ -1274,6 +1290,7 @@ impl Stage {
         if looks.contains(&&id) {
             parts.retain(|part, _| !looks.contains(&part));
         }
+        self.face_due = Some(FACE_AFTER_S);
         let is_off = id == SHOES && !on;
         parts.insert(id, on);
         let parts = parts.clone();

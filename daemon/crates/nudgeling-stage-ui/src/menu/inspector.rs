@@ -12,7 +12,12 @@ use crate::widgets::{self, Kind};
 const MOST_NAMES: usize = 40;
 
 impl Menu {
-    pub(super) fn inspector(ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+    pub(super) fn inspector(
+        &mut self,
+        ui: &mut egui::Ui,
+        view: &View<'_>,
+        events: &mut Vec<UiEvent>,
+    ) {
         let input = view.input;
         let wanted = input.inspecting.as_ref();
         let found = input
@@ -43,6 +48,7 @@ impl Menu {
                 }
             });
         }
+        let before = events.len();
         widgets::text(ui, view.t(T::Figure), DIM, SMALL_PX);
         for figure in &input.figures {
             let target = InspectTarget {
@@ -58,6 +64,10 @@ impl Menu {
                 is_pack: true,
             };
             choose(ui, folder, target, wanted, events);
+        }
+        if events.len() > before {
+            // What it says stands at the top.
+            self.fresh_page = true;
         }
         if input.packs.is_empty() {
             widgets::text(ui, view.t(T::NoContentFolders), DIM, SMALL_PX);

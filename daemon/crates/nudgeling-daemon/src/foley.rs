@@ -2,6 +2,7 @@
 //! decided whether anybody should hear it.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use nudgeling_brain::initiative::is_quiet;
 use nudgeling_protocol::FoleySound;
@@ -43,22 +44,35 @@ pub fn may_sound(settings: &Settings, now: Moment) -> bool {
 
 /// The player, which begins with the first sound. Cheap to clone.
 #[derive(Debug, Clone, Default)]
-pub struct Foley(Arc<Mutex<Option<FoleyPlayer>>>);
+pub struct Foley(Arc<Mutex<Player>>);
+
+/// It is not tried again earlier than this after the speakers did not open.
+const RETRY: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Default)]
+struct Player {
+    player: Option<FoleyPlayer>,
+    failed: Option<Instant>,
+}
 
 impl Foley {
-    fn player(&self) -> MutexGuard<'_, Option<FoleyPlayer>> {
+    fn player(&self) -> MutexGuard<'_, Player> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Plays `sound` on `device`, `volume` in percent.
     pub fn play(&self, sound: FoleySound, volume: u8, device: &DeviceChoice) {
-        let mut player = self.player();
-        if player.is_none() {
-            *player = FoleyPlayer::start(device)
+        let mut it = self.player();
+        if it.player.is_none() {
+            if it.failed.is_some_and(|at| at.elapsed() < RETRY) {
+                return;
+            }
+            it.player = FoleyPlayer::start(device)
                 .inspect_err(|err| tracing::warn!(%err, "no small sounds"))
                 .ok();
+            it.failed = it.player.is_none().then(Instant::now);
         }
-        if let Some(player) = &*player {
+        if let Some(player) = &it.player {
             player.set_volume(volume);
             player.play(sound);
         }
@@ -67,7 +81,10 @@ impl Foley {
     /// What the speakers play may be one of these sounds, not music.
     #[must_use]
     pub fn is_sounding(&self) -> bool {
-        self.player().as_ref().is_some_and(FoleyPlayer::is_sounding)
+        self.player()
+            .player
+            .as_ref()
+            .is_some_and(FoleyPlayer::is_sounding)
     }
 }
 

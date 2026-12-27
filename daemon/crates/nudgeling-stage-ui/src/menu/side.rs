@@ -7,7 +7,7 @@ use crate::draw;
 use crate::model::UiEvent;
 use crate::style::{ACCENT_HOVER, BACK, CARD, DIM, HEART, RADIUS, SMALL_PX, TEXT};
 use crate::text::T;
-use crate::widgets;
+use crate::widgets::{self, Kind};
 
 /// Side of the picture of the figure.
 const FACE: f32 = 58.0;
@@ -52,7 +52,9 @@ impl Search {
     /// brings its heading.
     pub(super) fn wants(&mut self, ui: &mut egui::Ui, view: &View<'_>, words: &[&str]) -> bool {
         let group = self.group.map(|(_, name)| view.t(name));
-        if self.is_on() && !matches(&self.words, words.iter().copied().chain(group)) {
+        let area = self.group.map(|(area, _)| area.title(view.language));
+        let all = words.iter().copied().chain(group).chain(area);
+        if self.is_on() && !matches(&self.words, all) {
             return false;
         }
         self.found = true;
@@ -136,7 +138,7 @@ impl Menu {
     fn search_field(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let hint = view.t(T::SearchSetting);
         let was_on = self.search.is_on();
-        let line = egui::Frame::new()
+        let shown = egui::Frame::new()
             .fill(BACK)
             .corner_radius(RADIUS)
             .inner_margin(egui::Margin::symmetric(9, 6))
@@ -149,24 +151,41 @@ impl Menu {
                     ui.painter().circle_stroke(c, 4.2, pen);
                     ui.painter()
                         .line_segment([c + vec2(3.0, 3.0), c + vec2(6.5, 6.5)], pen);
-                    let width = ui.available_width();
-                    ui.add(
+                    let clear = vec2(18.0, 18.0);
+                    let room = if was_on { clear.x + 6.0 } else { 0.0 };
+                    let width = ui.available_width() - room;
+                    let line = ui.add(
                         egui::TextEdit::singleline(&mut self.search.words)
                             .id(Id::unique("nudgeling-search-settings"))
                             .frame(egui::Frame::NONE)
                             .char_limit(SEARCH_CHARS)
                             .desired_width(width)
                             .hint_text(egui::RichText::new(hint).color(DIM)),
-                    )
+                    );
+                    let is_cleared = was_on && {
+                        let name = view.t(T::ClearSearch);
+                        let cross = widgets::icon_button(ui, name, Kind::Flat, clear, |p, r| {
+                            let (c, pen) = (r.center(), Stroke::new(1.5, DIM));
+                            p.line_segment([c - vec2(3.5, 3.5), c + vec2(3.5, 3.5)], pen);
+                            p.line_segment([c - vec2(3.5, -3.5), c + vec2(3.5, -3.5)], pen);
+                        });
+                        cross.clicked()
+                    };
+                    (line, is_cleared)
                 })
                 .inner
-            })
-            .inner;
+            });
+        let (line, is_cleared) = shown.inner;
+        widgets::focus_ring(ui, shown.response.rect, &line);
+        if is_cleared {
+            self.search.clear();
+            line.request_focus();
+        }
         ui.ctx().accesskit_node_builder(line.id, |node| {
             node.set_role(egui::accesskit::Role::SearchInput);
             node.set_label(hint);
         });
-        if line.changed() {
+        if line.changed() || is_cleared {
             self.used = Some(view.now);
             self.fresh_page = true;
             self.sure = None;
