@@ -1094,3 +1094,84 @@ fn lies_on_a_window_and_sits_up() {
     assert_eq!(seen.borrow().state, BodyState::Sit);
     assert!(c.anchor.y > seat.y && c.seat_px() == seat);
 }
+
+#[test]
+fn looks_where_it_goes_before_it_sets_off() {
+    let (mut c, seen) = controller_and_rig();
+    let from = c.anchor;
+    c.move_to(from - vec2(600.0, 0.0), Locomotion::Walk, 200.0);
+    run(&mut c, 0.2);
+    assert!(c.is_walking() && !c.is_stepping());
+    assert_eq!(c.anchor, from);
+    assert_eq!(
+        (seen.borrow().facing, seen.borrow().state),
+        (-1.0, BodyState::Idle)
+    );
+    run(&mut c, 0.2);
+    assert!(c.anchor.x < from.x && c.is_stepping());
+    assert_eq!(seen.borrow().state, BodyState::Walk);
+}
+
+#[test]
+fn sets_off_at_once_for_a_short_way_in_a_hurry_and_in_the_air() {
+    for (way, locomotion, hurries) in [
+        (100.0, Locomotion::Walk, false),
+        (600.0, Locomotion::Walk, true),
+        (600.0, Locomotion::Float, false),
+    ] {
+        let mut c = controller();
+        let from = c.anchor;
+        let to = from - vec2(way, 0.0);
+        if hurries {
+            c.hurry_to(to, 200.0);
+        } else {
+            c.move_to(to, locomotion, 200.0);
+        }
+        run(&mut c, 0.1);
+        assert!(c.anchor.x < from.x, "{way} {locomotion:?}");
+    }
+}
+
+#[test]
+fn the_steps_follow_its_speed() {
+    let (mut c, seen) = controller_and_rig();
+    let ppm = c.space.pixels_per_meter();
+    c.move_to(c.anchor - vec2(600.0, 0.0), Locomotion::Walk, 190.0);
+    run(&mut c, 0.35);
+    let early = seen.borrow().walk_speed;
+    assert!(early > 0.05 && early * ppm < 100.0, "{early}");
+    run(&mut c, 1.0);
+    let full = seen.borrow().walk_speed * ppm;
+    assert!((full - 190.0).abs() < 0.1, "{full}");
+}
+
+#[test]
+fn brakes_before_it_turns_back() {
+    let (mut c, seen) = controller_and_rig();
+    let from = c.anchor;
+    c.move_to(from - vec2(900.0, 0.0), Locomotion::Walk, 300.0);
+    run(&mut c, 1.0);
+    let turns_at = c.anchor.x;
+    c.move_to(from, Locomotion::Walk, 300.0);
+    c.update(DT);
+    assert!(c.anchor.x < turns_at, "still carried on");
+    assert_eq!(seen.borrow().facing, -1.0);
+    run(&mut c, 0.3);
+    assert_eq!(seen.borrow().facing, 1.0);
+    run(&mut c, 4.0);
+    assert_eq!(c.anchor, from);
+    assert_eq!(c.take_events(), [Event::Arrived]);
+}
+
+#[test]
+fn a_target_named_again_every_frame_does_not_slow_it_down() {
+    let mut c = controller();
+    let from = c.anchor;
+    let to = from - vec2(1500.0, 0.0);
+    for _ in 0..120 {
+        c.move_to(to, Locomotion::Walk, 300.0);
+        c.update(DT);
+    }
+    let way = from.x - c.anchor.x;
+    assert!(way > 300.0 * 1.5, "{way}");
+}

@@ -3,7 +3,7 @@
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::{Prop, PropShape};
-use nudgeling_protocol::{ChaseState, Locomotion, LookTarget, StageToDaemon};
+use nudgeling_protocol::{ChaseState, LookTarget, StageToDaemon};
 
 use crate::controller::Controller;
 use crate::geom::{Rect, to_point};
@@ -206,7 +206,7 @@ impl Chase {
                     point: to_point(target),
                 });
                 if !is_beside {
-                    c.move_to(target, Locomotion::Walk, height * SPEED);
+                    c.hurry_to(target, height * SPEED);
                 }
             }
             return false;

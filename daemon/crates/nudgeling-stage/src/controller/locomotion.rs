@@ -7,18 +7,34 @@ use nudgeling_protocol::Locomotion;
 use super::perch::Perch;
 use super::{Controller, Event};
 use crate::body::carry_physics::SIDE_MARGIN;
-use crate::geom::{lerp, move_toward};
+use crate::body::stride::{FLOATING, Stride, WALKING};
+use crate::geom::lerp;
 
 const DEFAULT_SPEED: f32 = 220.0;
 /// Fastest way up or down between two floors (px/s).
 const CLIMB_SPEED: f32 = 420.0;
+/// From standing it first turns towards a way longer than this, in body
+/// heights,
+const AIM_WAY: f32 = 0.6;
+/// for so long (s).
+const AIM_S: f32 = 0.25;
+/// The clip of the steps is never asked to be slower than this (m/s).
+const SLOWEST_CLIP: f32 = 0.1;
 
 #[derive(Debug, Default)]
 pub(super) struct Walk {
     pub is_moving: bool,
     pub target: Vec2,
+    /// Full speed of this way (px/s); how fast it is right now is in `stride`.
     pub speed: f32,
     floats: bool,
+    stride: Stride,
+    /// The way it goes, a unit vector.
+    heading: Vec2,
+    /// The side it turned to for this way: -1, 1, or 0 for none yet.
+    faces: f32,
+    /// Still looks where it is going to go (s).
+    aim_s: f32,
 }
 
 impl Controller {
@@ -46,6 +62,14 @@ impl Controller {
         }
     }
 
+    /// Walks there without stopping to look first: it is after something, or
+    /// it has no time.
+    pub(crate) fn hurry_to(&mut self, to: Vec2, speed: f32) {
+        self.move_to(to, Locomotion::Walk, speed);
+        self.walk.aim_s = 0.0;
+    }
+
+    /// A new target during a walk keeps the speed it has.
     pub(super) fn start_moving(&mut self, mut to: Vec2, locomotion: Locomotion, speed: f32) {
         if locomotion == Locomotion::Walk {
             // Only as far as the monitors are connected, on their floor line.
@@ -66,23 +90,37 @@ impl Controller {
         if locomotion == Locomotion::Walk {
             speed *= self.pace();
         }
-        self.walk = Walk {
-            is_moving: true,
-            target: to,
-            speed,
-            floats: locomotion == Locomotion::Float,
-        };
-        self.rig
-            .set_walk_speed(speed / self.space.pixels_per_meter());
-        self.rig.set_body_state(if self.walk.floats {
+        let floats = locomotion == Locomotion::Float;
+        let dx = to.x - self.anchor.x;
+        let stood = !self.walk.is_moving;
+        if stood || self.walk.floats != floats {
+            let is_long = dx.abs() > AIM_WAY * self.height_px();
+            self.walk = Walk {
+                aim_s: if stood && !floats && is_long {
+                    AIM_S
+                } else {
+                    0.0
+                },
+                ..Walk::default()
+            };
+            // A gaze towards the target would start here.
+            if dx.abs() > 2.0 {
+                self.walk.faces = dx.signum();
+                self.rig.set_facing(self.walk.faces);
+            }
+        }
+        self.walk.is_moving = true;
+        self.walk.target = to;
+        self.walk.speed = speed;
+        self.walk.floats = floats;
+        self.pace_the_steps();
+        self.rig.set_body_state(if self.walk.aim_s > 0.0 {
+            BodyState::Idle
+        } else if floats {
             BodyState::Float
         } else {
             BodyState::Walk
         });
-        let dx = to.x - self.anchor.x;
-        if dx.abs() > 2.0 {
-            self.rig.set_facing(dx.signum());
-        }
     }
 
     #[must_use]
@@ -93,7 +131,10 @@ impl Controller {
     /// Walks on its feet: on the floor or on a window, but not in the air.
     #[must_use]
     pub fn is_stepping(&self) -> bool {
-        let walks = self.walk.is_moving && !self.walk.floats && self.is_on_walkway();
+        let walks = self.walk.is_moving
+            && !self.walk.floats
+            && self.walk.aim_s <= 0.0
+            && self.is_on_walkway();
         self.visible && (walks || self.walks_on_window())
     }
 
@@ -107,26 +148,65 @@ impl Controller {
         self.events.push(Event::Arrived);
     }
 
-    pub(super) fn update_locomotion(&mut self, delta: f32) {
+    /// The steps go as fast as the way, so that the feet do not slide.
+    fn pace_the_steps(&mut self) {
+        let speed = self.walk.stride.speed().abs() / self.space.pixels_per_meter();
+        self.rig.set_walk_speed(speed.max(SLOWEST_CLIP));
+    }
+
+    pub(super) fn update_locomotion(&mut self, mut delta: f32) {
         if !self.walk.is_moving {
             return;
+        }
+        if self.walk.aim_s > 0.0 {
+            let looks = delta.min(self.walk.aim_s);
+            self.walk.aim_s -= looks;
+            delta -= looks;
+            if delta <= 0.0 {
+                return;
+            }
         }
         if !self.walk.floats && self.is_on_walkway() {
             self.step_along_floor(delta);
             return;
         }
         let way = self.walk.target - self.anchor;
-        let step = self.walk.speed * delta;
-        let is_there = way.length() <= step;
+        let (step, is_there) = self.stride_on(way, way.length(), delta);
         self.anchor = if is_there {
             self.walk.target
         } else {
-            self.anchor + way.normalize_or_zero() * step
+            self.anchor + self.walk.heading * step
         };
         self.sync_position();
+        self.rig.set_body_state(if self.walk.floats {
+            BodyState::Float
+        } else {
+            BodyState::Walk
+        });
         if is_there {
             self.arrive();
         }
+    }
+
+    /// How far it gets along `way` of length `rest`, and whether it is there.
+    /// Turns it towards the target once it no longer goes the other way.
+    fn stride_on(&mut self, way: Vec2, rest: f32, delta: f32) -> (f32, bool) {
+        let toward = way.normalize_or_zero();
+        if toward != Vec2::ZERO {
+            if toward.dot(self.walk.heading) < 0.0 {
+                self.walk.stride.turn_around();
+            }
+            self.walk.heading = toward;
+        }
+        let gait = if self.walk.floats { FLOATING } else { WALKING };
+        let step = self.walk.stride.advance(rest, self.walk.speed, gait, delta);
+        self.pace_the_steps();
+        let side = self.walk.target.x - self.anchor.x;
+        if self.walk.stride.speed() >= 0.0 && side.abs() > 2.0 && side.signum() != self.walk.faces {
+            self.walk.faces = side.signum();
+            self.rig.set_facing(self.walk.faces);
+        }
+        step
     }
 
     /// Standing on the floor or on a ramp between two floors.
@@ -138,9 +218,11 @@ impl Controller {
 
     /// One step along the floor line; hovers up or down where two floors meet.
     fn step_along_floor(&mut self, delta: f32) {
+        let dx = self.walk.target.x - self.anchor.x;
+        let (step, _) = self.stride_on(vec2(dx, 0.0), dx.abs(), delta);
         let layout = &self.space.layout;
         let way = layout.index_at(self.anchor);
-        let mut x = move_toward(self.anchor.x, self.walk.target.x, self.walk.speed * delta);
+        let mut x = self.anchor.x + self.walk.heading.x * step;
         let mut y = layout.walk_height(way, x);
         // On a steep ramp the way gets longer: slow down so it does not shoot up.
         let climb = (y - self.anchor.y).abs();

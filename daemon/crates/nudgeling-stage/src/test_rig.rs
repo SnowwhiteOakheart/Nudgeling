@@ -36,6 +36,8 @@ pub struct Seen {
     pub wishes: std::collections::BTreeMap<String, bool>,
     pub talking: bool,
     pub tilt: f32,
+    /// Pace of the steps (m/s).
+    pub walk_speed: f32,
     /// 0 until it was squashed.
     pub squash: f32,
 }
@@ -94,7 +96,9 @@ impl Rig for TestRig {
     fn set_body_state(&mut self, state: BodyState) {
         self.seen.borrow_mut().state = state;
     }
-    fn set_walk_speed(&mut self, _: f32) {}
+    fn set_walk_speed(&mut self, meters_per_s: f32) {
+        self.seen.borrow_mut().walk_speed = meters_per_s;
+    }
     fn set_breath(&mut self, _: f32) {}
     fn set_blossom(&mut self, color: &str) {
         self.seen.borrow_mut().blossom = color.to_owned();

@@ -4,7 +4,6 @@
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_protocol::Locomotion;
 
 use crate::controller::Controller;
 use crate::geom::smoothstep;
@@ -77,7 +76,7 @@ impl Relay {
     fn steps_to(x: f32, c: &mut Controller) {
         let speed = (x - c.anchor.x).abs() / STEPS_S;
         if speed > 1.0 {
-            c.move_to(vec2(x, c.anchor.y), Locomotion::Walk, speed);
+            c.hurry_to(vec2(x, c.anchor.y), speed);
         }
     }
 
@@ -108,7 +107,8 @@ impl Relay {
                 Self::steps_to(self.place.x, c);
                 Phase::Comes(0.0)
             }
-            Phase::Comes(time) if time < STEPS_S => Phase::Comes(time + delta),
+            // A wave would stop it short of its place.
+            Phase::Comes(time) if time < STEPS_S || c.is_walking() => Phase::Comes(time + delta),
             Phase::Comes(_) => {
                 c.play(Gesture::Wave);
                 Phase::None
