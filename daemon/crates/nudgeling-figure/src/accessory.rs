@@ -106,7 +106,7 @@ impl Head {
             props: Vec::new(),
         };
         match name {
-            "glasses" => self.glasses(&mut wear),
+            "glasses" | "glasses_gold" | "glasses_cat" => self.glasses(&mut wear, name),
             "headphones" => self.headphones(&mut wear),
             "party_hat" => self.party_hat(&mut wear),
             "top_hat" => self.top_hat(&mut wear),
@@ -146,7 +146,12 @@ impl Head {
         )
     }
 
-    fn glasses(&self, wear: &mut Wear) {
+    fn glasses(&self, wear: &mut Wear, name: &str) {
+        let frame = match name {
+            "glasses_gold" => GOLD,
+            "glasses_cat" => [0.59, 0.13, 0.33, 1.],
+            _ => DARK,
+        };
         const FRAME: f32 = 0.0013;
         let h = self.height;
         let Spectacles {
@@ -159,9 +164,19 @@ impl Head {
             let turn = wrap(side);
             let ring = (0..=32_u8).map(|i| {
                 let (sin, cos) = (TAU * f32::from(i) / 32.0).sin_cos();
-                center + turn * vec3(cos * radius, sin * radius, 0.0)
+                let lift = if name == "glasses_cat" {
+                    (cos * side).max(0.).powi(4) * 0.36
+                } else {
+                    0.
+                };
+                let corner = if name == "glasses" {
+                    1. / (sin.powi(4) + cos.powi(4)).sqrt().sqrt()
+                } else {
+                    1.
+                };
+                center + turn * vec3(cos * radius * corner, (sin * corner + lift) * radius, 0.)
             });
-            wear.tube(ring, FRAME, DARK);
+            wear.tube(ring, FRAME, frame);
             wear.part(
                 PropShape::Cylinder,
                 vec3(radius * 1.97, h * 0.0006, radius * 1.97),
@@ -174,7 +189,7 @@ impl Head {
             let beside = vec3(x + side * temple, hinge.y, hinge.z - radius * 0.7);
             let ear = vec3(x + side * temple, hinge.y - radius * 0.05, self.middle.z);
             let end = ear + vec3(-side * h * 0.002, -h * 0.012, -h * 0.01);
-            wear.tube([hinge, beside, ear, end], FRAME * 0.85, DARK);
+            wear.tube([hinge, beside, ear, end], FRAME * 0.85, frame);
         }
         // Arched over the nose.
         let [left, right] = [(1.0, centers[0]), (-1.0, centers[1])].map(|(side, center)| {
@@ -185,7 +200,7 @@ impl Head {
             let up = (PI * share).sin() * radius * 0.16;
             left.lerp(right, share) + vec3(0.0, up, up * 0.4)
         });
-        wear.tube(arch, FRAME, DARK);
+        wear.tube(arch, FRAME, frame);
     }
 
     fn headphones(&self, wear: &mut Wear) {
@@ -197,7 +212,42 @@ impl Head {
             // Rounder than an ellipse, as hair is wide above the ears.
             ears + vec3(cos * wide, sin.powf(0.8) * high, 0.0)
         });
-        wear.tube(arch, 0.0055, DARK);
+        wear.tube(arch, 0.0065, DARK);
+        for side in [-1., 1.] {
+            let ear = |x: f32, y: f32| ears + vec3(side * wide * x, high * y, h * 0.009);
+            let corners = [ear(0.24, 0.97), ear(0.81, 1.32), ear(0.88, 0.65)];
+            wear.tube(corners, 0.009, DARK);
+            wear.tube(
+                corners.map(|p| p + Vec3::Z * h * 0.008),
+                0.0045,
+                [1., 0.37, 0.8, 1.],
+            );
+            let glow = ear(0.66, 1.02);
+            wear.part(
+                PropShape::Soft,
+                Vec3::splat(h * 0.092),
+                Quat::IDENTITY,
+                glow,
+                [1., 0.22, 0.72, 0.46],
+            );
+        }
+        let mic = ears + vec3(-h * 0.019, -h * 0.027, h * 0.071);
+        wear.tube(
+            [
+                ears - Vec3::X * wide,
+                ears + vec3(-wide, -h * 0.027, h * 0.043),
+                mic,
+            ],
+            0.0035,
+            DARK,
+        );
+        wear.part(
+            PropShape::Sphere,
+            vec3(0.021, 0.012, 0.012) * h,
+            Quat::IDENTITY,
+            mic,
+            CUSHION,
+        );
         for side in [1.0_f32, -1.0] {
             let at = ears + Vec3::X * side * wide;
             let turn = Quat::from_rotation_z(PI * 0.5);
@@ -272,7 +322,37 @@ impl Head {
             wear.part(PropShape::Sphere, Vec3::splat(h * 0.012), turn, tip, GOLD);
             let gem = around(angle, 0.0445, 0.007);
             let color = if point % 2 == 0 { RED } else { CUSHION };
-            wear.part(PropShape::Sphere, Vec3::splat(h * 0.009), turn, gem, color);
+            let facing = turn * Quat::from_rotation_y(angle) * Quat::from_rotation_z(PI * 0.25);
+            wear.part(
+                PropShape::Cube,
+                vec3(0.015, 0.015, 0.006) * h,
+                facing,
+                gem,
+                GOLD,
+            );
+            wear.part(
+                PropShape::Cube,
+                vec3(0.011, 0.011, 0.01) * h,
+                facing,
+                gem,
+                color,
+            );
+            wear.part(
+                PropShape::Sphere,
+                Vec3::splat(h * 0.009),
+                turn,
+                around(angle, 0.043, 0.029),
+                color,
+            );
+            wear.tube(
+                [
+                    around(angle - half, 0.04, 0.014),
+                    around(angle, 0.042, 0.022),
+                    around(angle + half, 0.04, 0.014),
+                ],
+                0.002,
+                GOLD,
+            );
         }
     }
 }

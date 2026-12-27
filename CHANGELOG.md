@@ -15,6 +15,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
+- Your companion can pick different books, cups, controllers and balls. The popcorn tub empties as your companion eats.
+- The favourite spot now has a walnut table, a tasselled cushion, a ceramic plant pot, a pearl in a shell and a flickering lantern.
+- Dice have rounded edges and recessed pips. Gold and silver coins bear the Nudgeling cat, and the climbing gear has a braided rope and a carabiner.
+- Look for raindrops on patterned umbrellas, cherry blossoms on the fan, a fringed scarf, glowing cat ears on the headset, a jewelled crown and different glasses.
 - Your companion now sits in a padded armchair and reads a gold-stamped book with a ribbon bookmark.
 - Each time your companion starts working, it randomly picks a laptop with the Doll logo, a bitten pear or a capybara.
 - The cup now has a gold rim and a matching saucer, and the fishing rod has a reel, line guides and a red and white float.

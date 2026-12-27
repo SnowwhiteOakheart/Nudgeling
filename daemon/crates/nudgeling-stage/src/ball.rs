@@ -64,6 +64,7 @@ struct Game {
 #[derive(Debug, Default)]
 pub struct BallGame {
     game: Option<Game>,
+    design: usize,
     rng: Rng,
     props: Vec<Prop>,
     /// The hands belong to the game.
@@ -86,6 +87,7 @@ impl BallGame {
             }
             return;
         }
+        self.design = self.rng.pick(4);
         c.stop_gesture();
         c.stop_moving();
         c.turn_to(0.0);
@@ -241,7 +243,7 @@ impl BallGame {
         } else {
             1.0
         };
-        self.props = ball(game.at, radius * grown, game.turn);
+        self.props = ball(game.at, radius * grown, game.turn, self.design);
         // While it holds the ball the hands follow it.
         let middle = if game.phase == Phase::Holds {
             game.at
@@ -294,23 +296,132 @@ fn fly(game: &mut Game, delta: f32, floor: f32) -> bool {
     true
 }
 
-fn ball(at: Vec3, radius: f32, turn: f32) -> Vec<Prop> {
+fn ball(at: Vec3, radius: f32, turn: f32, design: usize) -> Vec<Prop> {
     let whole = Affine3A::from_scale_rotation_translation(
         Vec3::splat(radius * 2.0),
         Quat::from_rotation_z(-turn) * Quat::from_rotation_x(0.5),
         at,
     );
-    let part = |shape, size: Vec3, color| Prop {
-        shape,
-        transform: whole * Affine3A::from_scale(size),
-        color,
-    };
-    vec![
-        part(PropShape::Sphere, Vec3::ONE, RED),
-        // A belt and two dots.
-        part(PropShape::Cylinder, vec3(1.015, 0.16, 1.015), CREAM),
-        part(PropShape::Sphere, vec3(0.34, 1.03, 0.34), CREAM),
-    ]
+    static MODELS: std::sync::LazyLock<[Vec<Prop>; 4]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(ball_model));
+    MODELS[design]
+        .iter()
+        .cloned()
+        .map(|mut prop| {
+            if let PropShape::Tube { points, radius: r } = &mut prop.shape {
+                for p in points {
+                    *p = whole.transform_point3(*p);
+                }
+                *r *= radius * 2.;
+            } else {
+                prop.transform = whole * prop.transform;
+            }
+            prop
+        })
+        .collect()
+}
+
+fn ball_model(design: usize) -> Vec<Prop> {
+    let whole = Affine3A::IDENTITY;
+    use crate::weather_props::{quad, tube};
+    use std::f32::consts::{PI, TAU};
+    let ink = [0.08, 0.09, 0.16, 1.];
+    let mut all = vec![Prop {
+        shape: PropShape::Sphere,
+        transform: whole,
+        color: if design == 1 {
+            [0.97, 0.37, 0.08, 1.]
+        } else {
+            CREAM
+        },
+    }];
+    match design {
+        0 => {
+            // Twelve pentagons centred on the vertices of an icosahedron.
+            let phi = (1. + 5_f32.sqrt()) * 0.5;
+            for a in [-1., 1.] {
+                for b in [-phi, phi] {
+                    for v in [vec3(0., a, b), vec3(a, b, 0.), vec3(b, 0., a)] {
+                        let q = Quat::from_rotation_arc(Vec3::Z, v.normalize());
+                        let mut patch = nudgeling_figure::rig::PropMesh::default();
+                        let point = |i: u8, r: f32| {
+                            let (s, c) = (TAU * f32::from(i) / 5.).sin_cos();
+                            q * vec3(s * r, c * r, 1.).normalize() * 0.511
+                        };
+                        for i in 0..5 {
+                            for j in 0..3u8 {
+                                let r = f32::from(j) * 0.11;
+                                quad(
+                                    &mut patch,
+                                    [
+                                        point(i, r),
+                                        point(i, r + 0.11),
+                                        point(i + 1, r + 0.11),
+                                        point(i + 1, r),
+                                    ],
+                                );
+                            }
+                        }
+                        all.push(Prop {
+                            shape: PropShape::Mesh(std::sync::Arc::new(patch)),
+                            transform: whole,
+                            color: ink,
+                        });
+                    }
+                }
+            }
+        }
+        1 => {
+            for i in 0..4 {
+                let seam = (0..=40u8).map(|j| {
+                    let a = TAU * f32::from(j) / 40.;
+                    let (s, c) = a.sin_cos();
+                    let p = match i {
+                        0 => vec3(s, c, 0.),
+                        1 => vec3(s, 0., c),
+                        _ => vec3(if i == 2 { 1. } else { -1. } * (0.4 + 0.45 * c * c), c, s),
+                    };
+                    whole.transform_point3(p.normalize() * 0.5)
+                });
+                all.push(tube(seam, 0.023, ink));
+            }
+        }
+        _ => {
+            let palette = if design == 2 {
+                [[0.06, 0.29, 0.8, 1.], [1., 0.76, 0.1, 1.], CREAM]
+            } else {
+                [RED, [0.04, 0.72, 0.83, 1.], [1., 0.82, 0.12, 1.]]
+            };
+            for i in 0..6u8 {
+                let mut panel = nudgeling_figure::rig::PropMesh::default();
+                let point = |row: u8, col: u8| {
+                    let a = (f32::from(row) / 16. - 0.5) * PI;
+                    let twist = if design == 2 { a.sin() * 0.9 } else { 0. };
+                    let b = (f32::from(i) + f32::from(col) * 0.15) * TAU / 6. + twist;
+                    vec3(a.cos() * b.sin(), a.sin(), a.cos() * b.cos()) * 0.512
+                };
+                for y in 0..16 {
+                    for x in 0..6 {
+                        quad(
+                            &mut panel,
+                            [
+                                point(y, x),
+                                point(y + 1, x),
+                                point(y + 1, x + 1),
+                                point(y, x + 1),
+                            ],
+                        );
+                    }
+                }
+                all.push(Prop {
+                    shape: PropShape::Mesh(std::sync::Arc::new(panel)),
+                    transform: whole,
+                    color: palette[usize::from(i % 3)],
+                });
+            }
+        }
+    }
+    all
 }
 
 #[cfg(test)]
@@ -373,6 +484,30 @@ mod tests {
         // It cannot begin like that; the daemon must not wait for it.
         ball.start(0.0, &mut c, &mut out);
         assert_eq!(states(&mut out), [BallState::Over]);
+    }
+
+    #[test]
+    fn every_ball_fits_the_same_hit_area() {
+        for design in 0..4 {
+            let center = vec3(0.7, -0.2, 1.);
+            let parts = ball(center, 0.12, 1.4, design);
+            assert!(parts.len() > 1);
+            for part in parts {
+                match part.shape {
+                    PropShape::Mesh(m) => assert!(
+                        m.positions.iter().all(|v| part
+                            .transform
+                            .transform_point3(*v)
+                            .distance(center)
+                            < 0.125)
+                    ),
+                    PropShape::Tube { points, .. } => {
+                        assert!(points.iter().all(|p| p.distance(center) < 0.125))
+                    }
+                    _ => assert!(part.transform.is_finite()),
+                }
+            }
+        }
     }
 
     #[test]

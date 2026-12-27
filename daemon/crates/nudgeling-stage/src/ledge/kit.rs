@@ -87,12 +87,66 @@ impl AbseilKit {
             let length = floor_y - seat.y + ROPE_SPARE * trip.height;
             let rope = self.rope.get_or_insert_with(|| Rope::new(knot, length));
             move_rope(rope, trip, seat, floor_y, hand, knot, delta);
-            let points = rope
+            let points: Vec<Vec3> = rope
                 .points
                 .iter()
                 .map(|p| space.screen_to_world(*p, 0.02))
                 .collect();
+            // Wind a second strand around the simulated centreline.
+            let mut braid = Vec::new();
+            let mut distance = 0.;
+            for segment in points.windows(2) {
+                let d = segment[1] - segment[0];
+                let across = d.cross(Vec3::Z).normalize_or(Vec3::X);
+                let length = d.length();
+                for j in 0..8u8 {
+                    let t = f32::from(j) / 8.;
+                    let angle = (distance + length * t) * TAU / (size * 0.035).max(0.0001);
+                    braid.push(
+                        segment[0]
+                            + d * t
+                            + (Vec3::Z * angle.cos() + across * angle.sin()) * size * 0.005,
+                    );
+                }
+                distance += length;
+            }
             self.props.push(tube(points, ROPE_WIDTH * 0.5 * size));
+            if braid.len() > 1 {
+                self.props.push(solid(
+                    [0.48, 0.23, 0.12],
+                    PropShape::Tube {
+                        points: braid,
+                        radius: size * 0.0027,
+                    },
+                    Affine3A::IDENTITY,
+                ));
+            }
+            if !trip.is_rope_loose() {
+                let center = space.screen_to_world(knot, 0.025);
+                let clip = (0..=20u8)
+                    .map(|i| {
+                        let (s, c) = (TAU * f32::from(i) / 20.).sin_cos();
+                        center + vec3(s * 0.019, c * 0.034 - 0.019, 0.) * size
+                    })
+                    .collect();
+                self.props.push(solid(
+                    [0.34, 0.72, 0.82],
+                    PropShape::Tube {
+                        points: clip,
+                        radius: 0.005 * size,
+                    },
+                    Affine3A::IDENTITY,
+                ));
+                self.props.push(solid(
+                    IRON_COLOR,
+                    PropShape::Cylinder,
+                    Affine3A::from_scale_rotation_translation(
+                        vec3(0.014, 0.03, 0.014) * size,
+                        Quat::IDENTITY,
+                        center + vec3(0.018, -0.02, 0.) * size,
+                    ),
+                ));
+            }
         }
         if alpha <= 0.0 {
             self.props.clear();
@@ -141,7 +195,7 @@ fn peg(trip: &LedgeTrip, seat: Vec2, peg: Vec2, size: f32, space: &Space) -> Pro
     solid(PEG_COLOR, PropShape::Cylinder, transform)
 }
 
-fn hammer(trip: &LedgeTrip, hand: Vec2, peg: Vec2, size: f32, space: &Space) -> [Prop; 2] {
+fn hammer(trip: &LedgeTrip, hand: Vec2, peg: Vec2, size: f32, space: &Space) -> Vec<Prop> {
     // The head meets the peg, whatever the arms can reach.
     let way = peg - vec2(trip.side * 0.01, 0.025) * trip.height - hand;
     let hits = (way.x * trip.side).atan2(-way.y);
@@ -158,9 +212,44 @@ fn hammer(trip: &LedgeTrip, hand: Vec2, peg: Vec2, size: f32, space: &Space) -> 
         HAMMER_REACH * 0.5,
     );
     let head = part(vec3(0.085, 0.045, 0.045), HAMMER_REACH);
-    [
+    vec![
         solid(HANDLE_COLOR, PropShape::Cylinder, handle),
         solid(IRON_COLOR, PropShape::Cube, head),
+        solid(
+            [0.28, 0.13, 0.08],
+            PropShape::Cylinder,
+            part(vec3(0.029, 0.072, 0.029), 0.021),
+        ),
+        solid(
+            [0.96, 0.63, 0.21],
+            PropShape::Cylinder,
+            part(vec3(0.031, 0.011, 0.031), 0.057),
+        ),
+        solid(
+            [0.25, 0.29, 0.34],
+            PropShape::Cylinder,
+            part(vec3(0.032, 0.023, 0.032), 0.132),
+        ),
+        solid(
+            [0.75, 0.79, 0.84],
+            PropShape::Cylinder,
+            whole
+                * Affine3A::from_scale_rotation_translation(
+                    vec3(0.052, 0.018, 0.052),
+                    Quat::from_rotation_z(TAU * 0.25),
+                    vec3(trip.side * 0.047, HAMMER_REACH, 0.),
+                ),
+        ),
+        solid(
+            [0.92, 0.65, 0.28],
+            PropShape::Sphere,
+            whole
+                * Affine3A::from_scale_rotation_translation(
+                    Vec3::splat(0.017),
+                    Quat::IDENTITY,
+                    vec3(0., HAMMER_REACH, 0.023),
+                ),
+        ),
     ]
 }
 

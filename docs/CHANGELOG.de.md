@@ -14,6 +14,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Deine Figur wählt zwischen verschiedenen Büchern, Tassen, Controllern und Bällen. Beim Naschen leert sich der Popcornbecher.
+- Am Lieblingsplatz gibt es jetzt einen Nussbaumtisch, ein Kissen mit Quasten, einen Keramiktopf, eine Muschel mit Perle und eine flackernde Laterne.
+- Die Würfel haben runde Kanten und vertiefte Augen. Gold- und Silbermünzen tragen die Nudgeling-Katze, und zum Abseilen gibt es ein geflochtenes Seil mit Karabiner.
+- Entdecke Regentropfen auf gemusterten Schirmen, Kirschblüten auf dem Fächer, einen Fransenschal, leuchtende Katzenohren am Headset, eine juwelenbesetzte Krone und verschiedene Brillen.
 - Deine Figur sitzt jetzt in einem gepolsterten Sessel und liest ein Buch mit goldener Prägung und Lesebändchen.
 - Jedes Mal, wenn deine Figur zu arbeiten beginnt, nimmt sie zufällig einen Laptop mit Doll-Logo, angebissener Birne oder Capybara.
 - Die Tasse hat jetzt einen Goldrand und eine passende Untertasse, und die Angel hat eine Rolle, Schnurringe und einen rot-weißen Schwimmer.

@@ -79,6 +79,7 @@ impl Fate {
 #[derive(Debug, Default)]
 pub(super) struct Playing {
     pub motion: Option<Gesture>,
+    pattern: usize,
     pub time: f32,
     length: f32,
     /// Height of a hop (m) and bent knees of a gesture. Only for the picture:
@@ -317,6 +318,9 @@ impl Controller {
         if motion.is_on_one_leg() {
             self.events.push(Event::OneLeg(protocol::OneLeg::Stands));
         }
+        if motion == Gesture::Shelter {
+            self.gesture.pattern = Rng::default().pick(3);
+        }
         self.gesture.motion = Some(motion);
         self.gesture.length = length;
         self.gesture.fate = motion.hold().map(|_| fate);
@@ -488,6 +492,10 @@ impl Controller {
         self.gesture.motion == Some(Gesture::Eat)
     }
 
+    /// Stays fixed through opening and closing.
+    pub(crate) fn umbrella_pattern(&self) -> usize {
+        self.gesture.pattern
+    }
     /// Seconds since the current gesture began.
     #[must_use]
     pub fn gesture_time(&self) -> f32 {

@@ -26,6 +26,7 @@ pub struct Ambience {
     goal: Option<f32>,
     evening: f32,
     lamp: f32,
+    time: f32,
 }
 
 impl Ambience {
@@ -44,6 +45,7 @@ impl Ambience {
 
     /// `reads`: it reads where it is, and stays there.
     pub fn update(&mut self, delta: f32, reads: bool) {
+        self.time += delta;
         let goal = self.goal.unwrap_or(0.0);
         self.evening = move_toward(self.evening, goal, delta / CHANGES_S);
         let lit = if reads && self.evening >= DARK {
@@ -107,7 +109,7 @@ impl Ambience {
             .space
             .screen_to_world(ground + vec2(BESIDE * c.height_px(), 0.0), 0.04 * height);
         let shown = smoothstep(0.0, 1.0, self.lamp);
-        let mut all = keepsakes::lantern_at(at, height, shown);
+        let mut all = keepsakes::lantern_at(at, height, shown, self.time);
         let [r, g, b] = WARM;
         for (size, alpha, front) in [(0.62, 0.2, -0.08), (0.2, 0.4, 0.05)] {
             let middle = at + vec3(0.0, 0.06, front) * height;

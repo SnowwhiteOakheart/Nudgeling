@@ -171,7 +171,17 @@ impl Stage {
                     ""
                 };
                 c.rig_mut().set_blossom(self.blossom);
-                self.accessory = accessory_name(accessory);
+                let name = accessory_name(accessory);
+                self.accessory = if name == "glasses" {
+                    let frames = ["glasses", "glasses_gold", "glasses_cat"];
+                    if frames.contains(&self.accessory) {
+                        self.accessory
+                    } else {
+                        frames[crate::geom::Rng::default().pick(frames.len())]
+                    }
+                } else {
+                    name
+                };
                 c.rig_mut().set_accessory(self.accessory);
                 self.ui.accessories.clone_from(accessories);
                 self.ui.settings = Some(message);

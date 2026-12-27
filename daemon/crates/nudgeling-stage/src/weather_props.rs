@@ -77,9 +77,65 @@ fn umbrella(c: &Controller, open: f32) -> Vec<Prop> {
     );
     let mut props: Vec<Prop> = GORES
         .iter()
-        .zip([CORAL, CREAM])
+        .zip(
+            [
+                [CORAL, CREAM],
+                [[0.21, 0.14, 0.46, 1.], [0.55, 0.32, 0.79, 1.]],
+                [[0.05, 0.42, 0.48, 1.], CREAM],
+            ][c.umbrella_pattern()],
+        )
         .map(|(mesh, color)| mesh_at(mesh, canopy, color))
         .collect();
+    for i in 0..COUNT {
+        let a = TAU * f32::from(i) / f32::from(COUNT);
+        let rib = (0..=6u8).map(|j| {
+            let r = f32::from(j) / 6.;
+            canopy.transform_point3(vec3(
+                a.sin() * r,
+                1. - r * r * (0.45 + 0.55 * r),
+                a.cos() * r,
+            ))
+        });
+        props.push(tube(rib, height * 0.0026, CREAM));
+        let edge = canopy.transform_point3(vec3(a.sin(), 0., a.cos()));
+        props.push(tube(
+            [edge, edge - way * height * 0.012],
+            height * 0.0045,
+            STEEL,
+        ));
+        if open > 0.7 {
+            let age = (c.gesture_time() * 1.8 + f32::from(i) * 0.38).fract();
+            let drop = edge - Vec3::Y * height * age * age * 0.18;
+            props.push(Prop {
+                shape: PropShape::Sphere,
+                transform: Affine3A::from_scale_rotation_translation(
+                    vec3(0.012, 0.023, 0.012) * height,
+                    Quat::IDENTITY,
+                    drop,
+                ),
+                color: [0.55, 0.84, 1., (1. - age) * 0.92],
+            });
+            let mid = a + PI / f32::from(COUNT);
+            for j in 0..=c.umbrella_pattern() {
+                let r = 0.69 + j as f32 * 0.085;
+                let x = r * (1. - 0.07 * r * r);
+                let dot = canopy.transform_point3(vec3(
+                    mid.sin() * x,
+                    1.03 - r * r * (0.32 + 0.55 * r),
+                    mid.cos() * x,
+                ));
+                props.push(Prop {
+                    shape: PropShape::Sphere,
+                    transform: Affine3A::from_scale_rotation_translation(
+                        Vec3::splat(0.013 * height),
+                        turn,
+                        dot,
+                    ),
+                    color: [1., 0.76, 0.34, 1.],
+                });
+            }
+        }
+    }
     let tip = top + way * height * 0.03;
     props.push(tube([hand, tip], 0.0045 * height, STEEL));
     // The crook below the hand.
@@ -109,6 +165,32 @@ fn fan(c: &Controller, out: f32) -> Vec<Prop> {
         let points = [0.0, 0.42, 1.0]
             .map(|r| whole.transform_point3(vec3(angle.sin() * r, angle.cos() * r, 0.03)));
         props.push(tube(points, 0.0022 * height, WOOD));
+    }
+    for (x, y) in [(-0.51, 0.57), (0., 0.8), (0.46, 0.56)] {
+        for i in 0..5u8 {
+            let a = f32::from(i) * TAU / 5.;
+            let pos = vec3(x + 0.084 * a.sin(), y + 0.084 * a.cos(), 0.078);
+            props.push(Prop {
+                shape: PropShape::Sphere,
+                transform: whole
+                    * Affine3A::from_scale_rotation_translation(
+                        vec3(0.11, 0.17, 0.034),
+                        Quat::from_rotation_z(-a),
+                        pos,
+                    ),
+                color: [1., 0.68, 0.78, 1.],
+            });
+        }
+        props.push(Prop {
+            shape: PropShape::Sphere,
+            transform: whole
+                * Affine3A::from_scale_rotation_translation(
+                    Vec3::splat(0.086),
+                    Quat::IDENTITY,
+                    vec3(x, y, 0.097),
+                ),
+            color: CREAM,
+        });
     }
     props
 }
@@ -149,6 +231,22 @@ fn frost(c: &Controller, time: f32, out: f32) -> Vec<Prop> {
         let points = [end(from), end(from + 1.0 / f32::from(bits))];
         let color = if bit % 3 == 2 { STRIPE } else { WOOL };
         props.push(tube(points, 0.0135 * height * out, color));
+    }
+    for n in -3i8..=3 {
+        let x = f32::from(n) * 0.004;
+        let a = end(1.) + turn * Vec3::X * x * height * out;
+        let b = a + turn * vec3(x * 0.45 + sway, -0.028, 0.003) * height * out;
+        props.push(tube(
+            [a, b],
+            0.0018 * height * out,
+            if n % 2 == 0 { STRIPE } else { WOOL },
+        ));
+    }
+    for i in 0..12u8 {
+        let mid = end((f32::from(i) + 0.5) / 12.) + turn * Vec3::Z * 0.013 * height * out;
+        let v = [-1., 0., 1.]
+            .map(|s: f32| mid + turn * vec3(s * 0.006, s.abs() * 0.005, 0.) * height * out);
+        props.push(tube(v, height * 0.0016 * out, [0.97, 0.5, 0.44, 1.]));
     }
     // Little clouds in front of its mouth.
     for puff in 0..5_u8 {

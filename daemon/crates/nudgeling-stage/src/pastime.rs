@@ -26,7 +26,7 @@ const TURNS_TO: f32 = 0.42;
 const FEET_HANG: f32 = 0.1;
 
 const BRASS: [f32; 4] = [1., 0.74, 0.32, 1.];
-const COVER: [f32; 4] = [0.12, 0.22, 0.36, 1.0];
+pub(crate) const COVER: [f32; 4] = [0.12, 0.22, 0.36, 1.0];
 const PAPER: [f32; 4] = [0.97, 0.94, 0.86, 1.0];
 const CUP: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
 const TEA: [f32; 4] = [0.62, 0.36, 0.14, 1.0];
@@ -38,6 +38,8 @@ const CUSHION: [f32; 4] = [0.39, 0.25, 0.56, 1.0];
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
+    /// One design per activity, including when a gesture interrupts it.
+    design: usize,
     laptop_badge: badge::Badge,
     rng: crate::geom::Rng,
     /// What it watches, on the desktop.
@@ -73,6 +75,7 @@ impl Pastime {
     pub fn start(&mut self, activity: Activity, watched: Option<Vec2>, c: &mut Controller) {
         if self.doing != Some(activity) {
             self.stop(c);
+            self.design = self.rng.pick(3);
             if activity == Activity::Work {
                 self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
             }
@@ -174,8 +177,8 @@ impl Pastime {
                 }),
         );
         match activity {
-            Activity::Read => self.props.extend(book(&body, self.time, out)),
-            Activity::Tea => self.props.extend(tea(&body, self.time, out)),
+            Activity::Read => self.props.extend(book(&body, self.time, out, self.design)),
+            Activity::Tea => self.props.extend(tea(&body, self.time, out, self.design)),
             Activity::Fish => {
                 let floor = self.is_sitting.then_some(self.place.y);
                 self.props.extend(rod(&body, self.time, out, floor));
@@ -189,7 +192,8 @@ impl Pastime {
                 if pad < 0.0 {
                     self.props.extend(popcorn(&body, self.time, out * -pad));
                 } else if pad > 0.0 {
-                    self.props.extend(gamepad(&body, self.time, out * pad));
+                    self.props
+                        .extend(gamepad(&body, self.time, out * pad, self.design));
                 }
             }
             Activity::Sleep => {}
@@ -351,7 +355,8 @@ fn book_at() -> Affine3A {
     part(Vec3::ONE, Quat::from_rotation_x(0.61), BOOK)
 }
 
-fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+fn book(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
+    let cover_color = [COVER, [0.88, 0.18, 0.38, 1.], [0.22, 0.09, 0.41, 1.]][design];
     let whole = book_at() * Affine3A::from_scale(Vec3::splat(out));
     let leaf = |angle: f32, size: Vec3, lift: f32, color| {
         let half = part(size, Quat::IDENTITY, vec3(size.x * 0.5, 0.0, 0.0));
@@ -360,7 +365,7 @@ fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
     };
     let mut props = Vec::with_capacity(40);
     for (angle, front) in [(BEND, 1.), (PI - BEND, -1.)] {
-        props.push(leaf(angle, vec3(0.098, 0.144, 0.006), 0., COVER));
+        props.push(leaf(angle, vec3(0.098, 0.144, 0.006), 0., cover_color));
         props.push(leaf(angle, vec3(0.092, 0.136, 0.012), 0.009, PAPER));
         let cover = whole * Affine3A::from_rotation_y(angle);
         let mut detail = |x, y, z: f32, w, h, rotation, color| {
@@ -379,10 +384,58 @@ fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
             detail(0.05, side * 0.062, 0.004, 0.078, 0.0035, 0., BRASS);
             detail(0.05 + side * 0.039, 0., 0.004, 0.003, 0.125, 0., BRASS);
         }
-        detail(0.05, 0., 0.004, 0.037, 0.037, PI * 0.25, BRASS);
-        detail(0.05, 0., 0.006, 0.028, 0.028, PI * 0.25, COVER);
-        detail(0.05, 0., 0.008, 0.009, 0.029, 0., PAPER);
-        detail(0.05, 0., 0.008, 0.022, 0.007, 0., PAPER);
+        match design {
+            1 => {
+                // A manga jacket with a title strip and a little cat.
+                detail(0.05, 0.041, 0.005, 0.066, 0.022, 0., PAPER);
+                for i in -2i8..=2 {
+                    detail(
+                        0.05 + f32::from(i) * 0.012,
+                        0.041,
+                        0.007,
+                        0.006,
+                        0.015,
+                        0.18,
+                        COVER,
+                    );
+                }
+                for s in [-1., 1.] {
+                    detail(0.05 + s * 0.017, 0.005, 0.005, 0.017, 0.019, 0.7, PAPER);
+                    detail(0.05 + s * 0.011, -0.009, 0.009, 0.005, 0.011, 0., COVER);
+                }
+                detail(0.05, -0.012, 0.007, 0.05, 0.035, 0., PAPER);
+            }
+            2 => {
+                let pulse = 0.75 + 0.22 * (time * 2.8).sin();
+                for i in 0..6u8 {
+                    let a = f32::from(i) * PI / 3.;
+                    detail(
+                        0.05 + a.sin() * 0.025,
+                        a.cos() * 0.025,
+                        0.006,
+                        0.023,
+                        0.005,
+                        -a,
+                        [0.3, pulse, 1., 1.],
+                    );
+                }
+                detail(
+                    0.05,
+                    0.,
+                    0.007,
+                    0.017,
+                    0.017,
+                    PI * 0.25,
+                    [pulse, 1., 1., 1.],
+                );
+            }
+            _ => {
+                detail(0.05, 0., 0.004, 0.037, 0.037, PI * 0.25, BRASS);
+                detail(0.05, 0., 0.006, 0.028, 0.028, PI * 0.25, COVER);
+                detail(0.05, 0., 0.008, 0.009, 0.029, 0., PAPER);
+                detail(0.05, 0., 0.008, 0.022, 0.007, 0., PAPER);
+            }
+        }
         for n in 0..5u8 {
             detail(
                 0.048,
@@ -424,6 +477,17 @@ fn book(body: &Body, time: f32, out: f32) -> Vec<Prop> {
     props
 }
 
+/// At rest, with the same handle and saucer as when drinking.
+pub(crate) fn table_cup(frame: Affine3A, height: f32) -> Vec<Prop> {
+    let body = Body {
+        frame: frame * Affine3A::from_translation(-SAUCER),
+        height,
+    };
+    let mut props = tea(&body, 0., 1., 0);
+    props.retain(|p| p.color[3] >= 1.);
+    props
+}
+
 // --- Tea ----------------------------------------------------------------------
 
 const SAUCER: Vec3 = vec3(0.03, -0.315, 0.19);
@@ -447,7 +511,7 @@ fn cup_at(time: f32) -> Affine3A {
     )
 }
 
-fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+fn tea(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
     let grown = Affine3A::from_scale(Vec3::splat(out));
     let cup = cup_at(time) * grown;
     let round = |whole: Affine3A, size: Vec3, y: f32, color| {
@@ -455,7 +519,11 @@ fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         body.prop(PropShape::Cylinder, whole * at, color)
     };
     let saucer = part(Vec3::ONE, Quat::IDENTITY, SAUCER) * grown;
-    let indigo = [0.22, 0.16, 0.42, 1.];
+    let indigo = [
+        [0.22, 0.16, 0.42, 1.],
+        [0.06, 0.5, 0.47, 1.],
+        [0.83, 0.24, 0.4, 1.],
+    ][design];
     let handle = (0..=16u8).map(|i| {
         let (sin, cos) = (PI * f32::from(i) / 16.).sin_cos();
         cup.transform_point3(vec3(-0.026 - 0.019 * sin, 0.017 * cos, 0.))
@@ -486,6 +554,19 @@ fn tea(body: &Body, time: f32, out: f32) -> Vec<Prop> {
             ),
             BRASS,
         ));
+    }
+    if design != 0 {
+        for side in [-1., 1.] {
+            props.push(body.prop(
+                PropShape::Sphere,
+                cup * part(
+                    vec3(0.008, 0.008, 0.008),
+                    Quat::IDENTITY,
+                    vec3(side * 0.019, 0.01, 0.025),
+                ),
+                CUP,
+            ));
+        }
     }
     // Steam rises from the moving cup and dissipates before it reaches the face.
     let origin = cup.transform_point3(Vec3::Y * 0.028);
@@ -670,6 +751,28 @@ fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         let at = vec3(sin, 0.0, cos) * BUCKET_WIDE * 0.42;
         props.push(round(vec3(0.018, BUCKET_HIGH * 1.01, 0.018), at, PAPER_RED));
     }
+    for y in [-0.048, 0.049] {
+        props.push(round(vec3(0.098, 0.006, 0.098), Vec3::Y * y, BRASS));
+    }
+    for angle in [0., PI / 3., -PI / 3.] {
+        props.push(body.prop(
+            PropShape::Cube,
+            whole
+                * part(
+                    vec3(0.009, 0.042, 0.005),
+                    Quat::from_rotation_z(angle),
+                    Vec3::Z * 0.046,
+                ),
+            BRASS,
+        ));
+    }
+    // A fresh helping after the controller is put away.
+    let eaten = ((time % (EATS_S + PLAYS_S)) / EATS_S).min(1.);
+    props.push(round(
+        vec3(0.085, 0.003, 0.085),
+        Vec3::Y * 0.051,
+        [0.36, 0.14, 0.07, 1.],
+    ));
     // A heap: one in the middle, two rings around it.
     for piece in 0..14_u8 {
         let (ring, turn) = match piece {
@@ -682,7 +785,11 @@ fn popcorn(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         let uneven = 0.004 * f32::from(piece * 5 % 3);
         let high = BUCKET_HIGH * 0.5 + 0.022 * (1.0 - ring) + uneven;
         let at = whole.transform_point3(vec3(sin * wide, high, cos * wide));
-        props.push(corn(at, 0.027 * out));
+        if eaten < 0.6 + f32::from(piece) * 0.03 {
+            let center = at - Vec3::Y * 0.025 * eaten * out;
+            props.push(corn(center, 0.023 * out));
+            props.push(corn(center + vec3(0.008, 0.008, 0.) * out, 0.015 * out));
+        }
     }
     // In its fingers until it is in the mouth.
     let t = time % THRILL_S % SNACK_S;
@@ -735,18 +842,14 @@ fn grip_at(time: f32, side: f32) -> Vec3 {
     pad_at(time).transform_point3(vec3(0.062 * side, -0.004 - press, -0.03))
 }
 
-fn gamepad(body: &Body, time: f32, out: f32) -> Vec<Prop> {
+fn gamepad(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
+    let shell = [PAD_CASE, [0.32, 0.15, 0.59, 1.], [0.03, 0.42, 0.49, 1.]][design];
     let whole = pad_at(time) * Affine3A::from_scale(Vec3::splat(out));
     let solid = |shape: PropShape, size: Vec3, at: Vec3, color| {
         body.prop(shape, whole * part(size, Quat::IDENTITY, at), color)
     };
     let mut props = vec![
-        solid(
-            PropShape::Cube,
-            vec3(0.1, 0.022, 0.05),
-            Vec3::ZERO,
-            PAD_CASE,
-        ),
+        solid(PropShape::Cube, vec3(0.1, 0.022, 0.05), Vec3::ZERO, shell),
         // The light on the side of the screen.
         solid(
             PropShape::Cube,
@@ -761,7 +864,7 @@ fn gamepad(body: &Body, time: f32, out: f32) -> Vec<Prop> {
             PropShape::Sphere,
             vec3(0.052, 0.028, 0.056),
             round,
-            PAD_CASE,
+            shell,
         ));
         let handle = [
             vec3(0.052, 0.0, -0.01),
@@ -770,6 +873,12 @@ fn gamepad(body: &Body, time: f32, out: f32) -> Vec<Prop> {
         ]
         .map(|p| whole.transform_point3(p * vec3(side, 1.0, 1.0)));
         props.push(body.tube(handle, 0.0125 * PAD_SIZE * out, PAD_DARK));
+        props.push(solid(
+            PropShape::Sphere,
+            vec3(0.04, 0.032, 0.056),
+            vec3(side * 0.062, -0.009, -0.033),
+            shell,
+        ));
         let trigger = vec3(0.045 * side, 0.004, 0.026);
         props.push(solid(
             PropShape::Cube,
@@ -792,6 +901,16 @@ fn gamepad(body: &Body, time: f32, out: f32) -> Vec<Prop> {
             vec3(0.015, 0.004, 0.015),
             cap,
             PAD_DARK,
+        ));
+    }
+    for i in -3i8..=3 {
+        let phase = time * 3. + f32::from(i) * 0.6;
+        let rgb = [0., 2.1, 4.2].map(|shift| 0.59 + 0.4 * (phase + shift).sin());
+        props.push(solid(
+            PropShape::Cube,
+            vec3(0.008, 0.006, 0.004),
+            vec3(f32::from(i) * 0.008, -0.004, 0.027),
+            [rgb[0], rgb[1], rgb[2], 1.],
         ));
     }
     let buttons = [Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z, Vec3::X];
@@ -1197,6 +1316,29 @@ mod tests {
         assert_eq!(sound, Some(FoleySound::Key));
         assert!((10..=25).contains(&keys), "{keys}");
         assert_eq!(count(Activity::Watch, 20.0), (0, None));
+    }
+
+    #[test]
+    fn variants_keep_their_design_and_the_popcorn_runs_low() {
+        let (mut c, _) = controller_and_rig();
+        let mut p = Pastime {
+            rng: crate::geom::Rng::new(53),
+            ..Pastime::default()
+        };
+        for activity in [Activity::Read, Activity::Tea, Activity::Watch] {
+            let mut seen = [false; 3];
+            for _ in 0..30 {
+                p.start(activity, None, &mut c);
+                let pick = p.design;
+                seen[pick] = true;
+                p.start(activity, None, &mut c);
+                assert_eq!(pick, p.design);
+                p.stop(&mut c);
+            }
+            assert!(seen.into_iter().all(|b| b));
+        }
+        let body = Body::of(&c);
+        assert!(popcorn(&body, 0., 1.).len() > popcorn(&body, EATS_S - 1., 1.).len());
     }
 
     #[test]

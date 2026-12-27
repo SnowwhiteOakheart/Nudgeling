@@ -41,6 +41,7 @@ const DIE_TILT: (f32, f32) = (0.16, -0.2);
 pub struct CoinToss {
     /// `true`: heads.
     side: Option<bool>,
+    silver: bool,
     /// Since the hand moves (s).
     time: Option<f32>,
     has_told: bool,
@@ -50,6 +51,7 @@ impl CoinToss {
     pub fn start(&mut self, heads: bool, closeup: &mut Closeup, c: &mut Controller) {
         *self = Self {
             side: Some(heads),
+            silver: Rng::default().pick(2) == 1,
             ..Self::default()
         };
         closeup.come(c);
@@ -121,7 +123,9 @@ impl CoinToss {
         let (Some(heads), Some(time)) = (self.side, self.time) else {
             return Vec::new();
         };
-        coin_at(time, c).map_or_else(Vec::new, |at| coin(at, heads, c.rig().height()))
+        coin_at(time, c).map_or_else(Vec::new, |at| {
+            coin(at, heads, c.rig().height(), self.silver)
+        })
     }
 }
 
@@ -150,7 +154,7 @@ fn coin_at(time: f32, c: &Controller) -> Option<Affine3A> {
     Some(Affine3A::from_mat3_translation(turn, at))
 }
 
-fn coin(at: Affine3A, heads: bool, height: f32) -> Vec<Prop> {
+fn coin(at: Affine3A, heads: bool, height: f32, silver: bool) -> Vec<Prop> {
     let whole = at * Affine3A::from_scale(Vec3::splat(height));
     let part = |shape, size: Vec3, turn: Quat, at: Vec3, color| Prop {
         shape,
@@ -158,33 +162,68 @@ fn coin(at: Affine3A, heads: bool, height: f32) -> Vec<Prop> {
         color,
     };
     let flat = Quat::IDENTITY;
+    let (metal, shadow) = if silver {
+        ([0.85, 0.91, 0.99, 1.], [0.26, 0.32, 0.47, 1.])
+    } else {
+        (GOLD, DARK_GOLD)
+    };
     let rim = vec3(COIN, COIN_THICK, COIN);
     let inner = vec3(COIN * 0.84, COIN_THICK + 0.0012, COIN * 0.84);
     let mut props = vec![
-        part(PropShape::Cylinder, rim, flat, Vec3::ZERO, DARK_GOLD),
-        part(PropShape::Cylinder, inner, flat, Vec3::ZERO, GOLD),
+        part(PropShape::Cylinder, rim, flat, Vec3::ZERO, shadow),
+        part(PropShape::Cylinder, inner, flat, Vec3::ZERO, metal),
     ];
+    for n in 0..32u8 {
+        let a = TAU * f32::from(n) / 32.;
+        let q = Quat::from_rotation_y(a);
+        props.push(part(
+            PropShape::Cube,
+            vec3(0.002, COIN_THICK, 0.002),
+            q,
+            q * Vec3::Z * COIN * 0.49,
+            metal,
+        ));
+    }
     for (is_head, up) in [(heads, 1.0), (!heads, -1.0)] {
         // On the lower side it is turned over the edge.
         let on = |x: f32, z: f32| vec3(x, up * COIN_THICK * 0.62, z * up) * vec3(COIN, 1.0, COIN);
-        let thin = COIN_THICK * 0.6;
         if is_head {
-            let head = vec3(COIN * 0.3, thin, COIN * 0.34);
-            let chest = vec3(COIN * 0.54, thin, COIN * 0.26);
-            props.push(part(
-                PropShape::Sphere,
-                head,
-                flat,
-                on(0.0, -0.13),
-                DARK_GOLD,
-            ));
-            props.push(part(
-                PropShape::Sphere,
-                chest,
-                flat,
-                on(0.0, 0.19),
-                DARK_GOLD,
-            ));
+            // The cat ears, visor and smiling eyes of the app icon.
+            let mut emboss = |path: &[(f32, f32)], color, r: f32| {
+                props.push(crate::weather_props::tube(
+                    path.iter().map(|&(x, z)| whole.transform_point3(on(x, z))),
+                    COIN * r * height,
+                    color,
+                ));
+            };
+            for s in [-1., 1.] {
+                emboss(
+                    &[(s * 0.1, -0.16), (s * 0.27, -0.29), (s * 0.28, -0.03)],
+                    shadow,
+                    0.027,
+                );
+                emboss(
+                    &[(s * 0.055, 0.042), (s * 0.12, -0.014), (s * 0.19, 0.035)],
+                    shadow,
+                    0.026,
+                );
+            }
+            emboss(
+                &[
+                    (-0.27, -0.05),
+                    (-0.12, -0.16),
+                    (0.1, -0.16),
+                    (0.28, -0.05),
+                    (0.28, 0.1),
+                    (0.14, 0.23),
+                    (-0.14, 0.23),
+                    (-0.27, 0.1),
+                    (-0.27, -0.05),
+                ],
+                shadow,
+                0.033,
+            );
+            emboss(&[(-0.06, 0.114), (0., 0.15), (0.06, 0.114)], shadow, 0.02);
         } else {
             // A one.
             props.push(Prop {
@@ -196,7 +235,7 @@ fn coin(at: Affine3A, heads: bool, height: f32) -> Vec<Prop> {
                     radius: COIN * 0.055 * height,
                 },
                 transform: Affine3A::IDENTITY,
-                color: DARK_GOLD,
+                color: shadow,
             });
         }
     }
@@ -214,6 +253,7 @@ struct Die {
 #[derive(Debug, Default)]
 pub struct DiceRoll {
     dice: Vec<Die>,
+    finish: usize,
     time: f32,
     has_told: bool,
     rng: Rng,
@@ -221,6 +261,7 @@ pub struct DiceRoll {
 
 impl DiceRoll {
     pub fn start(&mut self, numbers: &[u8]) {
+        self.finish = self.rng.pick(3);
         self.dice = numbers
             .iter()
             .filter(|n| (1..=6).contains(*n))
@@ -310,11 +351,10 @@ impl DiceRoll {
                 * Quat::from_rotation_y(DIE_TILT.1)
                 * shows(die.number);
             let size = edge * lerp(0.2, 1.0, grown);
-            props.extend(cube(Affine3A::from_scale_rotation_translation(
-                Vec3::splat(size),
-                turn,
-                at,
-            )));
+            props.extend(cube(
+                Affine3A::from_scale_rotation_translation(Vec3::splat(size), turn, at),
+                self.finish,
+            ));
         }
         props
     }
@@ -341,39 +381,99 @@ fn shows(number: u8) -> Quat {
     }
 }
 
-/// A die with the edge 1.
-fn cube(whole: Affine3A) -> Vec<Prop> {
-    const FAR: f32 = 0.26;
+/// Rounded edges and a recessed well under every pip. The centre of
+/// each face stays flat, only its last tenth curls around the edge.
+fn die_mesh() -> std::sync::Arc<nudgeling_figure::rig::PropMesh> {
+    let mut mesh = nudgeling_figure::rig::PropMesh::default();
+    for n in 1..=6 {
+        let turn = shows(n).inverse();
+        let edge = [-0.5, -0.45, -0.4, -0.13, 0.13, 0.4, 0.45, 0.5];
+        let round = |x, y| {
+            let p = vec3(x, y, 0.5);
+            let center = p.clamp(Vec3::splat(-0.4), Vec3::splat(0.4));
+            turn * (center + (p - center).normalize() * 0.1)
+        };
+        for x in edge.windows(2) {
+            for y in edge.windows(2) {
+                let mid = vec3((x[0] + x[1]) * 0.5, (y[0] + y[1]) * 0.5, 0.);
+                let pip = pips(n).any(|p| p.distance(mid) < 0.02);
+                if !pip {
+                    crate::weather_props::quad(
+                        &mut mesh,
+                        [
+                            round(x[0], y[0]),
+                            round(x[1], y[0]),
+                            round(x[1], y[1]),
+                            round(x[0], y[1]),
+                        ],
+                    );
+                    continue;
+                }
+                let ray = |i: u8| {
+                    let (s, c) = (TAU * f32::from(i) / 16.).sin_cos();
+                    let d = vec3(c, s, 0.);
+                    let outer = vec3(d.x * (x[1] - x[0]), d.y * (y[1] - y[0]), 0.) * 0.5
+                        / c.abs().max(s.abs());
+                    [
+                        turn * (mid + outer + Vec3::Z * 0.5),
+                        turn * (mid + d * 0.098 + Vec3::Z * 0.5),
+                        turn * (mid + d * 0.082 + Vec3::Z * 0.48),
+                    ]
+                };
+                for i in 0..16 {
+                    let a = ray(i);
+                    let b = ray(i + 1);
+                    for j in 0..2 {
+                        crate::weather_props::quad(&mut mesh, [a[j], b[j], b[j + 1], a[j + 1]]);
+                    }
+                }
+            }
+        }
+    }
+    std::sync::Arc::new(mesh)
+}
+
+fn pips(number: u8) -> impl Iterator<Item = Vec3> {
+    [
+        (number % 2 == 1, 0., 0.),
+        (number > 1, -1., 1.),
+        (number > 1, 1., -1.),
+        (number > 3, 1., 1.),
+        (number > 3, -1., -1.),
+        (number == 6, -1., 0.),
+        (number == 6, 1., 0.),
+    ]
+    .into_iter()
+    .filter_map(|(on, x, y)| on.then_some(vec3(x, y, 0.) * 0.265))
+}
+
+fn cube(whole: Affine3A, finish: usize) -> Vec<Prop> {
+    static DIE_MESH: std::sync::LazyLock<std::sync::Arc<nudgeling_figure::rig::PropMesh>> =
+        std::sync::LazyLock::new(die_mesh);
+    let (color, ink) = [
+        (IVORY, PIP),
+        ([0.18, 0.09, 0.33, 1.], GOLD),
+        ([0.05, 0.42, 0.43, 1.], IVORY),
+    ][finish];
     let mut props = vec![Prop {
-        shape: PropShape::Cube,
+        shape: PropShape::Mesh(std::sync::Arc::clone(&DIE_MESH)),
         transform: whole,
-        color: IVORY,
+        color,
     }];
     for number in 1..=6_u8 {
         let on = shows(number).inverse();
-        let mut pip = |x: f32, y: f32| {
-            let at = on * vec3(x * FAR, y * FAR, 0.5);
-            let size = Vec3::new(0.19, 0.19, 0.03);
+        for center in pips(number) {
+            let at = on * (center + Vec3::Z * 0.474);
             props.push(Prop {
-                shape: PropShape::Sphere,
-                transform: whole * Affine3A::from_scale_rotation_translation(size, on, at),
-                color: PIP,
+                shape: PropShape::Cylinder,
+                transform: whole
+                    * Affine3A::from_scale_rotation_translation(
+                        vec3(0.17, 0.012, 0.17),
+                        on * Quat::from_rotation_x(PI * 0.5),
+                        at,
+                    ),
+                color: ink,
             });
-        };
-        if number % 2 == 1 {
-            pip(0.0, 0.0);
-        }
-        if number > 1 {
-            pip(-1.0, 1.0);
-            pip(1.0, -1.0);
-        }
-        if number > 3 {
-            pip(1.0, 1.0);
-            pip(-1.0, -1.0);
-        }
-        if number == 6 {
-            pip(-1.0, 0.0);
-            pip(1.0, 0.0);
         }
     }
     props
@@ -391,7 +491,7 @@ mod tests {
             assert!((side_of(number) + side_of(7 - number)).length() < 1e-6);
             // As many pips in front as it says.
             let turned = Affine3A::from_quat(shows(number));
-            let pips = cube(turned)
+            let pips = cube(turned, 0)
                 .iter()
                 .filter(|p| p.transform.translation.z > 0.4)
                 .count();
