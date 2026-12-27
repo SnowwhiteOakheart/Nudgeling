@@ -286,7 +286,8 @@ impl State {
         DaemonToStage::Notepad {
             is_writing: self.writing.as_ref().is_some_and(|(id, _)| is_open(*id)),
             can_undo: self.written.as_ref().is_some_and(|w| is_open(w.sheet)),
-            is_reading: self.reading.as_ref().is_some_and(|(id, _)| is_open(*id)),
+            // Whichever it is: it can be stopped from every sheet.
+            is_reading: self.reading.is_some(),
             sheets: (self.pad.sheets.iter())
                 .map(|sheet| SheetItem {
                     id: sheet.id,
@@ -477,6 +478,14 @@ impl Notepad {
         })
     }
 
+    /// Whether there is anything on the sheet on top to read aloud.
+    #[must_use]
+    pub fn has_words(&self) -> bool {
+        let state = self.lock();
+        let top = state.pad.sheets.first();
+        top.is_some_and(|sheet| !aloud::pieces(&sheet.text).is_empty())
+    }
+
     /// The figure stops reading aloud.
     pub fn stop_reading(&self) {
         if let Some((_, stop)) = &self.lock().reading {
@@ -662,7 +671,7 @@ mod tests {
     async fn reads_a_sheet_or_the_marked_part_until_it_is_stopped() {
         let pad = Notepad::load(StageHub::new(), None);
         let id = open(&pad).id;
-        assert!(pad.read(id, None).is_none(), "nothing is on it");
+        assert!(pad.read(id, None).is_none() && !pad.has_words(), "nothing");
         pad.add("Milch\nEier");
         let id = open(&pad).id;
         let part = Some(SheetPart { from: 6, to: 10 });
@@ -670,6 +679,15 @@ mod tests {
         let reading = pad.read(id, None).expect("all");
         assert_eq!(reading.pieces, ["Milch", "Eier"]);
         assert!(pad.read(id, None).is_none(), "it reads already");
+        assert!(pad.open(None) && !pad.has_words());
+        let told = pad.lock().message();
+        assert!(matches!(
+            told,
+            DaemonToStage::Notepad {
+                is_reading: true,
+                ..
+            }
+        ));
         pad.stop_reading();
         assert!(reading.stop.is_cancelled());
         drop(reading);

@@ -9,34 +9,56 @@ fn goes_on(line: &str, next: &str) -> bool {
     !line.trim_end().ends_with(ends) && next.starts_with(char::is_lowercase)
 }
 
-/// The line without the sign of a list, a heading or a quotation.
-fn plain(line: &str) -> String {
+/// The line without the sign of a list, a heading or a quotation, and whether
+/// it stands for itself because of that.
+fn plain(line: &str) -> (String, bool) {
     let mut line = line.trim();
+    if line.chars().all(|c| "-+*_=".contains(c)) {
+        // Only a rule between two parts.
+        return (String::new(), true);
+    }
+    let mut stands_alone = false;
     loop {
         // Only as a sign of its own: "-5 degrees" stays below zero.
-        let is_sign = |rest: &str| rest.is_empty() || rest.starts_with([' ', '\t', '-', '+']);
-        let rest = line
-            .strip_prefix(['-', '+'])
-            .filter(|rest| is_sign(rest))
-            .or_else(|| line.strip_prefix(['•', '#', '>']));
-        let Some(rest) = rest else { break };
+        let is_sign = |rest: &str| rest.is_empty() || rest.starts_with(char::is_whitespace);
+        let item = line
+            .strip_prefix(['-', '+', '*', '•'])
+            .or_else(|| {
+                let rest = line.trim_start_matches('#');
+                (rest.len() < line.len()).then_some(rest)
+            })
+            .filter(|rest| is_sign(rest));
+        let quoted = || line.strip_prefix('>').filter(|rest| !starts_a_number(rest));
+        let Some(rest) = item.or_else(quoted) else {
+            break;
+        };
+        stands_alone |= item.is_some();
         line = rest.trim_start();
     }
-    let line = ["[ ]", "[x]", "[X]"]
+    let line = ["[ ]", "[x]", "[X]", "[]"]
         .iter()
         .find_map(|sign| line.strip_prefix(sign))
         .unwrap_or(line);
     // Between two stars there would be something to do instead of to say.
-    line.replace('*', "").trim().to_owned()
+    let line = line.replace(" * ", " × ").replace('*', "");
+    (line.trim().to_owned(), stands_alone)
+}
+
+fn starts_a_number(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_digit())
 }
 
 /// `text` in the pieces it is spoken in.
 #[must_use]
 pub fn pieces(text: &str) -> Vec<String> {
     let mut paragraphs: Vec<String> = Vec::new();
-    let mut is_open = false;
-    for line in text.lines().map(plain) {
-        match paragraphs.last_mut().filter(|_| is_open) {
+    let (mut is_open, mut was_quoted) = (false, false);
+    for whole in text.lines() {
+        let (line, stands_alone) = plain(whole);
+        let is_quoted = whole.trim_start().starts_with('>');
+        let goes_with = is_open && !stands_alone && is_quoted == was_quoted;
+        was_quoted = is_quoted;
+        match paragraphs.last_mut().filter(|_| goes_with) {
             Some(last) if goes_on(last, &line) => {
                 last.push(' ');
                 last.push_str(&line);
@@ -44,7 +66,8 @@ pub fn pieces(text: &str) -> Vec<String> {
             _ if !line.is_empty() => paragraphs.push(line.clone()),
             _ => {}
         }
-        is_open = !line.is_empty();
+        // An entry of a list may go on in the next line, a heading does not.
+        is_open = !line.is_empty() && !whole.trim_start().starts_with('#');
     }
     let mut pieces = Vec::new();
     for paragraph in paragraphs {
@@ -79,5 +102,14 @@ mod tests {
             pieces("-5 Grad.\n- -3 Grad.\n+49 ist Deutschland.\n+ [X] Brot"),
             ["-5 Grad.", "-3 Grad.", "+49 ist Deutschland.", "Brot"]
         );
+        assert_eq!(
+            pieces("- einkaufen\n- kochen\n  und essen\n* putzen\n- [] lesen"),
+            ["einkaufen", "kochen und essen", "putzen", "lesen"]
+        );
+        assert_eq!(
+            pieces("# Rechnen\n3 * 4 = 12\n> das hat\n> sie gesagt"),
+            ["Rechnen", "3 × 4 = 12", "das hat sie gesagt"]
+        );
+        assert_eq!(pieces("--flag hilft"), ["--flag hilft"]);
     }
 }

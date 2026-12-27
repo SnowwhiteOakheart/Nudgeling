@@ -143,9 +143,11 @@ where
             None => {
                 let rest = self.decoder.finish().map_err(protocol)?;
                 self.say(rest);
-                if self.decoder.is_done() {
+                if self.decoder.has_error() {
+                    // Told below, and nothing after it.
+                } else if self.decoder.is_done() {
                     self.end();
-                } else if !self.decoder.has_error() {
+                } else {
                     // What came so far was said; nothing is done with it.
                     let why = "the stream ended in the middle of the answer";
                     return Err(LlmError::Protocol(why.into()));
@@ -263,6 +265,12 @@ mod tests {
             read(with("")).await,
             ("Ja".into(), 0, None, true),
             "the server died"
+        );
+        let refused = r#"data: {"error":{"message":"overloaded"}}"#;
+        assert_eq!(
+            read(with(refused)).await,
+            ("Ja".into(), 0, None, true),
+            "without an end of the line"
         );
     }
 

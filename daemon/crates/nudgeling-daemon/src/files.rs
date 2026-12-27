@@ -26,6 +26,11 @@ const MOST_CHARS: usize = 16_000;
 const MOST_BYTES: u64 = 4 * MOST_CHARS as u64;
 /// Documents have to be read whole before anything can be found in them.
 const DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
+/// Unpacked, of all parts of an office document together: a small file can
+/// hold any amount.
+const UNPACKED_BYTES: u64 = 16 * 1024 * 1024;
+/// Until it is read. A drive may hang.
+const READS_FOR: Duration = Duration::from_secs(30);
 const PATIENCE: Duration = Duration::from_secs(90);
 /// The search ends after so many names or this time.
 const MOST_ENTRIES: usize = 80_000;
@@ -33,6 +38,10 @@ const SEARCHES_FOR: Duration = Duration::from_secs(4);
 const MOST_LEVELS: usize = 8;
 /// Names shown of a folder.
 const MOST_LISTED: usize = 150;
+/// ... and looked at.
+const MOST_IN_FOLDER: usize = 20_000;
+/// Links that lead to links.
+const MOST_LINKS: usize = 16;
 
 /// Never searched: full of files nobody wrote.
 const SKIPPED: [&str; 5] = [
@@ -42,21 +51,27 @@ const SKIPPED: [&str; 5] = [
     "library",
     "__pycache__",
 ];
-const SECRET_FOLDERS: [&str; 5] = [".ssh", ".gnupg", ".aws", ".azure", ".kube"];
-#[rustfmt::skip]
-const SECRET_NAMES: [&str; 13] = [
-    "login data", "cookies", "key4.db", "logins.json", "wallet.dat", "credentials", "credentials.json",
-    ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", "secrets.toml",
+const SECRET_FOLDERS: [&str; 7] = [
+    ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", "gcloud",
 ];
 #[rustfmt::skip]
-const SECRET_KINDS: [&str; 10] = [
-    "pem", "key", "pfx", "p12", "kdbx", "kdb", "ppk", "jks", "keystore", "gpg",
+const SECRET_NAMES: [&str; 23] = [
+    "login data", "cookies", "key4.db", "logins.json", "wallet.dat", "credentials", "credentials.json",
+    ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", "secrets.toml",
+    "local state", "web data", "cookies.sqlite", "cert9.db", "credentials.toml", "credentials.db",
+    "access_tokens.db", ".pgpass", "pgpass.conf", ".my.cnf",
+];
+#[rustfmt::skip]
+const SECRET_KINDS: [&str; 11] = [
+    "pem", "key", "pfx", "p12", "kdbx", "kdb", "ppk", "jks", "keystore", "gpg", "asc",
 ];
 
 /// Where the user keeps files.
 #[derive(Debug, Clone, Default)]
 pub struct Files {
     folders: Vec<PathBuf>,
+    /// Folders nobody looks into.
+    closed: Vec<PathBuf>,
 }
 
 /// What is in a file.
@@ -78,12 +93,26 @@ fn kind_of(path: &Path) -> String {
     path.extension().map(lower).unwrap_or_default()
 }
 
+/// Whether only a model that sees can tell what is in it.
+#[must_use]
+pub fn is_picture(path: &Path) -> bool {
+    ["png", "jpg", "jpeg"].contains(&kind_of(path).as_str())
+}
+
 /// Keys and password stores.
 fn is_secret(path: &Path) -> bool {
     let name = name_of(path);
-    let is_key =
-        name.starts_with(".env") || name.starts_with("id_rsa") || name.starts_with("id_ed");
+    let is_key = [".env", "id_rsa", "id_ed", "id_ecdsa", "id_dsa"]
+        .iter()
+        .any(|start| name.starts_with(start));
+    // What the system tells about running programs, and devices.
+    let is_system = cfg!(unix)
+        && ["/proc", "/sys", "/dev"]
+            .iter()
+            .any(|place| path.starts_with(place));
     is_key
+        || is_system
+        || path.ends_with("gh/hosts.yml")
         || SECRET_NAMES.contains(&name.as_str())
         || SECRET_KINDS.contains(&kind_of(path).as_str())
         || path
@@ -130,6 +159,49 @@ fn is_elsewhere(wanted: &str) -> bool {
     is_slash(letters.next()) && is_slash(letters.next())
 }
 
+/// Whether a link on the way to `path` leads to another computer. Only asks for
+/// what is here: following such a link would call the other one.
+fn leads_elsewhere(path: &Path, links: usize) -> bool {
+    let mut so_far = PathBuf::new();
+    for part in path.components() {
+        so_far.push(part);
+        if !matches!(part, Component::Normal(_)) {
+            continue;
+        }
+        let Ok(target) = fs::read_link(&so_far) else {
+            continue;
+        };
+        let target = without_prefix(target);
+        if links == 0 || is_elsewhere(&target.to_string_lossy()) {
+            return true;
+        }
+        // What it leads to may be a link as well, or lie behind one.
+        so_far.pop();
+        so_far.push(target);
+        if leads_elsewhere(&so_far, links - 1) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Windows puts `\\?\` before a path it has followed. Of a drive here nothing is
+/// lost without it.
+fn without_prefix(path: PathBuf) -> PathBuf {
+    let is_drive = |rest: &str| rest.as_bytes().get(1) == Some(&b':');
+    let short = path
+        .to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| is_drive(rest))
+        .map(PathBuf::from);
+    short.unwrap_or(path)
+}
+
+/// Where `path` really is, whatever links lead there.
+fn real(path: &Path) -> std::io::Result<PathBuf> {
+    fs::canonicalize(path).map(without_prefix)
+}
+
 /// Whether it names a hidden part of a file, like `key.pem::$DATA`, whose
 /// ending tells nothing.
 fn is_stream(path: &Path) -> bool {
@@ -144,7 +216,19 @@ impl Files {
     /// Those in `folders`, the most important first.
     #[must_use]
     pub const fn new(folders: Vec<PathBuf>) -> Self {
-        Self { folders }
+        Self {
+            folders,
+            closed: Vec::new(),
+        }
+    }
+
+    /// Never looks into `folder`, like that of Nudgeling itself: its files open
+    /// the door to everything else.
+    #[must_use]
+    pub fn without(mut self, folder: &Path) -> Self {
+        self.closed
+            .push(real(folder).unwrap_or_else(|_| folder.to_owned()));
+        self
     }
 
     /// The file or folder that the user means by `wanted`, a name or a path
@@ -155,19 +239,23 @@ impl Files {
     pub fn find(&self, wanted: &str) -> Result<PathBuf, String> {
         const CLOSED: &str = "that holds keys or passwords, and you never look into those; tell \
             the user";
+        const ELSEWHERE: &str = "you only read files on this computer";
         let wanted = wanted.trim().trim_matches(['"', '„', '“', '”']).trim();
         if wanted.is_empty() {
             return Err("'file' is required".into());
         }
         // Before anything is looked at: that alone would call the other one.
         if is_elsewhere(wanted) {
-            return Err("you only read files on this computer".into());
+            return Err(ELSEWHERE.into());
         }
         let path = Path::new(wanted);
         if is_stream(path) {
             return Err(CLOSED.into());
         }
         let found = if path.is_absolute() {
+            if leads_elsewhere(path, MOST_LINKS) {
+                return Err(ELSEWHERE.into());
+            }
             path.exists().then(|| path.to_owned())
         } else {
             self.search(wanted)
@@ -176,12 +264,16 @@ impl Files {
             "there is no such file in the user's folders; tell the user and ask for its exact \
              name or where it is",
         )?;
-        // A link may lead somewhere else.
-        let real = fs::canonicalize(&found).unwrap_or_else(|_| found.clone());
-        if is_secret(&found) || is_secret(&real) {
+        // A link may lead somewhere else, and so may a drive.
+        let real = real(&found).map_err(|_| "that cannot be opened; tell the user")?;
+        if is_elsewhere(&real.to_string_lossy()) {
+            return Err(ELSEWHERE.into());
+        }
+        let is_closed = self.closed.iter().any(|folder| real.starts_with(folder));
+        if is_closed || is_secret(&found) || is_secret(&real) {
             return Err(CLOSED.into());
         }
-        Ok(found)
+        Ok(real)
     }
 
     fn known(&self, wanted: &str) -> Option<PathBuf> {
@@ -204,8 +296,10 @@ impl Files {
             return None;
         }
         let (places, name) = wanted.rsplit_once('/').unwrap_or(("", wanted));
-        if let Some(folder) = self.known(name) {
-            return Some(folder);
+        // "project/documents" is another one, if there is one.
+        let known = self.known(name);
+        if places.is_empty() && known.is_some() {
+            return known;
         }
         let places = words(places);
         let until = Instant::now() + SEARCHES_FOR;
@@ -251,8 +345,20 @@ impl Files {
                 }
             }
         }
-        best.map(|(_, path)| path)
+        best.map(|(_, path)| path).or(known)
     }
+}
+
+/// A letter as older Windows programs write it.
+fn of_windows(byte: u8) -> char {
+    const FROM_80: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    let place = usize::from(byte).checked_sub(0x80);
+    let letter = place.and_then(|place| FROM_80.get(place).copied());
+    letter.unwrap_or(char::from(byte))
 }
 
 /// Bytes as Windows programs write them, too.
@@ -275,14 +381,17 @@ fn decoded(bytes: &[u8]) -> anyhow::Result<String> {
             Err(err) if err.error_len().is_none() => {
                 String::from_utf8_lossy(&bytes[..err.valid_up_to()]).into_owned()
             }
-            Err(_) => bytes.iter().map(|&byte| char::from(byte)).collect(),
+            Err(_) => bytes.iter().map(|&byte| of_windows(byte)).collect(),
         },
     };
     let strange = text
         .chars()
         .filter(|c| c.is_control() && !"\n\r\t\u{c}".contains(*c))
         .count();
-    ensure!(strange * 200 <= text.len(), "it is no text");
+    ensure!(
+        strange * 200 <= text.len() && !text.contains('\0'),
+        "it is no text"
+    );
     Ok(match text.strip_prefix('\u{feff}') {
         Some(rest) => rest.to_owned(),
         None => text,
@@ -334,13 +443,15 @@ fn office(path: &Path, kind: &str) -> anyhow::Result<String> {
     // Slide 10 comes after slide 9.
     parts.sort_by_key(|name| (name.len(), name.clone()));
     let mut text = String::new();
+    let mut left = UNPACKED_BYTES;
     for part in parts {
-        let mut xml = String::new();
+        let mut xml = Vec::new();
         let file = archive.by_name(&part)?;
-        file.take(DOCUMENT_BYTES).read_to_string(&mut xml)?;
-        text.push_str(&without_tags(&xml));
+        left -= file.take(left).read_to_end(&mut xml)? as u64;
+        // It may end within a letter.
+        text.push_str(&without_tags(&String::from_utf8_lossy(&xml)));
         text.push('\n');
-        if text.len() > 4 * MOST_CHARS {
+        if text.len() > 4 * MOST_CHARS || left == 0 {
             break;
         }
     }
@@ -370,6 +481,7 @@ fn pdf(path: &Path) -> anyhow::Result<String> {
 fn list(folder: &Path) -> anyhow::Result<String> {
     let mut all: Vec<(SystemTime, String)> = fs::read_dir(folder)?
         .flatten()
+        .take(MOST_IN_FOLDER)
         .filter(|entry| !name_of(&entry.path()).starts_with(['.', '$']))
         .map(|entry| {
             let about = entry.metadata().ok();
@@ -394,10 +506,13 @@ fn list(folder: &Path) -> anyhow::Result<String> {
 }
 
 fn content(path: &Path) -> anyhow::Result<Content> {
-    let whole = if path.is_dir() {
+    let about = fs::metadata(path)?;
+    let whole = if about.is_dir() {
         list(path)?
     } else {
-        let size = fs::metadata(path)?.len();
+        // Reading from a device may never end.
+        ensure!(about.is_file(), "it is no file");
+        let size = about.len();
         let kind = kind_of(path);
         match kind.as_str() {
             "png" | "jpg" | "jpeg" => return drops::read_picture(path).map(Content::Picture),
@@ -416,6 +531,7 @@ fn content(path: &Path) -> anyhow::Result<Content> {
                     .read_to_end(&mut bytes)?;
                 let text = decoded(&bytes)?;
                 if size > MOST_BYTES {
+                    ensure!(!text.trim().is_empty(), "it begins with nothing but spaces");
                     let text = text.chars().take(MOST_CHARS).collect();
                     return Ok(Content::Text {
                         text,
@@ -477,7 +593,16 @@ pub async fn look_into(
     language: Language,
 ) -> anyhow::Result<String> {
     let name = name_of(&path);
-    let (text, is_all) = match tokio::task::spawn_blocking(move || content(&path)).await?? {
+    let content = tokio::task::spawn_blocking(move || {
+        // The user took a while to answer: it still has to be the same file.
+        let is_same = real(&path).is_ok_and(|now| now == path) && !is_secret(&path);
+        ensure!(is_same, "it is not the same any more");
+        content(&path)
+    });
+    let content = tokio::time::timeout(READS_FOR, content)
+        .await
+        .context("reading takes too long")???;
+    let (text, is_all) = match content {
         Content::Picture(picture) => {
             return eyes.look(View::File, picture, question, language).await;
         }
@@ -514,7 +639,7 @@ mod tests {
             let folder = std::env::temp_dir().join(format!("nudgeling-files-{name}"));
             let _ = fs::remove_dir_all(&folder);
             fs::create_dir_all(&folder).expect("folder");
-            Self(folder)
+            Self(real(&folder).expect("a folder"))
         }
 
         fn write(&self, name: &str, bytes: &[u8]) -> PathBuf {
@@ -559,7 +684,12 @@ mod tests {
         assert!(files.find("Steuer").is_err() && files.find(" ").is_err());
         assert!(files.find("bericht alt").is_err(), "not searched there");
         assert_eq!(files.find("Dokumente/"), Ok(home.0.join("Documents")));
-        assert!(files.find("nirgends/").is_err() && files.find("/").is_err());
+        assert_eq!(files.find("b/Dokumente"), Ok(home.0.join("Documents")));
+        let own = home.write("Documents/b/Downloads/x.txt", b"x");
+        assert_eq!(files.find("b/Downloads/x"), Ok(own));
+        assert!(files.find("nirgends/").is_err());
+        // Elsewhere that is a folder like any other.
+        assert!(files.find("/").is_err() || cfg!(unix));
     }
 
     #[test]
@@ -572,13 +702,49 @@ mod tests {
         assert!(!is_elsewhere("C:\\a.txt") && !is_elsewhere("/home/a.txt"));
     }
 
+    /// Making a link needs a right that not everybody has on Windows.
+    #[cfg(unix)]
+    #[test]
+    fn follows_no_link_that_leads_away_or_to_a_key() {
+        use std::os::unix::fs::symlink;
+        let home = Home::new("links");
+        let key = home.write("server.pem", b"geheim");
+        for (name, to) in [
+            ("away", "//server/share"),
+            ("key", key.to_str().expect("path")),
+            ("round", "round"),
+            ("system", "/proc/self/environ"),
+        ] {
+            let link = home.0.join(name);
+            symlink(to, &link).expect("link");
+            let found = home.files().find(&link.display().to_string());
+            assert!(found.is_err(), "{name}: {found:?}");
+        }
+    }
+
     #[test]
     fn keys_stay_closed() {
         let home = Home::new("keys");
-        for name in [".ssh/config", "server.pem", ".env.local", "Tresor.kdbx"] {
+        for name in [
+            ".ssh/config",
+            "server.pem",
+            ".env.local",
+            "Tresor.kdbx",
+            "id_ecdsa_work",
+            ".docker/config.json",
+            "Chrome/Local State",
+            "gh/hosts.yml",
+            "privat.asc",
+        ] {
             let path = home.write(name, b"geheim");
             let refused = home.files().find(&path.display().to_string());
             assert!(refused.is_err_and(|why| why.contains("keys")), "{name}");
+        }
+        let own = home.write("nudgeling/session-47800.token", b"geheim");
+        let files = home.files().without(&home.0.join("nudgeling"));
+        for closed in [own.as_path(), &home.0.join("nudgeling")] {
+            let refused = files.find(&closed.display().to_string());
+            assert!(refused.is_err_and(|why| why.contains("keys")));
         }
         if cfg!(windows) {
             let path = home.0.join("server.pem::$DATA");
@@ -603,6 +769,12 @@ mod tests {
         assert_eq!(text(&home.write("c.txt", &wide)), "Grüße");
         assert!(content(&home.write("d.bin", &[0, 1, 2, 3, 0, 200])).is_err());
         assert!(content(&home.write("e.txt", b" ")).is_err());
+        assert_eq!(
+            text(&home.write("h.txt", b"\x84Hallo\x93 \x96 5 \x80")),
+            "„Hallo“ – 5 €"
+        );
+        let mostly = [&[b'a'; 1000][..], &[0]].concat();
+        assert!(content(&home.write("i.txt", &mostly)).is_err());
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let options = zip::write::SimpleFileOptions::default();
         zip.start_file("word/document.xml", options).expect("start");
@@ -614,7 +786,7 @@ mod tests {
         let docx = zip.finish().expect("finish").into_inner();
         assert_eq!(text(&home.write("f.docx", &docx)), "Hallo & Tschüss\nEnde");
         let listed = text(&home.0);
-        assert!(listed.contains("7 entries") && listed.contains("f.docx"));
+        assert!(listed.contains("9 entries") && listed.contains("f.docx"));
     }
 
     #[test]

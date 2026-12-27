@@ -3,7 +3,7 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -155,7 +155,7 @@ struct Ctx {
     /// Folder of the content folders.
     packs: PathBuf,
     /// It looks at what the user dropped onto it.
-    has_drop: Arc<AtomicBool>,
+    has_drop: Arc<AtomicUsize>,
     /// The user has to say what to do with it.
     offered_drop: Arc<Mutex<Offered>>,
     /// Texts they write together.
@@ -561,6 +561,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_weather(ctx.weather.clone())
     .with_everyday(ctx.everyday.clone())
     .with_notepad(orders)
+    .with_sheets(ctx.notepad.clone())
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
     .with_closet(ctx.closet.clone())
@@ -572,7 +573,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         can_see.then(|| (eyes.clone(), ctx.hub.clone())),
     )
     .with_files(
-        Files::new(nudgeling_desktop::user_folders()),
+        Files::new(nudgeling_desktop::user_folders()).without(&data_dir),
         reader.clone(),
         eyes.clone(),
         ctx.hub.clone(),
@@ -742,7 +743,7 @@ async fn watch_for_updates(
         let (config, data_dir) = (config.clone(), data_dir.clone());
         tokio::task::spawn_blocking(move || updates::clean_up(&config, &data_dir));
     }
-    ctx.has_models.store(true, Ordering::Relaxed);
+    ctx.has_models.store(has_programs, Ordering::Relaxed);
     let mut not_before = None;
     loop {
         let is_wanted = tokio::select! {
@@ -1628,14 +1629,19 @@ impl Ctx {
             "Ich lade die neue Version nebenher. Danach bin ich kurz weg und gleich wieder da!",
             "I load the new version meanwhile. Then I am gone for a moment and right back!",
         ));
-        let installer = match new.load(&source, data_dir, &self.shutdown).await {
+        // Blocks while it writes.
+        let load = new.load(&source, data_dir, &self.shutdown);
+        let loaded =
+            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(load));
+        let installer = match loaded {
             Ok(installer) => installer,
             Err(err) => {
                 self.note((
                     "Das Laden hat nicht geklappt. Ich versuche es ein andermal.",
                     "Loading did not work. I will try another time.",
                 ));
-                return Err(err);
+                tracing::warn!("the new version did not arrive: {err:#}");
+                return Ok(false);
             }
         };
         let quiet = async {
@@ -1962,12 +1968,14 @@ impl Ctx {
     fn offers_drop(&self, kind: Kind, path: PathBuf) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let can_look = kind == Kind::Picture || self.local_llm().is_some();
-        self.hub.send(DaemonToStage::DropOffered {
+        let offer = DaemonToStage::DropOffered {
             name: name.into_owned(),
             can_look,
-        });
+        };
         let number = {
+            // Told while it is locked: the end of an older one comes before it.
             let mut offered = self.lock_offered();
+            self.hub.send(offer);
             offered.0 += 1;
             offered.1 = Some((kind, path));
             offered.0
@@ -1979,12 +1987,9 @@ impl Ctx {
                 () = tokio::time::sleep(OFFERS_FOR) => {}
             }
             // The same file may have been dropped again since.
-            let is_forgotten = {
-                let offered = ctx.lock_offered();
-                offered.0 == number && offered.1.is_some()
-            };
-            if is_forgotten {
-                ctx.settle_drop();
+            let mut offered = ctx.lock_offered();
+            if offered.0 == number && offered.1.take().is_some() {
+                ctx.hub.send(DaemonToStage::DropSettled);
             }
         });
     }
@@ -1997,9 +2002,9 @@ impl Ctx {
 
     /// Nothing is asked any more; what it was about.
     fn settle_drop(&self) -> Option<(Kind, PathBuf)> {
-        let offer = self.lock_offered().1.take();
+        let mut offered = self.lock_offered();
         self.hub.send(DaemonToStage::DropSettled);
-        offer
+        offered.1.take()
     }
 
     fn local_llm(&self) -> Option<Arc<dyn LlmProvider>> {
@@ -2349,7 +2354,16 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         temperament: config.temperament,
         ..defaults
     };
-    let stored = Settings::load(memory.as_deref(), defaults);
+    let mut stored = Settings::load(memory.as_deref(), defaults);
+    if matches!(voice_config, Some(Ok(_))) && stored.full_access && !stored.thinks_here {
+        // Another model can answer now. Should it go again, the user is asked anew.
+        stored.full_access = false;
+        if let Some(memory) = &memory
+            && let Err(err) = stored.save(memory.as_ref())
+        {
+            tracing::warn!("full access stays stored: {err:#}");
+        }
+    }
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());
     let audio = AudioSettings::load(memory.clone());
@@ -2616,6 +2630,7 @@ async fn watch_keys(ctx: Ctx) {
     /// While there is no key to look at.
     const IDLE: Duration = Duration::from_millis(200);
     let mut choosing: Option<Choosing> = None;
+    let mut wishes = ctx.wanted_key.subscribe();
     let mut talk = Follower::default();
     let (mut layer, mut hide) = (OneShot::default(), OneShot::default());
     let layer_pressed = Arc::new(tokio::sync::Notify::new());
@@ -2642,19 +2657,21 @@ async fn watch_keys(ctx: Ctx) {
             }
             () = layer_pressed.notified() => {
                 // While one is being chosen it does nothing.
-                if choosing.is_none()
-                    && let Err(err) = ctx.put_behind(!settings.is_behind).await
+                if ctx.wanted_key.borrow().what.is_none()
+                    && let Err(err) = ctx.put_behind(!ctx.settings().is_behind).await
                 {
                     tracing::warn!("place of the figure not stored: {err:#}");
                 }
                 continue;
             }
             () = hide_pressed.notified() => {
-                if choosing.is_none() {
+                if ctx.wanted_key.borrow().what.is_none() {
                     ctx.hide(!ctx.is_hidden());
                 }
                 continue;
             }
+            // From now on the next key is meant for that.
+            Ok(()) = wishes.changed() => {}
             () = tokio::time::sleep(if is_idle { IDLE } else { TICK }) => {}
         }
         let wanted = ctx.wanted_key.borrow().what;
@@ -3043,7 +3060,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
-                    s.full_access = full_access.unwrap_or(s.full_access);
+                    s.full_access = s.thinks_here && full_access.unwrap_or(s.full_access);
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
@@ -3198,21 +3215,24 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
             StageToDaemon::Dropped { path } => {
-                if !ctx.has_drop.swap(true, Ordering::Relaxed) {
+                let (free, begun) = (0, 1);
+                let order = Ordering::Relaxed;
+                if (ctx.has_drop.compare_exchange(free, begun, order, order)).is_ok() {
                     let ctx = ctx.clone();
                     tokio::spawn(async move {
                         ctx.gets_file(PathBuf::from(path)).await;
-                        ctx.has_drop.store(false, Ordering::Relaxed);
+                        ctx.has_drop.fetch_sub(1, order);
                     });
                 }
             }
             StageToDaemon::UseDrop { how } => {
                 if let Some((kind, path)) = ctx.settle_drop() {
+                    // Before the next message is looked at.
+                    ctx.has_drop.fetch_add(1, Ordering::Relaxed);
                     let ctx = ctx.clone();
                     tokio::spawn(async move {
-                        ctx.has_drop.store(true, Ordering::Relaxed);
                         ctx.uses_file(kind, path, how).await;
-                        ctx.has_drop.store(false, Ordering::Relaxed);
+                        ctx.has_drop.fetch_sub(1, Ordering::Relaxed);
                     });
                 }
             }
@@ -3422,6 +3442,8 @@ async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver
             Some(NotepadOrder::Write { words, is_new }) => (words, is_new),
             Some(NotepadOrder::Read) => {
                 ctx.notepad.show();
+                let cuts = || ctx.conversation.get().map(|c| c.cuts());
+                let before = cuts();
                 // It says first that it is about to.
                 let quiet = async {
                     while ctx.life.is_talking() {
@@ -3429,7 +3451,8 @@ async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver
                     }
                 };
                 let _ = tokio::time::timeout(Duration::from_secs(30), quiet).await;
-                if let Some(id) = ctx.notepad.top() {
+                // Whoever interrupts that wants to hear no more.
+                if let Some(id) = ctx.notepad.top().filter(|_| cuts() == before) {
                     ctx.reads_sheet(id, None).await;
                 }
                 continue;
@@ -3517,8 +3540,8 @@ async fn watch_pointer(
             let is_down = desktop.primary_button().unwrap_or(false);
             desktop.get_cursor_position().map(|at| (at, is_down))
         };
-        // Only a compositor has to be asked over a socket.
-        let seen = if streams {
+        // Everywhere but on Windows somebody has to be asked over a socket.
+        let seen = if streams || cfg!(not(windows)) {
             let desktop = Arc::clone(&desktop);
             match tokio::task::spawn_blocking(move || look(desktop.as_ref())).await {
                 Ok(seen) => seen,

@@ -425,7 +425,7 @@ pub enum DaemonToStage {
         is_writing: bool,
         /// The last thing the figure wrote on it can be taken back.
         can_undo: bool,
-        /// The figure is reading it aloud.
+        /// The figure is reading one of the sheets aloud.
         #[serde(default)]
         is_reading: bool,
     },

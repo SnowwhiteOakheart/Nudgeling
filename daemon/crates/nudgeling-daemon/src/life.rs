@@ -238,9 +238,29 @@ fn comment(answer: &str) -> Option<String> {
     const MAX_CHARS: usize = 200;
     let line = answer.trim().trim_matches(['"', '„', '“', '”']).trim();
     let bare = line.trim_end_matches(['.', '!', '…']);
-    let is_nothing = ["NICHTS", "NOTHING"]
-        .iter()
-        .any(|word| line.starts_with(word) || bare.eq_ignore_ascii_case(word));
+    let small = bare.to_lowercase();
+    // Told to say so in German or English, it translates it now and then.
+    let is_nothing = [
+        "nichts",
+        "nothing",
+        "rien",
+        "nada",
+        "niente",
+        "ничего",
+        "没有",
+        "什么都没有",
+        "何もない",
+        "なし",
+        "없음",
+        "아무것도 없어",
+    ]
+    .iter()
+    .filter_map(|word| small.strip_prefix(word))
+    // "Nichts, nur ein leerer Desktop", but not "Nichts geht über Tee".
+    .any(|rest| rest.is_empty() || rest.starts_with([',', '.', ':', ';', '。', '、', '，']))
+        || ["NICHTS", "NOTHING"]
+            .iter()
+            .any(|word| line.starts_with(word));
     let is_remark = !is_nothing && line.chars().filter(|c| c.is_alphabetic()).count() > 3;
     (is_remark && line.chars().count() <= MAX_CHARS).then(|| line.to_owned())
 }
@@ -4142,9 +4162,13 @@ mod tests {
         assert!(
             comment("NICHTS.").is_none()
                 && comment("Nichts.").is_none()
+                && comment("Rien.").is_none()
+                && comment("何もない。").is_none()
+                && comment("Nichts, da ist nur ein leerer Desktop.").is_none()
                 && comment("-").is_none()
                 && comment(&"lang ".repeat(60)).is_none()
         );
+        assert!(comment("Nichts geht über so eine Burg!").is_some());
         let asked = question_about_game(UiLanguage::De, &["Schicke Burg!".into()]);
         assert!(asked.contains("Schicke Burg!"));
         assert!(is_dark(&[3; 900]) && !is_dark(&[90; 900]));

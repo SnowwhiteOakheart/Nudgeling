@@ -101,6 +101,8 @@ fn is_installed() -> bool {
     let listed = nudgeling_desktop::windows::installed::listed_folder("Nudgeling");
     let exe = std::env::current_exe().and_then(std::fs::canonicalize).ok();
     let listed = listed.and_then(|folder| folder.canonicalize().ok());
+    // Without its list nothing could be replaced later.
+    let listed = listed.filter(|folder| folder.join("installed.txt").is_file());
     listed.is_some_and(|folder| exe.is_some_and(|exe| exe.parent() == Some(&folder)))
 }
 

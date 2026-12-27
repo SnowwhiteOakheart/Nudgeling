@@ -234,7 +234,9 @@ async fn attempt(
             status => {
                 if status == StatusCode::RANGE_NOT_SATISFIABLE {
                     // It does not go on from there, so it starts over.
-                    std::fs::remove_file(&part).map_err(Failure::disk(&part))?;
+                    if part.exists() {
+                        std::fs::remove_file(&part).map_err(Failure::disk(&part))?;
+                    }
                     *arrived = Arrived::default();
                 }
                 return Err(Failure::Refused(status));
@@ -271,7 +273,7 @@ async fn attempt(
         }
     }
     let arrived = std::mem::take(arrived);
-    if arrived.bytes != wanted.size || hex(arrived.hasher) != wanted.sha256 {
+    if arrived.bytes != wanted.size || !hex(arrived.hasher).eq_ignore_ascii_case(wanted.sha256) {
         // Not a single byte of it can be trusted.
         std::fs::remove_file(&part).map_err(Failure::disk(&part))?;
         return Err(Failure::Damaged);

@@ -232,7 +232,9 @@ impl ToolRegistry {
         if tool.looks && self.settings.get().looks_freely() {
             return Some("full_access");
         }
-        let is_granted = tool.lasting.is_some_and(|w| self.confirmer.is_granted(w));
+        // Agreed to when nobody else was watching.
+        let is_granted = !self.settings.get().in_public
+            && tool.lasting.is_some_and(|w| self.confirmer.is_granted(w));
         is_granted.then_some("granted_before")
     }
 

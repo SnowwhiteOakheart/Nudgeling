@@ -14,10 +14,19 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Changed
 
 - Ein Freund sieht beim Besuch deine Figur an und nicht mehr deinen Mauszeiger, und deine Figur sieht zurück, solange sie reden.
+- Deine Figur sieht nicht mehr in Nudgelings eigenen Datenordner, weitere Schlüssel- und Passwortdateien bleiben zu, und Verknüpfungen oder Netzlaufwerken zu einem anderen Computer folgt sie nicht.
+- Nachdem du ein Sprachmodell im Internet benutzt hast, bleibt der volle Zugriff aus, bis du ihn wieder einschaltest.
 
 ### Fixed
 
 - Beim Lesen hält deine Figur das Buch mit beiden Händen von außen, statt hindurchzugreifen, und blättert jede Seite mit der Hand um.
+- Haare und Kleidung fliegen nicht mehr kurz weg, während du im Menü tippst oder klickst.
+- „Vor Publikum“ setzt jetzt auch eine Erlaubnis für den Bildschirm aus, die du für die Sitzung gegeben hast.
+- Liest deine Figur den Notizblock vor, liest sie die Punkte einer Liste einzeln, „Aufhören“ steht auf jedem Blatt, und sie sagt es, wenn das Blatt leer ist.
+- Textdateien aus älteren Windows-Programmen mit Anführungszeichen oder Eurozeichen lassen sich lesen.
+- Die Suche nach Updates sagt, dass alles aktuell ist, wenn es so ist, und nach einem gescheiterten Update bleibt nichts von der neuen Version zurück.
+- Escape beantwortet eine Frage deiner Figur mit Nein, statt das Menü dahinter zu schließen.
+- Das Bild neben den Einstellungen zeigt nach einem Wechsel die neue Figur, Brille oder Blüte.
 
 ## [0.9.0] - 2026-12-27
 

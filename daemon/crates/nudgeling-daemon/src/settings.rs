@@ -280,7 +280,7 @@ impl Settings {
     /// It takes pictures of the game and talks about them.
     #[must_use]
     pub const fn talks_about_games(&self) -> bool {
-        self.has_full_access() || self.comments_games
+        self.looks_freely() || self.comments_games
     }
 
     /// It stays on the monitor where it stands now, or goes where it likes.

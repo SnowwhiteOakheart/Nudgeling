@@ -180,11 +180,13 @@ async fn finds_and_loads_a_newer_nudgeling() {
     std::fs::write(downloads.join("Nudgeling-Setup-1.2.0.exe"), b"wrong").expect("file");
     let installer = new.load(&source, &data, &cancel).await.expect("loaded");
     assert_eq!(std::fs::read(&installer).expect("file"), b"setup");
+    // After an update that did not work the whole file goes, a begun one stays.
     std::fs::write(downloads.join("Nudgeling-Setup-1.1.0.exe.part"), b"x").expect("file");
+    std::fs::write(downloads.join("Nudgeling-Setup-1.3.0.exe.part"), b"x").expect("file");
     clean_up(&data, "1.1.0");
-    assert!(installer.is_file(), "still newer");
+    assert!(!installer.exists(), "loaded anew anyway");
     assert_eq!(std::fs::read_dir(&downloads).expect("folder").count(), 1);
-    clean_up(&data, "1.2.0");
+    clean_up(&data, "1.3.0");
     assert!(!downloads.exists());
     assert!(is_reached("1.2.0", "1.10.0") && !is_reached("1.2.0", "1.1.9"));
     std::fs::remove_dir_all(data).expect("cleaned");

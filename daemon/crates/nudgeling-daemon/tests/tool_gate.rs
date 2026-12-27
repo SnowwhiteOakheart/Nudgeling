@@ -330,6 +330,9 @@ async fn looks_again_without_asking_if_the_user_said_so() {
         assert!(seen.starts_with("you see: "), "{seen}");
     }
     assert_eq!(setup.audit(3).await[0].1, "granted_before");
+    setup.settings.change(|s| s.in_public = true);
+    assert!(setup.registry.asks_first("look_at_window"), "others watch");
+    setup.settings.change(|s| s.in_public = false);
     // Only for the screen.
     assert!(setup.registry.asks_first("look_through_camera"));
     assert!(setup.registry.asks_first("forget"));

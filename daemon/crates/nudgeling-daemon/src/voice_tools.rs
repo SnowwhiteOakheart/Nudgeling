@@ -45,6 +45,7 @@ use crate::files::{self, Files};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
+use crate::notepad::Notepad;
 use crate::perch::Percher;
 use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
@@ -78,6 +79,8 @@ pub struct DesktopTools {
     everyday: Option<Everyday>,
     library: Library,
     notepad: Option<UnboundedSender<NotepadOrder>>,
+    /// What is on it.
+    sheets: Option<Notepad>,
     files: Option<FileReader>,
     search: Search,
     /// When it moved windows and when it started programs lately.
@@ -203,6 +206,7 @@ impl DesktopTools {
             everyday: None,
             library: Library::default(),
             notepad: None,
+            sheets: None,
             files: None,
             search: Search::default(),
             moves: Mutex::default(),
@@ -244,6 +248,13 @@ impl DesktopTools {
         self
     }
 
+    /// Knows then whether there is anything to read aloud.
+    #[must_use]
+    pub fn with_sheets(mut self, sheets: Notepad) -> Self {
+        self.sheets = Some(sheets);
+        self
+    }
+
     /// The text itself stays out of the conversation: another request to the
     /// model, without any tools, reads and writes it.
     fn work_on_notepad(&self, args: &Value) -> String {
@@ -266,6 +277,9 @@ impl DesktopTools {
     /// It begins once the conversation is quiet, and the model never sees the
     /// text.
     fn read_notepad(&self) -> String {
+        if self.sheets.as_ref().is_some_and(|pad| !pad.has_words()) {
+            return "not done: the sheet on top of the notepad is empty; tell the user".into();
+        }
         let sent = self.notepad.as_ref().map(|to| to.send(NotepadOrder::Read));
         match sent {
             Some(Ok(())) => "started: you read the sheet aloud right after this answer. Say only \
@@ -512,6 +526,13 @@ impl DesktopTools {
         }
         let wanted = args.get("file").and_then(Value::as_str);
         let path = it.files.find(wanted.unwrap_or_default())?;
+        if files::is_picture(&path) && !it.eyes.are_open() {
+            return Err(
+                "you cannot look at pictures, the language model on this computer has no eyes; \
+                 tell the user"
+                    .into(),
+            );
+        }
         let (ui, language) = self.languages();
         let otherwise = language
             .of_prompts()

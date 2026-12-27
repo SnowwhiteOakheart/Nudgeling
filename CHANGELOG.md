@@ -15,10 +15,19 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Changed
 
 - A friend looks at your companion during the visit and no longer at your pointer, and your companion looks back while they talk.
+- Your companion no longer looks into Nudgeling's own data folder, more key and password files stay closed, and links or network drives that lead to another computer are not followed.
+- After you use a language model on the internet, full access stays off until you switch it on again.
 
 ### Fixed
 
 - While reading, your companion holds the book from outside with both hands instead of reaching through it, and turns every page by hand.
+- Hair and clothes no longer fly off for a moment while you type or click in the menu.
+- “Others are watching” now also pauses a permission to look at the screen that you gave for the session.
+- When your companion reads the notepad aloud, the entries of a list are read one by one, “Stop reading” is there on every sheet, and it says so if the sheet is empty.
+- Text files from older Windows programs with quotation marks or the euro sign can be read.
+- Looking for updates says that everything is up to date if it is, and after an update that failed nothing of the new version stays behind.
+- Escape answers a question of your companion with no instead of closing the menu behind it.
+- The picture beside the settings shows the new figure, glasses or blossom after a change.
 
 ## [0.9.0] - 2026-12-27
 

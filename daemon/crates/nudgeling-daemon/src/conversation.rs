@@ -177,6 +177,7 @@ pub struct Conversation {
     /// Ends the faces that go with the words, when it is interrupted.
     faces: Mutex<CancellationToken>,
     finished: Notify,
+    cuts: AtomicU64,
     /// It has a voice but the user wants it silent: it writes.
     silent: AtomicBool,
     rest: Mutex<Rest>,
@@ -555,6 +556,7 @@ impl Conversation {
             started_at: Mutex::new(HashMap::new()),
             faces: Mutex::default(),
             finished: Notify::new(),
+            cuts: AtomicU64::new(0),
             silent: AtomicBool::new(false),
             rest: Mutex::default(),
         });
@@ -564,12 +566,7 @@ impl Conversation {
                 let Some(this) = weak.upgrade() else { return };
                 match event {
                     PlaybackEvent::Started(id) => {
-                        {
-                            let mut started = this.lock_started();
-                            started.insert(id, Instant::now());
-                            // No turn asks for older ones.
-                            started.retain(|old, _| old + STARTS_KEPT > id);
-                        }
+                        this.has_begun(id);
                         this.plays_features(id);
                         // Locked until they are sent: what comes later follows.
                         let mut waiting = this.lock_visemes();
@@ -612,6 +609,13 @@ impl Conversation {
 
     fn lock_faces(&self) -> std::sync::MutexGuard<'_, CancellationToken> {
         self.faces.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn has_begun(&self, id: u64) {
+        let mut started = self.lock_started();
+        started.insert(id, Instant::now());
+        // No turn asks for older ones.
+        started.retain(|old, _| old + STARTS_KEPT > id);
     }
 
     fn lock_started(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Instant>> {
@@ -1203,8 +1207,16 @@ impl Conversation {
         }
     }
 
+    /// Counts how often it was interrupted, so that whoever waits for the end of
+    /// a turn knows whether the user wanted to hear more.
+    #[must_use]
+    pub fn cuts(&self) -> u64 {
+        self.cuts.load(Ordering::Relaxed)
+    }
+
     /// Barge-in: stops the current turn, audio and lip-sync immediately.
     pub fn interrupt(&self) {
+        self.cuts.fetch_add(1, Ordering::Relaxed);
         if let Some((_, token)) = self
             .current
             .lock()
@@ -1458,7 +1470,7 @@ impl Conversation {
     /// Nobody can hear it: the words stand in the bubble and count as heard.
     fn write(&self, words: &str, all: &str) -> (u64, String) {
         let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
-        self.lock_started().insert(id, Instant::now());
+        self.has_begun(id);
         self.hub.send(DaemonToStage::ShowBubble {
             text: all.to_owned(),
             duration_ms: bubble_ms(all),

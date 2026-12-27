@@ -1183,6 +1183,7 @@ fn listen<M: Send + 'static>(
                             held = Some(HeldTalk::default());
                             draft = None;
                             talk_over = None;
+                            part.abort_all();
                             vad.reset();
                             conversation.interrupt();
                             let conversation = Arc::clone(&conversation);
@@ -1195,6 +1196,7 @@ fn listen<M: Send + 'static>(
                         close(mic.take()).await;
                         draft = None;
                         talk_over = None;
+                        part.abort_all();
                         vad.reset();
                         if is_wanted {
                             let open = Arc::clone(&open);
@@ -1264,6 +1266,7 @@ fn listen<M: Send + 'static>(
             was_speaking = speaking;
             if !how.barge_in && (speaking || quiet_since.elapsed() < ECHO_TAIL) {
                 talk_over = None;
+                part.abort_all();
                 vad.reset();
                 continue;
             }

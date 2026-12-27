@@ -66,7 +66,11 @@ impl Kind {
 /// `v0.8.61` or `b13665` as numbers; `None` for anything else.
 fn numbers(tag: &str) -> Option<Vec<u32>> {
     let tag = tag.strip_prefix(['v', 'b'])?;
-    tag.split('.').map(|part| part.parse().ok()).collect()
+    // `parse` would take a sign, too.
+    let is_plain = |part: &&str| part.bytes().all(|b| b.is_ascii_digit());
+    tag.split('.')
+        .map(|part| Some(part).filter(is_plain)?.parse().ok())
+        .collect()
 }
 
 /// A program in the data directory.

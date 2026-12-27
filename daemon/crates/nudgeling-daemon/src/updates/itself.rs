@@ -104,7 +104,7 @@ impl NewVersion {
     pub fn question(&self, way: Way, language: UiLanguage) -> String {
         let number = &self.number;
         let size = self.installer.as_ref().map_or(0, |file| file.size);
-        let megabytes = size / 1_000_000;
+        let megabytes = size.div_ceil(1_000_000);
         match (self.way(way), language) {
             (Way::Installs, UiLanguage::De) => format!(
                 "Es gibt eine neue Version von mir: {number}!\nSoll ich mich aktualisieren? \
@@ -154,16 +154,16 @@ impl NewVersion {
 }
 
 /// Removes installers of versions that `current` has reached, also half
-/// loaded ones. Blocks.
+/// loaded ones, and whole ones of a version that did not get here: they are
+/// loaded anew anyway. Blocks.
 pub fn clean_up(data_dir: &Path, current: &str) {
     let folder = data_dir.join("downloads");
     for file in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
         let name = file.file_name();
         let number = name
             .to_str()
-            .and_then(|name| name.strip_prefix(LOADED)?.split_once(".exe"))
-            .map(|(number, _)| number);
-        if number.is_some_and(|number| is_reached(number, current)) {
+            .and_then(|name| name.strip_prefix(LOADED)?.split_once(".exe"));
+        if number.is_some_and(|(number, rest)| rest.is_empty() || is_reached(number, current)) {
             let _ = std::fs::remove_file(file.path());
         }
     }
