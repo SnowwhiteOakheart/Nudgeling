@@ -140,6 +140,9 @@
     "rings": ["Oh, es klingelt! Wer kann das sein?", "Es hat geklingelt! Kriegen wir Besuch?", "Huch, da ist jemand an der Tür!"],
     "lets_in": ["Komm rein!", "Hereinspaziert!", "Die Tür ist offen, komm rein!"],
     "not_today": ["Alles klar, dann ein andermal.", "Okay, heute nicht."],
+    "opens_door": ["Ich mach mal auf!", "Ich geh schon!", "Mal sehen, wer das ist. Ich mach auf!"],
+    "shuts_cross": ["Nein, ich will gerade niemanden sehen. Komm ein andermal wieder!", "Pff, jetzt nicht. Die Tür bleibt zu.", "Keine Lust auf Besuch. Tschüss!"],
+    "shuts_quiet": ["Pssst … ich bin nicht da.", "Ganz leise sein, dann geht es wieder weg.", "Heute lieber nicht, mir ist gerade nicht nach Besuch."],
     "misses": ["Ich vermisse {name} ein bisschen.", "Was {name} wohl gerade macht?"]
   },
   "tells": {

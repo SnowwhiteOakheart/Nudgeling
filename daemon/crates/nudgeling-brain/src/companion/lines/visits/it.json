@@ -140,6 +140,9 @@
     "rings": ["Oh, il campanello! Chi sarà?", "Hanno suonato! Abbiamo visite?", "Oh, c'è qualcuno alla porta!"],
     "lets_in": ["Avanti!", "Entra pure!", "La porta è aperta, entra!"],
     "not_today": ["Va bene, un'altra volta.", "Ok, oggi no."],
+    "opens_door": ["Apro io!", "Vado io!", "Vediamo chi è. Apro!"],
+    "shuts_cross": ["No, adesso non voglio vedere nessuno. Un'altra volta!", "Uff, adesso no. La porta resta chiusa.", "Non ho voglia di visite. Ciao!"],
+    "shuts_quiet": ["Shh … non ci sono.", "Zitti zitti, e se ne andrà.", "Oggi meglio di no, non mi va di avere visite."],
     "misses": ["Mi manca un po' {name}.", "Chissà che cosa fa {name} adesso."]
   },
   "tells": {

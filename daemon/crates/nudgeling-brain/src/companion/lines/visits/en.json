@@ -140,6 +140,9 @@
     "rings": ["Oh, the doorbell! Who can that be?", "Somebody rang! Do we have a visitor?", "Oh, there is someone at the door!"],
     "lets_in": ["Come in!", "Come on in!", "The door is open, come in!"],
     "not_today": ["All right, some other time then.", "Okay, not today."],
+    "opens_door": ["I'll get it!", "I'm going!", "Let's see who it is. I'll open up!"],
+    "shuts_cross": ["No, I don't want to see anybody right now. Come back another time!", "Pff, not now. The door stays shut.", "Not in the mood for visitors. Bye!"],
+    "shuts_quiet": ["Shh … I'm not here.", "If we're very quiet, they'll go away.", "Rather not today, I don't feel like having visitors."],
     "misses": ["I miss {name} a little.", "I wonder what {name} is doing right now."]
   },
   "tells": {

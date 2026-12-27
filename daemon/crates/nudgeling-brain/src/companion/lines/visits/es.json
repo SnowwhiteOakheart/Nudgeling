@@ -140,6 +140,9 @@
     "rings": ["¡Oh, el timbre! ¿Quién será?", "¡Han llamado! ¿Tenemos visita?", "¡Anda, hay alguien en la puerta!"],
     "lets_in": ["¡Adelante!", "¡Pasa, pasa!", "¡La puerta está abierta, entra!"],
     "not_today": ["Vale, otro día entonces.", "De acuerdo, hoy no."],
+    "opens_door": ["¡Ya abro yo!", "¡Voy yo!", "A ver quién es. ¡Abro!"],
+    "shuts_cross": ["No, ahora no quiero ver a nadie. ¡Otro día!", "Bah, ahora no. La puerta se queda cerrada.", "No tengo ganas de visitas. ¡Adiós!"],
+    "shuts_quiet": ["Chis … no estoy en casa.", "Sin hacer ruido, y ya se irá.", "Hoy mejor no, no me apetece tener visita."],
     "misses": ["Echo un poco de menos a {name}.", "¿Qué estará haciendo {name} ahora mismo?"]
   },
   "tells": {

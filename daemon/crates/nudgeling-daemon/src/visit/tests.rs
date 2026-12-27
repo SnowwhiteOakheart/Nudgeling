@@ -420,11 +420,106 @@ async fn rings_before_it_comes_in() {
         assert_eq!(to_guest.try_recv(), Ok(DaemonToStage::StandAtDoor));
         assert!(to_guest.try_recv().is_err(), "it stayed outside");
     }
-    let question = at_door(Some("Rin"), UiLanguage::De);
-    assert!(
-        question.starts_with("Es hat geklingelt! Rin möchte"),
-        "{question}"
-    );
+}
+
+/// It sulks from now on.
+fn hurts(home: &Home) {
+    let now = Now::at(&jiff::ZonedDateTime::now());
+    let _ = lock(home.visits.life.companion()).scolded(now);
+}
+
+/// Mostly the figure asks, sometimes it opens or keeps the door shut. Until
+/// the door is open nobody hears who it is.
+#[tokio::test(start_paused = true)]
+async fn the_figure_decides_by_itself_now_and_then() {
+    let (mut asked, mut opened, mut shut) = (0, 0, 0);
+    for seed in 1..80 {
+        let home = home(seed);
+        let seen = Seen::default();
+        seen.who.send_replace(Some(Who {
+            file: RIN.into(),
+            name: Some("Rin".into()),
+            height_cm: 120,
+        }));
+        seen.place.send_replace(Some(Stand {
+            at: ScreenPoint::new(1770, 1040),
+            height: 300,
+        }));
+        let (host, guest) = (Arc::default(), Arc::default());
+        let tasks = [
+            tokio::spawn(keeps(home.hub.clone(), Arc::clone(&host))),
+            tokio::spawn(keeps(home.visits.guests.clone(), Arc::clone(&guest))),
+            tokio::spawn(plays_stage(
+                home.hub.clone(),
+                Some(home.visits.life.clone()),
+                None,
+                0.0,
+            )),
+        ];
+        sleep(Duration::from_millis(10)).await;
+        if seed % 4 == 0 {
+            hurts(&home);
+        }
+        let percher = Percher::new(home.desktop.clone(), home.visits.guests.clone());
+        let record = Mutex::default();
+        let comes = home.visits.come_in(&seen, &percher, false, None, &record);
+        let end = timeout(Duration::from_secs(20), comes).await;
+        tasks.iter().for_each(tokio::task::JoinHandle::abort);
+        let host = host.lock().expect("seen");
+        let guest = guest.lock().expect("seen");
+        let is_question = |m: &DaemonToStage| matches!(m, DaemonToStage::AskConfirmation { .. });
+        let walk = |m: &DaemonToStage| match m {
+            DaemonToStage::MoveAvatar { target, .. } => Some(target.x),
+            _ => None,
+        };
+        let host_goes: Vec<i32> = host.iter().filter_map(walk).collect();
+        if matches!(end, Ok(Err(NoVisit::KeptShut))) {
+            shut += 1;
+            assert!(!host.iter().any(is_question) && !guest.iter().any(|m| walk(m).is_some()));
+        } else if host.iter().any(is_question) {
+            asked += 1;
+            assert!(host_goes.is_empty(), "{host_goes:?}");
+        } else {
+            opened += 1;
+            assert_eq!(host_goes, [1770 - 255, 1770 - 255 - 330]);
+            assert!(guest.iter().any(|m| walk(m).is_some()), "it comes in");
+        }
+        let texts = Played::bubbles(&host);
+        if walk(guest.last().expect("a message")).is_none() && guest.len() < 2 {
+            assert!(texts.iter().all(|t| !t.contains("Rin")), "{texts:?}");
+        }
+    }
+    assert!(asked > opened + shut, "{asked} {opened} {shut}");
+    assert!(opened > 3 && shut > 0, "{asked} {opened} {shut}");
+}
+
+/// Turned away by the figure, but the user has the last word.
+#[tokio::test(start_paused = true)]
+async fn the_user_can_let_in_whom_the_figure_turned_away() {
+    let mut came = 0;
+    for seed in 1..80 {
+        let home = home(seed);
+        // The same seed decides the same.
+        let does = {
+            let probe = self::home(seed);
+            hurts(&probe);
+            probe.visits.life.decides_at_door(false)
+        };
+        if !matches!(does, AtDoor::KeepsShut { .. }) {
+            continue;
+        }
+        hurts(&home);
+        let door = home.visits.door.clone();
+        let user = tokio::spawn(async move {
+            while !door.answer(true) {
+                sleep(Duration::from_millis(100)).await;
+            }
+        });
+        assert!(matches!(home.visits.is_let_in(false).await, Ok(false)));
+        user.await.expect("the user");
+        came += 1;
+    }
+    assert!(came > 0);
 }
 
 #[tokio::test(start_paused = true)]

@@ -18,6 +18,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::friends::door::AtDoor;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hello::{News, Wants};
 use nudgeling_brain::companion::keepsakes;
@@ -1934,6 +1935,43 @@ impl Life {
             face: Some((Expression::Surprised, 2500)),
             line: Some(line),
             ..Reaction::default()
+        });
+    }
+
+    /// Somebody rang: what it does about it, not knowing who it is.
+    pub(crate) fn decides_at_door(&self, celebrates: bool) -> AtDoor {
+        let mood = self.lock_mood().snapshot().label;
+        lock(&self.companion).at_door(Now::at(&ZonedDateTime::now()), mood, celebrates)
+    }
+
+    /// Lets nobody in and says so: in a bad mood, or very quietly.
+    pub(crate) fn keeps_door_shut(&self, cross: bool) {
+        let (what, expression, gesture) = if cross {
+            (Say::ShutsCross, Expression::Angry, Gesture::ShakeHead)
+        } else {
+            (Say::ShutsQuiet, Expression::Relaxed, Gesture::FingerToLips)
+        };
+        let line = lock(&self.companion).visit_words(what);
+        self.react(Reaction {
+            face: Some((expression, 3500)),
+            gesture: Some(gesture),
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
+    /// Walks along the floor to `x`, no slower than `within`.
+    #[allow(clippy::cast_precision_loss)]
+    pub(crate) fn walks_along(&self, x: i32, within: Duration) {
+        let Some((ground, at)) = self.place() else {
+            return;
+        };
+        let speed = (x - at).abs() as f32 / within.as_secs_f32();
+        self.hub.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: ScreenPoint::new(x, ground.bottom()),
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: speed.max(STROLL_SPEED_PX),
         });
     }
 

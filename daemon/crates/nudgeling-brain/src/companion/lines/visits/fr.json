@@ -140,6 +140,9 @@
     "rings": ["Oh, on sonne ! Qui ça peut être ?", "On a sonné ! On a de la visite ?", "Oh, il y a quelqu'un à la porte !"],
     "lets_in": ["Entre !", "Entre donc !", "La porte est ouverte, entre !"],
     "not_today": ["D'accord, une autre fois alors.", "OK, pas aujourd'hui."],
+    "opens_door": ["Je vais ouvrir !", "J'y vais !", "Voyons qui c'est. J'ouvre !"],
+    "shuts_cross": ["Non, je ne veux voir personne. Une autre fois !", "Pff, pas maintenant. La porte reste fermée.", "Pas envie de visite. Salut !"],
+    "shuts_quiet": ["Chut … je ne suis pas là.", "Pas un bruit, et ça va repartir.", "Plutôt pas aujourd'hui, je n'ai pas envie de visite."],
     "misses": ["{name} me manque un peu.", "Je me demande ce que fait {name} en ce moment."]
   },
   "tells": {

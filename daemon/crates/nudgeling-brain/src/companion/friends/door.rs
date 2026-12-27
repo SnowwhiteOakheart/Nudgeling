@@ -1,6 +1,67 @@
-//! What the user says while a visitor waits at the door: may it come in?
+//! What the user says while a visitor waits at the door: may it come in? And
+//! what the figure does by itself when somebody rings.
 
-use nudgeling_protocol::Language;
+use nudgeling_protocol::{Language, MoodLabel};
+
+use crate::companion::character::{Trait, Traits};
+use crate::companion::{Companion, Now, VERY_TIRED};
+
+/// What the figure does when it rings. It does not know who it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AtDoor {
+    /// Asks the user whether to open.
+    Asks,
+    /// Opens without asking.
+    Opens,
+    /// Opens to nobody: in a bad mood, or shy or tired.
+    KeepsShut {
+        /// In a bad mood.
+        cross: bool,
+    },
+}
+
+impl AtDoor {
+    /// Mostly it asks; the rest is up to its character and how it feels.
+    /// `roll`: 0..1.
+    fn choose(traits: &Traits, cross: bool, tired: bool, roll: f32) -> Self {
+        let of = |what| traits.of(what);
+        let shuts = if cross {
+            0.35 + 0.4 * of(Trait::Moody)
+        } else if tired {
+            0.25
+        } else {
+            0.02 + 0.15 * of(Trait::Shy) + 0.08 * of(Trait::Moody)
+        };
+        let opens = if cross || tired {
+            0.05
+        } else {
+            let open =
+                0.3 * of(Trait::Cocky) + 0.15 * of(Trait::Cheeky) + 0.15 * of(Trait::Affectionate)
+                    - 0.3 * of(Trait::Shy);
+            (0.15 + open).clamp(0.03, 0.5)
+        };
+        if roll < shuts {
+            Self::KeepsShut { cross }
+        } else if roll < shuts + opens {
+            Self::Opens
+        } else {
+            Self::Asks
+        }
+    }
+}
+
+impl Companion {
+    /// It rang. On a day to celebrate nobody is turned away.
+    pub fn at_door(&mut self, now: Now, mood: MoodLabel, celebrates: bool) -> AtDoor {
+        let cross = mood == MoodLabel::Grumpy || self.is_sulking(now);
+        let tired = mood == MoodLabel::Sleepy || self.state().needs.levels.rest >= VERY_TIRED;
+        let roll = self.roll();
+        match AtDoor::choose(&self.traits(), cross, tired, roll) {
+            AtDoor::KeepsShut { .. } if celebrates => AtDoor::Asks,
+            does => does,
+        }
+    }
+}
 
 /// Longer sentences are about something else.
 const MOST_CHARS: usize = 90;
@@ -176,6 +237,34 @@ pub fn lets_in(text: &str, language: Language) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How often of 1000 times it opens and keeps shut.
+    fn does(traits: [f32; 6], cross: bool, tired: bool) -> (usize, usize) {
+        let all: Vec<AtDoor> = (0..1000u16)
+            .map(|n| AtDoor::choose(&Traits(traits), cross, tired, f32::from(n) / 1000.0))
+            .collect();
+        let shut = AtDoor::KeepsShut { cross };
+        let count = |what| all.iter().filter(|a| **a == what).count();
+        (count(AtDoor::Opens), count(shut))
+    }
+
+    #[test]
+    fn whether_it_opens_is_up_to_its_character() {
+        // Cheeky, cocky, proud, moody, affectionate, shy.
+        let bold = [0.45, 0.7, 0.3, 0.1, 0.2, 0.0];
+        let shy = [0.1, 0.05, 0.4, 0.15, 0.3, 0.65];
+        let moody = [0.3, 0.1, 0.5, 0.6, 0.2, 0.15];
+        assert!(does(bold, false, false).0 > 300);
+        assert!(does(shy, false, false).0 < 60);
+        assert!(does(shy, false, false).1 > does(bold, false, false).1);
+        for traits in [bold, shy, moody] {
+            let (opens, shuts) = does(traits, false, false);
+            assert!(opens + shuts <= 500, "mostly it asks");
+            assert!(shuts > 0 && does(traits, true, false).1 > 300);
+            assert!(does(traits, false, true).1 > shuts);
+        }
+        assert!(does(moody, true, false).1 > does(bold, true, false).1);
+    }
 
     #[test]
     fn knows_its_own_words_in_every_language() {

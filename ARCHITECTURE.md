@@ -857,7 +857,9 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   is over at once. `Identity::visit_note` tells the language model who is there and what they said last, and for three hours who
   was. On invitation, or every few hours if the user wants it (off at first, because a second figure costs memory on the
   graphics card), sooner on the user's birthday, at Christmas, Halloween and New Year. The bell rings first
-  (`visit/door.rs`), then the figure hears it; uninvited, a `Confirmer` asks next. Here words count as well as a click, spoken or typed
+  (`visit/door.rs`), then the figure hears it; uninvited, `Companion::at_door` decides by character and mood: mostly a
+  `Confirmer` asks the user next, sometimes the figure walks to the door and opens, or keeps it shut (the user can still say “come in”).
+  Nobody is told who it is before the door opens. Here words count as well as a click, spoken or typed
   (`Reflexes::play_or_move`, `friends/door.rs` in the brain): a visitor let in by mistake does no harm. While it waits, no name is needed. Without an answer nobody comes, after a no nobody does for the rest of the day.
 * **The visitor's voice** (`GuestVoice` in `conversation.rs`, `FigureVoices::of_guest`): the one the user chose for that figure, unless the
   host has the same; then another one. Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.

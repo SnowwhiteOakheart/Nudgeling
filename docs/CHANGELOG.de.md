@@ -8,7 +8,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Added
 
 - Freunde, die zu Besuch kommen, sprechen jetzt auch hörbar, jeder mit seiner eigenen Stimme und nie mit der deiner Figur.
-- Kommt ein Freund zu Besuch, klingelt es und am Bildschirmrand erscheint eine Tür. Deine Figur hört die Klingel, und sobald du den Freund hereinbittest, öffnet er die Tür und läuft zu ihr.
+- Kommt ein Freund zu Besuch, klingelt es und am Bildschirmrand erscheint eine Tür mit Efeu und Laterne. Wer es ist, weiß niemand, bis sie aufgeht. Deine Figur fragt, ob sie aufmachen soll; ab und zu öffnet sie je nach Charakter selbst oder lässt niemanden herein, wenn sie genervt, müde oder schüchtern ist. „Komm rein“ zählt dann trotzdem.
 - Du kannst einen Freund mit Worten hereinbitten, zum Beispiel „Komm rein“, oder mit „Heute nicht“ wegschicken, ohne deine Figur beim Namen zu rufen.
 
 ### Changed

@@ -333,7 +333,9 @@ impl Identity {
     pub fn visitor_shown(&self, file: &str, name: Option<&str>) {
         let name = self.called(file, name);
         let mut state = self.state();
-        if let Some(visitor) = &mut state.visitor {
+        // Who still waits at the door is nobody it knows of, and the last visitor
+        // stays who it was.
+        if let Some(visitor) = state.visitor.as_mut().filter(|v| v.left.is_none()) {
             visitor.name = name;
         }
     }
@@ -698,6 +700,11 @@ mod tests {
         assert!(note(UiLanguage::De).contains("„Hunger?“ Du hast geantwortet: „Immer!“"));
         who.visitor_left();
         assert!(note(UiLanguage::De).contains("gegangen: Lumi. Jetzt ist niemand"));
+        who.visitor_shown("rin.vrm", Some("Rin"));
+        assert!(
+            note(UiLanguage::De).contains("gegangen: Lumi."),
+            "Rin only rang"
+        );
     }
 
     #[test]

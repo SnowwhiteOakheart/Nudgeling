@@ -133,6 +133,12 @@ pub enum Say {
     LetsIn,
     /// The user wants no visit today.
     NotToday,
+    /// Goes to open the door without asking the user.
+    OpensDoor,
+    /// Lets nobody in because it is in a bad mood.
+    ShutsCross,
+    /// Lets nobody in because it is shy or tired.
+    ShutsQuiet,
     /// Misses `{name}`.
     Misses,
 }

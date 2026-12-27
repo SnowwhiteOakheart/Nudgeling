@@ -140,6 +140,9 @@
     "rings": ["Oh, a campainha! Quem será?", "Tocaram a campainha! Temos visita?", "Opa, tem alguém na porta!"],
     "lets_in": ["Pode entrar!", "Entra, entra!", "A porta está aberta, entra!"],
     "not_today": ["Tudo bem, fica para outro dia.", "Tá bom, hoje não."],
+    "opens_door": ["Eu abro!", "Deixa que eu vou!", "Vamos ver quem é. Vou abrir!"],
+    "shuts_cross": ["Não, agora não quero ver ninguém. Volta outro dia!", "Pff, agora não. A porta fica fechada.", "Sem vontade de visitas. Tchau!"],
+    "shuts_quiet": ["Psiu … eu não estou.", "Bem quietinhos, e já vai embora.", "Hoje é melhor não, não estou para visitas."],
     "misses": ["Estou com um pouco de saudade de {name}.", "O que será que {name} está fazendo agora?"]
   },
   "tells": {

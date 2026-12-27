@@ -24,12 +24,13 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::friends::door::AtDoor;
 use nudgeling_brain::companion::friends::words::{Fits, Say};
 use nudgeling_brain::companion::friends::{Friend, Visit};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Accessory, DaemonToStage, Gesture, Greeting, LookTarget, MouseButton, ScreenPoint, ScreenRect,
-    StageToDaemon, UiLanguage,
+    Accessory, DaemonToStage, Gesture, Greeting, Locomotion, LookTarget, MouseButton, ScreenPoint,
+    ScreenRect, StageToDaemon, UiLanguage,
 };
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
@@ -76,6 +77,16 @@ const TALKS_WITHIN: Duration = Duration::from_secs(20);
 /// The user may be on the way to the computer, or say it.
 const WAITS_AT_DOOR: Duration = Duration::from_secs(45);
 const WALKS_WITHIN: Duration = Duration::from_secs(40);
+/// So long the user can still ask in whom the figure turned away.
+const CHANGES_MIND: Duration = Duration::from_secs(9);
+/// The figure is at the door after this time, however far that is.
+const GOES_TO_DOOR: Duration = Duration::from_secs(7);
+/// Where it stands there, left of the door, and how far it steps back for the
+/// visitor (percent of its height).
+const AT_DOOR: i32 = 85;
+const STEPS_BACK: i32 = 110;
+/// Its hand is out before the door moves.
+const REACHES_OUT: Duration = Duration::from_millis(700);
 /// Distance between the two at a size of 100 % (pixels), and how far one may
 /// be from its place.
 const APART: i32 = 170;
@@ -146,6 +157,8 @@ enum NoVisit {
     NobodyCame,
     #[error("the user did not open the door")]
     NobodyOpened,
+    #[error("the figure did not open the door")]
+    KeptShut,
     #[error("the user wants no visitors today")]
     NotToday,
     #[error("it does not suit any more")]
@@ -207,6 +220,7 @@ impl Visits {
                     tracing::info!("no visitors today");
                     declined = Some(now.day);
                 }
+                Err(NoVisit::KeptShut) => tracing::info!("the figure let nobody in"),
                 Err(err) => {
                     tracing::warn!("no visit: {err}");
                     if invited && matches!(err, NoVisit::Start(_) | NoVisit::NobodyCame) {
@@ -358,7 +372,7 @@ impl Visits {
         Ok(())
     }
 
-    /// Rings, asks unless it was invited, and stays for a while.
+    /// Rings and stays for a while, if it is let in. Who was invited always is.
     async fn come_in(
         &self,
         seen: &Seen,
@@ -374,10 +388,11 @@ impl Visits {
         let who = who.unwrap_or_default();
         let name = self.identity.called(&who.file, who.name.as_deref());
         self.rings(seen).await;
-        if !invited {
-            self.asks(name.as_deref()).await?;
-        }
+        let opens = !invited && self.is_let_in(occasion.is_some()).await?;
         self.life.receives(true);
+        if opens {
+            self.opens(seen).await?;
+        }
         self.identity.is_visited();
         self.identity.visitor_shown(&who.file, name.as_deref());
         *record.lock().unwrap_or_else(PoisonError::into_inner) = Some(Visit {
@@ -430,13 +445,90 @@ impl Visits {
         let _ = timeout(TALKS_WITHIN, has_spoken).await;
     }
 
-    /// Asks the user whether it may come in; a click or words count.
-    async fn asks(&self, name: Option<&str>) -> Result<(), NoVisit> {
-        let question = at_door(name, self.settings.get().ui_language);
+    /// The figure asks the user, or decides by itself. `true`: it goes to open
+    /// the door.
+    async fn is_let_in(&self, celebrates: bool) -> Result<bool, NoVisit> {
+        let does = self.life.decides_at_door(celebrates);
+        tracing::info!(?does, "somebody rang");
+        match does {
+            AtDoor::Asks => self.asks().await.map(|()| false),
+            AtDoor::Opens => Ok(true),
+            AtDoor::KeepsShut { cross } => {
+                let mut waiting = self.door.waits();
+                self.life.keeps_door_shut(cross);
+                // The user has the last word.
+                match timeout(CHANGES_MIND, waiting.answered()).await {
+                    Ok(Some(true)) => Ok(false),
+                    _ => Err(NoVisit::KeptShut),
+                }
+            }
+        }
+    }
+
+    /// The figure walks to the door and lets in whoever is there, unless the
+    /// user says no on the way.
+    async fn opens(&self, seen: &Seen) -> Result<(), NoVisit> {
+        let line = lock(self.life.companion()).visit_words(Say::OpensDoor);
+        self.life.answers(&line);
+        let door = *seen.place.borrow();
+        let height = self.life.stand().map(|host| host.height);
+        let is_near = |(ground, _): &(ScreenRect, i32), door: Stand| {
+            (ground.x..=ground.right()).contains(&door.at.x) && !self.life.percher().is_sitting()
+        };
+        let ways = door.zip(height).filter(|(door, _)| {
+            let place = self.life.place();
+            place.is_some_and(|place| is_near(&place, *door))
+        });
+        // From a window or another monitor it only calls.
+        let Some((door, height)) = ways else {
+            sleep(HEARS_AFTER).await;
+            return Ok(());
+        };
+        let before = door.at.x - height * AT_DOOR / 100;
+        let mut waiting = self.door.waits();
+        tokio::select! {
+            biased;
+            Some(false) = waiting.answered() => return Err(NoVisit::NotToday),
+            () = self.host_walks(before) => {}
+        }
+        drop(waiting);
+        self.life.plays(Gesture::PointRight);
+        sleep(REACHES_OUT).await;
+        self.guests.send(DaemonToStage::MoveAvatar {
+            action_id: 0,
+            target: ScreenPoint::new(before, door.at.y),
+            locomotion: Locomotion::Walk,
+            speed_px_per_s: 0.0,
+        });
+        sleep(REACHES_OUT).await;
+        // Out of the way of the door and the visitor.
+        self.host_walks(before - height * STEPS_BACK / 100).await;
+        Ok(())
+    }
+
+    /// Returns when the figure is there, or something is in its way.
+    async fn host_walks(&self, x: i32) {
+        self.life.walks_along(x, GOES_TO_DOOR);
+        let is_there = async {
+            while self
+                .life
+                .place()
+                .is_some_and(|(_, at)| (at - x).abs() > CLOSE_ENOUGH)
+            {
+                sleep(LOOKS_EVERY).await;
+            }
+        };
+        let _ = timeout(GOES_TO_DOOR + HEARS_AFTER, is_there).await;
+    }
+
+    /// Asks the user whether to open; a click or words count. Nobody knows yet
+    /// who it is.
+    async fn asks(&self) -> Result<(), NoVisit> {
+        let question = at_door(self.settings.get().ui_language);
         let confirmer = self.confirmer.clone().with_patience(WAITS_AT_DOOR);
         let mut waiting = self.door.waits();
         let decision = tokio::select! {
-            decision = confirmer.ask(&question) => decision,
+            decision = confirmer.ask(question) => decision,
             Some(comes_in) = waiting.answered() => {
                 // The figure answers these words itself.
                 return if comes_in { Ok(()) } else { Err(NoVisit::NotToday) };
@@ -524,19 +616,14 @@ impl Visits {
     }
 }
 
-/// The question at the door.
-fn at_door(name: Option<&str>, language: UiLanguage) -> String {
-    let name = name.unwrap_or(language.pick("Eine andere Figur", "Another figure"));
-    match language {
-        UiLanguage::De => format!(
-            "Es hat geklingelt! {name} möchte zu Besuch kommen. Darf {name} rein? Du kannst auch \
-             „Komm rein“ sagen. (Nein heißt: heute nicht.)"
-        ),
-        UiLanguage::En => format!(
-            "The doorbell! {name} would like to visit. May {name} come in? You can also say \
-             “come in”. (No means: not today.)"
-        ),
-    }
+/// The question at the door. Who rang is a surprise.
+fn at_door(language: UiLanguage) -> &'static str {
+    language.pick(
+        "Es hat geklingelt! Soll ich aufmachen? Du kannst auch „Komm rein“ sagen. (Nein heißt: \
+         heute nicht.)",
+        "Somebody rang the doorbell! Shall I open? You can also say “come in”. (No means: not \
+         today.)",
+    )
 }
 
 /// Size of the visitor in percent, beside a `host` at `size`. Their files
