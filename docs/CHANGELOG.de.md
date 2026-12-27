@@ -14,16 +14,16 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur hört sichtbar zu: Sie sieht dich an, beugt sich vor, nickt in deinen Pausen und sieht kurz weg, während sie über die Antwort nachdenkt.
 - Hände und Kopf bewegen sich passend zu dem, was deine Figur sagt: ein Schulterzucken, ein Nicken, eine Hand auf der eigenen Brust oder zu dir hin.
 
-### Fixed
-
-- Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
-- Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.
-
 ### Changed
 
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
 - Deine Figur blickt natürlicher umher: Erst springen die Augen, dann folgt der Kopf.
+
+### Fixed
+
+- Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
+- Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.
 
 ## [0.10.0] - 2026-12-27
 

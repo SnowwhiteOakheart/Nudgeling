@@ -15,16 +15,16 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion listens visibly: it looks at you, leans in, nods in your pauses and looks away for a moment while it thinks about the answer.
 - Hands and head move with what your companion says: a shrug, a nod, a hand on its own chest or towards you.
 
-### Fixed
-
-- The settings no longer open so low that the taskbar covers part of them.
-- The speech bubble of a visiting friend is no longer partly hidden by your companion: whoever spoke last is in front.
-
 ### Changed
 
 - If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it. The switch for dragged windows under Settings, Behavior has to be on for it.
 - Your companion walks with more weight: it picks up speed, slows down before it stops and looks where it is going before a longer way.
 - Your companion looks around like a living being: first the eyes jump, then the head follows.
+
+### Fixed
+
+- The settings no longer open so low that the taskbar covers part of them.
+- The speech bubble of a visiting friend is no longer partly hidden by your companion: whoever spoke last is in front.
 
 ## [0.10.0] - 2026-12-27
 
