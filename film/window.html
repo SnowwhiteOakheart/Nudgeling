@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- The drawn windows, the background and the pointer of the clips that clips.ps1 makes.
+     ?what=notes|photos|mail|back|pointer; the size is that of the browser window. -->
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px "Segoe UI", sans-serif; background: transparent; overflow: hidden; height: 100vh; }
+  .room { position: absolute; inset: 0; padding: 40px; }
+  .window { height: 100%; display: flex; flex-direction: column; border-radius: 9px; overflow: hidden; background: #201b36; color: #ece8ff;
+    border: 1px solid #5b4f8a; box-shadow: 0 8px 28px #0009; }
+  .bar { flex: none; height: 38px; display: flex; align-items: center; gap: 9px; padding-left: 14px; background: #372d60; font-size: 13.5px; }
+  .bar i { width: 13px; height: 13px; border-radius: 4px; background: var(--c); }
+  .bar b { margin-left: auto; font-weight: 400; display: flex; }
+  .bar b svg { width: 44px; height: 38px; padding: 13px 16px; stroke: #ece8ff; fill: none; stroke-width: 1.2; }
+  main { flex: 1; padding: 22px 26px; overflow: hidden; }
+  h1 { font-size: 23px; margin-bottom: 16px; }
+  li { list-style: none; padding: 7px 0; display: flex; gap: 11px; align-items: center; color: #d5cef4; white-space: nowrap; }
+  li::before { content: ""; flex: none; width: 15px; height: 15px; border: 1.5px solid #a48cff; border-radius: 4px; }
+  li.done { color: #9286bd; text-decoration: line-through; } li.done::before { background: #a48cff; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .photos div { height: 92px; border-radius: 7px; background: radial-gradient(circle at 72% 28%, #fff6 0 9%, transparent 10%),
+    linear-gradient(168deg, transparent 58%, var(--b) 59%), linear-gradient(var(--a), var(--c)); }
+  .mail p { padding: 10px 0; border-bottom: 1px solid #40376a; color: #b7addd; white-space: nowrap; } .mail strong { color: #fff; display: block; font-weight: 600; }
+  .back { position: absolute; inset: 0; background: url(background.jpg) center / cover; }
+  .task { position: absolute; inset: auto 0 0; height: 40px; background: #171228; border-top: 1px solid #ffffff1c; display: flex; gap: 12px; justify-content: center; align-items: center; }
+  .task i { width: 22px; height: 22px; border-radius: 6px; background: var(--c); opacity: .85; }
+</style>
+<body></body>
+<script>
+  const what = new URLSearchParams(location.search).get("what");
+  const buttons = `<b><svg viewBox="0 0 12 12"><path d="M0 6h12"/></svg><svg viewBox="0 0 12 12"><path d="M.5.5h11v11H.5z"/></svg><svg viewBox="0 0 12 12"><path d="m0 0 12 12M12 0 0 12"/></svg></b>`;
+  const frame = (title, color, inside) => `<div class="room"><div class="window"><div class="bar" style="--c:${color}"><i></i>${title}${buttons}</div><main class="${what}">${inside}</main></div></div>`;
+  const colors = [["#3b2a7a", "#251a4d", "#e58fc0"], ["#0f5b78", "#0b3346", "#9be8df"], ["#7a3b5e", "#3d1d3a", "#ffc58a"], ["#28406e", "#182544", "#b9a4ff"]];
+  document.body.innerHTML = {
+    notes: () => frame("Notes", "#ffcf6b", `<h1>This week</h1><ul><li class="done">Water the plants</li><li class="done">Reply to Lena</li><li>Book the train</li><li>Finish chapter four</li><li>Buy cake. Two slices.</li><li>Nap</li></ul>`),
+    photos: () => frame("Photos", "#7fe3d2", `${Array.from({ length: 24 }, (_, i) => { const [a, b, c] = colors[(i * 3 + (i >> 2)) % 4]; return `<div style="--a:${a};--b:${b};--c:${c}"></div>`; }).join("")}`),
+    mail: () => frame("Inbox", "#a48cff", ["Garden club|Seeds are here", "Library|Your book is ready", "Sam|Movie on Friday?", "Bakery|Today: apple pie", "Mira|Look at this cloud"].map(m => { const [a, b] = m.split("|"); return `<p><strong>${a}</strong>${b}</p>`; }).join("")),
+    back: () => `<div class="back"></div><div class="task">${["#a48cff", "#ffcf6b", "#7fe3d2", "#e58fc0", "#8ab4ff"].map(c => `<i style="--c:${c}"></i>`).join("")}</div>`,
+    pointer: () => `<svg width="32" height="32" viewBox="0 0 32 32"><path d="M4 2v22l5.4-5 3.6 8.4 3.8-1.6-3.6-8.2h7.3Z" fill="#fff" stroke="#111" stroke-width="1.6"/></svg>`,
+  }[what]();
+</script>

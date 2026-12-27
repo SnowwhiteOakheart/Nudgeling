@@ -71,6 +71,20 @@ video.onended = () => {
   start.hidden = false;
 };
 
+// Short clips play by themselves while they are in view. Whoever wants less motion keeps the controls instead.
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const inView = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) target.play().catch(() => { target.controls = true; });
+      else target.pause();
+    }
+  });
+  for (const clip of document.querySelectorAll("video.clip")) {
+    clip.controls = false;
+    inView.observe(clip);
+  }
+}
+
 // With scripting disabled the clips remain a complete, readable list.
 const filters = [...document.querySelectorAll("[data-filter]")];
 const clips = [...document.querySelectorAll("[data-group]")];

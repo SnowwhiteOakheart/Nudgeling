@@ -4,8 +4,10 @@
 
 **[Watch the three-minute demo](videos/nudgeling-demo.mp4)** (1080p, with sound). Snowwhite explains it herself, in one of the voices that come with the local speech model.
 
-<sub>All clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
-command instead of waiting for them, the taskbar is blurred, and the background is a picture of our own. The figure is Snowwhite, the visitor is Finn.</sub>
+<sub>Most clips were recorded in the running program on a real desktop. Waiting times are cut out, some actions were started with a
+command instead of waiting for them, the taskbar is blurred, and the background is a picture of our own. The figure is Snowwhite, the visitor is Finn.
+In six clips (runs after a window, lands on the next one, loses its balance, gets squeezed, the door, movie night) the figures are the real ones, but the
+windows and the pointer around them are drawn.</sub>
 
 ## On your windows
 
@@ -16,13 +18,14 @@ Your companion treats windows as furniture. It knows where they are, which one i
 | ![Snowwhite leans against a window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
 | ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
 | ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Click the title bar of a window and it hops up there. |
-| ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. Now and then it also runs after a window you drag past it and hops on. |
+| ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
+| ![Finn runs after a dragged window, hops on and rides along.](videos/follow.gif) | **Runs after a window** you drag past it, now and then, and hops on. |
+| ![The window Nia sits on is closed, and she lands on the one below.](videos/land.gif) | **Lands on the next window** when you close the one it sits on. |
+| ![Snowwhite leans against a window and stumbles when it is pulled away.](videos/stumble.gif) | **Loses its balance** when you pull away the window it leans on. It stumbles, or falls over if you jerk. |
+| ![Snowwhite is squeezed thin between two windows and springs back.](videos/squeeze.gif) | **Gets squeezed** when you push two windows together with it in between, then springs back into shape. |
 | ![Snowwhite hammers a hook into the title bar and climbs down a rope.](videos/rope.webp) | **Gets down again** by jumping, climbing or abseiling on a rope with its own hook. |
 | ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored. |
 | ![Snowwhite's huge head looks in from the corner of the screen.](videos/corner.webp) | **Looks in from a corner**, giant and curious. A click shoos it away. |
-
-Windows can surprise it, too. Close the one it sits on and it lands on the next one below. Pull the one away it leans on and it
-stumbles, or falls over if you jerk. Push two windows together and it gets squashed in between, then springs back into shape.
 
 You can also ask it to make a window bigger or smaller, or to let it fill the screen (this needs a language model). With **Ctrl+Alt+U** it stands behind
 your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely.
@@ -39,10 +42,11 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
-| ![Snowwhite shares popcorn with a visitor during an underwater film.](images/movie-night.png) | **Movie night.** Say "Watch a movie" to put on one of nine animated shorts. Your companion can stretch out on the sofa or share it with a visitor. The Petflix and PetDream+ intros follow your sound effects settings. |
+| ![Snowwhite and Finn watch an underwater film on the sofa.](videos/movie.gif) | **Movie night.** Say "Watch a movie" to put on one of nine animated shorts. Your companion can stretch out on the sofa or share it with a visitor. The Petflix and PetDream+ intros follow your sound effects settings. |
 | ![Snowwhite opens an umbrella.](videos/weather.webp) | **Notices the weather**, once you name your town: an umbrella in the rain, a fan in the heat. |
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |
+| ![The doorbell rings, a door opens and Finn walks in.](videos/door.gif) | **Somebody is at the door.** Visitors ring first. Then the door opens and they walk in. |
 
 ![A round menu with slices around Snowwhite, and a field to write in below it.](images/wheel.webp)
 

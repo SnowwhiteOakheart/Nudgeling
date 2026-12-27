@@ -30,6 +30,20 @@ Everything lands in `dist/film`: `raw` (recordings), `cut`, `voice`, `nudgeling-
 **Hands off the mouse while it records.** If you move it, the scene starts again. After `cut`, `speak` or a changed text,
 run `narrate` and `mix` again, because the times shift. `narrate.rgba` takes about 8 GB and can go afterwards.
 
+## Clips without a recording
+
+`film\clips.ps1` makes the clips of single functions without a second monitor and without a hand on the mouse. The figure is the real stage, played
+without a window. The windows, the pointer and the background are drawn (`window.html`), so nothing private can get in and nothing appears on
+the screen. It needs `ffmpeg`, Edge and PowerShell 7.
+
+```powershell
+.\film\clips.ps1                # all of them
+.\film\clips.ps1 land,door      # some
+```
+
+Each clip becomes `docs/videos/<name>.mp4` for the website, `docs/videos/<name>.gif` for Markdown, and a still. For a new one, add a function to
+`daemon/crates/nudgeling-stage/examples/clips.rs`, and its title, still and part of the picture to `clips.ps1`. Show jumps and falls with a figure in trousers.
+
 ## Where to change what
 
 | File | Holds |

@@ -123,7 +123,7 @@ h3 { font-size: 1.19rem; letter-spacing: -.026em; line-height: 1.28; }
 .filters button { padding: .6rem 1.2rem; border-radius: 50px; }
 .clips { display: grid; gap: 2rem; }
 .clips figure,.pair { display: grid; grid-template-columns: 1.3fr 1fr; align-items: center; text-align: left; gap: clamp(2rem,5vw,5rem); }
-.clips img,.pair img { width: 100%; border-radius: 18px; box-shadow: var(--shadow); }
+.clips :is(img,video),.pair img { width: 100%; border-radius: 18px; box-shadow: var(--shadow); }
 figcaption { color: var(--soft); max-width: 35ch; font-size: 1.15rem; }
 figcaption strong { display: block; font-size: 1.7rem; color: var(--ink); letter-spacing: -.035em; margin-bottom: .5rem; }
 .pager { margin-top: 1.75rem; }
