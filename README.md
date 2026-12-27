@@ -58,7 +58,7 @@ and ask later what they remember.
 
 ## Download for Windows
 
-**[Download Nudgeling-Setup.zip](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.zip)** (about 100 MB), extract it and open `Nudgeling-Setup.exe`. It installs for your Windows
+**[Download Nudgeling-Setup.zip](https://github.com/SnowwhiteOakheart/Nudgeling/releases/latest/download/Nudgeling-Setup.zip)** (about 80 MB), extract it and open `Nudgeling-Setup.exe`. It installs for your Windows
 account without administrator rights. If your Windows lacks the
 [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), which local speech and local models need,
 the setup installs it and Windows asks for permission once. [All releases](https://github.com/SnowwhiteOakheart/Nudgeling/releases) · [Also on itch.io](https://snowwhite-oakheart.itch.io/nudgeling)
