@@ -6,16 +6,18 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 
-- Movie nights now have a softer sofa, a larger TV, Petflix and PetDream+ intros with optional sound effects, and nine animated shorts. Your companion reacts to the story and shares popcorn with visitors.
-- Friends who visit speak aloud too, each with its own voice and never with that of your companion.
+- Friends who visit speak aloud too, each with a voice of its own that is clear in your language, and never with that of your companion.
 - When a friend visits, the doorbell rings and a door with ivy and a lantern appears at the edge of the screen. Nobody knows who it is until the door opens. Your companion asks whether to open; now and then, depending on its character, it opens by itself, or lets nobody in when it is annoyed, tired or shy. “Come in” still counts then.
 - You can ask a friend in with words, for example “Come in”, or send it away with “Not today”, without calling your companion by its name.
 - Visits are less predictable: the two play tic-tac-toe or four in a row and comment on the moves, throw a ball, see who can do more push-ups, copy each other's tricks, play charades, read side by side and, if you allow pranks, tease you together.
 - With a language model, friends make up stories together and talk about films and books they did not have yet, also over tea or while fishing. If looking things up is allowed, they search the internet for films and books; nothing about you is in that search.
 - Your companion comments on the moves when you play tic-tac-toe or four in a row with it: a cheeky one a lot, a shy one seldom.
-- Your companion watches television on its own sofa: it sits there with popcorn, leans back or lies on its belly, by itself, from the wheel under “Keep busy” or when you say “Watch TV”. During a visit the two sit side by side and talk about the film or something else.
+- Your companion watches television on its own sofa: it sits there with popcorn, leans back or lies on its belly, by itself, from the wheel under “Keep busy” or when you say “Watch TV”. There are nine animated shorts with intros by Petflix and PetDream+, with sound if you like, and your companion reacts to the story.
+- During a visit the two sit side by side on the sofa, share the popcorn and talk about the film or something else.
 - Drag a window past your companion and now and then it runs after it and hops on as soon as the window rests. Curious and playful ones do so more often, tired ones never.
 - Push two windows together with your companion in between and it braces itself against both, gets squashed and springs back into shape. You can switch this and the running after windows off under Settings, Behavior.
 
@@ -34,8 +36,6 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - While watching a game your companion holds the bucket, takes the popcorn with its fingers and brings it to its mouth, and its hands close around the gamepad.
 - Your companion holds the teacup by its handle, closes both hands around the fishing rod and types with bent fingers.
 - Your companion also hides when you ask for hide and seek in a longer sentence or say that it is its turn, and it puts away its popcorn or gamepad for that.
-- A friend no longer speaks with a Chinese accent or says single numbers in Chinese: it gets a voice that is clear in your language, unless you chose one for it.
-- The door no longer trembles when a friend leaves.
 - Hair and clothes no longer fly off for a moment while you type or click in the menu.
 - “Others are watching” now also pauses a permission to look at the screen that you gave for the session.
 - When your companion reads the notepad aloud, the entries of a list are read one by one, “Stop reading” is there on every sheet, and it says so if the sheet is empty.

@@ -5,16 +5,18 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 
-- Für den Filmabend gibt es jetzt ein weicheres Sofa, einen größeren Fernseher, Intros von Petflix und PetDream+ mit optionalen Geräuschen und neun animierte Kurzfilme. Deine Figur reagiert auf die Handlung und teilt mit Besuch das Popcorn.
-- Freunde, die zu Besuch kommen, sprechen jetzt auch hörbar, jeder mit seiner eigenen Stimme und nie mit der deiner Figur.
+- Freunde, die zu Besuch kommen, sprechen jetzt auch hörbar, jeder mit einer eigenen Stimme, die in deiner Sprache klar klingt, und nie mit der deiner Figur.
 - Kommt ein Freund zu Besuch, klingelt es und am Bildschirmrand erscheint eine Tür mit Efeu und Laterne. Wer es ist, weiß niemand, bis sie aufgeht. Deine Figur fragt, ob sie aufmachen soll; ab und zu öffnet sie je nach Charakter selbst oder lässt niemanden herein, wenn sie genervt, müde oder schüchtern ist. „Komm rein“ zählt dann trotzdem.
 - Du kannst einen Freund mit Worten hereinbitten, zum Beispiel „Komm rein“, oder mit „Heute nicht“ wegschicken, ohne deine Figur beim Namen zu rufen.
 - Besuche laufen nicht mehr immer gleich ab: Die beiden spielen Tic-Tac-Toe oder Vier gewinnt und kommentieren die Züge, werfen sich einen Ball zu, wetteifern um die meisten Liegestütze, machen sich Kunststücke nach, spielen Scharade, lesen nebeneinander und ärgern dich gemeinsam, wenn du Streiche erlaubst.
 - Mit einem Sprachmodell denken sich Freunde zusammen Geschichten aus und reden über Filme und Bücher, die sie noch nicht hatten, auch beim Tee oder beim Angeln. Darf deine Figur nachschlagen, suchen sie im Internet nach Filmen und Büchern; über dich steht nichts in dieser Suche.
 - Deine Figur kommentiert die Züge, wenn du mit ihr Tic-Tac-Toe oder Vier gewinnt spielst: eine freche oft, eine schüchterne selten.
-- Deine Figur schaut auf ihrem eigenen Sofa fern: Sie sitzt dort mit Popcorn, lehnt sich zurück oder liegt auf dem Bauch, von selbst, über das Rad unter „Beschäftigen“ oder wenn du „Schau fern“ sagst. Kommt Besuch, sitzen die beiden nebeneinander und reden über den Film oder etwas anderes.
+- Deine Figur schaut auf ihrem eigenen Sofa fern: Sie sitzt dort mit Popcorn, lehnt sich zurück oder liegt auf dem Bauch, von selbst, über das Rad unter „Beschäftigen“ oder wenn du „Schau fern“ sagst. Es laufen neun animierte Kurzfilme mit Intros von Petflix und PetDream+, auf Wunsch mit Ton, und deine Figur reagiert auf die Handlung.
+- Kommt Besuch, sitzen die beiden nebeneinander auf dem Sofa, teilen sich das Popcorn und reden über den Film oder etwas anderes.
 - Ziehst du ein Fenster an deiner Figur vorbei, läuft sie ihm ab und zu hinterher und springt auf, sobald es ruht. Neugierige und verspielte machen das öfter, müde nie.
 - Schiebst du zwei Fenster zusammen und deine Figur steht dazwischen, stemmt sie sich gegen beide, wird zusammengedrückt und federt wieder in Form. Das und das Hinterherlaufen kannst du unter Einstellungen, Verhalten ausschalten.
 
@@ -33,8 +35,6 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Beim Zuschauen hält deine Figur den Eimer fest, nimmt das Popcorn mit den Fingern und führt es zum Mund, und ihre Hände umfassen den Controller.
 - Deine Figur hält die Teetasse am Henkel, umfasst die Angel mit beiden Händen und tippt mit gebeugten Fingern.
 - Deine Figur versteckt sich auch, wenn du dir Verstecken in einem längeren Satz wünschst oder sagst, dass sie dran ist, und legt dafür Popcorn oder Controller weg.
-- Ein Freund spricht nicht mehr mit chinesischem Akzent und sagt keine einzelnen Zahlen mehr auf Chinesisch: Er bekommt eine Stimme, die in deiner Sprache klar klingt, außer du hast ihm eine ausgesucht.
-- Die Tür zittert nicht mehr, wenn ein Freund geht.
 - Haare und Kleidung fliegen nicht mehr kurz weg, während du im Menü tippst oder klickst.
 - „Vor Publikum“ setzt jetzt auch eine Erlaubnis für den Bildschirm aus, die du für die Sitzung gegeben hast.
 - Liest deine Figur den Notizblock vor, liest sie die Punkte einer Liste einzeln, „Aufhören“ steht auf jedem Blatt, und sie sagt es, wenn das Blatt leer ist.
