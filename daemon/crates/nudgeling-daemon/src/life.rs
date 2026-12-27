@@ -31,7 +31,9 @@ use nudgeling_brain::companion::{
 use nudgeling_brain::initiative::{AWAY, Gate, Initiative, Situation, is_quiet};
 use nudgeling_brain::memory::MemoryStore;
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Stimulus};
-use nudgeling_desktop::{DesktopAdapter, DesktopIcon, Playing, WindowInfo, graphics_memory};
+use nudgeling_desktop::{
+    DesktopAdapter, DesktopIcon, Picture, Playing, WindowInfo, graphics_memory,
+};
 use nudgeling_protocol::{
     ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting,
@@ -177,6 +179,21 @@ fn what_to_see(windows: &[WindowInfo], roll: f32) -> Option<Glance> {
     }
 }
 
+/// A picture of what it chose. Nothing if another window came to the front
+/// meanwhile, or a private one onto the screen: it may be in the picture.
+fn glimpse(
+    windows: impl Fn() -> nudgeling_desktop::Result<Vec<WindowInfo>>,
+    capture: impl FnOnce(Glance) -> nudgeling_desktop::Result<Picture>,
+    roll: f32,
+) -> nudgeling_desktop::Result<Option<(Glance, Picture)>> {
+    let Some(glance) = what_to_see(&windows()?, roll) else {
+        return Ok(None);
+    };
+    let picture = capture(glance)?;
+    let is_same = what_to_see(&windows()?, roll) == Some(glance);
+    Ok(is_same.then_some((glance, picture)))
+}
+
 fn question_about_work(language: UiLanguage, glance: Glance, said: &[String]) -> String {
     let shown = match glance {
         Glance::Window(_) => language.pick(
@@ -219,9 +236,10 @@ fn comment(answer: &str) -> Option<String> {
     /// More is not a remark any more.
     const MAX_CHARS: usize = 200;
     let line = answer.trim().trim_matches(['"', '„', '“', '”']).trim();
+    let bare = line.trim_end_matches(['.', '!', '…']);
     let is_nothing = ["NICHTS", "NOTHING"]
         .iter()
-        .any(|word| line.starts_with(word));
+        .any(|word| line.starts_with(word) || bare.eq_ignore_ascii_case(word));
     let is_remark = !is_nothing && line.chars().filter(|c| c.is_alphabetic()).count() > 3;
     (is_remark && line.chars().count() <= MAX_CHARS).then(|| line.to_owned())
 }
@@ -2963,14 +2981,11 @@ impl Life {
             );
             let is_full = graphics_memory().is_none_or(|m| is_short(m, 0));
             anyhow::ensure!(!is_full, "the graphics card is full");
-            let Some(glance) = what_to_see(&desktop.get_visible_windows()?, roll) else {
-                return Ok(None);
+            let capture = |glance| match glance {
+                Glance::Window(id) => desktop.capture_window(id),
+                Glance::Screen => desktop.capture_screen(),
             };
-            let picture = match glance {
-                Glance::Window(id) => desktop.capture_window(id)?,
-                Glance::Screen => desktop.capture_screen()?,
-            };
-            Ok(Some((glance, picture)))
+            Ok(glimpse(|| desktop.get_visible_windows(), capture, roll)?)
         };
         let Some((glance, picture)) = tokio::task::spawn_blocking(look).await?? else {
             return Ok(None);
@@ -4023,12 +4038,15 @@ mod tests {
         assert!(life.lock_senses().comments.is_empty());
     }
 
-    #[test]
-    fn looks_at_the_window_or_the_screen_but_never_at_secrets() {
-        let titled = |id, title: &str, is_foreground| WindowInfo {
+    fn titled(id: u64, title: &str, is_foreground: bool) -> WindowInfo {
+        WindowInfo {
             title: title.into(),
             ..window(id, 0, is_foreground)
-        };
+        }
+    }
+
+    #[test]
+    fn looks_at_the_window_or_the_screen_but_never_at_secrets() {
         let work = titled(1, "Brief", true);
         let see = |windows: &[WindowInfo], roll| what_to_see(windows, roll);
         assert_eq!(see(std::slice::from_ref(&work), 0.2), Some(Glance::Screen));
@@ -4041,6 +4059,29 @@ mod tests {
     }
 
     #[test]
+    fn drops_the_picture_if_something_private_came_up_meanwhile() {
+        let has_picture = |later: Vec<WindowInfo>, roll| {
+            let shown = std::cell::RefCell::new(vec![titled(1, "Brief", true)]);
+            let capture = |_| {
+                *shown.borrow_mut() = later;
+                Ok(Picture {
+                    width: 1,
+                    height: 1,
+                    rgb: vec![90; 3],
+                })
+            };
+            let seen = glimpse(|| Ok(shown.borrow().clone()), capture, roll);
+            seen.expect("a picture").is_some()
+        };
+        for roll in [0.2, 0.8] {
+            assert!(has_picture(vec![titled(1, "Brief 2", true)], roll));
+            assert!(!has_picture(vec![titled(1, "Bitwarden", true)], roll));
+        }
+        let both = vec![titled(1, "Brief", true), titled(2, "KeePass", false)];
+        assert!(!has_picture(both, 0.2), "it lies on the screen");
+    }
+
+    #[test]
     fn knows_a_remark_about_a_game() {
         assert_eq!(
             comment(" „Der Drache sieht hungrig aus!“ ").as_deref(),
@@ -4048,6 +4089,7 @@ mod tests {
         );
         assert!(
             comment("NICHTS.").is_none()
+                && comment("Nichts.").is_none()
                 && comment("-").is_none()
                 && comment(&"lang ".repeat(60)).is_none()
         );

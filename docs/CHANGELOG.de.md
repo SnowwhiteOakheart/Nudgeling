@@ -61,6 +61,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Du kannst die Einrichtung abbrechen, während Microsofts Bibliotheken installiert werden, und eine Aktualisierung entfernt die Verknüpfung auf dem Desktop, wenn du den Haken wegnimmst.
 - Bei zwei Grafikkarten benutzen Sprachmodell und Stimme beide die ausgewählte.
 - Das Installationsprogramm ist kleiner.
+- Fällt deiner Figur zu deinem Spiel nichts ein, bleibt sie still, statt „Nichts“ zu sagen.
 
 ## [0.8.0] - 2026-12-26
 

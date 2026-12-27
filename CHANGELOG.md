@@ -62,6 +62,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - You can cancel the setup while Microsoft's libraries are being installed, and an update removes the desktop shortcut if you untick it.
 - With two graphics cards, language model and voice both use the one that was chosen.
 - The installer is smaller.
+- If your companion has nothing to say about your game, it stays quiet instead of saying “Nothing”.
 
 ## [0.8.0] - 2026-12-26
 
