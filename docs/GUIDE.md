@@ -39,7 +39,7 @@ hold, and let go above a window it sits down there. **Right-click** it (or click
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
 
 * **Feed**, **Play** and **Keep busy** open a second ring with foods, games and things to do
-* **Your day** has your tasks, reminders, appointments and timers
+* **Your day** has your tasks, reminders, appointments, timers and the notepad you share
 * **Album** shows how the two of you get on, how your companion feels, its diary and its photos
 * **Settings**, and **Make room** to put it behind your windows, hide it or quit
 
@@ -79,8 +79,9 @@ you talked about only gets in if it may remember conversations.
 * inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk, play, dance or have tea
 
 **Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
-([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With the language model on this computer it says
-something about a text, and with one that can see also about a `.png` or `.jpg`; neither gets into its diary.
+([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With a text or a
+picture (`.png`, `.jpg`) it asks what to do: put the text onto the notepad, take its lines as tasks, or just have a look. With the
+language model on this computer it then says something about a text, and with one that can see also about a picture; neither gets into its diary.
 
 **Ask for the weather**: "What will the weather be like tomorrow?" First name your town under "Settings" → "Daily life" → "Weather", or press
 "Find my location automatically" there (Windows, which may ask you for permission). It knows today and tomorrow, and mentions
@@ -115,7 +116,8 @@ Ctrl, Alt or Windows; the cross removes the key again.
 * **Hide and bring back** (area System, Ctrl+Alt+N at first): the figure goes away completely or comes back, see below.
 
 A key is only for one of these: chosen for another one, it changes over. It keeps doing what it does elsewhere: mouse button 4 also goes back in the browser. While a program that runs as administrator
-is in front, Windows does not tell Nudgeling about keys. Windows only.
+is in front, Windows does not tell Nudgeling about the key to talk; the other two work there too, unless
+another program has taken them. Windows only.
 
 ### The icon beside the clock
 
@@ -201,7 +203,7 @@ takes one picture and does not store it. "Yes, for this session" lets it look at
 Nudgeling ends; for the webcam it always asks.
 
 **It watches you play.** While a game fills one screen, your companion sits down on another one with popcorn or a
-controller and looks over. With only one screen it stays out of the game. "Watch you play" under Behaviour switches it off.
+controller and looks over. With only one screen it stays out of the game. "Watch you play" under Behavior switches it off.
 Switch on "Comment on the game" there, and it says something about it every few minutes. For that it takes a picture of the
 game without asking; the picture stays on your computer and is not stored. It needs a language model that can see, and keeps
 quiet while the graphics card is nearly full.

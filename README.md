@@ -32,7 +32,7 @@ know each other without an account, a subscription or a model download.
 * **Lives on your windows:** sits, climbs, abseils, fishes from them and, if you allow it, pushes them around
 * **Keeps you company:** games, snacks, dances, visits from friends, moods, wishes and a growing friendship
 * **Talks:** by text or voice in ten languages, with a local language model if you like
-* **Helps:** timers, reminders, pomodoro, to-do list, weather, starting programs, writing texts
+* **Helps:** timers, reminders, pomodoro, to-do list, weather, starting programs, a notepad you both write on, files you drop onto it
 * **Changes:** five figures included, more than 90 to load, your own VRM or GLB files, wardrobe and accessories
 * **Respects you:** local by default, asks before it looks at anything, silent during quiet hours
 
@@ -107,7 +107,7 @@ From the repository root, run this in PowerShell with the Rust toolchain install
 
 1. **Say hello.** Right-click your companion, type “Come here” below the wheel and press **Enter**. Use **Shift+Enter** for a new line.
 2. **Find a perch.** Drag your companion by a hand or foot and let go just above a window. Click their head to pet them.
-3. **Try a game.** Open **More → Together** to play or give your companion a snack from the main menu.
+3. **Try a game.** Right-click your companion and pick **Play** in the wheel, or **Feed** to hand over a snack.
 4. **Try a nudge.** Open **Settings → Behavior → Nudge windows** to let your companion occasionally
    move a window or peek out from behind it. This is off by default.
 

@@ -54,8 +54,9 @@ We want to be honest about areas that still need work:
 - There is currently no dedicated high-contrast theme or automatic OS
   reduced-motion detection, although motion, liveliness, nudging, and sounds
   can be toned down or switched off manually in **Settings**.
-- On Windows, global keyboard shortcuts do not trigger while a window running
-  with administrator rights has focus.
+- On Windows, push-to-talk does not trigger while a window running with
+  administrator rights has focus. The shortcuts to hide Nudgeling
+  (**Ctrl+Alt+N**) or put it behind your windows (**Ctrl+Alt+U**) work there too.
 
 ## Reporting Accessibility Barriers
 
