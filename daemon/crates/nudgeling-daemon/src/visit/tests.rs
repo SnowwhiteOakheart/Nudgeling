@@ -8,9 +8,10 @@ use nudgeling_brain::companion::needs::Temperament;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_desktop::{MockDesktop, WindowInfo};
-use nudgeling_protocol::{Expression, HandstandState, Language, MusicBeat, WindowId};
+use nudgeling_protocol::{Expression, HandstandState, Language, MusicBeat, QuietHours, WindowId};
 
 use super::*;
+use crate::actions::{ActionConfig, ActionRunner};
 use crate::life;
 
 const DESKTOP: ScreenRect = ScreenRect::new(0, 0, 1920, 1080);
@@ -429,8 +430,21 @@ async fn rings_before_it_comes_in() {
 #[tokio::test(start_paused = true)]
 async fn the_user_can_say_that_it_may_come_in() {
     for comes_in in [true, false] {
-        let home = home(2);
-        home.visits.settings.change(|s| s.has_visitors = true);
+        let mut home = home(2);
+        // At night as well.
+        home.visits.settings.change(|s| {
+            s.has_visitors = true;
+            s.quiet_hours = QuietHours { from: 0, to: 0 };
+        });
+        let runner = Arc::new(ActionRunner::new(
+            home.desktop.clone(),
+            home.hub.clone(),
+            ActionConfig::default(),
+        ));
+        home.visits.life = home
+            .visits
+            .life
+            .with_nudges(runner, home.visits.settings.clone());
         let door = home.visits.door.clone();
         let user = tokio::spawn(async move {
             while !door.answer(comes_in) {
