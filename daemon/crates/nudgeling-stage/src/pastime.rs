@@ -67,6 +67,7 @@ pub struct Pastime {
     sofa: Option<sofa::Sofa>,
     /// It went where there is room for the sofa.
     made_room: bool,
+    reaction: Option<nudgeling_protocol::Expression>,
     props: Vec<Prop>,
 }
 
@@ -107,6 +108,13 @@ impl Pastime {
         middle: Option<Vec2>,
         c: &mut Controller,
     ) {
+        if self
+            .sofa
+            .as_ref()
+            .is_some_and(|sofa| !sofa.matches(show, middle))
+        {
+            self.stop(c);
+        }
         let is_new = self.doing != Some(Activity::Television);
         self.start(Activity::Television, middle, c);
         if is_new {
@@ -135,6 +143,7 @@ impl Pastime {
 
     pub fn stop(&mut self, c: &mut Controller) {
         if self.doing.take().is_some() {
+            self.react(None, c);
             self.let_go(c);
             self.stand_up(c);
         }
@@ -162,6 +171,9 @@ impl Pastime {
     pub fn sound(&self, delta: f32) -> Option<FoleySound> {
         // Its things are still on their way otherwise.
         let activity = self.doing.filter(|_| self.out >= 1.0)?;
+        if let Some(sofa) = &self.sofa {
+            return sofa.sound(self.time, delta);
+        }
         let delay = if activity == Activity::Tea && self.watched.is_some() {
             service::SECOND_POUR
         } else {
@@ -261,6 +273,19 @@ impl Pastime {
         }
     }
 
+    fn react(&mut self, wanted: Option<nudgeling_protocol::Expression>, c: &mut Controller) {
+        if self.reaction == wanted {
+            return;
+        }
+        if let Some(old) = self.reaction.take() {
+            c.set_expression(old, 0., 320);
+        }
+        if let Some(face) = wanted {
+            c.set_expression(face, 1., 190);
+        }
+        self.reaction = wanted;
+    }
+
     /// On the sofa: sits or lies there, alone or beside a friend.
     fn update_sofa(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
         let Some(mut sofa) = self.sofa.take() else {
@@ -303,9 +328,17 @@ impl Pastime {
         }
         let holds = active && !c.is_gesturing();
         self.out = move_toward(self.out, if holds { 1.0 } else { 0.0 }, delta / TAKE_S);
-        if active {
+        if active || (is_on && self.watched.is_some()) {
             self.time += delta;
         }
+        self.react(
+            if holds && !c.is_talking() {
+                sofa.reaction(self.time)
+            } else {
+                None
+            },
+            c,
+        );
         if active && self.out > 0.0 {
             let out = smoothstep(0.0, 1.0, self.out);
             let look = sofa.looks_at(self.place, self.time, c);

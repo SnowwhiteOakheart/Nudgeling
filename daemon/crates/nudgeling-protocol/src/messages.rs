@@ -1112,11 +1112,15 @@ pub enum FoleySound {
     Cup,
     /// A visitor rings at the door. No stage sends it: the daemon knows first.
     Bell,
+    /// A low sweep as Petflix opens.
+    Cinema,
+    /// A trail of sparks as PetDream+ opens.
+    Sparkles,
 }
 
 impl FoleySound {
     /// All of them.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Step,
         Self::Hammer,
         Self::Page,
@@ -1124,6 +1128,8 @@ impl FoleySound {
         Self::Key,
         Self::Cup,
         Self::Bell,
+        Self::Cinema,
+        Self::Sparkles,
     ];
 }
 
@@ -2406,17 +2412,26 @@ pub enum Film {
     Race,
     /// Somebody with a torch in a dark street.
     Mystery,
+    /// A train under cherry trees.
+    Anime,
+    /// A mountain lake at dusk.
+    Nature,
+    /// Two mischievous animals.
+    Cartoon,
 }
 
 impl Film {
     /// All of them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Space,
         Self::Ocean,
         Self::Western,
         Self::Castle,
         Self::Race,
         Self::Mystery,
+        Self::Anime,
+        Self::Nature,
+        Self::Cartoon,
     ];
 }
 

@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- Movie nights now have a softer sofa, a larger TV, Petflix and PetDream+ intros with optional sound effects, and nine animated shorts. Your companion reacts to the story and shares popcorn with visitors.
 - Friends who visit speak aloud too, each with its own voice and never with that of your companion.
 - When a friend visits, the doorbell rings and a door with ivy and a lantern appears at the edge of the screen. Nobody knows who it is until the door opens. Your companion asks whether to open; now and then, depending on its character, it opens by itself, or lets nobody in when it is annoyed, tired or shy. “Come in” still counts then.
 - You can ask a friend in with words, for example “Come in”, or send it away with “Not today”, without calling your companion by its name.

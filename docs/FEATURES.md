@@ -36,6 +36,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
+| ![Snowwhite shares popcorn with a visitor during an underwater film.](images/movie-night.png) | **Movie night.** Say "Watch a movie" to put on one of nine animated shorts. Your companion can stretch out on the sofa or share it with a visitor. The Petflix and PetDream+ intros follow your sound effects settings. |
 | ![Snowwhite opens an umbrella.](videos/weather.webp) | **Notices the weather**, once you name your town: an umbrella in the rain, a fan in the heat. |
 | ![Snowwhite dances.](videos/dance.webp) | **Dance**, when you ask or when music is playing. More dances can be loaded from the menu. |
 | ![Finn drops in and greets Snowwhite.](videos/friend.webp) | **Invite a friend.** A second figure visits for a few minutes, and they greet each other with a hug, a fist bump or a high five. |

@@ -55,6 +55,8 @@ impl Draw {
 pub(crate) struct Props {
     vertices: Buffer,
     indices: Buffer,
+    half_disc: Range<u32>,
+    cushion: Range<u32>,
     sphere: Range<u32>,
     cylinder: Range<u32>,
     cube: Range<u32>,
@@ -70,7 +72,9 @@ pub(crate) struct Props {
 impl Props {
     pub fn new(device: &Device) -> Self {
         let mut mesh = Mesh::default();
-        let sphere = mesh.add(Mesh::sphere);
+        let sphere = mesh.add(|m| m.sphere(false));
+        let half_disc = mesh.add(Mesh::half_disc);
+        let cushion = mesh.add(|m| m.sphere(true));
         let cylinder = mesh.add(Mesh::cylinder);
         let cube = mesh.add(Mesh::cube);
         let soft = mesh.add(Mesh::square);
@@ -85,6 +89,8 @@ impl Props {
             vertices: buffer(bytemuck::cast_slice(&mesh.vertices), BufferUsages::VERTEX),
             indices: buffer(bytemuck::cast_slice(&mesh.indices), BufferUsages::INDEX),
             sphere,
+            half_disc,
+            cushion,
             cylinder,
             cube,
             soft,
@@ -103,6 +109,8 @@ impl Props {
         for p in props.iter().filter(|p| p.color[3] > 0.0) {
             let mut transform = Mat4::from(p.transform);
             let (tube, indices, centre) = match &p.shape {
+                PropShape::HalfDisc => (false, self.half_disc.clone(), transform.w_axis.truncate()),
+                PropShape::Cushion => (false, self.cushion.clone(), transform.w_axis.truncate()),
                 PropShape::Sphere => (false, self.sphere.clone(), transform.w_axis.truncate()),
                 PropShape::Cylinder => (false, self.cylinder.clone(), transform.w_axis.truncate()),
                 PropShape::Cube => (false, self.cube.clone(), transform.w_axis.truncate()),
@@ -249,7 +257,7 @@ impl Mesh {
         }
     }
 
-    fn sphere(&mut self) {
+    fn sphere(&mut self, cushion: bool) {
         const N: u32 = 24;
         const RINGS: u32 = 12;
         let first = self.vertices.len() as u32;
@@ -257,12 +265,28 @@ impl Mesh {
             let a = PI * (r as f32 / RINGS as f32 - 0.5);
             for i in 0..=N {
                 let n = circle(i, N) * a.cos() + Vec3::Y * a.sin();
-                self.push(n * 0.5, n);
+                if cushion {
+                    // Project onto x^4 + y^4 + z^4 = 1, use its gradient for shading.
+                    let square = n * n;
+                    self.push(n * (0.5 / square.length().sqrt()), (square * n).normalize());
+                } else {
+                    self.push(n * 0.5, n);
+                }
             }
         }
         for r in 0..RINGS {
             self.join(first + r * (N + 1), first + (r + 1) * (N + 1), N);
         }
+    }
+
+    fn half_disc(&mut self) {
+        let arc: Vec<_> = (0..=40)
+            .map(|i| {
+                let angle = PI * (i as f32 / 40. - 0.5);
+                Vec3::new(angle.cos(), angle.sin(), 0.) * 0.5
+            })
+            .collect();
+        self.lid(&arc, Vec3::Z);
     }
 
     fn cylinder(&mut self) {
@@ -385,7 +409,9 @@ mod tests {
 
     #[test]
     fn shapes_are_not_inside_out() {
-        check(Mesh::sphere);
+        check(|m| m.sphere(false));
+        check(|m| m.sphere(true));
+        check(Mesh::half_disc);
         check(Mesh::cylinder);
         check(Mesh::cube);
         check(Mesh::square);

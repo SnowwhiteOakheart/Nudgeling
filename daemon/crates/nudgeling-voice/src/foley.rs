@@ -244,6 +244,22 @@ pub fn make(sound: FoleySound, seed: u64) -> Pcm {
             s.hiss(c, 0.0, 3200.0, 1.0, 0.3, 0.003);
             s.finish(0.07 * level)
         }
+        FoleySound::Cinema => {
+            let mut s = Sketch::new(0.72);
+            s.tone(0., 122., -62., 1., 0.19);
+            s.hiss(c, 0., 610., 0.8, 0.45, 0.12);
+            s.tone(0.085, 78., -19., 0.64, 0.16);
+            s.finish(0.12 * level)
+        }
+        FoleySound::Sparkles => {
+            let mut s = Sketch::new(0.72);
+            for i in 0..8_u8 {
+                let at = 0.044 * f32::from(i);
+                s.tone(at, c.between(950., 2500.), 55., 0.7, 0.076);
+                s.hiss(c, at, 4200., 1., 0.08, 0.014);
+            }
+            s.finish(0.08 * level)
+        }
         FoleySound::Bell => {
             // Always the same door: hardly out of tune.
             let tune = c.between(0.995, 1.005);

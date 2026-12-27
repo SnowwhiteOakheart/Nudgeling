@@ -328,6 +328,10 @@ pub const GLOWS: f32 = 2.0;
 
 #[derive(Debug, Clone)]
 pub enum PropShape {
+    /// A softly squared cushion with rounded edges.
+    Cushion,
+    /// Right half of a unit disc in the XY plane.
+    HalfDisc,
     Sphere,
     Cylinder,
     Cube,

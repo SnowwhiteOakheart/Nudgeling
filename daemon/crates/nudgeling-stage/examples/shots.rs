@@ -24,6 +24,56 @@ fn save(s: &mut Scene, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Composite premultiplied stage pictures in desktop coordinates, including
+/// any gap or overlap where the sofa halves meet.
+fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::error::Error>> {
+    use nudgeling_render::offscreen::Picture;
+    let mut desktop = Picture {
+        width: 1920,
+        height: 1080,
+        rgba: vec![0; 1920 * 1080 * 4],
+    };
+    let (mut left, mut top, mut right, mut bottom) = (1920, 1080, 0, 0);
+    for scene in scenes {
+        let rect = scene.stage.window();
+        let picture = scene.picture()?;
+        for y in 0..picture.height {
+            for x in 0..picture.width {
+                let pixel = picture.pixel(x, y);
+                let (x, y) = (rect.x + x as i32, rect.y + y as i32);
+                if pixel[3] == 0 || !(0..1920).contains(&x) || !(0..1080).contains(&y) {
+                    continue;
+                }
+                left = left.min(x);
+                right = right.max(x);
+                top = top.min(y);
+                bottom = bottom.max(y);
+                let offset = (y as usize * 1920 + x as usize) * 4;
+                for (dst, src) in desktop.rgba[offset..offset + 4].iter_mut().zip(pixel) {
+                    *dst = src.saturating_add(
+                        ((255 - u16::from(pixel[3])) * u16::from(*dst) / 255) as u8,
+                    );
+                }
+            }
+        }
+    }
+    if right < left {
+        return Err("empty cinema scene".into());
+    }
+    let mut crop = Picture {
+        width: (right - left + 41) as u32,
+        height: (bottom - top + 41) as u32,
+        rgba: Vec::new(),
+    };
+    for y in top - 20..=bottom + 20 {
+        for x in left - 20..=right + 20 {
+            crop.rgba.extend(desktop.pixel(x as u32, y as u32));
+        }
+    }
+    crop.over([67, 83, 109]).save(path)?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (given, names): (Vec<String>, Vec<String>) =
@@ -575,7 +625,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             sofa if sofa.starts_with("sofa") => {
                 let (what, at) = sofa.split_once('@').unwrap_or((sofa, "6"));
                 let part = |name: &str| what.split('_').any(|part| part == name);
-                let films = ["space", "ocean", "western", "castle", "race", "mystery"];
+                let films = ["space", "ocean", "western", "castle", "race", "mystery", "anime", "nature", "cartoon"];
                 let film = films.into_iter().find(|film| part(film)).unwrap_or("space");
                 let side = if part("left") { "left" } else { "right" };
                 let mut start = json!({"type":"start_activity","activity":"television",
@@ -588,6 +638,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if part("evening") {
                     s.tell(json!({"type": "set_light", "evening": 1.0}))?;
+                }
+                if part("pair"){
+                    let mut guest_options=options.clone();
+                    guest_options.guest=true;
+                    let mut guest=Scene::new(&guest_options,monitor,wgpu::PowerPreference::LowPower)?;
+                    let half=((s.stage.height_px()+guest.stage.height_px())*0.115).round() as i32;
+                    let mid=if part("left"){1150}else{770};
+                    start["at"]=json!({"x":mid,"y":1040});
+                    for (actor,x) in [(&mut s,mid-half),(&mut guest,mid+half)] {
+                        actor.tell(json!({"type":"move_avatar","action_id":0,"speed_px_per_s":720.0,"target":{"x":x,"y":1040},"locomotion":"walk"}))?;
+                        actor.play(5.);
+                        actor.tell(start.clone())?;
+                        actor.play(at.parse()?);
+                    }
+                    cinema(&folder.join(format!("{name}.png")),&mut [&mut s,&mut guest])?;
+                    continue;
                 }
                 if part("host") || part("guest") {
                     let mut own = s.stage.anchor().x as i32;
@@ -603,6 +669,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.tell(start)?;
                 s.play(at.parse::<f32>()?);
+                if part("crop"){cinema(&folder.join(format!("{name}.png")),&mut [&mut s])?;continue;}
             }
             // Large, to see how the hands hold it.
             // "read_close@7.4": so long after it began, to see it turn a page;

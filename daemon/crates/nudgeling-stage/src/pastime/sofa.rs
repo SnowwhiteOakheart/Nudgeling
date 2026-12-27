@@ -12,7 +12,6 @@ use nudgeling_protocol::{Film, HorizontalDirection, LookTarget, Show};
 use super::films;
 use super::{
     AHEAD, BRASS, Body, EATS_S, Pose, around_bucket, bites, blend, part, popcorn, snack_hand,
-    thrill,
 };
 use crate::controller::Controller;
 use crate::geom::{Rect, Rng, lerp, smoothstep, to_point};
@@ -31,10 +30,10 @@ const FEET: f32 = 0.012;
 const SINKS: f32 = 0.84;
 /// Middle of the television from the middle of the sofa, and how far it is
 /// turned away from the viewer.
-const SET_AT: Vec2 = Vec2::new(1.02, 0.1);
-const SET_TURNS: f32 = 0.92;
-const SET_WIDE: f32 = 0.52;
-const SET_HIGH: f32 = 0.38;
+const SET_AT: Vec2 = Vec2::new(0.994, 0.1);
+const SET_TURNS: f32 = 0.62;
+const SET_WIDE: f32 = 0.65;
+const SET_HIGH: f32 = 0.435;
 
 /// The remote control is out so long (s); the picture comes in between.
 const REMOTE_S: f32 = 3.2;
@@ -196,6 +195,10 @@ impl Sofa {
         }
     }
 
+    pub(super) fn matches(&self, show: Option<Show>, middle: Option<Vec2>) -> bool {
+        self.shared == middle && show.is_none_or(|show| show == self.show)
+    }
+
     /// The set in units of the sofa from its middle.
     fn set_at(&self) -> Affine3A {
         part(
@@ -205,18 +208,27 @@ impl Sofa {
         )
     }
 
-    fn frame(&self, place: Vec3) -> Affine3A {
-        part(
+    fn frame(&self, place: Vec3, c: &Controller) -> Affine3A {
+        let mut frame = part(
             Vec3::splat(self.unit),
             Quat::IDENTITY,
             place + vec3(self.to_middle, 0.0, -0.04) * self.unit,
-        )
+        );
+        if let Some(middle) = self.shared {
+            // Each camera stands in front of its own actor. Project the entire
+            // centre seam onto the same desktop x, even deep behind the feet.
+            let eye = c.space.camera().position;
+            let origin = c.space.screen_to_world(middle, -0.04 * self.unit);
+            frame.translation = origin.into();
+            frame.matrix3.z_axis.x = self.unit * (eye.x - origin.x) / (eye.z - origin.z);
+        }
+        frame
     }
 
     pub(super) fn area(&self, c: &Controller) -> Rect {
         let unit = self.unit * c.space.pixels_per_meter();
         let middle = c.anchor.x + self.to_middle * unit;
-        let (near, far) = (OUTSIDE + 0.08, SET_AT.x + SET_WIDE * 0.5);
+        let (near, far) = (OUTSIDE + 0.08, SET_AT.x + SET_WIDE * 0.5 + 0.055);
         let far = if self.has_set() { far } else { near };
         let (left, right) = if self.side() < 0.0 {
             (far, near)
@@ -225,8 +237,19 @@ impl Sofa {
         };
         Rect {
             min: vec2(middle - left * unit, c.anchor.y - 0.8 * unit),
-            max: vec2(middle + right * unit, c.anchor.y + 0.08 * unit),
+            max: vec2(middle + right * unit, c.anchor.y + 0.14 * unit),
         }
+    }
+
+    /// Only the host stage sends foley, regardless of who draws the set.
+    pub(super) fn sound(&self, time: f32, delta: f32) -> Option<nudgeling_protocol::FoleySound> {
+        use nudgeling_protocol::FoleySound;
+        let cue = ON_S + 1.27;
+        (time >= cue && time - delta < cue).then_some(if films::dream(self.show.film) {
+            FoleySound::Sparkles
+        } else {
+            FoleySound::Cinema
+        })
     }
 
     /// Color of the light that comes from the screen.
@@ -234,11 +257,55 @@ impl Sofa {
         films::light(self.show.film, time - ON_S) * smoothstep(ON_S, ON_S + 0.4, time)
     }
 
+    fn story(&self, time: f32) -> f32 {
+        films::story(time - ON_S)
+    }
+
+    pub(super) fn reaction(&self, time: f32) -> Option<nudgeling_protocol::Expression> {
+        use nudgeling_protocol::Expression;
+        let t = self.story(time);
+        if self.dozes(time) {
+            return Some(Expression::Blink);
+        }
+        if films::moment(t) < 0.32 {
+            return None;
+        }
+        Some(match self.show.film {
+            Film::Mystery => Expression::Squint,
+            Film::Cartoon | Film::Anime => Expression::Happy,
+            Film::Race | Film::Western => Expression::Focused,
+            Film::Nature => Expression::Relaxed,
+            _ => Expression::Surprised,
+        })
+    }
+
+    fn dozes(&self, time: f32) -> bool {
+        let t = self.story(time);
+        (42.5..47.6).contains(&t) && (self.shared.is_none() || !self.has_set())
+    }
+
+    fn exchange(&self, time: f32) -> f32 {
+        if self.shared.is_none() {
+            return 0.;
+        }
+        let t = self.story(time);
+        smoothstep(16., 17., t) * (1. - smoothstep(19., 20., t))
+    }
+
+    fn offer(&self, time: f32) -> Vec3 {
+        let (has, _) = self.snacks(time);
+        vec3(self.to_middle.signum() * 0.134, 0.064, -0.035) * self.exchange(time) * has
+    }
+
     /// The film; now and then the friend, and whoever it talks to.
     pub(super) fn looks_at(&self, place: Vec3, time: f32, c: &Controller) -> LookTarget {
         // Not both at the same time.
         let phase = if self.to_middle < 0.0 { 0.0 } else { 7.0 };
-        let glances = (time + phase) % GLANCES_S > GLANCES_S - GLANCED_S;
+        let t = self.story(time);
+        let glances = self.exchange(time) > 0.1
+            || (self.has_set() && t > 43.)
+            || (12.3..13.9).contains(&(t % 14.))
+            || (time + phase) % GLANCES_S > GLANCES_S - GLANCED_S;
         if let Some(middle) = self.shared.filter(|_| glances || c.is_talking()) {
             let friend = vec2(
                 2.0 * middle.x - c.anchor.x,
@@ -251,7 +318,7 @@ impl Sofa {
         if c.is_talking() {
             return LookTarget::Cursor;
         }
-        let screen = self.frame(place) * self.set_at();
+        let screen = self.frame(place, c) * self.set_at();
         let at = screen.transform_point3(Vec3::Y * SET_HIGH);
         LookTarget::Screen {
             point: to_point(c.space.world_to_screen(at)),
@@ -261,11 +328,27 @@ impl Sofa {
     /// Whether it has the popcorn: `0.0..=1.0`, and since when.
     fn snacks(&self, time: f32) -> (f32, f32) {
         // A friend who sits away from the set begins without.
-        let ahead = if self.has_set() { 0.0 } else { EATS_S };
-        let t = (time - REMOTE_S + ahead).rem_euclid(EATS_S + RESTS_S);
+        let t = if self.shared.is_some() {
+            self.story(time)
+        } else {
+            (time - REMOTE_S).rem_euclid(EATS_S + RESTS_S)
+        };
         let begins = smoothstep(REMOTE_S, REMOTE_S + 0.8, time);
         let has = smoothstep(0.0, 0.8, t) * (1.0 - smoothstep(EATS_S - 0.8, EATS_S, t));
-        (begins * has, t.min(EATS_S - 0.01))
+        let scene = self.story(time);
+        let rest = smoothstep(39., 41., scene);
+        let share = if self.shared.is_some() {
+            // One bucket at a time, swapping roles after the credits.
+            let first = ((time - ON_S - films::INTRO).max(0.) / films::LOOP) as u32 % 2 == 0;
+            if self.has_set() == first {
+                smoothstep(0., 0.85, scene)
+            } else {
+                0.
+            }
+        } else {
+            has * smoothstep(0., 0.85, scene)
+        };
+        (begins * share * (1. - rest), t.min(EATS_S - 0.01))
     }
 
     fn remote(&self, time: f32) -> f32 {
@@ -279,8 +362,38 @@ impl Sofa {
     /// Where its hands are while it sits.
     pub(super) fn pose(&self, time: f32) -> Pose {
         let (snacks, t) = self.snacks(time);
-        let (left, holds_left) = blend(in_lap(1.0), around_bucket(), snacks);
+        let (mut left, holds_left) = blend(in_lap(1.0), around_bucket(), snacks);
         let mut right = blend(in_lap(-1.0), snack_hand(t), snacks);
+        let scene = self.story(time);
+        let peak = films::moment(scene);
+        let mut lean = lerp(-0.065, 0.14, peak);
+        let mut raised = in_lap(-1.);
+        raised.0 = vec3(-0.066, -0.034, 0.103);
+        raised.1.fingers = Vec3::Y;
+        raised.1.palm = Vec3::NEG_Z;
+        match self.show.film {
+            Film::Mystery => {
+                right = blend(right, raised, peak);
+                lean = -0.07 - 0.12 * peak;
+            }
+            Film::Cartoon => lean = peak * (0.07 + 0.073 * (time * 17.).sin()),
+            Film::Race => lean = 0.04 + 0.095 * (scene * 0.5).sin().abs(),
+            Film::Anime if scene > 28. => {
+                raised.0 = vec3(-0.04, -0.044, 0.072);
+                right = blend(right, raised, peak);
+            }
+            _ => {}
+        }
+        let offer = self.offer(time);
+        left += offer;
+        right.0 += offer;
+        let reach = self.exchange(time) * (1. - snacks);
+        let hand = vec3(self.to_middle.signum() * 0.164, -0.24, 0.15);
+        if self.to_middle < 0. {
+            right.0 = right.0.lerp(hand, reach);
+        } else {
+            left = left.lerp(hand, reach);
+        }
         right = blend(right, with_remote(), self.remote(time));
         Pose {
             left,
@@ -288,7 +401,7 @@ impl Sofa {
             // The mouth meets the hand.
             looks_at: (snacks > 0.9 && bites(t) > 0.0).then_some(AHEAD),
             // Leans back, unless it is exciting.
-            lean: lerp(-0.06, 0.12, thrill(time)),
+            lean,
             grips: [Some(right.1), Some(holds_left)],
         }
     }
@@ -297,7 +410,28 @@ impl Sofa {
     pub(super) fn things(&self, body: &Body, time: f32, out: f32, props: &mut Vec<Prop>) {
         let (snacks, t) = self.snacks(time);
         if snacks > 0.01 {
-            props.extend(popcorn(body, t, out * snacks));
+            let shifted = Body {
+                frame: body.frame * Affine3A::from_translation(self.offer(time)),
+                height: body.height,
+            };
+            props.extend(popcorn(&shifted, t, out * snacks));
+            let drop = self.story(time) % 14. - 10.5;
+            if (0.0..0.63).contains(&drop) {
+                props.push(shifted.prop(
+                    PropShape::Sphere,
+                    part(
+                        Vec3::splat(0.017 * out * snacks),
+                        Quat::IDENTITY,
+                        super::BUCKET
+                            + vec3(
+                                0.05 + 0.18 * drop,
+                                0.06 + drop * (0.46 - 1.94 * drop),
+                                0.055 + 0.2 * drop,
+                            ),
+                    ),
+                    CREAM,
+                ));
+            }
         }
         let remote = self.remote(time);
         if remote > 0.01 {
@@ -317,10 +451,7 @@ impl Sofa {
                 Vec3::Z * 0.022,
                 BLACK,
             );
-            for (row, color) in [[0.9, 0.25, 0.25, 1.], CREAM, CREAM]
-                .into_iter()
-                .enumerate()
-            {
+            for (row, color) in [CORAL, BRASS, LIGHT, CREAM].into_iter().enumerate() {
                 let z = 0.056 - 0.017 * row as f32;
                 add(
                     PropShape::Sphere,
@@ -341,7 +472,7 @@ impl Sofa {
         c: &Controller,
         props: &mut Vec<Prop>,
     ) {
-        let whole = self.frame(place);
+        let whole = self.frame(place, c);
         let grown = whole * Affine3A::from_scale(Vec3::splat(share));
         let top = self.top(c);
         let mut shadow = |x: f32, z: f32, wide: f32| {
@@ -362,7 +493,20 @@ impl Sofa {
         for half in [-1.0, 1.0] {
             // The other half belongs to the friend.
             if self.shared.is_none() || half * self.to_middle < 0.0 {
-                half_sofa(grown, half, top, props);
+                let occupied = self.shared.is_some()
+                    || half * self.side() < 0.
+                    || self.posture != Posture::Sits;
+                let seat = if self.has_hands() {
+                    grown * Affine3A::from_translation(Vec3::NEG_Z * 0.094)
+                } else {
+                    grown
+                };
+                half_sofa(seat, half, top, occupied, props);
+                let t = self.story(time);
+                let cover = smoothstep(40., 42., t) * (1. - smoothstep(45.8, 47.6, t));
+                if cover > 0. && self.has_hands() && occupied {
+                    blanket(grown, half, top, cover, props);
+                }
             }
         }
         if self.shared.is_none() || self.to_middle * self.side() > 0.0 {
@@ -370,6 +514,17 @@ impl Sofa {
         }
         if self.has_set() {
             let at = whole * self.set_at() * Affine3A::from_scale(Vec3::splat(share));
+            let light = self.light(time);
+            props.push(Prop {
+                shape: PropShape::Soft,
+                transform: grown
+                    * part(
+                        vec3(1.02, 0.75, 1.),
+                        Quat::IDENTITY,
+                        vec3(self.side() * SET_AT.x, SET_HIGH, -0.28),
+                    ),
+                color: [light.x, light.y, light.z, 0.36 * light.max_element()],
+            });
             television(at, self.show.film, time, props);
         }
     }
@@ -381,13 +536,24 @@ impl Sofa {
             let frame = sofa * part(Vec3::ONE, turn, at);
             for (size, color) in [
                 (vec3(thick, wide, wide), colors[0]),
-                (vec3(thick * 1.05, wide * 0.75, 0.03), colors[1]),
-                (vec3(thick * 1.05, 0.03, wide * 0.75), colors[1]),
+                (vec3(thick * 1.09, wide * 0.34, wide * 0.39), colors[1]),
             ] {
                 props.push(Prop {
-                    shape: PropShape::Sphere,
+                    shape: PropShape::Cushion,
                     transform: frame * part(size, Quat::IDENTITY, Vec3::ZERO),
                     color,
+                });
+            }
+            for k in [-1.5_f32, -0.5, 0.5, 1.5] {
+                props.push(Prop {
+                    shape: PropShape::Sphere,
+                    transform: frame
+                        * part(
+                            vec3(thick * 1.07, wide * 0.136, wide * 0.115),
+                            Quat::IDENTITY,
+                            vec3(0., wide * (0.29 - 0.055 * k.abs()), wide * k * 0.145),
+                        ),
+                    color: colors[1],
                 });
             }
         };
@@ -444,8 +610,74 @@ fn with_remote() -> (Vec3, Grip) {
     (vec3(-0.075, -0.22, 0.17), grip)
 }
 
+/// A quilt over the knees during the credits. Edges touch at the shared seam.
+fn blanket(frame: Affine3A, side: f32, top: f32, amount: f32, props: &mut Vec<Prop>) {
+    use nudgeling_figure::rig::PropMesh;
+    use std::sync::{Arc, LazyLock};
+
+    // Continuous cloth, with a hollow between laps and a rounded turn over
+    // the knees. Reuse the same vertices throughout the unfolding animation.
+    fn strip(side: f32, from: f32, to: f32) -> Arc<PropMesh> {
+        let mut mesh = PropMesh::default();
+        let position = |x: f32, v: f32| {
+            let knee = (PI * x).sin().powi(2);
+            let fold = (x * PI * 8.).cos();
+            let bend = v.min(0.5) * PI;
+            let height = 0.105 + 0.058 * knee - 0.075 * x.powi(8) + 0.008 * fold;
+            let z = 0.155 + 0.19 * bend.sin() + 0.017 * fold + 0.024 * knee;
+            vec3(
+                x * 0.43 * side,
+                height + 0.045 * bend.cos() - 0.323 * (v - 0.5).max(0.),
+                z,
+            )
+        };
+        for i in 0..=40_u8 {
+            let x = f32::from(i) / 40.;
+            for j in 0..=10_u8 {
+                let v = lerp(from, to, f32::from(j) / 10.);
+                mesh.positions.push(position(x, v));
+                let dx = position(x + 0.001, v) - position(x - 0.001, v);
+                let dv = position(x, v + 0.001) - position(x, v - 0.001);
+                mesh.normals.push(dv.cross(dx).normalize_or_zero() * side);
+                if i > 0 && j > 0 {
+                    let a = u32::from(i - 1) * 11 + u32::from(j - 1);
+                    let mut triangles = [a, a + 1, a + 11, a + 11, a + 1, a + 12];
+                    if side < 0. {
+                        triangles.reverse();
+                    }
+                    mesh.indices.extend(triangles);
+                }
+            }
+        }
+        Arc::new(mesh)
+    }
+    static QUILTS: LazyLock<[[Arc<PropMesh>; 5]; 2]> = LazyLock::new(|| {
+        [-1., 1.].map(|side| {
+            [
+                (0., 0.5),
+                (0.5, 0.77),
+                (0.77, 0.813),
+                (0.813, 0.94),
+                (0.94, 1.),
+            ]
+            .map(|(from, to)| strip(side, from, to))
+        })
+    });
+    let transform = frame * part(vec3(1., amount, 1.), Quat::IDENTITY, Vec3::Y * top);
+    for (mesh, color) in QUILTS[usize::from(side > 0.)]
+        .iter()
+        .zip([CORAL, CORAL, CREAM, CORAL, CREAM])
+    {
+        props.push(Prop {
+            shape: PropShape::Mesh(mesh.clone()),
+            transform,
+            color,
+        });
+    }
+}
+
 /// One seat with its back and its arm. `side`: -1 left, 1 right.
-fn half_sofa(sofa: Affine3A, side: f32, top: f32, props: &mut Vec<Prop>) {
+fn half_sofa(sofa: Affine3A, side: f32, top: f32, occupied: bool, props: &mut Vec<Prop>) {
     let mut add = |shape, size, turn, at: Vec3, color| {
         props.push(Prop {
             shape,
@@ -457,6 +689,25 @@ fn half_sofa(sofa: Affine3A, side: f32, top: f32, props: &mut Vec<Prop>) {
     let (cube, round, ball) = (PropShape::Cube, PropShape::Cylinder, PropShape::Sphere);
     let along = Quat::from_rotation_z(FRAC_PI_2);
     let forward = Quat::from_rotation_x(FRAC_PI_2);
+    // Behind both feet in depth, with the seam exactly at the common origin.
+    let rotate = if side < 0. {
+        Quat::from_rotation_z(PI)
+    } else {
+        flat
+    };
+    for (z, w, h, color) in [
+        (-0.31, 1.24, 0.189, [0.43, 0.21, 0.23, 1.]),
+        (-0.307, 1.19, 0.174, CREAM),
+        (-0.304, 1.14, 0.157, [0.72, 0.36, 0.3, 1.]),
+    ] {
+        add(
+            PropShape::HalfDisc,
+            vec3(w, h, 1.),
+            rotate,
+            vec3(0., -0.091, z),
+            color,
+        );
+    }
     let leg = (top - 0.155).max(0.012);
     for z in [-0.12, 0.13] {
         let foot = vec3(OUTSIDE - 0.05, leg * 0.5, z);
@@ -512,7 +763,7 @@ fn half_sofa(sofa: Affine3A, side: f32, top: f32, props: &mut Vec<Prop>) {
     );
     add(
         ball.clone(),
-        vec3(length * 0.98, 0.03, 0.25),
+        vec3(length * 0.98, if occupied { 0.018 } else { 0.05 }, 0.25),
         flat,
         vec3(center, top, 0.01),
         LIGHT,
@@ -543,23 +794,24 @@ fn half_sofa(sofa: Affine3A, side: f32, top: f32, props: &mut Vec<Prop>) {
         FRAME,
     );
     let back = part(Vec3::ONE, tilt, vec3(center, top + 0.125, -0.107));
-    for (size, at) in [
-        (vec3(length - 0.03, 0.2, 0.06), Vec3::ZERO),
-        (vec3(length - 0.05, 0.235, 0.05), Vec3::ZERO),
-    ] {
-        let at = back.transform_point3(at);
-        add(cube.clone(), size, tilt, at, VELVET);
-    }
     add(
-        ball.clone(),
-        vec3(length - 0.05, 0.225, 0.088),
+        PropShape::Cushion,
+        vec3(length, 0.305, 0.082),
+        tilt,
+        back.transform_point3(Vec3::ZERO),
+        VELVET,
+    );
+    add(
+        PropShape::Cushion,
+        vec3(length - 0.021, 0.28, 0.1),
         tilt,
         back.transform_point3(Vec3::Z * 0.008),
         LIGHT,
     );
     for x in [-0.11, 0.0, 0.11] {
-        let button = back.transform_point3(vec3(x, 0.02, 0.05 - 0.4 * x * x));
-        add(ball.clone(), Vec3::splat(0.014), flat, button, BRASS);
+        let button = back.transform_point3(vec3(x, 0.02, 0.058 - 0.1 * x * x));
+        add(ball.clone(), vec3(0.036, 0.031, 0.01), flat, button, VELVET);
+        add(ball.clone(), Vec3::splat(0.017), flat, button, BRASS);
     }
     // The arm with its roll.
     let x = (INSIDE + OUTSIDE) * 0.5;
@@ -590,6 +842,32 @@ fn half_sofa(sofa: Affine3A, side: f32, top: f32, props: &mut Vec<Prop>) {
             forward,
             roll + Vec3::Z * z,
             color,
+        );
+    }
+    // A striped throw folded over the armrest.
+    for i in 0..9_u8 {
+        let z = -0.08 + 0.021 * f32::from(i);
+        let color = if matches!(i, 1 | 3 | 7) { CREAM } else { CORAL };
+        add(
+            PropShape::Cushion,
+            vec3(0.125, 0.038, 0.026),
+            flat,
+            vec3(x, top + 0.158, z),
+            color,
+        );
+        add(
+            PropShape::Cushion,
+            vec3(0.026, 0.21, 0.026),
+            flat,
+            vec3(x + 0.054, top + 0.062, z),
+            color,
+        );
+        add(
+            ball.clone(),
+            vec3(0.012, 0.042, 0.012),
+            flat,
+            vec3(x + 0.054, top - 0.047, z),
+            CREAM,
         );
     }
     for y in [-0.05, -0.01, 0.03] {
@@ -628,22 +906,22 @@ fn television(at: Affine3A, film: Film, time: f32, props: &mut Vec<Prop>) {
     }
     add(
         cube(),
-        vec3(0.54, 0.115, 0.17),
+        vec3(0.68, 0.115, 0.17),
         flat,
         vec3(0., 0.112, 0.),
         WALNUT,
     );
     add(
         cube(),
-        vec3(0.56, 0.014, 0.185),
+        vec3(0.7, 0.014, 0.185),
         flat,
         vec3(0., 0.176, 0.),
         [0.44, 0.23, 0.18, 1.],
     );
-    for x in [-0.133, 0.133] {
+    for x in [-0.235, 0.235] {
         add(
             cube(),
-            vec3(0.252, 0.095, 0.006),
+            vec3(0.198, 0.095, 0.006),
             flat,
             vec3(x, 0.112, 0.085),
             [0.39, 0.19, 0.16, 1.],
@@ -652,12 +930,65 @@ fn television(at: Affine3A, film: Film, time: f32, props: &mut Vec<Prop>) {
             PropShape::Sphere,
             Vec3::splat(0.014),
             flat,
-            vec3(x * 0.25, 0.115, 0.091),
+            vec3(x * 0.68, 0.115, 0.091),
             BRASS,
         );
     }
+    for x in [-0.235, 0.235] {
+        for i in 0..8_u8 {
+            add(
+                cube(),
+                vec3(0.009, 0.086, 0.005),
+                flat,
+                vec3(x + (f32::from(i) - 3.5) * 0.023, 0.112, 0.089),
+                WALNUT,
+            );
+        }
+    }
+    add(
+        cube(),
+        vec3(0.258, 0.092, 0.006),
+        flat,
+        vec3(0., 0.112, 0.085),
+        BLACK,
+    );
+    for (i, color) in [CREAM, CORAL, VELVET, BRASS, FRAME].into_iter().enumerate() {
+        let h = 0.06 + 0.008 * (i % 3) as f32;
+        add(
+            cube(),
+            vec3(0.021, h, 0.012),
+            flat,
+            vec3(-0.111 + i as f32 * 0.025, 0.068 + h / 2., 0.093),
+            color,
+        );
+    }
+    for (i, color) in [VELVET, CREAM, CORAL].into_iter().enumerate() {
+        add(
+            cube(),
+            vec3(0.09, 0.014, 0.012),
+            flat,
+            vec3(0.067, 0.075 + i as f32 * 0.017, 0.093),
+            color,
+        );
+    }
+    add(
+        PropShape::Cushion,
+        vec3(0.39, 0.038, 0.04),
+        flat,
+        vec3(0., 0.203, 0.069),
+        BLACK,
+    );
+    for x in [-0.164, 0.164] {
+        add(
+            PropShape::Sphere,
+            vec3(0.023, 0.023, 0.006),
+            flat,
+            vec3(x, 0.203, 0.089),
+            [0.28, 0.29, 0.31, 1.],
+        );
+    }
     // A small plant beside the foot of the set.
-    let pot = vec3(-0.225, 0.203, 0.05);
+    let pot = vec3(-0.302, 0.203, 0.05);
     add(
         PropShape::Cylinder,
         vec3(0.045, 0.042, 0.045),
@@ -685,9 +1016,9 @@ fn television(at: Affine3A, film: Film, time: f32, props: &mut Vec<Prop>) {
     );
     add(
         cube(),
-        vec3(0.05, 0.05, 0.02),
+        vec3(0.05, 0.08, 0.02),
         flat,
-        vec3(0., 0.21, -0.005),
+        vec3(0., 0.224, -0.005),
         BLACK,
     );
     let middle = Vec3::Y * SET_HIGH;
@@ -839,6 +1170,52 @@ mod tests {
         play(&mut p, &mut c, 6.0);
         assert_eq!(p.doing(), Some(Activity::Television));
         assert!(!p.props().is_empty());
+    }
+
+    #[test]
+    fn seam_and_story_agree_from_both_seats() {
+        let (c, _) = controller_and_rig();
+        let seats = [-SEAT, SEAT].map(|offset| {
+            let middle = c.anchor + Vec2::X * offset * c.height_px();
+            let sofa = Sofa::new(SHOW, Some(middle), Posture::Belly, &c);
+            for z in [-0.45, -0.1, 0.0, 0.35] {
+                let point = sofa.frame(c.ground(), &c).transform_point3(Vec3::Z * z);
+                assert!((c.space.world_to_screen(point).x - middle.x).abs() < 0.01);
+            }
+            sofa
+        });
+        for cycle in [0., films::LOOP] {
+            let time = ON_S + films::INTRO + cycle + 18.;
+            let [a, b] = &seats;
+            assert_eq!(a.light(time), b.light(time));
+            assert_eq!(a.reaction(time - 7.), b.reaction(time - 7.));
+            assert_eq!(a.snacks(time).0 + b.snacks(time).0, 1.);
+            assert_eq!(a.snacks(time).0 > 0., cycle == 0.);
+            assert_ne!(a.dozes(time + 26.), b.dozes(time + 26.));
+        }
+    }
+
+    #[test]
+    fn one_intro_per_show_and_no_lingering_face() {
+        use nudgeling_protocol::{Expression, FoleySound};
+        let (mut c, _) = controller_and_rig();
+        let mut p = Pastime::default();
+        for (film, sound, face) in [
+            (Film::Mystery, FoleySound::Cinema, Expression::Squint),
+            (Film::Cartoon, FoleySound::Sparkles, Expression::Happy),
+        ] {
+            p.watch_television(Some(Show { film, ..SHOW }), None, &mut c);
+            let sofa = p.sofa.as_ref().expect("started");
+            let sounds: Vec<_> = (1..6000_u16)
+                .filter_map(|step| sofa.sound(f32::from(step) * 0.02, 0.02))
+                .collect();
+            assert_eq!(sounds, [sound]);
+            p.time = ON_S + films::INTRO + 11.;
+            play(&mut p, &mut c, 0.1);
+            assert_eq!(p.reaction, Some(face));
+        }
+        p.stop(&mut c);
+        assert!(p.reaction.is_none());
     }
 
     #[test]

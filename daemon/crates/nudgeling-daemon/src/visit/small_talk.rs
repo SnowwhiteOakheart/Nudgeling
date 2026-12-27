@@ -217,6 +217,18 @@ const fn shown(film: Film, prompts: UiLanguage) -> &'static str {
             "a castle at night and a green dragon that circles above it and breathes fire",
         ),
         Film::Race => prompts.pick("einem spannenden Autorennen", "an exciting car race"),
+        Film::Anime => prompts.pick(
+            "einer Zugfahrt durch Kirschblüten",
+            "a train ride through cherry blossoms",
+        ),
+        Film::Nature => prompts.pick(
+            "Polarlichtern am Bergsee",
+            "the northern lights above a mountain lake",
+        ),
+        Film::Cartoon => prompts.pick(
+            "zwei Tieren auf der Jagd nach einem Ball",
+            "two animals chasing a ball",
+        ),
         Film::Mystery => prompts.pick(
             "jemandem mit Hut und Taschenlampe, der nachts in einer dunklen Straße Spuren sucht",
             "somebody with a hat and a torch who looks for clues in a dark street at night",

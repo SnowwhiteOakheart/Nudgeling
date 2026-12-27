@@ -523,10 +523,9 @@ fn stage_settings() {
 
 #[test]
 fn foley() {
-    for (sound, name) in FoleySound::ALL
-        .into_iter()
-        .zip(["step", "hammer", "page", "splash", "key", "cup", "bell"])
-    {
+    for (sound, name) in FoleySound::ALL.into_iter().zip([
+        "step", "hammer", "page", "splash", "key", "cup", "bell", "cinema", "sparkles",
+    ]) {
         assert_stage(
             &StageToDaemon::Foley { sound },
             json!({"type": "foley", "sound": name}),
@@ -653,10 +652,9 @@ fn activities() {
 
 #[test]
 fn an_evening_on_the_sofa() {
-    for (film, name) in Film::ALL
-        .into_iter()
-        .zip(["space", "ocean", "western", "castle", "race", "mystery"])
-    {
+    for (film, name) in Film::ALL.into_iter().zip([
+        "space", "ocean", "western", "castle", "race", "mystery", "anime", "nature", "cartoon",
+    ]) {
         assert_daemon(
             &DaemonToStage::StartActivity {
                 activity: Activity::Television,

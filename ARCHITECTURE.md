@@ -268,7 +268,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `start_pomodoro` | a pomodoro with a goal; without one it is `do_together` |
 | `put_behind` / `hide_away` | from the ring around the figure ("Make room"): behind the user's windows or before them / put away, as with the keys |
 | `choose_key` / `drop_key` / `keep_keys` | the next key pressed is for `what` (`talk`, `layer`) / no key for that / not choosing any more; answered with `shortcuts` |
-| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key` or `cup`; only while the setting `foley` is on |
+| `foley` | what the figure just did makes a small sound: `step`, `hammer`, `page`, `splash`, `key`, `cup`, `cinema` or `sparkles`. Only the host reports these, with `foley` on. |
 | `set_weather_place` / `locate_weather` | the user typed the town whose weather they want (empty: none) / wants that of wherever the computer is |
 | `request_audio_devices` / `choose_audio_device` | the menu shows the devices / the user chose the one with that `id` for `what` (`output`, `input`), or none: that of the system |
 | `avatar_chosen` | the user chose a model in the menu; the daemon remembers the file name |
@@ -552,7 +552,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   leaves the microphone as it was when the speakers change. While the chosen one is away that of the system stands in, and it is
   looked for every 3 s. The choice stands in the fact table (`audio_output`, `audio_input`).
 * **Small sounds** (`nudgeling-voice/src/foley.rs`, `foley.rs` in daemon and stage; off at first, volume of their own): steps, hammer, pages, splash,
-  keys and cup are computed from noise and dying tones, each time a little different. The stage tells the moment (`foley`), a step when the other
+  keys, cup and TV intros are computed from noise and dying tones, each time a little different. The stage tells the moment (`foley`), a step when the other
   foot becomes the higher one. The daemon leaves it out in the quiet hours, while the figure is hidden, muted or talks, while the user holds the key to talk and
   in full screen (`may_sound`). They have an output stream of their own, opened by the first sound and closed 20 s after the last, so queue, clip
   events and lip-sync of the voice know nothing of them. The speech detector does not take them for a voice (test), and the music sense ignores the level meanwhile.
