@@ -45,6 +45,10 @@ const DATA: [(&str, &str); 2] = [
     ),
 ];
 
+/// Crates without the file, and one from the same authors and repository that
+/// has it: its text names them, so no other will do.
+const SIBLINGS: [(&str, &str); 1] = [("alloc-stdlib v", "alloc-no-stdlib v")];
+
 struct Part {
     name: String,
     licence: String,
@@ -91,6 +95,14 @@ fn main() -> anyhow::Result<()> {
     // Some crates forgot the file. These two texts name nobody, so they are
     // the same for all.
     for (title, licence) in without {
+        if let Some((_, sibling)) = SIBLINGS.iter().find(|(name, _)| title.starts_with(name)) {
+            let same = texts
+                .values_mut()
+                .find(|users| users.iter().any(|user| user.starts_with(sibling)))
+                .with_context(|| format!("no text for {title}"))?;
+            same.push(title);
+            continue;
+        }
         let is_apache = title.contains(APACHE);
         let mark = if is_apache {
             "END OF TERMS AND CONDITIONS"

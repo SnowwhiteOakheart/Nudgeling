@@ -38,7 +38,7 @@ done
     export CFLAGS="${CFLAGS:-} ${maps[*]}" CXXFLAGS="${CXXFLAGS:-} ${maps[*]}"
     cargo build --release --locked "${jobs[@]}" --target "$machine" --target-dir "$target" \
         --manifest-path "$root/daemon/Cargo.toml" -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup \
-        --features nudgeling-stage/shipped
+        --bin nudgeling --bin nudgeling-stage --bin nudgeling-setup --features nudgeling-stage/shipped
 )
 built=$target/$machine/release
 # Whoever gets the program does not learn who built it.

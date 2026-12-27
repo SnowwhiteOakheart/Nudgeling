@@ -21,20 +21,26 @@ $private = [ordered]@{ $env:USERPROFILE = 'home'; $cargoHome = 'cargo'; (rustc -
 $files = New-Object -ComObject Scripting.FileSystemObject
 $before = @{ CARGO_ENCODED_RUSTFLAGS = $env:CARGO_ENCODED_RUSTFLAGS; CFLAGS = $env:CFLAGS; CXXFLAGS = $env:CXXFLAGS }
 # crt-static: a fresh Windows has no VCRUNTIME140.dll.
-$env:CARGO_ENCODED_RUSTFLAGS = (@("-Ctarget-feature=+crt-static") + @($private.Keys | ForEach-Object { "--remap-path-prefix=$_=$($private[$_])" })) -join [char]0x1f
+$env:CARGO_ENCODED_RUSTFLAGS = (@('-Ctarget-feature=+crt-static', '-Cstrip=symbols') + @($private.Keys | ForEach-Object { "--remap-path-prefix=$_=$($private[$_])" })) -join [char]0x1f
 # The C compiler gets the short names (C:\Users\NAME~1), so both.
 $trims = @($cargoHome, $PSScriptRoot | ForEach-Object { $files.GetFolder($_).ShortPath; $_ } | Where-Object { $_ -notmatch ' ' } |
     Select-Object -Unique | ForEach-Object { "/d1trimfile:$_\" }) -join ' '
 $env:CFLAGS = "$env:CFLAGS $trims".Trim()
 $env:CXXFLAGS = "$env:CXXFLAGS $trims".Trim()
 try {
-    cargo build --release --target-dir $target --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup --features nudgeling-stage/shipped
+    cargo build --release --locked --target-dir $target --manifest-path (Join-Path $PSScriptRoot 'daemon\Cargo.toml') -p nudgeling-daemon -p nudgeling-stage -p nudgeling-setup --bin nudgeling --bin nudgeling-stage --bin nudgeling-setup --features nudgeling-stage/shipped
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+    # With the same flags, so that it is not all compiled again. From daemon/, where cargo finds the workspace.
+    New-Item -ItemType Directory -Force (Join-Path $Out 'avatars') | Out-Null
+    Push-Location (Join-Path $PSScriptRoot 'daemon')
+    try {
+        cargo run -q --release --locked --target-dir $target -p nudgeling-setup --example licences -- (Join-Path $Out 'THIRD-PARTY.txt')
+        if ($LASTEXITCODE -ne 0) { throw 'collecting the licences failed' }
+    } finally { Pop-Location }
 } finally {
     foreach ($name in $before.Keys) { Set-Item "env:$name" $before[$name] }
 }
 
-New-Item -ItemType Directory -Force (Join-Path $Out 'avatars') | Out-Null
 $built = Join-Path $target 'release'
 # Whoever gets the program does not learn who built it.
 foreach ($name in 'nudgeling', 'nudgeling-stage', 'nudgeling-setup') {
@@ -52,12 +58,6 @@ Copy-Item $assistant $Out -Force
 Remove-Item (Join-Path $Out 'nudgeling-daemon.exe') -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $PSScriptRoot 'LICENSE') $Out -Force
 Copy-Item (Join-Path $PSScriptRoot 'avatars\README.md') (Join-Path $Out 'avatars') -Force
-# From daemon/, where cargo finds the workspace.
-Push-Location (Join-Path $PSScriptRoot 'daemon')
-try {
-    cargo run -q --release -p nudgeling-setup --example licences -- (Join-Path $Out 'THIRD-PARTY.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'collecting the licences failed' }
-} finally { Pop-Location }
 foreach ($file in $Avatars) {
     if (Test-Path $file) { Copy-Item $file (Join-Path $Out 'avatars') -Force }
     else { throw "no figure at $file" }
