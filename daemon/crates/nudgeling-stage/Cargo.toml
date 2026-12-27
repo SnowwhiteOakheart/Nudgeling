@@ -14,6 +14,7 @@ shipped = []
 nudgeling-figure = { workspace = true }
 nudgeling-protocol = { workspace = true }
 nudgeling-render = { workspace = true }
+nudgeling-games = { workspace = true }
 nudgeling-stage-ui = { workspace = true }
 anyhow = { workspace = true }
 egui = { workspace = true }

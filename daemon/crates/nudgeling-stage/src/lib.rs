@@ -51,7 +51,8 @@ pub mod starter;
 #[cfg(test)]
 mod test_rig;
 pub mod throws;
-pub mod touch;
+pub mod toss;
+mod touch;
 pub mod ui_model;
 pub mod weather_props;
 

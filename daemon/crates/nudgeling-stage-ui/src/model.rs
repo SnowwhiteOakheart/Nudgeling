@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
-    Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
-    CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse, FigureVoice, FirstItem, Food,
-    KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet,
-    QuietHours, SheetItem, SkillItem, StageToDaemon, TaskItem, Thing, Together, UiLanguage,
-    VoiceProblem, VoiceState, WeatherProblem,
+    Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
+    BoardResult, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse, FigureVoice,
+    FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure,
+    OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TaskItem, Thing, Together,
+    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -719,6 +719,13 @@ pub enum UiEvent {
     TaskDone(u32),
     /// Takes a task off the list.
     TaskDropped(u32),
+    /// Somebody made a move on the board, and the game goes on.
+    BoardMoved {
+        /// What was special about it.
+        moment: BoardMoment,
+        /// The user did.
+        by_user: bool,
+    },
     /// A game on the board is over.
     BoardGameOver(BoardResult),
     /// Pressed yes or no.

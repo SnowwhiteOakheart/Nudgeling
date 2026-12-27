@@ -103,6 +103,12 @@
     "dreamy": [
       ["Parfois, je vois des villes entières dans les nuages.", "Moi, je vois surtout des gâteaux."],
       ["Tu rêves de quoi ?", "D'un écran sans bords."]
+    ],
+    "story": [
+      ["J'ai vu un film où un poisson rouge voulait devenir pilote.", "Et alors ? Il rentrait dans le casque ?"],
+      ["Je lis un livre sur un dragon qui a peur du feu.", "Le pauvre ! Pourvu qu'il trouve un ami avec un seau."],
+      ["Il était une fois une étoile qui aurait préféré être une lampe.", "Alors quelqu'un l'a allumée, et elle a clignoté de joie."],
+      ["J'invente une histoire : un bateau navigue sur la barre des tâches …", "… et découvre une île faite d'icônes !"]
     ]
   },
   "lines": {
@@ -143,6 +149,34 @@
     "opens_door": ["Je vais ouvrir !", "J'y vais !", "Voyons qui c'est. J'ouvre !"],
     "shuts_cross": ["Non, je ne veux voir personne. Une autre fois !", "Pff, pas maintenant. La porte reste fermée.", "Pas envie de visite. Salut !"],
     "shuts_quiet": ["Chut … je ne suis pas là.", "Pas un bruit, et ça va repartir.", "Plutôt pas aujourd'hui, je n'ai pas envie de visite."],
+    "board_ask": ["Une partie de {game} ?", "J'ai apporté le plateau : {game} ! Tu joues ?"],
+    "own_plain": ["Hm … ici.", "J'ai un plan. Je crois.", "Ce coup a l'air inoffensif, non ?"],
+    "own_threatens": ["Encore un et c'est gagné !", "Regarde bien ce que je prépare …", "Hihi, tu le vois déjà ?"],
+    "own_traps": ["Deux façons de gagner ! Tu bloques laquelle ?", "Et voilà, le piège se referme !", "Ça, c'est une belle fourchette."],
+    "own_blocks": ["Pas avec moi !", "Ha, j'ai tout vu !", "Tu ne passeras pas par là !"],
+    "their_plain": ["Coup intéressant …", "Ah, c'est comme ça que tu joues.", "Hm, qu'est-ce que tu mijotes ?"],
+    "their_threatens": ["Oh oh, ça se resserre.", "Attends, je dois empêcher ça !", "Hé, ça ne me plaît pas du tout !"],
+    "their_traps": ["Mais comment tu as fait ça ?", "Oh non, à deux endroits à la fois !", "C'était diablement bien joué."],
+    "their_blocks": ["Zut, tu l'as vu.", "Oh, c'était mon coup gagnant !", "Tu fais bien attention, toi."],
+    "their_overlooks": ["C'est vraiment là que tu joues ?", "Oh, merci ! Je prends volontiers.", "Hihi, tu n'as rien oublié ?"],
+    "ball_ask": ["Attrape le ballon !", "On se lance un peu le ballon ?"],
+    "ball_caught": ["Attrapé !", "Beau lancer !", "Je l'ai !"],
+    "ball_missed": ["Oups, raté !", "Oh là, trop rapide !", "Celui-là, je l'ai laissé passer exprès."],
+    "ball_done": ["C'était amusant !", "Ouf, j'ai besoin d'une pause."],
+    "push_ups_ask": ["Qui fait le plus de pompes ? À vos marques !", "Je parie que je fais plus de pompes que toi !"],
+    "gives_up": ["Ouf … je n'en peux plus !", "Mes bras sont en compote !"],
+    "trick_ask": ["Tu sais faire ça aussi ?", "Regarde ce que j'ai appris !"],
+    "trick_turn": ["À toi de me montrer quelque chose !", "Et maintenant, toi !"],
+    "trick_like": ["Waouh, c'était super !", "Quelle frime ! Mais c'est joli.", "Je veux savoir faire ça aussi !"],
+    "act_ask": ["Devine ce que je fais !", "Charades ! Je te mime quelque chose."],
+    "act_guess": ["C'est … {what} ?", "Je sais : {what} !"],
+    "act_wrong": ["Non ! Regarde mieux.", "Tout froid !"],
+    "act_right": ["Oui, exactement !", "Bien deviné !"],
+    "story_ask": ["Viens, on se raconte quelque chose !", "Il faut absolument que je te raconte quelque chose."],
+    "read_ask": ["On lit un peu ensemble ?", "J'ai deux livres. Assieds-toi avec moi !"],
+    "prank_idea": ["Psst … on fait une farce à l'humain là dehors ?", "Dis, j'ai une idée coquine …"],
+    "prank_agrees": ["Oh oui ! Mais sans bruit !", "Hihi, je m'en charge !"],
+    "prank_done": ["Tu as vu sa tête ? Hihi !", "Ce n'était pas nous. Promis !"],
     "misses": ["{name} me manque un peu.", "Je me demande ce que fait {name} en ce moment."]
   },
   "tells": {
@@ -170,8 +204,17 @@
     "fish": {"bye": "Pêcher avec toi, c'est le top. Bonne pêche et à bientôt !", "recall": "La pêche avec {name}, c'était bien. Les poissons aussi étaient sympas."},
     "sit": {"bye": "Merci de m'avoir montré ton coin !", "recall": "Là-haut sur la fenêtre, il y avait de la place pour {name}. C'était bien."},
     "handstand": {"bye": "J'ai encore la tête qui tourne après ce poirier. Salut !", "recall": "Je m'entraîne à faire le poirier. {name} n'en reviendra pas !"},
-    "hide": {"bye": "La prochaine fois, tu ne me trouveras jamais ! À plus !", "recall": "{name} jouait à cache-cache avec moi ! Je ferais mieux de vérifier encore."}
+    "hide": {"bye": "La prochaine fois, tu ne me trouveras jamais ! À plus !", "recall": "{name} jouait à cache-cache avec moi ! Je ferais mieux de vérifier encore."},
+    "tic_tac_toe": {"bye": "Au prochain morpion, je te bats ! À bientôt !", "recall": "Le morpion avec {name}, c'était palpitant."},
+    "four": {"bye": "Puissance 4 et deux bons amis. Salut !", "recall": "À Puissance 4, il faut bien surveiller {name}."},
+    "ball": {"bye": "Merci pour la partie de ballon ! À bientôt !", "recall": "{name} lance le ballon drôlement loin."},
+    "push_ups": {"bye": "Demain j'aurai des courbatures. Salut !", "recall": "Je fais des pompes jusqu'à épater {name}."},
+    "tricks": {"bye": "Je répéterai tes acrobaties à la maison. À plus !", "recall": "{name} fait de superbes acrobaties."},
+    "charades": {"bye": "La prochaine fois, tu ne devineras jamais ! Salut !", "recall": "Les charades avec {name}, c'était si drôle !"},
+    "story": {"bye": "Tes histoires sont les meilleures. À bientôt !", "recall": "{name} raconte les plus belles histoires."},
+    "read": {"bye": "Je rentre, mon livre est trop passionnant !", "recall": "Lire à côté de {name}, c'est douillet."},
+    "prank": {"bye": "Si on demande, je n'étais pas là ! Hihi, salut !", "recall": "{name} et moi avons fait une farce. Chut !"}
   },
   "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier", "une petite lanterne"],
-  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier"}
+  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes"}
 }

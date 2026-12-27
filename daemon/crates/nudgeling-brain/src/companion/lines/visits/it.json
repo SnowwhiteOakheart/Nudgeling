@@ -103,6 +103,12 @@
     "dreamy": [
       ["A volte nelle nuvole vedo città intere.", "Io di solito vedo torte."],
       ["Che cosa sogni?", "Uno schermo senza bordi."]
+    ],
+    "story": [
+      ["Ho visto un film in cui un pesce rosso voleva fare il pilota.", "E allora? Ci entrava nel casco?"],
+      ["Leggo un libro su un drago che ha paura del fuoco.", "Poverino! Speriamo che trovi un amico con un secchio."],
+      ["C'era una volta una stella che voleva essere una lampada.", "Poi qualcuno l'accese, e lei tremolò di gioia."],
+      ["Invento una storia: una nave naviga sulla barra delle applicazioni …", "… e scopre un'isola fatta di icone!"]
     ]
   },
   "lines": {
@@ -143,6 +149,34 @@
     "opens_door": ["Apro io!", "Vado io!", "Vediamo chi è. Apro!"],
     "shuts_cross": ["No, adesso non voglio vedere nessuno. Un'altra volta!", "Uff, adesso no. La porta resta chiusa.", "Non ho voglia di visite. Ciao!"],
     "shuts_quiet": ["Shh … non ci sono.", "Zitti zitti, e se ne andrà.", "Oggi meglio di no, non mi va di avere visite."],
+    "board_ask": ["Una partita a {game}?", "Ho portato il tabellone: {game}! Giochi?"],
+    "own_plain": ["Hm … qui.", "Ho un piano. Credo.", "Questa mossa sembra innocua, vero?"],
+    "own_threatens": ["Ancora una e ce l'ho fatta!", "Guarda bene cosa sto combinando …", "Hihi, lo vedi già?"],
+    "own_traps": ["Due modi per vincere! Quale blocchi?", "Eh, ora sei in trappola!", "Questa si chiama doppia minaccia."],
+    "own_blocks": ["Non con me!", "Ah, l'ho visto!", "Di qui non passi!"],
+    "their_plain": ["Mossa interessante …", "Ah, giochi così, dunque.", "Hm, che cosa hai in mente?"],
+    "their_threatens": ["Oh oh, qui si mette male.", "Aspetta, questo devo impedirlo!", "Ehi, questo non mi piace per niente!"],
+    "their_traps": ["Ma come hai fatto?", "Oh no, in due punti insieme!", "Questa era davvero furba."],
+    "their_blocks": ["Accidenti, l'hai notato.", "Oh, era la mia mossa vincente!", "Però, stai proprio attento al gioco."],
+    "their_overlooks": ["Ne vuoi proprio fare una così?", "Oh, grazie! La prendo volentieri.", "Hihi, non ti è sfuggito qualcosa?"],
+    "ball_ask": ["Prendi la palla!", "Ci lanciamo un po' la palla?"],
+    "ball_caught": ["Presa!", "Bel lancio!", "Ce l'ho!"],
+    "ball_missed": ["Ops, mancata!", "Oh, troppo veloce!", "Quella l'ho solo lasciata passare."],
+    "ball_done": ["È stato divertente!", "Uff, ora mi serve una pausa."],
+    "push_ups_ask": ["Chi fa più flessioni? Pronti!", "Scommetti che faccio più flessioni di te?"],
+    "gives_up": ["Uff … non ce la faccio più!", "Ho le braccia di gelatina!"],
+    "trick_ask": ["Sai fare anche questo?", "Guarda che cosa ho imparato!"],
+    "trick_turn": ["Adesso mostrami qualcosa tu!", "E adesso tu!"],
+    "trick_like": ["Wow, è stato fantastico!", "Che esibizione! Però bella.", "Voglio saperlo fare anch'io!"],
+    "act_ask": ["Indovina che cosa faccio!", "Mimo! Ti faccio vedere qualcosa."],
+    "act_guess": ["È … {what}?", "Lo so: {what}!"],
+    "act_wrong": ["No! Guarda meglio.", "Acqua, acqua!"],
+    "act_right": ["Sì, esatto!", "Indovinato!"],
+    "story_ask": ["Dai, raccontiamoci qualcosa!", "Devo assolutamente raccontarti una cosa."],
+    "read_ask": ["Leggiamo un po' insieme?", "Ho due libri. Siediti con me!"],
+    "prank_idea": ["Psst … facciamo uno scherzo all'umano là fuori?", "Senti, ho un'idea birichina …"],
+    "prank_agrees": ["Oh sì! Ma piano!", "Hihi, ci penso io!"],
+    "prank_done": ["Hai visto che faccia? Hihi!", "Non siamo stati noi. Davvero!"],
     "misses": ["Mi manca un po' {name}.", "Chissà che cosa fa {name} adesso."]
   },
   "tells": {
@@ -170,8 +204,17 @@
     "fish": {"bye": "Pescare con te è il massimo. Buona pesca e a presto!", "recall": "Pescare con {name} è stato bello. Anche i pesci erano simpatici."},
     "sit": {"bye": "Grazie per avermi mostrato il tuo posto!", "recall": "Lassù sulla finestra c'era posto anche per {name}. È stato bello."},
     "handstand": {"bye": "Mi gira ancora la testa per la verticale. Ciao!", "recall": "Mi alleno a fare la verticale. {name} resterà a bocca aperta!"},
-    "hide": {"bye": "La prossima volta non mi trovi più! Ciao!", "recall": "{name} giocava a nascondino con me! Meglio se ricontrollo."}
+    "hide": {"bye": "La prossima volta non mi trovi più! Ciao!", "recall": "{name} giocava a nascondino con me! Meglio se ricontrollo."},
+    "tic_tac_toe": {"bye": "Al prossimo tris ti batto! A presto!", "recall": "Il tris con {name} è stato emozionante."},
+    "four": {"bye": "Forza quattro e due buoni amici. Ciao!", "recall": "A forza quattro bisogna tenere d'occhio {name}."},
+    "ball": {"bye": "Grazie per la partita a palla! A presto!", "recall": "{name} lancia la palla davvero lontano."},
+    "push_ups": {"bye": "Domani avrò le braccia indolenzite. Ciao!", "recall": "Faccio flessioni finché {name} resta a bocca aperta."},
+    "tricks": {"bye": "A casa provo le tue acrobazie. Alla prossima!", "recall": "{name} sa fare acrobazie fantastiche."},
+    "charades": {"bye": "La prossima volta non mi indovini mai! Ciao!", "recall": "Il mimo con {name} è stato divertentissimo!"},
+    "story": {"bye": "Le tue storie sono le migliori. A presto!", "recall": "{name} racconta le storie più belle."},
+    "read": {"bye": "Devo andare, il mio libro è troppo avvincente!", "recall": "Leggere accanto a {name} è rilassante."},
+    "prank": {"bye": "Se chiedono, io non c'ero! Hihi, ciao!", "recall": "{name} e io abbiamo fatto uno scherzo. Sst!"}
   },
   "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta", "una piccola lanterna"],
-  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale"}
+  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni"}
 }

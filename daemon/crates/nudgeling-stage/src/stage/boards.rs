@@ -1,8 +1,11 @@
 //! Board props share the hit grid of the UI. One model unit is one cell.
 use crate::controller::Controller;
-use glam::{Affine3A, Quat, Vec3, vec2, vec3};
+use crate::geom::{Rect, from_point, smoothstep};
+use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{Prop, PropShape};
-use nudgeling_stage_ui::{BoardScene, Pieces, tictactoe::Sign};
+use nudgeling_games::{Rules, Sign, four::Four, tictactoe::Board};
+use nudgeling_protocol::{FriendBoard, FriendSide, StageGame};
+use nudgeling_stage_ui::{BoardScene, Pieces};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 type Color = [f32; 4];
@@ -20,8 +23,155 @@ pub(super) struct Stand {
     scale: f32,
     age: f32,
     reaching: bool,
+    shared: Option<Shared>,
 }
+
+/// The board between the figure and a friend.
+#[derive(Debug)]
+struct Shared {
+    scene: BoardScene,
+    /// Middle of the grid and side of a field, desktop pixels.
+    at: Vec2,
+    cell: f32,
+    /// Who makes the last move.
+    mover: FriendSide,
+    /// Since that began (s), and how much of the board is there.
+    time: f32,
+    grown: f32,
+    is_leaving: bool,
+    /// Its friend's stage draws the board.
+    is_guest: bool,
+}
+
+const MOVE_S: f32 = FriendBoard::MOVE_MS as f32 / 1000.;
+const GROWS_S: f32 = 0.45;
+const TAKES_OVER_S: f32 = 0.12;
+/// Part of a move in which the hand holds the disc, before it drops.
+const HOLDS_DISC: f32 = 0.6;
+
+impl Shared {
+    fn new(board: &FriendBoard, is_guest: bool) -> Self {
+        fn play<R: Rules + Default>(board: &FriendBoard) -> R {
+            let mut game = R::default();
+            let mut who = sign(board.first);
+            for field in &board.moves {
+                game.put(usize::from(*field), who);
+                who = who.other();
+            }
+            game
+        }
+        let pieces = if board.game == StageGame::FourInARow {
+            let game: Four = play(board);
+            Pieces::Discs(game.fields, game.line())
+        } else {
+            Pieces::Ink(play::<Board>(board).fields)
+        };
+        let is_first = board.moves.len() % 2 == 1;
+        let last = board.moves.last().filter(|_| board.is_new);
+        Self {
+            scene: BoardScene {
+                grid: egui::Rect::NOTHING,
+                pieces,
+                motion: last.map(|field| (usize::from(*field), 0.)),
+                hover: None,
+            },
+            at: from_point(board.at),
+            cell: board.cell_px as f32,
+            mover: match (board.first, is_first) {
+                (first, true) => first,
+                (FriendSide::Host, false) => FriendSide::Guest,
+                (FriendSide::Guest, false) => FriendSide::Host,
+            },
+            time: 0.,
+            grown: 0.,
+            is_leaving: false,
+            is_guest,
+        }
+    }
+
+    /// Its own hand moves, not that of the friend.
+    fn is_mine(&self) -> bool {
+        self.is_guest == (self.mover == FriendSide::Guest)
+    }
+}
+
+const fn sign(side: FriendSide) -> Sign {
+    match side {
+        FriendSide::Host => Sign::Avatar,
+        FriendSide::Guest => Sign::User,
+    }
+}
+
 impl Stand {
+    /// The board between it and a friend; `None` puts it away.
+    pub(super) fn between(&mut self, board: Option<FriendBoard>, is_guest: bool) {
+        match board {
+            Some(board) => {
+                let mut new = Shared::new(&board, is_guest);
+                new.grown = self.shared.as_ref().map_or(0., |old| old.grown);
+                self.shared = Some(new);
+            }
+            None => {
+                if let Some(shared) = &mut self.shared {
+                    shared.is_leaving = true;
+                    shared.scene.motion = None;
+                }
+            }
+        }
+    }
+
+    /// Something moves on the board it shares, or the board comes or goes.
+    pub(super) fn is_moving(&self) -> bool {
+        let moves = |s: &Shared| s.is_leaving || s.grown < 1. || s.scene.motion.is_some();
+        self.shared.as_ref().is_some_and(moves)
+    }
+
+    /// What the window has to show, desktop pixels.
+    pub(super) fn area(&self) -> Option<Rect> {
+        self.shared.as_ref().map(|s| Rect {
+            min: s.at - vec2(5.2, 5.2) * s.cell,
+            max: s.at + vec2(5.2, 5.0) * s.cell,
+        })
+    }
+
+    fn advance(&mut self, delta: f32) {
+        let Some(s) = &mut self.shared else { return };
+        let way = if s.is_leaving { -delta } else { delta };
+        s.grown = (s.grown + way / GROWS_S).clamp(0., 1.);
+        s.time += delta;
+        let mut share = s.time / MOVE_S;
+        if matches!(s.scene.pieces, Pieces::Discs(..)) {
+            // The motion lets go after a quarter; between two figures there is time.
+            share = if share < HOLDS_DISC {
+                share / HOLDS_DISC * 0.25
+            } else {
+                0.25 + (share - HOLDS_DISC) / (1. - HOLDS_DISC) * 0.75
+            };
+        }
+        s.scene.motion = s.scene.motion.filter(|_| share < 1.).map(|m| (m.0, share));
+        if s.is_leaving && s.grown <= 0. {
+            self.shared = None;
+        }
+    }
+
+    fn shared_model(&self, c: &Controller) -> Option<Model<'_>> {
+        let s = self.shared.as_ref()?;
+        let scale = smoothstep(0., 1., s.grown);
+        let unit = s.cell / c.space.pixels_per_meter() * scale;
+        // It grows out of the floor.
+        let floor = vec2(s.at.x, c.anchor.y);
+        Some(Model {
+            scene: &s.scene,
+            unit,
+            origin: c.space.screen_to_world(floor.lerp(s.at, scale), 0.),
+            side: if s.at.x > c.anchor.x { 1. } else { -1. },
+            // Whoever moves draws it, so that the hand is in front of the board in
+            // whichever window lies above. For a moment both do: no flicker.
+            has_board: s.grown > 0. && (s.is_mine() || s.time < TAKES_OVER_S),
+            is_mine: s.is_mine(),
+        })
+    }
+
     pub(super) fn set(&mut self, scene: Option<BoardScene>, scale: f32) {
         if scene.is_none()
             || self
@@ -38,7 +188,9 @@ impl Stand {
         self.scale = scale;
     }
     fn model(&self, c: &Controller) -> Option<Model<'_>> {
-        let scene = self.scene.as_ref()?;
+        let Some(scene) = self.scene.as_ref() else {
+            return self.shared_model(c);
+        };
         let p = scene.grid.center();
         let center = c.space.to_screen(vec2(p.x, p.y) * self.scale);
         let side = if center.x > c.anchor.x { 1. } else { -1. };
@@ -56,17 +208,21 @@ impl Stand {
             unit,
             origin,
             side,
+            has_board: true,
+            is_mine: true,
         })
     }
     pub(super) fn pose(&mut self, c: &mut Controller, delta: f32, allowed: bool) {
+        self.advance(delta);
         if self.scene.is_some() {
             self.age = (self.age + delta / 0.42).min(1.);
         }
         if allowed && let Some(m) = self.model(c) {
-            let target = if self.age < 1. {
+            let target = if self.scene.is_some() && self.age < 1. {
                 Some((vec3(-m.side * 1.4, 0., 0.), (1. - self.age) * 0.85))
             } else {
                 m.tip()
+                    .filter(|_| m.is_mine)
                     .map(|(v, t)| (v, (t * 6.).min(1.).min((1. - t) * 8.)))
             };
             if let Some((point, w)) = target {
@@ -93,7 +249,12 @@ impl Stand {
     }
     pub(super) fn draw(&self, c: &Controller, out: &mut Vec<Prop>) {
         if let Some(m) = self.model(c) {
-            m.draw(c, out);
+            if m.has_board {
+                m.draw(out);
+            }
+            if m.is_mine {
+                m.pen(c, out);
+            }
         }
     }
 }
@@ -102,6 +263,9 @@ struct Model<'a> {
     unit: f32,
     origin: Vec3,
     side: f32,
+    has_board: bool,
+    /// The hand of this figure makes the move.
+    is_mine: bool,
 }
 fn cell(i: usize) -> Vec3 {
     vec3([-1., 0., 1.][i % 3], [1., 0., -1.][i / 3], 0.05)
@@ -126,7 +290,47 @@ impl Model<'_> {
             _ => None,
         }
     }
-    fn draw(&self, c: &Controller, out: &mut Vec<Prop>) {
+    /// What it writes with.
+    fn pen(&self, c: &Controller, out: &mut Vec<Prop>) {
+        let unit = self.unit;
+        let Pieces::Ink(fields) = &self.scene.pieces else {
+            return;
+        };
+        let (Some((field, _)), Some((tip, _))) = (self.scene.motion, self.tip()) else {
+            return;
+        };
+        let hand: Vec3 = c.rig().hand_frame(self.side > 0.).translation.into();
+        let start = self.origin + unit * tip;
+        let shaft = hand - start;
+        let turn = Quat::from_rotation_arc(Vec3::Y, shaft.normalize_or(Vec3::Y));
+        // Telescoping marker with a fixed nib and grip, even for the far corner.
+        let length = shaft.length().max(0.001);
+        let k = (unit / length).min(1.);
+        let ink = if fields[field] == Sign::Avatar {
+            ROSE
+        } else {
+            BLUE
+        };
+        for (a, b, d, color) in [
+            (0., 0.09 * k, 0.055, ink),
+            (0.09 * k, 0.32 * k, 0.095, IVORY),
+            (0.32 * k, 0.4 * k, 0.1, ink),
+            (0.4 * k, 1. - 0.23 * k, 0.045, [0.44, 0.48, 0.63, 1.]),
+            (1. - 0.23 * k, 1. + 0.12 * k, 0.09, INK),
+            (1. + 0.12 * k, 1. + 0.17 * k, 0.095, GOLD),
+        ] {
+            out.push(Prop {
+                shape: PropShape::Cylinder,
+                transform: Affine3A::from_scale_rotation_translation(
+                    vec3(d * unit, length * (b - a), d * unit),
+                    turn,
+                    start + shaft * (a + b) * 0.5,
+                ),
+                color,
+            });
+        }
+    }
+    fn draw(&self, out: &mut Vec<Prop>) {
         let unit = self.unit;
         let world = |v: Vec3| self.origin + unit * v;
         let mut add = |shape, size: Vec3, turn, at, color| {
@@ -260,40 +464,6 @@ impl Model<'_> {
                                 );
                             }
                         }
-                    }
-                }
-                if let Some((tip, _)) = self.tip() {
-                    let hand: Vec3 = c.rig().hand_frame(self.side > 0.).translation.into();
-                    let start = world(tip);
-                    let shaft = hand - start;
-                    let turn = Quat::from_rotation_arc(Vec3::Y, shaft.normalize_or(Vec3::Y));
-                    // Telescoping marker with a fixed nib and grip, even for the far corner.
-                    let length = shaft.length().max(0.001);
-                    let k = (unit / length).min(1.);
-                    let ink = if self
-                        .scene
-                        .motion
-                        .is_some_and(|(i, _)| fields[i] == Sign::Avatar)
-                    {
-                        ROSE
-                    } else {
-                        BLUE
-                    };
-                    for (a, b, d, color) in [
-                        (0., 0.09 * k, 0.055, ink),
-                        (0.09 * k, 0.32 * k, 0.095, IVORY),
-                        (0.32 * k, 0.4 * k, 0.1, ink),
-                        (0.4 * k, 1. - 0.23 * k, 0.045, [0.44, 0.48, 0.63, 1.]),
-                        (1. - 0.23 * k, 1. + 0.12 * k, 0.09, INK),
-                        (1. + 0.12 * k, 1. + 0.17 * k, 0.095, GOLD),
-                    ] {
-                        add(
-                            cyl.clone(),
-                            vec3(d, length * (b - a) / unit, d),
-                            turn,
-                            tip + shaft * (a + b) * 0.5 / unit,
-                            color,
-                        );
                     }
                 }
             }

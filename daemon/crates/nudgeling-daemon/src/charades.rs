@@ -99,6 +99,31 @@ struct ActWords {
     hint: String,
 }
 
+/// Two different acts with their names, for two figures that play it with each
+/// other: what is shown and what else it might be. The rolls are 0..1.
+pub(crate) fn acted(language: Language, roll: f32, other: f32) -> [(Gesture, &'static str); 2] {
+    let words = words_of(language);
+    let gestures: Vec<(Gesture, &'static str)> = ACTS
+        .iter()
+        .filter_map(|act| match act.show {
+            Show::Gesture(gesture) => Some((gesture, words.acts.get(act.key)?.name.as_str())),
+            Show::Activity(_) => None,
+        })
+        .collect();
+    let count = gestures.len().max(1);
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let index = |roll: f32, of: usize| ((roll * of as f32) as usize).min(of.saturating_sub(1));
+    let first = index(roll, count);
+    // Any but the first one.
+    let second = (first + 1 + index(other, count - 1)) % count;
+    let act = |i: usize| gestures.get(i).copied().unwrap_or((Gesture::Wave, ""));
+    [act(first), act(second)]
+}
+
 /// Everything said and heard in one language.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -93,6 +93,19 @@ struct Home {
     desktop: Arc<MockDesktop>,
 }
 
+impl Home {
+    /// Its life follows the user's switches.
+    fn listens_to_settings(&mut self) {
+        let runner = Arc::new(ActionRunner::new(
+            self.desktop.clone(),
+            self.hub.clone(),
+            ActionConfig::default(),
+        ));
+        let life = self.visits.life.clone();
+        self.visits.life = life.with_nudges(runner, self.visits.settings.clone());
+    }
+}
+
 const RIN: &str = "Rin.vrm";
 
 fn home(seed: u64) -> Home {
@@ -124,6 +137,7 @@ fn home(seed: u64) -> Home {
         door: Door::default(),
         bell: Bell::default(),
         weather: Weather::default(),
+        search: crate::web_search::Search::default(),
         invitation: Arc::default(),
     };
     Home {
@@ -279,10 +293,17 @@ async fn visit(home: &Home, invited: bool, answer: Option<bool>) -> (Result<(), 
 async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
     const SECRETS: [&str; 3] = ["Kontostand", "Steuererklärung", "Geheimnis"];
     let mut done = BTreeSet::new();
-    for seed in 1..=40 {
-        let home = home(seed);
+    for seed in 1..=120 {
+        let mut home = home(seed);
+        home.visits.settings.change(|s| {
+            s.mischief = true;
+            s.quiet_hours = QuietHours { from: 0, to: 0 };
+        });
+        home.listens_to_settings();
         let window_rect = ScreenRect::new(300, 500, 900, 400);
-        home.desktop.insert_window(window(1, window_rect));
+        let mut used = window(1, window_rect);
+        used.is_foreground = true;
+        home.desktop.insert_window(used);
         {
             let now = Now::at(&ZonedDateTime::now());
             let mut companion = lock(home.visits.life.companion());
@@ -306,7 +327,10 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
                 .collect::<Vec<_>>()
         };
         let served = tables(&seen.host);
-        assert!(matches!(served.as_slice(), [Some(_)]), "{seed}: {served:?}");
+        assert!(
+            matches!(served.as_slice(), [] | [Some(_)]),
+            "{seed}: {served:?}"
+        );
         assert_eq!(served, tables(&seen.guest));
         let took = started.elapsed();
         assert!(took > MINUTE && took < LONGEST_VISIT, "{seed}: {took:?}");
@@ -322,6 +346,39 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
         let did: Vec<Deed> = serde_json::from_value(json["did"].clone()).expect("deeds");
         assert!(did.len() >= 3, "{seed}: {did:?}");
         done.extend(did);
+        // Both stages see the same game, and it is put away in the end.
+        let boards = |messages: &[DaemonToStage]| {
+            messages
+                .iter()
+                .filter_map(|message| match message {
+                    DaemonToStage::FriendBoard { board } => Some(board.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let shown = boards(&seen.host);
+        assert_eq!(shown, boards(&seen.guest));
+        assert!(shown.last().is_none_or(Option::is_none), "{seed}");
+        let thrown = |messages: &[DaemonToStage]| {
+            messages
+                .iter()
+                .filter_map(|message| match message {
+                    DaemonToStage::FriendBall { throw } => Some(*throw),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let (from_host, from_guest) = (thrown(&seen.host), thrown(&seen.guest));
+        assert_eq!(from_host.len(), from_guest.len());
+        for (a, b) in from_host.iter().zip(&from_guest) {
+            let (Some(a), Some(b)) = (a, b) else {
+                assert_eq!(a, b);
+                continue;
+            };
+            use nudgeling_protocol::BallRole::Throws;
+            assert_eq!((a.from, a.to), (b.from, b.to));
+            assert!((a.role == Throws) != (b.role == Throws), "one throws");
+        }
         // Nothing goes on after the visit.
         assert_eq!(home.visits.life.body().pastimes.doing(), None);
         assert!(!home.visits.life.percher().is_sitting());
@@ -531,15 +588,7 @@ async fn the_user_can_say_that_it_may_come_in() {
             s.has_visitors = true;
             s.quiet_hours = QuietHours { from: 0, to: 0 };
         });
-        let runner = Arc::new(ActionRunner::new(
-            home.desktop.clone(),
-            home.hub.clone(),
-            ActionConfig::default(),
-        ));
-        home.visits.life = home
-            .visits
-            .life
-            .with_nudges(runner, home.visits.settings.clone());
+        home.listens_to_settings();
         let door = home.visits.door.clone();
         let user = tokio::spawn(async move {
             while !door.answer(comes_in) {

@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             is_primary: true,
         };
         let mut scene_options = options.clone();
-        if name == "tea_guest" || name.starts_with("door") {
+        if name.contains("_guest") || name.starts_with("door") {
             scene_options.guest = true;
         }
         let mut s = Scene::new(&scene_options, monitor, wgpu::PowerPreference::LowPower)?;
@@ -472,6 +472,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     s.tell(json!({"type": "music", "beat": {"period_ms": 500, "next_ms": 500}}))?;
                     s.play(2.0);
                 }
+            }
+            // Between two figures: "ttt_host@s", "four_guest@s", "toss_host@s",
+            // so long after the last message.
+            two if ["ttt_", "four_", "toss_"].iter().any(|p| two.starts_with(p)) => {
+                let (what, at) = two.split_once('@').unwrap_or((two, "0.5"));
+                let is_guest = what.ends_with("guest");
+                let height = f64::from(s.stage.height_px());
+                let host = f64::from(s.stage.anchor().x);
+                let apart = height * if what.starts_with("ttt") { 1.1 } else { 1.25 };
+                let guest = host - apart;
+                if is_guest {
+                    s.tell(json!({"type":"move_avatar","action_id":0,"speed_px_per_s":720.0,
+                        "target":{"x":guest as i32,"y":1040},"locomotion":"walk"}))?;
+                    s.play(3.0);
+                }
+                let friend = if is_guest { host } else { guest };
+                s.tell(json!({"type":"look_at","target":{"kind":"friend",
+                    "point":{"x":friend as i32,"y":(1040.0 - height * 0.9) as i32}}}))?;
+                s.play(0.6);
+                let at: f32 = at.parse()?;
+                let middle = f64::midpoint(host, guest) as i32;
+                if what.starts_with("toss") {
+                    let hand = |x: f64, side: f64| json!({"x": (x + side * height * 0.13) as i32,
+                        "y": (1040.0 - height * 0.56) as i32});
+                    let role = if is_guest { "catches" } else { "throws" };
+                    s.tell(json!({"type":"friend_ball","throw":{"role":role,"from":hand(host, -1.0),
+                        "to":hand(guest, 1.0),"floor_y":1040,"radius_px":(height * 0.055) as i32,"is_caught":true}}))?;
+                } else {
+                    let is_four = what.starts_with("four");
+                    let (cell, up) = if is_four { (0.085, 0.387) } else { (0.17, 0.375) };
+                    let game = if is_four { "four_in_a_row" } else { "tic_tac_toe" };
+                    let mut moves = if is_four { vec![3, 3, 4, 2, 5] } else { vec![4, 0, 2, 6] };
+                    let mut board = |moves: &[u8], is_new: bool| {
+                        s.tell(json!({"type":"friend_board","board":{"game":game,
+                            "at":{"x":middle,"y":(1040.0 - height * up) as i32},"cell_px":(height * cell) as i32,
+                            "moves":moves,"first":"host","is_new":is_new}}))
+                    };
+                    board(&moves, false)?;
+                    s.play(1.0);
+                    // The next one is made by whoever is in the picture.
+                    let mine = if is_guest { 1 } else { 0 };
+                    if moves.len() % 2 != mine {
+                        moves.push(if is_four { 1 } else { 3 });
+                    }
+                    moves.push(if is_four { 6 } else { 8 });
+                    s.tell(json!({"type":"friend_board","board":{"game":game,
+                        "at":{"x":middle,"y":(1040.0 - height * up) as i32},"cell_px":(height * cell) as i32,
+                        "moves":moves,"first":"host","is_new":true}}))?;
+                }
+                s.play(at);
             }
             "ball" | "throw" => {
                 s.tell(json!({"type": "play_ball", "skill": 1.0}))?;

@@ -10,8 +10,8 @@ use crate::model::UiEvent;
 use crate::random::Random;
 use crate::style::{BACK, EDGE};
 use crate::text::T;
-use crate::tictactoe::{Rules, Sign};
 use crate::widgets::{self, Kind};
+use nudgeling_games::{Rules, Sign, moment};
 
 /// The figure thinks this long about its move (s).
 const THINK_S: f64 = 0.7;
@@ -29,8 +29,8 @@ pub(super) struct Table<R> {
 
 impl<R: Rules + Default> Table<R> {
     /// The figure moves once it thought long enough. Returns how long that
-    /// takes, and the result if the game is over now.
-    pub(super) fn think(&mut self, now: f64, random: &mut Random) -> (f64, Option<BoardResult>) {
+    /// takes, and what there is to tell about it.
+    pub(super) fn think(&mut self, now: f64, random: &mut Random) -> (f64, Option<UiEvent>) {
         if !self.thinking {
             return (0.0, None);
         }
@@ -38,15 +38,27 @@ impl<R: Rules + Default> Table<R> {
         if left > 0.0 {
             return (left, None);
         }
+        let before = self.board.clone();
         if let Some(field) = self.board.choose(random.unit(), random.unit()) {
             self.board.put(field, Sign::Avatar);
             self.last = Some((field, now));
         }
         self.thinking = false;
-        (0.0, self.board.result())
+        (0.0, self.tells(&before, Sign::Avatar))
     }
 
-    fn user_moves(&mut self, field: usize, now: f64) -> Option<BoardResult> {
+    /// The game is over, or how the move was that `who` just made.
+    fn tells(&self, before: &R, who: Sign) -> Option<UiEvent> {
+        let over = self.board.result().map(UiEvent::BoardGameOver);
+        over.or_else(|| {
+            let moment = moment(before, &self.board, who)?;
+            let by_user = who == Sign::User;
+            Some(UiEvent::BoardMoved { moment, by_user })
+        })
+    }
+
+    fn user_moves(&mut self, field: usize, now: f64) -> Option<UiEvent> {
+        let before = self.board.clone();
         if self.last.is_some_and(|(_, t)| now - t < PLAY)
             || self.thinking
             || !self.board.put(field, Sign::User)
@@ -54,10 +66,9 @@ impl<R: Rules + Default> Table<R> {
             return None;
         }
         self.last = Some((field, now));
-        let result = self.board.result();
-        self.thinking = result.is_none();
+        self.thinking = self.board.result().is_none();
         self.since = Some(now);
-        result
+        self.tells(&before, Sign::User)
     }
 
     fn status(&self) -> T {
@@ -223,12 +234,12 @@ impl Menu {
                         hover = Some(n);
                     }
                     if b.clicked() {
-                        let result = if four {
+                        let event = if four {
                             self.four.user_moves(n, now)
                         } else {
                             self.board.user_moves(n, now)
                         };
-                        events.extend(result.map(UiEvent::BoardGameOver));
+                        events.extend(event);
                         ctx.request_repaint();
                     }
                 }

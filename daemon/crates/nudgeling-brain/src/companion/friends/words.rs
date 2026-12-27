@@ -59,6 +59,8 @@ pub enum Fits {
     Joker,
     /// The visitor daydreams.
     Dreamy,
+    /// They tell each other a story, or of a film or a book.
+    Story,
 }
 
 /// A single line and what it is for.
@@ -139,6 +141,63 @@ pub enum Say {
     ShutsCross,
     /// Lets nobody in because it is shy or tired.
     ShutsQuiet,
+    /// Wants to play `{game}` on a board.
+    BoardAsk,
+    /// Its own move was nothing special. These and the next ones are also said
+    /// in a game with the user.
+    OwnPlain,
+    /// It wins with the next move.
+    OwnThreatens,
+    /// The same in two places.
+    OwnTraps,
+    /// It kept the other one from winning.
+    OwnBlocks,
+    /// The other one made a move that was nothing special.
+    TheirPlain,
+    /// The other one wins with the next move.
+    TheirThreatens,
+    /// The same in two places.
+    TheirTraps,
+    /// The other one kept it from winning.
+    TheirBlocks,
+    /// The other one did not see that it can win now.
+    TheirOverlooks,
+    /// Wants to throw a ball.
+    BallAsk,
+    /// Caught it.
+    BallCaught,
+    /// Did not catch it.
+    BallMissed,
+    /// Enough of that.
+    BallDone,
+    /// Who can do more push-ups?
+    PushUpsAsk,
+    /// Cannot do any more.
+    GivesUp,
+    /// Shows a trick.
+    TrickAsk,
+    /// Now the other one.
+    TrickTurn,
+    /// Likes the trick.
+    TrickLike,
+    /// Acts something out.
+    ActAsk,
+    /// Is it `{what}`?
+    ActGuess,
+    /// No.
+    ActWrong,
+    /// Yes.
+    ActRight,
+    /// Wants to tell something.
+    StoryAsk,
+    /// Shall they read?
+    ReadAsk,
+    /// Has an idea for a prank on the user.
+    PrankIdea,
+    /// Agrees to it.
+    PrankAgrees,
+    /// They did it.
+    PrankDone,
     /// Misses `{name}`.
     Misses,
 }
@@ -337,7 +396,7 @@ mod tests {
         }
         // One of each at the end of its list: the file holds as many names.
         assert_eq!(words.lines.len(), Say::Misses as usize + 1);
-        assert_eq!(words.pairs.len(), Fits::Dreamy as usize + 1);
+        assert_eq!(words.pairs.len(), Fits::Story as usize + 1);
         assert_eq!(words.tells.len(), Tell::Nothing as usize + 1);
         assert_eq!(words.presents.len(), super::super::PRESENTS);
     }

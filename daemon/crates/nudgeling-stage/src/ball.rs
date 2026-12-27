@@ -296,7 +296,7 @@ fn fly(game: &mut Game, delta: f32, floor: f32) -> bool {
     true
 }
 
-fn ball(at: Vec3, radius: f32, turn: f32, design: usize) -> Vec<Prop> {
+pub(crate) fn ball(at: Vec3, radius: f32, turn: f32, design: usize) -> Vec<Prop> {
     let whole = Affine3A::from_scale_rotation_translation(
         Vec3::splat(radius * 2.0),
         Quat::from_rotation_z(-turn) * Quat::from_rotation_x(0.5),

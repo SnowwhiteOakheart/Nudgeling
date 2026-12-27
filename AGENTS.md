@@ -132,6 +132,7 @@ The installer (`package.ps1 -Setup`) is only built for a release that goes to Gi
 ARCHITECTURE.md  ROADMAP.md  AGENTS.md  CLAUDE.md  README.md  CHANGELOG.md
 daemon/                     Rust workspace
   crates/nudgeling-protocol/    wire contract (+ tests/golden.rs)
+  crates/nudgeling-games/       rules of the board games
   crates/nudgeling-desktop/     DesktopAdapter + platform backends, icon beside the clock, autostart
   crates/nudgeling-brain/       LLM routing, memory, mood, companion (needs, bond, words)
   crates/nudgeling-voice/       microphone, speaker, speech detection, lip-sync, beat

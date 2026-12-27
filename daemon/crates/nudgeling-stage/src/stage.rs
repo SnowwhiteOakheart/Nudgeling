@@ -54,6 +54,7 @@ use crate::shoes::{Next, Shoes};
 use crate::shove::Shove;
 use crate::space::{Camera, Space};
 use crate::throws::{CoinToss, DiceRoll};
+use crate::toss::Toss;
 use crate::touch::Touch;
 use crate::ui_model::{UiCommand, UiEvent, UiModel};
 use crate::weather_props;
@@ -158,6 +159,8 @@ pub struct Stage {
     bedtime: Bedtime,
     groove: Groove,
     ball: BallGame,
+    /// The ball between it and a friend.
+    toss: Toss,
     rhythm: RhythmGame,
     closeup: Closeup,
     hands: HandGame,
@@ -253,6 +256,7 @@ impl Stage {
             bedtime: Bedtime::default(),
             groove: Groove::default(),
             ball: BallGame::default(),
+            toss: Toss::default(),
             rhythm: RhythmGame::default(),
             closeup: Closeup::default(),
             hands: HandGame::default(),
@@ -331,6 +335,18 @@ impl Stage {
         self.controller.space.window_px()
     }
 
+    /// The spot between its feet, desktop pixels.
+    #[must_use]
+    pub fn anchor(&self) -> Vec2 {
+        self.controller.anchor
+    }
+
+    /// Of the figure.
+    #[must_use]
+    pub fn height_px(&self) -> f32 {
+        self.controller.height_px()
+    }
+
     #[must_use]
     pub fn camera(&self) -> &Camera {
         self.controller.space.camera()
@@ -391,6 +407,7 @@ impl Stage {
         props.extend_from_slice(self.bedtime.props());
         self.board.draw(&self.controller, &mut props);
         props.extend_from_slice(self.ball.props());
+        props.extend_from_slice(self.toss.props());
         props.extend_from_slice(self.hands.props());
         props.extend(self.rhythm.props(&self.controller));
         props.extend(self.chase.props(&self.controller));
@@ -1094,8 +1111,9 @@ impl Stage {
         self.is_occupied = hands_are_full;
         self.update_shoes(delta);
         let c = &mut self.controller;
-        if let Some(door) = self.doorway.area(c) {
-            c.space.show_also(Some(door));
+        let more = self.doorway.area(c).or(self.board.area());
+        if let Some(area) = more.or(self.toss.area()) {
+            c.space.show_also(Some(area));
         }
         let has_room = !self.bedtime.is_playing()
             && !self.closeup.is_playing()
@@ -1112,6 +1130,7 @@ impl Stage {
             && !self.controller.is_walking();
         let c = &mut self.controller;
         self.board.pose(c, delta, may_point);
+        self.toss.update(delta, self.options.guest, may_point, c);
         // Last, so that hands and feet reach what was decided in this frame.
         c.rig_mut().update(delta);
         self.tell_sound(delta);
@@ -1131,6 +1150,8 @@ impl Stage {
             || self.icon_play.is_playing()
             || self.chase.is_playing()
             || self.ball.is_playing()
+            || self.toss.is_playing()
+            || self.board.is_moving()
             || self.rhythm.is_playing()
             || self.closeup.is_playing()
             || self.dice.is_playing()

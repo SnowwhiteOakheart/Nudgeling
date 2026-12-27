@@ -3,31 +3,7 @@
 
 use nudgeling_protocol::BoardResult;
 
-/// Owner of a field.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Sign {
-    /// Still free.
-    #[default]
-    Nobody,
-    /// The user's cross.
-    User,
-    /// The figure's ring.
-    Avatar,
-}
-
-/// What a game on a board needs. Fields have numbers; what they mean is up to
-/// the game.
-pub trait Rules {
-    /// `None` while the game is open.
-    fn result(&self) -> Option<BoardResult>;
-
-    /// Puts the sign of `who` on `field`; false if that is not possible.
-    fn put(&mut self, field: usize, who: Sign) -> bool;
-
-    /// Where the figure wants to go. `luck` and `pick` are chance in `0..1`:
-    /// whether it pays attention and which field it takes otherwise.
-    fn choose(&self, luck: f32, pick: f32) -> Option<usize>;
-}
+use crate::{Rules, Sign};
 
 const LINES: [[usize; 3]; 8] = [
     [0, 1, 2],
@@ -89,19 +65,40 @@ impl Rules for Board {
         if free.contains(&4) && luck >= 0.5 {
             return Some(4);
         }
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss
+        )]
         let index = (pick * free.len() as f32) as usize;
         Some(free[index.min(free.len() - 1)])
+    }
+
+    fn winning(&self, who: Sign) -> Vec<usize> {
+        let mut fields: Vec<usize> = LINES.iter().filter_map(|l| self.open(l, who)).collect();
+        fields.sort_unstable();
+        fields.dedup();
+        fields
+    }
+
+    fn exchanged(&self) -> Self {
+        Self {
+            fields: self.fields.map(Sign::other),
+        }
     }
 }
 
 impl Board {
     /// The free field that completes a line of `who`.
     fn third(&self, who: Sign) -> Option<usize> {
-        LINES.iter().find_map(|line| {
-            let own = line.iter().filter(|&&i| self.fields[i] == who).count();
-            let free = line.iter().find(|&&i| self.fields[i] == Sign::Nobody);
-            (own == 2).then(|| free.copied()).flatten()
-        })
+        LINES.iter().find_map(|line| self.open(line, who))
+    }
+
+    /// The same for one line.
+    fn open(&self, line: &[usize; 3], who: Sign) -> Option<usize> {
+        let own = line.iter().filter(|&&i| self.fields[i] == who).count();
+        let free = line.iter().find(|&&i| self.fields[i] == Sign::Nobody);
+        (own == 2).then(|| free.copied()).flatten()
     }
 }
 

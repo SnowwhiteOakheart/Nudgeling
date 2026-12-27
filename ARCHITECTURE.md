@@ -123,6 +123,7 @@ a mark), written by `nudgeling-setup --pack`.
 | Crate | Responsibility | Key items |
 |---|---|---|
 | `nudgeling-protocol` ✅ | Wire contract, geometry, codec | `DaemonToStage`, `StageToDaemon`, `WindowInteraction`, `codec::{Codec, JsonCodec}`, golden tests |
+| `nudgeling-games` ✅ | Rules of the board games, and what was special about a move | `Rules`, `moment`, `tictactoe::Board`, `four::Four` |
 | `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `X11Desktop`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop`, `Tray`, `Autostart` |
 | `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
 | `nudgeling-voice` ✅ | Sound and speech | `Speaker`, `MicCapture`, `Vad`, `SentenceChunker`, `BeatListener`, clients for voice and transcription servers |
@@ -133,9 +134,9 @@ a mark), written by `nudgeling-setup --pack`.
 | `nudgeling-stage` ✅ | Behaviour, connection, window | `Stage`, `ipc::Client`, `app` |
 | `nudgeling-setup` ✅ | Setup assistant and installer | `catalog::Plan`, `job::Job`, `view::Assistant`, `install` |
 
-Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
-`{protocol, desktop, brain, voice} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
-`{desktop, brain, daemon, stage-ui} ← setup`. Daemon and stage share only the protocol. `brain` and `desktop` never depend on each other.
+Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol ← brain`, `protocol ← voice`,
+`{protocol, games} ← stage-ui`, `{protocol, games, desktop, brain, voice} ← daemon`, `{protocol, figure, render, stage-ui} ← stage`,
+`{desktop, brain, daemon, stage-ui} ← setup`. Daemon and stage share only the protocol and the rules of the board games. `brain` and `desktop` never depend on each other.
 
 ---
 
@@ -223,6 +224,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, hands_on_hips, thumbs_up, victory |
 | `greet_friend` | `hug`, `fist_bump`, `high_five` and the place where they touch; goes to both when a friend visits |
+| `friend_board` | the board between two figures after every move, or `null`: goes to both stages, and the one whose figure moves draws it |
+| `friend_ball` | a throw between two figures, or `null`: goes to both stages, each with its own role; the one of the host draws the ball |
 | `show_bubble` | text + duration of a speech bubble |
 | `show_note` | the same text on a `paper_plane` that unfolds into a letter, or on a `sign` on the floor; the time counts from when it can be read |
 | `speak_viseme` / `stop_speaking` | lip-sync keyframes per sentence chunk, barge-in |
@@ -251,6 +254,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
 | `hide_and_seek` | `counting`, `found`, `not_found`: the stage plays (`hide_and_seek.rs`), the daemon finds the words |
+| `board_move` | somebody made a move on that board: who, and whether it was `plain`, `threatens`, `traps`, `blocks` or `overlooks` something |
 | `board_game` | `user_won`, `avatar_won`, `draw`: a game of tic-tac-toe or four in a row beside the figure is over |
 | `on_one_leg` | `stands`, `wobbles` (it asks whether it may put the leg down), `down`, `fell` |
 | `on_handstand` | `up`, `failed`, `fell`, `down`, and for how many seconds it was up |
@@ -863,15 +867,22 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   (`Reflexes::play_or_move`, `friends/door.rs` in the brain): a visitor let in by mistake does no harm. While it waits, no name is needed. Without an answer nobody comes, after a no nobody does for the rest of the day.
 * **The visitor's voice** (`GuestVoice` in `conversation.rs`, `FigureVoices::of_guest`): the one the user chose for that figure, unless the
   host has the same; then another one. Its clips move the lips on the visitor's stage. It looks at the host (`LookTarget::Friend`), not at the pointer.
-* **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do two to four things that fit the
-  visitor's `Manner`: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
+* **What friends do** (`visit/stay.rs`, rules of the games in `visit/games.rs`): they talk, then do three to five things that fit the
+  visitor's `Manner`, in an order of their own each time, and talk between most of them: dance (the `music` messages for the figure are passed on with the time of the next beat), guess a number,
   rock-paper-scissors, handstands, tea, fishing or sitting on one window (`Percher::sit_beside`; the visitor has a `Percher` of
-  its own), hide and seek. If the user talks to the figure, the friend waits. `companion/friends.rs` in the brain knows each
-  friend by its figure file (visits, closeness, last game, present) and which lines were said lately; it is part of the
+  its own), hide and seek, and in `visit/stay/pair.rs` board games, ball, push-ups, tricks, charades and, if the user allows them,
+  a prank (`Life::prank` with all its rules; only the host touches anything of the user's). For board and ball the daemon decides every
+  move and throw and sends it to both stages, so they cannot disagree; a guard puts the things away however the visit ends.
+  If the user talks to the figure, the friend waits. `companion/friends.rs` in the brain knows each
+  friend by its figure file (visits, closeness, last game, present, films and stories they had) and which lines were said lately; it is part of the
   companion's state. Tearing out a diary page also deletes what they did on that day. The words are in `lines/visits/*.json`.
 * **What a visitor hears** is only about the figure: `may_tell` in `friends.rs` decides for each kind of event, and diary pages are not
-  used, as the user's talks are in there. The same sentences are all that `visit/small_talk.rs` gives to a language model, which may
-  write a talk of a few lines; if it is slow, fails or writes anything else, they say fixed lines.
+  used, as the user's talks are in there. The same sentences are all of its life that `visit/small_talk.rs` gives to a language model, which may
+  write a talk of a few lines about that day, a film, a book, a story made up by turns or a crazy question; if it is slow, fails or
+  writes anything else, they say fixed lines. For films and books `Search::look_up` is asked first if the user allows looking things
+  up: with fixed words only (`Subject::question`), and what comes back is quoted text for a model without tools.
+* **Remarks on a game** (`friends/board.rs`): the rules tell what was special about a move (`nudgeling_games::moment`). In a game with
+  the user `comments_on_move` rolls by character (cheeky and cocky more, shy less), at most every 7 s and never over other words.
 * **Content folders** (`packs.rs`, docs/PACKS.md): lines join the built-in ones before the first is said, dances and things go to
   the stage as paths. Only data, nothing is run; sizes are limited and what does not fit is left out.
 * **Looking into files** (`inspect.rs` in `nudgeling-figure`, `inspecting.rs` in the stage): the menu's page and the

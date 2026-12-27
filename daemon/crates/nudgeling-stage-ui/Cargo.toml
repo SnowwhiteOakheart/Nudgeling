@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 egui = { workspace = true }
 image = { workspace = true, features = ["png"] }
+nudgeling-games = { workspace = true }
 nudgeling-protocol = { workspace = true }
 
 [dev-dependencies]

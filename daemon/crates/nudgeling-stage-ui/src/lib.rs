@@ -10,7 +10,6 @@ mod charades;
 mod draw;
 mod drop_offer;
 mod effects;
-mod four;
 mod hand;
 mod menu;
 mod model;
@@ -20,7 +19,6 @@ mod random;
 pub mod style;
 mod talk;
 pub mod text;
-pub mod tictactoe;
 mod ui;
 pub mod widgets;
 
@@ -34,4 +32,5 @@ pub use model::{
     WeatherPlace, WingClips,
 };
 pub use notes::Look;
+pub use nudgeling_games::{Sign, four, tictactoe};
 pub use ui::Ui;

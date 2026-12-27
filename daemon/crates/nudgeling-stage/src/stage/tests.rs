@@ -1126,6 +1126,69 @@ fn turns_to_a_friend_and_back() {
 }
 
 #[test]
+fn plays_on_a_board_with_a_friend() {
+    use nudgeling_protocol::{FriendBoard, FriendSide, StageGame};
+    for (guest, game) in [
+        (false, StageGame::TicTacToe),
+        (true, StageGame::TicTacToe),
+        (false, StageGame::FourInARow),
+        (true, StageGame::FourInARow),
+    ] {
+        let rig = TestRig::tall(1.6);
+        let seen = rig.seen();
+        let options = Options {
+            guest,
+            ..Options::default()
+        };
+        let mut stage = Stage::new(options, vec![PRIMARY], Box::new(rig));
+        stage.on_connected();
+        run(&mut stage, 0.5);
+        if guest {
+            // Nobody sees a visitor before it comes in.
+            let target = to_point(stage.controller.anchor - vec2(400.0, 0.0));
+            stage.on_message(DaemonToStage::MoveAvatar {
+                action_id: 0,
+                target,
+                locomotion: nudgeling_protocol::Locomotion::Walk,
+                speed_px_per_s: 900.0,
+            });
+            run(&mut stage, 4.0);
+        }
+        run(&mut stage, 1.0);
+        let anchor = to_point(stage.controller.anchor);
+        let shows = |stage: &mut Stage, moves: &[u8], is_new| {
+            let board = FriendBoard {
+                game,
+                at: ScreenPoint::new(anchor.x - 170, anchor.y - 120),
+                cell_px: 30,
+                moves: moves.to_vec(),
+                first: FriendSide::Host,
+                is_new,
+            };
+            stage.on_message(DaemonToStage::FriendBoard { board: Some(board) });
+        };
+        shows(&mut stage, &[], false);
+        run(&mut stage, 1.0);
+        assert!(!stage.board.is_moving() && seen.borrow().hands.2 == 0.0);
+        // The figure that lives here moves first, then the visitor.
+        for (moves, by_guest) in [(&[2][..], false), (&[2, 1][..], true)] {
+            shows(&mut stage, moves, true);
+            run(&mut stage, 0.3);
+            assert!(stage.board.is_moving());
+            assert_eq!(seen.borrow().hands.2 > 0.5, by_guest == guest, "{game:?}");
+            // Only one of the two draws the board.
+            assert_eq!(!stage.props().is_empty(), by_guest == guest, "{game:?}");
+            run(&mut stage, 1.0);
+            assert!(!stage.board.is_moving());
+            assert_eq!(seen.borrow().hands.2, 0.0);
+        }
+        stage.on_message(DaemonToStage::FriendBoard { board: None });
+        run(&mut stage, 1.0);
+        assert!(stage.board.area().is_none());
+    }
+}
+
+#[test]
 fn the_pointer_is_a_hand_only_on_the_figure() {
     let mut stage = stage();
     run(&mut stage, 0.5);

@@ -10,6 +10,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Freunde, die zu Besuch kommen, sprechen jetzt auch hörbar, jeder mit seiner eigenen Stimme und nie mit der deiner Figur.
 - Kommt ein Freund zu Besuch, klingelt es und am Bildschirmrand erscheint eine Tür mit Efeu und Laterne. Wer es ist, weiß niemand, bis sie aufgeht. Deine Figur fragt, ob sie aufmachen soll; ab und zu öffnet sie je nach Charakter selbst oder lässt niemanden herein, wenn sie genervt, müde oder schüchtern ist. „Komm rein“ zählt dann trotzdem.
 - Du kannst einen Freund mit Worten hereinbitten, zum Beispiel „Komm rein“, oder mit „Heute nicht“ wegschicken, ohne deine Figur beim Namen zu rufen.
+- Besuche laufen nicht mehr immer gleich ab: Die beiden spielen Tic-Tac-Toe oder Vier gewinnt und kommentieren die Züge, werfen sich einen Ball zu, wetteifern um die meisten Liegestütze, machen sich Kunststücke nach, spielen Scharade, lesen nebeneinander und ärgern dich gemeinsam, wenn du Streiche erlaubst.
+- Mit einem Sprachmodell denken sich Freunde zusammen Geschichten aus und reden über Filme und Bücher, die sie noch nicht hatten, auch beim Tee oder beim Angeln. Darf deine Figur nachschlagen, suchen sie im Internet nach Filmen und Büchern; über dich steht nichts in dieser Suche.
+- Deine Figur kommentiert die Züge, wenn du mit ihr Tic-Tac-Toe oder Vier gewinnt spielst: eine freche oft, eine schüchterne selten.
 
 ### Changed
 

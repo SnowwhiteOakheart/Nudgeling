@@ -1207,6 +1207,24 @@ fn both_game_controls_clear_the_stand() {
     }
 }
 
+fn is_over(h: &Harness<'static, State>) -> bool {
+    let is_over = |e: &UiEvent| matches!(e, UiEvent::BoardGameOver(_));
+    h.state().events.iter().any(is_over)
+}
+
+/// What came after the moves, which take turns and begin with the user.
+fn after_moves(h: &mut Harness<'static, State>) -> Vec<UiEvent> {
+    let mut all = events(h);
+    let is_move = |e: &UiEvent| matches!(e, UiEvent::BoardMoved { .. });
+    let moves = all.iter().take_while(|e| is_move(e)).count();
+    assert!(moves >= 4, "{all:?}");
+    for (i, event) in all.drain(..moves).enumerate() {
+        let is_users = i % 2 == 0;
+        assert!(matches!(event, UiEvent::BoardMoved { by_user, .. } if by_user == is_users));
+    }
+    all
+}
+
 #[test]
 fn tic_tac_toe_is_played_to_its_end() {
     let mut h = open(input(), Page::Board);
@@ -1217,11 +1235,11 @@ fn tic_tac_toe_is_played_to_its_end() {
         let Some(free) = free else { break };
         click(&mut h, &free);
         h.run_steps(4);
-        if !h.state().events.is_empty() {
+        if is_over(&h) {
             break;
         }
     }
-    let over = events(&mut h);
+    let over = after_moves(&mut h);
     assert!(
         matches!(
             over[..],
@@ -1679,11 +1697,11 @@ fn four_in_a_row_is_played_to_its_end() {
         for _ in 0..60 {
             h.step();
         }
-        if !h.state().events.is_empty() {
+        if is_over(&h) {
             break;
         }
     }
-    let over = events(&mut h);
+    let over = after_moves(&mut h);
     assert!(
         matches!(over.as_slice(), [UiEvent::BoardGameOver(_)]),
         "{over:?}"

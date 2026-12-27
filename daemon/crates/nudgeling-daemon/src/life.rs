@@ -37,7 +37,7 @@ use nudgeling_desktop::{
     DesktopAdapter, DesktopIcon, Picture, Playing, WindowInfo, graphics_memory,
 };
 use nudgeling_protocol::{
-    ActionOutcome, Activity, AlarmItem, BallState, BoardResult, CarryState, CatchItem,
+    ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CarryState, CatchItem,
     DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting,
     HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel,
     OneLeg, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone,
@@ -76,6 +76,8 @@ use crate::weather::{Stir, Weather};
 pub type SharedCompanion = Arc<Mutex<Companion>>;
 
 /// Key of the stored state in the memory's fact table.
+/// Two remarks about moves on the board are so far apart.
+const BOARD_REMARK_EVERY: Duration = Duration::from_secs(7);
 const STATE_KEY: &str = "companion_state";
 const TICK: Duration = Duration::from_secs(1);
 /// Input at most this long ago counts as "the user is active".
@@ -649,6 +651,8 @@ pub struct Life {
     wants_front: Arc<Notify>,
     /// It runs after the pointer to shove it, as a prank.
     swats: Arc<Mutex<bool>>,
+    /// When it last said something about a move on the board.
+    board_remark: Arc<Mutex<Option<Instant>>>,
     /// It still has to say that the firefly is too high.
     reaches: Arc<AtomicBool>,
     /// Counts the lines of games it reads aloud; only the latest one counts.
@@ -752,6 +756,7 @@ impl Life {
             nudges: None,
             notices: Arc::default(),
             swats: Arc::default(),
+            board_remark: Arc::default(),
             reaches: Arc::default(),
             reading: Arc::default(),
             untidy: Arc::default(),
@@ -2247,8 +2252,40 @@ impl Life {
         self.react(reaction);
     }
 
+    /// The user or the figure made a move on the board in the menu. It may say
+    /// something about that, more or less often depending on its character.
+    pub fn moved_on_board(&self, moment: BoardMoment, by_user: bool) {
+        let now = Now::at(&ZonedDateTime::now());
+        self.lock_initiative().attention(now.ms);
+        let mut last = self
+            .board_remark
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.is_talking() || last.is_some_and(|at| at.elapsed() < BOARD_REMARK_EVERY) {
+            return;
+        }
+        let Some(line) = lock(&self.companion).comments_on_move(moment, by_user) else {
+            return;
+        };
+        *last = Some(Instant::now());
+        drop(last);
+        let face = match (moment, by_user) {
+            (BoardMoment::Threatens | BoardMoment::Traps, true) => Expression::Surprised,
+            _ => Expression::Happy,
+        };
+        self.react(Reaction {
+            face: Some((face, 2500)),
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
     /// A game on the board in the menu is over.
     pub fn finished_board(&self, result: BoardResult) {
+        *self
+            .board_remark
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         let reaction = lock(&self.companion).finished_board(now, result);

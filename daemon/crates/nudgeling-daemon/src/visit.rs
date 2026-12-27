@@ -47,6 +47,7 @@ use crate::perch::Percher;
 use crate::settings::SharedSettings;
 use crate::stage_process::StageCommand;
 use crate::weather::Weather;
+use crate::web_search::Search;
 use door::{Bell, Door};
 use stay::{Heard, Stay};
 
@@ -68,7 +69,7 @@ const ARRIVES_WITHIN: Duration = Duration::from_secs(40);
 /// Its stage tells who it is once the figure is loaded.
 const SHOWN_WITHIN: Duration = Duration::from_secs(30);
 /// Then it goes home, whatever came in between.
-const LONGEST_VISIT: Duration = Duration::from_secs(15 * 60);
+const LONGEST_VISIT: Duration = Duration::from_secs(20 * 60);
 /// The door is there, then it rings, then the figure hears it. After what it
 /// says about it comes the question, at the latest after this time.
 const RINGS_AFTER: Duration = Duration::from_millis(900);
@@ -118,6 +119,8 @@ pub struct Visits {
     pub bell: Bell,
     /// They talk about it.
     pub weather: Weather,
+    /// Films and books they talk about.
+    pub search: Search,
     /// Notified when the user invites somebody.
     pub invitation: Arc<Notify>,
 }

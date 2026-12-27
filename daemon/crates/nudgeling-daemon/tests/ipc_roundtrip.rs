@@ -469,6 +469,7 @@ async fn a_friend_visits_until_the_user_sends_it_home() {
         door: nudgeling_daemon::visit::door::Door::default(),
         bell: nudgeling_daemon::visit::door::Bell::default(),
         weather: Weather::default(),
+        search: nudgeling_daemon::web_search::Search::default(),
         invitation: Arc::clone(&invitation),
     };
     // Any program that lives long enough; the test itself plays the visitor.

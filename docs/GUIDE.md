@@ -76,7 +76,7 @@ you talked about only gets in if it may remember conversations.
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
 * reading, tea, fishing, working along, dancing
-* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk, play, dance or have tea
+* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games and ball, compete, dance or have tea
 
 **Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
 ([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With a text or a
@@ -200,7 +200,8 @@ and only when you ask.
 If you ask about something it does not know or that may have changed ("Who won yesterday?", "What does a litre of petrol
 cost right now?", "Look up when ..."), it says that it will check, searches the internet and answers in a sentence or two. The
 search goes to [Exa](https://exa.ai), without an account or a key, and to the Wikipedia if Exa does not answer. Only the words to
-search for go out. It opens no pages, and it can be wrong, like any search. The switch for this and for the songs is "Look things up" in the settings.
+search for go out. It opens no pages, and it can be wrong, like any search. During a visit the two figures
+may also search for films and books to talk about, with nothing about you in it. The switch for all this and for the songs is "Look things up" in the settings.
 
 With an `mmproj` the buddy can look at a window ("What does this window say?"), on Windows also at the whole screen the mouse
 pointer is on ("Have a look at my desktop"), and on Windows and Linux through the webcam ("What am I holding up?"). On Linux

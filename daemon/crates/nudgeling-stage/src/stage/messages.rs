@@ -425,6 +425,8 @@ impl Stage {
                 self.rhythm.start(c);
                 self.close_menu();
             }
+            M::FriendBoard { board } => self.board.between(board, self.options.guest),
+            M::FriendBall { throw } => self.toss.set(throw),
             M::PlayBall { skill } => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

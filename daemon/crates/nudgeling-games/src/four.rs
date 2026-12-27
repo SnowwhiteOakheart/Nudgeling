@@ -3,7 +3,7 @@
 
 use nudgeling_protocol::BoardResult;
 
-use crate::tictactoe::{Rules, Sign};
+use crate::{Rules, Sign};
 
 /// Columns and rows of the board.
 pub const COLUMNS: usize = 7;
@@ -152,6 +152,17 @@ impl Rules for Four {
         )]
         let index = (pick * pick * free.len() as f32) as usize;
         free.get(index.min(free.len().checked_sub(1)?)).copied()
+    }
+
+    fn winning(&self, who: Sign) -> Vec<usize> {
+        let wins = |c: &usize| self.with(*c, who).is_some_and(|next| next.line().is_some());
+        (0..COLUMNS).filter(wins).collect()
+    }
+
+    fn exchanged(&self) -> Self {
+        Self {
+            fields: self.fields.map(|column| column.map(Sign::other)),
+        }
     }
 }
 

@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/nudgeling-protocol",
+    "crates/nudgeling-games",
     "crates/nudgeling-desktop",
     "crates/nudgeling-brain",
     "crates/nudgeling-voice",
@@ -22,6 +23,7 @@ license = "MIT"
 [workspace.dependencies]
 # Internal crates
 nudgeling-protocol = { path = "crates/nudgeling-protocol" }
+nudgeling-games = { path = "crates/nudgeling-games" }
 nudgeling-desktop = { path = "crates/nudgeling-desktop" }
 nudgeling-brain = { path = "crates/nudgeling-brain" }
 nudgeling-voice = { path = "crates/nudgeling-voice" }

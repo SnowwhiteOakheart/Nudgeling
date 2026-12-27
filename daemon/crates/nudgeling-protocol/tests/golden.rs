@@ -7,15 +7,15 @@
 
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
-    BallState, BlossomColor, BoardResult, CarryState, CatchItem, CharadesPick, ChaseState,
-    DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice, FirstItem, FirstPhoto,
-    FoleySound, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
-    InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem,
-    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure,
-    OpenSheet, Posture, QuietHours, Ride, ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart,
-    SheetWish, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind,
-    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
-    WindowInteraction, WornAt,
+    BallRole, BallState, BallThrow, BlossomColor, BoardMoment, BoardResult, CarryState, CatchItem,
+    CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice,
+    FirstItem, FirstPhoto, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand,
+    HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
+    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
+    NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Posture, QuietHours, Ride, ScreenPoint,
+    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Shown, SkillItem, StageGame, StageToDaemon,
+    TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem,
+    VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -1600,6 +1600,67 @@ fn games_and_handstands() {
         &StageToDaemon::OnOutOfBreath,
         json!({"type": "on_out_of_breath"}),
     );
+}
+
+#[test]
+fn board_and_ball_of_friends() {
+    let board = FriendBoard {
+        game: StageGame::FourInARow,
+        at: ScreenPoint::new(700, 800),
+        cell_px: 24,
+        moves: vec![3, 3, 4],
+        first: FriendSide::Guest,
+        is_new: true,
+    };
+    assert_daemon(
+        &DaemonToStage::FriendBoard { board: Some(board) },
+        json!({"type": "friend_board", "board": {
+            "game": "four_in_a_row", "at": {"x": 700, "y": 800}, "cell_px": 24,
+            "moves": [3, 3, 4], "first": "guest", "is_new": true}}),
+    );
+    assert_daemon(
+        &DaemonToStage::FriendBoard { board: None },
+        json!({"type": "friend_board", "board": null}),
+    );
+    for (role, name) in [
+        (BallRole::Throws, "throws"),
+        (BallRole::Catches, "catches"),
+        (BallRole::Misses, "misses"),
+    ] {
+        let throw = BallThrow {
+            role,
+            from: ScreenPoint::new(700, 800),
+            to: ScreenPoint::new(300, 790),
+            floor_y: 1000,
+            radius_px: 18,
+            is_caught: true,
+        };
+        assert_daemon(
+            &DaemonToStage::FriendBall { throw: Some(throw) },
+            json!({"type": "friend_ball", "throw": {
+                "role": name, "from": {"x": 700, "y": 800}, "to": {"x": 300, "y": 790},
+                "floor_y": 1000, "radius_px": 18, "is_caught": true}}),
+        );
+    }
+}
+
+#[test]
+fn board_move() {
+    for (moment, name) in [
+        (BoardMoment::Plain, "plain"),
+        (BoardMoment::Threatens, "threatens"),
+        (BoardMoment::Traps, "traps"),
+        (BoardMoment::Blocks, "blocks"),
+        (BoardMoment::Overlooks, "overlooks"),
+    ] {
+        assert_stage(
+            &StageToDaemon::BoardMove {
+                moment,
+                by_user: true,
+            },
+            json!({"type": "board_move", "moment": name, "by_user": true}),
+        );
+    }
 }
 
 #[test]

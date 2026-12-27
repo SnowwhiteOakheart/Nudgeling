@@ -725,14 +725,14 @@ impl Menu {
     }
 
     fn think(&mut self, ctx: &Context, now: f64, events: &mut Vec<UiEvent>) {
-        for (left, result) in [
+        for (left, event) in [
             self.board.think(now, &mut self.random),
             self.four.think(now, &mut self.random),
         ] {
             if left > 0.0 {
                 ctx.request_repaint_after(Duration::from_secs_f64(left));
             }
-            events.extend(result.map(UiEvent::BoardGameOver));
+            events.extend(event);
         }
     }
 }

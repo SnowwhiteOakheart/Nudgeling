@@ -22,6 +22,7 @@ path = "src/bin/nudgeling.rs"
 
 [dependencies]
 nudgeling-protocol.workspace = true
+nudgeling-games.workspace = true
 nudgeling-desktop.workspace = true
 nudgeling-brain.workspace = true
 nudgeling-voice.workspace = true

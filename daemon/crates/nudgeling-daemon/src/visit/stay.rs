@@ -16,7 +16,7 @@ use nudgeling_protocol::{
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, timeout};
 
-use super::small_talk::{self, Scene, Side};
+use super::small_talk::{self, Scene, Side, Subject, Talk};
 use super::{
     APART, CLOSE_ENOUGH, EXACTLY, GREETINGS, Visits, WALKS_WITHIN, beside, games, meeting, next,
     on_one_floor, reach,
@@ -27,6 +27,8 @@ use crate::ipc::StageHub;
 use crate::life::{Stand, bubble_ms, lock};
 use crate::perch::Percher;
 use crate::weather::Sky;
+
+mod pair;
 
 /// The last beat of the music and when it was told.
 pub(super) type Heard = watch::Sender<Option<(MusicBeat, Instant)>>;
@@ -44,7 +46,8 @@ const DANCE: Duration = Duration::from_secs(40);
 /// One round of a gesture without music, and of a hand.
 const DANCE_STEPS: Duration = Duration::from_secs(7);
 const SHOW_HAND: Duration = Duration::from_millis(3400);
-const TEA: Duration = Duration::from_secs(45);
+const TEA: Duration = Duration::from_secs(50);
+const READING: Duration = Duration::from_secs(50);
 const FISHING: Duration = Duration::from_secs(70);
 const SITTING: Duration = Duration::from_secs(30);
 /// To a window and up onto it.
@@ -53,7 +56,11 @@ const SEATED_WITHIN: Duration = Duration::from_secs(20);
 const GETS_DOWN: Duration = Duration::from_secs(4);
 const HANDSTANDS_WITHIN: Duration = Duration::from_secs(45);
 /// The model writes a talk within this time or not at all.
-const WRITES_WITHIN: Duration = Duration::from_secs(12);
+const WRITES_WITHIN: Duration = Duration::from_secs(20);
+const LOOKS_UP_WITHIN: Duration = Duration::from_secs(6);
+/// What of the internet goes to the model.
+const MOST_FACTS: usize = 3;
+const FACT_CHARS: usize = 400;
 const SKY_WITHIN: Duration = Duration::from_secs(5);
 /// How high the visitor speaks if the speech server knows only one voice, in
 /// percent.
@@ -69,6 +76,11 @@ const BRINGS: f32 = 0.5;
 const JUDGES: f32 = 0.6;
 /// How often it tells of another friend.
 const GOSSIP: f32 = 0.35;
+/// How often the visitor asks for the day first, how often they talk between
+/// two things, and how often about something new then.
+const ASKS_FOR_DAY: f32 = 0.55;
+const TALKS_BETWEEN: f32 = 0.7;
+const MAKES_UP: f32 = 0.5;
 
 /// Follows the music that the figure hears, as the visitor's stage hears
 /// nothing of it. Never ends as long as there is a hub.
@@ -124,30 +136,30 @@ impl Stay<'_> {
         let has_whispered = AtomicBool::new(false);
         self.says_hello().await;
         self.gives_presents().await;
-        self.does(Deed::Tea).await;
         let sky = self.sky().await;
-        if self.tells_and_talks(sky).await.is_some() {
+        // On a day to celebrate they talk about that, else about anything.
+        let opens = if self.occasion.is_some() || self.roll() < ASKS_FOR_DAY {
+            self.tells_and_talks(sky).await
+        } else {
+            self.chats(self.any_subject()).await
+        };
+        if opens.is_some() {
             self.did(Deed::Talk);
         }
         let has_music = self.music().is_some();
-        let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music);
-        for (turn, deed) in plan
-            .into_iter()
-            .skip(1)
-            .filter(|d| *d != Deed::Tea || !self.deeds().contains(&Deed::Tea))
-            .enumerate()
-        {
+        let pranks = self.visits.settings.get().mischief;
+        let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music, pranks);
+        for (turn, deed) in plan.into_iter().enumerate() {
             self.rest(&has_whispered).await;
             self.come_near(self.apart(), CLOSE_ENOUGH).await;
-            if turn > 0 {
-                let special = (turn == 1).then(|| self.manner().fits()).or(sky);
-                // Who clashes, or gets along well, shows it.
-                if turn > 1 || self.shows_chemistry().await.is_none() {
-                    self.talks(special, sky).await;
-                }
+            if turn > 0 && self.roll() < TALKS_BETWEEN {
+                self.talks_between(turn, sky).await;
                 self.rest(&has_whispered).await;
             }
-            self.does(deed).await;
+            // Instead of something that was not possible they may have done it.
+            if !self.deeds().contains(&deed) {
+                self.does(deed).await;
+            }
         }
         self.rest(&has_whispered).await;
         self.says_goodbye().await;
@@ -523,18 +535,84 @@ impl Stay<'_> {
         if let Some(occasion) = self.occasion {
             return self.talks(Some(occasion), sky).await;
         }
-        let Some(talk) = self.makes_up(&told, now).await else {
-            return self.talks(None, sky).await;
-        };
-        for (side, line) in &talk {
+        match self.makes_up(Subject::Day, &told).await {
+            Some(talk) => self.recites(talk).await,
+            None => self.talks(None, sky).await,
+        }
+    }
+
+    /// Who clashes, or gets along well, shows it once. Otherwise they talk
+    /// about anything.
+    async fn talks_between(&self, turn: usize, sky: Option<Fits>) -> Done {
+        if turn == 1 && self.shows_chemistry().await.is_some() {
+            return Some(());
+        }
+        if self.roll() < MAKES_UP {
+            return self.chats(self.any_subject()).await;
+        }
+        let special = (turn == 1).then(|| self.manner().fits()).or(sky);
+        self.talks(special, sky).await
+    }
+
+    fn any_subject(&self) -> Subject {
+        match games::part(self.roll(), 4) {
+            0 => Subject::Film,
+            1 => Subject::Book,
+            2 => Subject::Story,
+            _ => Subject::WhatIf,
+        }
+    }
+
+    /// A talk of their own about `subject`, or else fixed lines.
+    async fn chats(&self, subject: Subject) -> Done {
+        if let Some(talk) = self.makes_up(subject, &[]).await {
+            return self.recites(talk).await;
+        }
+        let special = (subject != Subject::WhatIf).then_some(Fits::Story);
+        self.talks(special, None).await
+    }
+
+    async fn recites(&self, talk: Talk) -> Done {
+        for (side, line) in &talk.lines {
             self.says(*side, line).await?;
+        }
+        if let Some(title) = talk.title {
+            self.note(|visit| visit.topics.push(title));
+        }
+        let last = |who| talk.lines.iter().rfind(|(side, _)| *side == who);
+        if let (Some((_, says)), Some((_, answer))) = (last(Side::Guest), last(Side::Host)) {
+            self.visits.identity.visitor_talked(says, answer);
         }
         Some(())
     }
 
+    /// What the internet says about films or books, if the user lets the figure
+    /// look things up. Only the words of [`Subject::question`] go out.
+    async fn looks_up(&self, subject: Subject) -> Vec<String> {
+        let settings = self.visits.settings.get();
+        let year = ZonedDateTime::now().year();
+        let question = subject.question(self.language().of_prompts(), year, self.roll());
+        let Some(question) = question.filter(|_| settings.looks_up) else {
+            return Vec::new();
+        };
+        let search = self.visits.search.look_up(&question, self.language());
+        match timeout(LOOKS_UP_WITHIN, search).await {
+            Ok(Ok(found)) => found
+                .iter()
+                .take(MOST_FACTS)
+                .map(|text| text.chars().take(FACT_CHARS).collect())
+                .collect(),
+            Ok(Err(err)) => {
+                tracing::debug!(%err, "the friends know no news");
+                Vec::new()
+            }
+            Err(_) => Vec::new(),
+        }
+    }
+
     /// A talk of their own, if there is a language model. It hears of nothing
     /// but what is in [`Scene`]. Gives way if the user talks.
-    async fn makes_up(&self, told: &[String], now: Now) -> Option<Vec<(Side, String)>> {
+    async fn makes_up(&self, subject: Subject, told: &[String]) -> Option<Talk> {
         let conversation = self.visits.life.conversation()?;
         self.is_free().await?;
         let llm = conversation.llm()?;
@@ -542,16 +620,24 @@ impl Stay<'_> {
         let traits = lock(self.visits.life.companion()).traits().showing();
         let prompts = self.language().of_prompts();
         let host_is: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
+        if self.visits.life.body().pastimes.doing().is_none() {
+            self.plays(Side::Guest, Gesture::Think);
+        }
+        let facts = self.looks_up(subject).await;
+        let mut known = self.friend.topics.clone();
+        self.note(|visit| known.extend_from_slice(&visit.topics));
         let scene = Scene {
             host: &host,
             host_is: &host_is.join(", "),
             guest: self.name.as_deref(),
             manner: self.manner(),
-            hour: now.hour().into(),
+            hour: Now::at(&ZonedDateTime::now()).hour().into(),
             told,
+            subject,
+            known: &known,
+            facts: &facts,
             are_friends: self.friend.level() > 0,
         };
-        self.plays(Side::Guest, Gesture::Think);
         let talks = async {
             while !conversation.is_busy() {
                 sleep(LOOK_EVERY / 5).await;
@@ -586,13 +672,13 @@ impl Stay<'_> {
     async fn does(&self, deed: Deed) {
         let mut deed = deed;
         let mut done = self.tries(deed).await;
-        if done.is_none()
-            && matches!(deed, Deed::Fish | Deed::Sit | Deed::Hide)
-            && !self.deeds().contains(&Deed::Tea)
-        {
-            // No window with room for two: there is always tea.
-            deed = Deed::Tea;
-            done = self.tries(deed).await;
+        // No window with room for two, or none beside each other: there is
+        // always tea and something to tell.
+        for instead in [Deed::Tea, Deed::Story] {
+            if done.is_none() && deed != instead && !self.deeds().contains(&instead) {
+                deed = instead;
+                done = self.tries(deed).await;
+            }
         }
         tracing::info!(?deed, done = done.is_some(), "the friends did something");
         if done.is_some() {
@@ -613,6 +699,15 @@ impl Stay<'_> {
             Deed::Sit => self.sit_and_look().await,
             Deed::Handstand => self.stand_on_hands().await,
             Deed::Hide => self.hide().await,
+            Deed::TicTacToe => self.tic_tac_toe().await,
+            Deed::Four => self.four().await,
+            Deed::Ball => self.play_ball().await,
+            Deed::PushUps => self.push_ups().await,
+            Deed::Tricks => self.show_tricks().await,
+            Deed::Charades => self.act_out().await,
+            Deed::Story => self.tell_stories().await,
+            Deed::Read => self.read().await,
+            Deed::Prank => self.tease().await,
         }
     }
 
@@ -810,15 +905,36 @@ impl Stay<'_> {
         })
         .await
         .ok()?;
-        self.together(Activity::Tea, TEA, Some(at)).await
+        let subject = self.any_subject();
+        self.together(Activity::Tea, TEA, Some(at), Some(subject))
+            .await
     }
 
-    /// Both do it for `length`; the figure's life ends it on that side.
+    /// Side by side, and they tell each other what they read.
+    async fn read(&self) -> Done {
+        let asks = self.either();
+        self.line(asks, Say::ReadAsk).await?;
+        self.line(other(asks), Say::Accepts).await?;
+        self.together(Activity::Read, READING, None, Some(Subject::Book))
+            .await
+    }
+
+    /// Two talks: a story, a film or a book.
+    async fn tell_stories(&self) -> Done {
+        self.line(self.either(), Say::StoryAsk).await?;
+        self.chats(self.any_subject()).await?;
+        sleep(PAUSE / 3).await;
+        self.chats(Subject::Story).await
+    }
+
+    /// Both do it for `length`; the figure's life ends it on that side. They may
+    /// talk meanwhile.
     async fn together(
         &self,
         activity: Activity,
         length: Duration,
         at: Option<ScreenPoint>,
+        talk_about: Option<Subject>,
     ) -> Done {
         let pastimes = self.visits.life.body().pastimes;
         let result = match at {
@@ -847,14 +963,24 @@ impl Stay<'_> {
                 sleep(LOOK_EVERY).await;
             }
         };
-        let started = Instant::now();
-        let _ = timeout(length + Duration::from_secs(5), done).await;
-        if pastimes.doing() == Some(activity) {
-            pastimes.stop();
-        }
-        self.visits.guests.send(DaemonToStage::StopActivity);
+        let lasts = async {
+            let started = Instant::now();
+            let _ = timeout(length + Duration::from_secs(5), done).await;
+            if pastimes.doing() == Some(activity) {
+                pastimes.stop();
+            }
+            self.visits.guests.send(DaemonToStage::StopActivity);
+            started.elapsed()
+        };
+        let talks = async {
+            if let Some(subject) = talk_about {
+                sleep(PAUSE / 2).await;
+                self.chats(subject).await;
+            }
+        };
+        let (lasted, ()) = tokio::join!(lasts, talks);
         // Not if the user carried it away at once.
-        (started.elapsed() >= length / 3).then_some(())
+        (lasted >= length / 3).then_some(())
     }
 
     /// Both climb onto one window. `None`: there is no room, or one of them
@@ -901,7 +1027,9 @@ impl Stay<'_> {
         self.line(Side::Host, Say::FishAsk).await?;
         self.line(Side::Guest, Say::Accepts).await?;
         self.sit_together(FISHING).await?;
-        let done = self.together(Activity::Fish, FISHING, None).await;
+        let done = self
+            .together(Activity::Fish, FISHING, None, Some(self.any_subject()))
+            .await;
         self.gets_down().await;
         done
     }

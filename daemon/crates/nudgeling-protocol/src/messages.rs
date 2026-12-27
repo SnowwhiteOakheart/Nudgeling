@@ -248,6 +248,20 @@ pub enum DaemonToStage {
         meet: ScreenPoint,
     },
 
+    /// Only during a visit: the board between the avatar and its friend, sent
+    /// to both stages after every move. `None` puts it away.
+    FriendBoard {
+        /// What stands there now.
+        board: Option<FriendBoard>,
+    },
+
+    /// Only during a visit: the ball the two throw to each other, sent to both
+    /// stages for every throw. `None` puts it away.
+    FriendBall {
+        /// The next throw.
+        throw: Option<BallThrow>,
+    },
+
     /// Show text in a speech bubble above the avatar.
     ShowBubble {
         /// Plain text, one or two sentences.
@@ -1707,6 +1721,14 @@ pub enum StageToDaemon {
         state: HideState,
     },
 
+    /// Somebody made a move on the board in the menu, and the game goes on.
+    BoardMove {
+        /// What was special about it.
+        moment: BoardMoment,
+        /// The user moved, not the avatar.
+        by_user: bool,
+    },
+
     /// A game on the board in the menu is over.
     BoardGame {
         /// Who won.
@@ -2766,6 +2788,91 @@ impl Language {
             _ => UiLanguage::En,
         }
     }
+}
+
+/// What was special about a move on a board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BoardMoment {
+    /// Nothing much.
+    Plain,
+    /// One more and the line is full.
+    Threatens,
+    /// The same in two places at once.
+    Traps,
+    /// Keeps the other one from winning.
+    Blocks,
+    /// Does not see that the other one wins with the next move.
+    Overlooks,
+}
+
+/// Who made the last move between two figures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FriendSide {
+    /// The avatar that lives here.
+    Host,
+    /// The visitor.
+    Guest,
+}
+
+/// The board between two figures.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FriendBoard {
+    /// [`StageGame::TicTacToe`] or [`StageGame::FourInARow`].
+    pub game: StageGame,
+    /// Middle of the grid, desktop pixels.
+    pub at: ScreenPoint,
+    /// Side of a field in pixels.
+    pub cell_px: u32,
+    /// Fields in the order they were taken, the guest's and the host's by
+    /// turns; columns in four in a row.
+    pub moves: Vec<u8>,
+    /// Who began.
+    pub first: FriendSide,
+    /// The last move is made right now.
+    pub is_new: bool,
+}
+
+/// What an avatar does with the ball during a throw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BallRole {
+    /// Throws it.
+    Throws,
+    /// Catches it and keeps it in its hands.
+    Catches,
+    /// Reaches for it in vain.
+    Misses,
+}
+
+impl BallThrow {
+    /// The ball is held for so long before it flies.
+    pub const HOLD_MS: u16 = 900;
+    /// Then it arrives after this time.
+    pub const FLIGHT_MS: u16 = 950;
+}
+
+impl FriendBoard {
+    /// Drawing a sign or dropping a disc takes so long.
+    pub const MOVE_MS: u16 = 1000;
+}
+
+/// A throw between two figures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BallThrow {
+    /// What this avatar does.
+    pub role: BallRole,
+    /// The hands it leaves, desktop pixels.
+    pub from: ScreenPoint,
+    /// The hands it flies to.
+    pub to: ScreenPoint,
+    /// The floor below them.
+    pub floor_y: i32,
+    /// Radius in pixels.
+    pub radius_px: u32,
+    /// It is caught.
+    pub is_caught: bool,
 }
 
 /// End of a game on the board.

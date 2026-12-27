@@ -88,7 +88,7 @@ impl Trait {
 
 /// How strong each trait is, 0..1, in the order of [`Trait::ALL`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Traits(pub(super) [f32; 6]);
+pub struct Traits(pub(in crate::companion) [f32; 6]);
 
 impl Traits {
     /// How strong it is, 0..1.

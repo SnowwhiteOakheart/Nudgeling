@@ -145,7 +145,8 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Songs** are looked up only when you ask about the one that is playing. Wikipedia then gets its title and artist. You can switch
   this off.
 * **Questions** it cannot answer by itself are searched on the internet. [Exa](https://exa.ai), or Wikipedia if Exa does not answer, gets
-  the words to search for, not the conversation. The same switch turns this off.
+  the words to search for, not the conversation. During a visit the two figures may search for films and books to talk about;
+  nothing about you is in that. The same switch turns both off.
 * **New versions:** Nudgeling asks GitHub once a day for a newer version of itself and once a week for llama.cpp and CrispASR. It loads them
   only if you agree. You can switch this off.
 * **App launches** are limited to your start menu and your own list, and happen only when you ask. Only install [plugins](docs/GUIDE.md#plugins)

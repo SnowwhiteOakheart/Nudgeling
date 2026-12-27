@@ -366,6 +366,9 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::BehindWanted(behind) => UiEvent::Tell(StageToDaemon::PutBehind { behind }),
         E::HideWanted => UiEvent::Tell(StageToDaemon::HideAway),
         E::RingClosed => UiEvent::RingClosed,
+        E::BoardMoved { moment, by_user } => {
+            UiEvent::Tell(StageToDaemon::BoardMove { moment, by_user })
+        }
         E::BoardGameOver(result) => UiEvent::Tell(StageToDaemon::BoardGame { result }),
         E::ConfirmationAnswered {
             id,

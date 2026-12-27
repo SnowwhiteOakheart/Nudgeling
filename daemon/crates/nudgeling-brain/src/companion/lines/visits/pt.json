@@ -103,6 +103,12 @@
     "dreamy": [
       ["Às vezes eu vejo cidades inteiras nas nuvens.", "Eu quase sempre vejo bolo."],
       ["Com o que você sonha?", "Com uma tela sem bordas."]
+    ],
+    "story": [
+      ["Vi um filme em que um peixe-dourado queria ser piloto.", "E então? Cabia no capacete?"],
+      ["Estou a ler um livro sobre um dragão que tem medo do fogo.", "Coitadinho! Oxalá encontre um amigo com um balde."],
+      ["Era uma vez uma estrela que preferia ser um candeeiro.", "Então alguém a acendeu, e ela tremeluziu de alegria."],
+      ["Vou inventar uma história: um navio navega pela barra de tarefas …", "… e descobre uma ilha feita de ícones!"]
     ]
   },
   "lines": {
@@ -143,6 +149,34 @@
     "opens_door": ["Eu abro!", "Deixa que eu vou!", "Vamos ver quem é. Vou abrir!"],
     "shuts_cross": ["Não, agora não quero ver ninguém. Volta outro dia!", "Pff, agora não. A porta fica fechada.", "Sem vontade de visitas. Tchau!"],
     "shuts_quiet": ["Psiu … eu não estou.", "Bem quietinhos, e já vai embora.", "Hoje é melhor não, não estou para visitas."],
+    "board_ask": ["Uma partida de {game}?", "Trouxe o tabuleiro: {game}! Jogas?"],
+    "own_plain": ["Hm … ali.", "Tenho um plano. Acho eu.", "Esta jogada parece inofensiva, não é?"],
+    "own_threatens": ["Mais uma e consigo!", "Repara bem no que estou a preparar …", "Hihi, já estás a ver?"],
+    "own_traps": ["Duas maneiras de ganhar! Qual vais tapar?", "Pois é, caíste na armadilha!", "A isto chamo jogada dupla."],
+    "own_blocks": ["Comigo não!", "Ha, eu vi isso!", "Por aqui não passas!"],
+    "their_plain": ["Jogada interessante …", "Ah, então é assim que jogas.", "Hm, o que estás a tramar?"],
+    "their_threatens": ["Oh oh, isto está a ficar apertado.", "Espera, tenho de impedir isso!", "Ei, disso não gosto nada!"],
+    "their_traps": ["Como é que fizeste isso?", "Oh não, em dois sítios ao mesmo tempo!", "Essa foi mesmo boa."],
+    "their_blocks": ["Bolas, reparaste.", "Oh, era a minha jogada vencedora!", "Estás mesmo com atenção."],
+    "their_overlooks": ["Tens mesmo a certeza?", "Oh, que simpatia! Aceito com gosto.", "Hihi, não te escapou nada?"],
+    "ball_ask": ["Apanha a bola!", "Vamos atirar a bola um ao outro?"],
+    "ball_caught": ["Apanhei!", "Belo lançamento!", "Já a tenho!"],
+    "ball_missed": ["Ups, falhei!", "Ena, rápida demais!", "Essa só a deixei passar."],
+    "ball_done": ["Foi divertido!", "Ufa, agora preciso de uma pausa."],
+    "push_ups_ask": ["Quem faz mais flexões? Preparar!", "Aposto que faço mais flexões do que tu!"],
+    "gives_up": ["Ufa … não aguento mais!", "Os meus braços são gelatina!"],
+    "trick_ask": ["Também sabes fazer isto?", "Olha o que eu aprendi!"],
+    "trick_turn": ["Agora mostra-me tu alguma coisa!", "E agora tu!"],
+    "trick_like": ["Uau, foi fantástico!", "Que exibição! Mas bonita.", "Também quero saber fazer isso!"],
+    "act_ask": ["Adivinha o que estou a fazer!", "Mímica! Vou representar uma coisa."],
+    "act_guess": ["É … {what}?", "Já sei: {what}!"],
+    "act_wrong": ["Não! Olha melhor.", "Frio, frio!"],
+    "act_right": ["Sim, exatamente!", "Acertaste!"],
+    "story_ask": ["Anda, vamos contar coisas um ao outro!", "Tenho mesmo de te contar uma coisa."],
+    "read_ask": ["Lemos um bocadinho juntos?", "Tenho dois livros. Senta-te comigo!"],
+    "prank_idea": ["Psst … pregamos uma partida ao humano lá fora?", "Olha, tenho uma ideia marota …"],
+    "prank_agrees": ["Oh sim! Mas baixinho!", "Hihi, eu trato disso!"],
+    "prank_done": ["Viste aquela cara? Hihi!", "Não fomos nós. A sério!"],
     "misses": ["Estou com um pouco de saudade de {name}.", "O que será que {name} está fazendo agora?"]
   },
   "tells": {
@@ -170,8 +204,17 @@
     "fish": {"bye": "Pescar com você é o máximo. Boa pesca e até logo!", "recall": "Pescar com {name} foi bom. Os peixes também eram simpáticos."},
     "sit": {"bye": "Adorei conhecer o seu lugar favorito!", "recall": "Lá em cima na janela tinha lugar para {name}. Foi bom."},
     "handstand": {"bye": "Minha cabeça ainda está girando de tanta bananeira. Tchau!", "recall": "Estou treinando bananeira. {name} vai ficar de queixo caído!"},
-    "hide": {"bye": "Na próxima você nunca vai me achar! Até mais!", "recall": "{name} se escondeu de mim! Melhor eu olhar de novo."}
+    "hide": {"bye": "Na próxima você nunca vai me achar! Até mais!", "recall": "{name} se escondeu de mim! Melhor eu olhar de novo."},
+    "tic_tac_toe": {"bye": "No próximo jogo do galo ganho eu! Até breve!", "recall": "O jogo do galo com {name} foi emocionante."},
+    "four": {"bye": "Quatro em linha e dois bons amigos. Adeus!", "recall": "No quatro em linha é preciso vigiar bem {name}."},
+    "ball": {"bye": "Foi bom jogar à bola contigo! Até breve!", "recall": "{name} atira a bola bem longe."},
+    "push_ups": {"bye": "Amanhã vão doer-me os braços. Adeus!", "recall": "Vou treinar flexões até {name} ficar de boca aberta."},
+    "tricks": {"bye": "Vou treinar as tuas acrobacias em casa. Até logo!", "recall": "{name} sabe fazer ótimas acrobacias."},
+    "charades": {"bye": "Da próxima vez nunca me adivinhas! Adeus!", "recall": "A mímica com {name} foi tão divertida!"},
+    "story": {"bye": "As tuas histórias são as melhores. Até breve!", "recall": "{name} conta as histórias mais bonitas."},
+    "read": {"bye": "Tenho de ir, o meu livro está tão emocionante!", "recall": "Ler ao lado de {name} é tão bom."},
+    "prank": {"bye": "Se perguntarem, eu não estive aqui! Hihi, adeus!", "recall": "{name} e eu pregámos uma partida. Chiu!"}
   },
   "presents": ["uma concha", "uma pedrinha lisa", "um biscoito", "uma pena colorida", "uma bolinha de gude", "um trevo seco", "um botão brilhante", "uma estrela de papel", "uma lanterninha"],
-  "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira"}
+  "games": {"dance": "dança", "guess": "adivinhar números", "hands": "pedra, papel e tesoura", "handstand": "bananeira", "tic_tac_toe": "Jogo do galo", "four": "Quatro em linha", "push_ups": "Flexões"}
 }

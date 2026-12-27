@@ -103,6 +103,12 @@
     "dreamy": [
       ["Manchmal seh ich in den Wolken ganze Städte.", "Ich seh meistens Kuchen."],
       ["Wovon träumst du so?", "Von einem Bildschirm ohne Ränder."]
+    ],
+    "story": [
+      ["Ich hab einen Film gesehen, in dem ein Goldfisch Pilot werden wollte.", "Und? Hat er in den Helm gepasst?"],
+      ["Ich les gerade ein Buch über einen Drachen, der Angst vor Feuer hat.", "Der Arme! Hoffentlich findet er einen Freund mit Eimer."],
+      ["Es war einmal ein Stern, der wollte lieber eine Lampe sein.", "Dann hat ihn jemand eingeschaltet, und er war so froh, dass er flackerte."],
+      ["Ich denk mir eine Geschichte aus: Ein Schiff segelt über die Taskleiste …", "… und entdeckt eine Insel aus lauter Symbolen!"]
     ]
   },
   "lines": {
@@ -143,6 +149,34 @@
     "opens_door": ["Ich mach mal auf!", "Ich geh schon!", "Mal sehen, wer das ist. Ich mach auf!"],
     "shuts_cross": ["Nein, ich will gerade niemanden sehen. Komm ein andermal wieder!", "Pff, jetzt nicht. Die Tür bleibt zu.", "Keine Lust auf Besuch. Tschüss!"],
     "shuts_quiet": ["Pssst … ich bin nicht da.", "Ganz leise sein, dann geht es wieder weg.", "Heute lieber nicht, mir ist gerade nicht nach Besuch."],
+    "board_ask": ["Lust auf eine Runde {game}?", "Ich hab das Brett dabei: {game}! Spielst du mit?"],
+    "own_plain": ["Hm … da hin.", "Ich hab einen Plan. Glaub ich.", "Der Zug sieht harmlos aus, oder?"],
+    "own_threatens": ["Noch einer, dann hab ich's!", "Pass gut auf, was ich vorhabe …", "Hihi, siehst du es schon?"],
+    "own_traps": ["Zwei Wege zum Sieg! Welchen machst du zu?", "Tja, jetzt sitzt du in der Falle!", "Das nennt man eine Zwickmühle."],
+    "own_blocks": ["Nicht mit mir!", "Ha, das hab ich gesehen!", "Da kommst du nicht durch!"],
+    "their_plain": ["Interessanter Zug …", "Aha. So spielst du also.", "Hm, was hast du damit vor?"],
+    "their_threatens": ["Oh oh, das wird eng.", "Moment, das muss ich verhindern!", "Hey, das gefällt mir gar nicht!"],
+    "their_traps": ["Wie hast du das denn gemacht?", "Och nö, gleich an zwei Stellen!", "Das war gemein gut."],
+    "their_blocks": ["Mist, du hast es gemerkt.", "Och, das war mein Siegerzug!", "Du passt aber gut auf."],
+    "their_overlooks": ["Bist du dir da ganz sicher?", "Oh, danke! Das nehme ich gern.", "Hihi, hast du nicht was übersehen?"],
+    "ball_ask": ["Fang den Ball!", "Werfen wir ein bisschen Ball?"],
+    "ball_caught": ["Gefangen!", "Schöner Wurf!", "Hab ihn!"],
+    "ball_missed": ["Ups, daneben!", "Huch, der war zu schnell!", "Den hab ich nur durchgelassen."],
+    "ball_done": ["Das hat Spaß gemacht!", "Puh, jetzt brauch ich eine Pause."],
+    "push_ups_ask": ["Wer schafft mehr Liegestütze? Auf die Plätze!", "Wetten, ich schaffe mehr Liegestütze als du?"],
+    "gives_up": ["Puh … ich kann nicht mehr!", "Meine Arme sind Pudding!"],
+    "trick_ask": ["Kannst du das auch?", "Schau mal, was ich gelernt hab!"],
+    "trick_turn": ["Jetzt zeig du mal was!", "Und jetzt du!"],
+    "trick_like": ["Wow, das war toll!", "Angeberei! Aber schön.", "Das will ich auch so können!"],
+    "act_ask": ["Rate mal, was ich mache!", "Scharade! Ich spiel dir was vor."],
+    "act_guess": ["Ist das … {what}?", "Ich hab's: {what}!"],
+    "act_wrong": ["Nein! Schau genauer hin.", "Ganz kalt!"],
+    "act_right": ["Ja, genau!", "Richtig geraten!"],
+    "story_ask": ["Komm, wir erzählen uns was!", "Ich muss dir unbedingt was erzählen."],
+    "read_ask": ["Lesen wir ein bisschen zusammen?", "Ich hab zwei Bücher. Setz dich zu mir!"],
+    "prank_idea": ["Pssst … wollen wir dem Menschen da draußen einen Streich spielen?", "Du, ich hab eine freche Idee …"],
+    "prank_agrees": ["Au ja! Aber leise!", "Hihi, ich mach's!"],
+    "prank_done": ["Hast du das Gesicht gesehen? Hihi!", "Wir waren das nicht. Ehrlich!"],
     "misses": ["Ich vermisse {name} ein bisschen.", "Was {name} wohl gerade macht?"]
   },
   "tells": {
@@ -170,8 +204,17 @@
     "fish": {"bye": "Angeln mit dir ist das Beste. Petri Heil und bis bald!", "recall": "Mit {name} angeln war schön. Die Fische waren auch nett."},
     "sit": {"bye": "Danke, dass du mir deinen Platz gezeigt hast!", "recall": "Oben auf dem Fenster war mit {name} noch ein Platz frei. Das war schön."},
     "handstand": {"bye": "Mir ist noch ganz schwindlig vom Handstand. Tschüss!", "recall": "Ich übe Handstand. {name} soll staunen!"},
-    "hide": {"bye": "Beim nächsten Mal findest du mich nie! Bis dann!", "recall": "{name} hat sich vor mir versteckt! Ich schau lieber noch mal nach."}
+    "hide": {"bye": "Beim nächsten Mal findest du mich nie! Bis dann!", "recall": "{name} hat sich vor mir versteckt! Ich schau lieber noch mal nach."},
+    "tic_tac_toe": {"bye": "Beim nächsten Tic-Tac-Toe schlag ich dich! Bis bald!", "recall": "Tic-Tac-Toe mit {name} war spannend."},
+    "four": {"bye": "Vier gewinnt, und wir zwei erst recht. Tschüss!", "recall": "Bei Vier gewinnt muss man auf {name} richtig aufpassen."},
+    "ball": {"bye": "Danke fürs Ballspielen! Bis bald!", "recall": "{name} wirft den Ball ganz schön weit."},
+    "push_ups": {"bye": "Morgen hab ich Muskelkater. Tschüss!", "recall": "Ich übe Liegestütze, bis {name} staunt."},
+    "tricks": {"bye": "Ich übe deine Kunststücke zu Hause. Bis dann!", "recall": "{name} kann tolle Kunststücke."},
+    "charades": {"bye": "Nächstes Mal errätst du mich nie! Tschüss!", "recall": "Scharade mit {name} war so lustig!"},
+    "story": {"bye": "Deine Geschichten sind die besten. Bis bald!", "recall": "{name} erzählt die schönsten Geschichten."},
+    "read": {"bye": "Ich muss heim, mein Buch ist so spannend!", "recall": "Neben {name} liest es sich gemütlich."},
+    "prank": {"bye": "Ich war nie hier, falls jemand fragt! Hihi, tschüss!", "recall": "{name} und ich haben einen Streich gespielt. Pssst!"}
   },
   "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier", "eine kleine Laterne"],
-  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand"}
+  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze"}
 }

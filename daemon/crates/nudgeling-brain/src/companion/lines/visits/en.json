@@ -103,6 +103,12 @@
     "dreamy": [
       ["Sometimes I see whole cities in the clouds.", "I mostly see cake."],
       ["What do you dream about?", "About a screen without any edges."]
+    ],
+    "story": [
+      ["I saw a film in which a goldfish wanted to become a pilot.", "And? Did it fit into the helmet?"],
+      ["I'm reading a book about a dragon who is afraid of fire.", "Poor thing! I hope it finds a friend with a bucket."],
+      ["Once upon a time there was a star that would rather be a lamp.", "Then somebody switched it on, and it was so happy that it flickered."],
+      ["I'm making up a story: a ship sails across the taskbar …", "… and discovers an island made of icons!"]
     ]
   },
   "lines": {
@@ -143,6 +149,34 @@
     "opens_door": ["I'll get it!", "I'm going!", "Let's see who it is. I'll open up!"],
     "shuts_cross": ["No, I don't want to see anybody right now. Come back another time!", "Pff, not now. The door stays shut.", "Not in the mood for visitors. Bye!"],
     "shuts_quiet": ["Shh … I'm not here.", "If we're very quiet, they'll go away.", "Rather not today, I don't feel like having visitors."],
+    "board_ask": ["Fancy a round of {game}?", "I brought the board: {game}! Will you play?"],
+    "own_plain": ["Hm … there.", "I have a plan. I think.", "That move looks harmless, doesn't it?"],
+    "own_threatens": ["One more and I've got it!", "Watch closely what I'm up to …", "Hehe, can you see it yet?"],
+    "own_traps": ["Two ways to win! Which one will you block?", "Well, now you're trapped!", "That's what I call a fork."],
+    "own_blocks": ["Not with me!", "Ha, I saw that!", "You won't get through here!"],
+    "their_plain": ["Interesting move …", "Aha. So that's how you play.", "Hm, what are you up to?"],
+    "their_threatens": ["Uh-oh, this is getting tight.", "Wait, I have to stop that!", "Hey, I don't like that at all!"],
+    "their_traps": ["How did you do that?", "Oh no, in two places at once!", "That was wickedly good."],
+    "their_blocks": ["Darn, you noticed.", "Aw, that was my winning move!", "You really pay attention."],
+    "their_overlooks": ["Are you quite sure about that?", "Oh, thank you! I'll gladly take that.", "Hehe, didn't you miss something?"],
+    "ball_ask": ["Catch the ball!", "Shall we throw a ball around?"],
+    "ball_caught": ["Got it!", "Nice throw!", "Caught it!"],
+    "ball_missed": ["Oops, missed!", "Whoa, that was too fast!", "I only let that one through."],
+    "ball_done": ["That was fun!", "Phew, now I need a break."],
+    "push_ups_ask": ["Who can do more push-ups? Ready, set!", "I bet I can do more push-ups than you!"],
+    "gives_up": ["Phew … I can't any more!", "My arms are jelly!"],
+    "trick_ask": ["Can you do this too?", "Look what I've learned!"],
+    "trick_turn": ["Now show me something!", "And now you!"],
+    "trick_like": ["Wow, that was great!", "Show-off! But pretty.", "I want to be able to do that too!"],
+    "act_ask": ["Guess what I'm doing!", "Charades! I'll act something out."],
+    "act_guess": ["Is it … {what}?", "I know: {what}!"],
+    "act_wrong": ["No! Look closer.", "Ice cold!"],
+    "act_right": ["Yes, exactly!", "You guessed it!"],
+    "story_ask": ["Come on, let's tell each other something!", "I really have to tell you something."],
+    "read_ask": ["Shall we read together for a bit?", "I have two books. Sit down with me!"],
+    "prank_idea": ["Psst … shall we play a prank on the human out there?", "Hey, I have a cheeky idea …"],
+    "prank_agrees": ["Oh yes! But quietly!", "Hehe, I'll do it!"],
+    "prank_done": ["Did you see that face? Hehe!", "It wasn't us. Honestly!"],
     "misses": ["I miss {name} a little.", "I wonder what {name} is doing right now."]
   },
   "tells": {
@@ -170,8 +204,17 @@
     "fish": {"bye": "Fishing with you is the best. Tight lines and see you soon!", "recall": "Fishing with {name} was nice. The fish were friendly too."},
     "sit": {"bye": "Thank you for showing me your spot!", "recall": "There was room for {name} up on the window. That was nice."},
     "handstand": {"bye": "I'm still dizzy from that handstand. Bye!", "recall": "I'm practicing handstands. {name} will be amazed!"},
-    "hide": {"bye": "Next time you'll never find me! See you!", "recall": "{name} hid from me! I'd better check again."}
+    "hide": {"bye": "Next time you'll never find me! See you!", "recall": "{name} hid from me! I'd better check again."},
+    "tic_tac_toe": {"bye": "I'll beat you at the next tic-tac-toe! See you!", "recall": "Tic-tac-toe with {name} was exciting."},
+    "four": {"bye": "Four in a row, and two good friends. Bye!", "recall": "You really have to watch {name} at four in a row."},
+    "ball": {"bye": "Thanks for playing ball! See you soon!", "recall": "{name} throws the ball pretty far."},
+    "push_ups": {"bye": "Tomorrow I'll have sore arms. Bye!", "recall": "I'll practise push-ups until {name} is amazed."},
+    "tricks": {"bye": "I'll practise your tricks at home. See you!", "recall": "{name} can do great tricks."},
+    "charades": {"bye": "Next time you'll never guess me! Bye!", "recall": "Charades with {name} was so funny!"},
+    "story": {"bye": "Your stories are the best. See you soon!", "recall": "{name} tells the loveliest stories."},
+    "read": {"bye": "I have to go home, my book is so exciting!", "recall": "Reading next to {name} is cosy."},
+    "prank": {"bye": "I was never here if anyone asks! Hehe, bye!", "recall": "{name} and I played a prank. Psst!"}
   },
   "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star", "a little lantern"],
-  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands"}
+  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups"}
 }

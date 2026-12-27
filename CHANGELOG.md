@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Friends who visit speak aloud too, each with its own voice and never with that of your companion.
 - When a friend visits, the doorbell rings and a door with ivy and a lantern appears at the edge of the screen. Nobody knows who it is until the door opens. Your companion asks whether to open; now and then, depending on its character, it opens by itself, or lets nobody in when it is annoyed, tired or shy. “Come in” still counts then.
 - You can ask a friend in with words, for example “Come in”, or send it away with “Not today”, without calling your companion by its name.
+- Visits are less predictable: the two play tic-tac-toe or four in a row and comment on the moves, throw a ball, see who can do more push-ups, copy each other's tricks, play charades, read side by side and, if you allow pranks, tease you together.
+- With a language model, friends make up stories together and talk about films and books they did not have yet, also over tea or while fishing. If looking things up is allowed, they search the internet for films and books; nothing about you is in that search.
+- Your companion comments on the moves when you play tic-tac-toe or four in a row with it: a cheeky one a lot, a shy one seldom.
 
 ### Changed
 

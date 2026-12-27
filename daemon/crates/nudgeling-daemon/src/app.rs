@@ -78,6 +78,7 @@ use crate::voice_config::{PersonaConfig, VoiceConfig};
 use crate::voice_tools::{DesktopTools, NotepadOrder, RestrictedDesktop};
 use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
+use crate::web_search::Search;
 
 /// Pointer updates for a stage that cannot see the mouse itself.
 const CURSOR_TICK: Duration = Duration::from_millis(66);
@@ -2494,6 +2495,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             },
             confirmer: ctx.confirmer.clone(),
             weather: ctx.weather.clone(),
+            search: Search::default(),
             invitation: Arc::clone(&ctx.invitation),
         };
         tasks.spawn(visitors(
@@ -3350,6 +3352,9 @@ async fn stage_event_loop(ctx: Ctx) {
                 if life::lock(ctx.life.companion()).drop_task(id) {
                     ctx.backups.forget();
                 }
+            }
+            StageToDaemon::BoardMove { moment, by_user } => {
+                ctx.life.moved_on_board(moment, by_user)
             }
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),

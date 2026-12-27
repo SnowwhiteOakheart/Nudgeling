@@ -5,6 +5,7 @@
 //! goes into it: a visitor hears only of the figure's own doings
 //! ([`Companion::tells_of_its_day`]).
 
+pub mod board;
 pub mod door;
 pub mod words;
 
@@ -36,6 +37,8 @@ const MISSES_AFTER_DAYS: i64 = 4;
 const FORGETS_AFTER_DAYS: i64 = 60;
 /// What they did the last time is less likely now.
 const NOT_TWICE: f32 = 0.35;
+/// So many films, books and stories it keeps in mind with each friend.
+const MOST_TOPICS: usize = 8;
 
 /// What two figures do together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -59,11 +62,29 @@ pub enum Deed {
     Handstand,
     /// The visitor hides.
     Hide,
+    /// Tic-tac-toe.
+    TicTacToe,
+    /// Four in a row.
+    Four,
+    /// Throw a ball to each other.
+    Ball,
+    /// Who can do more push-ups?
+    PushUps,
+    /// Show each other flips and the like.
+    Tricks,
+    /// Act something out for the other one to guess.
+    Charades,
+    /// Tell each other stories, or of films and books.
+    Story,
+    /// Read side by side.
+    Read,
+    /// Tease the user, if the user allows pranks.
+    Prank,
 }
 
 impl Deed {
     /// All of them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 18] = [
         Self::Talk,
         Self::Dance,
         Self::Guess,
@@ -73,6 +94,15 @@ impl Deed {
         Self::Sit,
         Self::Handstand,
         Self::Hide,
+        Self::TicTacToe,
+        Self::Four,
+        Self::Ball,
+        Self::PushUps,
+        Self::Tricks,
+        Self::Charades,
+        Self::Story,
+        Self::Read,
+        Self::Prank,
     ];
 
     /// Somebody can win it.
@@ -80,7 +110,13 @@ impl Deed {
     pub const fn is_contest(self) -> bool {
         matches!(
             self,
-            Self::Dance | Self::Guess | Self::Hands | Self::Handstand
+            Self::Dance
+                | Self::Guess
+                | Self::Hands
+                | Self::Handstand
+                | Self::TicTacToe
+                | Self::Four
+                | Self::PushUps
         )
     }
 
@@ -99,6 +135,15 @@ impl Deed {
             Self::Sit => language.pick("auf einem Fenster gesessen", "sat on a window"),
             Self::Handstand => language.pick("Handstand gemacht", "stood on our hands"),
             Self::Hide => language.pick("Verstecken gespielt", "played hide and seek"),
+            Self::TicTacToe => language.pick("Tic-Tac-Toe gespielt", "played tic-tac-toe"),
+            Self::Four => language.pick("Vier gewinnt gespielt", "played four in a row"),
+            Self::Ball => language.pick("Ball gespielt", "played ball"),
+            Self::PushUps => language.pick("Liegestütze gemacht", "did push-ups"),
+            Self::Tricks => language.pick("uns Kunststücke gezeigt", "showed each other tricks"),
+            Self::Charades => language.pick("Scharade gespielt", "played charades"),
+            Self::Story => language.pick("uns Geschichten erzählt", "told each other stories"),
+            Self::Read => language.pick("zusammen gelesen", "read together"),
+            Self::Prank => language.pick("einen Streich gespielt", "played a prank"),
         }
     }
 }
@@ -167,14 +212,16 @@ impl Manner {
 
     /// How much it likes to do something.
     const fn likes(self, what: Deed) -> f32 {
-        // Dance, guess, hands, tea, fish, sit, handstand, hide.
-        let likes: [f32; 8] = match self {
-            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0],
-            Self::Boastful => [2.0, 3.0, 3.0, 1.0, 2.0, 1.0, 5.0, 1.0],
-            Self::Dancer => [50.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0],
-            Self::Curious => [1.0, 3.0, 2.0, 2.0, 3.0, 5.0, 1.0, 2.0],
-            Self::Joker => [2.0, 2.0, 3.0, 1.0, 1.0, 1.0, 2.0, 6.0],
-            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0],
+        // Dance, guess, hands, tea, fish, sit, handstand, hide; tic-tac-toe, four
+        // in a row, ball, push-ups, tricks, charades, story, read, prank.
+        #[rustfmt::skip]
+        let likes: [f32; 17] = match self {
+            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0, 3.0, 3.0, 1.5, 0.4, 0.4, 0.6, 3.0, 4.0, 0.5],
+            Self::Boastful => [2.0, 2.0, 2.0, 1.0, 2.0, 1.0, 5.0, 1.0, 2.0, 3.0, 2.0, 6.0, 5.0, 1.0, 2.0, 0.5, 2.0],
+            Self::Dancer => [60.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 3.0, 2.0, 4.0, 3.0, 1.0, 0.5, 1.0],
+            Self::Curious => [1.0, 3.0, 1.5, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 2.0],
+            Self::Joker => [2.0, 1.5, 2.0, 1.0, 1.0, 1.0, 2.0, 5.0, 2.0, 2.0, 3.0, 1.5, 3.0, 4.0, 3.0, 0.5, 7.0],
+            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0, 1.5, 1.5, 1.0, 0.4, 0.6, 1.0, 6.0, 5.0, 0.6],
         };
         match what {
             // They talk anyway.
@@ -204,6 +251,8 @@ pub struct Friend {
     closeness: u32,
     last: Option<Date>,
     did: Vec<Deed>,
+    /// What they told each other of lately: films, books and stories.
+    pub topics: Vec<String>,
     /// Their last contest with a winner.
     pub score: Option<Score>,
     /// A present of the visitor that it has not returned yet.
@@ -224,11 +273,13 @@ impl Friend {
             .is_some_and(|last| crate::dates::days_since(today, last) >= LONG_DAYS)
     }
 
-    /// What they do this time, in this order. They always talk first.
-    fn plan(&self, manner: Manner, has_music: bool, rng: &mut XorShift) -> Vec<Deed> {
+    /// What they do this time, in this order; they also talk. `pranks`: the
+    /// user allows them.
+    fn plan(&self, manner: Manner, has_music: bool, pranks: bool, rng: &mut XorShift) -> Vec<Deed> {
         let mut open: Vec<(Deed, f32)> = Deed::ALL
             .into_iter()
             .skip(1)
+            .filter(|deed| pranks || *deed != Deed::Prank)
             .map(|deed| {
                 let mut weight = manner.likes(deed);
                 if has_music && deed == Deed::Dance {
@@ -245,9 +296,9 @@ impl Friend {
                 (deed, weight)
             })
             .collect();
-        let mut plan = vec![Deed::Talk];
+        let mut plan = Vec::new();
         // Friends stay longer.
-        for _ in 0..2 + self.level().min(2) {
+        for _ in 0..3 + self.level().min(2) {
             let mut roll = rng.next_f32() * open.iter().map(|(_, w)| w).sum::<f32>();
             let at = open.iter().position(|(_, weight)| {
                 roll -= weight;
@@ -275,6 +326,8 @@ pub struct Visit {
     pub brought: Option<u8>,
     /// It gave something in return for the last one.
     pub returned: bool,
+    /// Films, books and stories they talked about.
+    pub topics: Vec<String>,
 }
 
 /// A visit for the diary.
@@ -351,6 +404,9 @@ impl Friends {
         friend.closeness = friend.closeness.saturating_add(1 + nice);
         friend.last = Some(day);
         friend.did.clone_from(&visit.did);
+        friend.topics.extend_from_slice(&visit.topics);
+        let old = friend.topics.len().saturating_sub(MOST_TOPICS);
+        friend.topics.drain(..old);
         friend.score = visit.score.or(friend.score);
         if visit.returned {
             friend.owes_for = None;
@@ -371,6 +427,7 @@ impl Friends {
         let mut forgot = false;
         for friend in self.known.values_mut().filter(|f| f.last == Some(day)) {
             friend.did.clear();
+            friend.topics.clear();
             friend.score = None;
             forgot = true;
         }
@@ -487,9 +544,10 @@ impl Companion {
     }
 
     /// What they do when the figure of this file visits.
-    pub fn plans_visit(&mut self, file: &str, has_music: bool) -> Vec<Deed> {
+    pub fn plans_visit(&mut self, file: &str, has_music: bool, pranks: bool) -> Vec<Deed> {
         let manner = self.manner_of(file);
-        self.friend(file).plan(manner, has_music, &mut self.rng)
+        let friend = self.friend(file);
+        friend.plan(manner, has_music, pranks, &mut self.rng)
     }
 
     /// The visit is over: it keeps in mind what they did.
@@ -749,9 +807,12 @@ mod tests {
         assert_eq!((friend.score, friend.owes_for), (first.score, Some(3)));
         let mut second = visit(&[Deed::Tea]);
         second.returned = true;
+        second.topics = (0..20).map(|n| format!("Film {n}")).collect();
         c.was_visited(now(2), &second);
         let friend = c.friend("rin.glb");
         assert_eq!((friend.score, friend.owes_for), (first.score, None));
+        assert_eq!(friend.topics.len(), MOST_TOPICS);
+        assert_eq!(friend.topics.last().map(String::as_str), Some("Film 19"));
         for day in 3..12 {
             c.was_visited(now(day), &visit(&[Deed::Talk, Deed::Tea]));
         }
@@ -764,7 +825,8 @@ mod tests {
         // A page torn out takes along what they did on that day.
         c.write_page(now(11).day, "Rin war da.");
         assert!(c.tear_out(now(11).day));
-        assert!(c.friend("rin.glb").did.is_empty());
+        let friend = c.friend("rin.glb");
+        assert!(friend.did.is_empty() && friend.topics.is_empty());
     }
 
     #[test]
@@ -788,17 +850,26 @@ mod tests {
         let mut rng = XorShift::new(3);
         let friend = Friend::default();
         let mut did = BTreeSet::new();
-        for _ in 0..200 {
-            let plan = friend.plan(Manner::Dreamy, false, &mut rng);
-            assert_eq!((plan[0], plan.len()), (Deed::Talk, 3));
+        for _ in 0..400 {
+            let plan = friend.plan(Manner::Dreamy, false, true, &mut rng);
+            assert_eq!(plan.len(), 3);
             let once: BTreeSet<Deed> = plan.iter().copied().collect();
             assert_eq!(once.len(), plan.len(), "nothing twice");
             did.extend(once);
         }
-        assert_eq!(did.len(), Deed::ALL.len(), "sooner or later everything");
+        // They talk in any case.
+        assert_eq!(did.len(), Deed::ALL.len() - 1, "sooner or later everything");
+        for _ in 0..200 {
+            let plan = friend.plan(Manner::Joker, false, false, &mut rng);
+            assert!(!plan.contains(&Deed::Prank), "the user does not want any");
+        }
         let dances = |manner, music, rng: &mut XorShift| {
             (0..100)
-                .filter(|_| friend.plan(manner, music, rng).contains(&Deed::Dance))
+                .filter(|_| {
+                    friend
+                        .plan(manner, music, false, rng)
+                        .contains(&Deed::Dance)
+                })
                 .count()
         };
         assert!(dances(Manner::Dancer, false, &mut rng) > 90);
