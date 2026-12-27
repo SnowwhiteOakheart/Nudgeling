@@ -1,0 +1,30 @@
+# Eigenes Werkzeug neben dem Programm, mit eigenem Workspace; siehe LIESMICH.md.
+[package]
+name = "figur-editor"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+name = "figur_editor"
+
+[dependencies]
+nudgeling-brain = { path = "../daemon/crates/nudgeling-brain" }
+nudgeling-protocol = { path = "../daemon/crates/nudgeling-protocol" }
+nudgeling-stage-ui = { path = "../daemon/crates/nudgeling-stage-ui" }
+anyhow = "1.0"
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+jiff = "1.1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde_json = "1.0"
+toml_edit = "0.25"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -147,6 +147,7 @@ package.ps1                 builds dist/Nudgeling, the program for users; with -
 package-linux.sh            the same for Linux, as an archive; files for it in packaging/linux/
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
+editor/                     tool for character and values of the figures, and a look into the database (editor/LIESMICH.md); own workspace, not packaged
 film/                       makes the demo video, its subtitles and the clips (film/README.md)
 avatars/                    figures that are part of the program; own ones are not committed
 docs/CHANGELOG.de.md        the changelog in German, for the about page

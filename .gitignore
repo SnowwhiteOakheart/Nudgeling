@@ -5,6 +5,8 @@
 .DS_Store
 Thumbs.db
 /dist/
+/editor/target/
+/editor/*.exe
 # Figures: only those whose licence allows it are committed.
 /avatars/*.glb
 /avatars/*.vrm
