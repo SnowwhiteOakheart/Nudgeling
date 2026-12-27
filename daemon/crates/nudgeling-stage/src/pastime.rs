@@ -5,10 +5,11 @@
 //! go of them while it has something else to do.
 
 mod service;
+
 use std::f32::consts::PI;
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
-use nudgeling_figure::rig::{BodyState, Prop, PropShape};
+use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
 use nudgeling_protocol::{Activity, FoleySound, LookTarget};
 
 use crate::controller::Controller;
@@ -70,6 +71,8 @@ struct Pose {
     /// `None`: whatever catches its eye.
     looks_at: Option<Vec3>,
     lean: f32,
+    /// The left hand holds something, or the right one; in body space.
+    grip: Option<(bool, Grip)>,
 }
 
 impl Pastime {
@@ -179,6 +182,14 @@ impl Pastime {
         self.has_hands = true;
         c.rig_mut()
             .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
+        if let Some((is_left, grip)) = pose.grip {
+            let grip = Grip {
+                fingers: body.frame.transform_vector3(grip.fingers),
+                palm: body.frame.transform_vector3(grip.palm),
+                ..grip
+            };
+            c.rig_mut().set_grip(is_left, grip);
+        }
         c.rig_mut().set_effort(pose.lean * out, 0.0);
         let looks_at = pose.looks_at.filter(|_| holds && !c.is_talking());
         let looks_at = looks_at.map(|at| c.space.world_to_screen(body.at(at)));
@@ -313,6 +324,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 // The eyes do the rest of the way.
                 looks_at: Some(BOOK + Vec3::Y * 0.07),
                 lean: 0.1,
+                grip: None,
             }
         }
         Activity::Tea => service::drinking_pose(SAUCER, cup_at(time), time),
@@ -327,6 +339,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 right: base.transform_point3(vec3(-0.05 + slide(1.4), 0.026 + tap(PI), -0.018)),
                 looks_at: Some(LAPTOP + vec3(0.0, 0.1, 0.1)),
                 lean: 0.12,
+                grip: None,
             }
         }
         Activity::Watch => Pose {
@@ -335,12 +348,14 @@ fn pose(activity: Activity, time: f32) -> Pose {
             // The mouth meets the hand; else it looks at the game.
             looks_at: (bites(time) > 0.0).then_some(Vec3::Z),
             lean: 0.03 + 0.2 * thrill(time),
+            grip: None,
         },
         Activity::Fish | Activity::Sleep => Pose {
             left: GRIP,
             right: GRIP - ROD_WAY.normalize() * 0.08,
             looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
             lean: 0.12,
+            grip: None,
         },
     }
 }

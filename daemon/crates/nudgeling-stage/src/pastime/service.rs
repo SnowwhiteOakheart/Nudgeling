@@ -3,12 +3,14 @@
 use super::{BRASS, Body, CUP, Pose, TEA, part, placed_cup, sips, tea};
 use crate::{controller::Controller, geom::smoothstep};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
-use nudgeling_figure::rig::{Prop, PropShape};
+use nudgeling_figure::rig::{Grip, Prop, PropShape};
 use std::f32::consts::PI;
 
 pub(super) const SECOND_POUR: f32 = 2.35;
 const SPOUT: Vec3 = vec3(0.113, 0.049, 0.);
 const HANDLE: Vec3 = vec3(-0.084, 0.013, 0.);
+/// From the wrist to what the hand holds: along it and in front of the palm.
+const PALM: Vec2 = Vec2::new(0.05, 0.016);
 const PORCELAIN: [f32; 4] = [0.19, 0.18, 0.37, 1.];
 
 pub(super) struct Seat {
@@ -88,7 +90,17 @@ impl Seat {
             self.table(out, props);
             let (pot, weight) = pot_at(time, delay, own, self.side, out);
             let spout = pot.transform_point3(SPOUT);
-            let hand = local(pot.transform_point3(HANDLE));
+            // Around the handle from outside, with the wrist behind it.
+            let palm = self
+                .frame
+                .frame
+                .transform_vector3(pot.transform_vector3(Vec3::X));
+            let palm = body
+                .frame
+                .inverse()
+                .transform_vector3(palm)
+                .normalize_or(Vec3::X);
+            let hand = local(pot.transform_point3(HANDLE)) - Vec3::Z * PALM.x - palm * PALM.y;
             let rest = saucer + vec3(0.068 * self.side, 0.018, -0.104);
             let active = if self.side > 0. {
                 &mut pose.right
@@ -105,6 +117,14 @@ impl Seat {
                 *other = other.lerp(rest, weight);
                 pose.looks_at = Some(local(spout));
                 pose.lean = 0.13 * weight;
+                pose.grip = Some((
+                    self.side < 0.,
+                    Grip {
+                        fingers: Vec3::Z,
+                        palm,
+                        weight,
+                    },
+                ));
             }
             self.pot(pot, props);
             let (x, t) = if self.shared && time < 3.25 {
@@ -264,6 +284,7 @@ pub(super) fn drinking_pose(saucer: Vec3, cup: Affine3A, time: f32) -> Pose {
             Some(saucer)
         },
         lean: 0.04,
+        grip: None,
     }
 }
 

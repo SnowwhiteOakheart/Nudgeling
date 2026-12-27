@@ -24,7 +24,7 @@ use crate::lounge::Lounging;
 use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
 use crate::ragdoll::{Joint, Ragdoll};
-use crate::rig::{Aabb, BodyState, Left, PRIVATE_SHARE, Pose, Prop, Rig};
+use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
@@ -465,11 +465,16 @@ impl Rig for Avatar {
     }
 
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
+        self.ik.grips = [None; 2];
         self.ik.hands = Reach {
             right,
             left,
             weight: weight.clamp(0.0, 1.0),
         };
+    }
+
+    fn set_grip(&mut self, is_left: bool, grip: Grip) {
+        self.ik.grips[usize::from(is_left)] = Some(grip);
     }
 
     fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {

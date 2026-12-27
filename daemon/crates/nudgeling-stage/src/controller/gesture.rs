@@ -496,6 +496,7 @@ impl Controller {
     pub(crate) fn umbrella_pattern(&self) -> usize {
         self.gesture.pattern
     }
+
     /// Seconds since the current gesture began.
     #[must_use]
     pub fn gesture_time(&self) -> f32 {

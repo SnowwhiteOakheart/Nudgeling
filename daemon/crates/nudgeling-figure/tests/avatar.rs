@@ -4,7 +4,7 @@ mod common;
 
 use common::avatars;
 use glam::Vec3;
-use nudgeling_figure::rig::{Aabb, BodyState, Rig};
+use nudgeling_figure::rig::{Aabb, BodyState, Grip, Rig};
 use nudgeling_figure::{Avatar, Gesture, HumanBone as B, Joint};
 
 const FRAME: f32 = 1.0 / 60.0;
@@ -126,6 +126,32 @@ fn hands_and_feet_reach_what_they_are_told() {
                 "{name}: {foot:?}"
             );
         }
+    }
+}
+
+#[test]
+fn a_hand_closes_around_a_handle_until_it_gets_a_new_target() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        let hold = Vec3::new(-0.09, 0.72, 0.17) * h;
+        let turn = |avatar: &Avatar| avatar.hand_frame(false).to_scale_rotation_translation().1;
+        avatar.set_hand_targets(hold, hold, 1.0);
+        run(&mut avatar, 0.5);
+        let open = turn(&avatar);
+        avatar.set_hand_targets(hold, hold, 1.0);
+        avatar.set_grip(
+            false,
+            Grip {
+                fingers: Vec3::Z,
+                palm: Vec3::X,
+                weight: 1.0,
+            },
+        );
+        run(&mut avatar, 0.1);
+        assert!(turn(&avatar).angle_between(open) > 0.3, "{name}");
+        avatar.set_hand_targets(hold, hold, 1.0);
+        run(&mut avatar, 0.1);
+        assert!(turn(&avatar).angle_between(open) < 0.1, "{name}");
     }
 }
 

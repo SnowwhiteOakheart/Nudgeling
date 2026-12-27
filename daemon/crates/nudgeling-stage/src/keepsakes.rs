@@ -10,6 +10,7 @@ use nudgeling_protocol::{Keepsake, ScreenPoint};
 
 use crate::controller::Controller;
 use crate::geom::{from_point, move_toward, smoothstep};
+use crate::pastime::COVER;
 use crate::weather_props::{mesh_at, quad, tube};
 
 /// Where they stand beside the middle of the place, in body heights.
@@ -25,7 +26,6 @@ const COMES_S: f32 = 0.45;
 
 const FABRIC: [f32; 4] = [0.55, 0.43, 0.72, 1.0];
 const SEAM: [f32; 4] = [0.93, 0.8, 0.5, 1.0];
-use crate::pastime::COVER;
 const PAPER: [f32; 4] = [0.97, 0.94, 0.86, 1.0];
 const CLAY: [f32; 4] = [0.08, 0.4, 0.42, 1.0];
 const SOIL: [f32; 4] = [0.27, 0.19, 0.14, 1.0];
@@ -66,7 +66,8 @@ impl Keepsakes {
 
     /// `has_room`: the figure does nothing that needs the space around it.
     pub fn update(&mut self, delta: f32, has_room: bool, c: &Controller) {
-        self.flame_time += delta;
+        // The flickering repeats after that, and the time stays exact for weeks.
+        self.flame_time = (self.flame_time + delta) % TAU;
         let height = c.height_px();
         let window = c.space.window();
         let mut is_there = self.is_on && has_room && c.visible && !c.is_carried();
@@ -360,9 +361,7 @@ fn lantern(p: &mut Parts<'_>, time: f32) {
     for (y, r) in [(0.019, 0.045), (0.099, 0.045), (0.129, 0.029)] {
         p.tube(ring(r, y), 0.005, SEAM);
     }
-
     p.round(PropShape::Cylinder, 0.09, 0.014, 0.007, METAL);
-
     for i in 0..4_u8 {
         let angle = TAU * (f32::from(i) + 0.5) / 4.0;
         let way = vec3(angle.sin(), 0.0, angle.cos()) * 0.038;

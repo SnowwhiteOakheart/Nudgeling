@@ -1,6 +1,8 @@
 //! The light around the figure: bright by day, softer and warmer in the
 //! evening. Who reads in the dark lights a lantern.
 
+use std::f32::consts::TAU;
+
 use glam::{Vec3, vec2, vec3};
 use nudgeling_figure::rig::{Prop, PropShape};
 use nudgeling_render::{Light, Lights};
@@ -45,7 +47,7 @@ impl Ambience {
 
     /// `reads`: it reads where it is, and stays there.
     pub fn update(&mut self, delta: f32, reads: bool) {
-        self.time += delta;
+        self.time = (self.time + delta) % TAU;
         let goal = self.goal.unwrap_or(0.0);
         self.evening = move_toward(self.evening, goal, delta / CHANGES_S);
         let lit = if reads && self.evening >= DARK {

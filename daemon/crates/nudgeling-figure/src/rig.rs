@@ -215,6 +215,11 @@ pub trait Rig {
     fn set_look_target(&mut self, target: Vec3, weight: f32);
     /// Palms in world space.
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
+    /// Closes a hand around something, after [`Self::set_hand_targets`], which
+    /// opens both again.
+    fn set_grip(&mut self, is_left: bool, grip: Grip) {
+        let _ = (is_left, grip);
+    }
     /// Ankles in world space.
     fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
     /// 0 standing, 1 crouching, 1.6 squatting deeply; the feet stay.
@@ -284,6 +289,17 @@ pub trait Rig {
     fn pose(&self) -> &Pose;
     /// The model that `pose` belongs to; the renderer uploads it once.
     fn model(&self) -> &crate::Model;
+}
+
+/// How a hand holds something, world space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grip {
+    /// Where the hand points.
+    pub fingers: Vec3,
+    /// Where the palm faces: to what it holds.
+    pub palm: Vec3,
+    /// 0 = open, 1 = closed around it.
+    pub weight: f32,
 }
 
 /// Small things beside the figure (rope, peg, hammer), world space.

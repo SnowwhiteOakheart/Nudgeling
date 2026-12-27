@@ -12,6 +12,7 @@ use crate::lounge::Lounge;
 use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::{Hands, Posture};
 use crate::ragdoll::Points;
+use crate::rig::Grip;
 use crate::skeleton::{Skeleton, arc};
 use crate::touch::{Contact, Touch};
 
@@ -64,6 +65,8 @@ pub(crate) struct Reach {
 #[derive(Debug, Clone)]
 pub(crate) struct Ik {
     pub(crate) hands: Reach,
+    /// What the right and the left hand hold.
+    pub(crate) grips: [Option<Grip>; 2],
     /// Ankles.
     pub(crate) soles: Reach,
     pub(crate) look_target: Vec3,
@@ -103,6 +106,7 @@ impl Ik {
     pub(crate) fn new(skeleton: &Skeleton, height: f32) -> Self {
         Self {
             hands: Reach::default(),
+            grips: [None; 2],
             soles: Reach::default(),
             look_target: Vec3::ZERO,
             look_weight: 0.0,
@@ -196,6 +200,16 @@ impl Ik {
                 // Flat hands against the window.
                 self.fingers
                     .apply(skeleton, is_left, &fingers::OPEN, self.hands.weight);
+                if let Some(grip) = self.grips[usize::from(is_left)] {
+                    let weight = self.hands.weight * grip.weight;
+                    let way = to_model
+                        .transform_vector3(grip.fingers)
+                        .normalize_or(Vec3::Z);
+                    let palm = to_model.transform_vector3(grip.palm);
+                    aim_hand(skeleton, is_left, way, palm, weight);
+                    self.fingers
+                        .apply(skeleton, is_left, &fingers::HOLDS, weight);
+                }
             }
         } else {
             self.pose_idle_hands(skeleton);

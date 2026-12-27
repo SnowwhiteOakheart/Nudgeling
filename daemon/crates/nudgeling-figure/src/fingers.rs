@@ -25,6 +25,8 @@ const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
 /// Around something round.
 const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
+/// Around a handle.
+pub(crate) const HOLDS: Curls = [0.6, 0.75, 0.8, 0.8, 0.8];
 /// The thumb stands out of the fist.
 const THUMB: Curls = [0.0, 1.0, 1.0, 1.0, 1.0];
 const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
