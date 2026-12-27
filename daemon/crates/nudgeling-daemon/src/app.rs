@@ -1131,7 +1131,7 @@ impl Ctx {
             minute: Now::at(&ZonedDateTime::now()).minute,
             is_hidden: self.is_hidden(),
             is_muted: self.muted.load(Ordering::Relaxed) || !self.everyday.discretion().may_speak(),
-            is_talking: self.life.is_talking(),
+            is_talking: !sound.is_of_board() && self.life.is_talking(),
             user_talks: self.talks.load(Ordering::Relaxed),
             is_screen_full: settings.foley && self.desktop.is_fullscreen_active().unwrap_or(false),
         };

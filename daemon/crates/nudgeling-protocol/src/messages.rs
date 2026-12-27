@@ -1137,11 +1137,19 @@ pub enum FoleySound {
     Cinema,
     /// A trail of sparks as PetDream+ opens.
     Sparkles,
+    /// A pen draws a line of a cross.
+    PenLine,
+    /// A pen draws a circle.
+    PenCircle,
+    /// A disc rattles down a column of four in a row.
+    DiscFalls,
+    /// It lands.
+    DiscLands,
 }
 
 impl FoleySound {
     /// All of them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::Step,
         Self::Hammer,
         Self::Page,
@@ -1151,7 +1159,21 @@ impl FoleySound {
         Self::Bell,
         Self::Cinema,
         Self::Sparkles,
+        Self::PenLine,
+        Self::PenCircle,
+        Self::DiscFalls,
+        Self::DiscLands,
     ];
+
+    /// Belongs to a move on a board. The user waits for it, so it is also heard
+    /// while somebody talks about the game.
+    #[must_use]
+    pub const fn is_of_board(self) -> bool {
+        matches!(
+            self,
+            Self::PenLine | Self::PenCircle | Self::DiscFalls | Self::DiscLands
+        )
+    }
 }
 
 /// Whether the buddy can talk.

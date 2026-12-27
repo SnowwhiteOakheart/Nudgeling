@@ -1221,9 +1221,13 @@ impl Stage {
                 self.ui.settings,
                 Some(DaemonToStage::StageSettings { foley: true, .. })
             );
-        if is_wanted && let Some(sound) = self.foley.listen(delta, &self.controller, &self.pastime)
-        {
-            self.outgoing.push(StageToDaemon::Foley { sound });
+        // Also when nobody wants them, or an old move would be heard later.
+        let of_board = self.board.sound();
+        if is_wanted {
+            let other = self.foley.listen(delta, &self.controller, &self.pastime);
+            let sounds = of_board.into_iter().chain(other);
+            self.outgoing
+                .extend(sounds.map(|sound| StageToDaemon::Foley { sound }));
         }
     }
 

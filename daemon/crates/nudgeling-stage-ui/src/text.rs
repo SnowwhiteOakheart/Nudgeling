@@ -267,7 +267,7 @@ texts! {
     FigureVoice: "Stimme der Figur", "Voice of the figure";
     Pace: "Sprechtempo", "Speaking pace";
     Foley: "Leise Geräusche", "Quiet sounds";
-    FoleyHelp: "Schritte, Umblättern, Tippen oder die Tasse.\nPassend zu dem, was deine Figur tut. Still in der Ruhezeit und bei Vollbild.", "Steps, turning pages, typing or the cup.\nAs your companion does it. Silent in the quiet hours and in full screen.";
+    FoleyHelp: "Schritte, Tippen, die Tasse, Stift und Münzen.\nPassend zu dem, was deine Figur tut. Still in der Ruhezeit und bei Vollbild.", "Steps, typing, the cup, pen and discs in games.\nAs your companion does it. Silent in the quiet hours and in full screen.";
     FoleyVolume: "Lautstärke der Geräusche", "Volume of the sounds";
     Noises: "Laute ohne Worte", "Sounds without words";
     NoisesHelp: "Kichern, Seufzen, Gähnen oder ein „Hmpf!“\nMit der eigenen Stimme. Still in der Ruhezeit, bei Vollbild, in Terminen und wenn andere zusehen.", "Giggles, sighs, yawns or a “Hmph!”\nWith its own voice. Silent in the quiet hours, in full screen, during appointments and when others watch.";

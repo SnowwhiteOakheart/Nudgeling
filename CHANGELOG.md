@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- You hear the games: the pen as it draws crosses and circles in tic-tac-toe, and in four in a row how the discs rattle down and land. Switch on “Quiet sounds” in the settings for it.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added

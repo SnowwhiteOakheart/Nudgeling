@@ -4,7 +4,7 @@ use crate::geom::{Rect, from_point, smoothstep};
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{Prop, PropShape};
 use nudgeling_games::{Rules, Sign, four::Four, tictactoe::Board};
-use nudgeling_protocol::{FriendBoard, FriendSide, StageGame};
+use nudgeling_protocol::{FoleySound, FriendBoard, FriendSide, StageGame};
 use nudgeling_stage_ui::{BoardScene, Pieces};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
@@ -24,6 +24,8 @@ pub(super) struct Stand {
     age: f32,
     reaching: bool,
     shared: Option<Shared>,
+    /// The move that was seen last, and how far it was.
+    heard: Option<(usize, f32)>,
 }
 
 /// The board between the figure and a friend.
@@ -48,6 +50,9 @@ const GROWS_S: f32 = 0.45;
 const TAKES_OVER_S: f32 = 0.12;
 /// Part of a move in which the hand holds the disc, before it drops.
 const HOLDS_DISC: f32 = 0.6;
+/// Parts of the motion: the hand lets go of the disc, and it is down.
+const LETS_GO: f32 = 0.25;
+const LANDS: f32 = 0.9;
 
 impl Shared {
     fn new(board: &FriendBoard, is_guest: bool) -> Self {
@@ -126,6 +131,40 @@ impl Stand {
         self.shared.as_ref().is_some_and(moves)
     }
 
+    /// What the pen or the disc makes heard since the last frame.
+    pub(super) fn sound(&mut self) -> Option<FoleySound> {
+        let is_shared = self.scene.is_none();
+        let scene = self.scene.as_ref();
+        let scene = scene.or_else(|| self.shared.as_ref().map(|s| &s.scene));
+        let before = self.heard.take();
+        let scene = scene?;
+        self.heard = scene.motion;
+        // The last frame of a motion is mostly not seen: it is over then.
+        let (field, share) = scene.motion.or(before.map(|(field, _)| (field, 1.)))?;
+        let from = before
+            .filter(|(old, at)| *old == field && *at <= share)
+            .map_or(-1., |(_, at)| at);
+        let moments: &[(f32, FoleySound)] = match &scene.pieces {
+            Pieces::Ink(fields) => match fields[field] {
+                // A new round began.
+                Sign::Nobody => &[],
+                Sign::User => &[(0., FoleySound::PenLine), (0.5, FoleySound::PenLine)],
+                // Between two figures it takes longer than the sound.
+                Sign::Avatar if is_shared => {
+                    &[(0., FoleySound::PenCircle), (0.6, FoleySound::PenLine)]
+                }
+                Sign::Avatar => &[(0., FoleySound::PenCircle)],
+            },
+            Pieces::Discs(columns, _) if columns[field][0] == Sign::Nobody => &[],
+            Pieces::Discs(..) => &[
+                (LETS_GO, FoleySound::DiscFalls),
+                (LANDS, FoleySound::DiscLands),
+            ],
+        };
+        let passed = |(at, _): &&(f32, FoleySound)| *at > from && *at <= share;
+        moments.iter().rev().find(passed).map(|(_, sound)| *sound)
+    }
+
     /// What the window has to show, desktop pixels.
     pub(super) fn area(&self) -> Option<Rect> {
         self.shared.as_ref().map(|s| Rect {
@@ -143,9 +182,9 @@ impl Stand {
         if matches!(s.scene.pieces, Pieces::Discs(..)) {
             // The motion lets go after a quarter; between two figures there is time.
             share = if share < HOLDS_DISC {
-                share / HOLDS_DISC * 0.25
+                share / HOLDS_DISC * LETS_GO
             } else {
-                0.25 + (share - HOLDS_DISC) / (1. - HOLDS_DISC) * 0.75
+                LETS_GO + (share - HOLDS_DISC) / (1. - HOLDS_DISC) * (1. - LETS_GO)
             };
         }
         s.scene.motion = s.scene.motion.filter(|_| share < 1.).map(|m| (m.0, share));
@@ -286,7 +325,7 @@ impl Model<'_> {
         let (i, t) = self.scene.motion?;
         match &self.scene.pieces {
             Pieces::Ink(fields) => Some((stroke(i, fields[i], t), t)),
-            Pieces::Discs(..) if t < 0.25 => Some((vec3(i as f32 - 3., 3.65, 0.), t * 4.)),
+            Pieces::Discs(..) if t < LETS_GO => Some((vec3(i as f32 - 3., 3.65, 0.), t / LETS_GO)),
             _ => None,
         }
     }
@@ -538,10 +577,10 @@ impl Model<'_> {
                             && n == i
                             && column.get(j + 1).is_none_or(|v| *v == Sign::Nobody)
                         {
-                            let p = ((t - 0.25) / 0.65).clamp(0., 1.);
+                            let p = ((t - LETS_GO) / (LANDS - LETS_GO)).clamp(0., 1.);
                             at.y += (3.62 - y) * (1. - p * p)
-                                + 0.11 * ((t - 0.9).max(0.) * TAU * 5.).sin();
-                            at.x += self.side * (t * 4. - 1.).min(0.);
+                                + 0.11 * ((t - LANDS).max(0.) * TAU * 5.).sin();
+                            at.x += self.side * (t / LETS_GO - 1.).min(0.);
                         }
                         let color = if s == Sign::User { GOLD } else { ROSE };
                         let won = line.is_some_and(|l| l.contains(&(i, j)));
@@ -596,6 +635,42 @@ mod tests {
                 }
             }
         }
+    }
+    /// What is heard in `frames` of a motion, and then without one.
+    fn heard(pieces: &Pieces, field: usize, frames: u8) -> Vec<FoleySound> {
+        let mut stand = Stand::default();
+        let mut all = Vec::new();
+        let shares = (0..frames).map(|n| Some((field, f32::from(n) / f32::from(frames))));
+        for motion in shares.chain([None, None]) {
+            let scene = BoardScene {
+                grid: egui::Rect::NOTHING,
+                pieces: pieces.clone(),
+                motion,
+                hover: None,
+            };
+            stand.set(Some(scene), 1.);
+            all.extend(stand.sound());
+        }
+        all
+    }
+    #[test]
+    fn one_hears_the_pen_and_the_disc() {
+        use FoleySound::{DiscFalls, DiscLands, PenCircle, PenLine};
+        let mut ink = [Sign::Nobody; 9];
+        ink[4] = Sign::User;
+        ink[2] = Sign::Avatar;
+        let ink = Pieces::Ink(ink);
+        let mut discs = Four::default();
+        discs.put(3, Sign::User);
+        let discs = Pieces::Discs(discs.fields, None);
+        for frames in [6, 38, 92] {
+            assert_eq!(heard(&ink, 4, frames), [PenLine, PenLine], "{frames}");
+            assert_eq!(heard(&ink, 2, frames), [PenCircle], "{frames}");
+            assert_eq!(heard(&discs, 3, frames), [DiscFalls, DiscLands], "{frames}");
+            // Somebody began a new round meanwhile.
+            assert_eq!(heard(&discs, 0, frames), [], "{frames}");
+        }
+        assert_eq!(Stand::default().sound(), None);
     }
     #[test]
     fn coin_fits_behind_the_front_and_the_center_is_open() {

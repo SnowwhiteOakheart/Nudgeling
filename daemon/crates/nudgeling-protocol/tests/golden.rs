@@ -529,7 +529,19 @@ fn stage_settings() {
 #[test]
 fn foley() {
     for (sound, name) in FoleySound::ALL.into_iter().zip([
-        "step", "hammer", "page", "splash", "key", "cup", "bell", "cinema", "sparkles",
+        "step",
+        "hammer",
+        "page",
+        "splash",
+        "key",
+        "cup",
+        "bell",
+        "cinema",
+        "sparkles",
+        "pen_line",
+        "pen_circle",
+        "disc_falls",
+        "disc_lands",
     ]) {
         assert_stage(
             &StageToDaemon::Foley { sound },

@@ -1,5 +1,5 @@
 //! The small sounds of what the figure does: steps, a hammer, pages, water,
-//! keys, a cup. They are computed, not recorded, and no two are alike.
+//! keys, a cup, a pen, discs. They are computed, not recorded, and no two are alike.
 //!
 //! They have an output of their own. The queue of the voice, its events and the
 //! lip-sync know nothing of them, and they also work without a voice. The
@@ -158,6 +158,29 @@ impl Sketch {
     }
 }
 
+/// A felt pen on a board, for so long. `turns`: it goes round instead of straight.
+fn pen(c: &mut Chance, seconds: f32, turns: bool, tune: f32) -> Sketch {
+    let mut s = Sketch::new(seconds);
+    // The nib comes down.
+    s.hiss(c, 0.0, 1500.0 * tune, 1.0, 1.0, 0.006);
+    s.tone(0.0, 240.0 * tune, 0.0, 0.25, 0.012);
+    let (mut felt, mut grain) = (Band::default(), Band::default());
+    let begins = c.between(0.0, TAU);
+    s.add(0.0, |t| {
+        let share = t / seconds;
+        // Round it goes up and down, straight it only gets faster.
+        let way = if turns {
+            (TAU * share + begins).sin()
+        } else {
+            2.0 * share - 1.0
+        };
+        let rough = 0.6 + 6.0 * grain.pass(c.noise(), 45.0, 0.8).abs();
+        let hz = tune * (2700.0 + 600.0 * way);
+        (t / 0.02).min(1.0) * rough.min(1.6) * felt.pass(c.noise(), hz, 0.6)
+    });
+    s
+}
+
 /// Makes `sound`. The same `seed` makes the same one, any other one differs a
 /// little in pitch, length and loudness.
 #[must_use]
@@ -274,6 +297,45 @@ pub fn make(sound: FoleySound, seed: u64) -> Pcm {
                 s.hiss(c, at, 2400.0, 1.0, 0.12, 0.004);
             }
             s.finish(0.14 * level)
+        }
+        // A little longer than the stroke is seen: the last quarter fades.
+        FoleySound::PenLine => pen(c, 0.42, false, tune).finish(0.07 * level),
+        FoleySound::PenCircle => pen(c, 0.74, true, tune).finish(0.07 * level),
+        FoleySound::DiscFalls => {
+            const FALLS_S: f32 = 0.4;
+            let mut s = Sketch::new(0.5);
+            let mut band = Band::default();
+            s.add(0.0, |t| {
+                let fast = (t / FALLS_S).min(1.0);
+                0.35 * fast * band.pass(c.noise(), tune * (700.0 + 900.0 * fast), 0.8)
+            });
+            // It touches the rack at every row, faster and faster.
+            for row in 0..6_u8 {
+                let at = FALLS_S * (f32::from(row) / 6.0).sqrt();
+                let loud = c.between(0.55, 0.8);
+                let hz = tune * c.between(1500.0, 1750.0);
+                s.tone(at, hz, 0.0, loud, 0.009);
+                s.hiss(c, at, 3000.0 * tune, 1.0, 0.5 * loud, 0.003);
+            }
+            s.finish(0.06 * level)
+        }
+        FoleySound::DiscLands => {
+            let mut s = Sketch::new(0.34);
+            // It hops once.
+            let hop = c.between(0.058, 0.07);
+            for (at, share) in [(0.0, 1.0), (hop, c.between(0.25, 0.4))] {
+                for (hz, loud, dies) in [
+                    (190.0, 0.7, 0.035),
+                    (870.0, 0.7, 0.026),
+                    (1640.0, 0.5, 0.018),
+                    (2790.0, 0.25, 0.01),
+                ] {
+                    let hz = hz * tune * c.between(0.98, 1.02);
+                    s.tone(at, hz, 0.0, loud * share, dies);
+                }
+                s.hiss(c, at, 2400.0, 1.0, 0.7 * share, 0.004);
+            }
+            s.finish(0.13 * level)
         }
     }
 }

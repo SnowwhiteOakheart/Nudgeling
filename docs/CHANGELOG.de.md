@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Die Spiele sind jetzt zu hören: bei Tic-Tac-Toe der Stift, wenn er Kreuze und Kreise zeichnet, und bei Vier gewinnt, wie die Münzen herunterfallen und aufkommen. Schalte dafür in den Einstellungen „Leise Geräusche“ ein.
+
 ## [0.10.0] - 2026-12-27
 
 ### Added
