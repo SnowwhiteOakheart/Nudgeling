@@ -4,6 +4,7 @@
 //! sits already, on the floor there is an armchair), holds its things and lets
 //! go of them while it has something else to do.
 
+mod service;
 use std::f32::consts::PI;
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec3};
@@ -38,11 +39,13 @@ const CUSHION: [f32; 4] = [0.39, 0.25, 0.56, 1.0];
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
+    /// A visiting stage draws its place setting, never a second shared table.
+    pub(crate) is_guest: bool,
     /// One design per activity, including when a gesture interrupts it.
     design: usize,
     laptop_badge: badge::Badge,
     rng: crate::geom::Rng,
-    /// What it watches, on the desktop.
+    /// What it watches, or the shared tea table, on the desktop.
     watched: Option<Vec2>,
     /// Since it has its things in its hands (s).
     time: f32,
@@ -114,7 +117,12 @@ impl Pastime {
     pub fn sound(&self, delta: f32) -> Option<FoleySound> {
         // Its things are still on their way otherwise.
         let activity = self.doing.filter(|_| self.out >= 1.0)?;
-        sound(activity, self.time, delta)
+        let delay = if activity == Activity::Tea && self.watched.is_some() {
+            service::SECOND_POUR
+        } else {
+            0.
+        };
+        sound(activity, (self.time - delay).max(0.), delta)
     }
 
     /// `is_blocked`: the figure plays something else.
@@ -161,8 +169,13 @@ impl Pastime {
         };
         self.time += delta;
         let body = Body::of(c);
-        let pose = pose(activity, self.time);
         let out = smoothstep(0.0, 1.0, self.out);
+        let pose = if activity == Activity::Tea {
+            let seat = service::Seat::new(c, self.watched, self.is_guest);
+            seat.serve(&body, self.time, out, self.design, &mut self.props)
+        } else {
+            pose(activity, self.time)
+        };
         self.has_hands = true;
         c.rig_mut()
             .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
@@ -178,7 +191,7 @@ impl Pastime {
         );
         match activity {
             Activity::Read => self.props.extend(book(&body, self.time, out, self.design)),
-            Activity::Tea => self.props.extend(tea(&body, self.time, out, self.design)),
+            Activity::Tea => {} // The service also placed the hands above.
             Activity::Fish => {
                 let floor = self.is_sitting.then_some(self.place.y);
                 self.props.extend(rod(&body, self.time, out, floor));
@@ -302,16 +315,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 lean: 0.1,
             }
         }
-        Activity::Tea => {
-            let cup = cup_at(time);
-            Pose {
-                left: SAUCER - Vec3::Y * 0.022,
-                right: cup.transform_point3(vec3(-0.043, 0., 0.0)),
-                // The mouth meets the cup.
-                looks_at: (sips(time) > 0.0).then_some(Vec3::Z),
-                lean: 0.0,
-            }
-        }
+        Activity::Tea => service::drinking_pose(SAUCER, cup_at(time), time),
         Activity::Work => {
             let base = laptop_at();
             // The hands take turns; now and then it stops and thinks.
@@ -483,7 +487,7 @@ pub(crate) fn table_cup(frame: Affine3A, height: f32) -> Vec<Prop> {
         frame: frame * Affine3A::from_translation(-SAUCER),
         height,
     };
-    let mut props = tea(&body, 0., 1., 0);
+    let mut props = tea(&body, 0., 1., 0, SAUCER, 1.);
     props.retain(|p| p.color[3] >= 1.);
     props
 }
@@ -500,6 +504,10 @@ fn sips(time: f32) -> f32 {
     smoothstep(4.5, 5.4, t) * (1.0 - smoothstep(6.6, 7.5, t))
 }
 
+fn placed_cup(saucer: Vec3, time: f32) -> Affine3A {
+    Affine3A::from_translation((saucer - SAUCER) * (1. - sips(time))) * cup_at(time)
+}
+
 fn cup_at(time: f32) -> Affine3A {
     let t = time % SIP_S;
     let up = sips(time);
@@ -511,14 +519,14 @@ fn cup_at(time: f32) -> Affine3A {
     )
 }
 
-fn tea(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
+fn tea(body: &Body, time: f32, out: f32, design: usize, saucer_at: Vec3, fill: f32) -> Vec<Prop> {
     let grown = Affine3A::from_scale(Vec3::splat(out));
-    let cup = cup_at(time) * grown;
+    let cup = placed_cup(saucer_at, time) * grown;
     let round = |whole: Affine3A, size: Vec3, y: f32, color| {
         let at = part(size, Quat::IDENTITY, Vec3::Y * y);
         body.prop(PropShape::Cylinder, whole * at, color)
     };
-    let saucer = part(Vec3::ONE, Quat::IDENTITY, SAUCER) * grown;
+    let saucer = part(Vec3::ONE, Quat::IDENTITY, saucer_at) * grown;
     let indigo = [
         [0.22, 0.16, 0.42, 1.],
         [0.06, 0.5, 0.47, 1.],
@@ -541,7 +549,17 @@ fn tea(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
         round(cup, vec3(0.063, 0.025, 0.063), 0.011, indigo),
         round(cup, vec3(0.066, 0.005, 0.066), 0.024, BRASS),
         round(cup, vec3(0.060, 0.002, 0.060), 0.026, CUP),
-        round(cup, vec3(0.052, 0.001, 0.052), 0.027, TEA),
+        round(
+            cup,
+            vec3(0.052, 0.001, 0.052),
+            0.027,
+            [
+                lerp(0.27, TEA[0], fill),
+                lerp(0.21, TEA[1], fill),
+                lerp(0.26, TEA[2], fill),
+                1.,
+            ],
+        ),
         body.tube(handle, 0.0045 * out, BRASS),
     ];
     for angle in [0., PI * 0.5] {
@@ -572,7 +590,7 @@ fn tea(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
     let origin = cup.transform_point3(Vec3::Y * 0.028);
     for i in 0..2u8 {
         let phase = time * 2.5 + PI * f32::from(i);
-        let alpha = (1. - sips(time)) * out * (0.29 + 0.09 * phase.cos());
+        let alpha = fill * (1. - sips(time)) * out * (0.29 + 0.09 * phase.cos());
         if alpha > 0.01 {
             let trail = (0..=12u8).map(|n| {
                 let t = f32::from(n) / 12.;

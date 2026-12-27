@@ -14,6 +14,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Deine Figur schenkt sich am Tisch Tee oder Kaffee ein und trinkt anschließend einen Schluck. Bei Besuch sitzen beide am selben Tisch und der Gast bekommt die erste Tasse.
 - Deine Figur wählt zwischen verschiedenen Büchern, Tassen, Controllern und Bällen. Beim Naschen leert sich der Popcornbecher.
 - Am Lieblingsplatz gibt es jetzt einen Nussbaumtisch, ein Kissen mit Quasten, einen Keramiktopf, eine Muschel mit Perle und eine flackernde Laterne.
 - Die Würfel haben runde Kanten und vertiefte Augen. Gold- und Silbermünzen tragen die Nudgeling-Katze, und zum Abseilen gibt es ein geflochtenes Seil mit Karabiner.

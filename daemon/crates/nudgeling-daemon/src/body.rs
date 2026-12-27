@@ -1397,7 +1397,7 @@ const GERMAN: &[Phrase] = &[
     phrase("get_down", &["steh", "stehe"], &["aufstehen"], &[&["auf", "aufstehen"]]),
     phrase("read_a_book", &["lies", "lese", "les"], &["lesen"], &[&["buch", "bisschen"]]),
     Phrase { most: 3, ..phrase("read_a_book", &["lies", "lese", "les"], &["lesen"], &[&["was", "etwas"]]) },
-    phrase("drink_tea", &["trink", "trinke"], &["trinken"], &[&["tee"]]),
+    phrase("drink_tea", &["trink", "trinke"], &["trinken"], &[&["tee", "kaffee"]]),
     phrase("go_fishing", GO_DE, &["angeln", "fischen"], &[&["angeln", "fischen"]]),
     Phrase { most: 3, ..phrase("go_fishing", &["angel", "angle", "fisch", "fische"], &[], &[]) },
     phrase("chase_firefly", &["jag", "jage", "fang", "spiel", "spiele"], &["jagen", "fangen", "spielen"], &[&["glühwürmchen"]]),
@@ -1539,7 +1539,7 @@ const ENGLISH: &[Phrase] = &[
     Phrase { most: 4, ..phrase("get_down", &["stand", "get"], &["stand"], &[&["up"]]) },
     phrase("read_a_book", &["read"], &["read"], &[&["book"]]),
     Phrase { most: 3, ..phrase("read_a_book", &["read"], &[], &[&["something", "bit"]]) },
-    phrase("drink_tea", &["drink", "have"], &["drink", "have"], &[&["tea"]]),
+    phrase("drink_tea", &["drink", "have"], &["drink", "have"], &[&["tea", "coffee"]]),
     phrase("go_fishing", GO_EN, GO_EN, &[&["fishing"]]),
     phrase("go_fishing", &["fish"], &["fish"], &[]),
     phrase("chase_firefly", &["chase", "catch", "play"], &["chase", "catch", "play"], &[&["firefly", "fireflies"]]),
@@ -1909,6 +1909,7 @@ mod tests {
             ("Lies ein Buch", "read_a_book"),
             ("Lies mal was", "read_a_book"),
             ("Trink einen Tee", "drink_tea"),
+            ("Trink einen Kaffee", "drink_tea"),
             ("Geh angeln", "go_fishing"),
             ("Kannst du angeln?", "go_fishing"),
             ("Schau mal aus der Ecke", "peek_from_corner"),
@@ -2018,6 +2019,7 @@ mod tests {
             ("Can you read a book?", "read_a_book"),
             ("Go fishing", "go_fishing"),
             ("Have some tea", "drink_tea"),
+            ("Drink coffee", "drink_tea"),
             ("Good night", "sleep"),
         ] {
             assert_eq!(heard(text, Language::En), Some(name), "{text}");

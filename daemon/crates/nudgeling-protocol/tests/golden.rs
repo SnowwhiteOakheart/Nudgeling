@@ -607,6 +607,13 @@ fn watches_a_game() {
 
 #[test]
 fn activities() {
+    assert_daemon(
+        &DaemonToStage::StartActivity {
+            activity: Activity::Tea,
+            at: Some(ScreenPoint::new(-480, 732)),
+        },
+        json!({"type":"start_activity","activity":"tea","at":{"x":-480,"y":732}}),
+    );
     for (activity, name) in [
         (Activity::Read, "read"),
         (Activity::Tea, "tea"),

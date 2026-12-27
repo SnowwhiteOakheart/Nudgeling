@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
+- Your companion pours tea or coffee at a table before taking a sip. When a friend visits, they sit together and the guest gets the first cup.
 - Your companion can pick different books, cups, controllers and balls. The popcorn tub empties as your companion eats.
 - The favourite spot now has a walnut table, a tasselled cushion, a ceramic plant pot, a pearl in a shell and a flickering lantern.
 - Dice have rounded edges and recessed pips. Gold and silver coins bear the Nudgeling cat, and the climbing gear has a braided rope and a carabiner.

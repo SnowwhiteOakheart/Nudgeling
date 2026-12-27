@@ -285,6 +285,7 @@ impl Stage {
             commands: VecDeque::new(),
         };
         if stage.options.guest {
+            stage.pastime.is_guest = true;
             stage.doorway.wait_outside(&mut stage.controller);
         }
         stage.fit_window();

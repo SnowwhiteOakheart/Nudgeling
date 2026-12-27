@@ -26,7 +26,7 @@ const LAST_MOMENTS: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone, Copy)]
 struct Current {
     activity: Activity,
-    /// What it watches.
+    /// What it watches, or the centre of a shared tea table.
     at: Option<ScreenPoint>,
     asked: Instant,
     /// Not yet while it is on its way to a window.
@@ -95,6 +95,11 @@ impl Pastimes {
         if let Err(err) = self.begin(Activity::Watch, Some(at), length) {
             tracing::debug!(%err, "cannot watch");
         }
+    }
+
+    /// Set one table at the same desktop point in both stage windows.
+    pub(crate) fn serve_tea(&self, table: ScreenPoint, length: Duration) -> Result<(), PerchError> {
+        self.begin(Activity::Tea, Some(table), length)
     }
 
     fn begin(

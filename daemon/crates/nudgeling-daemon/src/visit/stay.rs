@@ -98,19 +98,39 @@ pub(super) struct Stay<'a> {
 /// `None`: something came in between, mostly the user.
 type Done = Option<()>;
 
+/// A common tabletop in physical desktop pixels, reachable from both chairs.
+fn tea_table(pair: (Stand, Stand)) -> Option<ScreenPoint> {
+    let (host, guest) = pair;
+    let height = (host.height + guest.height) / 2;
+    let distance = (host.at.x - guest.at.x).abs();
+    if !on_one_floor(&pair) || height <= 0 || (distance - height / 2).abs() > EXACTLY * 2 {
+        return None;
+    }
+    Some(ScreenPoint::new(
+        host.at.x.midpoint(guest.at.x),
+        host.at.y.midpoint(guest.at.y) - height * 45 / 100,
+    ))
+}
+
 impl Stay<'_> {
     /// From hello to goodbye.
     pub(super) async fn go(&self) {
         let has_whispered = AtomicBool::new(false);
         self.says_hello().await;
         self.gives_presents().await;
+        self.does(Deed::Tea).await;
         let sky = self.sky().await;
         if self.tells_and_talks(sky).await.is_some() {
             self.did(Deed::Talk);
         }
         let has_music = self.music().is_some();
         let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music);
-        for (turn, deed) in plan.into_iter().skip(1).enumerate() {
+        for (turn, deed) in plan
+            .into_iter()
+            .skip(1)
+            .filter(|d| *d != Deed::Tea || !self.deeds().contains(&Deed::Tea))
+            .enumerate()
+        {
             self.rest(&has_whispered).await;
             self.come_near(self.apart(), CLOSE_ENOUGH).await;
             if turn > 0 {
@@ -740,28 +760,65 @@ impl Stay<'_> {
     async fn drink_tea(&self) -> Done {
         self.line(Side::Host, Say::TeaAsk).await?;
         self.line(Side::Guest, Say::Accepts).await?;
-        self.come_near(self.apart(), CLOSE_ENOUGH).await;
-        self.together(Activity::Tea, TEA).await
+        if self.visits.life.percher().is_sitting() || self.percher.is_sitting() {
+            self.gets_down().await;
+        }
+        let stands = || self.visits.life.stand().zip(*self.place.borrow());
+        let pair = stands()?;
+        let apart = (pair.0.height + pair.1.height) / 4;
+        self.come_near(apart, EXACTLY).await;
+        let at = timeout(Duration::from_secs(3), async {
+            loop {
+                sleep(LOOK_EVERY).await;
+                if let Some(center) = stands().and_then(tea_table) {
+                    break center;
+                }
+            }
+        })
+        .await
+        .ok()?;
+        self.together(Activity::Tea, TEA, Some(at)).await
     }
 
     /// Both do it for `length`; the figure's life ends it on that side.
-    async fn together(&self, activity: Activity, length: Duration) -> Done {
+    async fn together(
+        &self,
+        activity: Activity,
+        length: Duration,
+        at: Option<ScreenPoint>,
+    ) -> Done {
         let pastimes = self.visits.life.body().pastimes;
-        if let Err(err) = pastimes.start(activity, length) {
+        let result = match at {
+            Some(table) => pastimes.serve_tea(table, length),
+            None => pastimes.start(activity, length),
+        };
+        if let Err(err) = result {
             tracing::debug!(%err, ?activity, "not together");
             return None;
         }
         self.visits
             .guests
-            .send(DaemonToStage::StartActivity { activity, at: None });
+            .send(DaemonToStage::StartActivity { activity, at });
         let done = async {
             while pastimes.doing() == Some(activity) {
+                if let Some(center) = at
+                    && self.place.borrow().is_none_or(|guest| {
+                        let distance = (guest.at.x - center.x).abs();
+                        distance < guest.height / 8
+                            || distance > guest.height * 2 / 5
+                            || guest.at.y <= center.y
+                    })
+                {
+                    break;
+                }
                 sleep(LOOK_EVERY).await;
             }
         };
         let started = Instant::now();
         let _ = timeout(length + Duration::from_secs(5), done).await;
-        pastimes.stop();
+        if pastimes.doing() == Some(activity) {
+            pastimes.stop();
+        }
         self.visits.guests.send(DaemonToStage::StopActivity);
         // Not if the user carried it away at once.
         (started.elapsed() >= length / 3).then_some(())
@@ -811,7 +868,7 @@ impl Stay<'_> {
         self.line(Side::Host, Say::FishAsk).await?;
         self.line(Side::Guest, Say::Accepts).await?;
         self.sit_together(FISHING).await?;
-        let done = self.together(Activity::Fish, FISHING).await;
+        let done = self.together(Activity::Fish, FISHING, None).await;
         self.gets_down().await;
         done
     }
@@ -892,5 +949,36 @@ async fn held(hub: &StageHub) -> Option<f32> {
             StageToDaemon::OnHandstand { held_s, .. } => return Some(held_s),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_table_needs_two_nearby_seats_on_one_floor() {
+        let host = Stand {
+            at: ScreenPoint::new(-700, 900),
+            height: 320,
+        };
+        let guest = Stand {
+            at: ScreenPoint::new(-560, 900),
+            height: 240,
+        };
+        let center = Some(ScreenPoint::new(-630, 774));
+        assert_eq!(tea_table((host, guest)), center);
+        assert_eq!(tea_table((guest, host)), center);
+        assert_eq!(tea_table((host, host)), None);
+        assert_eq!(
+            tea_table((
+                host,
+                Stand {
+                    at: ScreenPoint::new(-560, 700),
+                    ..guest
+                }
+            )),
+            None
+        );
     }
 }

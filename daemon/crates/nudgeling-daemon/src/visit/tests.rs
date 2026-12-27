@@ -287,6 +287,21 @@ async fn they_do_all_kinds_of_things_and_tell_nothing_about_the_user() {
         let started = Instant::now();
         let (end, seen) = visit(&home, true, Some(true)).await;
         end.expect("a visit");
+        let tables = |messages: &[DaemonToStage]| {
+            messages
+                .iter()
+                .filter_map(|message| match message {
+                    DaemonToStage::StartActivity {
+                        activity: nudgeling_protocol::Activity::Tea,
+                        at,
+                    } => Some(*at),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let served = tables(&seen.host);
+        assert!(matches!(served.as_slice(), [Some(_)]), "{seed}: {served:?}");
+        assert_eq!(served, tables(&seen.guest));
         let took = started.elapsed();
         assert!(took > MINUTE && took < LONGEST_VISIT, "{seed}: {took:?}");
         let (host, guest) = (Played::bubbles(&seen.host), Played::bubbles(&seen.guest));

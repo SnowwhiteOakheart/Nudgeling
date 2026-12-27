@@ -46,7 +46,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             scale: 1.0,
             is_primary: true,
         };
-        let mut s = Scene::new(&options, monitor, wgpu::PowerPreference::LowPower)?;
+        let mut scene_options = options.clone();
+        if name == "tea_guest" {
+            scene_options.guest = true;
+        }
+        let mut s = Scene::new(&scene_options, monitor, wgpu::PowerPreference::LowPower)?;
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
         // "menu_en", "album_en", "figure_en": in English, for the documents.
         let is_english = matches!(name.as_str(), "menu_en" | "album_en" | "figure_en");
@@ -472,6 +476,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "ball" | "throw" => {
                 s.tell(json!({"type": "play_ball", "skill": 1.0}))?;
                 s.play(if name == "ball" { 0.0 } else { 0.9 });
+            }
+            "tea_host" | "tea_guest" | "tea_pour" | "tea_ready" => {
+                let shared = matches!(scene, "tea_host" | "tea_guest");
+                if scene == "tea_guest" {
+                    s.tell(json!({"type":"move_avatar","action_id":0,"speed_px_per_s":720.0,
+                        "target":{"x":1696,"y":1040},"locomotion":"walk"}))?;
+                    s.play(4.0);
+                }
+                let mut start = json!({"type":"start_activity","activity":"tea"});
+                if shared {
+                    start["at"] = json!({"x":1616,"y":895});
+                }
+                s.tell(start)?;
+                s.play(if scene == "tea_ready" { 2.95 } else { 0.93 });
             }
             "cup" | "rod" => {
                 let activity = if name == "cup" { "tea" } else { "fish" };

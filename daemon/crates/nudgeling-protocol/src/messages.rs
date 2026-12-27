@@ -590,7 +590,7 @@ pub enum DaemonToStage {
     StartActivity {
         /// What.
         activity: Activity,
-        /// The middle of what it watches, with [`Activity::Watch`].
+        /// The watched point for `watch`, or the centre of a shared tabletop for `tea`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<ScreenPoint>,
     },
