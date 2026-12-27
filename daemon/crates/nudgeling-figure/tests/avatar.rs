@@ -145,6 +145,7 @@ fn a_hand_closes_around_a_handle_until_it_gets_a_new_target() {
                 fingers: Vec3::Z,
                 palm: Vec3::X,
                 weight: 1.0,
+                curl: 1.0,
             },
         );
         run(&mut avatar, 0.1);

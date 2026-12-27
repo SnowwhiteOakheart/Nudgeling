@@ -208,7 +208,7 @@ impl Ik {
                     let palm = to_model.transform_vector3(grip.palm);
                     aim_hand(skeleton, is_left, way, palm, weight);
                     self.fingers
-                        .apply(skeleton, is_left, &fingers::HOLDS, weight);
+                        .apply(skeleton, is_left, &fingers::HOLDS, weight * grip.curl);
                 }
             }
         } else {

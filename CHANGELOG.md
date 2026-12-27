@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Fixed
+
+- While reading, your companion holds the book from outside with both hands instead of reaching through it, and turns every page by hand.
+
 ## [0.9.0] - 2026-12-27
 
 ### Added

@@ -5,6 +5,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Fixed
+
+- Beim Lesen hält deine Figur das Buch mit beiden Händen von außen, statt hindurchzugreifen, und blättert jede Seite mit der Hand um.
+
 ## [0.9.0] - 2026-12-27
 
 ### Added

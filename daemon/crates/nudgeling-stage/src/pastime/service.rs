@@ -117,14 +117,12 @@ impl Seat {
                 *other = other.lerp(rest, weight);
                 pose.looks_at = Some(local(spout));
                 pose.lean = 0.13 * weight;
-                pose.grip = Some((
-                    self.side < 0.,
-                    Grip {
-                        fingers: Vec3::Z,
-                        palm,
-                        weight,
-                    },
-                ));
+                pose.grips[usize::from(self.side < 0.)] = Some(Grip {
+                    fingers: Vec3::Z,
+                    palm,
+                    weight,
+                    curl: 1.0,
+                });
             }
             self.pot(pot, props);
             let (x, t) = if self.shared && time < 3.25 {
@@ -284,7 +282,7 @@ pub(super) fn drinking_pose(saucer: Vec3, cup: Affine3A, time: f32) -> Pose {
             Some(saucer)
         },
         lean: 0.04,
-        grip: None,
+        grips: [None; 2],
     }
 }
 

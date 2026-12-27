@@ -302,8 +302,10 @@ pub struct Grip {
     pub fingers: Vec3,
     /// Where the palm faces: to what it holds.
     pub palm: Vec3,
-    /// 0 = open, 1 = closed around it.
+    /// How much of this counts, `0.0..=1.0`.
     pub weight: f32,
+    /// 0 = the fingers lie flat on it, 1 = closed around a handle.
+    pub curl: f32,
 }
 
 /// Small things beside the figure (rope, peg, hammer), world space.

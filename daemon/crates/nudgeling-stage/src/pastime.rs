@@ -71,8 +71,8 @@ struct Pose {
     /// `None`: whatever catches its eye.
     looks_at: Option<Vec3>,
     lean: f32,
-    /// The left hand holds something, or the right one; in body space.
-    grip: Option<(bool, Grip)>,
+    /// What the right and the left hand hold; in body space.
+    grips: [Option<Grip>; 2],
 }
 
 impl Pastime {
@@ -182,7 +182,8 @@ impl Pastime {
         self.has_hands = true;
         c.rig_mut()
             .set_hand_targets(body.at(pose.left), body.at(pose.right), out);
-        if let Some((is_left, grip)) = pose.grip {
+        for (is_left, grip) in [false, true].into_iter().zip(pose.grips) {
+            let Some(grip) = grip else { continue };
             let grip = Grip {
                 fingers: body.frame.transform_vector3(grip.fingers),
                 palm: body.frame.transform_vector3(grip.palm),
@@ -299,7 +300,7 @@ fn part(size: Vec3, turn: Quat, at: Vec3) -> Affine3A {
 fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
     let passes = |period, at| passes(time, delta, period, at);
     match activity {
-        Activity::Read => passes(PAGE_S, PAGE_S - TURN_S).then_some(FoleySound::Page),
+        Activity::Read => passes(PAGE_S, TURNS_S).then_some(FoleySound::Page),
         // Up from the saucer and back on it.
         Activity::Tea => (passes(SIP_S, 4.5) || passes(SIP_S, 7.4)).then_some(FoleySound::Cup),
         Activity::Fish => passes(BITE_S, BITE_S - PULL_S).then_some(FoleySound::Splash),
@@ -317,14 +318,15 @@ fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
 fn pose(activity: Activity, time: f32) -> Pose {
     match activity {
         Activity::Read => {
-            let book = book_at();
+            let (left, holds_left) = under_cover(1.0);
+            let (right, holds_right) = right_hand(time);
             Pose {
-                left: book.transform_point3(vec3(0.07, -0.05, 0.012)),
-                right: book.transform_point3(vec3(-0.07, -0.05, 0.012)),
+                left,
+                right,
                 // The eyes do the rest of the way.
                 looks_at: Some(BOOK + Vec3::Y * 0.07),
                 lean: 0.1,
-                grip: None,
+                grips: [Some(holds_right), Some(holds_left)],
             }
         }
         Activity::Tea => service::drinking_pose(SAUCER, cup_at(time), time),
@@ -339,7 +341,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 right: base.transform_point3(vec3(-0.05 + slide(1.4), 0.026 + tap(PI), -0.018)),
                 looks_at: Some(LAPTOP + vec3(0.0, 0.1, 0.1)),
                 lean: 0.12,
-                grip: None,
+                grips: [None; 2],
             }
         }
         Activity::Watch => Pose {
@@ -348,30 +350,96 @@ fn pose(activity: Activity, time: f32) -> Pose {
             // The mouth meets the hand; else it looks at the game.
             looks_at: (bites(time) > 0.0).then_some(Vec3::Z),
             lean: 0.03 + 0.2 * thrill(time),
-            grip: None,
+            grips: [None; 2],
         },
         Activity::Fish | Activity::Sleep => Pose {
             left: GRIP,
             right: GRIP - ROD_WAY.normalize() * 0.08,
             looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
             lean: 0.12,
-            grip: None,
+            grips: [None; 2],
         },
     }
 }
 
 // --- Book ---------------------------------------------------------------------
 
-const BOOK: Vec3 = vec3(0.0, -0.23, 0.23);
-/// Turns a page this often, and takes this long (s).
+/// Close enough that both arms reach below it.
+const BOOK: Vec3 = vec3(0.0, -0.235, 0.18);
+/// Turns a page this often (s).
 const PAGE_S: f32 = 9.0;
-const TURN_S: f32 = 0.9;
+/// Before the next one the right hand lets go of the cover, has the page, lifts
+/// it, leaves it to fall and holds the book again.
+const REACHES_S: f32 = 5.8;
+const HAS_PAGE_S: f32 = 6.8;
+const TURNS_S: f32 = 7.0;
+const LETS_FALL_S: f32 = 7.75;
+const TURNED_S: f32 = 8.1;
+const HOLDS_AGAIN_S: f32 = 8.85;
+/// From the wrist to the tips of the fingers.
+const HAND: f32 = 0.085;
 /// How far the covers are bent towards the reader.
 const BEND: f32 = 0.3;
 
 /// The open book lies in its xy plane, the reader is on the side of -z.
 fn book_at() -> Affine3A {
     part(Vec3::ONE, Quat::from_rotation_x(0.61), BOOK)
+}
+
+/// The hand on this side (1 = left) carries the cover from below: the wrist is
+/// under the lower edge and the fingers lie on the outside.
+fn under_cover(side: f32) -> (Vec3, Grip) {
+    let cover = book_at() * Affine3A::from_rotation_y(BEND * side);
+    let wrist = cover.transform_point3(vec3(0.064 * side, -0.106, 0.031));
+    let grip = Grip {
+        fingers: cover.transform_vector3(vec3(-0.12 * side, 1.0, 0.0)),
+        palm: cover.transform_vector3(Vec3::NEG_Z),
+        weight: 1.0,
+        curl: 0.05,
+    };
+    (wrist, grip)
+}
+
+/// How far the page that is being turned is around the spine: from the reader's
+/// right to the left.
+fn page_angle(time: f32) -> f32 {
+    lerp(
+        PI - BEND,
+        BEND,
+        smoothstep(TURNS_S, TURNED_S, time % PAGE_S),
+    )
+}
+
+/// Carries the cover, too, but now and then it goes round the edge of the book,
+/// takes the page by its edge and leads it over.
+fn right_hand(time: f32) -> (Vec3, Grip) {
+    let (under, holds) = under_cover(-1.0);
+    let t = time % PAGE_S;
+    let away =
+        smoothstep(REACHES_S, HAS_PAGE_S, t) * (1.0 - smoothstep(LETS_FALL_S, HOLDS_AGAIN_S, t));
+    if away <= 0.0 {
+        return (under, holds);
+    }
+    let book = book_at();
+    let angle = page_angle(time);
+    // Near the upper corner, where one sees it over the book.
+    let edge = vec3(angle.cos() * 0.08, 0.078, -angle.sin() * 0.08 - 0.022);
+    let fingers = vec3(0.1, 0.8, 0.5).normalize();
+    let at_page = book.transform_point3(edge - fingers * HAND);
+    let beside = book.transform_point3(vec3(-0.15, -0.1, -0.015));
+    // A curve through `beside` halfway.
+    let bow = beside * 2.0 - (under + at_page) * 0.5;
+    // Back over the pages it keeps clear of them.
+    let clear = book.transform_vector3(Vec3::NEG_Z) * 0.3 * away * away * (1.0 - away);
+    let wrist = under.lerp(bow, away).lerp(bow.lerp(at_page, away), away) + clear;
+    let turned = |from: Vec3, to: Vec3| from.lerp(book.transform_vector3(to), away);
+    let grip = Grip {
+        fingers: turned(holds.fingers, fingers),
+        palm: turned(holds.palm, vec3(0.8, 0.0, 0.6)),
+        curl: lerp(holds.curl, 0.25, away),
+        ..holds
+    };
+    (wrist, grip)
 }
 
 fn book(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
@@ -488,10 +556,13 @@ fn book(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
             ),
         [0.95, 0.19, 0.29, 1.],
     ));
-    let turning = (time % PAGE_S - (PAGE_S - TURN_S)) / TURN_S;
-    if turning > 0.0 {
-        let angle = lerp(BEND, PI - BEND, smoothstep(0.0, 1.0, turning));
-        props.push(leaf(angle, vec3(0.091, 0.135, 0.001), 0.017, PAPER));
+    if (TURNS_S..TURNED_S).contains(&(time % PAGE_S)) {
+        props.push(leaf(
+            page_angle(time),
+            vec3(0.091, 0.135, 0.001),
+            0.017,
+            PAPER,
+        ));
     }
     props
 }
@@ -1423,6 +1494,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_hand_goes_round_the_book_to_turn_a_page() {
+        let (under, _) = right_hand(1.0);
+        assert_eq!(under, under_cover(-1.0).0);
+        let into_book = book_at().inverse();
+        let mut last = under;
+        for step in 0..=900u16 {
+            let time = f32::from(step) * 0.01;
+            let (wrist, grip) = right_hand(time);
+            assert!(wrist.distance(last) < 0.01, "jumps at {time}");
+            last = wrist;
+            // No part of the hand is ever in the right cover.
+            let cover = Affine3A::from_rotation_y(-BEND).inverse() * into_book;
+            let fingers = grip.fingers.normalize();
+            for part in 0..=10u8 {
+                let p = wrist + fingers * HAND * f32::from(part) * 0.1;
+                let p = cover.transform_point3(p);
+                let is_beside = p.x < -0.098 || p.x > 0.0 || p.y.abs() > 0.072;
+                assert!(is_beside || p.z > 0.006 || p.z < -0.015, "{time}: {p}");
+            }
+        }
+        assert!(last.distance(under) < 1e-4);
+        // The tips are at the edge of the page while it goes over.
+        for time in [HAS_PAGE_S, 7.3, 7.6] {
+            let (wrist, grip) = right_hand(time);
+            let tips = into_book.transform_point3(wrist + grip.fingers.normalize() * HAND);
+            let angle = page_angle(time);
+            let edge = vec3(angle.cos() * 0.08, 0.068, -angle.sin() * 0.08);
+            assert!(tips.distance(edge) < 0.03, "{time}: {tips} {edge}");
+        }
+        assert!(page_angle(7.0) > 2.0 && page_angle(8.5) < 1.0, "forwards");
     }
 
     #[test]
