@@ -161,6 +161,10 @@ impl Stage {
                 keepsakes,
                 ..
             } => {
+                // A second client can join to invite a visitor. The daemon
+                // resets its view and broadcasts settings on every hello.
+                // Report the host again even when it hasn't moved or resized.
+                self.last_state = None;
                 c.ragdoll_falls = ragdoll_falls;
                 self.emotes.switch(comic_effects);
                 self.keepsakes.switch(keepsakes);

@@ -529,6 +529,21 @@ fn grows_and_moves_with_the_monitors() {
 }
 
 #[test]
+fn repeats_the_hosts_position_after_another_client_joins() {
+    let mut stage = stage();
+    for _ in 0..2 {
+        stage.on_message(settings(100, None));
+        run(&mut stage, 1.0);
+        let states = stage
+            .take_outgoing()
+            .into_iter()
+            .filter(|m| matches!(m, StageToDaemon::AvatarState { .. }))
+            .count();
+        assert_eq!(states, 1);
+    }
+}
+
+#[test]
 fn tells_its_state_only_when_it_changes() {
     let mut stage = stage();
     run(&mut stage, 1.0);
