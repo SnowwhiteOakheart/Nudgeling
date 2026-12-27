@@ -126,9 +126,13 @@ impl Stage {
                 c.explore(window, plan);
             }
             M::LeaveSeat {
-                window_gone: true, ..
-            } => c.lose_support(),
+                window_gone: true,
+                stumbles,
+                ..
+            } => c.lose_support(stumbles),
             M::LeaveSeat { .. } => c.stop_peeking(),
+            M::SqueezeBetween { left, right } => c.squeeze_between(left as f32, right as f32),
+            M::SqueezeEnds => c.squeeze_ends(),
             M::PlayWithIcon {
                 side,
                 pixels,

@@ -2,7 +2,7 @@
 //! on the shoulder, a pointer waved at it; and what it learns from how the user
 //! takes its own jokes.
 
-use nudgeling_protocol::{Expression, Gesture, Ride, Shake};
+use nudgeling_protocol::{Expression, Gesture, Loss, Ride, Shake};
 
 use super::character::words::{Moment, Thread};
 use super::character::{Lesson, Trait};
@@ -24,6 +24,13 @@ const CHEEKY_CHANCE: f32 = 0.3;
 /// It does not run after every wave, nor come to every click.
 const WAVE_PAUSE_MS: i64 = 25_000;
 const BECKON_PAUSE_MS: i64 = 12_000;
+/// Between two runs after a dragged window, and if it did not feel like it.
+const RUN_PAUSE_MS: i64 = 5 * 60_000;
+const NO_RUN_PAUSE_MS: i64 = 60_000;
+/// It comments being squeezed no more often than this.
+const SQUEEZE_PAUSE_MS: i64 = 45_000;
+/// So fast (px/s) a window is pulled away from under it and it keeps its balance.
+const STEADY_PX: f32 = 1500.0;
 /// More taps on the shoulder within this time are pokes.
 const TAPS: usize = 2;
 const TAPS_WITHIN_MS: i64 = 20_000;
@@ -63,6 +70,8 @@ pub(super) struct Playing {
     puts_back: bool,
     next_wave_ms: i64,
     next_beckon_ms: i64,
+    next_run_ms: i64,
+    next_squeeze_ms: i64,
     taps: Vec<i64>,
 }
 
@@ -127,9 +136,30 @@ impl Companion {
         }
     }
 
-    /// The window it leaned or lay on was taken away and it fell over. Shy it is
-    /// embarrassed, otherwise indignant.
-    pub fn support_lost(&mut self, now: Now) -> Reaction {
+    /// So fast (px/s) a window it leans on may be pulled away without making it
+    /// fall: a good acrobat is steady, tired or shy it is not.
+    #[must_use]
+    pub fn steadiness(&self) -> f32 {
+        let skill = self.state().skills.mastery(Skill::Acrobatics);
+        let tired = (f32::from(self.need_bars().rest) - 50.0).max(0.0) / 50.0;
+        let shy = self.traits().of(Trait::Shy);
+        STEADY_PX + 600.0 * skill - 900.0 * tired - 200.0 * shy
+    }
+
+    /// The window it leaned, lay or sat on was taken away. Shy it is
+    /// embarrassed, otherwise indignant; if it kept its balance it only got a
+    /// fright.
+    pub fn support_lost(&mut self, now: Now, how: Loss) -> Reaction {
+        if how == Loss::Stumbled {
+            self.user_active(now);
+            self.postpone_idle(now);
+            return Reaction {
+                stimulus: Some(Stimulus::Startled),
+                face: Some((Expression::Surprised, 1800)),
+                gesture: None,
+                line: self.character_words(Moment::Stumbled, 1.2),
+            };
+        }
         self.user_active(now);
         self.postpone_idle(now);
         let traits = self.traits();
@@ -146,8 +176,59 @@ impl Companion {
                 (Expression::Angry, 2600)
             }),
             gesture: None,
-            line: self.character_words(Moment::SupportLost, 2.0),
+            line: if how == Loss::Seat {
+                self.character_words(Moment::SeatLost, 1.8)
+            } else {
+                self.character_words(Moment::SupportLost, 2.0)
+            },
         }
+    }
+
+    /// Two windows have it between them. `None`: that just happened.
+    pub fn wedged_in(&mut self, now: Now) -> Option<Reaction> {
+        if now.ms < self.playing.next_squeeze_ms {
+            return None;
+        }
+        self.playing.next_squeeze_ms = now.ms + SQUEEZE_PAUSE_MS;
+        self.user_active(now);
+        self.postpone_idle(now);
+        let face = match self.ride() {
+            Ride::Enjoys => Expression::Smirk,
+            Ride::Clings => Expression::Blush,
+            Ride::Balances => Expression::Squint,
+        };
+        Some(Reaction {
+            stimulus: Some(Stimulus::Startled),
+            face: Some((face, 3000)),
+            gesture: None,
+            line: self.character_words(Moment::Squeezed, 1.6),
+        })
+    }
+
+    /// The user drags a window along: does it run after it? Asked once for each
+    /// window; the playful and the curious do so more often, the tired never.
+    pub fn follows_window(&mut self, now: Now) -> Option<Reaction> {
+        if now.ms < self.playing.next_run_ms || self.is_sulking(now) {
+            return None;
+        }
+        let bars = self.need_bars();
+        let chance = match self.ride() {
+            Ride::Enjoys => 0.6,
+            Ride::Balances => 0.4,
+            Ride::Clings => 0.2,
+        } + f32::from(bars.play) / 100.0 * 0.3;
+        if bars.rest > 85 || self.rng.next_f32() >= chance {
+            self.playing.next_run_ms = now.ms + NO_RUN_PAUSE_MS;
+            return None;
+        }
+        self.playing.next_run_ms = now.ms + RUN_PAUSE_MS;
+        self.postpone_idle(now);
+        Some(Reaction {
+            stimulus: None,
+            face: Some((Expression::Happy, 2500)),
+            gesture: None,
+            line: self.character_words(Moment::FollowsWindow, 0.8),
+        })
     }
 
     /// Somebody taps it on the shoulder: it turns and asks. `None`: too often,
@@ -436,6 +517,27 @@ mod tests {
         assert!(!c.is_sulking(at(2)));
         assert!(c.shaken(at(3), Shake::ThrownOff).line.is_some());
         assert!(c.is_sulking(at(4)), "that hurt its pride");
+    }
+
+    #[test]
+    fn runs_after_windows_now_and_then_and_minds_being_squeezed() {
+        let mut runs = 0;
+        let mut c = figure("cheeky.vrm");
+        for minute in 0..200 {
+            let now = at(minute * 60);
+            runs += usize::from(c.follows_window(now).is_some());
+            assert!(c.follows_window(now).is_none(), "not twice in a row");
+        }
+        assert!((5..=40).contains(&runs), "{runs}");
+        assert!(c.wedged_in(at(20_000)).is_some());
+        assert!(c.wedged_in(at(20_010)).is_none(), "says so once");
+        assert!(c.wedged_in(at(20_100)).is_some());
+        let steady = c.steadiness();
+        assert!((400.0..=2200.0).contains(&steady), "{steady}");
+        let kept = c.support_lost(at(20_200), Loss::Stumbled);
+        assert_eq!(kept.face.map(|f| f.0), Some(Expression::Surprised));
+        let fell = c.support_lost(at(20_300), Loss::Seat);
+        assert_ne!(fell.face.map(|f| f.0), Some(Expression::Surprised));
     }
 
     #[test]

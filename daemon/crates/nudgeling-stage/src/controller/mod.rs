@@ -10,6 +10,8 @@ mod locomotion;
 mod peek;
 mod perch;
 mod ride;
+mod squeeze;
+mod stumble;
 #[cfg(test)]
 mod tests;
 mod trip;
@@ -41,8 +43,8 @@ pub enum Event {
     Arrived,
     /// Its window is shaken.
     Shaken(nudgeling_protocol::Shake),
-    /// What it leaned or lay on is gone, and it fell over.
-    SupportLost,
+    /// What it leaned, lay or sat on is gone.
+    SupportLost(nudgeling_protocol::Loss),
     /// Back on the floor after the user carried it; height of the fall in pixels.
     Landed(f32),
     /// Turned into another model.
@@ -99,6 +101,8 @@ pub struct Controller {
     riding: ride::Riding,
     lean: lean::Leaning,
     peek: peek::Peeking,
+    stumbling: Option<stumble::Stumbling>,
+    squeezed: squeeze::Squeezed,
 }
 
 impl fmt::Debug for Controller {
@@ -148,6 +152,8 @@ impl Controller {
             riding: ride::Riding::default(),
             lean: lean::Leaning::default(),
             peek: peek::Peeking::default(),
+            stumbling: None,
+            squeezed: squeeze::Squeezed::default(),
         };
         controller.space.aim(anchor, None);
         controller.sync_position();
@@ -226,7 +232,12 @@ impl Controller {
     /// Stands (or walks) on the floor with nothing important to do.
     #[must_use]
     pub fn is_free(&self) -> bool {
-        !self.busy && !self.is_carried() && self.carry.doll.is_none() && !self.is_seat_bound()
+        !self.busy
+            && !self.is_carried()
+            && self.carry.doll.is_none()
+            && !self.is_seat_bound()
+            && !self.is_stumbling()
+            && !self.is_squeezed()
     }
 
     /// Does it move so much that every frame counts?
@@ -236,6 +247,8 @@ impl Controller {
             || self.busy
             || self.is_carried()
             || self.is_gesturing()
+            || self.is_stumbling()
+            || self.is_squeezed()
             || self.time - self.perch.moved_at < SEAT_RIDE_S
             || (self.perch.state.is_acrobatic() && !self.is_up_behind())
             || self.is_talking()
@@ -315,6 +328,8 @@ impl Controller {
         self.update_locomotion(delta);
         self.update_perch(delta);
         self.update_lean(delta);
+        self.update_stumble(delta);
+        self.update_squeeze(delta);
         self.update_ride(delta);
         self.update_carry(delta);
         self.space.aim(self.anchor, Some(delta));

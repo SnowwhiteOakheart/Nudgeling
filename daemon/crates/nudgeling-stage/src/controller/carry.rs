@@ -46,7 +46,7 @@ pub(super) struct Carrying {
     target: Vec2,
     /// Where the pointer holds the figure; decides which monitor it is on.
     pointer: Vec2,
-    by_user: bool,
+    pub by_user: bool,
     landing_time: f32,
     /// Where to walk after landing.
     pub walk_after: Option<f32>,

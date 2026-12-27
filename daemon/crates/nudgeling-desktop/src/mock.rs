@@ -31,6 +31,7 @@ struct MockState {
     screen_only: bool,
     icons: Vec<DesktopIcon>,
     arranges_icons: bool,
+    is_pressed: bool,
 }
 
 /// Fake desktop that stores windows in memory and records every move.
@@ -50,6 +51,11 @@ impl MockDesktop {
         // A poisoned mutex only means a test panicked mid-update; the data is
         // still usable for diagnostics.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The user holds the primary button, or lets go of it.
+    pub fn hold_primary_button(&self, is_pressed: bool) {
+        self.lock().is_pressed = is_pressed;
     }
 
     /// The icons on the desktop; `arranges`: it keeps them in order by itself.
@@ -279,6 +285,10 @@ impl DesktopAdapter for MockDesktop {
             }
         }
         Ok(())
+    }
+
+    fn primary_button(&self) -> Result<bool> {
+        Ok(self.lock().is_pressed)
     }
 
     fn hit_at(&self, point: ScreenPoint) -> Result<Hit> {

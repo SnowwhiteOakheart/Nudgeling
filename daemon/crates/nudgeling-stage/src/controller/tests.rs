@@ -4,7 +4,8 @@ use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::{
-    Descent, HorizontalDirection, Locomotion, MoodLabel, ScreenRect, Viseme, VisemeFrame, WindowId,
+    Descent, HorizontalDirection, Locomotion, Loss, MoodLabel, ScreenRect, Viseme, VisemeFrame,
+    WindowId,
 };
 
 use super::carry::Carry;
@@ -931,13 +932,107 @@ fn leans_on_a_window_until_it_is_taken_away() {
         );
         run(&mut c, 1.0);
         assert!((wall - 60.0 - c.anchor.x - gap).abs() < 1.0);
-        c.lose_support();
+        c.lose_support(false);
         assert!(c.seated_on().is_none());
         let told = c.take_events();
-        assert!(told.contains(&Event::SupportLost), "{told:?}");
+        assert!(told.contains(&Event::SupportLost(Loss::Fell)), "{told:?}");
         run(&mut c, 8.0);
         assert!(c.is_free(), "on its feet again");
     }
+}
+
+#[test]
+fn stumbles_and_finds_its_feet() {
+    for side in [HorizontalDirection::Left, HorizontalDirection::Right] {
+        let (mut c, seen) = controller_and_rig();
+        c.lean_on(WINDOW, vec2(1500.0, 1540.0), side, false);
+        run(&mut c, 12.0);
+        assert!(c.leans());
+        c.take_events();
+        let from = c.anchor.x;
+        c.lose_support(true);
+        assert_eq!(c.take_events(), [Event::SupportLost(Loss::Stumbled)]);
+        assert!(c.is_stumbling() && !c.is_free());
+        let mut most = 0.0f32;
+        for _ in 0..120 {
+            c.update(DT);
+            most = most.max(seen.borrow().tilt.abs());
+        }
+        assert!(most > 0.1, "sways: {most}");
+        let way = (c.anchor.x - from) * side.sign() as f32;
+        assert!((40.0..200.0).contains(&way), "towards the window: {way}");
+        assert!(c.is_free() && !c.is_carried() && c.anchor.y == 1540.0);
+        let seen = seen.borrow();
+        assert_eq!((seen.tilt, seen.state), (0.0, BodyState::Idle));
+        assert_eq!(seen.hands.2, 0.0);
+    }
+    // Sent away in the middle of it.
+    let mut c = controller();
+    c.lean_on(
+        WINDOW,
+        vec2(1500.0, 1540.0),
+        HorizontalDirection::Left,
+        false,
+    );
+    run(&mut c, 12.0);
+    c.lose_support(true);
+    run(&mut c, 0.3);
+    c.move_to(vec2(1000.0, 0.0), Locomotion::Walk, 400.0);
+    run(&mut c, 0.1);
+    assert!(!c.is_stumbling() && c.is_walking());
+}
+
+#[test]
+fn a_seat_that_is_gone_is_a_loss_and_the_next_window_catches_it() {
+    let mut c = controller();
+    seat_at(&mut c, vec2(1600.0, 500.0));
+    c.take_events();
+    c.lose_support(false);
+    assert_eq!(c.take_events(), [Event::SupportLost(Loss::Seat)]);
+    let below = WindowId(8);
+    c.sit_on(below, vec2(1600.0, 1000.0), false);
+    run(&mut c, 3.0);
+    assert_eq!(c.seated_on(), Some(below));
+    assert_eq!(landings(&c.take_events()), 0, "nobody dropped it");
+}
+
+#[test]
+fn is_squashed_between_two_windows_and_springs_back() {
+    let (mut c, seen) = controller_and_rig();
+    let (x, height) = (c.anchor.x, c.height_px());
+    let squash = || seen.borrow().squash;
+    c.squeeze_between(x - 60.0, x + 0.5 * height);
+    run(&mut c, 0.5);
+    assert!(c.is_squeezed() && !c.is_free());
+    assert!((squash() - 1.0).abs() < 0.01, "still room for its body");
+    assert_eq!(seen.borrow().hands.2, 1.0, "braces itself");
+    let (left, right) = (x - 0.1 * height, x + 0.1 * height);
+    c.squeeze_between(left, right);
+    run(&mut c, 0.5);
+    let narrow = squash();
+    assert!((0.4..0.7).contains(&narrow), "{narrow}");
+    assert!((c.anchor.x - x).abs() < 1.0, "in the middle");
+    c.squeeze_ends();
+    let mut widest = 0.0f32;
+    for _ in 0..240 {
+        c.update(DT);
+        widest = widest.max(squash());
+    }
+    assert!(widest > 1.03, "wobbles: {widest}");
+    assert_eq!(squash(), 1.0);
+    assert!(c.is_free() && seen.borrow().hands.2 == 0.0);
+
+    // Picked up it slips out, and on a window nothing can catch it.
+    c.squeeze_between(left, right);
+    run(&mut c, 0.3);
+    c.pick_up(c.anchor);
+    run(&mut c, 2.0);
+    assert!(!c.is_squeezed());
+    c.let_go();
+    run(&mut c, 3.0);
+    seat_at(&mut c, vec2(1600.0, 500.0));
+    c.squeeze_between(1500.0, 1600.0);
+    assert!(!c.is_squeezed());
 }
 
 #[test]

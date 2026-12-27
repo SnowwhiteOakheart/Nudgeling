@@ -2179,6 +2179,7 @@ mod tests {
         let down = DaemonToStage::LeaveSeat {
             window: nudgeling_protocol::WindowId::FLOOR,
             window_gone: false,
+            stumbles: false,
         };
         let flip = Move::Gesture(Gesture::Backflip);
         let shows = |gesture| DaemonToStage::PlayGesture { gesture };

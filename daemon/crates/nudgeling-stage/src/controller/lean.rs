@@ -1,9 +1,9 @@
 //! Leans against the side of a window: sits on the floor with its back to it,
-//! or stands there casually. Without the window it falls over.
+//! or stands there casually. Without the window it falls over or stumbles.
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{HorizontalDirection, Locomotion, WindowId};
+use nudgeling_protocol::{HorizontalDirection, Locomotion, Loss, WindowId};
 
 use super::perch::Perch;
 use super::{Controller, Event};
@@ -40,7 +40,7 @@ pub(super) struct Leaning {
     sits: bool,
     time: f32,
     /// How far the body is tipped over, also after it got up.
-    tilt: f32,
+    pub tilt: f32,
 }
 
 impl Controller {
@@ -113,22 +113,35 @@ impl Controller {
         })
     }
 
-    /// What it leans or lies on was taken away: it loses its balance.
-    pub fn lose_support(&mut self) {
+    /// What it leans, lies or sits on was taken away: it loses its balance or
+    /// drops. `stumbles`: standing there it finds its feet again.
+    pub fn lose_support(&mut self, stumbles: bool) {
         let side = match self.perch.state {
-            Perch::Lean if self.lean.step != Step::Walk => self.lean.side,
+            Perch::Lean if self.lean.step != Step::Walk => {
+                if stumbles && !self.lean.sits {
+                    self.stumble(self.lean.side);
+                    return;
+                }
+                self.lean.side
+            }
             Perch::Seated if self.perch.lies => self.lies_towards(),
-            _ => {
+            state => {
                 self.leave_seat();
+                if matches!(state, Perch::Seated | Perch::Explore) {
+                    self.events.push(Event::SupportLost(Loss::Seat));
+                }
                 return;
             }
         };
         self.rig.set_body_state(BodyState::Idle);
         self.falls_over(side);
-        self.events.push(Event::SupportLost);
+        self.events.push(Event::SupportLost(Loss::Fell));
     }
 
     pub(super) fn update_lean(&mut self, delta: f32) {
+        if self.is_stumbling() {
+            return;
+        }
         let mut tilt = 0.0;
         if self.perch.state == Perch::Lean {
             self.lean.time += delta;

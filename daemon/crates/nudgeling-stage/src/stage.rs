@@ -1101,7 +1101,9 @@ impl Stage {
             || self.icon_play.is_playing()
             || self.game.is_playing()
             || self.ball.is_playing()
-            || self.corner.is_playing();
+            || self.corner.is_playing()
+            || c.is_squeezed()
+            || c.is_stumbling();
         self.bedtime.update(delta, hands_are_full, c);
         let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
@@ -1236,7 +1238,7 @@ impl Stage {
                         drop_px,
                     });
                 }
-                Event::SupportLost => self.outgoing.push(StageToDaemon::SupportLost),
+                Event::SupportLost(how) => self.outgoing.push(StageToDaemon::SupportLost { how }),
                 Event::Shaken(how) => self.outgoing.push(StageToDaemon::SeatShaken { how }),
                 Event::MealOver { finished } => {
                     self.outgoing.extend(
@@ -1488,6 +1490,8 @@ impl Stage {
         let c = &self.controller;
         let acts = c.busy
             || c.is_carried()
+            || c.is_squeezed()
+            || c.is_stumbling()
             || c.is_eating()
             || self.icon_play.is_playing()
             || self.ball.is_playing()

@@ -149,7 +149,24 @@ pub enum DaemonToStage {
         /// behind, and who leans or lies there loses the balance.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         window_gone: bool,
+        /// Who stood leaning there keeps the balance after a few steps instead of
+        /// falling over.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stumbles: bool,
     },
+
+    /// Two windows close in on it: it braces itself against both and is squashed
+    /// once there is no room left. Sent again whenever one of them moves. It
+    /// counts as busy until [`DaemonToStage::SqueezeEnds`].
+    SqueezeBetween {
+        /// Right edge of the window on its left, desktop x.
+        left: i32,
+        /// Left edge of the window on its right, desktop x.
+        right: i32,
+    },
+
+    /// There is room again after [`DaemonToStage::SqueezeBetween`].
+    SqueezeEnds,
 
     /// Fetch a copy of a desktop icon, look at it and get rid of it. Only the
     /// picture is played with.
@@ -297,6 +314,10 @@ pub enum DaemonToStage {
         ragdoll_falls: bool,
         /// The buddy may push a window when it is bored.
         nudges_windows: bool,
+        /// It takes part when the user drags a window: it runs after it, or is
+        /// caught between two.
+        #[serde(default = "yes")]
+        follows_windows: bool,
         /// It comes closer, watches and jumps about by itself.
         #[serde(default = "yes")]
         lively: bool,
@@ -1769,6 +1790,9 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         nudges_windows: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        follows_windows: Option<bool>,
         /// See `stage_settings`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lively: Option<bool>,
@@ -2037,8 +2061,12 @@ pub enum StageToDaemon {
         how: Shake,
     },
 
-    /// The window it leaned or lay on was taken away and it fell over.
-    SupportLost,
+    /// The window it leaned, lay or sat on was taken away.
+    SupportLost {
+        /// What became of it.
+        #[serde(default, skip_serializing_if = "Loss::is_fall")]
+        how: Loss,
+    },
 
     /// The mouse pointer is waved to and fro right in front of it.
     PointerWaved,
@@ -2518,6 +2546,26 @@ pub enum Ride {
     Balances,
     /// Throws up its arms like on a roller coaster.
     Enjoys,
+}
+
+/// What becomes of it when a window is taken away from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Loss {
+    /// It leaned or lay there and falls over.
+    #[default]
+    Fell,
+    /// It leaned there and keeps its balance after a few steps.
+    Stumbled,
+    /// It sat there and drops.
+    Seat,
+}
+
+impl Loss {
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    fn is_fall(&self) -> bool {
+        *self == Self::Fell
+    }
 }
 
 /// How much its window is shaken.

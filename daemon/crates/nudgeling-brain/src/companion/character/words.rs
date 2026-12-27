@@ -35,6 +35,14 @@ pub enum Moment {
     ThrownOff,
     /// The window it leaned or lay on was taken away.
     SupportLost,
+    /// The same, but it kept its balance.
+    Stumbled,
+    /// The window it sat on was closed or minimized.
+    SeatLost,
+    /// Caught between two windows.
+    Squeezed,
+    /// It runs after a window the user drags.
+    FollowsWindow,
     /// Tapped on the shoulder.
     Tapped,
     /// Poked in its side.
@@ -71,7 +79,7 @@ pub enum Moment {
 
 impl Moment {
     /// All of them.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 31] = [
         Self::Petted,
         Self::TurnsAway,
         Self::Softens,
@@ -83,6 +91,10 @@ impl Moment {
         Self::Shaken,
         Self::ThrownOff,
         Self::SupportLost,
+        Self::Stumbled,
+        Self::SeatLost,
+        Self::Squeezed,
+        Self::FollowsWindow,
         Self::Tapped,
         Self::SidePoked,
         Self::Caressed,

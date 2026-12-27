@@ -169,13 +169,14 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
 | `lie_on_floor` | lie down on its belly at this spot of the floor |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
+| `squeeze_between` / `squeeze_ends` | two windows close in on it, with the edges on its left and right; sent again whenever one moves (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
 | `peek_over_window` | go behind that window and look over its upper edge at `spot`, until `leave_seat`; sent again when the window moves (§4.3) |
 | `play_with_icon` | the picture of a desktop icon as a copy to play with, and where the recycle bin is (§4.4) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
@@ -240,7 +241,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `avatar_clicked` | button + position |
 | `takes_clicks` | the pointer came to the avatar or its menu (`on`) or left them; on change and once a second |
 | `seat_shaken` | `rocks`, `wild`, `thrown_off`: the user shakes the window it sits on |
-| `support_lost` | the window it leaned or lay on was taken away and it fell over |
+| `support_lost` | the window it leaned, lay or sat on was taken away; `how`: `fell` (left out), `stumbled` or `seat` |
 | `pointer_waved` | the pointer goes to and fro in front of its nose |
 | `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, while it goes on, after every try: it jumps for the firefly in vain, then rests |
 | `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
@@ -381,8 +382,17 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   `Percher::lean` finds the nearest side of a window that is there at the height of its back or shoulder, with free floor
   beside it (`find_side`), and sends `lean_on_window`. A window that comes closer pushes it along; one that goes away more
   than 8 px, is minimized, maximized or closed sends `leave_seat` with `window_gone`, and `Controller::lose_support` lets it
-  fall over as a ragdoll and answers `support_lost`. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
+  fall over as a ragdoll and answers `support_lost`. Standing it keeps its balance (`stumbles`, `stumble.rs`) unless the window
+  goes faster than `Companion::steadiness`, which skill raises and tiredness lowers; the speed is measured over 48 ms. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
   the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on its belly on the floor or taskbar, without a window. Console `rest <belly|ground|floor|beside>`.
+* **A seat that is gone**: if the window it sits or lies on is closed or minimized, `Percher::drops` looks for an edge below and sends
+  `sit_on_window` right after `leave_seat`; the stage catches the fall there. Only a drop by the user's hand reports `landed`.
+* **Dragged windows** (`life/drag.rs`, setting `follows_windows`, only while it is lively): a press of the button on a window starts a
+  look at the frame of that window until it is up again. Moved far enough, the figure may run after it (`Companion::follows_window`, at most
+  every 5 minutes) and hops on when it rests. If the figure stands in the gap between that window and another one and the gap gets
+  narrower than 62 % of its height, both edges go to the stage, whose `squeeze.rs` braces the hands and squashes the picture
+  (`Rig::set_squash`). It ends with more room, with hardly any, after 20 s, or 6 s after the button is up. Without
+  `primary_button` (Linux) nothing of this happens. No title is read and nothing is kept.
 * **Shadows and light**: `shadows.rs` puts soft ellipses (`PropShape::Soft`) just behind the figure where it touches
   something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the
   dark. The daemon takes the hour and, on Windows, whether apps are set to dark (`DesktopAdapter::prefers_dark`).

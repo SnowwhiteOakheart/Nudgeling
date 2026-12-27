@@ -139,7 +139,7 @@ impl Controller {
         self.sit_on(WindowId::FLOOR, vec2(at.x, floor), true);
     }
 
-    /// The user let go above a window: it lands on the edge, not on the floor.
+    /// It falls above a window: it lands on the edge, not on the floor.
     fn drop_onto(&mut self, window: WindowId, seat: Vec2) {
         self.perch.window = window;
         self.perch.seat = seat;
@@ -166,8 +166,10 @@ impl Controller {
         } else {
             self.jump();
         }
-        self.events
-            .push(Event::Landed(self.carry.body.drop_height()));
+        if self.carry.by_user {
+            self.events
+                .push(Event::Landed(self.carry.body.drop_height()));
+        }
     }
 
     /// Where its seat is right now, or would be.

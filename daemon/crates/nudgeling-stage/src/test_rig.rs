@@ -36,6 +36,8 @@ pub struct Seen {
     pub wishes: std::collections::BTreeMap<String, bool>,
     pub talking: bool,
     pub tilt: f32,
+    /// 0 until it was squashed.
+    pub squash: f32,
 }
 
 #[derive(Debug)]
@@ -156,6 +158,9 @@ impl Rig for TestRig {
     fn set_swing(&mut self, _: f32) {}
     fn set_tilt(&mut self, angle: f32) {
         self.seen.borrow_mut().tilt = angle;
+    }
+    fn set_squash(&mut self, width: f32) {
+        self.seen.borrow_mut().squash = width;
     }
     fn set_airborne(&mut self, airborne: bool) {
         self.seen.borrow_mut().airborne = airborne;

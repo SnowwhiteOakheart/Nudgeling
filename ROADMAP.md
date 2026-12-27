@@ -8,6 +8,7 @@ Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), ho
 All of this passes its tests, but only with played parts, made-up files or pictures. Somebody has to try it.
 
 **The figure on the real desktop**
+- dragged windows: whether it runs after them at the right moments, and how being squeezed, stumbling and landing on the next window feel
 - the character: whether its growth over weeks feels right
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 

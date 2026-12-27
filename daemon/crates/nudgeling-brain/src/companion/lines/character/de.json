@@ -83,6 +83,38 @@
       "affectionate": ["Autsch … du hast mich gar nicht gesehen, oder?", "Uff! Schon gut, nichts passiert."],
       "shy": ["Oh … Entschuldigung, ich hab nicht aufgepasst.", "Tut mir leid … stand ich im Weg?"]
     },
+    "stumbled": {
+      "cheeky": ["Ha! Daneben!"],
+      "cocky": ["Alles unter Kontrolle."],
+      "proud": ["Ich falle nicht. Ich schreite."],
+      "moody": ["Muss das sein?"],
+      "affectionate": ["Huch! Fast wäre ich hingefallen."],
+      "shy": ["Puh … gerade noch."]
+    },
+    "seat_lost": {
+      "cheeky": ["Hey, da saß jemand!"],
+      "cocky": ["Weicher Abgang, was?"],
+      "proud": ["Das war mein Thron!"],
+      "moody": ["Na toll. Platz weg."],
+      "affectionate": ["Oh, mein Lieblingsplatz …"],
+      "shy": ["Oh … war ich im Weg?"]
+    },
+    "squeezed": {
+      "cheeky": ["He! Ich drück zurück!"],
+      "cocky": ["Pah, das halte ich locker!"],
+      "proud": ["Etwas mehr Platz, bitte!"],
+      "moody": ["Eng. Zu eng!"],
+      "affectionate": ["Uff … wird das eine Umarmung?"],
+      "shy": ["Iiek! Zu eng … bitte …"]
+    },
+    "follows_window": {
+      "cheeky": ["Warte, ich will mit!"],
+      "cocky": ["Das hole ich locker ein!"],
+      "proud": ["Nicht ohne mich!"],
+      "moody": ["Jetzt haut es auch noch ab …"],
+      "affectionate": ["Nimmst du mich mit?"],
+      "shy": ["Darf ich … auch mit?"]
+    },
     "tapped": {
       "cheeky": ["Ja? Eintritt kostet extra.", "Hinter dir! … Nein? Schade."],
       "proud": ["Du hast meine Aufmerksamkeit. Nutze sie weise.", "Ja, bitte?"],

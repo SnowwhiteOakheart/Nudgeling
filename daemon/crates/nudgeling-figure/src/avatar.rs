@@ -105,6 +105,8 @@ pub struct Avatar {
     sway: f32,
     swing: f32,
     tilt: f32,
+    /// Share of its usual width.
+    squash: f32,
 }
 
 impl Avatar {
@@ -193,6 +195,7 @@ impl Avatar {
             sway: 0.0,
             swing: 0.0,
             tilt: 0.0,
+            squash: 1.0,
             model,
             skeleton,
             body,
@@ -231,6 +234,17 @@ impl Avatar {
     /// Model space -> world. Swings around the grip point while carried.
     fn root(&self) -> Affine3A {
         self.upright_root() * self.tumble.place(self.height)
+    }
+
+    /// Pressed together around its feet: what is drawn, not how it moves.
+    fn squashed(&self) -> Affine3A {
+        if self.squash == 1.0 {
+            return Affine3A::IDENTITY;
+        }
+        let size = Vec3::new(self.squash, self.squash.powf(-SQUASH_LIFTS), 1.0);
+        Affine3A::from_translation(self.position)
+            * Affine3A::from_scale(size)
+            * Affine3A::from_translation(-self.position)
     }
 
     /// The same as if it was not turned over.
@@ -422,19 +436,24 @@ impl Rig for Avatar {
             upright.max = upright.max.lerp(low.max, share);
         }
         let turn = Quat::from_rotation_z(-self.tilt);
-        Aabb::of(&upright.corners().map(|p| self.position + turn * p)).unwrap_or(upright)
+        let squashed = self.squashed();
+        let corners = upright.corners();
+        Aabb::of(&corners.map(|p| squashed.transform_point3(self.position + turn * p)))
+            .unwrap_or(upright)
     }
 
     fn visible_aabb(&self) -> Aabb {
         let body = self.world_aabb();
-        let root = self.root();
+        let root = self.squashed() * self.root();
         self.outline
             .and_then(|o| Aabb::of(&o.corners().map(|c| root.transform_point3(c))))
             .map_or(body, |o| body.merge(o.grow(self.height * FLESH)))
     }
 
     fn shape(&self) -> Vec<Vec<Vec3>> {
-        let pieces = self.shape.posed(&self.skeleton.globals, &self.root());
+        let pieces = self
+            .shape
+            .posed(&self.skeleton.globals, &(self.squashed() * self.root()));
         if pieces.is_empty() {
             vec![self.visible_aabb().corners().to_vec()]
         } else {
@@ -677,6 +696,14 @@ impl Rig for Avatar {
         self.tilt = angle;
     }
 
+    fn set_squash(&mut self, width: f32) {
+        self.squash = if width.is_finite() {
+            width.clamp(0.2, 2.0)
+        } else {
+            1.0
+        };
+    }
+
     fn set_talking(&mut self, talking: bool) {
         self.talking = talking;
         self.play();
@@ -749,6 +776,7 @@ impl Rig for Avatar {
                 let point = Aabb { min: at, max: at };
                 Some(all.map_or(point, |a: Aabb| a.merge(point)))
             });
+        let root = self.squashed() * root;
         self.pose.root = root;
         self.pose.globals.copy_from_slice(&self.skeleton.globals);
         self.pose.blush = match self.cheeks.get() {
@@ -767,6 +795,8 @@ impl Rig for Avatar {
         &self.model
     }
 }
+/// How much of the lost width goes into its height.
+const SQUASH_LIFTS: f32 = 0.22;
 /// From the wrist to the middle of the hand, in body heights.
 const HALF_HAND: f32 = 0.045;
 

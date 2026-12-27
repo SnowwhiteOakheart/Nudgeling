@@ -12,8 +12,8 @@ use nudgeling_brain::companion::Now;
 use nudgeling_brain::companion::play::{Prank, Tease};
 use nudgeling_desktop::{DesktopIcon, Hit, WindowInfo};
 use nudgeling_protocol::{
-    ChaseState, DaemonToStage, Gesture, Locomotion, LookTarget, ScreenPoint, ScreenRect, Shake,
-    WindowId,
+    ChaseState, DaemonToStage, Gesture, Locomotion, LookTarget, Loss, ScreenPoint, ScreenRect,
+    Shake, WindowId,
 };
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
@@ -171,16 +171,20 @@ impl Life {
         self.react(reaction);
     }
 
-    /// Its window was taken away and it fell over.
-    pub(crate) fn support_lost(&self) {
+    /// Its window was taken away from it.
+    pub(crate) fn support_lost(&self, how: Loss) {
         let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
-        self.makes(Noise::Oof);
-        let reaction = lock(&self.companion).support_lost(now);
+        self.makes(if how == Loss::Fell {
+            Noise::Oof
+        } else {
+            Noise::Whoa
+        });
+        let reaction = lock(&self.companion).support_lost(now, how);
         self.react(reaction);
     }
 
-    fn is_occupied(&self) -> bool {
+    pub(super) fn is_occupied(&self) -> bool {
         self.pastimes.doing().is_some() || self.acts_charades()
     }
 

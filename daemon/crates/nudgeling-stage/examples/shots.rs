@@ -356,6 +356,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "lean_on_window", "window": 7, "at": {"x": 1000, "y": 1040}, "side": side, "sits": sits}))?;
                 s.play(7.0);
             }
+            // Its window is pulled away and it finds its feet again: "stumble@0.4" is
+            // 0.4 s later. Two windows with 100, 60 or 40 px between them:
+            // "squeeze_60"; "squeeze_out" springs back.
+            _ if name.starts_with("stumble@") => {
+                let seconds: f32 = name.trim_start_matches("stumble@").parse()?;
+                s.tell(json!({"type": "lean_on_window", "window": 7, "at": {"x": 1000, "y": 1040}, "side": "right"}))?;
+                s.play(7.0);
+                s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true, "stumbles": true}))?;
+                s.play(seconds);
+            }
+            _ if name.starts_with("squeeze_") => {
+                let x = (s.stage.window().x as f32 + s.stage.ui().figure.center().x) as i32;
+                let gap = name.trim_start_matches("squeeze_").parse().unwrap_or(40);
+                let (left, right) = (x - gap / 2, x + gap / 2);
+                s.tell(json!({"type": "squeeze_between", "left": left, "right": right}))?;
+                s.play(0.8);
+                if name == "squeeze_out" {
+                    s.tell(json!({"type": "squeeze_ends"}))?;
+                    s.play(0.16);
+                }
+                println!("walls at {left} and {right}");
+            }
             "firefly" => {
                 s.tell(json!({"type": "chase_pointer", "seconds": 40, "firefly": true}))?;
                 s.play(1.2);

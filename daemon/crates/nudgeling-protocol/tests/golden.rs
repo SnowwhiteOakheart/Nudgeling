@@ -5,16 +5,19 @@
 //! here fails, either fix the regression or bump `PROTOCOL_VERSION` and update
 //! the stage in the same change.
 
+// The settings are one long `json!`.
+#![recursion_limit = "256"]
+
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
     BallRole, BallState, BallThrow, BlossomColor, BoardMoment, BoardResult, CarryState, CatchItem,
     CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice,
     Film, FirstItem, FirstPhoto, FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand,
     HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language,
-    Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
-    NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Posture, QuietHours, Ride, ScreenPoint,
-    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, StageGame,
-    StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme,
+    Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton,
+    MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Posture, QuietHours, Ride,
+    ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem,
+    StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind, TouchZone, UiLanguage, Viseme,
     VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -410,6 +413,7 @@ fn stage_settings() {
         &DaemonToStage::StageSettings {
             ragdoll_falls: true,
             nudges_windows: false,
+            follows_windows: false,
             lively: true,
             microphone: true,
             remembers_talks: true,
@@ -453,7 +457,7 @@ fn stage_settings() {
             figure_voice: Some(FigureVoice::OnoAnna),
         },
         json!({
-            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "lively": true,
+            "type": "stage_settings", "ragdoll_falls": true, "nudges_windows": false, "follows_windows": false, "lively": true,
             "microphone": true, "remembers_talks": true, "lean_graphics": true, "quiet_hours": {"from": 1320, "to": 480},
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
@@ -470,6 +474,7 @@ fn stage_settings() {
         &StageToDaemon::ChangeSettings {
             ragdoll_falls: None,
             nudges_windows: None,
+            follows_windows: Some(true),
             lively: None,
             microphone: Some(false),
             remembers_talks: None,
@@ -509,7 +514,7 @@ fn stage_settings() {
             figure_voice: Some(FigureVoice::Ryan),
         },
         json!({
-            "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
+            "type": "change_settings", "follows_windows": true, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
             "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
@@ -1290,6 +1295,7 @@ fn sitting_on_windows() {
         &DaemonToStage::LeaveSeat {
             window,
             window_gone: false,
+            stumbles: false,
         },
         json!({"type": "leave_seat", "window": 4242}),
     );
@@ -1297,9 +1303,26 @@ fn sitting_on_windows() {
         &DaemonToStage::LeaveSeat {
             window,
             window_gone: true,
+            stumbles: false,
         },
         json!({"type": "leave_seat", "window": 4242, "window_gone": true}),
     );
+    assert_daemon(
+        &DaemonToStage::LeaveSeat {
+            window,
+            window_gone: true,
+            stumbles: true,
+        },
+        json!({"type": "leave_seat", "window": 4242, "window_gone": true, "stumbles": true}),
+    );
+    assert_daemon(
+        &DaemonToStage::SqueezeBetween {
+            left: -20,
+            right: 130,
+        },
+        json!({"type": "squeeze_between", "left": -20, "right": 130}),
+    );
+    assert_daemon(&DaemonToStage::SqueezeEnds, json!({"type": "squeeze_ends"}));
     assert_daemon(
         &DaemonToStage::SitOnWindow {
             window,
@@ -2040,7 +2063,16 @@ fn playing_without_a_menu() {
             json!({"type": "seat_shaken", "how": name}),
         );
     }
-    assert_stage(&StageToDaemon::SupportLost, json!({"type": "support_lost"}));
+    for (how, wire) in [
+        (Loss::Fell, json!({"type": "support_lost"})),
+        (
+            Loss::Stumbled,
+            json!({"type": "support_lost", "how": "stumbled"}),
+        ),
+        (Loss::Seat, json!({"type": "support_lost", "how": "seat"})),
+    ] {
+        assert_stage(&StageToDaemon::SupportLost { how }, wire);
+    }
     assert_stage(
         &StageToDaemon::PointerWaved,
         json!({"type": "pointer_waved"}),

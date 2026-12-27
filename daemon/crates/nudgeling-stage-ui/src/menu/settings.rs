@@ -444,6 +444,10 @@ impl Menu {
         self.toggle(ui, view, events, nudges, settings.nudges_windows, |c| {
             &mut c.nudges_windows
         });
+        let follows = (T::FollowWindows, T::FollowWindowsHelp);
+        self.toggle(ui, view, events, follows, settings.follows_windows, |c| {
+            &mut c.follows_windows
+        });
         let mischief = (T::Mischief, T::MischiefHelp);
         self.toggle(ui, view, events, mischief, settings.mischief, |c| {
             &mut c.mischief

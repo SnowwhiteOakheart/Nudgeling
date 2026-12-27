@@ -83,6 +83,38 @@
       "affectionate": ["Aïe … tu ne savais pas que j'étais là, hein ?", "Ouf ! Ça va, rien de grave."],
       "shy": ["Oh … pardon, je ne faisais pas attention.", "Pardon … je gênais ?"]
     },
+    "stumbled": {
+      "cheeky": ["Ha ! Raté !"],
+      "cocky": ["Tout est sous contrôle."],
+      "proud": ["Je ne tombe pas. Je défile."],
+      "moody": ["C'était nécessaire ?"],
+      "affectionate": ["Oups ! J'ai failli tomber."],
+      "shy": ["Ouf … c'était juste."]
+    },
+    "seat_lost": {
+      "cheeky": ["Hé, il y avait quelqu'un !"],
+      "cocky": ["Belle sortie, non ?"],
+      "proud": ["C'était mon trône !"],
+      "moody": ["Super. Plus de place."],
+      "affectionate": ["Oh, mon coin préféré …"],
+      "shy": ["Oh … je gênais ?"]
+    },
+    "squeezed": {
+      "cheeky": ["Hé ! Je pousse aussi !"],
+      "cocky": ["Pff, je tiens ça sans effort !"],
+      "proud": ["Un peu plus de place, je vous prie !"],
+      "moody": ["Serré. Trop serré !"],
+      "affectionate": ["Ouf … c'est un câlin ?"],
+      "shy": ["Iiik ! Trop serré … pitié …"]
+    },
+    "follows_window": {
+      "cheeky": ["Attends, je viens !"],
+      "cocky": ["Je le rattrape sans problème !"],
+      "proud": ["Pas sans moi !"],
+      "moody": ["Et maintenant il se sauve …"],
+      "affectionate": ["Tu m'emmènes ?"],
+      "shy": ["Je peux … venir aussi ?"]
+    },
     "tapped": {
       "cheeky": ["Oui ? L'entrée est en supplément.", "Derrière toi ! … Non ? Dommage."],
       "proud": ["Tu as toute mon attention. Fais-en bon usage.", "Oui, je t'écoute ?"],

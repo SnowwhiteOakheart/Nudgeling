@@ -367,6 +367,8 @@ texts! {
     Load: "Laden …", "Load …";
     MoreDances: "Mehr Tänze", "More dances";
     MoreDancesHelp: "Acht weitere aus dem Internet.\nQuelle und Lizenz siehst du vorher.", "Eight more from the internet.\nYou see source and license first.";
+    FollowWindows: "Bei gezogenen Fenstern mitmachen", "Join in when you drag windows";
+    FollowWindowsHelp: "Läuft ab und zu einem Fenster hinterher, das du ziehst, und springt auf.\nSchiebst du zwei Fenster zusammen, klemmt sie dazwischen fest.", "Now and then runs after a window you drag and hops on.\nPush two windows together and it gets caught in between.";
     NudgeWindows: "Fenster anstupsen", "Nudge windows";
     NudgeWindowsHelp: "Schiebt ab und zu ein Fenster.\nManchmal macht es eins kurz schmaler oder lugt dahinter hervor. Höchstens zweimal pro Stunde.", "Pushes a window now and then.\nSometimes it makes one narrower for a while or peeks over it. At most twice an hour.";
     Lively: "Lebhaft", "Lively";

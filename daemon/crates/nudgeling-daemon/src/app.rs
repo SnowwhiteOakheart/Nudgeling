@@ -2987,6 +2987,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::ChangeSettings {
                 ragdoll_falls,
                 nudges_windows,
+                follows_windows,
                 lively,
                 microphone,
                 remembers_talks,
@@ -3033,6 +3034,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 let changed = ctx.change_settings(|s| {
                     s.ragdoll_falls = ragdoll_falls.unwrap_or(s.ragdoll_falls);
                     s.nudges_windows = nudges_windows.unwrap_or(s.nudges_windows);
+                    s.follows_windows = follows_windows.unwrap_or(s.follows_windows);
                     s.lively = lively.unwrap_or(s.lively);
                     s.microphone = microphone.unwrap_or(s.microphone);
                     s.remembers_talks = remembers_talks.unwrap_or(s.remembers_talks);
@@ -3266,7 +3268,7 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::StopReading => ctx.notepad.stop_reading(),
             StageToDaemon::UndoSheetWork { id } => ctx.notepad.undo(id),
             StageToDaemon::Rhythm { hits, beats } => ctx.life.rhythm_over(hits, beats),
-            StageToDaemon::SupportLost => ctx.life.support_lost(),
+            StageToDaemon::SupportLost { how } => ctx.life.support_lost(how),
             StageToDaemon::PointerWaved => ctx.life.waved_at(),
             StageToDaemon::Chase { state } => ctx.life.chased(state),
             StageToDaemon::HideAndSeek { state } => ctx.life.hid(state),
@@ -3536,6 +3538,7 @@ async fn watch_pointer(
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut last = None;
     let mut knock = Knock::default();
+    let mut was_down = false;
     loop {
         tokio::select! {
             () = shutdown.cancelled() => return,
@@ -3563,6 +3566,12 @@ async fn watch_pointer(
         let Ok((position, is_down)) = seen else {
             continue;
         };
+        let is_new = is_down && !was_down;
+        if is_new {
+            let life = life.clone();
+            tokio::spawn(async move { life.grabbed(position).await });
+        }
+        was_down = is_down;
         // Only where a short click was, and only for this moment.
         if let Some(at) = knock.hears(tokio::time::Instant::now(), is_down, position) {
             let life = life.clone();

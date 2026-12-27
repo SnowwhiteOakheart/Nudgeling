@@ -15,15 +15,20 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Mit einem Sprachmodell denken sich Freunde zusammen Geschichten aus und reden über Filme und Bücher, die sie noch nicht hatten, auch beim Tee oder beim Angeln. Darf deine Figur nachschlagen, suchen sie im Internet nach Filmen und Büchern; über dich steht nichts in dieser Suche.
 - Deine Figur kommentiert die Züge, wenn du mit ihr Tic-Tac-Toe oder Vier gewinnt spielst: eine freche oft, eine schüchterne selten.
 - Deine Figur schaut auf ihrem eigenen Sofa fern: Sie sitzt dort mit Popcorn, lehnt sich zurück oder liegt auf dem Bauch, von selbst, über das Rad unter „Beschäftigen“ oder wenn du „Schau fern“ sagst. Kommt Besuch, sitzen die beiden nebeneinander und reden über den Film oder etwas anderes.
+- Ziehst du ein Fenster an deiner Figur vorbei, läuft sie ihm ab und zu hinterher und springt auf, sobald es ruht. Neugierige und verspielte machen das öfter, müde nie.
+- Schiebst du zwei Fenster zusammen und deine Figur steht dazwischen, stemmt sie sich gegen beide, wird zusammengedrückt und federt wieder in Form. Das und das Hinterherlaufen kannst du unter Einstellungen, Verhalten ausschalten.
 
 ### Changed
 
+- Schließt oder minimierst du das Fenster, auf dem deine Figur sitzt, landet sie auf dem nächsten Fenster darunter, statt bis auf den Boden zu fallen.
+- Ziehst du das Fenster weg, an dem deine Figur im Stehen lehnt, fängt sie sich meistens mit ein paar schnellen Schritten. Nur ein kräftiger Ruck wirft sie um, eher wenn sie müde ist und später, wenn sie gut in Akrobatik ist.
 - Ein Freund sieht beim Besuch deine Figur an und nicht mehr deinen Mauszeiger, und deine Figur sieht zurück, solange sie reden.
 - Deine Figur sieht nicht mehr in Nudgelings eigenen Datenordner, weitere Schlüssel- und Passwortdateien bleiben zu, und Verknüpfungen oder Netzlaufwerken zu einem anderen Computer folgt sie nicht.
 - Nachdem du ein Sprachmodell im Internet benutzt hast, bleibt der volle Zugriff aus, bis du ihn wieder einschaltest.
 
 ### Fixed
 
+- Deine Figur reagiert jetzt auch, wenn das Fenster geschlossen oder minimiert wird, auf dem sie sitzt.
 - Beim Lesen hält deine Figur das Buch mit beiden Händen von außen, statt hindurchzugreifen, und blättert jede Seite mit der Hand um.
 - Beim Zuschauen hält deine Figur den Eimer fest, nimmt das Popcorn mit den Fingern und führt es zum Mund, und ihre Hände umfassen den Controller.
 - Deine Figur hält die Teetasse am Henkel, umfasst die Angel mit beiden Händen und tippt mit gebeugten Fingern.

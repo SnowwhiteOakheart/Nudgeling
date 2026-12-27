@@ -33,7 +33,9 @@ says no and may gently push your pointer aside. Annoyed, it flings it to the edg
 A tap on the shoulder makes it turn to you, a poke in the side tickles, slow strokes over its head calm it.
 **Play with it** without any menu: shake the window it sits on, wave the pointer in front of its nose, or click a free spot of the
 desktop, and it comes to look. A click on the title bar of a window brings it up there.
-It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it falls over.
+It sits, lies and leans on your windows by itself, or when you ask. Pull the one away it leans on, and it
+stumbles or, after a hard jerk, falls over. Drag a window past it, and now and then it runs after it and hops on. Push two windows
+together with it in between, and it gets squashed until there is room again.
 **Carry it** by dragging: it dangles from the hand or foot you
 hold, and let go above a window it sits down there. **Right-click** it (or click it with
 the middle button) and a wheel opens around it, with a field to write in below. Just type: Enter sends, Shift+Enter starts a new line.
@@ -95,7 +97,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
   `.vrm` files go into the folder that "Add your own figures …" opens. "More figures" there lists those of the
   collection [otakusoul-data](https://github.com/SnowwhiteOakheart/otakusoul-data): search a name, press "Load …", read size,
   maker and licence, agree, and your companion changes into it. Loaded figures lie in the same folder; delete the file to get rid of one.
-* **Behavior:** nudging windows (off at first), how lively it is, visitors, pranks (off at first; icons it swaps go back by themselves), staying on one
+* **Behavior:** nudging windows (off at first), joining in when you drag windows, how lively it is, visitors, pranks (off at first; icons it swaps go back by themselves), staying on one
   monitor, strict needs, dancing to music, and watching you play.
 * **Daily life:** quiet hours, the morning summary, the evening chat, the weather, and whether it notices battery and load.
 * **Voice and sound:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.

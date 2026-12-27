@@ -83,6 +83,38 @@
       "affectionate": ["Ouch … you didn't see me there, did you?", "Oof! It's all right, nothing happened."],
       "shy": ["Oh … sorry, I wasn't paying attention.", "I'm sorry … was I in the way?"]
     },
+    "stumbled": {
+      "cheeky": ["Ha! Missed me!"],
+      "cocky": ["Everything under control."],
+      "proud": ["I don't fall. I stride."],
+      "moody": ["Was that necessary?"],
+      "affectionate": ["Whoops! I almost fell over."],
+      "shy": ["Phew … that was close."]
+    },
+    "seat_lost": {
+      "cheeky": ["Hey, somebody was sitting there!"],
+      "cocky": ["Smooth exit, right?"],
+      "proud": ["That was my throne!"],
+      "moody": ["Great. There goes my seat."],
+      "affectionate": ["Oh, my favorite spot …"],
+      "shy": ["Oh … was I in the way?"]
+    },
+    "squeezed": {
+      "cheeky": ["Hey! I'm pushing back!"],
+      "cocky": ["Pah, I can hold this easily!"],
+      "proud": ["A little more room, please!"],
+      "moody": ["Tight. Too tight!"],
+      "affectionate": ["Oof … is this a hug?"],
+      "shy": ["Eek! Too tight … please …"]
+    },
+    "follows_window": {
+      "cheeky": ["Wait, I'm coming too!"],
+      "cocky": ["I'll catch that easily!"],
+      "proud": ["Not without me!"],
+      "moody": ["Now it's running away as well …"],
+      "affectionate": ["Will you take me along?"],
+      "shy": ["May I … come too?"]
+    },
     "tapped": {
       "cheeky": ["Yes? Entry costs extra.", "Behind you! … No? Pity."],
       "proud": ["You have my attention. Use it wisely.", "Yes, please?"],

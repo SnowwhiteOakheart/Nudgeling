@@ -16,10 +16,13 @@ Your companion treats windows as furniture. It knows where they are, which one i
 | ![Snowwhite leans against a window and pushes it across the desktop.](videos/push.webp) | **Nudges windows.** It walks up to a window and really pushes it aside. This is off at first: switch it on under Settings → Behavior → Nudge windows. |
 | ![Snowwhite sits on the title bar of a window.](videos/sit.webp) | **Sits on title bars.** Drag it above a window and let go, or say "Sit down". |
 | ![Snowwhite jumps onto the title bar that was clicked.](videos/title.webp) | **Comes to you.** Click the title bar of a window and it hops up there. |
-| ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. |
+| ![A window is dragged while Snowwhite sits on it.](videos/ride.webp) | **Rides along** when you drag the window it sits on. Now and then it also runs after a window you drag past it and hops on. |
 | ![Snowwhite hammers a hook into the title bar and climbs down a rope.](videos/rope.webp) | **Gets down again** by jumping, climbing or abseiling on a rope with its own hook. |
 | ![Snowwhite looks over the top edge of a window.](videos/peek.webp) | **Peeks out** from behind a window when it is bored. |
 | ![Snowwhite's huge head looks in from the corner of the screen.](videos/corner.webp) | **Looks in from a corner**, giant and curious. A click shoos it away. |
+
+Windows can surprise it, too. Close the one it sits on and it lands on the next one below. Pull the one away it leans on and it
+stumbles, or falls over if you jerk. Push two windows together and it gets squashed in between, then springs back into shape.
 
 You can also ask it to make a window bigger or smaller, or to let it fill the screen (this needs a language model). With **Ctrl+Alt+U** it stands behind
 your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely.

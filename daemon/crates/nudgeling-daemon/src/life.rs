@@ -7,6 +7,7 @@
 //! typing. In the quiet hours it sleeps and starts nothing by itself. Alarms are
 //! the user's own wish and always ring.
 
+mod drag;
 mod mischief;
 
 use std::collections::HashSet;
@@ -659,6 +660,8 @@ pub struct Life {
     reading: Arc<AtomicU64>,
     /// The icons it moved.
     untidy: Arc<Mutex<mischief::Untidy>>,
+    /// It has an eye on a window the user drags.
+    watches_drag: Arc<AtomicBool>,
 }
 
 /// What it notices of the user's work.
@@ -760,6 +763,7 @@ impl Life {
             reaches: Arc::default(),
             reading: Arc::default(),
             untidy: Arc::default(),
+            watches_drag: Arc::default(),
         }
     }
 
@@ -1491,6 +1495,8 @@ impl Life {
             let posture = DaemonToStage::SetPosture {
                 posture: companion.posture(now, mood),
             };
+            #[allow(clippy::cast_possible_truncation)]
+            self.percher.set_steadiness(companion.steadiness() as i32);
             let ride = DaemonToStage::SetRide {
                 how: companion.ride(),
             };

@@ -83,6 +83,38 @@
       "affectionate": ["Ai … você nem me viu, né?", "Ufa! Tudo bem, não foi nada."],
       "shy": ["Ah … desculpa, eu não prestei atenção.", "Foi mal … eu estava no caminho?"]
     },
+    "stumbled": {
+      "cheeky": ["Ha! Falhou!"],
+      "cocky": ["Tudo sob controle."],
+      "proud": ["Eu não caio. Eu desfilo."],
+      "moody": ["Precisava disso?"],
+      "affectionate": ["Opa! Quase caí."],
+      "shy": ["Ufa … foi por pouco."]
+    },
+    "seat_lost": {
+      "cheeky": ["Ei, tinha alguém sentado aí!"],
+      "cocky": ["Saída elegante, não foi?"],
+      "proud": ["Aquele era o meu trono!"],
+      "moody": ["Ótimo. Lá se foi o lugar."],
+      "affectionate": ["Ah, meu cantinho preferido …"],
+      "shy": ["Ah … eu estava atrapalhando?"]
+    },
+    "squeezed": {
+      "cheeky": ["Ei! Eu também empurro!"],
+      "cocky": ["Ah, isso eu seguro fácil!"],
+      "proud": ["Um pouco mais de espaço, por favor!"],
+      "moody": ["Apertado. Apertado demais!"],
+      "affectionate": ["Uf … isso é um abraço?"],
+      "shy": ["Ai! Muito apertado … por favor …"]
+    },
+    "follows_window": {
+      "cheeky": ["Espera, eu também vou!"],
+      "cocky": ["Isso eu alcanço fácil!"],
+      "proud": ["Sem mim, não!"],
+      "moody": ["Agora ainda foge …"],
+      "affectionate": ["Você me leva junto?"],
+      "shy": ["Posso … ir também?"]
+    },
     "tapped": {
       "cheeky": ["Pois não? A entrada é paga à parte.", "Atrás de você! … Não? Que pena."],
       "proud": ["Você tem a minha atenção. Use com sabedoria.", "Sim, pois não?"],

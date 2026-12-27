@@ -281,6 +281,12 @@ pub trait Rig {
     /// Tips the whole figure over around its feet, in radians (positive = head
     /// to screen-right).
     fn set_tilt(&mut self, angle: f32);
+    /// Squashed from both sides to this share of its width, and a little taller
+    /// for it; 1 = as usual. Only the picture: joints and targets stay where
+    /// they would be without.
+    fn set_squash(&mut self, width: f32) {
+        let _ = width;
+    }
     fn set_talking(&mut self, talking: bool);
     /// Nothing below its feet, whatever it does there: wings have to beat.
     fn set_airborne(&mut self, airborne: bool) {
