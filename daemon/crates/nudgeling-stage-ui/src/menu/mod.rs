@@ -20,7 +20,8 @@ mod weather;
 use std::time::Duration;
 
 use egui::{
-    Area, Context, CornerRadius, Id, Key, Modifiers, Order, Pos2, Rect, Stroke, Vec2, pos2, vec2,
+    Area, Context, CornerRadius, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Stroke,
+    Vec2, pos2, vec2,
 };
 use nudgeling_protocol::{AudioUse, KeyUse, UiLanguage};
 
@@ -219,6 +220,16 @@ pub fn place(size: Vec2, body: Rect, area: Rect) -> Pos2 {
         at.x = body.left() - GAP - size.x;
     }
     at.clamp(area.min, (area.max - size).max(area.min))
+}
+
+/// Where the menu goes: where the user has put it, otherwise beside the figure.
+/// Never beyond the screen, also not behind the taskbar.
+fn corner(size: Vec2, input: &UiInput) -> Pos2 {
+    let screen = input.screen;
+    match input.menu_at {
+        Some(at) => at.clamp(screen.min, (screen.max - size).max(screen.min)),
+        None => place(size, input.body, screen),
+    }
 }
 
 /// Width of everything in the panel.
@@ -549,7 +560,7 @@ impl Menu {
         let size = self
             .size
             .unwrap_or(vec2(width(self.page) + 2.0 * MARGIN.x, 360.0));
-        let at = place(size, input.body, input.area);
+        let at = corner(size, input);
         let shown = Area::new(Id::unique("nudgeling-menu"))
             .order(Order::Middle)
             .fixed_pos(at)
@@ -557,7 +568,7 @@ impl Menu {
             .fade_in(false)
             .show(ctx, |ui| {
                 // The area remembers its size; a longer page may grow.
-                ui.set_max_height(input.area.height());
+                ui.set_max_height(input.screen.height());
                 egui::Frame::new()
                     .fill(BACK)
                     .stroke(Stroke::new(1.0, EDGE))
@@ -580,7 +591,7 @@ impl Menu {
         let mut rect = shown.response.rect;
         // Placed with the size of the last frame: move what is already drawn
         // if the panel changed, or it would stick out for one frame.
-        let shift = place(rect.size(), input.body, input.area) - rect.min;
+        let shift = corner(rect.size(), input) - rect.min;
         if shift != Vec2::ZERO {
             let transform = egui::emath::TSTransform::from_translation(shift);
             ctx.transform_layer_shapes(shown.response.layer_id, transform);
@@ -654,7 +665,7 @@ impl Menu {
                     Page::Notepad => NOTEPAD_HEIGHT,
                     _ => PAGE_HEIGHT,
                 };
-                page_height(view.input.area.height() - self.around, most)
+                page_height(view.input.screen.height() - self.around, most)
             })
             .auto_shrink([false, self.whole_pages || !is_setting]);
         if std::mem::take(&mut self.fresh_page) {
@@ -695,7 +706,7 @@ impl Menu {
 
     fn header(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let button = vec2(28.0, 34.0);
-        ui.horizontal(|ui| {
+        let head = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let back = widgets::icon_button(ui, view.t(T::Back), Kind::Flat, button, |p, r| {
                 draw::chevron(p, r.center(), 6.0, -1.0, Stroke::new(2.0, TEXT));
@@ -722,6 +733,30 @@ impl Menu {
                 self.close(events);
             }
         });
+        // Between the buttons it can be taken and moved.
+        let grip = head.response.rect.shrink2(vec2(button.x + 8.0, 0.0));
+        let held = ui.interact(grip, Id::unique("menu-grip"), Sense::drag());
+        let color = if held.hovered() || held.dragged() {
+            ui.ctx().set_cursor_icon(if held.dragged() {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::Grab
+            });
+            TEXT
+        } else {
+            TEXT.gamma_multiply(0.35)
+        };
+        for i in 0..6_u8 {
+            let at = vec2(f32::from(i % 3) * 5.0 - 15.0, f32::from(i / 3) * 5.0 - 2.5);
+            ui.painter()
+                .circle_filled(grip.right_center() + at, 1.3, color);
+        }
+        if held.drag_started() {
+            events.push(UiEvent::MenuGrabbed);
+        }
+        if held.drag_stopped() {
+            events.push(UiEvent::MenuDropped);
+        }
     }
 
     fn think(&mut self, ctx: &Context, now: f64, events: &mut Vec<UiEvent>) {
@@ -760,6 +795,22 @@ mod tests {
             let at = bubble_place(size, body.center_top(), body, AREA);
             assert!(AREA.contains_rect(Rect::from_min_size(at, size)));
         }
+    }
+
+    #[test]
+    fn menu_stays_on_the_screen_wherever_it_is_put() {
+        let size = vec2(362.0, 560.0);
+        let put = |x, y| {
+            let input = UiInput {
+                screen: AREA,
+                menu_at: Some(pos2(x, y)),
+                ..UiInput::default()
+            };
+            corner(size, &input)
+        };
+        assert_eq!(put(300.0, 100.0), pos2(300.0, 100.0));
+        assert_eq!(put(300.0, 650.0), pos2(300.0, 160.0), "not too low");
+        assert_eq!(put(-90.0, -20.0), pos2(0.0, 0.0));
     }
 
     #[test]

@@ -511,6 +511,11 @@ pub struct UiInput {
     pub body: Rect,
     /// Visible part of the window; panels stay inside.
     pub area: Rect,
+    /// The monitor down to its taskbar, also beyond the window: the menu may be
+    /// anywhere on it, the window grows for it.
+    pub screen: Rect,
+    /// Where the user has put the menu (its corner); `None`: beside the figure.
+    pub menu_at: Option<Pos2>,
     /// The daemon is there.
     pub connected: bool,
     /// Last `stage_settings`.
@@ -593,6 +598,8 @@ impl Default for UiInput {
             anchor: body.center_top(),
             body,
             area,
+            screen: area,
+            menu_at: None,
             face: None,
             connected: false,
             settings: Settings::default(),
@@ -748,6 +755,10 @@ pub enum UiEvent {
     QuitRequested,
     /// The menu closed, however it happened.
     MenuClosed,
+    /// The user holds the menu at its head and moves it.
+    MenuGrabbed,
+    /// And lets it go.
+    MenuDropped,
 }
 
 /// [`QuietHours`] that can be a field of a `Default` struct.

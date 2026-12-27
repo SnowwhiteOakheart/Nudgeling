@@ -318,7 +318,7 @@ impl Menu {
 
     fn sheet_text(&mut self, ui: &mut egui::Ui, view: &View<'_>) {
         let room = super::page_height(
-            view.input.area.height() - self.around,
+            view.input.screen.height() - self.around,
             super::NOTEPAD_HEIGHT,
         );
         let height = (room - ROWS).max(LEAST_HEIGHT);

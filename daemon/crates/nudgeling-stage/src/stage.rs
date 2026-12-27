@@ -42,6 +42,7 @@ use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
 use crate::light::Ambience;
 use crate::meal::Meal;
+use crate::menu_place::MenuPlace;
 use crate::options::Options;
 use crate::pastime::Pastime;
 use crate::paths::data_dir;
@@ -183,6 +184,7 @@ pub struct Stage {
     monitors: Vec<Monitor>,
     ui: UiModel,
     is_menu_open: bool,
+    menu_place: MenuPlace,
     /// Its face looks different now; so long until the settings show that.
     face_due: Option<f32>,
     /// The ring of actions around the figure.
@@ -274,6 +276,7 @@ impl Stage {
             monitors,
             ui,
             is_menu_open: false,
+            menu_place: MenuPlace::default(),
             face_due: None,
             ring: Ring::default(),
             is_behind: false,
@@ -385,6 +388,12 @@ impl Stage {
     #[must_use]
     pub fn hidden_by(&self) -> Option<ScreenRect> {
         self.controller.hidden_by()
+    }
+
+    /// Where the menu was drawn (window pixels).
+    pub(crate) fn set_menu_rect(&mut self, rect: Option<Rect>) {
+        let window = self.controller.space.window().min;
+        self.menu_place.shown(rect.map(|rect| rect.moved(window)));
     }
 
     pub(crate) fn board_scene(
@@ -637,7 +646,10 @@ impl Stage {
 
     fn act_on(&mut self, event: UiEvent) {
         match event {
+            UiEvent::MenuGrabbed => self.menu_place.grab(self.controller.pointer),
+            UiEvent::MenuDropped => self.menu_place.drop_it(),
             UiEvent::MenuClosed => {
+                self.menu_place = MenuPlace::default();
                 self.is_menu_open = false;
                 self.keep_keys();
             }
@@ -906,6 +918,7 @@ impl Stage {
         if self.is_menu_open {
             self.keep_keys();
             self.is_menu_open = false;
+            self.menu_place = MenuPlace::default();
             self.commands.push_back(UiCommand::CloseMenu);
         }
     }
@@ -1118,6 +1131,10 @@ impl Stage {
         let more = more.or(self.toss.area());
         if let Some(area) = more.or(self.pastime.area(c)) {
             c.space.show_also(Some(area));
+        }
+        self.menu_place.carry(c.pointer);
+        if let Some(area) = self.menu_place.needs(&c.space.layout) {
+            c.space.show_this_too(area);
         }
         let has_room = !self.bedtime.is_playing()
             && !self.closeup.is_playing()
@@ -1432,6 +1449,10 @@ impl Stage {
         ui.area = c
             .space
             .visible_area(head.map_or(c.anchor, |head| head.center()));
+        let window = c.space.window().min;
+        let at = head.map_or(c.anchor, |head| head.center());
+        ui.screen = self.menu_place.screen(&c.space.layout, at).moved(-window);
+        ui.menu_at = self.menu_place.at().map(|at| at - window);
         ui.is_behind = self.is_behind;
         ui.food = self.meal.view(c);
         ui.icon = self.icon_play.view(c);

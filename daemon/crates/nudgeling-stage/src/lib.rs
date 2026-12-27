@@ -35,6 +35,7 @@ pub mod layout;
 pub mod ledge;
 pub mod light;
 pub mod meal;
+pub mod menu_place;
 pub mod options;
 pub mod pastime;
 pub mod paths;

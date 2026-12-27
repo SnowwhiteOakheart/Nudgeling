@@ -185,6 +185,11 @@ impl Space {
         self.also = area;
     }
 
+    /// The same for one more area, beside what [`Self::show_also`] set.
+    pub fn show_this_too(&mut self, area: Rect) {
+        self.also = Some(self.also.map_or(area, |also| also.union(&area)));
+    }
+
     /// From now on the window shows exactly this area, wherever the figure is,
     /// and the camera stands in front of `eye` (desktop pixels).
     pub fn pin(&mut self, area: Rect, eye: Vec2) {

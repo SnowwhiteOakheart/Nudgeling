@@ -84,7 +84,7 @@ fn matches<'a>(typed: &str, words: impl Iterator<Item = &'a str>) -> bool {
 impl Menu {
     pub(super) fn side(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         ui.spacing_mut().item_spacing.y = 2.0;
-        if view.input.area.height() >= FACE_NEEDS {
+        if view.input.screen.height() >= FACE_NEEDS {
             self.face(ui, view);
             ui.add_space(8.0);
         }

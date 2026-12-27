@@ -1616,3 +1616,39 @@ fn sees_a_pointer_waved_before_its_nose() {
     let elsewhere = nose - vec2(900.0, 300.0);
     assert_eq!(wave(&mut stage, elsewhere, 0.35), (0, 0));
 }
+
+#[test]
+fn the_window_grows_for_a_menu_that_is_moved() {
+    let mut stage = stage();
+    run(&mut stage, 1.0);
+    stage.on_ui(UiEvent::MenuWanted(Page::System));
+    let window = stage.controller.space.window();
+    let menu = Rect::at(vec2(40.0, 60.0), vec2(500.0, 400.0));
+    stage.set_menu_rect(Some(menu));
+    stage.controller.pointer = window.min + vec2(100.0, 70.0);
+    stage.on_ui(UiEvent::MenuGrabbed);
+    let to = vec2(600.0, 300.0);
+    for _ in 0..3 {
+        stage.update(DT, Some(to));
+    }
+    let grown = stage.controller.space.window();
+    let screen = stage.controller.space.layout.screen_at(to);
+    assert!(grown.min.x <= screen.min.x && grown.max.x >= screen.max.x);
+    let at = stage.ui().menu_at.expect("moved") + grown.min;
+    assert!((at - (to - vec2(60.0, 10.0))).length() < 0.01, "{at}");
+    assert!(stage.ui().screen.max.y + grown.min.y <= PRIMARY.floor);
+
+    stage.set_menu_rect(Some(Rect::at(at - grown.min, menu.size())));
+    stage.on_ui(UiEvent::MenuDropped);
+    stage.update(DT, Some(vec2(2000.0, 900.0)));
+    let kept = stage.controller.space.window();
+    assert!(kept.encloses(&Rect::at(at, menu.size())), "{kept:?}");
+    let now = stage.ui().menu_at.expect("stays") + kept.min;
+    assert!((now - at).length() < 0.01, "stays where it was put");
+
+    stage.on_ui(UiEvent::MenuClosed);
+    stage.set_menu_rect(None);
+    run(&mut stage, 0.1);
+    assert!(stage.ui().menu_at.is_none(), "next time beside the figure");
+    assert!(stage.controller.space.window().size().x < grown.size().x);
+}

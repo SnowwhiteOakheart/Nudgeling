@@ -29,6 +29,7 @@ fn input(language: UiLanguage) -> UiInput {
     };
     UiInput {
         area,
+        screen: area,
         // Outside, on the left.
         body: Rect::from_min_size(egui::pos2(-20.0, 0.0), vec2(10.0, 10.0)),
         connected: true,

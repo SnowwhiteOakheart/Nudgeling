@@ -184,6 +184,12 @@ impl Ui {
         self.menu.is_open()
     }
 
+    /// Where it was drawn last.
+    #[must_use]
+    pub fn menu_rect(&self) -> Option<Rect> {
+        self.menu.rect()
+    }
+
     /// The page the menu shows.
     #[must_use]
     pub fn page(&self) -> Page {

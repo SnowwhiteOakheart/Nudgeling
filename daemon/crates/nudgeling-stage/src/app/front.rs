@@ -104,6 +104,10 @@ impl Front {
             max: glam::vec2(r.max.x, r.max.y) * points,
         });
         stage.set_panels(panels.collect());
+        stage.set_menu_rect(self.ui.menu_rect().map(|r| Rect {
+            min: glam::vec2(r.min.x, r.min.y) * points,
+            max: glam::vec2(r.max.x, r.max.y) * points,
+        }));
         output
     }
 
@@ -223,6 +227,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         anchor: body.center_top(),
         body,
         area: rect(model.area),
+        screen: rect(model.screen),
+        menu_at: model.menu_at.map(|at| to_points(at, points)),
         connected: model.online,
         settings: model
             .settings
@@ -383,5 +389,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OpenDataFolder => UiEvent::OpenDataFolder,
         E::QuitRequested => UiEvent::QuitWanted,
         E::MenuClosed => UiEvent::MenuClosed,
+        E::MenuGrabbed => UiEvent::MenuGrabbed,
+        E::MenuDropped => UiEvent::MenuDropped,
     })
 }

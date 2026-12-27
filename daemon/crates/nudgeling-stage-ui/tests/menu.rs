@@ -2104,3 +2104,33 @@ fn escape_leaves_the_sheet_first_and_then_the_page() {
     h.run_ok();
     assert!(events(&mut h).contains(&UiEvent::RingWanted));
 }
+
+#[test]
+fn the_menu_is_taken_at_its_head_and_goes_where_it_is_put() {
+    let mut h = open(input(), Page::Figure);
+    let rect = h.state().ui.menu_rect().expect("open");
+    // In the head, between the title and the button that closes it.
+    let head = pos2(rect.right() - 90.0, rect.top() + 32.0);
+    h.hover_at(head);
+    h.drag_at(head);
+    h.run_steps(2);
+    h.hover_at(head + vec2(-60.0, 40.0));
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [UiEvent::MenuGrabbed]);
+    h.drop_at(head + vec2(-60.0, 40.0));
+    h.run_steps(2);
+    assert_eq!(events(&mut h), [UiEvent::MenuDropped]);
+
+    h.state_mut().input.menu_at = Some(pos2(20.0, 30.0));
+    h.run_steps(3);
+    assert_eq!(
+        h.state().ui.menu_rect().expect("open").min,
+        pos2(20.0, 30.0)
+    );
+    // Too low: it moves up until all of it can be seen.
+    h.state_mut().input.menu_at = Some(pos2(20.0, 5000.0));
+    h.run_steps(3);
+    let rect = h.state().ui.menu_rect().expect("open");
+    let screen = h.state().input.screen;
+    assert!(screen.contains_rect(rect) && rect.bottom() > screen.bottom() - 1.0);
+}

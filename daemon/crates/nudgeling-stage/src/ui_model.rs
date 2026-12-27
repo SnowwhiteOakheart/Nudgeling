@@ -26,6 +26,10 @@ pub struct UiModel {
     pub figure: Rect,
     /// Part of the window on the figure's monitor; everything stays inside.
     pub area: Rect,
+    /// That monitor down to its taskbar, window pixels, also beyond the window.
+    pub screen: Rect,
+    /// Where the user has put the menu, window pixels.
+    pub menu_at: Option<Vec2>,
     /// Scale of that monitor, 1.0 = 100 %.
     pub scale: f32,
     pub food: Option<FoodInHand>,
@@ -259,6 +263,9 @@ pub enum UiCommand {
 pub enum UiEvent {
     /// The menu closed, however it happened.
     MenuClosed,
+    /// The user moves the menu from now on.
+    MenuGrabbed,
+    MenuDropped,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
     /// `forget_memory`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
