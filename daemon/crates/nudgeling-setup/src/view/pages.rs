@@ -8,7 +8,7 @@ use nudgeling_stage_ui::widgets::{Button, Kind, card, row, switch, text};
 
 use super::parts::{bar, choice, portrait, size, time_left};
 use super::{Assistant, warn_if};
-use crate::catalog::{Backend, Brain, LIBRARIES, LIBRARIES_TITLE, Plan, Voice};
+use crate::catalog::{Backend, Brain, LIBRARIES, LIBRARIES_TITLE, Plan, Role, Voice};
 use crate::config::suggested_model;
 use crate::job::Step;
 
@@ -40,6 +40,13 @@ impl Assistant {
                 let button = Button::new(name, Kind::Choice).selected(is_chosen);
                 if button.sized(ui, vec2(100.0, 32.0)).clicked() {
                     self.wishes.ui_language = language;
+                    if self.before.settings.is_none() {
+                        // Somebody new wants to talk in it as well.
+                        self.wishes.figure_language = match language {
+                            UiLanguage::De => Language::De,
+                            UiLanguage::En => Language::En,
+                        };
+                    }
                 }
             }
         });
@@ -176,13 +183,12 @@ impl Assistant {
             ),
         ];
         for (brain, title, help) in options {
-            let plan = Plan {
-                brain,
-                voice: Voice::Off,
-                ears: false,
-                ..self.plan
-            };
-            let bytes: u64 = plan.models().iter().map(|m| m.file.size).sum();
+            // With the voice as it is: that decides whether there is room for eyes.
+            let models = Plan { brain, ..self.plan }.models();
+            let bytes: u64 = (models.iter())
+                .filter(|m| matches!(m.role, Role::Mind | Role::Eyes))
+                .map(|m| m.file.size)
+                .sum();
             let note = if bytes > 0 {
                 size(bytes, german)
             } else {
@@ -281,6 +287,14 @@ impl Assistant {
             words.push_str(self.t(
                 "Das ist zu viel für deine Karte, es würde sehr langsam oder gar nicht laufen.",
                 "That is too much for your card, it would be very slow or not run at all.",
+            ));
+        }
+        if fits && self.plan.has_mind() && !self.plan.sees() {
+            words.push(' ');
+            words.push_str(self.t(
+                "Damit es auch Fenster und Bilder ansehen kann, reicht er so nicht; ohne Stimme oder Ohren \
+                 vielleicht schon.",
+                "It is not enough to look at windows and pictures as well; without voice or ears it may be.",
             ));
         }
         text(ui, &words, warn_if(!fits), SMALL_PX);
@@ -700,9 +714,9 @@ impl Assistant {
         text(
             ui,
             self.t(
-                "Rechtsklick auf die Figur öffnet ihr Menü. Diesen Assistenten findest du im Startmenü als \
+                "Rechtsklick auf die Figur öffnet ihr Rad. Diesen Assistenten findest du im Startmenü als \
                  „Nudgeling einrichten“, wenn du später andere Modelle möchtest.",
-                "Right-click the figure to open its menu. You find this assistant in the start menu as “Set up \
+                "Right-click the figure to open its wheel. You find this assistant in the start menu as “Set up \
                  Nudgeling” if you want other models later.",
             ),
             DIM,

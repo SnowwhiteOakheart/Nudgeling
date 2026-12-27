@@ -92,6 +92,7 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     if cli.uninstall {
         return uninstall(cli, &me);
     }
+    install::clean_up(&std::env::temp_dir());
     let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
     let installation = installation(cli, &me)?;
     let hardware = Hardware::look();
@@ -124,7 +125,7 @@ fn places(cli: &Cli) -> anyhow::Result<Places> {
 
 /// What this file brings along, if it is the installer.
 fn installation(cli: &Cli, me: &Path) -> anyhow::Result<Option<Installation>> {
-    let Some(archive) = install::payload(me)? else {
+    let Some(payload) = install::payload(me)? else {
         return Ok(None);
     };
     let places = places(cli)?;
@@ -134,7 +135,7 @@ fn installation(cli: &Cli, me: &Path) -> anyhow::Result<Option<Installation>> {
         .or_else(|| install::installed_folder(&places))
         .unwrap_or_else(install::default_folder);
     Ok(Some(Installation {
-        archive: Arc::new(archive),
+        payload: Arc::new(payload),
         folder,
         on_desktop: install::is_on_desktop(&places),
         places,
@@ -203,7 +204,12 @@ fn without_window(
         "a provider needs the window, for its key"
     );
     let backend = cli.backend.unwrap_or(hardware.backend);
-    let mut plan = Plan::recommended(hardware.memory(), backend);
+    let best = Plan::recommended(hardware.memory(), backend);
+    let mut plan = before.plan(best);
+    if plan.brain == Brain::Provider {
+        // Its key is only asked for in the window.
+        plan.brain = best.brain;
+    }
     plan.brain = cli.brain.unwrap_or(plan.brain);
     plan.voice = cli.voice.unwrap_or(plan.voice);
     plan.ears &= !cli.no_ears;
@@ -257,7 +263,7 @@ fn uninstall(cli: &Cli, me: &Path) -> anyhow::Result<()> {
             }
         }
         let copy =
-            std::env::temp_dir().join(format!("nudgeling-remove-{}.exe", std::process::id()));
+            std::env::temp_dir().join(format!("{}{}.exe", install::REMOVER, std::process::id()));
         std::fs::copy(me, &copy).with_context(|| format!("cannot write {}", copy.display()))?;
         let mut command = std::process::Command::new(copy);
         command.arg("--uninstall").arg("--folder").arg(&folder);
@@ -307,8 +313,8 @@ fn ask(ui: UiLanguage, data_dir: &Path) -> Option<bool> {
     };
     while is_running() {
         let words = ui.pick(
-            "Nudgeling läuft noch. Bitte beende es zuerst (Rechtsklick auf die Figur, „Beenden“).",
-            "Nudgeling is still running. Please quit it first (right-click the figure, “Quit”).",
+            "Nudgeling läuft noch. Bitte beende es zuerst (Rechtsklick auf die Figur, „Platz machen“, „Beenden“).",
+            "Nudgeling is still running. Please quit it first (right-click the figure, “Make room”, “Quit”).",
         );
         if question(words.into(), MessageButtons::OkCancel) != MessageDialogResult::Ok {
             return None;

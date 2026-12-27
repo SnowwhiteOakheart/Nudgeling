@@ -56,6 +56,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Bei Vier gewinnt und Tic-Tac-Toe leuchten nur noch Felder auf, die du wirklich benutzen kannst.
 - Haare und Kleidung schwingen bei jeder Bildrate gleich.
 - Lädst du einen Freund ein und niemand kann kommen, sagt dir deine Figur Bescheid.
+- Der Einrichtungsassistent behält Sprachmodell, Stimme und Ohren, die du früher gewählt hast, und sagt, wenn der Platz zum Ansehen von Bildern nicht reicht.
+- Ein unterbrochener Download zeigt sofort, wie weit er war, und fängt von selbst neu an, wenn es nicht weitergeht.
+- Du kannst die Einrichtung abbrechen, während Microsofts Bibliotheken installiert werden, und eine Aktualisierung entfernt die Verknüpfung auf dem Desktop, wenn du den Haken wegnimmst.
+- Bei zwei Grafikkarten benutzen Sprachmodell und Stimme beide die ausgewählte.
+- Das Installationsprogramm ist kleiner.
 
 ## [0.8.0] - 2026-12-26
 

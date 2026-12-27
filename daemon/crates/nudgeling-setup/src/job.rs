@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use tokio_util::sync::CancellationToken;
@@ -18,7 +18,7 @@ use nudgeling_daemon::unpack;
 #[derive(Debug, Clone)]
 pub struct Installation {
     /// See [`install::payload`].
-    pub archive: Arc<Vec<u8>>,
+    pub payload: Arc<install::Payload>,
     pub folder: PathBuf,
     pub places: Places,
     pub on_desktop: bool,
@@ -210,7 +210,7 @@ impl Worker {
             self.show(Step::Installing);
             let is_german = order.wishes.ui_language == nudgeling_protocol::UiLanguage::De;
             if !install::install(
-                &it.archive,
+                &it.payload,
                 &it.folder,
                 &it.places,
                 it.on_desktop,
@@ -242,22 +242,18 @@ impl Worker {
             models.push((model, path));
         }
         self.show(Step::Writing);
-        let programs = [order.plan.mind_runtime(), order.plan.speech_runtime()];
-        let card = order
-            .card
-            .as_deref()
-            .filter(|_| order.plan.backend == Backend::Vulkan)
-            .and_then(|name| {
-                let program = programs.into_iter().flatten().next()?;
-                hardware::vulkan_card(&program.program(&order.data_dir), name)
-            });
+        let card_of = |runtime: Option<&'static Runtime>| {
+            let name = (order.card.as_deref()).filter(|_| order.plan.backend == Backend::Vulkan)?;
+            hardware::vulkan_card(&runtime?.program(&order.data_dir), name)
+        };
         let outcome = Outcome {
             plan: order.plan,
             provider: order.provider.as_ref(),
             wishes: order.wishes,
             figure: order.figure.as_deref(),
             models,
-            card,
+            mind_card: card_of(order.plan.mind_runtime()),
+            speech_card: card_of(order.plan.speech_runtime()),
         };
         let stamp = jiff::ZonedDateTime::now()
             .strftime("%Y-%m-%d-%H%M%S")
@@ -281,10 +277,20 @@ impl Worker {
         }
         self.show(Step::Libraries);
         // It asks for administrator rights by itself.
-        let status = std::process::Command::new(&target)
+        let mut installer = std::process::Command::new(&target)
             .args(["/install", "/passive", "/norestart"])
-            .status()
+            .spawn()
             .with_context(|| LIBRARIES_TITLE.to_owned())?;
+        let status = loop {
+            if let Some(status) = installer.try_wait()? {
+                break status;
+            }
+            if self.cancel.is_cancelled() {
+                // It has a window of its own, where it can be ended.
+                return Ok(false);
+            }
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        };
         // Its code also differs from 0 if a restart is due or a newer version
         // is there, so only the result counts.
         if !nudgeling_desktop::has_cpp_runtime() {
@@ -383,14 +389,16 @@ impl Worker {
         self.show(Step::Loading(title));
         self.measured = (Instant::now(), 0);
         let cancel = self.cancel.clone();
-        let mut last = None;
+        let there = download::arrived(wanted.target);
         let result = download::fetch(http, wanted, &cancel, &mut |bytes| {
-            // What was there already is no speed.
-            if last.is_none() {
+            // What was there already is only looked at, which is no speed.
+            if bytes <= there {
                 self.measured = (Instant::now(), bytes);
+                lock(&self.progress).done = self.before + bytes;
+                (self.wake)();
+            } else {
+                self.report(bytes);
             }
-            last = Some(bytes);
-            self.report(bytes);
         })
         .await;
         match result {

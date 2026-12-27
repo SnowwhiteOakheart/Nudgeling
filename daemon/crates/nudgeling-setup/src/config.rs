@@ -154,6 +154,70 @@ impl Before {
     }
 }
 
+impl Before {
+    /// What runs now, as far as it is something that can be chosen here;
+    /// `best` for the rest and for somebody new.
+    #[must_use]
+    pub fn plan(&self, best: Plan) -> Plan {
+        let Some(voice) = &self.voice else {
+            return best;
+        };
+        let name = |role| {
+            let path = self.path_of(role)?;
+            Some(path.file_name()?.to_string_lossy().into_owned())
+        };
+        let (mind, speech, ears) = (name(Role::Mind), name(Role::Voice), name(Role::Ears));
+        let is_remote = voice.remote.is_allowed() && !voice.remote.first.model.is_empty();
+        let is_untouched = mind.is_none() && speech.is_none() && ears.is_none() && !is_remote;
+        if is_untouched && voice.llm.enabled {
+            return best;
+        }
+        let brings = |plan: &Plan, role: Role, name: &str| {
+            let models = plan.models();
+            models.iter().any(|m| m.role == role && m.name == name)
+        };
+        let brain = match mind {
+            Some(name) => [Brain::Gemma, Brain::GemmaSmall, Brain::Qwen]
+                .into_iter()
+                .find(|brain| {
+                    brings(
+                        &Plan {
+                            brain: *brain,
+                            ..best
+                        },
+                        Role::Mind,
+                        &name,
+                    )
+                })
+                .unwrap_or(best.brain),
+            None if is_remote => Brain::Provider,
+            None if voice.llm.enabled => best.brain,
+            None => Brain::None,
+        };
+        let speech = speech.map_or(Voice::Off, |name| {
+            [Voice::Large, Voice::Small]
+                .into_iter()
+                .find(|voice| {
+                    brings(
+                        &Plan {
+                            voice: *voice,
+                            ..best
+                        },
+                        Role::Voice,
+                        &name,
+                    )
+                })
+                .unwrap_or(best.voice)
+        });
+        Plan {
+            brain,
+            voice: speech,
+            ears: ears.is_some(),
+            ..best
+        }
+    }
+}
+
 /// Everything that is written at the end.
 #[derive(Debug)]
 pub struct Outcome<'a> {
@@ -163,8 +227,10 @@ pub struct Outcome<'a> {
     pub figure: Option<&'a str>,
     /// Every model of the plan and where it is.
     pub models: Vec<(&'static Model, PathBuf)>,
-    /// See [`VoiceConfig`], only for Vulkan.
-    pub card: Option<u32>,
+    /// See [`VoiceConfig`], only for Vulkan. Each program counts the cards in
+    /// its own order.
+    pub mind_card: Option<u32>,
+    pub speech_card: Option<u32>,
 }
 
 impl Outcome<'_> {
@@ -205,7 +271,7 @@ impl Outcome<'_> {
         } else {
             0
         };
-        llm.card = self.card;
+        llm.card = self.mind_card;
 
         let remote = &mut config.remote;
         if !keeps_remote {
@@ -242,7 +308,7 @@ impl Outcome<'_> {
                     .filter(|voice| !voice.is_empty())
                     .unwrap_or(fresh.tts.voice),
                 port: port(config.tts.port, fresh.tts.port),
-                card: self.card,
+                card: self.speech_card,
             }
         };
         config.stt = if plan.ears {
@@ -250,7 +316,7 @@ impl Outcome<'_> {
                 server,
                 model: self.path(Role::Ears),
                 port: port(config.stt.port, fresh.stt.port),
-                card: self.card,
+                card: self.speech_card,
                 ..SpeechServerConfig::default()
             }
         } else {
@@ -318,7 +384,8 @@ mod tests {
                 .into_iter()
                 .map(|m| (m, m.path(Path::new("D:/data"))))
                 .collect(),
-            card: None,
+            mind_card: None,
+            speech_card: None,
         }
     }
 
@@ -370,6 +437,46 @@ mod tests {
         assert!(!config.remote.is_allowed(), "nothing leaves the computer");
         assert_eq!((config.llm.port, config.tts.port), (47_830, 47_831));
         assert_eq!(config.persona.name, "Mia");
+    }
+
+    #[test]
+    fn what_was_chosen_stays_chosen() {
+        let best = Plan::recommended(24 * GIB, Backend::Cuda);
+        assert_eq!(Before::default().plan(best), best);
+        let folder = Path::new("D:/data");
+        let provider = Provider {
+            api: RemoteApi::Anthropic,
+            url: String::new(),
+            model: "m".into(),
+            key: String::new(),
+        };
+        for (brain, voice, ears) in [
+            (Brain::Qwen, Voice::Small, true),
+            (Brain::GemmaSmall, Voice::Off, false),
+            (Brain::None, Voice::Off, false),
+            (Brain::None, Voice::Large, false),
+            (Brain::Provider, Voice::Off, true),
+        ] {
+            let plan = Plan {
+                brain,
+                voice,
+                ears,
+                ..best
+            };
+            let provider = (brain == Brain::Provider).then_some(&provider);
+            let config = outcome(plan, provider).voice_config(VoiceConfig::default(), folder);
+            let before = Before {
+                voice: Some(config),
+                ..Before::default()
+            };
+            assert_eq!(before.plan(best), plan);
+        }
+        // Nobody has chosen anything here yet.
+        let before = Before {
+            voice: Some(VoiceConfig::default()),
+            ..Before::default()
+        };
+        assert_eq!(before.plan(best), best);
     }
 
     #[test]

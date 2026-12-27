@@ -51,7 +51,9 @@ impl Failure {
                 status.is_server_error()
                     || matches!(
                         *status,
-                        StatusCode::TOO_MANY_REQUESTS | StatusCode::REQUEST_TIMEOUT
+                        StatusCode::TOO_MANY_REQUESTS
+                            | StatusCode::REQUEST_TIMEOUT
+                            | StatusCode::RANGE_NOT_SATISFIABLE
                     )
             }
             _ => false,
@@ -94,11 +96,17 @@ pub fn is_there(path: &Path, size: u64) -> bool {
 /// If it cannot be read.
 pub fn checksum(path: &Path, cancel: &CancellationToken) -> std::io::Result<Option<String>> {
     let mut hasher = Sha256::new();
-    Ok(feed(&mut hasher, path, cancel)?.then(|| hex(hasher)))
+    Ok(feed(&mut hasher, path, cancel, &mut |_| {})?.then(|| hex(hasher)))
 }
 
 /// `false` if cancelled.
-fn feed(hasher: &mut Sha256, path: &Path, cancel: &CancellationToken) -> std::io::Result<bool> {
+fn feed(
+    hasher: &mut Sha256,
+    path: &Path,
+    cancel: &CancellationToken,
+    report: &mut dyn FnMut(u64),
+) -> std::io::Result<bool> {
+    let mut done = 0;
     let mut file = File::open(path)?;
     let mut buffer = vec![0; 1 << 20];
     loop {
@@ -107,7 +115,11 @@ fn feed(hasher: &mut Sha256, path: &Path, cancel: &CancellationToken) -> std::io
         }
         match file.read(&mut buffer)? {
             0 => return Ok(true),
-            read => hasher.update(&buffer[..read]),
+            read => {
+                hasher.update(&buffer[..read]);
+                done += read as u64;
+                report(done);
+            }
         }
     }
 }
@@ -126,7 +138,21 @@ fn part_of(target: &Path) -> PathBuf {
     name.into()
 }
 
-/// Gets the file unless it is there. `report` hears how many bytes there are.
+/// How much of the file is there from an earlier time.
+#[must_use]
+pub fn arrived(target: &Path) -> u64 {
+    length(&part_of(target))
+}
+
+/// What of a file is on the disk, and its checksum so far.
+#[derive(Default)]
+struct Arrived {
+    hasher: Sha256,
+    bytes: u64,
+}
+
+/// Gets the file unless it is there. `report` hears how many bytes there are,
+/// also while it looks through what arrived earlier.
 /// Blocks its thread while it writes.
 ///
 /// # Errors
@@ -145,9 +171,11 @@ pub async fn fetch(
         std::fs::create_dir_all(folder).map_err(Failure::disk(folder))?;
     }
     let mut failed = 0;
+    // Kept between the attempts: some files have several gigabytes.
+    let mut arrived = Arrived::default();
     loop {
         let before = length(&part_of(wanted.target));
-        match attempt(http, wanted, cancel, report).await {
+        match attempt(http, wanted, cancel, report, &mut arrived).await {
             Ok(()) => return Ok(()),
             Err(err) if !err.is_passing() => return Err(err),
             Err(err) => {
@@ -176,17 +204,22 @@ async fn attempt(
     wanted: Wanted<'_>,
     cancel: &CancellationToken,
     report: &mut (dyn FnMut(u64) + Send),
+    arrived: &mut Arrived,
 ) -> Result<(), Failure> {
     let part = part_of(wanted.target);
-    let mut hasher = Sha256::new();
-    let mut have = length(&part);
-    if have > wanted.size {
-        have = 0;
-    } else if have > 0 && !feed(&mut hasher, &part, cancel).map_err(Failure::disk(&part))? {
-        return Err(Failure::Cancelled);
+    let there = length(&part);
+    if there > wanted.size {
+        *arrived = Arrived::default();
+    } else if there != arrived.bytes {
+        *arrived = Arrived::default();
+        if !feed(&mut arrived.hasher, &part, cancel, report).map_err(Failure::disk(&part))? {
+            return Err(Failure::Cancelled);
+        }
+        arrived.bytes = there;
     }
-    report(have);
-    if have < wanted.size {
+    report(arrived.bytes);
+    if arrived.bytes < wanted.size {
+        let have = arrived.bytes;
         let mut request = http.get(wanted.url);
         if have > 0 {
             request = request.header(RANGE, format!("bytes={have}-"));
@@ -197,17 +230,21 @@ async fn attempt(
         };
         match response.status() {
             StatusCode::PARTIAL_CONTENT if have > 0 => {}
-            StatusCode::OK => {
-                have = 0;
-                hasher = Sha256::new();
+            StatusCode::OK => *arrived = Arrived::default(),
+            status => {
+                if status == StatusCode::RANGE_NOT_SATISFIABLE {
+                    // It does not go on from there, so it starts over.
+                    std::fs::remove_file(&part).map_err(Failure::disk(&part))?;
+                    *arrived = Arrived::default();
+                }
+                return Err(Failure::Refused(status));
             }
-            status => return Err(Failure::Refused(status)),
         }
         let mut file = OpenOptions::new()
             .create(true)
             .write(true)
-            .truncate(have == 0)
-            .append(have > 0)
+            .truncate(arrived.bytes == 0)
+            .append(arrived.bytes > 0)
             .open(&part)
             .map_err(Failure::disk(&part))?;
         let mut stream = response.bytes_stream();
@@ -219,20 +256,22 @@ async fn attempt(
             let Some(bytes) = bytes.transpose().map_err(offline)? else {
                 break;
             };
-            have += bytes.len() as u64;
-            if have > wanted.size {
+            if arrived.bytes + bytes.len() as u64 > wanted.size {
+                arrived.bytes = u64::MAX;
                 break;
             }
-            hasher.update(&bytes);
             file.write_all(&bytes).map_err(Failure::disk(&part))?;
-            report(have);
+            arrived.hasher.update(&bytes);
+            arrived.bytes += bytes.len() as u64;
+            report(arrived.bytes);
         }
         file.sync_all().map_err(Failure::disk(&part))?;
-        if have < wanted.size {
+        if arrived.bytes < wanted.size {
             return Err(Failure::Offline("it ended too early".into()));
         }
     }
-    if have != wanted.size || hex(hasher) != wanted.sha256 {
+    let arrived = std::mem::take(arrived);
+    if arrived.bytes != wanted.size || hex(arrived.hasher) != wanted.sha256 {
         // Not a single byte of it can be trusted.
         std::fs::remove_file(&part).map_err(Failure::disk(&part))?;
         return Err(Failure::Damaged);
@@ -330,6 +369,38 @@ mod tests {
             assert_eq!(asked.load(Ordering::SeqCst), 2);
             std::fs::remove_dir_all(folder).expect("cleaned");
         }
+    }
+
+    #[tokio::test]
+    async fn starts_over_if_it_cannot_go_on() {
+        let folder = folder("range");
+        std::fs::create_dir_all(&folder).expect("folder");
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let url = format!("http://{}/file", listener.local_addr().expect("address"));
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = vec![0; 4096];
+                let read = socket.read(&mut buffer).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&buffer[..read]).to_lowercase();
+                let (status, content) = if head.contains("range:") {
+                    ("416 Range Not Satisfiable", &b""[..])
+                } else {
+                    ("200 OK", CONTENT)
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    content.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(content).await;
+            }
+        });
+        let target = folder.join("file");
+        std::fs::write(part_of(&target), b"0123").expect("part");
+        assert_eq!(arrived(&target), 4);
+        get(&url, &target, &sum(CONTENT)).await.expect("arrives");
+        assert_eq!(std::fs::read(&target).expect("file"), CONTENT);
+        std::fs::remove_dir_all(folder).expect("cleaned");
     }
 
     #[tokio::test]

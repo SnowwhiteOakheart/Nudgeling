@@ -99,11 +99,20 @@ pub fn default_folder() -> PathBuf {
         .join("Nudgeling")
 }
 
-/// The archive at the end of `program`, if it is an installer.
+/// What an installer brings along.
+#[derive(Debug)]
+pub struct Payload {
+    /// All files, without this assistant if it is the installer itself.
+    pub archive: Vec<u8>,
+    /// The installer without its archive, which is this assistant.
+    pub assistant: Vec<u8>,
+}
+
+/// What is in `program`, if it is an installer.
 ///
 /// # Errors
 /// If the file cannot be read.
-pub fn payload(program: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+pub fn payload(program: &Path) -> anyhow::Result<Option<Payload>> {
     let mut file = File::open(program)?;
     let whole = file.metadata()?.len();
     let end = MARK.len() as u64 + 8;
@@ -120,10 +129,14 @@ pub fn payload(program: &Path) -> anyhow::Result<Option<Vec<u8>>> {
     }
     let length = u64::from_le_bytes(length);
     ensure!(length <= whole - end, "the installer is damaged");
-    file.seek(SeekFrom::Start(whole - end - length))?;
+    file.rewind()?;
+    let mut assistant = Vec::new();
+    (&mut file)
+        .take(whole - end - length)
+        .read_to_end(&mut assistant)?;
     let mut archive = Vec::new();
     file.take(length).read_to_end(&mut archive)?;
-    Ok(Some(archive))
+    Ok(Some(Payload { archive, assistant }))
 }
 
 /// Writes the installer `out`: `program` with everything in `folder`.
@@ -142,14 +155,19 @@ pub fn pack(program: &Path, folder: &Path, out: &Path) -> anyhow::Result<()> {
             folder.display()
         );
     }
+    let mut installer = std::fs::read(program)?;
+    // It is in there once already.
+    let is_same = std::fs::read(folder.join(ASSISTANT))? == installer;
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().large_file(false);
     for name in files_in(folder)? {
+        if is_same && name == Path::new(ASSISTANT) {
+            continue;
+        }
         zip.start_file(name.to_string_lossy().replace('\\', "/"), options)?;
         std::io::copy(&mut File::open(folder.join(&name))?, &mut zip)?;
     }
     let archive = zip.finish()?.into_inner();
-    let mut installer = std::fs::read(program)?;
     installer.extend_from_slice(&archive);
     installer.extend_from_slice(&(archive.len() as u64).to_le_bytes());
     installer.extend_from_slice(MARK);
@@ -175,14 +193,14 @@ fn files_in(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-/// Unpacks `archive` into `folder` and makes the program known to the system.
+/// Unpacks `payload` into `folder` and makes the program known to the system.
 /// Files of an older version that are no longer needed go. `false` if
 /// cancelled.
 ///
 /// # Errors
 /// Files in use, a disk that cannot be written.
 pub fn install(
-    archive: &[u8],
+    payload: &Payload,
     folder: &Path,
     places: &Places,
     on_desktop: bool,
@@ -194,9 +212,15 @@ pub fn install(
     let old = listed(folder);
     // Known before the first one is written, so that nothing is left behind.
     let mut names: Vec<PathBuf> = Vec::new();
-    let done = unpack::extract(Cursor::new(archive), folder, cancel, &mut |name| {
+    let done = unpack::extract(Cursor::new(&payload.archive), folder, cancel, &mut |name| {
         names.push(name.to_owned());
     })?;
+    if done && !names.iter().any(|name| name == Path::new(ASSISTANT)) {
+        let target = folder.join(ASSISTANT);
+        std::fs::write(&target, &payload.assistant)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+        names.push(ASSISTANT.into());
+    }
     let new: HashSet<&PathBuf> = names.iter().collect();
     let gone: Vec<&PathBuf> = old.iter().filter(|name| !new.contains(name)).collect();
     if !done {
@@ -274,8 +298,12 @@ fn make_known(
         let _ = std::fs::remove_file(link);
     }
     let mut wanted = links(places, is_german).to_vec();
+    let desktop = places.desktop.join("Nudgeling.lnk");
     if on_desktop {
-        wanted.push((places.desktop.join("Nudgeling.lnk"), PROGRAM, "Nudgeling"));
+        wanted.push((desktop, PROGRAM, "Nudgeling"));
+    } else {
+        // The user no longer wants the one of last time.
+        let _ = std::fs::remove_file(desktop);
     }
     for (link, program, about) in wanted {
         if let Some(parent) = link.parent() {
@@ -367,6 +395,24 @@ fn remove_file(path: &Path) -> std::io::Result<()> {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             result => return result,
+        }
+    }
+}
+
+/// Start of the name of the copy that removes the program.
+pub const REMOVER: &str = "nudgeling-remove-";
+
+/// Removes what earlier removals left in `folder`: such a copy cannot delete
+/// itself while it runs.
+pub fn clean_up(folder: &Path) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let number = name
+            .strip_prefix(REMOVER)
+            .and_then(|rest| rest.strip_suffix(".exe"));
+        if number.is_some_and(|n| n.parse::<u32>().is_ok()) {
+            let _ = std::fs::remove_file(entry.path());
         }
     }
 }
@@ -475,6 +521,20 @@ mod tests {
         assert!(!folder.join("old.dll").exists());
         assert_eq!(std::fs::read(folder.join(PROGRAM)).expect("file"), b"newer");
         assert!(!base.join("start-menu/Nudgeling einrichten.lnk").exists());
+        assert!(!base.join("desktop/Nudgeling.lnk").exists(), "unticked");
+        let assistant = || std::fs::read(folder.join(ASSISTANT)).expect("file");
+        assert_eq!(assistant(), b"assistant");
+
+        // The installer is the assistant: it is packed only once.
+        write(&dist, &[(ASSISTANT, "tool")]);
+        pack(&tool, &dist, &setup).expect("packed");
+        let archive = payload(&setup).expect("read").expect("installer");
+        let zip = zip::ZipArchive::new(Cursor::new(&archive.archive)).expect("zip");
+        assert!(zip.index_for_name(ASSISTANT).is_none());
+        assert!(zip.index_for_name(PROGRAM).is_some());
+        assert!(install(&archive, &folder, &places, true, false, &cancel).expect("updated"));
+        assert_eq!(assistant(), b"tool");
+        assert!(listed(&folder).contains(&PathBuf::from(ASSISTANT)));
 
         let autostart = &places.autostart;
         autostart.set(Some(&folder.join(PROGRAM))).expect("set");
@@ -485,6 +545,17 @@ mod tests {
         assert_eq!(files_in(&base.join("start-menu")).expect("menu").len(), 0);
         assert_eq!(files_in(&base.join("desktop")).expect("desktop").len(), 0);
         assert!(uninstall(&folder, &places).is_err(), "nothing there");
+        std::fs::remove_dir_all(base).expect("cleaned");
+    }
+
+    #[test]
+    fn cleans_up_after_removals() {
+        let base = std::env::temp_dir().join(format!("nudgeling-clean-{}", std::process::id()));
+        let others = ["nudgeling-remove-x.exe", "nudgeling-remove-1.txt", "a.exe"];
+        write(&base, &others.map(|name| (name, "")));
+        write(&base, &[("nudgeling-remove-12.exe", "")]);
+        clean_up(&base);
+        assert_eq!(files_in(&base).expect("folder").len(), others.len());
         std::fs::remove_dir_all(base).expect("cleaned");
     }
 

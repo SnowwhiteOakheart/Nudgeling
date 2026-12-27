@@ -8,7 +8,7 @@ fn main() -> std::io::Result<()> {
         winresource::WindowsResource::new()
             .set_icon(ICON)
             .set("ProductName", "Nudgeling")
-            .set("FileDescription", "Nudgeling")
+            .set("FileDescription", "Nudgeling Stage")
             .set(
                 "LegalCopyright",
                 "Copyright (c) 2026 SnowwhiteOakheart, MIT License",

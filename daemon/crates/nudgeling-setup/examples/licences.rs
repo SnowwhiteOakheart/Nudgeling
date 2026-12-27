@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, bail, ensure};
-use nudgeling_setup::catalog::{MODELS, RUNTIMES};
+use nudgeling_setup::catalog::{LIBRARIES, LIBRARIES_TITLE, MODELS, RUNTIMES};
 use serde_json::Value;
 
 const WINDOWS: &str = "x86_64-pc-windows-msvc";
@@ -128,12 +128,22 @@ fn page(texts: &BTreeMap<String, Vec<String>>) -> anyhow::Result<String> {
         )?;
     }
     for runtime in RUNTIMES {
-        writeln!(
-            page,
-            "* {} (MIT): {}",
-            runtime.title, runtime.archives[0].url
-        )?;
+        for file in runtime.archives {
+            let licence = if file.url.contains("cudart") {
+                "libraries of the NVIDIA CUDA Toolkit, NVIDIA Software License Agreement"
+            } else if file.url.contains("crispasr") && file.url.contains("cuda") {
+                "MIT, with libraries of the NVIDIA CUDA Toolkit, NVIDIA Software License Agreement"
+            } else {
+                "MIT"
+            };
+            writeln!(page, "* {} ({licence}): {}", runtime.title, file.url)?;
+        }
     }
+    writeln!(
+        page,
+        "* {LIBRARIES_TITLE} (Microsoft Software License Terms), only if Windows lacks it: {}",
+        LIBRARIES.url
+    )?;
     let mut sections: Vec<_> = texts.iter().collect();
     // What most use comes first.
     sections.sort_by_key(|(_, users)| std::cmp::Reverse(users.len()));

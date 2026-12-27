@@ -134,7 +134,7 @@ impl Assistant {
             is_running,
             has_libraries,
         } = start;
-        let mut plan = Plan::recommended(hardware.memory(), hardware.backend);
+        let plan = before.plan(Plan::recommended(hardware.memory(), hardware.backend));
         let mut provider = Provider {
             api: RemoteApi::Anthropic,
             url: "https://api.openai.com/v1".into(),
@@ -148,9 +148,6 @@ impl Assistant {
                 provider.model.clone_from(&first.model);
                 if first.api == RemoteApi::Openai {
                     provider.url.clone_from(&first.url);
-                }
-                if voice.llm.model.is_empty() {
-                    plan.brain = Brain::Provider;
                 }
             }
         }
@@ -275,8 +272,8 @@ impl Assistant {
                 "The key of the provider is missing.",
             )),
             Page::Summary if self.is_blocked => Some(self.t(
-                "Nudgeling läuft gerade. Bitte beende es (Rechtsklick auf die Figur, „Beenden“).",
-                "Nudgeling is running. Please quit it (right-click the figure, “Quit”).",
+                "Nudgeling läuft gerade. Bitte beende es (Rechtsklick auf die Figur, „Platz machen“, „Beenden“).",
+                "Nudgeling is running. Please quit it (right-click the figure, “Make room”, “Quit”).",
             )),
             Page::Summary if self.free.is_some_and(|free| free < self.sizes.1) => Some(self.t(
                 "Auf dem Laufwerk ist nicht genug Platz.",
@@ -361,7 +358,7 @@ impl Assistant {
             Page::Welcome => self.t("Willkommen bei Nudgeling", "Welcome to Nudgeling"),
             Page::Mind => self.t("Womit soll es denken?", "What should it think with?"),
             Page::Speech => self.t("Stimme und Ohren", "Voice and ears"),
-            Page::Figure => self.t("Figur und Verhalten", "Figure and behaviour"),
+            Page::Figure => self.t("Figur und Verhalten", "Figure and behavior"),
             Page::Summary => self.t("Alles richtig so?", "All right like this?"),
             Page::Work => self.t("Wird eingerichtet", "Setting up"),
             Page::Done => self.t("Fertig!", "Done!"),

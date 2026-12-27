@@ -43,7 +43,11 @@ fn main() -> anyhow::Result<()> {
                 before: Before::default(),
                 language,
                 installation: Some(Installation {
-                    archive: Vec::new().into(),
+                    payload: nudgeling_setup::install::Payload {
+                        archive: Vec::new(),
+                        assistant: Vec::new(),
+                    }
+                    .into(),
                     folder: home.join(r"Programs\Nudgeling"),
                     places: Places::inside(&folder, "none"),
                     on_desktop: false,

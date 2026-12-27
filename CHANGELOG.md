@@ -57,6 +57,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - In four in a row and tic-tac-toe only fields light up that you can really use.
 - Hair and clothes swing the same at every frame rate.
 - If you invite a friend and nobody can come, your companion tells you.
+- The setup assistant keeps the language model, voice and ears you chose before, and says when there is no room left for looking at pictures.
+- An interrupted download shows at once how far it got, and starts over by itself if it cannot go on.
+- You can cancel the setup while Microsoft's libraries are being installed, and an update removes the desktop shortcut if you untick it.
+- With two graphics cards, language model and voice both use the one that was chosen.
+- The installer is smaller.
 
 ## [0.8.0] - 2026-12-26
 
