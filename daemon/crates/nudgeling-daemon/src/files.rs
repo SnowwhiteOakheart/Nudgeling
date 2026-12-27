@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::fs;
 use std::io::{Cursor, Read as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context as _, bail, ensure};
@@ -123,6 +123,23 @@ fn fits(path: &Path, is_folder: bool, wanted: &str) -> u8 {
     }
 }
 
+/// Whether it leads to another computer: Windows takes both slashes, also mixed.
+fn is_elsewhere(wanted: &str) -> bool {
+    let mut letters = wanted.chars();
+    let is_slash = |c: Option<char>| matches!(c, Some('/' | '\\'));
+    is_slash(letters.next()) && is_slash(letters.next())
+}
+
+/// Whether it names a hidden part of a file, like `key.pem::$DATA`, whose
+/// ending tells nothing.
+fn is_stream(path: &Path) -> bool {
+    cfg!(windows)
+        && path.components().any(|part| match part {
+            Component::Normal(name) => name.to_string_lossy().contains(':'),
+            _ => false,
+        })
+}
+
 impl Files {
     /// Those in `folders`, the most important first.
     #[must_use]
@@ -142,10 +159,14 @@ impl Files {
         if wanted.is_empty() {
             return Err("'file' is required".into());
         }
-        if wanted.starts_with("\\\\") || wanted.starts_with("//") {
+        // Before anything is looked at: that alone would call the other one.
+        if is_elsewhere(wanted) {
             return Err("you only read files on this computer".into());
         }
         let path = Path::new(wanted);
+        if is_stream(path) {
+            return Err(CLOSED.into());
+        }
         let found = if path.is_absolute() {
             path.exists().then(|| path.to_owned())
         } else {
@@ -178,7 +199,11 @@ impl Files {
 
     fn search(&self, wanted: &str) -> Option<PathBuf> {
         let wanted = wanted.to_lowercase().replace('\\', "/");
-        let (places, name) = wanted.rsplit_once('/').unwrap_or(("", &wanted));
+        let wanted = wanted.trim_matches('/');
+        if wanted.is_empty() {
+            return None;
+        }
+        let (places, name) = wanted.rsplit_once('/').unwrap_or(("", wanted));
         if let Some(folder) = self.known(name) {
             return Some(folder);
         }
@@ -258,7 +283,10 @@ fn decoded(bytes: &[u8]) -> anyhow::Result<String> {
         .filter(|c| c.is_control() && !"\n\r\t\u{c}".contains(*c))
         .count();
     ensure!(strange * 200 <= text.len(), "it is no text");
-    Ok(text)
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    })
 }
 
 /// The words between the tags of a document.
@@ -530,7 +558,18 @@ mod tests {
         assert_eq!(files.find("Dokumente"), Ok(home.0.join("Documents")));
         assert!(files.find("Steuer").is_err() && files.find(" ").is_err());
         assert!(files.find("bericht alt").is_err(), "not searched there");
-        assert!(files.find("\\\\server\\share\\x.txt").is_err());
+        assert_eq!(files.find("Dokumente/"), Ok(home.0.join("Documents")));
+        assert!(files.find("nirgends/").is_err() && files.find("/").is_err());
+    }
+
+    #[test]
+    fn never_calls_another_computer() {
+        for start in ["\\\\", "//", "\\/", "/\\"] {
+            assert!(is_elsewhere(&format!("{start}server/share/x.txt")));
+            let refused = Files::default().find(&format!("{start}server/share/x.txt"));
+            assert!(refused.is_err_and(|why| why.contains("this computer")));
+        }
+        assert!(!is_elsewhere("C:\\a.txt") && !is_elsewhere("/home/a.txt"));
     }
 
     #[test]
@@ -541,6 +580,11 @@ mod tests {
             let refused = home.files().find(&path.display().to_string());
             assert!(refused.is_err_and(|why| why.contains("keys")), "{name}");
         }
+        if cfg!(windows) {
+            let path = home.0.join("server.pem::$DATA");
+            assert!(is_stream(&path) && !is_stream(&home.0));
+            assert!(home.files().find(&path.display().to_string()).is_err());
+        }
     }
 
     #[test]
@@ -548,6 +592,10 @@ mod tests {
         let home = Home::new("reads");
         assert_eq!(text(&home.write("a.txt", "Grüße".as_bytes())), "Grüße");
         assert_eq!(text(&home.write("b.txt", b"Gr\xFC\xDFe")), "Grüße");
+        assert_eq!(
+            text(&home.write("g.txt", "\u{feff}Grüße".as_bytes())),
+            "Grüße"
+        );
         let wide: Vec<u8> = "\u{feff}Grüße"
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
@@ -566,7 +614,7 @@ mod tests {
         let docx = zip.finish().expect("finish").into_inner();
         assert_eq!(text(&home.write("f.docx", &docx)), "Hallo & Tschüss\nEnde");
         let listed = text(&home.0);
-        assert!(listed.contains("6 entries") && listed.contains("f.docx"));
+        assert!(listed.contains("7 entries") && listed.contains("f.docx"));
     }
 
     #[test]
