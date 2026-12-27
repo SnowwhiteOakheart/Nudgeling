@@ -4,6 +4,8 @@
 
 **An offline-first 3D (VRM/GLB) desktop companion for Windows that can sit on and nudge your windows.**
 
+**🦀 Pure Rust. No web browser inside, no Electron, no Three.js, no game engine.**
+
 The first time you open Nudgeling, **Snowwhite Oakheart** lands on your desktop. Leave her to herself
 for a moment and watch her stretch her wings. Drop her onto a title bar and she’ll sit there, legs swinging.
 Drag the window and she’ll ride along. Give her permission and she might even push it aside.
@@ -11,7 +13,7 @@ Drag the window and she’ll ride along. Give her permission and she might even 
 Nudgeling works offline, even **without a language model**. You can play games, set timers and get to
 know each other without an account, a subscription or a model download.
 
-[Website](https://snowwhiteoakheart.github.io/Nudgeling/) ([Deutsch](https://snowwhiteoakheart.github.io/Nudgeling/de/)) · [Download](#download-for-windows) · [First steps](#first-steps) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Website](https://snowwhiteoakheart.github.io/Nudgeling/) ([Deutsch](https://snowwhiteoakheart.github.io/Nudgeling/de/)) · [Download](#download-for-windows) · [First steps](#first-steps) · [Pure Rust](#pure-rust-no-browser-inside) · [Privacy](#privacy) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 ## See it in action
 
@@ -35,6 +37,26 @@ know each other without an account, a subscription or a model download.
 * **Helps:** timers, reminders, pomodoro, to-do list, weather, starting programs, a notepad you both write on, files you drop onto it
 * **Changes:** five figures included, more than 90 to load, your own VRM or GLB files, wardrobe and accessories
 * **Respects you:** local by default, asks before it looks at anything, silent during quiet hours
+* **Runs natively:** written in Rust from the renderer to the menu, straight on your graphics card
+
+## Pure Rust, no browser inside
+
+Many 3D companions are a web page in disguise: a browser engine that runs Three.js. Nudgeling is not. We write all of it in
+**Rust**, as native programs that talk to Windows and to your graphics card directly. There is no web view, no JavaScript runtime
+and no Node.js in it.
+
+| Part | Often | Nudgeling |
+| --- | --- | --- |
+| Window on your desktop | Electron or a web view | A native transparent window ([winit](https://github.com/rust-windowing/winit)) |
+| 3D | Three.js on WebGL, or a game engine | Our own renderer in Rust on [wgpu](https://wgpu.rs), with toon shading for VRM figures |
+| Movement | An animation library | Our own Rust code for walking, reaching, swinging hair and clothes, and falling over |
+| Menu and speech bubbles | HTML and CSS | [egui](https://github.com/emilk/egui), drawn in the same picture as the figure |
+| Hearing that you speak | An ONNX runtime | A small neural network, computed in Rust |
+| Moods, memories, games, setup | JavaScript or Python | Rust |
+
+<sub>To be exact: the shaders are written in WGSL, the language of wgpu, and a few libraries we use contain C, such as the SQLite database. On Linux with KDE,
+a few lines of script go to the window manager, which accepts nothing else. The optional local models run in programs of their own,
+llama.cpp and CrispASR (C++), and Nudgeling works without them.</sub>
 
 ## Meet your companions
 
@@ -125,8 +147,11 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 
 ## Privacy
 
+Nudgeling has no account, no advertising and no server of its own.
+
+**On your computer**
+
 * **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies.
-  Remote providers are off by default. If you enable one, it can receive conversations and remembered details.
 * **Screen, window and webcam snapshots** require permission each time. For the screen and windows you can give it for the whole
   session. Only if you switch on "Comment on the game" or full access does it take pictures by itself.
   Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.
@@ -137,35 +162,47 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.
-* **More figures** are listed only when you open their page, and loaded only after you agreed. GitHub sees such a request,
-  like that of any visitor.
-* **Weather** is off until you name a town or let Windows find your location. Open-Meteo then receives the town's name once,
-  and after that only coordinates rounded to about a kilometre. Your location is never stored. An online model you enabled learns the
-  town's name if it looks up the weather.
-* **Songs** are looked up only when you ask about the one that is playing. Wikipedia then gets its title and artist. You can switch
-  this off.
-* **Questions** it cannot answer by itself are searched on the internet. [Exa](https://exa.ai), or Wikipedia if Exa does not answer, gets
-  the words to search for, not the conversation. During a visit the two figures may search for films and books to talk about;
-  nothing about you is in that. The same switch turns both off.
-* **New versions:** Nudgeling asks GitHub once a day for a newer version of itself and once a week for llama.cpp and CrispASR. It loads them
-  only if you agree. You can switch this off.
 * **App launches** are limited to your start menu and your own list, and happen only when you ask. Only install [plugins](docs/GUIDE.md#plugins)
   you trust. They run with your permissions.
 * **Quiet hours and fullscreen apps** can silence your companion. If a game is using one monitor,
   Nudgeling can start on another.
 
+**What goes to the internet, and when**
+
+| What | When | Who gets what |
+| --- | --- | --- |
+| Remote language model | Off until you set one up with your own key | Your provider: conversations and remembered details, never pictures |
+| Weather | Off until you name a town or let Windows find your location | Open-Meteo: the town's name once, then only coordinates rounded to about a kilometre. Your location is never stored. A remote model learns the town's name if it looks up the weather |
+| Questions it cannot answer | When you ask one; you can switch it off | [Exa](https://exa.ai), or Wikipedia if Exa does not answer: the words to search for, not the conversation |
+| Films and books | During a visit, for the two figures to talk about; the same switch | The same: titles to search for, nothing about you |
+| Songs | Only when you ask about the one that is playing; you can switch it off | Wikipedia: title and artist |
+| New versions | Once a day for Nudgeling, once a week for llama.cpp and CrispASR; you can switch it off | GitHub: a request like that of any visitor. Loaded only if you agree |
+| More figures | Listed when you open their page, loaded after you agreed | GitHub: the same |
+
 [Backups and recovery](docs/GUIDE.md#backups) · [Tray controls](docs/GUIDE.md#the-icon-beside-the-clock)
 
 ## For developers
 
-Nudgeling is written in Rust. The **daemon** handles models, audio, memory and desktop interaction.
-The **stage** renders the transparent overlay with [wgpu](https://wgpu.rs) and [egui](https://github.com/emilk/egui).
-A separate setup assistant prepares the files they use.
+Nudgeling is one Rust workspace with three programs. The **daemon** handles models, audio, memory and desktop interaction.
+The **stage** renders the transparent overlay and holds the behaviour of the figure; if it crashes, the conversation is not lost.
+The **setup assistant** prepares the files they use. No Node.js, no Python and no bundler are needed: Cargo builds everything.
 
 ```powershell
 cd daemon
 cargo test --workspace
 ```
+
+| Crate | What it does |
+| --- | --- |
+| `nudgeling-daemon` | Conversation, everyday life, tools and the connection of all parts |
+| `nudgeling-brain` | Language models, memory, mood and character |
+| `nudgeling-voice` | Microphone, speakers and speech |
+| `nudgeling-desktop` | Windows, icons, keys and monitors of the system |
+| `nudgeling-stage` | Behaviour and movement of the figure on the desktop |
+| `nudgeling-figure` | VRM and GLB files, skeleton, springs and gestures |
+| `nudgeling-render` | The renderer |
+| `nudgeling-stage-ui` | Wheel, menu and speech bubbles |
+| `nudgeling-games`, `nudgeling-protocol`, `nudgeling-setup` | Rules of the board games, messages between the programs, installer |
 
 [Architecture](ARCHITECTURE.md) · [Developer commands](docs/GUIDE.md#developer-commands) · [Contributing](CONTRIBUTING.md) · [Developer conventions](AGENTS.md) · [Security](SECURITY.md) · [Accessibility](ACCESSIBILITY.md) · [Content packs](docs/PACKS.md)
 
