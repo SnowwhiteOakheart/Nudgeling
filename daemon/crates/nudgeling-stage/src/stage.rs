@@ -817,6 +817,9 @@ impl Stage {
             StageGame::HideAndSeek => {
                 self.corner.cancel(&mut self.controller);
                 self.ball.stop(&mut self.controller, &mut self.outgoing);
+                // Puts away its popcorn or gamepad and gets up.
+                self.bedtime.stop(&mut self.controller);
+                self.pastime.stop(&mut self.controller);
                 self.game.start(&mut self.controller, &mut self.outgoing);
             }
             StageGame::TicTacToe => self.open_menu(Page::Board),

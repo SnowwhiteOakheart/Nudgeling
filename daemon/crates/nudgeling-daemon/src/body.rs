@@ -320,7 +320,7 @@ pub const ABILITIES: [Ability; 112] = [
     game("play_rock_paper_scissors", Game::Hands, "spielst mit dem Nutzer Schere, Stein, Papier (er zeigt oder sagt seine Hand)", "play rock, paper, scissors with the user (they show or say their hand)"),
     game("guess_the_number", Game::Guessing, "denkst dir eine geheime Zahl von 1 bis 100 aus, die der Nutzer raten soll", "think of a secret number from 1 to 100 for the user to guess"),
     game("play_charades", Game::Charades, "spielst Scharade: du spielst etwas vor, der Nutzer rät. Verrate nicht, was du vorspielst", "play charades: you act something out, the user guesses. Do not give away what you act"),
-    game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich hinter Fenstern, der Nutzer sucht dich", "play hide and seek: you hide behind windows, the user looks for you"),
+    game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich, der Nutzer sucht dich. Auch wenn du an der Reihe bist, versteckst du dich nur damit", "play hide and seek: you hide, the user looks for you. When it is your turn, too, only this makes you hide"),
     game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
     game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
     shows("act_sulky", Move::Pose(Posture::Sulky), "schmollst eine Weile mit verschränkten Armen", "sulk for a while with your arms crossed"),
@@ -339,7 +339,7 @@ pub const ABILITIES: [Ability; 112] = [
     shows("giggle", Move::Noise(Noise::Giggle), "kicherst hörbar", "giggle out loud"),
     shows("huff", Move::Noise(Noise::Huff), "machst ein beleidigtes „Hmpf!“", "make an offended huff"),
     shows("groan", Move::Noise(Noise::Oof), "ächzt hörbar", "groan with effort"),
-    going("peek_from_corner", Move::Corner, "verschwindest und schaust mit riesigem Kopf aus einer Bildschirmecke herein", "vanish and look in from a corner of the screen with a giant head"),
+    going("peek_from_corner", Move::Corner, "schaust zum Spaß mit riesigem Kopf aus einer Bildschirmecke herein (das ist kein Verstecken)", "look in from a corner of the screen with a giant head for fun (that is not hiding)"),
     going("shove_pointer", Move::Prank(Prank::Pointer), "schubst zum Spaß den Mauszeiger weg", "shove the mouse pointer away for fun"),
     going("step_in_front", Move::Prank(Prank::Front), "stellst dich frech vor das Fenster des Nutzers", "cheekily step in front of the user's window"),
     going("mix_up_icons", Move::Prank(Prank::Icons), "vertauschst zum Spaß zwei Symbole auf dem Desktop", "swap two icons on the desktop for fun"),
@@ -847,7 +847,12 @@ impl Body {
                     self.hub.send(message);
                 }
             }
-            Game::OnStage(game) => self.hub.send(DaemonToStage::StartGame { game }),
+            Game::OnStage(game) => {
+                if game == StageGame::HideAndSeek {
+                    self.frees_hands();
+                }
+                self.hub.send(DaemonToStage::StartGame { game });
+            }
         }
         Ok(())
     }

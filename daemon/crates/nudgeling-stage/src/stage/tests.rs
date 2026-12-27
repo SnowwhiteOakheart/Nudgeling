@@ -1312,6 +1312,31 @@ fn starts_games_when_told_to() {
 }
 
 #[test]
+fn hides_although_it_watches_a_game() {
+    use nudgeling_protocol::StageGame;
+    let mut stage = stage_with(Options::default());
+    let watch = DaemonToStage::StartActivity {
+        activity: nudgeling_protocol::Activity::Watch,
+        at: Some(ScreenPoint::new(2600, 500)),
+    };
+    stage.on_message(watch.clone());
+    run(&mut stage, 3.0);
+    assert!(!stage.pastime.props().is_empty());
+    let before = stage.controller.anchor;
+    stage.on_message(DaemonToStage::StartGame {
+        game: StageGame::HideAndSeek,
+    });
+    let hides = |m: &StageToDaemon| matches!(m, StageToDaemon::HideAndSeek { .. });
+    assert!(stage.take_outgoing().iter().any(hides));
+    // Even if it is told to go on watching.
+    stage.on_message(watch);
+    run(&mut stage, 6.0);
+    assert!(stage.game.is_playing() && stage.pastime.props().is_empty());
+    assert!(stage.controller.visible);
+    assert!(stage.controller.anchor.distance(before) > 100.0);
+}
+
+#[test]
 fn takes_a_photo_in_the_middle_of_it() {
     let mut stage = stage_with(Options::default());
     run(&mut stage, 1.0);

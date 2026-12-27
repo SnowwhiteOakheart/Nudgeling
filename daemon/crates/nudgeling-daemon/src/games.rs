@@ -7,6 +7,8 @@ use nudgeling_protocol::UiLanguage;
 
 /// Longer sentences are about something else.
 const MOST_WORDS: usize = 9;
+/// The same for "Lass uns …": that is clear however long it is.
+const MOST_WORDS_OF_A_PROPOSAL: usize = 18;
 /// So short it is only the name of a game: "Verstecken, bitte!"
 const JUST_THE_NAME: usize = 2;
 
@@ -194,17 +196,23 @@ pub fn hear(text: &str) -> Option<Wish> {
         .collect();
     let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
     let suggests = has(&["wäre", "wär", "wärs", "about"]);
+    let proposes = proposes(&words);
+    let most = if proposes {
+        MOST_WORDS_OF_A_PROPOSAL
+    } else {
+        MOST_WORDS
+    };
     if words.is_empty()
-        || words.len() > MOST_WORDS
+        || words.len() > most
         || (has(&NO) && !suggests)
         || (has(&["wie"]) && !suggests)
         // Tells what they are doing.
-        || (has(&["ich"]) && has(&["spiel", "spiele"]))
-        || (has(&["i"]) && !has(&["want", "wanna", "like", "can"]))
+        || (has(&["ich"]) && has(&["spiel", "spiele"]) && !proposes)
+        || (has(&["i"]) && !has(&["want", "wanna", "like", "can"]) && !proposes)
     {
         return None;
     }
-    if words.len() <= 5 && hides(&words) {
+    if (words.len() <= 5 && hides(&words)) || its_turn_to_hide(&words) {
         return Some(Wish::Begin("play_hide_and_seek"));
     }
     let padded = format!(" {} ", words.join(" "));
@@ -217,9 +225,39 @@ pub fn hear(text: &str) -> Option<Wish> {
         let length = known.names.iter().filter(|n| padded.contains(**n));
         let length = length.map(|n| n.split(' ').count()).max().unwrap_or(1);
         let is_just_the_name = !is_ball && words.len() < length + JUST_THE_NAME;
-        return (has(&BEGIN) || is_just_the_name).then_some(Wish::Begin(known.ability));
+        return (has(&BEGIN) || proposes || is_just_the_name).then_some(Wish::Begin(known.ability));
     }
     (asks_for_list(&words) || wants_any(&words)).then_some(Wish::List)
+}
+
+/// "Lass uns …", "Wollen wir …", "Let's …"
+fn proposes(words: &[&str]) -> bool {
+    const PAIRS: [[&str; 2]; 13] = [
+        ["lass", "uns"],
+        ["lasst", "uns"],
+        ["wollen", "wir"],
+        ["können", "wir"],
+        ["sollen", "wir"],
+        ["wir", "könnten"],
+        ["könnten", "wir"],
+        ["let", "s"],
+        ["let", "us"],
+        ["shall", "we"],
+        ["can", "we"],
+        ["could", "we"],
+        ["we", "could"],
+    ];
+    words.windows(2).any(|w| PAIRS.iter().any(|p| w == p))
+}
+
+/// "Du bist dran mit Verstecken", "Jetzt versteckst du dich"
+fn its_turn_to_hide(words: &[&str]) -> bool {
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let you_hide = has(&["versteck", "verstecke", "verstecken", "versteckst", "hide"]);
+    let is_you = has(&["du", "dich", "you", "your", "yourself"]);
+    let is_now = has(&["dran", "reihe", "turn", "jetzt", "now"]);
+    // "Ich bin dran", "it is my turn", "you cannot hide from me".
+    you_hide && is_you && is_now && !has(&["ich", "mich", "mir", "i", "me", "my", "cannot"])
 }
 
 /// "Versteck dich!"
@@ -288,6 +326,22 @@ mod tests {
             ("Vier gewinnt bitte", "play_four_in_a_row"),
             ("Können wir Ball spielen?", "play_ball"),
             ("Spiel mit mir Fangen", "play_ball"),
+            ("Du bist dran mit Verstecken", "play_hide_and_seek"),
+            ("Jetzt versteckst du dich", "play_hide_and_seek"),
+            (
+                "Du bist jetzt an der Reihe mit dem Verstecken",
+                "play_hide_and_seek",
+            ),
+            ("Now it's your turn to hide", "play_hide_and_seek"),
+            ("Lass uns eine Runde Hide and Seek", "play_hide_and_seek"),
+            (
+                "Lass uns nebenbei Verstecken spielen, während ich hier weiter spiele",
+                "play_hide_and_seek",
+            ),
+            (
+                "Wollen wir nebenher vielleicht noch eine Runde Hide and Seek spielen?",
+                "play_hide_and_seek",
+            ),
             ("Starte Zahlenraten", "guess_the_number"),
             ("Let's play hide and seek", "play_hide_and_seek"),
             ("Start connect four", "play_four_in_a_row"),
@@ -322,6 +376,9 @@ mod tests {
             "Spiel was von Queen",
             "Welche Spiele habe ich gestern gespielt?",
             "Welche Spiele kannst du mir empfehlen?",
+            "Wir haben gestern Verstecken gespielt",
+            "Ich bin dran mit Verstecken",
+            "Lass uns nicht Verstecken spielen",
             "Er hat vier Kinder und gewinnt immer",
             "I play hide and seek with my kids",
             "Verstecke das Fenster hinter dem Browser und mach dann weiter",
