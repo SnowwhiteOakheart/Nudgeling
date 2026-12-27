@@ -18,6 +18,7 @@ use nudgeling_brain::companion::profile::About;
 use nudgeling_brain::companion::recurrence::{Repeat, Weekdays};
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::dates;
+use nudgeling_brain::llm::LlmProvider;
 use nudgeling_brain::memory::{MemoryStore, SqliteMemoryStore};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine, Personality, Stimulus};
 use nudgeling_desktop::{
@@ -25,9 +26,9 @@ use nudgeling_desktop::{
     can_watch_keys, platform_adapter,
 };
 use nudgeling_protocol::{
-    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, FoleySound, HorizontalDirection,
-    KeyUse, LookTarget, MemoryItem, QuietHours, StageToDaemon, Thing, Together, UiLanguage,
-    VoiceProblem, VoiceState, WindowId,
+    Accessory, ActionOutcome, AudioUse, DaemonToStage, Descent, DropUse, FoleySound,
+    HorizontalDirection, KeyUse, LookTarget, MemoryItem, QuietHours, SheetPart, SheetWish,
+    StageToDaemon, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WindowId,
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, watch};
@@ -54,6 +55,7 @@ use crate::life::{self, Knock, Life};
 use crate::more_figures::{self, Offer};
 use crate::narrowed;
 use crate::noises::Noise;
+use crate::notepad::{Notepad, Work};
 use crate::packs::Packs;
 use crate::perch::Percher;
 use crate::photos::Photos;
@@ -70,7 +72,7 @@ use crate::updates;
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::{PersonaConfig, VoiceConfig};
-use crate::voice_tools::{DesktopTools, RestrictedDesktop};
+use crate::voice_tools::{self, DesktopTools, RestrictedDesktop};
 use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
 
@@ -78,6 +80,8 @@ use crate::weather::{Weather, WeatherError};
 const CURSOR_TICK: Duration = Duration::from_millis(66);
 /// Interval of the mood decay/swing tick.
 const MOOD_TICK: Duration = Duration::from_secs(15);
+/// So long it asks what to do with something the user dropped.
+const OFFERS_FOR: Duration = Duration::from_secs(60);
 /// How long it sits on a window when told to.
 const SIT_ON_COMMAND: Duration = Duration::from_secs(300);
 
@@ -141,6 +145,10 @@ struct Ctx {
     packs: PathBuf,
     /// It looks at what the user dropped onto it.
     has_drop: Arc<AtomicBool>,
+    /// The user has to say what to do with it.
+    offered_drop: Arc<Mutex<Option<(Kind, PathBuf)>>>,
+    /// Texts they write together.
+    notepad: Notepad,
     /// Sees once the models are up.
     eyes: Eyes,
     /// Dances and things to wear from content folders.
@@ -516,6 +524,9 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     if can_see && ctx.desktop.capabilities().capture {
         ctx.life.gets_eyes(eyes.clone());
     }
+    let (orders, wishes) = tokio::sync::mpsc::unbounded_channel();
+    // Ends with the tools.
+    tokio::spawn(notepad_loop(ctx.clone(), wishes));
     let toolbox = DesktopTools::new(
         Arc::clone(&ctx.desktop),
         Arc::clone(&ctx.runner),
@@ -525,6 +536,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
     .with_settings(ctx.settings.clone())
     .with_weather(ctx.weather.clone())
     .with_everyday(ctx.everyday.clone())
+    .with_notepad(orders)
     .with_companion(Arc::clone(ctx.life.companion()))
     .with_body(ctx.life.body())
     .with_closet(ctx.closet.clone())
@@ -1715,22 +1727,200 @@ impl Ctx {
 
     /// The user dropped this onto the figure.
     async fn gets_file(&self, path: PathBuf) {
-        let language = self.settings().ui_language;
         let looked = path.clone();
         let Ok(kind) = tokio::task::spawn_blocking(move || Kind::of(&looked)).await else {
             return;
         };
         tracing::info!(?kind, "got a file");
+        let has_choice = match kind {
+            Kind::Text => true,
+            Kind::Picture => self.eyes.are_open(),
+            _ => false,
+        };
+        if has_choice {
+            self.offers_drop(kind, path);
+        } else {
+            self.uses_file(kind, path, DropUse::Look).await;
+        }
+    }
+
+    /// Asks what to do with it.
+    fn offers_drop(&self, kind: Kind, path: PathBuf) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let can_look = kind == Kind::Picture || self.local_llm().is_some();
+        self.hub.send(DaemonToStage::DropOffered {
+            name: name.into_owned(),
+            can_look,
+        });
+        let offer = Some((kind, path));
+        *self.lock_offered() = offer.clone();
+        let ctx = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                () = ctx.shutdown.cancelled() => return,
+                () = tokio::time::sleep(OFFERS_FOR) => {}
+            }
+            let is_forgotten = *ctx.lock_offered() == offer;
+            if is_forgotten {
+                ctx.settle_drop();
+            }
+        });
+    }
+
+    fn lock_offered(&self) -> std::sync::MutexGuard<'_, Option<(Kind, PathBuf)>> {
+        self.offered_drop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Nothing is asked any more; what it was about.
+    fn settle_drop(&self) -> Option<(Kind, PathBuf)> {
+        let offer = self.lock_offered().take();
+        self.hub.send(DaemonToStage::DropSettled);
+        offer
+    }
+
+    fn local_llm(&self) -> Option<Arc<dyn LlmProvider>> {
+        self.conversation.get().and_then(|c| c.local_llm())
+    }
+
+    /// Does what the user chose for something they dropped.
+    async fn uses_file(&self, kind: Kind, path: PathBuf, how: DropUse) {
+        let language = self.settings().ui_language;
+        let work = async {
+            match how {
+                DropUse::Look => self.takes(kind, path).await,
+                DropUse::Note => self.notes_file(kind, path).await,
+                DropUse::Task => self.finds_tasks(kind, path).await,
+                DropUse::Nothing => Ok(()),
+            }
+        };
         let done = tokio::select! {
             () = self.shutdown.cancelled() => return,
-            done = self.takes(kind, path) => done,
+            done = work => done,
         };
+
         if let Err(err) = done {
             tracing::warn!(?kind, "nothing came of the file: {err:#}");
             self.say_briefly(language.pick(
                 "Damit komme ich gerade nicht zurecht.",
                 "I cannot manage that right now.",
             ));
+        }
+    }
+
+    fn thinks_about_it(&self) {
+        self.hub.send(DaemonToStage::PlayGesture {
+            gesture: nudgeling_protocol::Gesture::Think,
+        });
+    }
+
+    fn has_too_many_sheets(&self) {
+        self.say_briefly(self.settings().ui_language.pick(
+            "Der Notizblock ist voll. Wirf erst ein Blatt weg, das du nicht mehr brauchst.",
+            "The notepad is full. Throw away a sheet you no longer need first.",
+        ));
+    }
+
+    /// Puts a text, or what is in a picture, onto a new sheet.
+    async fn notes_file(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
+        let ui = self.settings().ui_language;
+        let (text, is_all) = if kind == Kind::Picture {
+            self.thinks_about_it();
+            let picture = tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
+            let language = life::lock(self.life.companion()).language();
+            (
+                drops::note_of_picture(&self.eyes, picture, language).await?,
+                true,
+            )
+        } else {
+            tokio::task::spawn_blocking(move || drops::read_note(&path)).await??
+        };
+        if !self.notepad.add(&text) {
+            self.has_too_many_sheets();
+        } else if !is_all {
+            self.say_briefly(ui.pick(
+                "Das ist zu lang für ein Blatt, ich habe nur den Anfang notiert.",
+                "That is too long for one sheet, I only noted the beginning.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Puts what is to be done according to a text or a picture onto the list.
+    async fn finds_tasks(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
+        let language = life::lock(self.life.companion()).language();
+        let tasks = if kind == Kind::Picture {
+            self.thinks_about_it();
+            let picture = tokio::task::spawn_blocking(move || drops::read_picture(&path)).await??;
+            drops::tasks_in_picture(&self.eyes, picture, language).await?
+        } else {
+            let text = tokio::task::spawn_blocking(move || drops::read_text(&path)).await??;
+            let listed = drops::listed_tasks(&text);
+            match self.local_llm() {
+                _ if !listed.is_empty() => listed,
+                Some(llm) => {
+                    self.thinks_about_it();
+                    drops::find_tasks(llm.as_ref(), &text, language).await?
+                }
+                None => drops::first_line(&text),
+            }
+        };
+        let done = match self.settings().ui_language {
+            UiLanguage::De => format!("Ich habe {} Aufgaben auf die Liste gesetzt.", tasks.len()),
+            UiLanguage::En => format!("I put {} tasks on the list.", tasks.len()),
+        };
+        self.life.add_tasks(&tasks, done);
+        Ok(())
+    }
+
+    /// Writes on a sheet of the notepad what the user wants.
+    async fn works_on_sheet(&self, id: u32, wish: SheetWish, part: Option<SheetPart>) {
+        let ui = self.settings().ui_language;
+        let Some(llm) = self.local_llm() else {
+            self.say_briefly(ui.pick(
+                "Zum Mitschreiben brauche ich ein Sprachmodell auf diesem Computer, und das ist gerade nicht da.",
+                "To write along I need a language model on this computer, and there is none right now.",
+            ));
+            return;
+        };
+        self.thinks_about_it();
+        let language = life::lock(self.life.companion()).language();
+        let work = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            work = self.notepad.work(llm.as_ref(), id, wish, part, language) => work,
+        };
+        match work {
+            Ok(Work::Written) => self.life.react_with(
+                Reaction {
+                    face: Some((nudgeling_protocol::Expression::Happy, 1500)),
+                    ..Reaction::default()
+                },
+                false,
+            ),
+            Ok(Work::Said(line)) => self.life.react_with(
+                Reaction {
+                    line: Some(line),
+                    ..Reaction::default()
+                },
+                false,
+            ),
+            Ok(Work::Stopped) => {}
+            Ok(Work::Busy) => self.say_briefly(ui.pick(
+                "Moment, ich schreibe noch.",
+                "One moment, I am still writing.",
+            )),
+            Ok(Work::TooLong) => self.say_briefly(ui.pick(
+                "Das ist mir zu lang auf einmal. Markier den Teil, um den es geht.",
+                "That is too long for me at once. Mark the part it is about.",
+            )),
+            Err(err) => {
+                tracing::warn!("nothing written on the notepad: {err:#}");
+                self.say_briefly(ui.pick(
+                    "Das hat nicht geklappt, der Text ist unverändert.",
+                    "That did not work, the text is unchanged.",
+                ));
+            }
         }
     }
 
@@ -1955,6 +2145,8 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         figures: config.data_dir.join("avatars"),
         packs: config.data_dir.join("packs"),
         has_drop: Arc::default(),
+        offered_drop: Arc::default(),
+        notepad: Notepad::load(hub.clone(), memory.clone()).with_backups(backups.clone()),
         eyes: Eyes::default(),
         offered_figures: Arc::default(),
         loading_figures: Arc::default(),
@@ -2103,6 +2295,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     })
     .await;
     ctx.everyday.stored().await;
+    ctx.notepad.stored().await;
     anyhow::ensure!(!gave_up.load(Ordering::Relaxed), "the stage does not run");
     Ok(if ctx.restart.load(Ordering::Relaxed) {
         Ending::Restart
@@ -2452,6 +2645,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 ctx.hub
                     .send(ctx.settings().for_stage(ctx.life.gifts(), is_on));
                 ctx.hub.send(ctx.life.bond());
+                ctx.notepad.stage_connected();
                 ctx.send_voice();
                 ctx.send_dances();
                 ctx.send_things();
@@ -2717,6 +2911,33 @@ async fn stage_event_loop(ctx: Ctx) {
                     });
                 }
             }
+            StageToDaemon::UseDrop { how } => {
+                if let Some((kind, path)) = ctx.settle_drop() {
+                    let ctx = ctx.clone();
+                    tokio::spawn(async move { ctx.uses_file(kind, path, how).await });
+                }
+            }
+            StageToDaemon::EditSheet {
+                id,
+                revision,
+                edit,
+                text,
+            } => ctx.notepad.edit(id, revision, edit, &text),
+            StageToDaemon::OpenSheet { id } => {
+                if !ctx.notepad.open(id) {
+                    ctx.has_too_many_sheets();
+                }
+            }
+            StageToDaemon::DropSheet { id } => {
+                let notepad = ctx.notepad.clone();
+                tokio::spawn(async move { notepad.drop_sheet(id).await });
+            }
+            StageToDaemon::WorkOnSheet { id, wish, part } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.works_on_sheet(id, wish, part).await });
+            }
+            StageToDaemon::StopSheetWork => ctx.notepad.stop(),
+            StageToDaemon::UndoSheetWork { id } => ctx.notepad.undo(id),
             StageToDaemon::Rhythm { hits, beats } => ctx.life.rhythm_over(hits, beats),
             StageToDaemon::SupportLost => ctx.life.support_lost(),
             StageToDaemon::PointerWaved => ctx.life.waved_at(),
@@ -2881,6 +3102,31 @@ async fn recollect_loop(ctx: Ctx) {
         tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             () = recollection::look_after(conversation, &memory, allowed) => {}
+        }
+    }
+}
+
+/// Writes on the notepad what the user asked for in the conversation.
+async fn notepad_loop(
+    ctx: Ctx,
+    mut orders: tokio::sync::mpsc::UnboundedReceiver<voice_tools::NotepadOrder>,
+) {
+    loop {
+        let order = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            order = orders.recv() => order,
+        };
+        let Some(order) = order else {
+            return;
+        };
+        if order.is_new && !ctx.notepad.open(None) {
+            ctx.has_too_many_sheets();
+            continue;
+        }
+        ctx.notepad.show();
+        if let Some(id) = ctx.notepad.top() {
+            let wish = SheetWish::Tell { words: order.words };
+            ctx.works_on_sheet(id, wish, None).await;
         }
     }
 }

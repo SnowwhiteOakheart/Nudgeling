@@ -408,6 +408,35 @@ pub enum DaemonToStage {
         items: Vec<TaskItem>,
     },
 
+    /// The notepad that the user and the figure write in together. Sent after
+    /// connecting and on change.
+    Notepad {
+        /// All sheets, the one used last first.
+        sheets: Vec<SheetItem>,
+        /// The one that lies on top; missing = there is none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        open: Option<OpenSheet>,
+        /// The figure is writing on it.
+        is_writing: bool,
+        /// The last thing the figure wrote on it can be taken back.
+        can_undo: bool,
+    },
+
+    /// Show the notepad, because the user asked for it or put something there.
+    ShowNotepad,
+
+    /// The user dropped this onto the figure: ask what to do with it. Answered
+    /// with [`StageToDaemon::UseDrop`].
+    DropOffered {
+        /// Name of the file.
+        name: String,
+        /// The figure can say something about it.
+        can_look: bool,
+    },
+
+    /// Nothing to ask any more, until the next [`Self::DropOffered`].
+    DropSettled,
+
     /// The keys that work everywhere, for the menu, and whether the figure is
     /// behind the windows. Sent after connecting and on change; never where
     /// keys cannot be watched.
@@ -856,6 +885,72 @@ pub struct TaskItem {
     pub id: u32,
     /// As the user wrote it.
     pub text: String,
+}
+
+/// A sheet of the notepad.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SheetItem {
+    /// For [`StageToDaemon::OpenSheet`] and the others.
+    pub id: u32,
+    /// Its first line; empty if nothing is written there.
+    pub title: String,
+}
+
+/// The sheet that lies on top.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenSheet {
+    /// Which one.
+    pub id: u32,
+    /// Another number for every text, for [`StageToDaemon::EditSheet`].
+    pub revision: u64,
+    /// All that is written there.
+    pub text: String,
+    /// `edit` of the last [`StageToDaemon::EditSheet`] that is in here; 0 =
+    /// none since the stage connected.
+    pub edit: u64,
+    /// The revision that this edit became, before anything else was added: what
+    /// the user typed on since then is based on it.
+    pub edit_revision: u64,
+}
+
+/// What the figure is to do on a sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SheetWish {
+    /// Write on where the text ends.
+    GoOn,
+    /// Better wording, no mistakes.
+    Improve,
+    /// Say the same in fewer words.
+    Shorten,
+    /// Whatever the user says.
+    Tell {
+        /// In the user's words.
+        words: String,
+    },
+}
+
+/// A part of a sheet, in letters (`char`) from its beginning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SheetPart {
+    /// The first one.
+    pub from: u32,
+    /// The one after the last.
+    pub to: u32,
+}
+
+/// What to do with something the user dropped onto the figure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DropUse {
+    /// Say something about it.
+    Look,
+    /// Onto a new sheet of the notepad.
+    Note,
+    /// Onto the list of tasks.
+    Task,
+    /// Nothing after all.
+    Nothing,
 }
 
 /// Something it gets better at.
@@ -1899,6 +1994,58 @@ pub enum StageToDaemon {
     Dropped {
         /// Full path.
         path: String,
+    },
+
+    /// What to do with it, answers [`DaemonToStage::DropOffered`].
+    UseDrop {
+        /// The user's choice.
+        how: DropUse,
+    },
+
+    /// The user wrote on a sheet of the notepad. What the figure wrote
+    /// meanwhile is kept, except where both changed the same.
+    EditSheet {
+        /// Which one.
+        id: u32,
+        /// The revision the user began with.
+        revision: u64,
+        /// Counts the edits of this stage, from 1.
+        edit: u64,
+        /// All of the text as the user sees it.
+        text: String,
+    },
+
+    /// The user wants another sheet of the notepad on top.
+    OpenSheet {
+        /// Which one; missing = a new one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u32>,
+    },
+
+    /// The user throws a sheet away.
+    DropSheet {
+        /// Which one.
+        id: u32,
+    },
+
+    /// The figure is to write on a sheet.
+    WorkOnSheet {
+        /// Which one.
+        id: u32,
+        /// What.
+        wish: SheetWish,
+        /// Only there; missing = all of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part: Option<SheetPart>,
+    },
+
+    /// The figure is to stop writing.
+    StopSheetWork,
+
+    /// Takes back the last thing the figure wrote on a sheet.
+    UndoSheetWork {
+        /// Which one.
+        id: u32,
     },
 
     /// How [`DaemonToStage::PlayRhythm`] ended.

@@ -319,6 +319,39 @@ fn charades_shows_its_answers_until_it_is_over() {
 }
 
 #[test]
+fn asks_about_something_dropped_until_it_is_settled() {
+    let mut stage = stage();
+    let offer = DaemonToStage::DropOffered {
+        name: "liste.txt".into(),
+        can_look: true,
+    };
+    stage.on_message(offer.clone());
+    assert!(stage.ui.dropped.is_some());
+    stage.on_message(DaemonToStage::DropSettled);
+    assert!(stage.ui.dropped.is_none());
+    stage.on_message(offer);
+    stage.on_disconnected();
+    assert!(stage.ui.dropped.is_none(), "nobody would settle it");
+}
+
+#[test]
+fn the_daemon_opens_the_notepad() {
+    let mut stage = stage();
+    stage.on_message(DaemonToStage::Notepad {
+        sheets: Vec::new(),
+        open: None,
+        is_writing: true,
+        can_undo: false,
+    });
+    assert!(stage.ui.notepad.as_ref().is_some_and(|pad| pad.is_writing));
+    stage.on_message(DaemonToStage::ShowNotepad);
+    assert_eq!(
+        stage.take_ui_commands(),
+        [UiCommand::OpenMenu(Page::Notepad)]
+    );
+}
+
+#[test]
 fn right_and_middle_clicks_open_the_ring_and_close_it() {
     let mut stage = stage();
     let at = stage.controller.anchor - vec2(0.0, 100.0);

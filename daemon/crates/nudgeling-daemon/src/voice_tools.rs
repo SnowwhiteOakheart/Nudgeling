@@ -30,6 +30,7 @@ use nudgeling_brain::memory::{MemoryKind, MemoryQuery, MemoryStore, NewMemory};
 use nudgeling_desktop::{Camera, DesktopAdapter, Picture, Playing, WindowInfo, has_start_menu};
 use nudgeling_protocol::{ActionOutcome, DaemonToStage, HorizontalDirection, Language, UiLanguage};
 use serde_json::{Value, json};
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
@@ -75,6 +76,7 @@ pub struct DesktopTools {
     weather: Weather,
     everyday: Option<Everyday>,
     library: Library,
+    notepad: Option<UnboundedSender<NotepadOrder>>,
     search: Search,
     /// When it moved windows and when it started programs lately.
     moves: Mutex<VecDeque<Instant>>,
@@ -97,7 +99,20 @@ const IN_PRIVATE: &[&str] = &[
     "list_alarms",
     "cancel_alarm",
     "list_appointments",
+    NOTEPAD_TOOL,
 ];
+
+/// Lets it write on the notepad.
+pub const NOTEPAD_TOOL: &str = "work_on_notepad";
+
+/// What the user wants on the notepad.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotepadOrder {
+    /// In the words of the model.
+    pub words: String,
+    /// On a new sheet instead of the one on top.
+    pub is_new: bool,
+}
 const NOT_IN_PUBLIC: &str = "not done: others are watching the screen right now, so you keep \
     private things to yourself; tell the user that you do it afterwards";
 /// Names of the days for the model.
@@ -162,6 +177,7 @@ impl DesktopTools {
             weather: Weather::default(),
             everyday: None,
             library: Library::default(),
+            notepad: None,
             search: Search::default(),
             moves: Mutex::default(),
             starts: Mutex::default(),
@@ -193,6 +209,52 @@ impl DesktopTools {
     fn is_public(&self) -> bool {
         let everyday = self.everyday.as_ref();
         everyday.is_some_and(|e| !e.discretion().may_tell_private())
+    }
+
+    /// Whoever listens there writes on the notepad.
+    #[must_use]
+    pub fn with_notepad(mut self, orders: UnboundedSender<NotepadOrder>) -> Self {
+        self.notepad = Some(orders);
+        self
+    }
+
+    /// The text itself stays out of the conversation: another request to the
+    /// model, without any tools, reads and writes it.
+    fn work_on_notepad(&self, args: &Value) -> String {
+        let words = args.get("task").and_then(Value::as_str).unwrap_or_default();
+        if words.trim().is_empty() {
+            return "error: 'task' is required".into();
+        }
+        let order = NotepadOrder {
+            words: words.trim().to_owned(),
+            is_new: args.get("new").and_then(Value::as_bool).unwrap_or(false),
+        };
+        match self.notepad.as_ref().map(|orders| orders.send(order)) {
+            Some(Ok(())) => "started: the notepad is open and you begin to write now. Say in ONE \
+                short sentence that you are on it; do not say what the text will be"
+                .into(),
+            _ => "not done: there is no notepad".into(),
+        }
+    }
+
+    fn notepad_tool() -> Tool {
+        Tool::safe(ToolSpec {
+            name: NOTEPAD_TOOL.into(),
+            description: "Write on the notepad that you and the user share and both can edit: begin \
+                a draft, a script, a story or a list there, or continue, change, correct or \
+                shorten what is on it. Use it whenever the user mentions the notepad or a draft, or \
+                wants to work on a text together with you."
+                .into(),
+            parameters: json!({
+                "type": "object",
+                "properties": {
+                    "task": {"type": "string", "description": "Everything the user wants, with all details they gave, in their language"},
+                    "new": {"type": "boolean", "description": "true to begin a new text, false to work on the one that is there"}
+                },
+                "required": ["task", "new"]
+            }),
+        })
+        .private()
     }
 
     /// Songs are looked up there.
@@ -1285,9 +1347,9 @@ impl ToolBox for DesktopTools {
             Tool::safe(ToolSpec {
                 name: "copy_text".into(),
                 description: "Write a text for the user and put it into their clipboard, so that \
-                    they can paste it anywhere: a mail, a letter, a list, a note, code, a \
+                    they can paste it anywhere: a mail, a letter, a list, code, a \
                     translation. Use it whenever the user wants something written, also into \
-                    Notepad or another program, or wants something copied."
+                    Word or another program, or wants something copied."
                     .into(),
                 parameters: json!({
                     "type": "object",
@@ -1365,6 +1427,9 @@ impl ToolBox for DesktopTools {
                 .outside(),
             );
         }
+        if self.notepad.is_some() {
+            tools.push(Self::notepad_tool());
+        }
         if self.companion.is_some() {
             tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
         }
@@ -1426,6 +1491,7 @@ impl ToolBox for DesktopTools {
             ("resize_window", _) => self.resize_window(args),
             ("launch_app", _) => self.launch(args).await,
             ("copy_text", _) => self.copy_text(args).await,
+            (NOTEPAD_TOOL, _) => self.work_on_notepad(args),
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
             ("song_info", _) if self.settings.get().looks_up => self.song_info().await,
@@ -1720,6 +1786,38 @@ mod tests {
         );
         let long = json!({"text": "x".repeat(MOST_COPIED + 1)});
         assert!(tools.call("copy_text", &long).await.starts_with("error"));
+    }
+
+    #[tokio::test]
+    async fn passes_on_what_to_write_on_the_notepad() {
+        let (tools, ..) = tools();
+        let args = json!({"task": " ein Gedicht ", "new": true});
+        assert!(
+            tools
+                .call(NOTEPAD_TOOL, &args)
+                .await
+                .starts_with("not done")
+        );
+        let (orders, mut wishes) = tokio::sync::mpsc::unbounded_channel();
+        let tools = tools.with_notepad(orders);
+        assert!(
+            tools
+                .tools()
+                .iter()
+                .any(|t| t.spec.name == NOTEPAD_TOOL && t.private)
+        );
+        assert!(tools.call(NOTEPAD_TOOL, &args).await.starts_with("started"));
+        let order = NotepadOrder {
+            words: "ein Gedicht".into(),
+            is_new: true,
+        };
+        assert_eq!(wishes.try_recv().ok(), Some(order));
+        assert!(
+            tools
+                .call(NOTEPAD_TOOL, &json!({}))
+                .await
+                .starts_with("error")
+        );
     }
 
     #[tokio::test]

@@ -75,6 +75,9 @@ a will of its own, but gives in when you ask again.
 * **A to-do list:** "Add buy milk to my list", "Buy milk is done".
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
+* **A shared notepad:** write drafts, letters or scripts together. Both of you change the same text, even at the same time, and you can take back what your companion wrote.
+  “Write a short speech on the notepad”, or mark a passage and have it improved. Your companion's part needs a language model on your computer.
+* **Drop a text or picture onto it** and choose: onto the notepad, tasks for your list, or just a look.
 * **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
 * **Watching you play.** While a game fills one screen, it sits on the other with popcorn or a controller. If you like, it comments on the game now and then.
 * **Keeping out of the way:** quiet hours, silence while an app fills the screen, and graphics memory handed back when a game needs it.

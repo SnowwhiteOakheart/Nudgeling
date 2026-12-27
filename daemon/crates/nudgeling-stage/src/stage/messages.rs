@@ -7,7 +7,7 @@ use nudgeling_figure::thing::{Place, Thing};
 use nudgeling_protocol::{
     Accessory, Activity, BlossomColor, DaemonToStage, Expression, StageGame, WornAt,
 };
-use nudgeling_stage_ui::CharadesView;
+use nudgeling_stage_ui::{CharadesView, DropView, NotepadView, Page};
 
 use super::{Request, Stage};
 use crate::controller::{Exploration, gesture_of};
@@ -429,6 +429,29 @@ impl Stage {
             }
             M::Music { beat } => self.groove.set_beat(beat),
             M::Tasks { items } => self.ui.tasks = items,
+            M::Notepad {
+                sheets,
+                open,
+                is_writing,
+                can_undo,
+            } => {
+                self.ui.notepad = Some(Arc::new(NotepadView {
+                    sheets,
+                    open,
+                    is_writing,
+                    can_undo,
+                }));
+            }
+            M::ShowNotepad => self.open_menu(Page::Notepad),
+            M::DropOffered { name, can_look } => {
+                // Its buttons are where the menu would be.
+                self.close_menu();
+                if self.ring.close() {
+                    self.commands.push_back(UiCommand::CloseRing);
+                }
+                self.ui.dropped = Some(DropView { name, can_look });
+            }
+            M::DropSettled => self.ui.dropped = None,
             M::Shortcuts {
                 talk,
                 layer,

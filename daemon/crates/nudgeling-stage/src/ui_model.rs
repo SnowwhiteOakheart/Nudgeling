@@ -79,6 +79,10 @@ pub struct UiModel {
     pub inspected: Option<nudgeling_stage_ui::Inspected>,
     /// A round of charades.
     pub charades: Option<nudgeling_stage_ui::CharadesView>,
+    /// Shared, as it is handed on every frame.
+    pub notepad: Option<std::sync::Arc<nudgeling_stage_ui::NotepadView>>,
+    /// What to do with something the user dropped.
+    pub dropped: Option<nudgeling_stage_ui::DropView>,
 }
 
 /// See [`DaemonToStage::Everyday`].

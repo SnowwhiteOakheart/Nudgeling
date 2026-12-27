@@ -1,7 +1,7 @@
 # Roadmap
 
 Only what is still open. What is done stands in [CHANGELOG.md](CHANGELOG.md), how it works in
-[ARCHITECTURE.md](ARCHITECTURE.md). As of 26 December 2026.
+[ARCHITECTURE.md](ARCHITECTURE.md). As of 27 December 2026.
 
 ## Built, but not tried for real yet
 
@@ -11,17 +11,16 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the character: whether its growth over weeks feels right
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
-**Music, weather and games**
-- telling songs from videos with many real titles
+**Notepad and dropped files**
+- asking for the notepad while talking, and working on longer texts and scripts for a while
+- turning real photos and screenshots into a sheet or tasks
 
 **Sound, voice and camera**
-- sound after the headset or microphone changes
 - being called by names in Chinese, Japanese and Korean speech
 - the voices and the translated lines of the ten languages, judged by people who speak them
 
 **Models and downloads**
 - remote models with a real key (OpenAI-compatible, Gemini, Anthropic)
-- a real embedding model for recall by meaning (hit rate, 250 ms limit, `min_similarity`)
 - a real update of llama.cpp or CrispASR
 
 **Graphics cards and systems**
@@ -43,7 +42,6 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - macOS: the adapter (CoreGraphics, Accessibility) is an empty stub; needs a Mac
 
 **Desktop and physical life**
-- Turning a text or picture dropped onto the figure into a note or a task; so far it only talks about it
 - Using a dropped content folder without a restart
 
 ## Known limits

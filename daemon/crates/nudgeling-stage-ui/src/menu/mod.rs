@@ -9,6 +9,7 @@ mod day;
 mod games;
 pub use games::{BoardScene, Pieces};
 mod inspector;
+mod notepad;
 mod pages;
 mod photos;
 mod settings;
@@ -45,11 +46,16 @@ const SPLIT: f32 = 26.0;
 const SETTINGS_WIDTH: f32 = 344.0;
 /// The settings keep this height, so that nothing jumps between the areas.
 const SETTINGS_HEIGHT: f32 = 440.0;
+/// The notepad needs room to write.
+const NOTEPAD_WIDTH: f32 = 460.0;
+const NOTEPAD_HEIGHT: f32 = 480.0;
 const MARGIN: Vec2 = vec2(16.0, 14.0);
 /// Most a page takes before it scrolls.
 const PAGE_HEIGHT: f32 = 400.0;
 /// Closes by itself this long after the pointer left it (s).
 const FORGOTTEN_S: f64 = 45.0;
+/// The notepad stays longer: writing needs time to think.
+const NOTEPAD_FORGOTTEN_S: f64 = 900.0;
 /// Hours are sent once the user pauses this long (s).
 const PAUSE_S: f64 = 0.35;
 /// A button that asks back waits this long for the second click (s).
@@ -83,13 +89,14 @@ pub enum Page {
     Reminders,
     Appointments,
     Tasks,
+    Notepad,
     Weather,
     About,
 }
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Figure,
         Self::Behaviour,
         Self::Daily,
@@ -112,6 +119,7 @@ impl Page {
         Self::Reminders,
         Self::Appointments,
         Self::Tasks,
+        Self::Notepad,
         Self::Weather,
         Self::About,
     ];
@@ -180,6 +188,7 @@ impl Page {
             Self::Reminders => T::Reminders.get(language),
             Self::Appointments => T::Appointments.get(language),
             Self::Tasks => T::Tasks.get(language),
+            Self::Notepad => T::Notepad.get(language),
             Self::Weather => T::Weather.get(language),
             Self::Speakers => T::Speakers.get(language),
             Self::Microphones => T::MicrophoneDevice.get(language),
@@ -197,6 +206,8 @@ enum Sure {
     /// The picture of the first time in this place.
     RemovePhoto(usize),
     ResetCharacter,
+    /// A sheet of the notepad.
+    ThrowAway(u32),
 }
 
 /// Top-left corner beside `body`, on the side with more room, inside `area`.
@@ -213,6 +224,8 @@ pub fn place(size: Vec2, body: Rect, area: Rect) -> Pos2 {
 const fn width(page: Page) -> f32 {
     if page.area().is_some() {
         SIDE_WIDTH + SPLIT + SETTINGS_WIDTH
+    } else if matches!(page, Page::Notepad) {
+        NOTEPAD_WIDTH
     } else {
         WIDTH
     }
@@ -276,6 +289,7 @@ pub(crate) struct Menu {
     board: games::Table<Board>,
     four: games::Table<Four>,
     new_task: String,
+    pad: notepad::Pad,
     day: day::Drafts,
     /// Name of a town, for the weather.
     town: String,
@@ -313,6 +327,7 @@ impl Menu {
             board: games::Table::default(),
             four: games::Table::default(),
             new_task: String::new(),
+            pad: notepad::Pad::default(),
             day: day::Drafts::default(),
             town: String::new(),
             about: about::About::default(),
@@ -390,6 +405,7 @@ impl Menu {
             return;
         }
         self.send_pending(events);
+        self.pad.send_now(events);
         self.sure = None;
         self.photos.drop_all();
         self.open = false;
@@ -456,6 +472,7 @@ impl Menu {
 
     /// Timers and what the daemon reports.
     fn tick(&mut self, ctx: &Context, input: &UiInput, now: f64, events: &mut Vec<UiEvent>) {
+        self.pad.follow(ctx, input, now, events);
         if !input.connected {
             self.pending = SettingsChange::default();
             self.sent = SettingsChange::default();
@@ -503,11 +520,15 @@ impl Menu {
             self.used = Some(now);
         }
         let idle = now - *self.used.get_or_insert(now);
-        if idle >= FORGOTTEN_S {
+        let patience = match self.page {
+            Page::Notepad => NOTEPAD_FORGOTTEN_S,
+            _ => FORGOTTEN_S,
+        };
+        if idle >= patience {
             self.close(events);
             return;
         }
-        ctx.request_repaint_after(Duration::from_secs_f64(FORGOTTEN_S - idle));
+        ctx.request_repaint_after(Duration::from_secs_f64(patience - idle));
         self.think(ctx, now, events);
 
         let view = self.view(input, now);
@@ -618,10 +639,10 @@ impl Menu {
             .max_height(if self.whole_pages {
                 f32::INFINITY
             } else {
-                let most = if is_setting {
-                    SETTINGS_HEIGHT
-                } else {
-                    PAGE_HEIGHT
+                let most = match page {
+                    _ if is_setting => SETTINGS_HEIGHT,
+                    Page::Notepad => NOTEPAD_HEIGHT,
+                    _ => PAGE_HEIGHT,
                 };
                 page_height(view.input.area.height() - self.around, most)
             })
@@ -655,6 +676,7 @@ impl Menu {
                 Page::Reminders => self.reminders(ui, view, events),
                 Page::Appointments => self.appointments(ui, view, events),
                 Page::Tasks => self.tasks(ui, view, events),
+                Page::Notepad => self.notepad(ui, view, events),
                 Page::Weather => self.weather(ui, view, events),
                 Page::About => self.about(ui, view),
             }

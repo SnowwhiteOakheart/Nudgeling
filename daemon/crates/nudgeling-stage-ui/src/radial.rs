@@ -161,6 +161,7 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
             busy(Activity::Sleep),
         ],
         Level::Day => [
+            Page::Notepad,
             Page::Tasks,
             Page::Reminders,
             Page::Appointments,
@@ -456,6 +457,7 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Open(Level::Away) => T::RingAway,
         Act::Page(page) => match page {
             Page::Album => T::Album,
+            Page::Notepad => T::Notepad,
             Page::Tasks => T::Tasks,
             Page::Reminders => T::RingReminders,
             Page::Appointments => T::Appointments,
@@ -656,6 +658,15 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
                 p.circle_filled(at(x, y), 1.5, DIM);
             }
             p.circle_filled(at(5.0, 6.0), 2.2, HEART);
+        }
+        // A sheet and a pencil.
+        Act::Page(Page::Notepad) => {
+            frame(-2.0, 0.0, 18.0, 23.0, 2.5);
+            for (y, to) in [(-6.0, 3.0), (-1.0, 3.0), (4.0, -2.0)] {
+                line(&[(-7.0, y), (to, y)], Stroke::new(1.6, DIM));
+            }
+            line(&[(11.0, -5.0), (3.5, 7.0)], Stroke::new(3.2, WAITING));
+            line(&[(3.5, 7.0), (2.0, 9.5)], Stroke::new(1.8, TEXT));
         }
         // A list with ticks.
         Act::Page(Page::Tasks) => {

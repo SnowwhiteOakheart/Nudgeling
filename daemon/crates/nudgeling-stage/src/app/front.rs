@@ -317,6 +317,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         inspecting: model.inspecting.clone(),
         inspected: model.inspected.clone(),
         charades: model.charades.clone(),
+        notepad: model.notepad.clone(),
+        dropped: model.dropped.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
     }
 }
@@ -337,7 +339,8 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
         E::Charades(pick) => UiEvent::Tell(StageToDaemon::Charades { pick }),
-        E::Everyday(message) => UiEvent::Tell(message),
+        E::Everyday(message) | E::Notepad(message) => UiEvent::Tell(message),
+        E::DropUsed(how) => UiEvent::Tell(StageToDaemon::UseDrop { how }),
         E::TaskAdded(text) => UiEvent::Tell(StageToDaemon::AddTask { text }),
         E::WeatherPlaceNamed(name) => UiEvent::Tell(StageToDaemon::SetWeatherPlace { name }),
         E::FigureNamed(name) => UiEvent::Tell(StageToDaemon::NameFigure { name }),

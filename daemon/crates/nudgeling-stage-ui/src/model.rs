@@ -1,11 +1,14 @@
 //! Plain data going in and out of the UI.
 
+use std::sync::Arc;
+
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardResult,
-    CatchItem, CharadesPick, DaemonToStage, DiaryPage, FigureVoice, FirstItem, Food, KeyUse,
-    Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, QuietHours, SkillItem,
-    StageToDaemon, TaskItem, Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse, FigureVoice, FirstItem, Food,
+    KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet,
+    QuietHours, SheetItem, SkillItem, StageToDaemon, TaskItem, Thing, Together, UiLanguage,
+    VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -270,6 +273,28 @@ pub struct InspectTarget {
     pub key: String,
     /// A content folder.
     pub is_pack: bool,
+}
+
+/// The notepad that the user and the figure write in together.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NotepadView {
+    /// All sheets, the open one first.
+    pub sheets: Vec<SheetItem>,
+    /// The one on top.
+    pub open: Option<OpenSheet>,
+    /// The figure is writing on it.
+    pub is_writing: bool,
+    /// The last thing the figure wrote can be taken back.
+    pub can_undo: bool,
+}
+
+/// Something the user dropped onto the figure, which asks what to do with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DropView {
+    /// Name of the file.
+    pub name: String,
+    /// The figure can say something about it.
+    pub can_look: bool,
 }
 
 /// The answers to choose from in a game of charades.
@@ -545,6 +570,10 @@ pub struct UiInput {
     pub inspected: Option<Inspected>,
     /// A round of charades waits for a guess.
     pub charades: Option<CharadesView>,
+    /// Last `notepad`; shared, as it may be long.
+    pub notepad: Option<Arc<NotepadView>>,
+    /// Something dropped waits for an answer.
+    pub dropped: Option<DropView>,
 }
 
 impl Default for UiInput {
@@ -589,6 +618,8 @@ impl Default for UiInput {
             inspecting: None,
             inspected: None,
             charades: None,
+            notepad: None,
+            dropped: None,
         }
     }
 }
@@ -665,6 +696,11 @@ pub enum UiEvent {
     /// Reminders, appointments, a pomodoro with a goal and the switches of
     /// [`Everyday`], as the daemon wants to hear it.
     Everyday(StageToDaemon),
+    /// Wrote on the notepad or wants something there, as the daemon wants to
+    /// hear it.
+    Notepad(StageToDaemon),
+    /// Decided what to do with something dropped.
+    DropUsed(DropUse),
     /// Puts something on the list of tasks.
     TaskAdded(String),
     /// Gives the figure a name; empty: the one in its file again.

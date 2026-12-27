@@ -5,6 +5,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Du und deine Figur habt jetzt einen gemeinsamen Notizblock: Öffne ihn im Rad unter „Alltag“ und schreibt zusammen an Entwürfen, Briefen oder Skripten. Beide könnt ihr den Text jederzeit ändern, sogar gleichzeitig.
+- Auf dem Notizblock kann deine Figur den Text weiterschreiben, verbessern oder kürzen oder tun, was du ihr aufträgst, auch nur mit dem markierten Teil. Was sie geändert hat, ist hervorgehoben und lässt sich zurücknehmen. Dafür braucht sie ein Sprachmodell auf deinem Computer.
+- Du kannst sie auch im Gespräch darum bitten, zum Beispiel „Schreib eine kurze Rede auf den Notizblock“.
+- Zieh einen Text oder ein Bild auf deine Figur und wähle, was daraus wird: ein Blatt auf dem Notizblock, Aufgaben auf deiner Liste oder nur ein Blick darauf.
+
 ### Changed
 
 - Deine Figur sitzt jetzt in einem gepolsterten Sessel und liest ein Buch mit goldener Prägung und Lesebändchen.

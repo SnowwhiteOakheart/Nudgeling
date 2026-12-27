@@ -1,6 +1,7 @@
 //! The menu and the bubble, clicked without a GPU.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use egui::accesskit::Role;
@@ -9,14 +10,15 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
-    BoardResult, CatchItem, DiaryPage, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse, Language,
-    MemoryItem, MoodLabel, NeedBars, OnlineFigure, SkillItem, StageToDaemon, TaskItem, Together,
-    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    BoardResult, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse,
+    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, SheetItem, SheetPart,
+    SheetWish, SkillItem, StageToDaemon, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState,
+    WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, Effect, Everyday, FigureEntry, FoodView, GarmentEntry, Hours,
-    InnerLife, Look, Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent, UiInput,
-    Voice,
+    Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, FoodView, GarmentEntry,
+    Hours, InnerLife, Look, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui,
+    UiEvent, UiInput, Voice,
 };
 
 struct State {
@@ -97,6 +99,7 @@ fn input() -> UiInput {
             }],
             ..Everyday::default()
         },
+        notepad: Some(sheet("Rede\nLiebe Gäste", 10, 0, 0)),
         tasks: vec![TaskItem {
             id: 7,
             text: "Milch kaufen".into(),
@@ -176,6 +179,26 @@ fn input() -> UiInput {
         version: "0.1.0".into(),
         ..UiInput::default()
     }
+}
+
+/// The notepad with this text on top.
+fn sheet(text: &str, revision: u64, edit: u64, edit_revision: u64) -> Arc<NotepadView> {
+    let title = |id, title: &str| SheetItem {
+        id,
+        title: title.into(),
+    };
+    Arc::new(NotepadView {
+        sheets: vec![title(3, "Rede"), title(2, "Einkauf")],
+        open: Some(OpenSheet {
+            id: 3,
+            revision,
+            text: text.into(),
+            edit,
+            edit_revision,
+        }),
+        is_writing: false,
+        can_undo: false,
+    })
 }
 
 fn online(id: &str, title: &str, is_fan_made: bool) -> OnlineFigure {
@@ -422,6 +445,10 @@ fn everything_in_the_ring_does_what_it_says() {
         (&["Beschäftigen", "Mitarbeiten"], activity(Activity::Work)),
         (&["Beschäftigen", "Schlafen"], activity(Activity::Sleep)),
         (&["Alltag", "Aufgaben"], UiEvent::MenuWanted(Page::Tasks)),
+        (
+            &["Alltag", "Notizblock"],
+            UiEvent::MenuWanted(Page::Notepad),
+        ),
         (
             &["Alltag", "Erinnerungen"],
             UiEvent::MenuWanted(Page::Reminders),
@@ -1685,4 +1712,204 @@ fn the_user_gives_the_figure_a_name() {
     h.state_mut().input.chosen_name = None;
     h.run_ok();
     assert_eq!(shown(&h).unwrap_or_default(), "");
+}
+
+/// The text on the sheet, not what the figure is to do.
+fn sheet_text(h: &Harness<'static, State>) -> String {
+    let field = h.get_by_role(Role::MultilineTextInput);
+    field.value().unwrap_or_default()
+}
+
+fn type_on_sheet(h: &mut Harness<'static, State>, words: &str) {
+    h.get_by_role(Role::MultilineTextInput).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::End);
+    h.run_steps(2);
+    h.event(egui::Event::Text(words.into()));
+    h.run_steps(2);
+}
+
+/// Until the pause after the last letter is over.
+fn pause(h: &mut Harness<'static, State>) {
+    h.run_steps(60);
+}
+
+fn edited(revision: u64, edit: u64, text: &str) -> UiEvent {
+    UiEvent::Notepad(StageToDaemon::EditSheet {
+        id: 3,
+        revision,
+        edit,
+        text: text.into(),
+    })
+}
+
+#[test]
+fn typing_goes_out_and_the_figures_part_comes_in() {
+    let mut h = open(input(), Page::Notepad);
+    assert_eq!(sheet_text(&h), "Rede\nLiebe Gäste");
+    type_on_sheet(&mut h, "!");
+    assert_eq!(events(&mut h), [], "not every letter by itself");
+    pause(&mut h);
+    assert_eq!(events(&mut h), [edited(10, 1, "Rede\nLiebe Gäste!")]);
+
+    // Typed on before the answer: it is based on what was sent.
+    type_on_sheet(&mut h, "!");
+    h.state_mut().input.notepad = Some(sheet("REDE\nLiebe Gäste!", 12, 1, 11));
+    h.run_steps(1);
+    assert_eq!(sheet_text(&h), "Rede\nLiebe Gäste!!");
+    pause(&mut h);
+    assert_eq!(events(&mut h), [edited(11, 2, "Rede\nLiebe Gäste!!")]);
+
+    // Now both parts are there, and the cursor is still at the end.
+    h.state_mut().input.notepad = Some(sheet("Die REDE\nLiebe Gäste!!", 14, 2, 13));
+    h.run_steps(2);
+    assert_eq!(sheet_text(&h), "Die REDE\nLiebe Gäste!!");
+    h.event(egui::Event::Text("?".into()));
+    pause(&mut h);
+    assert_eq!(events(&mut h), [edited(14, 3, "Die REDE\nLiebe Gäste!!?")]);
+}
+
+#[test]
+fn nothing_typed_is_lost_on_the_way() {
+    let mut h = open(input(), Page::Notepad);
+    // Closed at once.
+    type_on_sheet(&mut h, "!");
+    h.state_mut().ui.close_menu();
+    h.run_steps(3);
+    let sent = events(&mut h);
+    assert!(
+        sent.contains(&edited(10, 1, "Rede\nLiebe Gäste!")),
+        "{sent:?}"
+    );
+    // The daemon ends before it answers, and knows nothing of it.
+    h.state_mut().input.connected = false;
+    h.run_steps(2);
+    h.state_mut().input.connected = true;
+    h.state_mut().input.notepad = Some(sheet("Rede\nLiebe Gäste", 90, 0, 0));
+    pause(&mut h);
+    let sent = events(&mut h);
+    assert!(
+        matches!(sent.as_slice(), [UiEvent::Notepad(StageToDaemon::EditSheet { edit: 2, text, .. })]
+            if text == "Rede\nLiebe Gäste!"),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn the_figure_is_told_what_to_do_with_the_marked_part() {
+    let work = |wish, part| UiEvent::Notepad(StageToDaemon::WorkOnSheet { id: 3, wish, part });
+    let mut h = open(input(), Page::Notepad);
+    click(&mut h, "Weiterschreiben");
+    assert_eq!(events(&mut h), [work(SheetWish::GoOn, None)]);
+    h.get_by_role(Role::MultilineTextInput).focus();
+    h.run_steps(2);
+    let ctrl = egui::Modifiers::COMMAND | egui::Modifiers::CTRL;
+    h.key_press_modifiers(ctrl, Key::Home);
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, Key::End);
+    h.run_steps(2);
+    h.get_by_label("Es geht nur um den markierten Teil.");
+    // Still marked while the wish is typed.
+    write(&mut h, " kürzer ");
+    click(&mut h, "Auftrag geben");
+    let part = Some(SheetPart { from: 0, to: 4 });
+    let words = "kürzer".into();
+    assert_eq!(events(&mut h), [work(SheetWish::Tell { words }, part)]);
+}
+
+#[test]
+fn what_is_typed_goes_out_before_the_wish() {
+    let mut h = open(input(), Page::Notepad);
+    type_on_sheet(&mut h, "!");
+    h.get_by_role_and_label(Role::Button, "Verbessern").click();
+    h.run_steps(3);
+    let told = events(&mut h);
+    let [
+        UiEvent::Notepad(StageToDaemon::EditSheet { .. }),
+        UiEvent::Notepad(StageToDaemon::WorkOnSheet { .. }),
+    ] = told.as_slice()
+    else {
+        panic!("{told:?}");
+    };
+}
+
+#[test]
+fn sheets_are_turned_and_thrown_away_only_on_the_second_click() {
+    let tell = |message| [UiEvent::Notepad(message)];
+    let mut h = open(input(), Page::Notepad);
+    click(&mut h, "Einkauf");
+    assert_eq!(
+        events(&mut h),
+        tell(StageToDaemon::OpenSheet { id: Some(2) })
+    );
+    click(&mut h, "Neues Blatt");
+    assert_eq!(events(&mut h), tell(StageToDaemon::OpenSheet { id: None }));
+    click(&mut h, "Wegwerfen");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Wirklich weg?");
+    assert_eq!(events(&mut h), tell(StageToDaemon::DropSheet { id: 3 }));
+}
+
+#[test]
+fn the_figure_can_be_stopped_and_what_it_wrote_taken_back() {
+    let mut input = input();
+    let with = |is_writing, can_undo| {
+        let view = NotepadView::clone(&sheet("Rede", 10, 0, 0));
+        Some(Arc::new(NotepadView {
+            is_writing,
+            can_undo,
+            ..view
+        }))
+    };
+    input.notepad = with(true, false);
+    let mut h = open(input, Page::Notepad);
+    assert!(h.query_by_label("Verbessern").is_none());
+    click(&mut h, "Stopp");
+    h.state_mut().input.notepad = with(false, true);
+    h.run_steps(2);
+    click(&mut h, "Zurücknehmen");
+    assert_eq!(
+        events(&mut h),
+        [
+            UiEvent::Notepad(StageToDaemon::StopSheetWork),
+            UiEvent::Notepad(StageToDaemon::UndoSheetWork { id: 3 }),
+        ]
+    );
+}
+
+#[test]
+fn without_a_model_the_notepad_is_only_for_the_user() {
+    let mut input = input();
+    if let Some(voice) = &mut input.voice {
+        voice.thinks = false;
+    }
+    let mut h = open(input, Page::Notepad);
+    assert!(h.query_by_label("Verbessern").is_none());
+    type_on_sheet(&mut h, "!");
+    pause(&mut h);
+    assert_eq!(events(&mut h).len(), 1);
+}
+
+#[test]
+fn asks_what_to_do_with_something_dropped() {
+    let mut input = input();
+    input.dropped = Some(DropView {
+        name: "liste.txt".into(),
+        can_look: false,
+    });
+    let mut h = harness(input);
+    h.run_steps(3);
+    h.get_by_label("liste.txt");
+    assert_eq!(h.state().ui.rects().len(), 1, "it can be clicked");
+    assert!(h.query_by_label("Nur ansehen").is_none());
+    for button in ["Auf den Notizblock", "Als Aufgabe merken", "Doch nichts"] {
+        press(&mut h, button);
+    }
+    assert_eq!(
+        events(&mut h),
+        [DropUse::Note, DropUse::Task, DropUse::Nothing].map(UiEvent::DropUsed)
+    );
+    h.state_mut().input.dropped = None;
+    h.run_steps(2);
+    assert!(h.state().ui.rects().is_empty());
 }

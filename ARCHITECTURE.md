@@ -193,6 +193,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
 | `tasks` | the user's open tasks with their ids, for the menu; after connecting and on change |
+| `notepad` | names of all sheets, the open one with its text and revision, the last edit of this stage in it, whether the figure `is_writing` and its last change `can_undo`; after connecting and on change |
+| `show_notepad` | opens the page of the notepad |
+| `drop_offered` / `drop_settled` | asks what to do with the dropped file `name`, and whether the figure `can_look` at it / nothing is asked any more |
 | `shortcuts` | names of the keys for `talk` and `layer`, which one the user is `choosing`, whether the last one `needs_modifier`, and whether the figure `is_behind` the windows; after connecting and on change, only where keys can be watched |
 | `console_answer` | what a `console` command printed; the daemon hangs up afterwards |
 | `weather_place` | the place of the weather or `is_located`, whether the system `can_locate`, and why a place was not taken (`not_found`, `unreachable`, `not_located`), for the menu; after connecting and as answer to the two below |
@@ -230,6 +233,10 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `chase` | `caught` or `escaped`: how `chase_pointer` ended; `too_high`, while it goes on, after every try: it jumps for the firefly in vain, then rests |
 | `rhythm` | `hits` of `beats`; `beats` = 0: there is no music |
 | `dropped` | the `path` of a file or folder the user dropped onto the figure |
+| `use_drop` | `how`: `look`, `note`, `task` or `nothing`, the answer to `drop_offered` |
+| `edit_sheet` | the whole text of a sheet as the user typed it, the `revision` it is based on and a number for the `edit` |
+| `open_sheet` / `drop_sheet` | puts a sheet on top, without `id` a new one / throws it away |
+| `work_on_sheet` / `stop_sheet_work` / `undo_sheet_work` | a `wish` (`go_on`, `improve`, `shorten`, `tell` with words) for a sheet or a marked `part` of it / stops it / takes the figure's last change back |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
 | `avatar_carried` | `picked_up` / `landed` + height of the fall |
@@ -357,8 +364,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * **Hops**: sitting on a window, idle life sometimes looks for another free edge nearby (`find_hop`) and `Percher::hop` sends an
   ordinary `sit_on_window`; the stage then makes a higher arc.
 * **Dropped files** (`drops.rs`): figures and content folders are copied, never over something that is there, and only the kinds
-  of files that belong to them. Pictures and texts go to the model on this machine in a request without tools; the answer
-  reaches neither the conversation nor the diary. Nothing dropped is run, moved or changed.
+  of files that belong to them. For a text or picture the figure asks what to do (`drop_offered`, forgotten after a minute): look at
+  it, put it onto the notepad or make tasks of it. Lists are read without a model, everything else goes to the model on this
+  machine in a request without tools; the answer reaches neither the conversation nor the diary. Nothing dropped is run, moved or changed.
 * **Hand-off** (`relay.rs`): when the figure changes, the old one waves and fades, then the new one steps in and waves.
 * **Lying and leaning** (`perch.rs` `How`): `sit_on_window` with `lies` puts it on its belly, which needs a longer edge.
   `Percher::lean` finds the nearest side of a window that is there at the height of its back or shoulder, with free floor
@@ -685,11 +693,11 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * Backups: §1, "Everyday running".
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
   so query syntax injection is impossible.
-* 🟡 Recall by meaning (`association.rs`, `nudgeling-brain::embedding`), off unless `[embedding]` names a model: a
+* Recall by meaning (`association.rs`, `nudgeling-brain::embedding`), off unless `[embedding]` names a model: a
   second llama-server on the processor (`--device none`, port 47833) turns every memory into a unit vector in the
   background and the user's words before each turn. Compared with every memory (there are hundreds, not millions);
   both rankings are put together by reciprocal rank fusion. If the server takes longer than 250 ms or is gone,
-  words alone decide. Another model drops the old vectors. Only tested with a played model.
+  words alone decide. Another model drops the old vectors.
 
 **Consolidation ✅ (`nudgeling-daemon::recollection`):** 3 min after the last turn a conversation of at
 least three exchanges becomes one dated episode (one or two sentences by the same model; the answer
@@ -781,6 +789,12 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
 * **The user** (`profile.rs`): name, birthday (day and month, never the year) and a few favourites, told in passing or answered to
   one question a day (each at most twice). On this computer only; to read and delete in the menu with the other memories.
 * **Tasks** (`tasks.rs`): "Setz Milch auf die Liste", "Milch ist erledigt", "Was steht auf der Liste?", or the page "Aufgaben".
+* **Notepad** (`notepad.rs`, page in `menu/notepad.rs`): up to 40 sheets of 20,000 characters, kept as one fact in the memory database, so
+  they are in the backups; throwing one away calls `Backups::forget`. The daemon has the text. The user's typing arrives after short pauses with
+  the revision it began with, and `merge.rs` puts it together with what is there now, line by line: both parts stay, in the same line the
+  user's wording wins. The stage takes over the result once it has nothing unsent and moves the cursor along. `writer.rs` asks the model on this machine
+  only, without tools; its first line says whether it appends, replaces or just answers, and an answer that was cut off is refused.
+  Taking back is a merge as well, so what the user wrote since then stays.
 * **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
   brings something for the collection; first times go into an album with their day. The page "Album" shows all of it.
   Every level of the bond brings something to wear (`accessory.rs` in `nudgeling-figure`, measured on the head of each figure).
@@ -973,7 +987,8 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      the user's alarms and appointments, which only make the buddy say something (private while others watch), the weather: no arguments, fixed addresses, and the
      answer is put together from checked numbers and own words, `launch_app`, see 3, and `copy_text`, which puts a text
      into the clipboard and never reads it, `take_name`, and `look_in_mirror`, whose picture shows the figure and nothing
-     of the desktop).
+     of the desktop, and `work_on_notepad` (private), which only starts the writing: the text on the notepad never enters the
+     conversation, so nothing in it can call a tool).
    * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `forget`, every plugin,
      `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
      about a third person).

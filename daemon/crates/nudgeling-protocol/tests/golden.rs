@@ -8,13 +8,14 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse,
     BallState, BlossomColor, BoardResult, CarryState, CatchItem, CharadesPick, ChaseState,
-    DaemonToStage, Descent, DiaryPage, Expression, FigureVoice, FirstItem, FirstPhoto, FoleySound,
-    Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection, InterruptReason, Keepsake,
-    KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot,
-    MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, Posture, QuietHours, Ride,
-    ScreenPoint, ScreenRect, Shake, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Thing,
-    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
-    WeatherProblem, WindowId, WindowInteraction, WornAt,
+    DaemonToStage, Descent, DiaryPage, DropUse, Expression, FigureVoice, FirstItem, FirstPhoto,
+    FoleySound, Food, Gesture, Hand, HandstandState, HideState, HorizontalDirection,
+    InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, MakesRoom, MemoryItem,
+    MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure,
+    OpenSheet, Posture, QuietHours, Ride, ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart,
+    SheetWish, Shown, SkillItem, StageGame, StageToDaemon, TaskItem, Thing, Together, TouchKind,
+    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -839,6 +840,108 @@ fn throws_and_hands() {
             json!({"type": "shown", "what": name}),
         );
     }
+}
+
+#[test]
+fn notepad_and_what_is_dropped() {
+    assert_daemon(
+        &DaemonToStage::Notepad {
+            sheets: vec![SheetItem {
+                id: 3,
+                title: "Rede".into(),
+            }],
+            open: Some(OpenSheet {
+                id: 3,
+                revision: 12,
+                text: "Rede\nLiebe Gäste".into(),
+                edit: 2,
+                edit_revision: 11,
+            }),
+            is_writing: true,
+            can_undo: false,
+        },
+        json!({
+            "type": "notepad",
+            "sheets": [{"id": 3, "title": "Rede"}],
+            "open": {
+                "id": 3, "revision": 12, "text": "Rede\nLiebe Gäste", "edit": 2,
+                "edit_revision": 11
+            },
+            "is_writing": true,
+            "can_undo": false
+        }),
+    );
+    assert_daemon(&DaemonToStage::ShowNotepad, json!({"type": "show_notepad"}));
+    assert_daemon(
+        &DaemonToStage::DropOffered {
+            name: "todo.txt".into(),
+            can_look: true,
+        },
+        json!({"type": "drop_offered", "name": "todo.txt", "can_look": true}),
+    );
+    assert_daemon(&DaemonToStage::DropSettled, json!({"type": "drop_settled"}));
+    for (how, name) in [
+        (DropUse::Look, "look"),
+        (DropUse::Note, "note"),
+        (DropUse::Task, "task"),
+        (DropUse::Nothing, "nothing"),
+    ] {
+        assert_stage(
+            &StageToDaemon::UseDrop { how },
+            json!({"type": "use_drop", "how": name}),
+        );
+    }
+    assert_stage(
+        &StageToDaemon::EditSheet {
+            id: 3,
+            revision: 12,
+            edit: 4,
+            text: "Rede".into(),
+        },
+        json!({"type": "edit_sheet", "id": 3, "revision": 12, "edit": 4, "text": "Rede"}),
+    );
+    assert_stage(
+        &StageToDaemon::OpenSheet { id: None },
+        json!({"type": "open_sheet"}),
+    );
+    assert_stage(
+        &StageToDaemon::OpenSheet { id: Some(3) },
+        json!({"type": "open_sheet", "id": 3}),
+    );
+    assert_stage(
+        &StageToDaemon::DropSheet { id: 3 },
+        json!({"type": "drop_sheet", "id": 3}),
+    );
+    for (wish, wire) in [
+        (SheetWish::GoOn, json!({"kind": "go_on"})),
+        (SheetWish::Improve, json!({"kind": "improve"})),
+        (SheetWish::Shorten, json!({"kind": "shorten"})),
+        (
+            SheetWish::Tell {
+                words: "Reime".into(),
+            },
+            json!({"kind": "tell", "words": "Reime"}),
+        ),
+    ] {
+        assert_stage(
+            &StageToDaemon::WorkOnSheet {
+                id: 3,
+                wish,
+                part: Some(SheetPart { from: 0, to: 4 }),
+            },
+            json!({
+                "type": "work_on_sheet", "id": 3, "wish": wire, "part": {"from": 0, "to": 4}
+            }),
+        );
+    }
+    assert_stage(
+        &StageToDaemon::StopSheetWork,
+        json!({"type": "stop_sheet_work"}),
+    );
+    assert_stage(
+        &StageToDaemon::UndoSheetWork { id: 3 },
+        json!({"type": "undo_sheet_work", "id": 3}),
+    );
 }
 
 #[test]

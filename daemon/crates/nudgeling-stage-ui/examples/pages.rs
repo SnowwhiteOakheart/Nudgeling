@@ -4,16 +4,17 @@
 //! With a photo it draws the album with it instead.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
-    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, UiLanguage,
-    VoiceState,
+    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, OpenSheet,
+    SheetItem, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, FigureEntry, Hours, InspectTarget, Inspected, PackFile, PackReport, Page,
-    Report, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
+    Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, NotepadView,
+    PackFile, PackReport, Page, Report, Settings, Shortcuts, Ui, UiInput, Voice, WeatherPlace,
 };
 
 /// Large enough for the longest page.
@@ -110,6 +111,51 @@ fn input(language: UiLanguage) -> UiInput {
     }
 }
 
+/// A draft on the notepad; `is_new` as it is for the first time.
+fn input_writing(language: UiLanguage, is_new: bool) -> UiInput {
+    let title = |id, title: (&str, &str)| SheetItem {
+        id,
+        title: language.pick(title.0, title.1).to_owned(),
+    };
+    let text = language.pick(
+        "Rede zum Sommerfest\n\nLiebe Nachbarn,\n\nschön, dass ihr alle da seid! Seit zehn Jahren \
+         feiern wir zusammen, und jedes Mal ist der Kuchen zu schnell weg.\n\n- Danke an alle Helfer\n\
+         - Das Programm\n- Um acht spielt die Band",
+        "Speech for the summer party\n\nDear neighbours,\n\nhow nice that you are all here! We have \
+         been celebrating together for ten years, and every time the cake is gone too soon.\n\n\
+         - Thanks to all helpers\n- The programme\n- The band plays at eight",
+    );
+    let mut sheets = vec![
+        title(1, ("Rede zum Sommerfest", "Speech for the summer party")),
+        title(2, ("Einkauf", "Shopping")),
+        title(3, ("backup.ps1", "backup.ps1")),
+    ];
+    if is_new {
+        sheets = vec![title(1, ("", ""))];
+    }
+    UiInput {
+        voice: Some(Voice {
+            state: VoiceState::Ready,
+            can_listen: true,
+            thinks: true,
+            problem: None,
+        }),
+        notepad: Some(Arc::new(NotepadView {
+            sheets,
+            open: Some(OpenSheet {
+                id: 1,
+                revision: 1,
+                text: if is_new { "" } else { text }.to_owned(),
+                edit: 0,
+                edit_revision: 0,
+            }),
+            is_writing: false,
+            can_undo: !is_new,
+        })),
+        ..input(language)
+    }
+}
+
 /// The inspector with a content folder that has a broken file.
 fn input_looking(language: UiLanguage, broken: bool) -> UiInput {
     let target = InspectTarget {
@@ -191,6 +237,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Timer, "timer"),
         (Page::Reminders, "reminders"),
         (Page::Appointments, "appointments"),
+        (Page::Notepad, "notepad"),
+        (Page::Notepad, "notepad_new"),
+        (Page::Notepad, "dropped"),
         (Page::Inspector, "inspector_pack"),
         (Page::Inspector, "inspector_broken"),
     ];
@@ -216,6 +265,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (
                         ui,
                         match name {
+                            "notepad" => input_writing(language, false),
+                            "notepad_new" => input_writing(language, true),
+                            "dropped" => UiInput {
+                                dropped: Some(DropView {
+                                    name: "todo.txt".into(),
+                                    can_look: true,
+                                }),
+                                ..input(language)
+                            },
                             "inspector_pack" => input_looking(language, false),
                             "inspector_broken" => input_looking(language, true),
                             _ => input_with(language, photo.as_deref()),
@@ -223,7 +281,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         false,
                     ),
                 );
-            harness.state_mut().0.open_menu(page);
+            if name != "dropped" {
+                harness.state_mut().0.open_menu(page);
+            }
             harness.run_steps(6);
             // The photos come from a thread.
             std::thread::sleep(std::time::Duration::from_millis(200));

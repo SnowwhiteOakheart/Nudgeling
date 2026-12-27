@@ -7,6 +7,7 @@ use egui::{Context, Id, LayerId, Order, Pos2, Rect};
 use crate::bubble::{Bubble, Question};
 use crate::charades::Answers;
 use crate::draw;
+use crate::drop_offer::DropOffer;
 use crate::effects::{Effect, Effects};
 use crate::hand::Hand;
 use crate::menu::{Menu, Page};
@@ -25,6 +26,7 @@ pub struct Ui {
     menu: Menu,
     ring: Ring,
     charades: Answers,
+    dropped: DropOffer,
     bubble: Bubble,
     effects: Effects,
     food: Option<FoodView>,
@@ -55,6 +57,7 @@ impl Ui {
             menu: Menu::new(),
             ring: Ring::default(),
             charades: Answers::default(),
+            dropped: DropOffer::default(),
             bubble: Bubble::default(),
             effects: Effects::default(),
             food: None,
@@ -89,8 +92,10 @@ impl Ui {
         let language = self.menu.language(input);
         if self.menu.rect().is_none() && !self.ring.is_open() {
             self.charades.show(ctx, input, language, &mut self.events);
+            self.dropped.show(ctx, input, language, &mut self.events);
         } else {
             self.charades.rect = None;
+            self.dropped.rect = None;
         }
         self.bubble.show(ctx, input, language, &mut self.events);
         if let Some(view) = self.food {
@@ -211,6 +216,7 @@ impl Ui {
             .into_iter()
             .chain(self.ring.rects().iter().copied())
             .chain(self.charades.rect)
+            .chain(self.dropped.rect)
             .chain(self.bubble.rect)
             .collect()
     }

@@ -18,6 +18,7 @@
 //! * [`senses`] — that the user types, and roughly what they are busy with.
 //! * [`playtime`] — whether a game needs the graphics card.
 //! * [`settings`] — switches of the user.
+//! * [`notepad`] — texts the user and the figure write together.
 //! * [`backup`] — copies of the memory, and putting them back.
 //! * [`crash`] — writes down what crashed.
 //! * [`tray`] — the menu of the icon beside the clock.
@@ -60,6 +61,7 @@ pub mod life;
 pub mod more_figures;
 pub mod narrowed;
 pub mod noises;
+pub mod notepad;
 pub mod notes;
 pub mod nuances;
 pub mod packs;

@@ -453,6 +453,7 @@ impl Stage {
         tracing::info!("the daemon is gone, trying again");
         self.ui.online = false;
         self.ui.charades = None;
+        self.ui.dropped = None;
         self.tells_clicks = false;
         self.streamed_pointer = None;
         self.portrait_due = None;
@@ -1390,6 +1391,7 @@ impl Stage {
             || self.ball.is_playing()
             || self.rhythm.is_playing()
             || self.ui.charades.is_some()
+            || self.ui.dropped.is_some()
             || self.asks_to_stay.is_some()
             || self.game.is_playing()
             || self.corner.is_playing()

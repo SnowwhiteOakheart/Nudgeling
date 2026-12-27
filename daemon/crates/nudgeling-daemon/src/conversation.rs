@@ -50,6 +50,7 @@ use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
+use crate::voice_tools;
 
 /// Most past turns in the prompt (a turn = user message, tool exchange, reply);
 /// beyond that only the newer half stays.
@@ -314,16 +315,27 @@ const LAUNCH_GUIDE: &str = " Du kannst Programme und Spiele starten: Soll etwas 
     gestartet werden, rufe launch_app mit dem Namen auf. Sag nie, dass du das nicht kannst.";
 
 /// Without it the model reads long texts aloud or says that it cannot write.
-const COPY_GUIDE: &str = " Sollst du etwas schreiben (Mail, Notiz, Liste, Code, auch 'in Notepad'), \
+const COPY_GUIDE: &str = " Sollst du etwas schreiben (Mail, Liste, Code, auch 'in Word'), \
     rufe copy_text mit dem ganzen fertigen Text auf. Selbst in Programme tippen kannst du nicht: \
     Der Text liegt dann in der Zwischenablage, sag dem Nutzer, dass er ihn mit Strg+V einfügen \
     kann. Lies ihn nicht vor. 'Kopier mir das' meint, was du zuletzt gesagt oder geschrieben hast: \
     frag nicht nach.";
 
-const COPY_GUIDE_EN: &str = " If you are to write something (a mail, a note, a list, code, also 'into \
-    Notepad'), call copy_text with the whole finished text. You cannot type into programs \
+const COPY_GUIDE_EN: &str = " If you are to write something (a mail, a list, code, also 'into \
+    Word'), call copy_text with the whole finished text. You cannot type into programs \
     yourself: the text is in the clipboard then, tell the user that they can paste it with Ctrl+V. \
     Do not read it aloud. 'Copy that for me' means what you said or wrote last: do not ask back.";
+
+/// Without it the model recites the text, or says that it wrote something.
+const NOTEPAD_GUIDE: &str = " Ihr habt einen gemeinsamen Notizblock (Notepad, Scratchpad), auf dem \
+    ihr beide schreibt. Sollst du dort etwas schreiben, fortsetzen, ändern oder kürzen, oder will \
+    der Nutzer mit dir an einem Text, Entwurf oder Skript arbeiten, rufe IMMER work_on_notepad auf \
+    statt copy_text. Was darauf steht, siehst du hier nicht: erfinde es nicht.";
+
+const NOTEPAD_GUIDE_EN: &str = " You share a notepad (scratchpad) with the user on which both of you \
+    write. If you are to write, continue, change or shorten something there, or the user wants to \
+    work on a text, draft or script with you, ALWAYS call work_on_notepad instead of copy_text. You \
+    do not see here what is on it: do not make it up.";
 
 const LAUNCH_GUIDE_EN: &str = " You can start programs and games: if something is to be opened or \
     started, call launch_app with its name. Never say that you cannot do that.";
@@ -1022,6 +1034,10 @@ impl Conversation {
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
                 ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
                 ("copy_text", prompts.pick(COPY_GUIDE, COPY_GUIDE_EN)),
+                (
+                    voice_tools::NOTEPAD_TOOL,
+                    prompts.pick(NOTEPAD_GUIDE, NOTEPAD_GUIDE_EN),
+                ),
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
                 ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
                 (closet::TOOL, prompts.pick(CLOTHES_GUIDE, CLOTHES_GUIDE_EN)),

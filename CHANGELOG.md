@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- You and your companion share a notepad: open it in the wheel under “Your day” and write drafts, letters or scripts together. Both of you can change the text at any time, even at the same moment.
+- On the notepad your companion can write on, improve or shorten the text, or do what you tell it, also only with the part you marked. What it changed is highlighted and can be taken back. This needs a language model on your computer.
+- You can also ask for it while talking, for example “Write a short speech on the notepad”.
+- Drop a text or a picture onto your companion and choose what becomes of it: a sheet on the notepad, tasks on your list, or just a look at it.
+
 ### Changed
 
 - Your companion now sits in a padded armchair and reads a gold-stamped book with a ribbon bookmark.

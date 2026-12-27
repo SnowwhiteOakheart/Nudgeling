@@ -1,0 +1,78 @@
+//! What to do with something the user dropped onto the figure: a few buttons
+//! beside it.
+
+use egui::{Area, Context, CornerRadius, Id, Order, Rect, Stroke, vec2};
+use nudgeling_protocol::{DropUse, UiLanguage};
+
+use crate::menu;
+use crate::model::{UiEvent, UiInput};
+use crate::style::{BACK, DIM, EDGE, SMALL_PX, TEXT, TEXT_PX};
+use crate::text::T;
+use crate::widgets::{self, Kind};
+
+/// Width of the panel without its frame.
+const WIDTH: f32 = 220.0;
+/// Longer names are shortened.
+const NAME_CHARS: usize = 60;
+
+#[derive(Debug, Default)]
+pub(crate) struct DropOffer {
+    /// The panel as it is on screen.
+    pub rect: Option<Rect>,
+}
+
+impl DropOffer {
+    /// Draws the panel if something waits for an answer.
+    pub(crate) fn show(
+        &mut self,
+        ctx: &Context,
+        input: &UiInput,
+        language: UiLanguage,
+        events: &mut Vec<UiEvent>,
+    ) {
+        let Some(view) = &input.dropped else {
+            self.rect = None;
+            return;
+        };
+        // Its height is only known once it was drawn.
+        let size = self.rect.map_or(vec2(WIDTH + 24.0, 220.0), |r| r.size());
+        let at = menu::place(size, input.body, input.area);
+        let shown = Area::new(Id::unique("nudgeling-dropped"))
+            .order(Order::Middle)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                egui::Frame::new()
+                    .fill(BACK)
+                    .stroke(Stroke::new(1.0, EDGE))
+                    .corner_radius(CornerRadius::same(16))
+                    .inner_margin(egui::Margin::symmetric(12, 12))
+                    .shadow(widgets::shadow())
+                    .show(ui, |ui| {
+                        ui.set_width(WIDTH);
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        widgets::text(ui, T::DropQuestion.get(language), TEXT, TEXT_PX);
+                        let name: String = view.name.chars().take(NAME_CHARS).collect();
+                        widgets::text(ui, &name, DIM, SMALL_PX);
+                        for (words, how, kind) in [
+                            (T::DropNote, DropUse::Note, Kind::Inner),
+                            (T::DropTasks, DropUse::Task, Kind::Inner),
+                            (T::DropLook, DropUse::Look, Kind::Inner),
+                            (T::DropNothing, DropUse::Nothing, Kind::Normal),
+                        ] {
+                            if how == DropUse::Look && !view.can_look {
+                                continue;
+                            }
+                            let button = widgets::Button::new(words.get(language), kind);
+                            if button.sized(ui, vec2(WIDTH, 32.0)).clicked() {
+                                events.push(UiEvent::DropUsed(how));
+                            }
+                        }
+                    });
+            });
+        let rect = shown.response.rect;
+        if self.rect.is_none_or(|before| before.size() != rect.size()) {
+            ctx.request_repaint();
+        }
+        self.rect = Some(rect);
+    }
+}

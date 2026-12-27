@@ -8,6 +8,7 @@ mod bubble;
 mod changes;
 mod charades;
 mod draw;
+mod drop_offer;
 mod effects;
 mod four;
 mod hand;
@@ -27,9 +28,10 @@ pub use bubble::{Question, place as place_bubble};
 pub use effects::Effect;
 pub use menu::{BoardScene, Page, Pieces, page_height, place as place_menu};
 pub use model::{
-    Album, AudioDevices, Bond, CharadesView, Everyday, FigureEntry, FigureReport, FoodView,
-    GarmentEntry, HandView, Hours, InnerLife, InspectTarget, Inspected, PackFile, PackReport,
-    Report, Settings, SettingsChange, Shortcuts, UiEvent, UiInput, Voice, WeatherPlace, WingClips,
+    Album, AudioDevices, Bond, CharadesView, DropView, Everyday, FigureEntry, FigureReport,
+    FoodView, GarmentEntry, HandView, Hours, InnerLife, InspectTarget, Inspected, NotepadView,
+    PackFile, PackReport, Report, Settings, SettingsChange, Shortcuts, UiEvent, UiInput, Voice,
+    WeatherPlace, WingClips,
 };
 pub use notes::Look;
 pub use ui::Ui;

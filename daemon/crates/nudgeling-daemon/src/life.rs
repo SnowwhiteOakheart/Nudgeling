@@ -1889,6 +1889,25 @@ impl Life {
         });
     }
 
+    /// Several at once came of something the user gave it.
+    pub fn add_tasks(&self, tasks: &[String], done: String) {
+        if let [task] = tasks {
+            self.add_task(task);
+            return;
+        }
+        {
+            let mut companion = lock(&self.companion);
+            for task in tasks {
+                companion.add_task(task);
+            }
+        }
+        self.react(Reaction {
+            face: Some((Expression::Happy, 1500)),
+            line: Some(done),
+            ..Reaction::default()
+        });
+    }
+
     /// The user ticked something off.
     pub fn finish_task(&self, id: u32) {
         let reaction = {
