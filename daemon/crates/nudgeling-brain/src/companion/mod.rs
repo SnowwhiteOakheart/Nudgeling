@@ -1274,6 +1274,13 @@ impl Companion {
         Ok(alarm)
     }
 
+    /// Whether an alarm has words of the user, the one with this id or any.
+    #[must_use]
+    pub fn alarm_has_words(&self, id: Option<u32>) -> bool {
+        let mut alarms = self.state.alarms.iter();
+        alarms.any(|a| id.is_none_or(|id| a.id == id) && !a.text.is_empty())
+    }
+
     /// Removes an alarm by id; `false` if there is none.
     pub fn cancel_alarm(&mut self, id: u32) -> bool {
         let removed = self.state.alarms.cancel(id);

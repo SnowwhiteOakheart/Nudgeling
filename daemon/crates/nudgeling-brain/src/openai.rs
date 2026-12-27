@@ -35,13 +35,11 @@ impl OpenAiCompatibleProvider {
         model: impl Into<String>,
         api_key: Option<String>,
     ) -> Result<Self, LlmError> {
-        let http = http::client()?;
+        let base_url = base_url.into();
+        let http = http::client(&base_url)?;
         Ok(Self {
             descriptor,
-            endpoint: format!(
-                "{}/v1/chat/completions",
-                base_url.into().trim_end_matches('/')
-            ),
+            endpoint: format!("{}/v1/chat/completions", base_url.trim_end_matches('/')),
             model: model.into(),
             api_key: api_key.map(ApiKey),
             http,

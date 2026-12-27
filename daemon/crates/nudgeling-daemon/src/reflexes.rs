@@ -1031,6 +1031,7 @@ impl Reflexes {
             Order::ListAlarms => self.list_alarms(now),
             Order::ClearAlarms => {
                 let mut companion = life::lock(&self.companion);
+                self.forgets_words_of(&companion, None);
                 let topic = if companion.cancel_all_alarms() {
                     Topic::AlarmsGone
                 } else {
@@ -1099,6 +1100,16 @@ impl Reflexes {
                 tracing::info!(%err, "alarm not set");
                 companion.words(Topic::AlarmFailed)
             }
+        }
+    }
+
+    /// Before an alarm goes, or all: what the user wrote for it must not live on
+    /// in the backups. A mere timer is not worth losing them.
+    fn forgets_words_of(&self, companion: &nudgeling_brain::companion::Companion, id: Option<u32>) {
+        if let Some(backups) = &self.backups
+            && companion.alarm_has_words(id)
+        {
+            backups.forget();
         }
     }
 
@@ -1203,7 +1214,9 @@ impl Reflexes {
                 self.set_alarm(AlarmWish::in_minutes(minutes), "", &ZonedDateTime::now())
             }
             Together::CancelAlarm { id } => {
-                life::lock(&self.companion).cancel_alarm(id);
+                let mut companion = life::lock(&self.companion);
+                self.forgets_words_of(&companion, Some(id));
+                companion.cancel_alarm(id);
                 return None;
             }
             Together::Pomodoro { on } => self.pomodoro(on),
@@ -1795,7 +1808,10 @@ fn duration_s(words: &[&str]) -> Option<(u32, std::ops::Range<usize>)> {
                 }
                 "a" | "an" | "ein" | "eine" | "einer" | "one" => (unit, before),
                 number_text => {
-                    let count = number(number_text)?;
+                    // "mom's": no number, no duration.
+                    let Some(count) = number(number_text) else {
+                        continue;
+                    };
                     (count.checked_mul(unit)?, before)
                 }
             }
@@ -1829,7 +1845,10 @@ pub(crate) fn clock(words: &[&str]) -> Option<(ClockTime, std::ops::Range<usize>
             _ => hour,
         };
         if word.contains([':', '.']) {
-            let mut clock = ClockTime::parse(word)?;
+            // "z.B." is no time of day, but one may follow.
+            let Some(mut clock) = ClockTime::parse(word) else {
+                continue;
+            };
             clock.hour = half(clock.hour);
             let has_unit = matches!(next(1), "uhr" | "am" | "pm");
             return Some((clock, i..i + 1 + usize::from(has_unit)));
@@ -1944,6 +1963,27 @@ mod tests {
         ] {
             let wish = AlarmWish::in_minutes(minutes);
             assert_eq!(alarm(text), Some((wish, about.into())), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_word_that_is_no_number_hides_no_time() {
+        for (text, minutes) in [
+            ("Remind me of mom's s in 10 minutes", 10),
+            ("Timer paar Minuten, also 5 Minuten", 5),
+        ] {
+            let (wish, _) = alarm(text).expect(text);
+            assert_eq!(wish, AlarmWish::in_minutes(minutes), "{text}");
+        }
+        for (text, on) in [
+            ("Erinnere mich, z.B. um 7 Uhr", 7),
+            ("Remind me, e.g. at 7 pm", 19),
+        ] {
+            let (wish, _) = alarm(text).expect(text);
+            assert!(
+                matches!(wish, AlarmWish::At { clock, .. } if (clock.hour, clock.minute) == (on, 0)),
+                "{text}"
+            );
         }
     }
 

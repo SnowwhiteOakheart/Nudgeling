@@ -27,6 +27,17 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Die Suche nach Updates sagt, dass alles aktuell ist, wenn es so ist, und nach einem gescheiterten Update bleibt nichts von der neuen Version zurück.
 - Escape beantwortet eine Frage deiner Figur mit Nein, statt das Menü dahinter zu schließen.
 - Das Bild neben den Einstellungen zeigt nach einem Wechsel die neue Figur, Brille oder Blüte.
+- Eine beschädigte Figurendatei wird abgelehnt und hält deine Figur nicht mehr an.
+- Bricht ein Sprachmodell mit einem Fehler ab, gilt die halbe Antwort nicht mehr als ganze, und ein Modell, das ständig scheitert, gilt nicht mehr als das schnellste.
+- Eine einzelne Einstellung, die sich nicht lesen lässt, setzt nicht mehr alle anderen zurück.
+- Zeiten werden auch verstanden, wenn ein Wort davor wie eine aussieht, zum Beispiel in „Erinnere mich, z.B. um 7 Uhr“.
+- Ein Gespräch wird nicht mehr doppelt gemerkt, wenn du gleich nach dem Aufschreiben weiterredest.
+
+### Security
+
+- Was du den Modellen auf deinem eigenen Computer sagst und schreibst, geht nie über einen Proxy-Server, auch wenn einer eingerichtet ist.
+- Was du löschst, wird auch aus der Gedächtnisdatei selbst entfernt, und Aufgaben, Erinnerungen und ein zurückgesetzter Charakter verschwinden auch aus den Backups.
+- Schaltest du „Vor Publikum“ während einer Antwort ein, vergisst deine Figur auch diesen Teil des Gesprächs.
 
 ## [0.9.0] - 2026-12-27
 

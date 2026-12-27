@@ -35,8 +35,11 @@ pub enum SpeechError {
     Protocol(String),
 }
 
+/// The servers run on this machine. A proxy from the environment would get to
+/// hear what is said.
 fn client(timeout: Duration) -> Result<reqwest::Client, SpeechError> {
     reqwest::Client::builder()
+        .no_proxy()
         .connect_timeout(Duration::from_secs(3))
         .timeout(timeout)
         .build()

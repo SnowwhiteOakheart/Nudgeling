@@ -3165,6 +3165,7 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             StageToDaemon::ResetCharacter => {
                 life::lock(ctx.life.companion()).forgets_character();
+                ctx.backups.forget();
             }
             StageToDaemon::LookForUpdates if ctx.updates_itself.is_some() => {
                 ctx.wants_version.notify_one()
@@ -3345,7 +3346,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 tokio::spawn(async move { ctx.set_weather_place(&name).await });
             }
             StageToDaemon::FinishTask { id } => ctx.life.finish_task(id),
-            StageToDaemon::DropTask { id } => life::lock(ctx.life.companion()).drop_task(id),
+            StageToDaemon::DropTask { id } => {
+                if life::lock(ctx.life.companion()).drop_task(id) {
+                    ctx.backups.forget();
+                }
+            }
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::AvatarLetGo { seat } => {
@@ -3742,7 +3747,11 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
         }
         ConsoleCommand::Alarms => describe_alarms(&ctx.life),
         ConsoleCommand::CancelAlarm(id) => {
-            if life::lock(ctx.life.companion()).cancel_alarm(id) {
+            let mut companion = life::lock(ctx.life.companion());
+            if companion.alarm_has_words(Some(id)) {
+                ctx.backups.forget();
+            }
+            if companion.cancel_alarm(id) {
                 format!("alarm {id} removed")
             } else {
                 format!("error: no alarm {id}")

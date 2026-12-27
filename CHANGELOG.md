@@ -28,6 +28,17 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Looking for updates says that everything is up to date if it is, and after an update that failed nothing of the new version stays behind.
 - Escape answers a question of your companion with no instead of closing the menu behind it.
 - The picture beside the settings shows the new figure, glasses or blossom after a change.
+- A damaged figure file is refused and no longer stops your companion.
+- If a language model breaks off with an error, the half answer is no longer taken for a whole one, and a model that keeps failing no longer counts as the fastest.
+- A single setting that cannot be read no longer sets all others back.
+- Times are understood even if a word before them looks like one, for example in “Remind me, e.g. at 7 pm”.
+- A conversation is no longer remembered twice if you go on talking right after it was written down.
+
+### Security
+
+- What you say and write to the models on your own computer never goes through a proxy server, even if one is set up.
+- What you delete is also wiped from the memory file itself, and tasks, reminders and a character you take back disappear from the backups too.
+- When you switch on “Others are watching” during an answer, your companion forgets that part of the conversation as well.
 
 ## [0.9.0] - 2026-12-27
 

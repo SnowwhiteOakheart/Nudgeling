@@ -155,6 +155,9 @@ pub struct Conversation {
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
     history: Mutex<Vec<Vec<ChatMessage>>>,
+    /// How often the history was forgotten: a turn that began before does not
+    /// go into the new one.
+    forgotten: AtomicU64,
     talk: Mutex<Talk>,
     /// User text and the message built for it by [`Self::prime`].
     primed: Mutex<Option<(String, ChatMessage)>>,
@@ -542,6 +545,7 @@ impl Conversation {
             model_process: parts.model_process,
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
+            forgotten: AtomicU64::new(0),
             talk: Mutex::default(),
             primed: Mutex::default(),
             current: Mutex::new(None),
@@ -791,10 +795,10 @@ impl Conversation {
     /// Forgets what was said since the start: the user withdrew consent to
     /// something that stands in there.
     pub fn forget_history(&self) {
-        self.history
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+        self.forgotten.fetch_add(1, Ordering::Relaxed);
+        history.clear();
+        drop(history);
         *self
             .last_line
             .lock()
@@ -1508,7 +1512,9 @@ impl Conversation {
         self.reflexes.listen(user_text).await;
         let line = self.reflexes.answer_after(user_text, handled).line;
         self.until_shown(cancel).await;
-        self.write(&line, &line);
+        if !cancel.is_cancelled() {
+            self.write(&line, &line);
+        }
         self.hub.send(DaemonToStage::SetExpression {
             expression: Expression::Focused,
             weight: 0.0,
@@ -1546,6 +1552,7 @@ impl Conversation {
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
         *self.current.lock().unwrap_or_else(PoisonError::into_inner) = Some((turn, cancel.clone()));
         let started = Instant::now();
+        let forgotten = self.forgotten.load(Ordering::Relaxed);
         self.feel(Stimulus::ConversationTurn);
         if let Some(companion) = &self.companion {
             life::lock(companion).talked(Now::at(&ZonedDateTime::now()));
@@ -1806,7 +1813,9 @@ impl Conversation {
                 },
             ));
             let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
-            history.push(turn_messages);
+            if self.forgotten.load(Ordering::Relaxed) == forgotten {
+                history.push(turn_messages);
+            }
             if trim_history(&mut history) {
                 let this = Arc::clone(self);
                 // Read the shorter history now, not when the user talks again.
@@ -1842,7 +1851,7 @@ impl Conversation {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use nudgeling_brain::llm::{Locality, ProviderDescriptor, ScriptedProvider};
     use nudgeling_brain::memory::SqliteMemoryStore;
@@ -1875,19 +1884,8 @@ mod tests {
         assert!(is_far_enough(1.92, 1.1), "slow only at first");
     }
 
-    #[tokio::test]
-    async fn goes_on_talking_after_a_rest() {
-        let says = |text: &str| -> Arc<dyn LlmProvider> {
-            Arc::new(ScriptedProvider::new(
-                ProviderDescriptor {
-                    id: text.into(),
-                    locality: Locality::Local,
-                    vision: false,
-                    tools: false,
-                },
-                vec![LlmChunk::TextDelta { text: text.into() }],
-            ))
-        };
+    /// It only writes and has this model.
+    pub(crate) fn with_model(llm: Arc<dyn LlmProvider>) -> Arc<Conversation> {
         let hub = StageHub::new();
         let settings = SharedSettings::default();
         let mood = Arc::new(Mutex::new(DefaultMoodEngine::new(
@@ -1895,12 +1893,11 @@ mod tests {
             1,
         )));
         let companion = life::load_companion(None, Temperament::default(), 1);
-        let local = says("Ich bin hier.");
-        let conversation = Conversation::new(
+        Conversation::new(
             ConversationParts {
                 hub: hub.clone(),
-                llm: Some(Arc::clone(&local)),
-                local_llm: Some(local),
+                llm: Some(Arc::clone(&llm)),
+                local_llm: Some(llm),
                 voice: None,
                 persona: PersonaConfig::default(),
                 settings: settings.clone(),
@@ -1915,7 +1912,23 @@ mod tests {
                 model_process: ModelProcess::default(),
             },
             mpsc::unbounded_channel().1,
-        );
+        )
+    }
+
+    #[tokio::test]
+    async fn goes_on_talking_after_a_rest() {
+        let says = |text: &str| -> Arc<dyn LlmProvider> {
+            Arc::new(ScriptedProvider::new(
+                ProviderDescriptor {
+                    id: text.into(),
+                    locality: Locality::Local,
+                    vision: false,
+                    tools: false,
+                },
+                vec![LlmChunk::TextDelta { text: text.into() }],
+            ))
+        };
+        let conversation = with_model(says("Ich bin hier."));
         assert_eq!(conversation.respond("Hallo").await.reply, "Ich bin hier.");
         conversation.set_rest(Rest {
             mind: true,

@@ -114,14 +114,18 @@ fn number_at(value: &serde_json::Value, pointer: &str) -> Option<u32> {
 }
 
 fn parse_openai(value: &serde_json::Value) -> ParsedDelta {
+    let mut parsed = ParsedDelta::default();
+    if let Some(error) = value.get("error").filter(|error| !error.is_null()) {
+        let message = text_at(error, "/message").or_else(|| error.as_str().map(str::to_owned));
+        parsed.error = Some(message.unwrap_or_else(|| "error in the stream".into()));
+    }
     let Some(first) = value
         .get("choices")
         .and_then(|c| c.as_array())
         .and_then(|c| c.first())
     else {
-        return ParsedDelta::default();
+        return parsed;
     };
-    let mut parsed = ParsedDelta::default();
     if let Some(delta) = first.get("delta") {
         parsed.text = delta
             .get("content")
@@ -162,6 +166,11 @@ fn parse_openai(value: &serde_json::Value) -> ParsedDelta {
     let reason = first.get("finish_reason").and_then(|f| f.as_str());
     parsed.is_done = reason.is_some_and(|reason| !reason.is_empty());
     parsed.is_cut = reason == Some("length");
+    if reason == Some("error") {
+        // Whatever came before it is not complete.
+        let error = || "the server broke off the answer".to_owned();
+        parsed.error.get_or_insert_with(error);
+    }
     parsed
 }
 
@@ -649,6 +658,15 @@ mod tests {
     #[test]
     fn errors_inside_the_stream_are_told() {
         for (format, event) in [
+            (
+                WireFormat::OpenAi,
+                r#"{"error":{"code":502,"message":"gone"}}"#,
+            ),
+            (WireFormat::OpenAi, r#"{"error":"gone"}"#),
+            (
+                WireFormat::OpenAi,
+                r#"{"choices":[{"delta":{"content":""},"finish_reason":"error"}]}"#,
+            ),
             (
                 WireFormat::Anthropic,
                 r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,

@@ -50,6 +50,47 @@ fn file(extensions: &Value, materials: &Value) -> Vec<u8> {
     out
 }
 
+#[test]
+fn broken_files_are_refused() {
+    let whole = file(&json!({}), &json!([{}]));
+    assert!(load_bytes(&whole).is_ok());
+    // Same length, so that the file stays one: things that are not there.
+    for (right, wrong) in [
+        (r#""children":[2,3]"#, r#""children":[2,9]"#),
+        (r#""POSITION":0"#, r#""POSITION":7"#),
+        (r#""bufferView":0"#, r#""bufferView":6"#),
+        (r#""material":0"#, r#""material":5"#),
+        (r#""count":3"#, r#""count":9"#),
+        (r#""mesh":0"#, r#""mesh":4"#),
+    ] {
+        let mut broken = whole.clone();
+        let mut hits = 0;
+        for at in 0..broken.len() - right.len() {
+            if broken[at..].starts_with(right.as_bytes()) {
+                broken[at..at + right.len()].copy_from_slice(wrong.as_bytes());
+                hits += 1;
+            }
+        }
+        assert!(hits > 0, "{right}");
+        assert!(load_bytes(&broken).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn a_turn_of_zeros_is_none() {
+    let mut turned = file(&json!({}), &json!([{}]));
+    let (right, wrong) = (
+        r#""name":"eye_l","translation":[0.03,0.06,0.05]"#,
+        r#""name":"eye_l","rotation":[0,0,0,0.0]        "#,
+    );
+    let at = (0..turned.len())
+        .find(|at| turned[*at..].starts_with(right.as_bytes()))
+        .expect("the eye");
+    turned[at..at + right.len()].copy_from_slice(wrong.as_bytes());
+    let model = load_bytes(&turned).expect("loads");
+    assert!(model.nodes.iter().all(|n| n.rest.rotation.is_normalized()));
+}
+
 /// VRM 1.0 with this `lookAt` and these expressions.
 fn vrm1(look: &Value, expressions: &Value, materials: &Value) -> Model {
     let bones = json!({ "hips": { "node": 0 }, "head": { "node": 1 },

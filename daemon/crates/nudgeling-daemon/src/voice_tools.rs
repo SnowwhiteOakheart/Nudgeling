@@ -929,11 +929,17 @@ impl DesktopTools {
         }
     }
 
-    fn cancel_alarm(companion: &SharedCompanion, args: &Value) -> String {
+    fn cancel_alarm(&self, companion: &SharedCompanion, args: &Value) -> String {
         let id = args
             .get("number")
             .and_then(Value::as_u64)
             .and_then(|id| u32::try_from(id).ok());
+        if let Some(backups) = &self.backups
+            && id.is_some()
+            && life::lock(companion).alarm_has_words(id)
+        {
+            backups.forget();
+        }
         match id {
             Some(id) if life::lock(companion).cancel_alarm(id) => format!("alarm {id} removed"),
             _ => format!(
@@ -1656,7 +1662,7 @@ impl ToolBox for DesktopTools {
             ("remember", _) => self.remember(args),
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
             ("list_alarms", Some(companion)) => Self::list_alarms(companion),
-            ("cancel_alarm", Some(companion)) => Self::cancel_alarm(companion, args),
+            ("cancel_alarm", Some(companion)) => self.cancel_alarm(companion, args),
             ("pomodoro", Some(companion)) => Self::pomodoro(companion, args),
             (closet::TOOL, _) => match &self.closet {
                 Some(closet) => closet.call(args).await,

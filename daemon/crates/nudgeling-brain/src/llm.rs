@@ -345,6 +345,10 @@ impl Registered {
     }
 }
 
+/// A provider that fails counts as at least this slow, or one that refuses at
+/// once would be the fastest of all.
+const FAILED: Duration = Duration::from_secs(10);
+
 /// Smoothed time to the first piece of an answer, in milliseconds, by
 /// provider.
 type Latencies = Arc<Mutex<HashMap<String, f32>>>;
@@ -493,7 +497,15 @@ impl LlmRouter {
                 }
                 None => answer.await,
             };
-            self.took(id, started.elapsed());
+            let time = started.elapsed();
+            self.took(
+                id,
+                if answer.is_ok() {
+                    time
+                } else {
+                    time.max(FAILED)
+                },
+            );
             match answer {
                 Ok(stream) => {
                     tracing::debug!(provider = %id, "answers");
@@ -686,6 +698,17 @@ mod tests {
         assert_eq!(first_text(&router, request(false)).await, "slow");
         assert_eq!(first_text(&router, request(false)).await, "fast");
         assert_eq!(first_text(&router, request(false)).await, "fast");
+    }
+
+    #[tokio::test]
+    async fn failing_at_once_is_not_fast() {
+        let mut router = LlmRouter::new(RoutingPolicy::Fastest);
+        let broken = provider("broken", Locality::Remote, false).unavailable();
+        router.register(Arc::new(broken));
+        router.register(slow("works", 20));
+        assert_eq!(first_text(&router, request(false)).await, "works");
+        let next = router.candidates(Requirements::default());
+        assert_eq!(next[0].descriptor().id, "works");
     }
 
     #[test]

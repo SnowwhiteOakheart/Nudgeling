@@ -103,7 +103,11 @@ pub fn parse_minutes(text: &str) -> Option<u32> {
         if m.len() != 2 {
             return None;
         }
-        h.parse::<u32>().ok()?.checked_mul(60)? + m.parse::<u32>().ok().filter(|m| *m < 60)?
+        let minutes = m.parse::<u32>().ok().filter(|m| *m < 60)?;
+        h.parse::<u32>()
+            .ok()?
+            .checked_mul(60)?
+            .checked_add(minutes)?
     } else if let Some(hours) = text.strip_suffix("std").or_else(|| text.strip_suffix('h')) {
         let hours: f32 = hours.trim().parse().ok()?;
         if !(0.0..=24.0).contains(&hours) {

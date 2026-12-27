@@ -52,7 +52,13 @@ pub fn load_file(path: &Path) -> Result<Model, LoadError> {
     load_bytes(&std::fs::read(path)?)
 }
 
+/// Whoever made the file may have made mistakes. The library checks no numbers
+/// that point to something else in it and panics where there is nothing.
 pub fn load_bytes(bytes: &[u8]) -> Result<Model, LoadError> {
+    std::panic::catch_unwind(|| read(bytes)).unwrap_or(Err(LoadError::Content("it is damaged")))
+}
+
+fn read(bytes: &[u8]) -> Result<Model, LoadError> {
     // VRM files name extensions as required that the validation does not know.
     let file = gltf::Gltf::from_slice_without_validation(bytes)?;
     let glb = gltf::Glb::from_slice(bytes)
@@ -110,6 +116,11 @@ fn check_ranges(doc: &gltf::Document, blob: &[u8]) -> Result<(), LoadError> {
         return Err(BAD);
     }
     for a in doc.accessors() {
+        // Points that are only told where they are not zero need no data for
+        // it, but nothing in the file has more points than the file has bytes.
+        if a.count() > blob.len() {
+            return Err(BAD);
+        }
         let Some(view) = a.view() else { continue };
         let stride = view.stride().unwrap_or(a.size());
         let end = a
@@ -151,7 +162,7 @@ fn read_nodes(
         let (t, r, s) = node.transform().decomposed();
         let mut rest = Trs {
             translation: t.into(),
-            rotation: Quat::from_array(r).normalize(),
+            rotation: turn_of(r),
             scale: s.into(),
         };
         if turned && parent.is_none() {
@@ -173,6 +184,16 @@ fn read_nodes(
     }
     model.turned = turned;
     Ok(map)
+}
+
+/// Some files have only zeros there.
+fn turn_of(numbers: [f32; 4]) -> Quat {
+    let length = Vec4::from(numbers).length();
+    if length.is_finite() && length > 1e-6 {
+        Quat::from_array(numbers).normalize()
+    } else {
+        Quat::IDENTITY
+    }
 }
 
 fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
@@ -978,23 +999,24 @@ fn hang(
     children: &[Vec<usize>],
     out: &mut Vec<SpringChain>,
 ) {
-    let mut joints = Vec::new();
-    let mut at = Some(root);
-    let mut branches = Vec::new();
-    while let Some(node) = at {
-        joints.push(SpringJoint {
-            node,
-            ..joint(node)
+    let mut roots = vec![root];
+    while let Some(root) = roots.pop() {
+        let mut joints = Vec::new();
+        let mut at = Some(root);
+        let mut branches = Vec::new();
+        while let Some(node) = at {
+            joints.push(SpringJoint {
+                node,
+                ..joint(node)
+            });
+            at = children[node].first().copied();
+            branches.extend(children[node].iter().skip(1).copied());
+        }
+        out.push(SpringChain {
+            joints,
+            ..chain.clone()
         });
-        at = children[node].first().copied();
-        branches.extend(children[node].iter().skip(1).copied());
-    }
-    out.push(SpringChain {
-        joints,
-        ..chain.clone()
-    });
-    for branch in branches {
-        hang(branch, chain, joint, children, out);
+        roots.extend(branches.into_iter().rev());
     }
 }
 

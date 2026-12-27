@@ -49,7 +49,7 @@ impl AnthropicProvider {
             model: model.into(),
             effort,
             api_key: api_key.map(ApiKey),
-            http: http::client()?,
+            http: http::client(api_url)?,
         })
     }
 

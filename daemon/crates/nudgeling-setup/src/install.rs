@@ -213,21 +213,23 @@ pub fn install(
     let old = listed(folder);
     // Known before the first one is written, so that nothing is left behind.
     let mut names: Vec<PathBuf> = Vec::new();
-    let done = unpack::extract(Cursor::new(&payload.archive), folder, cancel, &mut |name| {
+    let mut done = unpack::extract(Cursor::new(&payload.archive), folder, cancel, &mut |name| {
         names.push(name.to_owned());
-    })?;
-    if done && !names.iter().any(|name| name == Path::new(ASSISTANT)) {
+    });
+    if matches!(done, Ok(true)) && !names.iter().any(|name| name == Path::new(ASSISTANT)) {
         let target = folder.join(ASSISTANT);
-        std::fs::write(&target, &payload.assistant)
-            .with_context(|| format!("cannot write {}", target.display()))?;
         names.push(ASSISTANT.into());
+        done = std::fs::write(&target, &payload.assistant)
+            .with_context(|| format!("cannot write {}", target.display()))
+            .map(|()| true);
     }
     let new: HashSet<&PathBuf> = names.iter().collect();
     let gone: Vec<&PathBuf> = old.iter().filter(|name| !new.contains(name)).collect();
-    if !done {
+    if !matches!(done, Ok(true)) {
+        // Cancelled or failed: the next installation or removal knows them.
         let known: Vec<&PathBuf> = names.iter().chain(gone).collect();
-        write_list(folder, &known)?;
-        return Ok(false);
+        let written = write_list(folder, &known);
+        return done.and_then(|_| written.map(|()| false));
     }
     for name in gone {
         let _ = std::fs::remove_file(folder.join(name));
@@ -649,6 +651,31 @@ mod tests {
         assert_eq!(files_in(&base.join("start-menu")).expect("menu").len(), 0);
         assert_eq!(files_in(&base.join("desktop")).expect("desktop").len(), 0);
         assert!(uninstall(&folder, &places).is_err(), "nothing there");
+        std::fs::remove_dir_all(base).expect("cleaned");
+    }
+
+    #[test]
+    fn a_failed_installation_knows_what_it_wrote() {
+        let base = std::env::temp_dir().join(format!("nudgeling-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for name in ["a.dll", "b.dll"] {
+            zip.start_file(name, SimpleFileOptions::default())
+                .expect("entry");
+            zip.write_all(b"x").expect("content");
+        }
+        let archive = Payload {
+            archive: zip.finish().expect("archive").into_inner(),
+            assistant: Vec::new(),
+        };
+        let folder = base.join("Nudgeling");
+        // Something in the way of the second file.
+        std::fs::create_dir_all(folder.join("b.dll")).expect("folder");
+        let places = Places::inside(&base, "Nudgeling-failed-test");
+        let cancel = CancellationToken::new();
+        assert!(install(&archive, &folder, &places, false, false, &cancel).is_err());
+        assert!(folder.join("a.dll").is_file());
+        assert!(listed(&folder).contains(&PathBuf::from("a.dll")));
         std::fs::remove_dir_all(base).expect("cleaned");
     }
 

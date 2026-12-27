@@ -6,6 +6,7 @@
 //! in the local memory. The user can switch it off (`remembers_talks`).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Context as _;
@@ -402,8 +403,10 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
     }
     let llm = llm.as_ref();
     let language = conversation.language();
+    let is_written = AtomicBool::new(false);
     let work = async {
         if write_episode(llm, memory, &talk, ZonedDateTime::now().date(), language).await? {
+            is_written.store(true, Ordering::Relaxed);
             tracing::info!("wrote down what the conversation was about");
             condense(llm, memory, language).await?;
         }
@@ -416,17 +419,22 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
-    tokio::select! {
+    let gives_way = tokio::select! {
         biased;
-        () = talks_again => conversation.talk().put_back(talk),
-        done = work => if let Err(err) = done {
-            if conversation.rests() {
-                // The model had to go in the middle of it.
-                conversation.talk().put_back(talk);
-                return;
+        () = talks_again => true,
+        done = work => match done {
+            Ok(()) => false,
+            // The model had to go in the middle of it.
+            Err(_) if conversation.rests() => true,
+            Err(err) => {
+                tracing::warn!("cannot write down the conversation: {err:#}");
+                false
             }
-            tracing::warn!("cannot write down the conversation: {err:#}");
         },
+    };
+    // Once it is written down it must not be written down again.
+    if gives_way && !is_written.load(Ordering::Relaxed) {
+        conversation.talk().put_back(talk);
     }
 }
 
@@ -434,7 +442,9 @@ pub async fn look_after(conversation: &Conversation, memory: &Arc<dyn MemoryStor
 mod tests {
     use super::*;
     use jiff::ToSpan as _;
-    use nudgeling_brain::llm::{Locality, ProviderDescriptor, ScriptedProvider};
+    use nudgeling_brain::llm::{
+        LlmError, LlmStream, Locality, ProviderDescriptor, ScriptedProvider,
+    };
     use nudgeling_brain::memory::SqliteMemoryStore;
 
     fn says(text: &str) -> ScriptedProvider {
@@ -525,6 +535,46 @@ mod tests {
             today.strftime("%d.%m.%Y")
         );
         assert_eq!(stored(&memory, MemoryKind::Episode)[0].content, expected);
+    }
+
+    /// Answers once and then takes forever.
+    #[derive(Debug)]
+    struct Once(ScriptedProvider, AtomicBool);
+
+    #[async_trait::async_trait]
+    impl LlmProvider for Once {
+        fn descriptor(&self) -> &ProviderDescriptor {
+            self.0.descriptor()
+        }
+
+        async fn stream_chat(&self, request: ChatRequest) -> Result<LlmStream, LlmError> {
+            if self.1.swap(true, Ordering::Relaxed) {
+                return std::future::pending().await;
+            }
+            self.0.stream_chat(request).await
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_written_down_is_not_written_again() {
+        let llm: Arc<dyn LlmProvider> = Arc::new(Once(says("Ein Regal."), AtomicBool::new(false)));
+        let conversation = crate::conversation::tests::with_model(llm);
+        for _ in 0..MIN_EXCHANGES {
+            conversation.talk().add("Ich baue ein Regal.", "Schön!");
+        }
+        conversation.talk().last = Instant::now().checked_sub(OVER_AFTER);
+        let memory = memory();
+        let talks_again = async {
+            while stored(&memory, MemoryKind::Episode).is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            conversation.respond("Noch was").await;
+        };
+        tokio::select! {
+            () = look_after(&conversation, &memory, true) => {}
+            () = talks_again => panic!("the model never answers"),
+        }
+        assert!(conversation.talk().take_all().is_empty());
     }
 
     #[test]

@@ -9,7 +9,8 @@ demand, remembers, has moods — and can physically push and pull real OS window
 
 ## 1. Process model
 
-Two strictly separated processes, all of it Rust. **No Python, no game engine, no web view.**
+Two strictly separated processes, all of it Rust. **No Python, no game engine, no web view.** A third program only prepares
+their files (`nudgeling-setup`, end of this section).
 
 ```
 ┌──────────────────────────── Rust companion daemon (daemon/) ───────────────────────────┐
@@ -19,7 +20,7 @@ Two strictly separated processes, all of it Rust. **No Python, no game engine, n
 │  TTS ◀─sentences─────────   MemoryStore (SQLite) ✅          ├ Win32 ✅                 │
 │   └─visemes─┐               MoodEngine ✅                     ├ Hyprland ✅ / KWin 🟡    │
 │             │               Initiative engine ✅              ├ Fallback ✅              │
-│  Vision 🟡 (windows ✅)     Tool registry + policy ✅         ├ macOS 🟡                 │
+│  Vision ✅ (Linux 🟡)       Tool registry + policy ✅         ├ macOS 🟡                 │
 │                                                              └ Tray (Windows) ✅        │
 │             │                      │                                 ▲                  │
 │             ▼                      ▼                                 │ 60 Hz moves      │
@@ -80,7 +81,8 @@ mount that changes with every start, which the autostart entry cannot name.
   *In a meeting* (an appointment marked as one, or whose title says so) it is silent, listens only to its name, stays on its monitor and goes behind the
   windows; `behind_for_meeting` remembers that the meeting put it there, so only then it comes back. An alarm is a bubble without sound
   and is told once more afterwards (`Companion::withhold`). *With others watching* (`in_public`) memories, window titles, diary
-  and appointments stay out of what it says, out of the context note and out of the tools, and the history of the talk is dropped at the start.
+  and appointments stay out of what it says, out of the context note and out of the tools, and the history of the talk is dropped at the start, together with
+  the answer that is just being given.
   `still_in_public` also keeps it at its spot. *Stays on this monitor* (`stays_on_monitor`, `home`): strolls, windows, bed and hiding places are
   taken from that monitor only; carrying the figure sets a new one. Said by voice it only lasts until the program ends (`stays_for_now`, left out by `Settings::save`);
   the menu's switch is stored. Sent to another monitor (`Body::changes_screen`), it takes that one as its home; where no monitors
@@ -88,7 +90,8 @@ mount that changes with every start, which the autostart entry cannot name.
 * **Mute** (not stored): the conversation goes on in the speech bubble. Moving the volume slider ends it.
 * **Backups** (`backup.rs`, `<data>/backups`): one copy a day and on demand, written with `VACUUM INTO`, checked, and without
   `windows_used`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
-  are deleted at once and a new one is made ten seconds later. To restore, a note (`put-back.txt`) is left and the program starts
+  are deleted at once and a new one is made ten seconds later. That goes for memories, appointments, tasks, sheets of the notepad, alarms
+  with words of the user, the place of the weather and the character that is taken back; a timer without words does not cost the backups. To restore, a note (`put-back.txt`) is left and the program starts
   again: before the memory is opened, the present one is backed up and the wanted one takes its place. A memory that does
   not pass `quick_check` at the start is set aside as `memory-damaged-….sqlite3` and the newest sound copy is used.
   Nothing deletes that file, so it can still hold what is forgotten later. The port is bound first, so a second start never
@@ -109,7 +112,8 @@ a mark), written by `nudgeling-setup --pack`.
 * **What fits** (`Plan::recommended`): the measured graphics memory of each model plus 1.5 GB for everything else.
 * **Vulkan**: the servers may take the slow card in the processor, so the assistant asks them how they count the cards and
   writes the number as `card`; the daemon passes it on as `GGML_VK_VISIBLE_DEVICES`.
-* **Installation** (`install.rs`): per user, listed in `installed.txt`; removing deletes only what is listed there. As a
+* **Installation** (`install.rs`): per user, listed in `installed.txt`, also what one that was cancelled or failed had written;
+  removing deletes only what is listed there. As a
   program cannot delete itself, a copy in the folder for temporary files does it.
 
 ---
@@ -142,9 +146,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   The `Codec` trait isolates encoding (messages avoid `untagged`/`flatten` to stay format-agnostic).
   There is no MessagePack: reading JSON takes microseconds, at most 60 times a second.
 * Handshake: daemon sends `hello`; stage must answer `hello` (with `protocol_version`,
-  `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed.
+  `process_id`, `overlay_rect`) within 5 s, otherwise the connection is closed. The handshake of the WebSocket has 5 s as well.
   Version mismatch → close on both sides.
-* Versioning: `PROTOCOL_VERSION` (currently `2`). Golden tests in
+* Versioning: `PROTOCOL_VERSION` (currently `3`). Golden tests in
   `nudgeling-protocol/tests/golden.rs` pin every variant's JSON shape.
 * Coordinates: **physical desktop pixels** (virtual desktop space). Window rects are the
   *visible frame* (DWM extended frame bounds on Windows), i.e. where hands should touch.
@@ -165,11 +169,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `lie_on_floor` | lie down on its belly at this spot of the floor |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
+| `peek_over_window` | go behind that window and look over its upper edge at `spot`, until `leave_seat`; sent again when the window moves (§4.3) |
+| `play_with_icon` | the picture of a desktop icon as a copy to play with, and where the recycle bin is (§4.4) |
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
+| `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
@@ -177,6 +184,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
 | `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
+| `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
@@ -209,7 +217,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `take_photo` | the same for the album, small, with what it holds and after `after_ms`, in the middle of what it does; answered with `photo` if the figure can be seen in full within a few seconds |
 | `keepsakes` | up to three things at its favourite place and where that is on the floor; on every change |
 | `things` | what content folders brought to wear (name, title, file, place) and which one is worn; the stage reads the GLB files itself |
-| `leave` | only for a visitor: walks off the desktop, then its stage ends |
+| `stand_at_door` | only for a visitor: its closed door appears at the edge of the desktop; the next `move_avatar` opens it |
+| `leave` | only for a visitor: goes out through its door, then its stage ends |
 | `dances` | paths of the loaded dances, `offers_more` if the optional ones are not there yet; the stage reads the `.vrma` files itself and picks one per dance |
 | `online_figures` | figures that can be loaded (id, title, megabytes, fan made or not), or `failed`; the menu marks those that are there already by their name |
 | `play_gesture` | wave, stretch, cheer, flinch, sulk, nuzzle, yawn, rub_eyes, bow, heart, think, sigh, dance, rock, paper, scissors, raise_right_arm, raise_left_arm, raise_arms (its own right and left), point_left, point_right (of the screen), nod, shake_head, clap, shrug, crouch, jump, turn_around, push_away, fling_away, shiver, fan, shelter (hands over its head), raise_right_leg, raise_left_leg, push_ups, show_back (stays so for 30 s; again: turns back), face_user, turn_left, turn_right (of the screen; stays so until told otherwise), tilt_head_left, tilt_head_right, look_up, look_down, look_left, look_right (of the screen), circle_head, sway_hips, circle_hips, circle_shoulders, bend_sideways, touch_toes, wiggle_fingers, kick, pirouette, frontflip, backflip, handstand (stage chooses the view, how long it holds and whether it succeeds), handstand_front, handstand_side, cartwheel (there and back, towards the side with more room), touch_nose, finger_to_lips, touch_cheeks, touch_ears, cover_eyes, touch_head, touch_belly, touch_shoulders, touch_knees, hands_on_hips, thumbs_up, victory |
@@ -265,6 +274,9 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `name_figure` | the user named the figure in the menu; empty: the name in its file counts again |
 | `portrait` | the figure as PNG in Base64, answers `request_portrait` |
 | `photo` / `remove_photo` | the PNG `take_photo` asked for / the user removes a picture from the album |
+| `remove_diary_page` | the user removes a page of the diary |
+| `reset_character` | the user takes the character of the figure back to its origin |
+| `look_for_updates` | the user wants to know whether there are newer versions; answered in the bubble, nothing is loaded without a yes |
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
@@ -330,14 +342,6 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 * `TestWindow`: daemon-owned window with its own message loop, used by `demo-push` and tests
   so development never touches the user's windows.
 
-### 4.2 Carrying and ragdoll (`nudgeling-figure::ragdoll`)
-
-* With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
-  following is with the switch on (menu or `ragdoll on`, stored in the memory database).
-* Grabbing the avatar picks the nearest of hands, feet, head, shoulders, hip joints and collar; the rest of
-  the body dangles from it. The body is a small Verlet simulation of 12 points (120 Hz, no physics engine).
-* Let go it tumbles to the floor and then gets up.
-
 ### 4.1 Sitting on windows (`perch.rs`)
 
 * Let go above a window by the user, it lands on the first free edge below (`Percher::catch`), also if
@@ -379,6 +383,14 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   something; `light.rs` turns `set_light` into the lights of the renderer and lights a lantern beside whoever reads in the
   dark. The daemon takes the hour and, on Windows, whether apps are set to dark (`DesktopAdapter::prefers_dark`).
 
+### 4.2 Carrying and ragdoll (`nudgeling-figure::ragdoll`)
+
+* With `ragdoll_falls` off (default) it dangles upright like a pendulum and lands on its feet; the
+  following is with the switch on (menu or `ragdoll on`, stored in the memory database).
+* Grabbing the avatar picks the nearest of hands, feet, head, shoulders, hip joints and collar; the rest of
+  the body dangles from it. The body is a small Verlet simulation of 12 points (120 Hz, no physics engine).
+* Let go it tumbles to the floor and then gets up.
+
 ### 4.3 Peeking and making room
 
 * `Percher::peek` picks a free edge like for sitting and sends `peek_over_window` (again when the window moves). The stage
@@ -418,7 +430,8 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   projects the same grid into world space for the easel or tabletop, steers the hands through the rig and draws the
   marker from the posed hand to the current stroke. Discs drop behind a perforated front plate.
 * **Files:** GLB, also with the VRM 0.x or 1.0 extension. Plain files say who is who by bone names and custom properties
-  (docs/FIGURES.md). Textures are halved down to 1024 px, points no triangle uses are dropped.
+  (docs/FIGURES.md). Textures are halved down to 1024 px, points no triangle uses are dropped. A damaged file is refused, never a crash:
+  `check_ranges` looks whether all data lies in the file, and `load_bytes` catches what the library panics at.
 * **Order in the figure** (`Avatar`): clips with cross-fades → breathing, gestures, posture → IK (two bones per limb, look-at,
   spine lean) → constraints → springs (hair, clothes). Clips are VRM Animation files (`.vrma`), retargeted per bone with
   `tgtParentRest⁻¹ · (srcParentRest · q · srcRest⁻¹) · tgtRest`; the built-in ones are in the program itself.
@@ -478,11 +491,13 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
   (smoothed time to the first piece of an answer; whoever was not asked slowly gets another chance) or `cheapest`
   (configured prices, the local model costs nothing). It waits for the first piece: a provider that is
   `Unavailable` (gone, 429, 5xx), breaks off before it said anything or takes longer than `patience_secs` makes way
-  for the next one. A refused request (wrong key, bad input) does not.
+  for the next one, and counts as slow for `fastest`. A refused request (wrong key, bad input) does not.
 * ✅ `OpenAiCompatibleProvider` (`nudgeling-brain::openai`): streaming `/v1/chat/completions`
   via `reqwest`, images as data-URL parts, decoded by `sse::StreamDecoder` (ported from
   OtakuSoul's `otakusoul-stream`, relicensed to MIT by its author): UTF-8-safe line splitting,
-  reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer.
+  reasoning (`reasoning_content`, `<think>`) kept out of the spoken answer. An `error` in the middle of a stream ends the answer as failed.
+* **Proxies**: a proxy from the environment (`HTTPS_PROXY` …) is only for servers elsewhere. Requests to this machine (language model, embeddings,
+  voice, transcription, health checks) never take it, or the conversation would leave the computer.
 * 🟡 `AnthropicProvider` (Messages API) and `GeminiProvider` (`streamGenerateContent`), both over plain HTTP
   (Anthropic's Rust SDK is in beta and needs a newer Rust than our minimum) and only tested against servers in the
   test. No temperature (both
@@ -526,7 +541,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Another device** (`audio.rs`, `keep_open`): Windows ends a stream when its device goes or the user chooses another one.
   The thread that owns the stream then opens the new default device, trying once a second until there is one. Clips that wait are
   converted to its sample rate. After 3 s without any device they pass unheard at their normal speed, because the conversation
-  waits for their end. Microphone and beat listener do the same. Tested without devices, **not yet with a real change**.
+  waits for their end. Microphone and beat listener do the same. Tested without devices.
   Without any device at the start speakers and microphone begin all the same and look on. `DeviceChoice::is_there` tells whether
   there is one: until then the figure writes into its bubble, and `voice_status` says `failed` with the problem `no_speakers`.
 * **Chosen devices** (`devices.rs`, `audio_devices.rs`): speakers and microphone can be chosen apart in the menu, because Windows often
@@ -580,7 +595,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * **Being called by name** (`wake_word.rs`, switch `needs_name`, names from `wake_words` in `voice.toml` and those of the figure, see below, off by default): works on the transcript,
   allows one wrong letter in four from six letters on, and is not needed for 30 s after the buddy spoke. What was not meant for the buddy is
   neither logged nor read by the language model. The transcription server gets the names as a prompt: without it
-  whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4). Not yet tried with a real voice.
+  whisper never got "Nudgeling" right (0 of 4 synthesized sentences, then 4 of 4).
 * **Name and looks** (`identity.rs`): it is called what the user named it, otherwise what `voice.toml` or its file says. The user
   gives a name in the menu or says it ("Ich nenne dich Lumi", tool `take_name`); it is kept per figure file. What it looks like
   the vision model tells it: the stage draws a portrait off screen, `eyes.rs` describes it, and the words go into the
@@ -639,8 +654,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   free (with 8 CPU-MoE layers only 0.8 GB were left — too tight for the overlay).
 * **Live check with a headset** (JBL Quantum 910): the user talked over a reply, barge-in stopped
   it within the 300 ms window, and both interjections ("Okay.", "Hallo.") were transcribed and
-  answered. Not yet checked: laptop speakers + built-in microphone (echo; `barge_in = false` is
-  the fallback).
+  answered. For laptop speakers with the built-in microphone (echo) `barge_in = false` is the fallback.
 * **STT model**: whisper large-v3-turbo q5_0 (574 MB, SHA-256 checked). On four TTS-generated test
   sentences *base* garbled two ("Monsterer", "Einers du dich", "am Drichen März"); *turbo* got all
   four right at 280–360 ms per sentence once warm.
@@ -691,6 +705,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
   `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value: settings, companion state),
   `mood_log`, `sessions`, the audit log of the tools, `appointments` (written as a whole on every change; deleting one deletes the backups too) and `windows_used` (window titles, only with consent, §9).
+* What is deleted or overwritten is wiped from the file as well (`secure_delete` of SQLite and of its search index), not only marked as free.
+* Settings are read one by one if they cannot be read as a whole, so a value of another version costs only itself.
 * Backups: §1, "Everyday running".
 * Recall: FTS5 BM25 minus importance bonus; user text is tokenized and every term quoted,
   so query syntax injection is impossible.
@@ -704,7 +720,7 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
 least three exchanges becomes one dated episode (one or two sentences by the same model; the answer
 "NICHTS" stores nothing). Once more than 24 such episodes exist, the oldest 8 become one reflection and
 are removed after it is stored. Only spoken words go in, never tool results. It gives way as soon as the
-user talks again, and the prompt cache is warmed afterwards. Switch: "Merkt sich, worüber ihr redet".
+user talks again (what was not written down yet is kept for the next time), and the prompt cache is warmed afterwards. Switch: "Merkt sich, worüber ihr redet".
 Checked with Qwen3-VL-30B: 1.7 s for four exchanges (`voice-test --diary`).
 
 ### Mood (`nudgeling-brain::mood`) ✅
@@ -1040,7 +1056,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    picture of the whole screen yet.
    Webcam 🟡 (`look_through_camera`, Windows `MediaCapture`, Linux V4L2 through `linuxvideo`, MJPEG or YUYV): offered only if there is a camera; each look needs a "Ja",
    opens the device for one picture (about a second, bubble "Kamera ist an") without the microphone and closes it.
-   Built and tested with a played camera and with made-up frames, **not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
+   Tested with a played camera and made-up frames, **on Linux not yet with a real one**. `RoutingPolicy::LocalOnly` can be forced for
    vision requests so images never leave the machine; memories are inspectable/deletable, and what is deleted goes from the backups too.
    The figure's portrait (`look_in_mirror`) contains nothing of the user's and needs no question; it too only goes to the local model.
    The words about its looks stand in the system prompt and so reach a remote model if the user set one up.

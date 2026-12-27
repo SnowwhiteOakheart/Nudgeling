@@ -69,7 +69,7 @@ Report honestly which of these you could not run.
 
 ## Rust conventions
 
-* Edition 2024, MSRV 1.95, workspace lints in `daemon/Cargo.toml` (warnings are errors in CI).
+* Edition 2024, MSRV 1.95, workspace lints in `daemon/Cargo.toml` (warnings are errors in the checks above; there is no CI).
 * Errors: `thiserror` enums in library crates (`nudgeling-*` except the binary), `anyhow` only in
   application code (`app.rs`, `main.rs`, `ipc.rs` of the daemon, `app/` of the stage). Never `unwrap()`/`expect()`
   outside tests; `todo!()`/`unimplemented!()` are denied.
@@ -87,8 +87,11 @@ Report honestly which of these you could not run.
   `PoisonError::into_inner` where the data stays valid.
 * Logging: `tracing` with structured fields (`tracing::info!(action_id, ?reason, "…")`);
   never log API keys, raw audio, images or full user transcripts at `info` level.
-* The user's data: whatever lets the user delete something calls `Backups::forget`, or it lives on in the backups. A new table with
+* The user's data: whatever lets the user delete something calls `Backups::forget`, or it lives on in the backups (an alarm only if it has
+  words of the user). A new table with
   data that is only kept for a while is left out in `SqliteMemoryStore::back_up`.
+* HTTP clients for servers on this machine get `no_proxy()`; those for others keep the proxy of the environment.
+* Files of the user (figures, content folders, archives) may be broken: refuse them with an error, no index or range from them unchecked.
 * Audio streams end when the device changes: open them through `keep_open` (`nudgeling-voice::audio`).
 * Tests: unit tests next to the code, cross-crate/IPC tests in `crates/*/tests/`. New message
   variants need a golden test; new adapters need at least a no-panic test.
@@ -140,6 +143,7 @@ daemon/                     Rust workspace
   crates/nudgeling-setup/       setup assistant and installer (+ tests/window.rs)
 daemon/assets/              program icon and how it is made
 package.ps1                 builds dist/Nudgeling, the program for users; with -Setup its installer too, as EXE and ZIP
+package-linux.sh            the same for Linux, as an archive; files for it in packaging/linux/
 test-package.ps1            checks it, invisibly
 test-setup.ps1              checks the installer, invisibly
 film/                       makes the demo video, its subtitles and the clips (film/README.md)

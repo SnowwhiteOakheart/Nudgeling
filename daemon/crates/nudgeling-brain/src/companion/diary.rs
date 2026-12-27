@@ -304,9 +304,11 @@ impl Companion {
         })
     }
 
-    /// Takes a task off the list without a word.
-    pub fn drop_task(&mut self, id: u32) {
-        self.dirty |= self.state.tasks.remove(id).is_some();
+    /// Takes a task off the list without a word; `false` if there is none.
+    pub fn drop_task(&mut self, id: u32) -> bool {
+        let removed = self.state.tasks.remove(id).is_some();
+        self.dirty |= removed;
+        removed
     }
 
     /// Reads the list out.

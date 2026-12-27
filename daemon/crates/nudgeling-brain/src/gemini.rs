@@ -50,7 +50,7 @@ impl GeminiProvider {
             endpoint: format!("{url}/models/{model}:streamGenerateContent?alt=sse"),
             thinking_level,
             api_key: api_key.map(ApiKey),
-            http: http::client()?,
+            http: http::client(url)?,
         })
     }
 

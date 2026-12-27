@@ -137,6 +137,9 @@ The memory (talks, friendship, settings) is copied once a day into `%LOCALAPPDAT
 seven days and the three newest ones are kept. Before an old one is restored, the present state is backed up too, so you can go back.
 Nudgeling starts again for it. If the memory is ever damaged, the newest sound backup is used by itself and it tells you so.
 
+When you delete something it knows about you, for example a memory, a task or an appointment, all copies go too and a new one is made
+right away, so that nothing of it is left.
+
 The copies are on the same disk. Against a broken one, copy the folder elsewhere now and then.
 
 ### If something goes wrong

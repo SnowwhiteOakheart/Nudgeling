@@ -26,7 +26,7 @@ impl EmbeddingClient {
         Ok(Self {
             endpoint: format!("{}/v1/embeddings", base_url.trim_end_matches('/')),
             query_prefix: query_prefix.into(),
-            http: http::client()?,
+            http: http::client(base_url)?,
         })
     }
 

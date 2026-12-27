@@ -39,6 +39,10 @@ authority**. Key protections (documented in detail in
 
 - **IPC hardening:** loopback-only WebSocket bind, per-run random session token,
   rejection of browser `Origin` headers, and strict protocol/version checks.
+- **Local models stay local:** requests to model servers on the same computer
+  ignore proxy settings of the environment.
+- **Deleting means deleting:** what the user deletes is wiped from the database
+  file, and the backups that could still hold it are deleted as well.
 - **Typed tool registry:** tools are categorized as `safe`, `confirm`, or
   `forbidden`. Tools in the `confirm` tier require a GUI click in the speech
   bubble (a spoken or typed "yes" never approves them).

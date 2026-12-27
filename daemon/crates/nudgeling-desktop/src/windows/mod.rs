@@ -638,8 +638,6 @@ impl DesktopAdapter for Win32Desktop {
     }
 }
 
-/// Clicks only pass on to other programs if the window is layered as well. It
-/// stays layered: changing just `WS_EX_TRANSPARENT` does not disturb the picture.
 /// Moves the visible frame of a window, and resizes it to `size`.
 fn place(id: WindowId, top_left: ScreenPoint, size: Option<(i32, i32)>) -> Result<()> {
     let hwnd = to_hwnd(id);
@@ -683,6 +681,8 @@ fn place(id: WindowId, top_left: ScreenPoint, size: Option<(i32, i32)>) -> Resul
         .map_err(|e| map_window_error(id, &e))
 }
 
+/// Clicks only pass on to other programs if the window is layered as well. It
+/// stays layered: changing just `WS_EX_TRANSPARENT` does not disturb the picture.
 fn set_takes_clicks(hwnd: HWND, takes_clicks: bool) -> Result<()> {
     let style = ex_style(hwnd);
     let layered = style | WS_EX_LAYERED.0;

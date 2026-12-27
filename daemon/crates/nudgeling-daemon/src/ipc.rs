@@ -32,6 +32,8 @@ pub type ClientId = u64;
 
 /// How long a fresh connection may take to send its `hello`.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+/// Pause after a connection could not be accepted.
+const ACCEPT_AGAIN: Duration = Duration::from_millis(200);
 /// Broadcast channel capacity (≈4 s of 60 Hz window updates).
 const CHANNEL_CAPACITY: usize = 256;
 
@@ -274,7 +276,14 @@ impl IpcServer {
                         }
                     });
                 }
-                Err(err) => tracing::warn!(%err, "accept failed"),
+                Err(err) => {
+                    tracing::warn!(%err, "accept failed");
+                    // Mostly it fails again at once, e.g. without free handles.
+                    tokio::select! {
+                        () = shutdown.cancelled() => break,
+                        () = tokio::time::sleep(ACCEPT_AGAIN) => {}
+                    }
+                }
             }
         }
     }
@@ -338,8 +347,10 @@ async fn handle_connection(
     shutdown: CancellationToken,
 ) -> anyhow::Result<()> {
     stream.set_nodelay(true)?;
-    let ws = accept_hdr_async(stream, reject_browser_origins)
+    let handshake = accept_hdr_async(stream, reject_browser_origins);
+    let ws = tokio::time::timeout(HELLO_TIMEOUT, handshake)
         .await
+        .context("no websocket handshake in time")?
         .context("websocket handshake failed")?;
     let (mut sink, mut source) = ws.split();
     let codec = JsonCodec;

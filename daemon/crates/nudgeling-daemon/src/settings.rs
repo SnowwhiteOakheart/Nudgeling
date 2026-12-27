@@ -336,13 +336,28 @@ impl Settings {
 
     /// These settings with everything that `json` has.
     fn overlaid(self, json: &str) -> serde_json::Result<Self> {
-        let stored: serde_json::Map<String, serde_json::Value> = serde_json::from_str(json)?;
+        type Map = serde_json::Map<String, serde_json::Value>;
+        let stored: Map = serde_json::from_str(json)?;
         let knows_hide_key = stored.contains_key("hide_key");
-        let mut all = serde_json::to_value(self)?;
-        if let Some(all) = all.as_object_mut() {
-            all.extend(stored);
-        }
-        let mut stored = serde_json::from_value::<Self>(all)?.in_range();
+        let all: Map = serde_json::from_value(serde_json::to_value(self)?)?;
+        let read = |all: Map| serde_json::from_value::<Self>(all.into());
+        let mut whole = all.clone();
+        whole.extend(stored.clone());
+        let mut stored = read(whole)
+            .or_else(|_| {
+                // One value it does not know must not cost all the others.
+                let mut good = all;
+                for (key, value) in stored {
+                    let mut with = good.clone();
+                    with.insert(key.clone(), value);
+                    match read(with.clone()) {
+                        Ok(_) => good = with,
+                        Err(err) => tracing::warn!(%err, key, "unreadable setting left out"),
+                    }
+                }
+                read(good)
+            })?
+            .in_range();
         if !knows_hide_key && [stored.talk_key, stored.layer_key].contains(&stored.hide_key) {
             // Chosen for something else before this one could be chosen.
             stored.hide_key = None;
@@ -616,6 +631,19 @@ mod tests {
         // Off, but the icon would bring it back: still only one of them.
         s.assign_key(KeyUse::Layer, Some(LAYER_KEY));
         assert_eq!((s.layer_key, s.hide_key), (Some(LAYER_KEY), None));
+    }
+
+    #[test]
+    fn an_unreadable_setting_does_not_cost_the_others() {
+        let json = r#"{"volume": 37, "temperament": "from the future", "pace": "fast"}"#;
+        let read = Settings::default().overlaid(json).expect("settings");
+        assert_eq!(read.volume, 37);
+        let usual = Settings::default();
+        assert_eq!(
+            (read.temperament, read.pace),
+            (usual.temperament, usual.pace)
+        );
+        assert!(Settings::default().overlaid("[]").is_err());
     }
 
     #[test]

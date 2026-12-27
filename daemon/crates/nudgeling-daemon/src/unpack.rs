@@ -73,10 +73,11 @@ pub fn extract(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        // Told before: half a file has to be cleared up as well.
+        each(&name);
         File::create(&target)
             .and_then(|mut file| io::copy(&mut entry, &mut file))
             .with_context(|| format!("cannot write {}", target.display()))?;
-        each(&name);
     }
     Ok(true)
 }

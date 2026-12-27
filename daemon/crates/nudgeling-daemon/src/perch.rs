@@ -62,12 +62,12 @@ const SLIPS_PX: i32 = 8;
 /// included, and while it stands.
 const SITTING_ROOM: i32 = 65;
 const STANDING_ROOM: i32 = 45;
-/// Heights between which the side of the window has to be there, in percent of
-/// its height above the floor.
 /// How far it jumps from one window to another: to the side, up and down.
 const HOP_PX: i32 = 700;
 const HOP_UP_PX: i32 = 380;
 const HOP_DOWN_PX: i32 = 560;
+/// Heights between which the side of the window has to be there, in percent of
+/// its height above the floor.
 const BACK_REST: (i32, i32) = (18, 46);
 const SHOULDER_REST: (i32, i32) = (62, 82);
 

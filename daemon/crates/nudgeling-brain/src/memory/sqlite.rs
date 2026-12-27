@@ -47,7 +47,15 @@ impl SqliteMemoryStore {
 
     fn init(mut conn: Connection) -> Result<Self, MemoryError> {
         conn.pragma_update(None, "foreign_keys", true)?;
+        // What is deleted or overwritten is gone from the free pages of the
+        // file as well.
+        conn.pragma_update(None, "secure_delete", true)?;
         migrations::migrate(&mut conn)?;
+        // The index for searching keeps the words of deleted memories otherwise.
+        conn.execute(
+            "INSERT INTO memories_fts(memories_fts, rank) VALUES('secure-delete', 1)",
+            [],
+        )?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -501,8 +509,7 @@ impl MemoryStore for SqliteMemoryStore {
     }
 
     fn forget_windows(&self) -> Result<(), MemoryError> {
-        self.lock()
-            .execute_batch("PRAGMA secure_delete = ON; DELETE FROM windows_used;")?;
+        self.lock().execute("DELETE FROM windows_used", [])?;
         Ok(())
     }
 
@@ -527,7 +534,6 @@ impl MemoryStore for SqliteMemoryStore {
 
     fn keep_appointments(&self, all: &[Appointment]) -> Result<(), MemoryError> {
         let mut conn = self.lock();
-        conn.execute_batch("PRAGMA secure_delete = ON;")?;
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM appointments", [])?;
         for a in all {
@@ -566,6 +572,37 @@ mod tests {
             importance,
             tags: vec!["test".into()],
         }
+    }
+
+    #[test]
+    fn what_is_forgotten_is_gone_from_the_file() {
+        let path = std::env::temp_dir().join(format!("nudgeling-forget-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let has = |word: &str| {
+            let file = std::fs::read(&path).expect("file").to_ascii_lowercase();
+            file.windows(word.len()).any(|part| part == word.as_bytes())
+        };
+        let s = SqliteMemoryStore::open(&path).expect("open");
+        for text in ["Mag Radieschen", "Zitronenfalter im Garten", "Trinkt Kakao"] {
+            s.remember(&mem(MemoryKind::Episode, text, 0.5))
+                .expect("insert");
+        }
+        drop(s);
+        assert!(has("zitronenfalter") && has("kakao"));
+        let s = SqliteMemoryStore::open(&path).expect("open");
+        let query = MemoryQuery {
+            text: Some("Zitronenfalter".into()),
+            kinds: vec![],
+            limit: 5,
+            like: None,
+        };
+        let found = s.recall(&query).expect("recall");
+        assert!(s.forget(found[0].id).expect("forget"));
+        assert!(s.recall(&query).expect("recall").is_empty());
+        drop(s);
+        assert!(!has("zitronenfalter"));
+        assert!(has("kakao"));
+        std::fs::remove_file(&path).expect("cleaned");
     }
 
     #[test]

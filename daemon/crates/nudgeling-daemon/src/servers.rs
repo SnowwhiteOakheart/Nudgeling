@@ -100,6 +100,7 @@ async fn wait_healthy(
     log: &Path,
 ) -> anyhow::Result<()> {
     let http = reqwest::Client::builder()
+        .no_proxy()
         .timeout(Duration::from_secs(2))
         .build()?;
     let started = Instant::now();

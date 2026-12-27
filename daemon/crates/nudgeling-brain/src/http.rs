@@ -26,23 +26,35 @@ impl std::fmt::Debug for ApiKey {
 /// `https` anywhere, `http` only to this machine: the key and the
 /// conversation must not cross a network in the clear.
 pub(crate) fn is_safe_url(url: &str) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|url| match url.scheme() {
+    reqwest::Url::parse(url).is_ok_and(|parsed| match parsed.scheme() {
         "https" => true,
-        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        "http" => is_here(url),
         _ => false,
     })
+}
+
+/// Whether the server at `url` runs on this machine.
+fn is_here(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .is_ok_and(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
 }
 
 /// A server that says nothing for so long hangs. Reading a long prompt on the
 /// processor alone takes a good minute before the first word.
 const SILENCE: Duration = Duration::from_secs(180);
 
-/// Follows no redirects: the key would go along to the new address.
-pub(crate) fn client() -> Result<reqwest::Client, LlmError> {
-    reqwest::Client::builder()
+/// For the server at `url`. Follows no redirects: the key would go along to the
+/// new address. What is meant for this machine takes no proxy, even if the
+/// environment names one: the conversation would leave the machine.
+pub(crate) fn client(url: &str) -> Result<reqwest::Client, LlmError> {
+    let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(SILENCE)
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::none());
+    if is_here(url) {
+        builder = builder.no_proxy();
+    }
+    builder
         .build()
         .map_err(|e| LlmError::Protocol(format!("http client: {e}")))
 }
@@ -266,12 +278,53 @@ mod tests {
             ("Ja".into(), 0, None, true),
             "the server died"
         );
+        let broken = format!(
+            "data: {{\"error\":{{\"message\":\"x\"}}}}\n\n{}",
+            end("error")
+        );
+        for end in [broken, end("error")] {
+            let answer = read(with(&end)).await;
+            assert_eq!(answer, ("Ja".into(), 0, None, true), "{end}");
+        }
         let refused = r#"data: {"error":{"message":"overloaded"}}"#;
         assert_eq!(
             read(with(refused)).await,
             ("Ja".into(), 0, None, true),
             "without an end of the line"
         );
+    }
+
+    const PROXY_TEST: &str = "http::tests::asks_this_machine_directly";
+
+    /// Runs itself once more with a proxy in the environment that is not there.
+    #[tokio::test]
+    async fn asks_this_machine_directly() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        if std::env::var_os("HTTP_PROXY").is_none_or(|proxy| proxy != "http://127.0.0.1:1") {
+            let again = std::process::Command::new(std::env::current_exe().expect("this program"))
+                .args(["--exact", PROXY_TEST])
+                .env("HTTP_PROXY", "http://127.0.0.1:1")
+                .env_remove("NO_PROXY")
+                .env_remove("no_proxy")
+                .output()
+                .expect("runs");
+            assert!(again.status.success(), "{again:?}");
+            return;
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("port");
+        let url = format!("http://{}", listener.local_addr().expect("address"));
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("connection");
+            let _ = stream.read(&mut [0; 1024]).await;
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n";
+            stream.write_all(answer).await.expect("answer");
+        });
+        let there = client("https://example.com").expect("client").get(&url);
+        assert!(there.send().await.is_err(), "others take the proxy");
+        let here = client(&url).expect("client").get(&url);
+        assert!(here.send().await.is_ok());
     }
 
     #[test]
