@@ -511,7 +511,11 @@ impl Menu {
             return;
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.back(events);
+            if (input.shortcuts.as_ref()).is_some_and(|s| s.choosing.is_some()) {
+                events.push(UiEvent::KeysKept);
+            } else {
+                self.back(events);
+            }
             if !self.open {
                 return;
             }

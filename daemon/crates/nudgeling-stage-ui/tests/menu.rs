@@ -474,7 +474,9 @@ fn everything_in_the_ring_does_what_it_says() {
             ..input()
         };
         let mut h = ring(input, buttons);
-        assert_eq!(events(&mut h), [UiEvent::RingClosed, event], "{buttons:?}");
+        let mut seen = events(&mut h);
+        seen.retain(|e| *e != UiEvent::RingUsed);
+        assert_eq!(seen, [UiEvent::RingClosed, event], "{buttons:?}");
         assert!(h.state().ui.rects().is_empty());
     }
 }
@@ -625,7 +627,7 @@ fn the_keyboard_chooses_while_nothing_is_written() {
         h.run_ok();
     }
     // Into the food, and with the last button back.
-    assert_eq!(events(&mut h), []);
+    assert_eq!(events(&mut h), vec![UiEvent::RingUsed; 4], "it stays open");
     h.get_by_role_and_label(Role::Button, "Füttern");
     for key in [Key::ArrowRight, Key::ArrowRight, Key::Enter] {
         h.key_press(key);
@@ -637,7 +639,31 @@ fn the_keyboard_chooses_while_nothing_is_written() {
         h.run_ok();
         assert_eq!(h.state().ui.is_ring_open(), !closes);
     }
-    assert_eq!(events(&mut h), [UiEvent::RingClosed]);
+    assert_eq!(events(&mut h).last(), Some(&UiEvent::RingClosed));
+}
+
+#[test]
+fn the_pointer_and_the_arrows_do_not_fight() {
+    let mut h = ring(input(), &[]);
+    h.get_by_role_and_label(Role::Button, "Album").hover();
+    h.run_ok();
+    // The pointer rests while the arrows choose.
+    h.key_press(Key::ArrowRight);
+    h.run_ok();
+    h.run_steps(3);
+    h.key_press(Key::Enter);
+    h.run_ok();
+    assert!(!events(&mut h).contains(&UiEvent::MenuWanted(Page::Album)));
+
+    // Beside the wheel nothing is chosen any more.
+    let mut h = ring(input(), &[]);
+    h.get_by_role_and_label(Role::Button, "Album").hover();
+    h.run_ok();
+    h.hover_at(pos2(3.0, 3.0));
+    h.run_ok();
+    h.key_press(Key::Enter);
+    h.run_ok();
+    assert!(h.state().ui.is_ring_open());
 }
 
 #[test]
@@ -1161,6 +1187,7 @@ fn without_a_daemon_only_quitting_is_left() {
     assert!(h.query_by_label("Einstellungen").is_none());
     assert!(h.query_by_role(Role::MultilineTextInput).is_none());
     assert!(h.query_by_label("Keine Verbindung").is_some());
+    events(&mut h);
     press(&mut h, "Beenden");
     assert_eq!(
         events(&mut h),
@@ -1563,6 +1590,10 @@ fn a_key_is_chosen_and_removed() {
     };
     choose(&mut h, Some(KeyUse::Talk), true);
     h.get_by_label_contains("Diese Taste brauchst du zum Schreiben");
+    h.key_press(Key::Escape);
+    h.run_ok();
+    assert_eq!(events(&mut h), [UiEvent::KeysKept]);
+    assert_eq!(h.state().ui.page(), Page::Voice, "only the choice ends");
     click(&mut h, "Drück jetzt deine Taste … (Esc: abbrechen)");
     assert_eq!(events(&mut h), [UiEvent::KeysKept]);
     // Turning the page gives up as well.

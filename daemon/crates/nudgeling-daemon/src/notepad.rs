@@ -569,7 +569,14 @@ mod tests {
                 vision: false,
                 tools: false,
             },
-            vec![LlmChunk::TextDelta { text: text.into() }],
+            vec![
+                LlmChunk::TextDelta { text: text.into() },
+                LlmChunk::Done {
+                    prompt_tokens: None,
+                    completion_tokens: None,
+                    is_cut: false,
+                },
+            ],
         )
     }
 

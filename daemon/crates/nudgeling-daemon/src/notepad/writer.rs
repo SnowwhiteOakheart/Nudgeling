@@ -292,21 +292,22 @@ pub async fn whole_answer(llm: &dyn LlmProvider, request: ChatRequest) -> anyhow
     let most = request.max_tokens;
     let mut stream = llm.stream_chat(request).await?;
     let mut text = String::new();
+    let mut is_whole = false;
     while let Some(chunk) = stream.next().await {
         match chunk? {
             LlmChunk::TextDelta { text: more } => text.push_str(&more),
             LlmChunk::ToolCall { .. } => {}
             LlmChunk::Done {
-                completion_tokens, ..
+                completion_tokens,
+                is_cut,
+                ..
             } => {
-                ensure!(
-                    completion_tokens.is_none_or(|used| used < most),
-                    "the answer was cut off"
-                );
+                is_whole = !is_cut && completion_tokens.is_none_or(|used| used < most);
                 break;
             }
         }
     }
+    ensure!(is_whole, "the answer was cut off");
     Ok(text.replace("\r\n", "\n"))
 }
 

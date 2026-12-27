@@ -44,6 +44,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - If you hold the firefly too high, your companion stretches both arms up while it jumps, tells you in its own way that it cannot reach that, and rests before it tries again.
 - Visitors no longer look far too small beside your companion: their size comes closer to its own, small ones stay a little smaller, and they follow when you change the size during the visit.
 - When it goes to sleep, your companion fetches its bed from the nearer edge of the desktop instead of always walking to the far right.
+- If an answer of the language model breaks off, the text on the notepad stays as it was instead of being replaced by half of it. A model that no longer answers is given up after a while.
+- In the wheel the arrow keys also work while the pointer rests on it, and the wheel stays open while you use the keys.
+- Escape while you choose a key only ends the choice and leaves the settings open.
+- Nudgeling starts about three seconds faster and needs less power while nothing happens.
+- After you interrupt your companion, its face no longer shows what belonged to the words you cut off.
 
 ## [0.8.0] - 2026-12-26
 

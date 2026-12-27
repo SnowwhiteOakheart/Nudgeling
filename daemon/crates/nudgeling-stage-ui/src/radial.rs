@@ -98,6 +98,9 @@ pub(crate) struct Ring {
     level: Level,
     /// Chosen with the keyboard or the pointer.
     chosen: Option<usize>,
+    /// The slice below the pointer. It only chooses when that changes, so the
+    /// arrows work while the pointer rests on the wheel.
+    under: Option<usize>,
     /// When it opened, in egui's time.
     since: Option<f64>,
     /// Where the slices and the panel take clicks.
@@ -254,6 +257,7 @@ impl Ring {
     fn go(&mut self, level: Level) {
         self.level = level;
         self.chosen = None;
+        self.under = None;
     }
 
     pub(crate) fn show(&mut self, ctx: &Context, view: &View<'_>, events: &mut Vec<UiEvent>) {
@@ -292,7 +296,8 @@ impl Ring {
                 let below = whole
                     .hover_pos()
                     .and_then(|at| slice_at(at, middle, all.len()));
-                if below.is_some() {
+                if below != self.under {
+                    self.under = below;
                     self.chosen = below;
                 }
                 if whole.clicked() {
@@ -391,16 +396,18 @@ impl Ring {
                 self.close(events);
             } else {
                 self.go(self.level.parent());
+                events.push(UiEvent::RingUsed);
             }
             return None;
         }
-        if self.talk.is_writing() {
+        if self.talk.is_writing(ctx) {
             return None;
         }
         let back = ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
         let forth = pressed(Key::Tab) || pressed(Key::ArrowRight) || pressed(Key::ArrowDown);
         let back = back || pressed(Key::ArrowLeft) || pressed(Key::ArrowUp);
         if forth || back {
+            events.push(UiEvent::RingUsed);
             self.chosen = Some(match self.chosen {
                 None => {
                     if back {
@@ -422,9 +429,17 @@ impl Ring {
     }
 
     fn act(&mut self, act: Act, events: &mut Vec<UiEvent>) {
+        let level = match act {
+            Act::Open(level) => Some(level),
+            Act::Back => Some(self.level.parent()),
+            _ => None,
+        };
+        if let Some(level) = level {
+            events.push(UiEvent::RingUsed);
+            return self.go(level);
+        }
         let event = match act {
-            Act::Open(level) => return self.go(level),
-            Act::Back => return self.go(self.level.parent()),
+            Act::Open(_) | Act::Back => return,
             Act::Close => return self.close(events),
             Act::Page(page) => UiEvent::MenuWanted(page),
             Act::Together(what) => UiEvent::Together(what),
@@ -961,7 +976,9 @@ mod tests {
         ring.act(Act::Back, &mut events);
         assert_eq!(ring.level, Level::Games);
         ring.act(Act::Back, &mut events);
-        assert_eq!((ring.level, events.len()), (Level::Main, 0));
+        assert_eq!(ring.level, Level::Main);
+        assert_eq!(events, vec![UiEvent::RingUsed; 4], "it stays awake");
+        events.clear();
         ring.act(Act::Together(Together::Ball), &mut events);
         assert!(!ring.is_open());
         assert_eq!(

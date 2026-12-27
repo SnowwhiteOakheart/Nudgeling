@@ -251,7 +251,7 @@ texts! {
     Fullness: "Satt", "Fed";
     Closeness: "Nähe", "Closeness";
     Fun: "Spaß", "Fun";
-    Curiosity: "Neues", "News";
+    Curiosity: "Neues", "Novelty";
     WishesFor: "Wunsch", "Wish";
     Character: "Charakter", "Character";
     CharacterHelp: "Wächst damit, wie du mit ihr umgehst.\nDas dauert seine Zeit. Jede Figur hat ihren eigenen Charakter.", "Grows with how you treat the figure.\nThat takes its time. Every figure has its own character.";

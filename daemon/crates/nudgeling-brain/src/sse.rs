@@ -159,10 +159,9 @@ fn parse_openai(value: &serde_json::Value) -> ParsedDelta {
         }
     }
     parsed.timings = value.get("timings").cloned();
-    parsed.is_done = first
-        .get("finish_reason")
-        .and_then(|f| f.as_str())
-        .is_some_and(|f| !f.is_empty());
+    let reason = first.get("finish_reason").and_then(|f| f.as_str());
+    parsed.is_done = reason.is_some_and(|reason| !reason.is_empty());
+    parsed.is_cut = reason == Some("length");
     parsed
 }
 
@@ -253,6 +252,7 @@ fn parse_gemini(value: &serde_json::Value) -> ParsedDelta {
     }
     if let Some(reason) = text_at(value, "/candidates/0/finishReason").filter(|r| !r.is_empty()) {
         parsed.is_done = true;
+        parsed.is_cut = reason == "MAX_TOKENS";
         if !matches!(reason.as_str(), "STOP" | "MAX_TOKENS") {
             parsed.error = Some(format!("the answer was stopped: {reason}"));
         }
@@ -345,6 +345,18 @@ impl StreamDecoder {
     #[must_use]
     pub const fn is_done(&self) -> bool {
         self.done
+    }
+
+    /// The limit was reached before the end.
+    #[must_use]
+    pub const fn is_cut(&self) -> bool {
+        self.is_cut
+    }
+
+    /// Whether [`Self::take_error`] has something to tell.
+    #[must_use]
+    pub const fn has_error(&self) -> bool {
+        self.error.is_some()
     }
 
     fn next_line(&mut self) -> Result<Option<String>, StreamError> {

@@ -30,15 +30,19 @@ pub(crate) struct Talk {
     pub(crate) extra: f32,
 }
 
+fn field_id() -> Id {
+    Id::unique("nudgeling-chat")
+}
+
 impl Talk {
     /// The next thing typed goes here.
     pub(crate) const fn focus(&mut self) {
         self.wants_focus = true;
     }
 
-    /// Something is written, so the keys belong to the field.
-    pub(crate) const fn is_writing(&self) -> bool {
-        !self.typed.is_empty()
+    /// The user writes, so the keys belong to the field.
+    pub(crate) fn is_writing(&self, ctx: &egui::Context) -> bool {
+        !self.typed.trim().is_empty() && ctx.memory(|m| m.has_focus(field_id()))
     }
 
     /// Draws all of it; what is to be sent.
@@ -78,7 +82,7 @@ impl Talk {
         view: &View<'_>,
         events: &mut Vec<UiEvent>,
     ) -> Option<String> {
-        let id = Id::unique("nudgeling-chat");
+        let id = field_id();
         let focused = ui.memory(|m| m.has_focus(id));
         let send = vec2(34.0, 34.0);
         let new_line = KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter);

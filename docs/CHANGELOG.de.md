@@ -43,6 +43,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Hältst du das Glühwürmchen zu hoch, streckt deine Figur beim Springen beide Arme nach oben, sagt dir auf ihre Art, dass sie nicht herankommt, und ruht sich aus, bevor sie es wieder versucht.
 - Besucher wirken neben deiner Figur nicht mehr viel zu klein: Ihre Größe nähert sich der deiner Figur an, kleine bleiben etwas kleiner, und sie ziehen mit, wenn du die Größe während des Besuchs änderst.
 - Zum Schlafen holt deine Figur ihr Bett vom nächstgelegenen Rand des Desktops, statt immer ganz nach rechts zu laufen.
+- Bricht eine Antwort des Sprachmodells ab, bleibt der Text auf dem Notizblock, wie er war, statt durch einen halben ersetzt zu werden. Auf ein Modell, das nicht mehr antwortet, wird nicht mehr endlos gewartet.
+- Im Rad wirken die Pfeiltasten auch, während der Mauszeiger darauf ruht, und es bleibt offen, solange du die Tasten benutzt.
+- Escape beim Wählen einer Taste beendet nur die Auswahl, die Einstellungen bleiben offen.
+- Nudgeling startet etwa drei Sekunden schneller und braucht weniger Strom, wenn nichts passiert.
+- Unterbrichst du deine Figur, zeigt ihr Gesicht nicht mehr, was zu den abgeschnittenen Worten gehörte.
 
 ## [0.8.0] - 2026-12-26
 

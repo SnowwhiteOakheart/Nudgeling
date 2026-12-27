@@ -235,6 +235,9 @@ impl<'a> From<&'a str> for Help<'a> {
 /// The place that unfolds the rest of a [`Help::Brief`].
 #[must_use]
 struct Fold {
+    /// The first line, with the arrow at its end.
+    first: Rect,
+    /// All of the words: whoever reads the rest does not mean the switch.
     rect: Rect,
     id: Id,
     is_open: bool,
@@ -246,7 +249,7 @@ impl Fold {
     fn show(self, ui: &Ui) {
         let response = ui.interact(self.rect, self.id, Sense::click());
         let color = if response.hovered() { TEXT } else { DIM };
-        let at = pos2(self.rect.right() - 7.0, self.rect.bottom() - 9.0);
+        let at = pos2(self.first.right() - 7.0, self.first.bottom() - 9.0);
         let dir = if self.is_open { -1.0 } else { 1.0 };
         crate::draw::fold(ui.painter(), at, 3.5, dir, egui::Stroke::new(1.5, color));
         info(&response, true, Some(self.is_open), &self.name);
@@ -279,11 +282,15 @@ fn explain(ui: &mut Ui, title: &str, help: Help<'_>) -> Option<Fold> {
                 .rect
         })
         .inner;
+    let first = Rect::from_min_max(said.min, said.max + vec2(16.0, 1.0));
+    let mut rect = first;
     if is_open {
         text(ui, rest, DIM, SMALL_PX);
+        rect = rect.union(ui.min_rect().with_min_y(first.top()));
     }
     Some(Fold {
-        rect: Rect::from_min_max(said.min, said.max + vec2(16.0, 1.0)),
+        first,
+        rect,
         id,
         is_open,
         name: format!("{more}: {title}"),

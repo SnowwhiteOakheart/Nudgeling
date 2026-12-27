@@ -241,6 +241,9 @@ pub enum LlmChunk {
         prompt_tokens: Option<u32>,
         /// Completion tokens used (if reported).
         completion_tokens: Option<u32>,
+        /// The end is missing: the limit was reached.
+        #[serde(default)]
+        is_cut: bool,
     },
 }
 

@@ -119,6 +119,7 @@ impl Setup {
                 LlmChunk::Done {
                     prompt_tokens: None,
                     completion_tokens: None,
+                    is_cut: false,
                 },
             ],
         )));

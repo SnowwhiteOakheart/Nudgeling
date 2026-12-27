@@ -33,10 +33,15 @@ pub(crate) fn is_safe_url(url: &str) -> bool {
     })
 }
 
+/// A server that says nothing for so long hangs. Reading a long prompt on the
+/// processor alone takes a good minute before the first word.
+const SILENCE: Duration = Duration::from_secs(180);
+
 /// Follows no redirects: the key would go along to the new address.
 pub(crate) fn client() -> Result<reqwest::Client, LlmError> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
+        .read_timeout(SILENCE)
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| LlmError::Protocol(format!("http client: {e}")))
@@ -87,6 +92,7 @@ pub(crate) async fn stream(
         decoder: StreamDecoder::new(format),
         queue: std::collections::VecDeque::new(),
         ended: false,
+        trouble: None,
     };
     let stream = futures_util::stream::unfold(reader, |mut reader| async move {
         let item = reader.next().await?;
@@ -100,6 +106,7 @@ struct Reader<B> {
     decoder: StreamDecoder,
     queue: std::collections::VecDeque<LlmChunk>,
     ended: bool,
+    trouble: Option<LlmError>,
 }
 
 impl<B, T> Reader<B>
@@ -113,11 +120,12 @@ where
                 return Some(Ok(chunk));
             }
             if self.ended {
-                return None;
+                return self.trouble.take().map(Err);
             }
             if let Err(err) = self.read().await {
                 self.ended = true;
-                return Some(Err(err));
+                // First what came before it.
+                self.trouble = Some(err);
             }
         }
     }
@@ -135,7 +143,13 @@ where
             None => {
                 let rest = self.decoder.finish().map_err(protocol)?;
                 self.say(rest);
-                self.end();
+                if self.decoder.is_done() {
+                    self.end();
+                } else if !self.decoder.has_error() {
+                    // What came so far was said; nothing is done with it.
+                    let why = "the stream ended in the middle of the answer";
+                    return Err(LlmError::Protocol(why.into()));
+                }
             }
         }
         match self.decoder.take_error() {
@@ -177,6 +191,7 @@ where
         self.queue.push_back(LlmChunk::Done {
             prompt_tokens,
             completion_tokens,
+            is_cut: self.decoder.is_cut(),
         });
     }
 }
@@ -208,6 +223,48 @@ fn log_timings(t: &Value) -> (Option<u32>, Option<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn read(wire: &'static str) -> (String, usize, Option<bool>, bool) {
+        let body = futures_util::stream::iter([Ok::<_, reqwest::Error>(wire.as_bytes())]);
+        let mut reader = Reader {
+            body,
+            decoder: StreamDecoder::new(WireFormat::OpenAi),
+            queue: std::collections::VecDeque::new(),
+            ended: false,
+            trouble: None,
+        };
+        let (mut text, mut calls, mut cut, mut failed) = (String::new(), 0, None, false);
+        while let Some(chunk) = reader.next().await {
+            match chunk {
+                Ok(LlmChunk::TextDelta { text: more }) => text.push_str(&more),
+                Ok(LlmChunk::ToolCall { .. }) => calls += 1,
+                Ok(LlmChunk::Done { is_cut, .. }) => cut = Some(is_cut),
+                Err(_) => failed = true,
+            }
+        }
+        (text, calls, cut, failed)
+    }
+
+    #[tokio::test]
+    async fn half_an_answer_is_not_taken_for_a_whole_one() {
+        const CALL: &str = r#"data: {"choices":[{"delta":{"content":"Ja","tool_calls":[{"index":0,"function":{"name":"forget","arguments":"{}"}}]}}]}"#;
+        let with = |end: &str| -> &'static str { format!("{CALL}\n\n{end}").leak() };
+        let end = |why: &str| {
+            format!("data: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"{why}\"}}]}}\n\n")
+        };
+        let whole = read(with(&end("tool_calls"))).await;
+        assert_eq!(whole, ("Ja".into(), 1, Some(false), false));
+        assert_eq!(
+            read(with(&end("length"))).await,
+            ("Ja".into(), 0, Some(true), false)
+        );
+        assert_eq!(read(with("data: [DONE]\n\n")).await.2, Some(false));
+        assert_eq!(
+            read(with("")).await,
+            ("Ja".into(), 0, None, true),
+            "the server died"
+        );
+    }
 
     #[test]
     fn only_temporary_trouble_goes_on_to_the_next_provider() {
