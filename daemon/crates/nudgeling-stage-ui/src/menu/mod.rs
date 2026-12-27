@@ -206,6 +206,7 @@ enum Sure {
     /// The picture of the first time in this place.
     RemovePhoto(usize),
     ResetCharacter,
+    FullAccess,
     /// A sheet of the notepad.
     ThrowAway(u32),
 }

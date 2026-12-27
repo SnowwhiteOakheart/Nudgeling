@@ -65,6 +65,9 @@ a will of its own, but gives in when you ask again.
 * **It remembers** your name, birthday and favourites. Ask "What do you know about me?", read and delete single memories in the menu, or say
   "Forget everything about me".
 * **It can look at something** if you ask: a window, the screen or the webcam. It asks you first and discards the picture afterwards.
+* **It reads your files** when you ask: "What does my packing list say?", "What is in my downloads?". It asks first and never changes anything.
+* **Full access,** if you want it and only with a language model on your own computer: it looks without asking, and now and then says something about what
+  you are doing.
 * **It looks things up** on the internet when it does not know them, or tells you about the song that is playing.
 
 ## Everyday help
@@ -76,7 +79,7 @@ a will of its own, but gives in when you ask again.
 * **Weather** for today and tomorrow, after you name your town. It also acts it out: it shivers in frost and cheers about snow.
 * **Starting programs and games** from your start menu: "Open the calculator".
 * **A shared notepad:** write drafts, letters or scripts together. Both of you change the same text, even at the same time, and you can take back what your companion wrote.
-  “Write a short speech on the notepad”, or mark a passage and have it improved. Your companion's part needs a language model on your computer.
+  “Write a short speech on the notepad”, or mark a passage and have it improved or read aloud. Your companion's part needs a language model on your computer.
 * **Drop a text or picture onto it** and choose: onto the notepad, tasks for your list, or just a look.
 * **Writing:** ask for a mail or a list, and the finished text is in the clipboard for you to paste.
 * **Watching you play.** While a game fills one screen, it sits on the other with popcorn or a controller. If you like, it comments on the game now and then.

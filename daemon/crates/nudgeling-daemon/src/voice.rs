@@ -66,7 +66,8 @@ pub struct VoiceStack {
     config: VoiceConfig,
     data_dir: PathBuf,
     /// With the model that sees, if one does.
-    eyes: Option<(Eyes, Arc<dyn LlmProvider>)>,
+    /// Whoever needs the model on this machine: for pictures, and for files.
+    eyes: Vec<(Eyes, Arc<dyn LlmProvider>)>,
     model_process: ModelProcess,
     /// Ends with the stack.
     _upkeep: tokio::task::JoinSet<()>,
@@ -222,7 +223,7 @@ impl VoiceStack {
         let model = self.servers.iter().find(|server| server.name == LLM);
         self.model_process
             .set(model.and_then(ManagedServer::process_id));
-        if let Some((eyes, llm)) = &self.eyes {
+        for (eyes, llm) in &self.eyes {
             if mind {
                 eyes.close();
             } else {
@@ -273,6 +274,8 @@ pub struct VoiceDeps {
     pub audio: AudioChoices,
     /// Opened if the model can see.
     pub eyes: Eyes,
+    /// Gets the model on this machine, whether it sees pictures or not.
+    pub reader: Eyes,
 }
 
 /// A part that may be missing: says why in the log.
@@ -376,11 +379,16 @@ pub async fn start(
         .transpose()?
         .map(|provider| Arc::new(provider) as Arc<dyn LlmProvider>);
     // Pictures only ever go to the model on this machine.
-    let eyes = local_llm
-        .clone()
-        .filter(|_| can_see)
-        .map(|local| (deps.eyes.clone(), local));
-    if let Some((eyes, local)) = &eyes {
+    let eyes: Vec<_> = local_llm
+        .iter()
+        .flat_map(|local| {
+            let seeing = can_see.then(|| (deps.eyes.clone(), Arc::clone(local)));
+            seeing
+                .into_iter()
+                .chain([(deps.reader.clone(), Arc::clone(local))])
+        })
+        .collect();
+    for (eyes, local) in &eyes {
         eyes.open(Arc::clone(local));
     }
     let provider = {

@@ -13,6 +13,7 @@ use nudgeling_brain::memory::{AuditEntry, MemoryStore};
 use serde_json::Value;
 
 use crate::confirm::{Confirmer, Lasting};
+use crate::settings::SharedSettings;
 
 /// Longest text of one audit column.
 const AUDIT_TEXT: usize = 500;
@@ -58,6 +59,9 @@ pub struct Tool {
     pub outside: bool,
     /// The user may agree to it until the program ends.
     pub lasting: Option<Lasting>,
+    /// It only looks at something and changes nothing: not asked for if the
+    /// user gave full access.
+    pub looks: bool,
 }
 
 impl Tool {
@@ -70,6 +74,7 @@ impl Tool {
             private: false,
             outside: false,
             lasting: None,
+            looks: false,
         }
     }
 
@@ -82,6 +87,7 @@ impl Tool {
             private: false,
             outside: false,
             lasting: None,
+            looks: false,
         }
     }
 
@@ -89,6 +95,13 @@ impl Tool {
     #[must_use]
     pub const fn lasting(mut self, what: Lasting) -> Self {
         self.lasting = Some(what);
+        self
+    }
+
+    /// It only looks at something.
+    #[must_use]
+    pub const fn looks(mut self) -> Self {
+        self.looks = true;
         self
     }
 
@@ -145,6 +158,7 @@ pub struct ToolRegistry {
     toolbox: Arc<dyn ToolBox>,
     confirmer: Confirmer,
     audit: Option<Arc<dyn MemoryStore>>,
+    settings: SharedSettings,
 }
 
 /// Row of the audit log. Written when dropped, so that a call the user talked
@@ -202,16 +216,27 @@ impl ToolRegistry {
             toolbox,
             confirmer,
             audit,
+            settings: SharedSettings::default(),
         }
     }
 
-    async fn confirmed(
-        &self,
-        name: &str,
-        args: &Value,
-        lasting: Option<Lasting>,
-        record: Record,
-    ) -> String {
+    /// Does not ask where the user gave full access.
+    #[must_use]
+    pub fn with_settings(mut self, settings: SharedSettings) -> Self {
+        self.settings = settings;
+        self
+    }
+
+    /// Why nobody has to be asked for `tool`, for the audit log.
+    fn is_free(&self, tool: &Tool) -> Option<&'static str> {
+        if tool.looks && self.settings.get().looks_freely() {
+            return Some("full_access");
+        }
+        let is_granted = tool.lasting.is_some_and(|w| self.confirmer.is_granted(w));
+        is_granted.then_some("granted_before")
+    }
+
+    async fn confirmed(&self, name: &str, args: &Value, tool: &Tool, record: Record) -> String {
         let toolbox = Arc::clone(&self.toolbox);
         let (owned_name, owned_args) = (name.to_owned(), args.clone());
         let prepared =
@@ -221,10 +246,10 @@ impl ToolRegistry {
             Ok(Err(reason)) => return record.finish("refused", format!("error: {reason}")),
             Err(err) => return record.finish("refused", format!("error: {err}")),
         };
-        let decision = match lasting {
-            Some(what) if self.confirmer.is_granted(what) => "granted_before",
-            what => {
-                let decision = match what {
+        let decision = match self.is_free(tool) {
+            Some(why) => why,
+            None => {
+                let decision = match tool.lasting {
                     Some(what) => self.confirmer.ask_lasting(&prepared.question, what).await,
                     None => self.confirmer.ask(&prepared.question).await,
                 };
@@ -248,13 +273,10 @@ impl VoiceTools for ToolRegistry {
     }
 
     fn asks_first(&self, name: &str) -> bool {
-        self.toolbox.tools().iter().any(|t| {
-            t.spec.name == name
-                && t.tier == Tier::Confirm
-                && !t
-                    .lasting
-                    .is_some_and(|what| self.confirmer.is_granted(what))
-        })
+        self.toolbox
+            .tools()
+            .iter()
+            .any(|t| t.spec.name == name && t.tier == Tier::Confirm && self.is_free(t).is_none())
     }
 
     fn is_outside(&self, name: &str) -> bool {
@@ -291,14 +313,15 @@ impl VoiceTools for ToolRegistry {
                 ..AuditEntry::default()
             },
         };
-        let lasting = tool.as_ref().and_then(|t| t.lasting);
-        match tool.map(|t| t.tier) {
-            None => record.finish("refused", format!("error: unknown tool '{name}'")),
-            Some(Tier::Safe) => {
+        let Some(tool) = tool else {
+            return record.finish("refused", format!("error: unknown tool '{name}'"));
+        };
+        match tool.tier {
+            Tier::Safe => {
                 let result = self.toolbox.call(name, args).await;
                 record.finish("allowed", result)
             }
-            Some(Tier::Confirm) => self.confirmed(name, args, lasting, record).await,
+            Tier::Confirm => self.confirmed(name, args, &tool, record).await,
         }
     }
 }

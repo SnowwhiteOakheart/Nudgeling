@@ -430,6 +430,7 @@ fn stage_settings() {
             keepsakes: false,
             watches_games: true,
             comments_games: true,
+            full_access: Some(false),
             notices_computer: true,
             starts_with_system: Some(false),
             accessory: Accessory::TopHat,
@@ -447,7 +448,7 @@ fn stage_settings() {
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "notices_computer": true,
+            "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
             "looks_up": true,
@@ -486,6 +487,7 @@ fn stage_settings() {
             keepsakes: Some(true),
             watches_games: Some(false),
             comments_games: Some(true),
+            full_access: Some(true),
             notices_computer: None,
             starts_with_system: Some(true),
             accessory: Some(Accessory::PartyHat),
@@ -500,7 +502,7 @@ fn stage_settings() {
             "type": "change_settings", "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true,
+            "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
             "looks_for_updates": false,
@@ -866,6 +868,7 @@ fn notepad_and_what_is_dropped() {
             }),
             is_writing: true,
             can_undo: false,
+            is_reading: true,
         },
         json!({
             "type": "notepad",
@@ -875,7 +878,8 @@ fn notepad_and_what_is_dropped() {
                 "edit_revision": 11
             },
             "is_writing": true,
-            "can_undo": false
+            "can_undo": false,
+            "is_reading": true
         }),
     );
     assert_daemon(&DaemonToStage::ShowNotepad, json!({"type": "show_notepad"}));
@@ -945,6 +949,11 @@ fn notepad_and_what_is_dropped() {
         &StageToDaemon::StopSheetWork,
         json!({"type": "stop_sheet_work"}),
     );
+    assert_stage(
+        &StageToDaemon::ReadSheet { id: 3, part: None },
+        json!({"type": "read_sheet", "id": 3}),
+    );
+    assert_stage(&StageToDaemon::StopReading, json!({"type": "stop_reading"}));
     assert_stage(
         &StageToDaemon::UndoSheetWork { id: 3 },
         json!({"type": "undo_sheet_work", "id": 3}),

@@ -168,7 +168,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_expression` | expression preset, weight, fade; `blush` lies over any other face and fades by itself |
 | `look_at` | `cursor` (relaxed: mostly the user, the pointer only for about 4 s after it was on the figure) / `screen{point}` / `user` / `forward` |
@@ -236,6 +236,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `use_drop` | `how`: `look`, `note`, `task` or `nothing`, the answer to `drop_offered` |
 | `edit_sheet` | the whole text of a sheet as the user typed it, the `revision` it is based on and a number for the `edit` |
 | `open_sheet` / `drop_sheet` | puts a sheet on top, without `id` a new one / throws it away |
+| `read_sheet` / `stop_reading` | reads a sheet or a marked `part` of it aloud / stops that; `notepad` says with `is_reading` that it does |
 | `work_on_sheet` / `stop_sheet_work` / `undo_sheet_work` | a `wish` (`go_on`, `improve`, `shorten`, `tell` with words) for a sheet or a marked `part` of it / stops it / takes the figure's last change back |
 | `avatar_touched` | `tap` / `stroke` / `caress` (slow, head only) on `head` / `body`, a `tap` also on `shoulder` / `side`, a `stroke` also on `private`: hips, and the chest of a female figure (`Rig::private_zones`) |
 | `avatar_let_go` | where its seat was when the user let go of it; answered by `sit_on_window` if a window edge is below |
@@ -794,7 +795,14 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   the revision it began with, and `merge.rs` puts it together with what is there now, line by line: both parts stay, in the same line the
   user's wording wins. The stage takes over the result once it has nothing unsent and moves the cursor along. `writer.rs` asks the model on this machine
   only, without tools; its first line says whether it appends, replaces or just answers, and an answer that was cut off is refused.
-  Taking back is a merge as well, so what the user wrote since then stays.
+  Taking back is a merge as well, so what the user wrote since then stays. Reading aloud (`aloud.rs`, button or tool `read_notepad`) needs no
+  model: the text is cut into sentences without list and heading signs and goes straight to the voice, never into the conversation.
+* **Files** (`files.rs`, tool `read_file`): a name is searched in the user's folders level by level (4 s, 80,000 entries at most), or a whole
+  path is taken. Texts, PDF (`lopdf`), Word, OpenDocument and PowerPoint files, pictures, and the names in a folder; 16,000 characters at most.
+  Only read, never written, and only for the model on this machine, in a request without tools. Keys, password stores, cookies and network paths are refused.
+* **Over the shoulder** (`look_over_shoulder` in `life.rs`): with full access it takes a picture of the window in use or of the whole screen
+  every 8 to 16 minutes while the user is busy but not typing, and says one sentence (`View::Work`). Not in meetings, quiet hours, fullscreen or
+  while others watch; by itself it leaves out private browser windows and password managers.
 * **Practice** (`progress.rs`): fishing, dancing, reading, games, climbing and ball get better in six levels; every fishing trip
   brings something for the collection; first times go into an album with their day. The page "Album" shows all of it.
   Every level of the bond brings something to wear (`accessory.rs` in `nudgeling-figure`, measured on the head of each figure).
@@ -988,14 +996,17 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
      answer is put together from checked numbers and own words, `launch_app`, see 3, and `copy_text`, which puts a text
      into the clipboard and never reads it, `take_name`, and `look_in_mirror`, whose picture shows the figure and nothing
      of the desktop, and `work_on_notepad` (private), which only starts the writing: the text on the notepad never enters the
-     conversation, so nothing in it can call a tool).
+     conversation, so nothing in it can call a tool, and `read_notepad`, the same for reading aloud).
    * `confirm` — the user has to press "Ja" in the speech bubble (`confirm.rs`; `forget`, every plugin,
-     `look_at_window`, `look_through_camera`; planned: move a window the user didn't name, write a long-term memory
+     `look_at_window`, `look_through_camera`, `read_file`; planned: move a window the user didn't name, write a long-term memory
      about a third person).
      A spoken or typed "yes" does not count (misheard speech, the buddy hearing itself). No answer within
      30 s, no stage, or talking over it means no. The question is built from checked data, not from the
      model's words; the buttons ignore clicks in the first 0.7 s.
-   * `forbidden` — never exposed (shell, arbitrary file access, closing/killing windows,
+   * ✅ **Full access** (`Settings::looks_freely`, off by default, second click to switch on): the three tools that only look (`Tool::looks`)
+     run without a question, logged as `full_access`. Counts only while no remote model is set up (`VoiceConfig::thinks_only_here`) and
+     nobody else watches. Whatever changes, deletes or starts something still asks, and everything seen still counts as from outside.
+   * `forbidden` — never exposed (shell, changing files, reading keys and password stores, closing/killing windows,
      keyboard/mouse injection, network requests to arbitrary URLs).
    * ✅ Plugins (`plugins.rs`): `<data dir>/plugins/<name>/plugin.toml` declares one tool and names its program. Arguments
      go as JSON to its standard input, never to a command line; 4000 bytes of its output go to the model. The question
@@ -1017,7 +1028,7 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    menu, only for the usual data directory; uninstalling removes it.
 7. **Privacy** 🟡: `look_at_window` ✅ (`eyes.rs`) takes one picture of one window or of the monitor with the pointer (Windows, `BitBlt`) after a click on "Ja",
    or without one after "Ja, für diese Sitzung" (`Lasting`, in memory only, never for the webcam),
-   or by itself of the game the user plays if `comments_games` is on;
+   or by itself of the game the user plays if `comments_games` is on, or of their work with full access;
    says so in a bubble (not for games), keeps it in memory only and drops it; offered only if the model has an
    `mmproj` and the backend can capture (Windows via `PrintWindow`, X11 via `GetImage`). On Wayland (`linux/portal.rs`)
    only the screen: `capture_screen` asks the `Screenshot` portal with `interactive`, so the desktop shows its own window,

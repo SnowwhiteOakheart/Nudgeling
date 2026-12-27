@@ -11,7 +11,7 @@ use super::side::Search;
 use super::{Menu, Page, Sure, View};
 use crate::draw;
 use crate::model::{Hours, SettingsChange, UiEvent};
-use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT, TEXT_PX};
+use crate::style::{BACK, BAD, DIM, RADIUS, SMALL_PX, TEXT, TEXT_PX, WAITING};
 use crate::text::{self, T};
 use crate::widgets::{self, Help, Kind};
 
@@ -26,7 +26,8 @@ const COLORS: [BlossomColor; 4] = [
 ];
 
 /// What the user agrees to by switching it on: all of it is always there.
-const ALWAYS_WHOLE: [T; 4] = [
+const ALWAYS_WHOLE: [T; 5] = [
+    T::FullAccessHelp,
     T::RememberTitlesHelp,
     T::CommentGamesHelp,
     T::LooksUpHelp,
@@ -451,9 +452,11 @@ impl Menu {
             &mut c.watches_games
         });
         let comments = (T::CommentGames, T::CommentGamesHelp);
-        self.toggle(ui, view, events, comments, settings.comments_games, |c| {
-            &mut c.comments_games
-        });
+        let is_full = settings.full_access == Some(true);
+        let on = settings.comments_games;
+        if self.switch(ui, view, comments, on || is_full, !is_full) {
+            self.set(events, |c| c.comments_games = Some(!on));
+        }
     }
 
     // --- Daily life -------------------------------------------------------------------
@@ -652,18 +655,24 @@ impl Menu {
     fn privacy(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
         let (settings, day) = (&view.settings, &view.input.everyday);
         self.search.group(Page::Privacy, T::WhatItNotices);
+        // With full access these do not count and only show what is.
+        let is_full = settings.full_access == Some(true);
         let reads = settings.reads_titles;
         let titles = (T::ReadTitles, T::ReadTitlesHelp);
-        self.toggle(ui, view, events, titles, reads, |c| &mut c.reads_titles);
+        if self.switch(ui, view, titles, reads || is_full, !is_full) {
+            self.set(events, |c| c.reads_titles = Some(!reads));
+        }
         let typing = (T::NoticeTyping, T::NoticeTypingHelp);
-        self.toggle(ui, view, events, typing, settings.notices_typing, |c| {
-            &mut c.notices_typing
-        });
+        let notices = settings.notices_typing;
+        if self.switch(ui, view, typing, notices || is_full, !is_full) {
+            self.set(events, |c| c.notices_typing = Some(!notices));
+        }
 
         self.search.group(Page::Privacy, T::WhatItKeeps);
         let keeps = settings.remembers_titles;
         let titles = (T::RememberTitles, T::RememberTitlesHelp);
-        if self.switch(ui, view, titles, keeps && reads, reads) {
+        let can_keep = reads && !is_full;
+        if self.switch(ui, view, titles, (keeps && reads) || is_full, can_keep) {
             self.set(events, |c| c.remembers_titles = Some(!keeps));
         }
         let talks = (T::RememberTalks, T::RememberTalksHelp);
@@ -687,6 +696,37 @@ impl Menu {
         self.toggle_day(ui, view, events, still, day.still_in_public, |c| {
             &mut c.still_in_public
         });
+
+        self.search.group(Page::Privacy, T::NoSecrets);
+        self.full_access(ui, view, events);
+    }
+
+    /// Switches everything off that keeps it from seeing. On only with a second
+    /// click, off at once.
+    fn full_access(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        let now = view.settings.full_access;
+        let on = now == Some(true);
+        let words = (T::FullAccess, T::FullAccessHelp);
+        if self.switch(ui, view, words, on, now.is_some()) {
+            if on {
+                self.set(events, |c| c.full_access = Some(false));
+            } else {
+                self.confirmed(Sure::FullAccess);
+            }
+        }
+        if now.is_none() {
+            if self.search.wants(ui, view, &[view.t(T::FullAccess)]) {
+                widgets::text(ui, view.t(T::FullAccessOnlyHere), WAITING, SMALL_PX);
+            }
+        } else if self.asks(Sure::FullAccess) {
+            let size = vec2(ui.available_width(), 32.0);
+            let button = widgets::Button::new(view.t(T::FullAccessSure), Kind::Normal)
+                .color(BAD)
+                .sized(ui, size);
+            if button.clicked() && self.confirmed(Sure::FullAccess) {
+                self.set(events, |c| c.full_access = Some(true));
+            }
+        }
     }
 
     // --- System -----------------------------------------------------------------------

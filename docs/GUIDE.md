@@ -99,7 +99,7 @@ about snow, now and then until 6 p.m. The cross beside the place switches it off
 * **Daily life:** quiet hours, the morning summary, the evening chat, the weather, and whether it notices battery and load.
 * **Voice and sound:** volume, the playback and the recording device, which of nine voices it has (with the large voice; it wins over `voice` in `voice.toml`) and how fast it speaks (each figure keeps its own voice and pace), quiet sounds of what it does (steps, pages, a cup; off at first), microphone, a key to talk, answering only to its name, interrupting it.
 * **Privacy:** everything it notices, remembers and sends to the internet: window titles, typing, conversations and its memories, to read and to
-  delete, looking things up, and keeping private things to itself while others watch.
+  delete, looking things up, and keeping private things to itself while others watch. At the bottom: full access without asking (off at first).
 * **System:** the language of the menu and of its questions (German or English), starting with Windows, the leaner renderer, graphics memory for games and the
   data folder. "About Nudgeling" shows the version and what is new in it.
 
@@ -169,6 +169,14 @@ list", "Buy milk is done". Without a voice it writes into its speech bubble.
 "What song is playing?" gets the name of the song, whether it plays in a music program or on a page like YouTube. It takes the
 name from the media display of the system, so nothing is recorded. If it says nothing about a song, the title did
 not tell that it is one; asking works anyway. Switching off window titles switches this off too.
+
+"What does my packing list say?" lets it look for that file in your folders and read it, after you agreed; "What is in my downloads?" lists a
+folder. It reads texts, PDF, Word and OpenDocument files and looks at pictures, but changes nothing. This needs a language model on your computer.
+"Read me what is on the notepad" reads the open sheet aloud.
+
+With **full access without asking** ("Settings" → "Privacy") it no longer asks before it looks, and now and then, about every ten minutes, it looks by
+itself what you are doing and says something about it. By itself it leaves out private browser windows and password managers, and it stays quiet
+in meetings, in quiet hours and while others are watching. The switch is only there while no remote model is set up, and stays on until you switch it off.
 
 With more than one monitor, "Go to the next screen" (or the left or right one) sends it there. "Stay on this screen" keeps it
 where it is until you say "You may go everywhere again" or the program ends; the switch under "Settings" → "Behavior" lasts.

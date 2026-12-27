@@ -13,7 +13,9 @@ use nudgeling_daemon::actions::{ActionConfig, ActionRunner};
 use nudgeling_daemon::apps::{App, AppList, Launcher};
 use nudgeling_daemon::confirm::Confirmer;
 use nudgeling_daemon::eyes::Eyes;
+use nudgeling_daemon::files::Files;
 use nudgeling_daemon::ipc::{IpcServer, StageHub};
+use nudgeling_daemon::settings::SharedSettings;
 use nudgeling_daemon::tools::{ToolRegistry, VoiceTools};
 use nudgeling_daemon::voice_tools::DesktopTools;
 use nudgeling_desktop::{
@@ -78,6 +80,7 @@ struct Setup {
     addr: SocketAddr,
     token: String,
     hub: StageHub,
+    settings: SharedSettings,
 }
 
 impl Setup {
@@ -133,16 +136,22 @@ impl Setup {
         .expect("apps");
         let launcher = Arc::new(FakeLauncher::default());
         let camera = Arc::new(FakeCamera::default());
+        let settings = SharedSettings::default();
         let toolbox = DesktopTools::new(desktop.clone(), runner, Some(Arc::clone(&store)))
             .with_apps(apps, launcher.clone())
             .with_eyes(Some((eyes.clone(), hub.clone())))
-            .with_camera(camera.clone(), Some((eyes, hub.clone())));
+            .with_camera(camera.clone(), Some((eyes.clone(), hub.clone())))
+            .with_files(Files::default(), eyes.clone(), eyes, hub.clone())
+            .with_settings(settings.clone());
         Self {
-            registry: Arc::new(ToolRegistry::new(
-                Arc::new(toolbox),
-                Confirmer::new(hub.clone()).with_patience(patience),
-                Some(store),
-            )),
+            registry: Arc::new(
+                ToolRegistry::new(
+                    Arc::new(toolbox),
+                    Confirmer::new(hub.clone()).with_patience(patience),
+                    Some(store),
+                )
+                .with_settings(settings.clone()),
+            ),
             launcher,
             camera,
             desktop,
@@ -150,6 +159,7 @@ impl Setup {
             addr,
             token,
             hub,
+            settings,
         }
     }
 
@@ -322,6 +332,41 @@ async fn looks_again_without_asking_if_the_user_said_so() {
     // Only for the screen.
     assert!(setup.registry.asks_first("look_through_camera"));
     assert!(setup.registry.asks_first("forget"));
+}
+
+/// The user switched full access on, and only a model here answers.
+#[tokio::test]
+async fn with_full_access_it_looks_without_a_question_but_changes_nothing() {
+    const LOOKS: [&str; 3] = ["look_at_window", "look_through_camera", "read_file"];
+    let setup = Setup::new(Duration::from_secs(10)).await;
+    let _ws = setup.stage().await;
+    setup.settings.change(|s| s.full_access = true);
+    for tool in LOOKS {
+        assert!(setup.registry.asks_first(tool), "{tool}: it could get out");
+    }
+    setup.settings.change(|s| s.thinks_here = true);
+    let file = std::env::temp_dir().join("nudgeling-gate-rezept.txt");
+    std::fs::write(&file, "Mehl, Eier").expect("write");
+    let question = "Was ist das?";
+    for (tool, args) in LOOKS.into_iter().zip([
+        json!({"target": "screen", "question": question}),
+        json!({"question": question}),
+        json!({"file": file.display().to_string(), "question": question}),
+    ]) {
+        assert!(!setup.registry.asks_first(tool), "{tool}");
+        assert!(setup.registry.is_outside(tool), "{tool}");
+        let answer = setup.call(tool, args).await.expect("call");
+        assert!(answer.contains("Ein Kuchenrezept."), "{tool}: {answer}");
+    }
+    let _ = std::fs::remove_file(&file);
+    let rows = setup.audit(3).await;
+    assert!(rows.iter().all(|(_, how)| how == "full_access"), "{rows:?}");
+    assert!(
+        setup.registry.asks_first("forget"),
+        "that deletes something"
+    );
+    setup.settings.change(|s| s.in_public = true);
+    assert!(setup.registry.asks_first("look_at_window"), "others watch");
 }
 
 /// As on Wayland: whatever the model names, the user is asked for the screen.

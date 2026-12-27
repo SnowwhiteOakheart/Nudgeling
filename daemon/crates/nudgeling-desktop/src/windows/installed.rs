@@ -8,8 +8,9 @@ use windows::Win32::System::Com::{
     CoTaskMemFree, IPersistFile,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
-    ShellLink,
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
+    FOLDERID_Profile, FOLDERID_Programs, FOLDERID_Videos, IShellLinkW, KF_FLAG_DEFAULT,
+    SHGetKnownFolderPath, ShellLink,
 };
 use windows::core::{Error, GUID, HSTRING, Interface};
 use windows_registry::CURRENT_USER;
@@ -53,6 +54,24 @@ pub fn start_menu() -> Result<PathBuf> {
 /// If Windows does not know it.
 pub fn desktop() -> Result<PathBuf> {
     folder(&FOLDERID_Desktop)
+}
+
+/// Where the user keeps files, the most important first, wherever they were
+/// moved to. What Windows does not know is left out.
+#[must_use]
+pub fn user_folders() -> Vec<PathBuf> {
+    [
+        FOLDERID_Desktop,
+        FOLDERID_Documents,
+        FOLDERID_Downloads,
+        FOLDERID_Pictures,
+        FOLDERID_Videos,
+        FOLDERID_Music,
+        FOLDERID_Profile,
+    ]
+    .iter()
+    .filter_map(|id| folder(id).ok())
+    .collect()
 }
 
 /// Writes the shortcut `link` (`….lnk`) to `program`.

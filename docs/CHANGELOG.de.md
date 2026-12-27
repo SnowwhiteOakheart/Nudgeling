@@ -11,10 +11,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Auf dem Notizblock kann deine Figur den Text weiterschreiben, verbessern oder kürzen oder tun, was du ihr aufträgst, auch nur mit dem markierten Teil. Was sie geändert hat, ist hervorgehoben und lässt sich zurücknehmen. Dafür braucht sie ein Sprachmodell auf deinem Computer.
 - Du kannst sie auch im Gespräch darum bitten, zum Beispiel „Schreib eine kurze Rede auf den Notizblock“.
 - Zieh einen Text oder ein Bild auf deine Figur und wähle, was daraus wird: ein Blatt auf dem Notizblock, Aufgaben auf deiner Liste oder nur ein Blick darauf.
+- Deine Figur liest dir den Notizblock vor, das ganze Blatt oder nur den markierten Teil: Drück auf „Vorlesen“ oder sag „Lies mir vor, was auf dem Notizblock steht“.
+- Frag nach Dateien auf deinem Computer, zum Beispiel „Was steht in meiner Packliste?“ oder „Was liegt in meinen Downloads?“. Deine Figur liest Texte, PDF- und Word-Dateien und sieht sich Bilder an, nachdem sie dich gefragt hat. Sie ändert nie eine Datei, und Schlüssel und Passwortspeicher bleiben zu.
+- Neu unter „Privatsphäre“: voller Zugriff ohne Nachfragen. Deine Figur sieht sich dann Bildschirm, Fenster, Dateien und auf Zuruf die Kamera ohne Rückfrage an und sagt ab und zu etwas zu dem, was du gerade machst. Das ist anfangs aus, warnt dich und geht nur, wenn ausschließlich ein Sprachmodell auf deinem Computer antwortet.
 
 ### Changed
 
-- Deine Figur schenkt sich am Tisch Tee oder Kaffee ein und trinkt anschließend einen Schluck. Bei Besuch sitzen beide am selben Tisch und der Gast bekommt die erste Tasse.
+- Deine Figur schenkt sich am Tisch Tee ein und trinkt anschließend einen Schluck. Bei Besuch sitzen beide am selben Tisch und der Gast bekommt die erste Tasse.
 - Deine Figur wählt zwischen verschiedenen Büchern, Tassen, Controllern und Bällen. Beim Naschen leert sich der Popcornbecher.
 - Am Lieblingsplatz gibt es jetzt einen Nussbaumtisch, ein Kissen mit Quasten, einen Keramiktopf, eine Muschel mit Perle und eine flackernde Laterne.
 - Die Würfel haben runde Kanten und vertiefte Augen. Gold- und Silbermünzen tragen die Nudgeling-Katze, und zum Abseilen gibt es ein geflochtenes Seil mit Karabiner.

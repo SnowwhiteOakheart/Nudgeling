@@ -494,6 +494,7 @@ async fn main() -> anyhow::Result<()> {
                 settings,
                 audio: nudgeling_voice::devices::AudioChoices::default(),
                 eyes,
+                reader: Eyes::default(),
             };
             let before = window_id.and_then(|id| platform_adapter().window_info(id).ok());
             let result = Box::pin(voice::self_test(

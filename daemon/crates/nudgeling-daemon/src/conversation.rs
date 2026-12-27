@@ -310,6 +310,15 @@ const LOOK_GUIDE_EN: &str = " You are blind to the screen: you only know what is
     look at something, ALWAYS call look_at_window first and never make up any content. For the \
     whole desktop or screen the target is 'screen'.";
 
+/// Without it the model says that it cannot open files.
+const FILE_GUIDE: &str = " Du kannst Dateien und Ordner auf dem Computer des Nutzers lesen, aber \
+    nicht ändern: Fragt er nach einer Datei oder was in einem Ordner liegt, rufe IMMER zuerst \
+    read_file auf. Erfinde nie einen Inhalt und sag nie, dass du keine Dateien lesen kannst.";
+
+const FILE_GUIDE_EN: &str = " You can read files and folders on the user's computer, but not change \
+    them: if they ask about a file or what is in a folder, ALWAYS call read_file first. Never make \
+    up any content and never say that you cannot read files.";
+
 /// Without it the model says that it cannot open programs.
 const LAUNCH_GUIDE: &str = " Du kannst Programme und Spiele starten: Soll etwas geöffnet oder \
     gestartet werden, rufe launch_app mit dem Namen auf. Sag nie, dass du das nicht kannst.";
@@ -330,12 +339,14 @@ const COPY_GUIDE_EN: &str = " If you are to write something (a mail, a list, cod
 const NOTEPAD_GUIDE: &str = " Ihr habt einen gemeinsamen Notizblock (Notepad, Scratchpad), auf dem \
     ihr beide schreibt. Sollst du dort etwas schreiben, fortsetzen, ändern oder kürzen, oder will \
     der Nutzer mit dir an einem Text, Entwurf oder Skript arbeiten, rufe IMMER work_on_notepad auf \
-    statt copy_text. Was darauf steht, siehst du hier nicht: erfinde es nicht.";
+    statt copy_text. Was darauf steht, siehst du hier nicht: erfinde es nicht. Will \
+    der Nutzer hören oder wissen, was darauf steht, rufe IMMER read_notepad auf.";
 
 const NOTEPAD_GUIDE_EN: &str = " You share a notepad (scratchpad) with the user on which both of you \
     write. If you are to write, continue, change or shorten something there, or the user wants to \
     work on a text, draft or script with you, ALWAYS call work_on_notepad instead of copy_text. You \
-    do not see here what is on it: do not make it up.";
+    do not see here what is on it: do not make it up. If the user wants to hear or know what is on \
+    it, ALWAYS call read_notepad.";
 
 const LAUNCH_GUIDE_EN: &str = " You can start programs and games: if something is to be opened or \
     started, call launch_app with its name. Never say that you cannot do that.";
@@ -460,8 +471,12 @@ fn acknowledgement(
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),
         "song_info" | "web_search" => Some(&lines.will_check),
-        "look_at_window" if !asks => Some(&lines.will_check),
-        "forget" | "look_at_window" | "look_through_camera" => Some(&lines.agree_in_bubble),
+        "look_at_window" | "look_through_camera" | voice_tools::FILE_TOOL if !asks => {
+            Some(&lines.will_check)
+        }
+        "forget" | "look_at_window" | "look_through_camera" | voice_tools::FILE_TOOL => {
+            Some(&lines.agree_in_bubble)
+        }
         plugin if plugins::is_plugin(plugin) => Some(&lines.agree_in_bubble),
         _ => None,
     }
@@ -993,6 +1008,72 @@ impl Conversation {
         spoken
     }
 
+    /// Reads `pieces` aloud, one after the other, until `stop`. The language
+    /// model never hears of it. Returns `false` if it could not begin: it has
+    /// no voice, or a conversation is going on.
+    ///
+    /// # Errors
+    /// TTS failure.
+    pub async fn read_aloud(
+        &self,
+        pieces: &[String],
+        stop: &CancellationToken,
+    ) -> anyhow::Result<bool> {
+        let Some(voice) = self.voice() else {
+            return Ok(false);
+        };
+        let cancel = stop.child_token();
+        let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+            if current.is_some() || self.is_speaking() {
+                return Ok(false);
+            }
+            *current = Some((turn, cancel.clone()));
+        }
+        let (language, style) = (self.language(), self.style());
+        let mut done = Ok(true);
+        for piece in pieces {
+            match self.voice_out(voice, piece, language, style, &cancel).await {
+                // The next one is made while this one is heard.
+                Ok(Some(clip)) => self.until_begun(clip, &cancel).await,
+                Ok(None) => break,
+                Err(err) => {
+                    done = Err(err.into());
+                    break;
+                }
+            }
+            if cancel.is_cancelled() {
+                break;
+            }
+        }
+        self.heard_out(&cancel).await;
+        if stop.is_cancelled() {
+            // Whatever cut in otherwise has silenced it already.
+            let is_mine = {
+                let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+                current.as_ref().is_some_and(|(id, _)| *id == turn)
+            };
+            if is_mine {
+                self.interrupt();
+            }
+        }
+        self.clear_current(turn);
+        done
+    }
+
+    async fn until_begun(&self, clip: u64, cancel: &CancellationToken) {
+        while !cancel.is_cancelled()
+            && self.is_speaking()
+            && !self.lock_started().contains_key(&clip)
+        {
+            tokio::select! {
+                () = cancel.cancelled() => {}
+                () = tokio::time::sleep(Duration::from_millis(100)) => {}
+            }
+        }
+    }
+
     /// Barge-in: stops the current turn, audio and lip-sync immediately.
     pub fn interrupt(&self) {
         if let Some((_, token)) = self
@@ -1032,6 +1113,10 @@ impl Conversation {
             }
             for (tool, guide) in [
                 ("look_at_window", prompts.pick(LOOK_GUIDE, LOOK_GUIDE_EN)),
+                (
+                    voice_tools::FILE_TOOL,
+                    prompts.pick(FILE_GUIDE, FILE_GUIDE_EN),
+                ),
                 ("launch_app", prompts.pick(LAUNCH_GUIDE, LAUNCH_GUIDE_EN)),
                 ("copy_text", prompts.pick(COPY_GUIDE, COPY_GUIDE_EN)),
                 (

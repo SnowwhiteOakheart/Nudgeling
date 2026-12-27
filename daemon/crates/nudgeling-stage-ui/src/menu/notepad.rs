@@ -191,16 +191,20 @@ impl Pad {
         });
     }
 
+    fn part(&self) -> Option<SheetPart> {
+        let letters = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
+        self.marked.as_ref().map(|part| SheetPart {
+            from: letters(part.start),
+            to: letters(part.end),
+        })
+    }
+
     fn wants(&mut self, wish: SheetWish, events: &mut Vec<UiEvent>) {
         self.send_now(events);
         let Some(id) = self.sheet else {
             return;
         };
-        let letters = |at: usize| u32::try_from(at).unwrap_or(u32::MAX);
-        let part = self.marked.as_ref().map(|part| SheetPart {
-            from: letters(part.start),
-            to: letters(part.end),
-        });
+        let part = self.part();
         events.push(UiEvent::Notepad(StageToDaemon::WorkOnSheet {
             id,
             wish,
@@ -382,6 +386,15 @@ impl Menu {
             if small(T::UndoWriting).enabled(can_undo).show(ui).clicked() {
                 self.pad.send_now(events);
                 events.push(UiEvent::Notepad(StageToDaemon::UndoSheetWork { id }));
+            }
+            if notepad.is_reading {
+                if small(T::StopReading).selected(true).show(ui).clicked() {
+                    events.push(UiEvent::Notepad(StageToDaemon::StopReading));
+                }
+            } else if small(T::ReadAloud).enabled(!is_empty).show(ui).clicked() {
+                self.pad.send_now(events);
+                let part = self.pad.part();
+                events.push(UiEvent::Notepad(StageToDaemon::ReadSheet { id, part }));
             }
             if small(T::CopyAll).enabled(!is_empty).show(ui).clicked() {
                 ui.ctx().copy_text(self.pad.text.clone());

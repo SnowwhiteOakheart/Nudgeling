@@ -3,6 +3,7 @@
 //! together here ([`merge`]), and where both changed the same line, the user's
 //! wording stays. Everything the figure wrote last can be taken back.
 
+pub mod aloud;
 pub mod merge;
 pub mod writer;
 
@@ -70,6 +71,7 @@ struct State {
     edit: Option<(u32, u64, u64)>,
     written: Option<Written>,
     writing: Option<(u32, CancellationToken)>,
+    reading: Option<(u32, CancellationToken)>,
 }
 
 /// How a wish ended.
@@ -220,7 +222,11 @@ impl State {
         if self.written.as_ref().is_some_and(|w| w.sheet == id) {
             self.written = None;
         }
-        if let Some((_, stop)) = self.writing.as_ref().filter(|(sheet, _)| *sheet == id) {
+        for (_, stop) in [&self.writing, &self.reading]
+            .into_iter()
+            .flatten()
+            .filter(|(sheet, _)| *sheet == id)
+        {
             stop.cancel();
         }
         let is_gone = self.pad.sheets.len() < before;
@@ -277,6 +283,7 @@ impl State {
         DaemonToStage::Notepad {
             is_writing: self.writing.as_ref().is_some_and(|(id, _)| is_open(*id)),
             can_undo: self.written.as_ref().is_some_and(|w| is_open(w.sheet)),
+            is_reading: self.reading.as_ref().is_some_and(|(id, _)| is_open(*id)),
             sheets: (self.pad.sheets.iter())
                 .map(|sheet| SheetItem {
                     id: sheet.id,
@@ -428,6 +435,40 @@ impl Notepad {
         }
     }
 
+    /// The figure reads a sheet aloud, or the marked part of it: what to say,
+    /// and how long it counts. `None`: there is nothing on it, or it reads.
+    #[must_use]
+    pub fn read(&self, id: u32, part: Option<SheetPart>) -> Option<Reading> {
+        let (pieces, stop) = {
+            let mut state = self.lock();
+            if state.reading.is_some() {
+                return None;
+            }
+            let text = &state.sheet(id)?.text;
+            let part = part.and_then(|part| bytes(text, part));
+            let pieces = aloud::pieces(&text[part.unwrap_or(0..text.len())]);
+            if pieces.is_empty() {
+                return None;
+            }
+            let stop = CancellationToken::new();
+            state.reading = Some((id, stop.clone()));
+            (pieces, stop)
+        };
+        self.send();
+        Some(Reading {
+            pieces,
+            stop,
+            notepad: self.clone(),
+        })
+    }
+
+    /// The figure stops reading aloud.
+    pub fn stop_reading(&self) {
+        if let Some((_, stop)) = &self.lock().reading {
+            stop.cancel();
+        }
+    }
+
     /// The sheet on top.
     #[must_use]
     pub fn top(&self) -> Option<u32> {
@@ -484,6 +525,23 @@ impl Notepad {
             self.stored().await;
         }
         Ok(work)
+    }
+}
+
+/// Lasts while the figure reads aloud.
+#[derive(Debug)]
+pub struct Reading {
+    /// In the order they are spoken.
+    pub pieces: Vec<String>,
+    /// The user heard enough.
+    pub stop: CancellationToken,
+    notepad: Notepad,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.notepad.lock().reading = None;
+        self.notepad.send();
     }
 }
 
@@ -576,6 +634,24 @@ mod tests {
         assert_eq!(open(&pad).text, "Mein Titel!\neins\nzwei");
         pad.undo(seen.id);
         assert_eq!(open(&pad).text, "Mein Titel!\neins\nzwei", "only once");
+    }
+
+    #[tokio::test]
+    async fn reads_a_sheet_or_the_marked_part_until_it_is_stopped() {
+        let pad = Notepad::load(StageHub::new(), None);
+        let id = open(&pad).id;
+        assert!(pad.read(id, None).is_none(), "nothing is on it");
+        pad.add("Milch\nEier");
+        let id = open(&pad).id;
+        let part = Some(SheetPart { from: 6, to: 10 });
+        assert_eq!(pad.read(id, part).expect("part").pieces, ["Eier"]);
+        let reading = pad.read(id, None).expect("all");
+        assert_eq!(reading.pieces, ["Milch", "Eier"]);
+        assert!(pad.read(id, None).is_none(), "it reads already");
+        pad.stop_reading();
+        assert!(reading.stop.is_cancelled());
+        drop(reading);
+        assert!(pad.lock().reading.is_none());
     }
 
     #[tokio::test]

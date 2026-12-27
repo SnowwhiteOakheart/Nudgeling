@@ -38,6 +38,8 @@ getrandom.workspace = true
 # "png": what the stage draws of the figure.
 image = { workspace = true, features = ["png"] }
 keyring.workspace = true
+# Text of PDF files.
+lopdf.workspace = true
 rpassword.workspace = true
 sha2.workspace = true
 thiserror.workspace = true

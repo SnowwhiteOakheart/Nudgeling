@@ -12,10 +12,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - On the notepad your companion can write on, improve or shorten the text, or do what you tell it, also only with the part you marked. What it changed is highlighted and can be taken back. This needs a language model on your computer.
 - You can also ask for it while talking, for example “Write a short speech on the notepad”.
 - Drop a text or a picture onto your companion and choose what becomes of it: a sheet on the notepad, tasks on your list, or just a look at it.
+- Your companion reads the notepad aloud, the whole sheet or only the part you marked: press “Read aloud” or say “Read me what is on the notepad”.
+- Ask about files on your computer, for example “What does my packing list say?” or “What is in my downloads?”. Your companion reads texts, PDF and Word files and looks at pictures, after asking you. It never changes a file, and keys and password stores stay closed.
+- New under “Privacy”: full access without asking. Your companion then looks at your screen, windows, files and, when told to, through the camera without a question, and now and then says something about what you are doing. It is off at first, warns you, and is only possible if nothing but a language model on your computer answers.
 
 ### Changed
 
-- Your companion pours tea or coffee at a table before taking a sip. When a friend visits, they sit together and the guest gets the first cup.
+- Your companion pours tea at a table before taking a sip. When a friend visits, they sit together and the guest gets the first cup.
 - Your companion can pick different books, cups, controllers and balls. The popcorn tub empties as your companion eats.
 - The favourite spot now has a walnut table, a tasselled cushion, a ceramic plant pot, a pearl in a shell and a flickering lantern.
 - Dice have rounded edges and recessed pips. Gold and silver coins bear the Nudgeling cat, and the climbing gear has a braided rope and a carabiner.

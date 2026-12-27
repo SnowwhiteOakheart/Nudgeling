@@ -88,6 +88,23 @@ pub fn ask(title: &str, question: &str) -> bool {
     }
 }
 
+/// Where the user keeps files, the most important first.
+#[must_use]
+pub fn user_folders() -> Vec<std::path::PathBuf> {
+    #[cfg(windows)]
+    return windows::installed::user_folders();
+    #[cfg(not(windows))]
+    {
+        let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+            return Vec::new();
+        };
+        let inside = ["Desktop", "Documents", "Downloads", "Pictures"].map(|f| home.join(f));
+        let mut all: Vec<_> = inside.into_iter().filter(|f| f.is_dir()).collect();
+        all.push(home);
+        all
+    }
+}
+
 /// Opens `folder` in the file manager.
 ///
 /// # Errors

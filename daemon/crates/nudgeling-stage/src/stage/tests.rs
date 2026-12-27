@@ -100,6 +100,7 @@ fn settings(figure_size: u8, blossom: Option<bool>) -> DaemonToStage {
         keepsakes: true,
         watches_games: true,
         comments_games: false,
+        full_access: None,
         notices_computer: true,
         starts_with_system: None,
         accessory: nudgeling_protocol::Accessory::None,
@@ -342,6 +343,7 @@ fn the_daemon_opens_the_notepad() {
         open: None,
         is_writing: true,
         can_undo: false,
+        is_reading: false,
     });
     assert!(stage.ui.notepad.as_ref().is_some_and(|pad| pad.is_writing));
     stage.on_message(DaemonToStage::ShowNotepad);

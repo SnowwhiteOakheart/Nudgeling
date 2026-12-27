@@ -41,6 +41,7 @@ use crate::closet::{self, Closet};
 use crate::confirm::Lasting;
 use crate::everyday::Everyday;
 use crate::eyes::{Eyes, View};
+use crate::files::{self, Files};
 use crate::identity::{self, Identity};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
@@ -77,6 +78,7 @@ pub struct DesktopTools {
     everyday: Option<Everyday>,
     library: Library,
     notepad: Option<UnboundedSender<NotepadOrder>>,
+    files: Option<FileReader>,
     search: Search,
     /// When it moved windows and when it started programs lately.
     moves: Mutex<VecDeque<Instant>>,
@@ -100,18 +102,41 @@ const IN_PRIVATE: &[&str] = &[
     "cancel_alarm",
     "list_appointments",
     NOTEPAD_TOOL,
+    READ_NOTEPAD_TOOL,
+    FILE_TOOL,
 ];
+
+/// Lets it look into a file.
+pub const FILE_TOOL: &str = "read_file";
+
+/// What it needs for that.
+#[derive(Debug, Clone)]
+struct FileReader {
+    files: Files,
+    /// The model on this machine, and the same for pictures.
+    reader: Eyes,
+    eyes: Eyes,
+    hub: StageHub,
+}
 
 /// Lets it write on the notepad.
 pub const NOTEPAD_TOOL: &str = "work_on_notepad";
 
-/// What the user wants on the notepad.
+/// Lets it read aloud what is there.
+pub const READ_NOTEPAD_TOOL: &str = "read_notepad";
+
+/// What the user wants with the notepad.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NotepadOrder {
-    /// In the words of the model.
-    pub words: String,
-    /// On a new sheet instead of the one on top.
-    pub is_new: bool,
+pub enum NotepadOrder {
+    /// Something is to be written.
+    Write {
+        /// In the words of the model.
+        words: String,
+        /// On a new sheet instead of the one on top.
+        is_new: bool,
+    },
+    /// The sheet on top is to be read aloud.
+    Read,
 }
 const NOT_IN_PUBLIC: &str = "not done: others are watching the screen right now, so you keep \
     private things to yourself; tell the user that you do it afterwards";
@@ -178,6 +203,7 @@ impl DesktopTools {
             everyday: None,
             library: Library::default(),
             notepad: None,
+            files: None,
             search: Search::default(),
             moves: Mutex::default(),
             starts: Mutex::default(),
@@ -225,7 +251,7 @@ impl DesktopTools {
         if words.trim().is_empty() {
             return "error: 'task' is required".into();
         }
-        let order = NotepadOrder {
+        let order = NotepadOrder::Write {
             words: words.trim().to_owned(),
             is_new: args.get("new").and_then(Value::as_bool).unwrap_or(false),
         };
@@ -235,6 +261,29 @@ impl DesktopTools {
                 .into(),
             _ => "not done: there is no notepad".into(),
         }
+    }
+
+    /// It begins once the conversation is quiet, and the model never sees the
+    /// text.
+    fn read_notepad(&self) -> String {
+        let sent = self.notepad.as_ref().map(|to| to.send(NotepadOrder::Read));
+        match sent {
+            Some(Ok(())) => "started: you read the sheet aloud right after this answer. Say only \
+                ONE short sentence, like 'Sure, listen.'; do not say or guess what is on it"
+                .into(),
+            _ => "not done: there is no notepad".into(),
+        }
+    }
+
+    fn read_notepad_tool() -> Tool {
+        Tool::safe(ToolSpec {
+            name: READ_NOTEPAD_TOOL.into(),
+            description: "Read aloud what is on the notepad, word for word. Use it whenever the \
+                user wants to hear or know what is written there."
+                .into(),
+            parameters: json!({"type": "object", "properties": {}}),
+        })
+        .private()
     }
 
     fn notepad_tool() -> Tool {
@@ -440,6 +489,58 @@ impl DesktopTools {
         })
     }
 
+    /// Lets it look into the user's files.
+    #[must_use]
+    pub fn with_files(mut self, files: Files, reader: Eyes, eyes: Eyes, hub: StageHub) -> Self {
+        self.files = Some(FileReader {
+            files,
+            reader,
+            eyes,
+            hub,
+        });
+        self
+    }
+
+    fn prepare_file(&self, args: &Value) -> Result<Prepared, String> {
+        let it = self.files.clone().ok_or("you cannot read files")?;
+        if it.reader.model().is_none() {
+            return Err(
+                "you cannot read files right now, there is no language model on this \
+                computer; tell the user"
+                    .into(),
+            );
+        }
+        let wanted = args.get("file").and_then(Value::as_str);
+        let path = it.files.find(wanted.unwrap_or_default())?;
+        let (ui, language) = self.languages();
+        let otherwise = language
+            .of_prompts()
+            .pick("Worum geht es darin?", "What is it about?");
+        let question = question_in(args, otherwise);
+        let shown = path.display().to_string();
+        Ok(Prepared {
+            question: match ui {
+                UiLanguage::De => {
+                    format!("Soll ich hier hineinsehen?\n{shown}\nIch ändere nichts daran.")
+                }
+                UiLanguage::En => {
+                    format!("Shall I look into this?\n{shown}\nI do not change anything.")
+                }
+            },
+            run: Box::new(move || {
+                it.hub.send(DaemonToStage::ShowBubble {
+                    text: ui.pick("Ich lese mal …", "Let me read …").into(),
+                    duration_ms: 4000,
+                });
+                let look = files::look_into(path, &question, &it.reader, &it.eyes, language);
+                match tokio::runtime::Handle::current().block_on(look) {
+                    Ok(answer) => format!("in {shown}: {answer}"),
+                    Err(err) => format!("error: {shown} cannot be read: {err:#}"),
+                }
+            }),
+        })
+    }
+
     /// Adds the user's alarms and the pomodoro.
     #[must_use]
     pub fn with_companion(mut self, companion: SharedCompanion) -> Self {
@@ -587,7 +688,35 @@ impl DesktopTools {
 
     fn confirm_tools(&self) -> Vec<Tool> {
         let to_find_out = format!("What to find out, in {}", self.languages().1.name());
+        let consent = if self.settings.get().looks_freely() {
+            "The user has allowed it for good: do not ask back."
+        } else {
+            "The user has to agree first."
+        };
         let mut tools = Vec::new();
+        if self.files.is_some() {
+            tools.push(
+                Tool::confirm(ToolSpec {
+                    name: FILE_TOOL.into(),
+                    description: format!(
+                        "Look into a file on the user's computer to answer a question about it: \
+                         texts, PDF, Word, pictures; or see what is in a folder. {consent} Use it \
+                         only when the user asks about a file or a folder."
+                    ),
+                    parameters: json!({
+                        "type": "object",
+                        "properties": {
+                            "file": {"type": "string", "description": "Name of the file or folder as the user says it, or its whole path. 'desktop', 'documents' and 'downloads' are folders"},
+                            "question": {"type": "string", "description": to_find_out}
+                        },
+                        "required": ["file", "question"]
+                    }),
+                })
+                .looks()
+                .private()
+                .outside(),
+            );
+        }
         if self.memory.is_some() {
             tools.push(
                 Tool::confirm(ToolSpec {
@@ -608,10 +737,11 @@ impl DesktopTools {
             tools.push(
                 Tool::confirm(ToolSpec {
                     name: "look_at_window".into(),
-                    description: "Look at one window or at the whole screen of the user to answer a question \
-                        about what it shows. The user has to agree first. Use it only when the \
-                        user asks you to look at something on the screen."
-                        .into(),
+                    description: format!(
+                        "Look at one window or at the whole screen of the user to answer a question \
+                         about what it shows. {consent} Use it only when the user asks you to look \
+                         at something on the screen."
+                    ),
                     parameters: json!({
                         "type": "object",
                         "properties": {
@@ -622,6 +752,7 @@ impl DesktopTools {
                     }),
                 })
                 .lasting(Lasting::LookAtScreen)
+                .looks()
                 .private()
                 .outside(),
             );
@@ -630,11 +761,11 @@ impl DesktopTools {
             tools.push(
                 Tool::confirm(ToolSpec {
                     name: "look_through_camera".into(),
-                    description: "Take one picture with the user's webcam to answer a question \
-                        about something in front of it, e.g. a plant they hold up. The user has \
-                        to agree first. Use it only when the user asks you to look at them or at \
-                        something they show you."
-                        .into(),
+                    description: format!(
+                        "Take one picture with the user's webcam to answer a question about \
+                         something in front of it, e.g. a plant they hold up. {consent} Use it only \
+                         when the user asks you to look at them or at something they show you."
+                    ),
                     parameters: json!({
                         "type": "object",
                         "properties": {
@@ -643,6 +774,7 @@ impl DesktopTools {
                         "required": ["question"]
                     }),
                 })
+                .looks()
                 .private()
                 .outside(),
             );
@@ -1153,7 +1285,7 @@ impl DesktopTools {
 
     /// What plays, or why it does not know.
     async fn playing(&self) -> Result<Option<Playing>, String> {
-        if !self.settings.get().reads_titles {
+        if !self.settings.get().sees_titles() {
             return Err("error: the user does not want you to read titles".into());
         }
         songs::playing(&self.desktop)
@@ -1429,6 +1561,7 @@ impl ToolBox for DesktopTools {
         }
         if self.notepad.is_some() {
             tools.push(Self::notepad_tool());
+            tools.push(Self::read_notepad_tool());
         }
         if self.companion.is_some() {
             tools.extend(Self::companion_specs(language).into_iter().map(Tool::safe));
@@ -1463,6 +1596,7 @@ impl ToolBox for DesktopTools {
             "forget" => self.prepare_forget(args),
             "look_at_window" => self.prepare_look(args),
             "look_through_camera" => self.prepare_camera(args),
+            FILE_TOOL => self.prepare_file(args),
             other => self
                 .plugins
                 .prepare(other, args, self.languages().0)
@@ -1492,6 +1626,7 @@ impl ToolBox for DesktopTools {
             ("launch_app", _) => self.launch(args).await,
             ("copy_text", _) => self.copy_text(args).await,
             (NOTEPAD_TOOL, _) => self.work_on_notepad(args),
+            (READ_NOTEPAD_TOOL, _) => self.read_notepad(),
             ("list_windows", _) => self.list_windows(),
             ("now_playing", _) => self.now_playing().await,
             ("song_info", _) if self.settings.get().looks_up => self.song_info().await,
@@ -1807,11 +1942,14 @@ mod tests {
                 .any(|t| t.spec.name == NOTEPAD_TOOL && t.private)
         );
         assert!(tools.call(NOTEPAD_TOOL, &args).await.starts_with("started"));
-        let order = NotepadOrder {
+        let order = NotepadOrder::Write {
             words: "ein Gedicht".into(),
             is_new: true,
         };
         assert_eq!(wishes.try_recv().ok(), Some(order));
+        let answer = tools.call(READ_NOTEPAD_TOOL, &json!({})).await;
+        assert!(answer.starts_with("started"));
+        assert_eq!(wishes.try_recv().ok(), Some(NotepadOrder::Read));
         assert!(
             tools
                 .call(NOTEPAD_TOOL, &json!({}))

@@ -437,6 +437,14 @@ impl VoiceConfig {
         None
     }
 
+    /// Only a model on this machine can ever answer.
+    #[must_use]
+    pub fn thinks_only_here(&self) -> bool {
+        let is_here = self.llm.enabled && self.llm_lacks().is_none();
+        // `remote_lacks` says nothing where none is allowed.
+        is_here && (!self.remote.is_allowed() || self.remote_lacks().is_some())
+    }
+
     /// What the models of others still need, if they are allowed at all.
     #[must_use]
     pub fn remote_lacks(&self) -> Option<&'static str> {

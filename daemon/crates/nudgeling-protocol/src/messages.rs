@@ -361,6 +361,10 @@ pub enum DaemonToStage {
         /// It takes a look at the game now and then and says something about it.
         #[serde(default)]
         comments_games: bool,
+        /// It looks at everything without asking. Missing where a model on the
+        /// internet could hear of it: there it cannot be switched on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        full_access: Option<bool>,
         /// It notices the battery and how busy the computer is.
         #[serde(default)]
         notices_computer: bool,
@@ -420,6 +424,9 @@ pub enum DaemonToStage {
         is_writing: bool,
         /// The last thing the figure wrote on it can be taken back.
         can_undo: bool,
+        /// The figure is reading it aloud.
+        #[serde(default)]
+        is_reading: bool,
     },
 
     /// Show the notepad, because the user asked for it or put something there.
@@ -1796,6 +1803,9 @@ pub enum StageToDaemon {
         comments_games: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        full_access: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         notices_computer: Option<bool>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2041,6 +2051,18 @@ pub enum StageToDaemon {
 
     /// The figure is to stop writing.
     StopSheetWork,
+
+    /// The figure is to read a sheet aloud.
+    ReadSheet {
+        /// Which one.
+        id: u32,
+        /// Only that; missing = all of it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        part: Option<SheetPart>,
+    },
+
+    /// The figure is to stop reading aloud.
+    StopReading,
 
     /// Takes back the last thing the figure wrote on a sheet.
     UndoSheetWork {

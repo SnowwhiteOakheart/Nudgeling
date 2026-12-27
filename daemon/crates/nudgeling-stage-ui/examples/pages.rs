@@ -151,6 +151,7 @@ fn input_writing(language: UiLanguage, is_new: bool) -> UiInput {
             }),
             is_writing: false,
             can_undo: !is_new,
+            is_reading: false,
         })),
         ..input(language)
     }

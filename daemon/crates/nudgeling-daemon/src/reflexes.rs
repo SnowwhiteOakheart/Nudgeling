@@ -241,7 +241,7 @@ impl Reflexes {
         let Some(desktop) = self.desktop.as_ref().filter(|_| asks) else {
             return;
         };
-        let song = if self.settings.get().reads_titles {
+        let song = if self.settings.get().sees_titles() {
             songs::playing(desktop).await.ok().flatten()
         } else {
             None

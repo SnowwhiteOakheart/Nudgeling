@@ -50,6 +50,7 @@ pub mod drops;
 pub mod everyday;
 pub mod eyes;
 pub mod figure_voices;
+pub mod files;
 pub mod foley;
 pub mod games;
 pub mod guessing;

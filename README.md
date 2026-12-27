@@ -128,8 +128,12 @@ German, French, Spanish, Italian, Portuguese, Russian, Chinese, Japanese and Kor
 * **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies.
   Remote providers are off by default. If you enable one, it can receive conversations and remembered details.
 * **Screen, window and webcam snapshots** require permission each time. For the screen and windows you can give it for the whole
-  session. Only if you switch on "Comment on the game" does it take pictures of your game by itself.
+  session. Only if you switch on "Comment on the game" or full access does it take pictures by itself.
   Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.
+* **Files** are read only when you ask about them, after your permission, and only by the model on your computer. Nothing is changed,
+  and keys and password stores stay closed.
+* **Full access without asking** is off by default. It replaces these questions with a warning, lets your companion look at your screen by itself
+  now and then, and is only possible while no remote model is set up.
 * **Activity awareness** counts typing activity without identifying keys. You can switch off window title and song detection
   and separately decide whether titles may be stored. If you enable title history, Nudgeling keeps titles
   and durations for 30 days and can share them with your chosen language model, including a remote provider.

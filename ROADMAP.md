@@ -11,9 +11,9 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - the character: whether its growth over weeks feels right
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
-**Notepad and dropped files**
-- asking for the notepad while talking, and working on longer texts and scripts for a while
-- turning real photos and screenshots into a sheet or tasks
+**Full access and files**
+- the remarks about what you are doing: whether they come at good moments and are worth hearing
+- finding and reading real files, above all PDF
 
 **Sound, voice and camera**
 - being called by names in Chinese, Japanese and Korean speech

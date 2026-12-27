@@ -60,7 +60,9 @@ const SECRET: [&str; 9] = [
 /// Longest title that is kept.
 const TITLE_CHARS: usize = 120;
 
-fn is_private(title: &str, app: &str) -> bool {
+/// A private browser window or a password manager.
+pub(crate) fn is_private(title: &str, app: &str) -> bool {
+    let (title, app) = (title.to_lowercase(), app.to_lowercase());
     PRIVATE.iter().any(|w| title.contains(w))
         || SECRET.iter().any(|w| title.contains(w) || app.contains(w))
 }
@@ -69,7 +71,7 @@ fn is_private(title: &str, app: &str) -> bool {
 /// without the marks that frame it there. `None` if it is none of its business.
 #[must_use]
 pub fn title_to_keep(title: &str, app_id: &str) -> Option<String> {
-    if is_private(&title.to_lowercase(), &app_id.to_lowercase()) {
+    if is_private(title, app_id) {
         return None;
     }
     one_line(title, TITLE_CHARS)

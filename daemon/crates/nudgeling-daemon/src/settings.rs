@@ -86,6 +86,14 @@ pub struct Settings {
     pub watches_games: bool,
     /// It takes pictures of the game by itself and says something about them.
     pub comments_games: bool,
+    /// The user switched off everything that keeps it from seeing: it looks at
+    /// the screen and into files without a question, and by itself. Counts only
+    /// where nothing but a model on this machine answers, see
+    /// [`Self::has_full_access`].
+    pub full_access: bool,
+    /// No model on the internet is set up. Known from `voice.toml`.
+    #[serde(skip)]
+    pub thinks_here: bool,
     /// It notices the battery and how busy the computer is.
     pub notices_computer: bool,
     /// What it wears, if the bond brought it.
@@ -211,6 +219,8 @@ impl Default for Settings {
             watches_games: true,
             // Pictures without a question need a yes first.
             comments_games: false,
+            full_access: false,
+            thinks_here: false,
             notices_computer: true,
             accessory: Accessory::None,
             has_visitors: false,
@@ -240,7 +250,37 @@ impl Settings {
     /// The user agreed that window titles are kept and given to the model.
     #[must_use]
     pub const fn keeps_titles(&self) -> bool {
-        self.reads_titles && self.remembers_titles
+        self.has_full_access() || (self.reads_titles && self.remembers_titles)
+    }
+
+    /// It may see everything, and nothing of it can leave this machine.
+    #[must_use]
+    pub const fn has_full_access(&self) -> bool {
+        self.full_access && self.thinks_here
+    }
+
+    /// It looks without asking. While others watch it asks as always.
+    #[must_use]
+    pub const fn looks_freely(&self) -> bool {
+        self.has_full_access() && !self.in_public
+    }
+
+    /// It looks at the titles of windows.
+    #[must_use]
+    pub const fn sees_titles(&self) -> bool {
+        self.has_full_access() || self.reads_titles
+    }
+
+    /// It notices that the user types.
+    #[must_use]
+    pub const fn sees_typing(&self) -> bool {
+        self.has_full_access() || self.notices_typing
+    }
+
+    /// It takes pictures of the game and talks about them.
+    #[must_use]
+    pub const fn talks_about_games(&self) -> bool {
+        self.has_full_access() || self.comments_games
     }
 
     /// It stays on the monitor where it stands now, or goes where it likes.
@@ -269,6 +309,7 @@ impl Settings {
             needs_name: !config.wake_words.is_empty(),
             figure_language: config.language(),
             figure_voice: config.tts.figure_voice(),
+            thinks_here: config.thinks_only_here(),
             ..Self::default()
         }
     }
@@ -309,6 +350,7 @@ impl Settings {
         Ok(Self {
             // The user may have another speech server by now.
             figure_voice: self.figure_voice.and(stored.figure_voice),
+            thinks_here: self.thinks_here,
             ..stored
         })
     }
@@ -402,6 +444,7 @@ impl Settings {
             keepsakes: self.keepsakes,
             watches_games: self.watches_games,
             comments_games: self.comments_games,
+            full_access: self.thinks_here.then_some(self.full_access),
             notices_computer: self.notices_computer,
             starts_with_system,
             accessory: if accessories.contains(&self.accessory) {
@@ -426,6 +469,44 @@ mod tests {
     use nudgeling_brain::memory::SqliteMemoryStore;
 
     #[test]
+    fn full_access_needs_a_mind_that_is_only_here() {
+        let mut config = VoiceConfig::default();
+        config.llm.enabled = false;
+        assert!(!config.thinks_only_here(), "there is none at all");
+        config.llm.enabled = true;
+        config.llm.server = "llama-server".into();
+        config.llm.model = "model.gguf".into();
+        assert!(config.thinks_only_here());
+        let on = Settings {
+            full_access: true,
+            ..Settings::from_config(&config)
+        };
+        assert!(on.looks_freely() && on.keeps_titles() && on.talks_about_games());
+        let public = Settings {
+            in_public: true,
+            ..on
+        };
+        assert!(!public.looks_freely(), "others watch");
+        config.remote.policy = nudgeling_brain::llm::RoutingPolicy::PreferLocal;
+        config.remote.first.url = "https://api.example.com/v1".into();
+        config.remote.first.model = "big".into();
+        assert!(!config.thinks_only_here(), "it could go there");
+        let on = Settings {
+            full_access: true,
+            ..Settings::from_config(&config)
+        };
+        assert!(!on.has_full_access() && !on.keeps_titles());
+        let told = on.for_stage(Gifts::default(), None);
+        assert!(matches!(
+            told,
+            DaemonToStage::StageSettings {
+                full_access: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn survive_a_restart_and_old_versions() {
         let memory = SqliteMemoryStore::open_in_memory().expect("memory");
         let config = VoiceConfig {
@@ -445,7 +526,7 @@ mod tests {
         assert_eq!(defaults.ui_language, UiLanguage::De);
         let load = || Settings::load(Some(&memory), defaults);
         assert_eq!(load(), defaults);
-        let unasked = defaults.strict_needs || defaults.remembers_titles;
+        let unasked = defaults.strict_needs || defaults.remembers_titles || defaults.full_access;
         assert!(!unasked, "only if the user wants it");
         let on = Settings {
             ragdoll_falls: true,
@@ -478,6 +559,8 @@ mod tests {
             keepsakes: false,
             watches_games: false,
             comments_games: true,
+            full_access: true,
+            thinks_here: defaults.thinks_here,
             notices_computer: false,
             accessory: Accessory::Crown,
             has_visitors: true,

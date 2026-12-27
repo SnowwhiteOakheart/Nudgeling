@@ -448,12 +448,14 @@ impl Stage {
                 open,
                 is_writing,
                 can_undo,
+                is_reading,
             } => {
                 self.ui.notepad = Some(Arc::new(NotepadView {
                     sheets,
                     open,
                     is_writing,
                     can_undo,
+                    is_reading,
                 }));
             }
             M::ShowNotepad => self.open_menu(Page::Notepad),

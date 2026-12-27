@@ -48,6 +48,7 @@ use crate::drops::{self, Kind};
 use crate::everyday::{Everyday, Mode};
 use crate::eyes::{Eyes, View as EyesView};
 use crate::figure_voices::FigureVoices;
+use crate::files::Files;
 use crate::foley;
 use crate::identity::{self, Identity};
 use crate::ipc::{IpcServer, StageHub};
@@ -72,7 +73,7 @@ use crate::updates;
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::{PersonaConfig, VoiceConfig};
-use crate::voice_tools::{self, DesktopTools, RestrictedDesktop};
+use crate::voice_tools::{DesktopTools, NotepadOrder, RestrictedDesktop};
 use crate::wardrobe::{self, Parts};
 use crate::weather::{Weather, WeatherError};
 
@@ -525,6 +526,7 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         ctx.life.gets_eyes(eyes.clone());
     }
     let (orders, wishes) = tokio::sync::mpsc::unbounded_channel();
+    let reader = Eyes::default();
     // Ends with the tools.
     tokio::spawn(notepad_loop(ctx.clone(), wishes));
     let toolbox = DesktopTools::new(
@@ -547,22 +549,28 @@ async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
         Arc::new(SystemCamera),
         can_see.then(|| (eyes.clone(), ctx.hub.clone())),
     )
+    .with_files(
+        Files::new(nudgeling_desktop::user_folders()),
+        reader.clone(),
+        eyes.clone(),
+        ctx.hub.clone(),
+    )
     .with_apps(apps, Arc::new(ProcessLauncher))
     .with_plugins(Plugins::load(&data_dir.join("plugins")));
     let deps = VoiceDeps {
         hub: ctx.hub.clone(),
         mood: Arc::clone(&ctx.mood),
         memory: ctx.memory.clone(),
-        tools: Some(Arc::new(ToolRegistry::new(
-            Arc::new(toolbox),
-            ctx.confirmer.clone(),
-            ctx.memory.clone(),
-        ))),
+        tools: Some(Arc::new(
+            ToolRegistry::new(Arc::new(toolbox), ctx.confirmer.clone(), ctx.memory.clone())
+                .with_settings(ctx.settings.clone()),
+        )),
         companion: Some(Arc::clone(ctx.life.companion())),
         reflexes: ctx.reflexes.clone(),
         settings: ctx.settings.clone(),
         audio: ctx.audio.choices().clone(),
         eyes: eyes.clone(),
+        reader: reader.clone(),
     };
     let stack = tokio::select! {
         () = ctx.shutdown.cancelled() => return,
@@ -1924,6 +1932,49 @@ impl Ctx {
         }
     }
 
+    /// Reads a sheet of the notepad aloud, or a part of it. The user asked for
+    /// it, so the quiet hours do not count; a meeting does.
+    async fn reads_sheet(&self, id: u32, part: Option<SheetPart>) {
+        let ui = self.settings().ui_language;
+        let may_speak = self.everyday.discretion().may_speak();
+        let conversation = self.conversation.get().filter(|c| c.has_voice());
+        let Some(conversation) = conversation.filter(|_| may_speak) else {
+            self.say_briefly(if may_speak {
+                ui.pick(
+                    "Meine Stimme ist gerade aus, da kann ich nicht vorlesen.",
+                    "My voice is off right now, so I cannot read aloud.",
+                )
+            } else {
+                ui.pick(
+                    "In einer Besprechung lese ich nicht laut vor.",
+                    "I do not read aloud during a meeting.",
+                )
+            });
+            return;
+        };
+        let Some(reading) = self.notepad.read(id, part) else {
+            return;
+        };
+        let read = tokio::select! {
+            () = self.shutdown.cancelled() => return,
+            read = conversation.read_aloud(&reading.pieces, &reading.stop) => read,
+        };
+        match read {
+            Ok(true) => {}
+            Ok(false) => self.say_briefly(ui.pick(
+                "Gleich, ich rede gerade noch.",
+                "In a moment, I am still talking.",
+            )),
+            Err(err) => {
+                tracing::warn!("the sheet is not read aloud: {err:#}");
+                self.say_briefly(ui.pick(
+                    "Meine Stimme macht gerade nicht mit.",
+                    "My voice does not work right now.",
+                ));
+            }
+        }
+    }
+
     async fn takes(&self, kind: Kind, path: PathBuf) -> anyhow::Result<()> {
         let ui = self.settings().ui_language;
         let language = life::lock(self.life.companion()).language();
@@ -2705,6 +2756,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 keepsakes,
                 watches_games,
                 comments_games,
+                full_access,
                 notices_computer,
                 starts_with_system,
                 accessory,
@@ -2752,6 +2804,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
                     s.watches_games = watches_games.unwrap_or(s.watches_games);
                     s.comments_games = comments_games.unwrap_or(s.comments_games);
+                    s.full_access = full_access.unwrap_or(s.full_access);
                     s.notices_computer = notices_computer.unwrap_or(s.notices_computer);
                     s.accessory = accessory.unwrap_or(s.accessory);
                     s.has_visitors = has_visitors.unwrap_or(s.has_visitors);
@@ -2937,6 +2990,11 @@ async fn stage_event_loop(ctx: Ctx) {
                 tokio::spawn(async move { ctx.works_on_sheet(id, wish, part).await });
             }
             StageToDaemon::StopSheetWork => ctx.notepad.stop(),
+            StageToDaemon::ReadSheet { id, part } => {
+                let ctx = ctx.clone();
+                tokio::spawn(async move { ctx.reads_sheet(id, part).await });
+            }
+            StageToDaemon::StopReading => ctx.notepad.stop_reading(),
             StageToDaemon::UndoSheetWork { id } => ctx.notepad.undo(id),
             StageToDaemon::Rhythm { hits, beats } => ctx.life.rhythm_over(hits, beats),
             StageToDaemon::SupportLost => ctx.life.support_lost(),
@@ -3107,25 +3165,37 @@ async fn recollect_loop(ctx: Ctx) {
 }
 
 /// Writes on the notepad what the user asked for in the conversation.
-async fn notepad_loop(
-    ctx: Ctx,
-    mut orders: tokio::sync::mpsc::UnboundedReceiver<voice_tools::NotepadOrder>,
-) {
+async fn notepad_loop(ctx: Ctx, mut orders: tokio::sync::mpsc::UnboundedReceiver<NotepadOrder>) {
     loop {
         let order = tokio::select! {
             () = ctx.shutdown.cancelled() => return,
             order = orders.recv() => order,
         };
-        let Some(order) = order else {
-            return;
+        let (words, is_new) = match order {
+            None => return,
+            Some(NotepadOrder::Write { words, is_new }) => (words, is_new),
+            Some(NotepadOrder::Read) => {
+                ctx.notepad.show();
+                // It says first that it is about to.
+                let quiet = async {
+                    while ctx.life.is_talking() {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                };
+                let _ = tokio::time::timeout(Duration::from_secs(30), quiet).await;
+                if let Some(id) = ctx.notepad.top() {
+                    ctx.reads_sheet(id, None).await;
+                }
+                continue;
+            }
         };
-        if order.is_new && !ctx.notepad.open(None) {
+        if is_new && !ctx.notepad.open(None) {
             ctx.has_too_many_sheets();
             continue;
         }
         ctx.notepad.show();
         if let Some(id) = ctx.notepad.top() {
-            let wish = SheetWish::Tell { words: order.words };
+            let wish = SheetWish::Tell { words };
             ctx.works_on_sheet(id, wish, None).await;
         }
     }

@@ -54,6 +54,11 @@ texts! {
     WhatItNotices: "Was es bemerkt", "What it notices";
     WhatItKeeps: "Was es sich merkt", "What it remembers";
     WhatGoesOut: "Was ins Internet geht", "What goes to the internet";
+    NoSecrets: "Keine Geheimnisse", "No secrets";
+    FullAccess: "Voller Zugriff ohne Nachfragen", "Full access without asking";
+    FullAccessHelp: "Achtung: Damit schaltest du den Schutz deiner Privatsphäre ab. Deine Figur sieht sich deinen Bildschirm, einzelne Fenster, Dateien und auf Zuruf die Kamera an, ohne zu fragen. Ab und zu schaut sie von selbst hin und sagt laut etwas zu dem, was du gerade tust. Fenstertitel merkt sie sich 30 Tage. Wer mithört, kann Privates mitbekommen. Alles bleibt auf diesem Computer, Bilder werden nicht gespeichert. Gilt, bis du es wieder ausschaltest.", "Careful: this switches off the protection of your privacy. Your companion looks at your screen, at single windows, into files and, when told to, through the camera, without asking. Now and then it looks by itself and says something aloud about what you are doing. It remembers window titles for 30 days. Whoever is in earshot may hear private things. Everything stays on this computer, and pictures are not stored. Lasts until you switch it off again.";
+    FullAccessSure: "Verstanden, alles erlauben", "Understood, allow everything";
+    FullAccessOnlyHere: "Geht nur, wenn ausschließlich ein Sprachmodell auf diesem Computer antwortet.", "Only possible if nothing but a language model on this computer answers.";
     OthersWatch: "Wenn andere zusehen", "When others watch";
     Program: "Programm", "Program";
     Performance: "Leistung", "Performance";
@@ -181,6 +186,8 @@ texts! {
     WritingNow: "Deine Figur schreibt … Du kannst weitertippen.", "Your companion is writing … You can go on typing.";
     StopWriting: "Stopp", "Stop";
     UndoWriting: "Zurücknehmen", "Take back";
+    ReadAloud: "Vorlesen", "Read aloud";
+    StopReading: "Aufhören", "Stop reading";
     CopyAll: "Kopieren", "Copy";
     CodeFont: "Code-Schrift", "Code font";
     ThrowAway: "Wegwerfen", "Throw away";

@@ -63,7 +63,7 @@ use crate::photos::Photos;
 use crate::playtime::is_short;
 use crate::recollection;
 use crate::reflexes::{Games, Reflexes};
-use crate::senses::{Keep, Scene, Typing, Usage, Watcher, title_to_keep};
+use crate::senses::{self, Keep, Scene, Typing, Usage, Watcher, title_to_keep};
 use crate::settings::{Settings, SharedSettings};
 use crate::songs;
 use crate::weather::{Stir, Weather};
@@ -144,6 +144,61 @@ pub fn load_companion(
 /// two times the other.
 const FIRST_COMMENT: Duration = Duration::from_secs(90);
 const COMMENTS_EVERY: Duration = Duration::from_secs(4 * 60);
+
+/// With full access it looks over the user's shoulder after this time, and
+/// then again after one to two times the other.
+const FIRST_LOOK: Duration = Duration::from_secs(2 * 60);
+const LOOKS_EVERY: Duration = Duration::from_secs(8 * 60);
+/// Whoever did nothing for so long is not busy with anything.
+const BUSY: Duration = Duration::from_secs(60);
+
+/// What it looks at by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Glance {
+    Window(WindowId),
+    Screen,
+}
+
+/// The window in use or, about as often, the whole screen. Private browser
+/// windows and password managers it leaves alone even with full access: what
+/// it sees by itself it says aloud.
+fn what_to_see(windows: &[WindowInfo], roll: f32) -> Option<Glance> {
+    let is_private = |w: &WindowInfo| senses::is_private(&w.title, &w.app_id);
+    let front = windows.iter().find(|w| w.is_foreground);
+    if front.is_some_and(is_private) {
+        return None;
+    }
+    let screen = (!windows.iter().any(is_private)).then_some(Glance::Screen);
+    let window = front.map(|w| Glance::Window(w.id));
+    if roll < 0.5 {
+        screen.or(window)
+    } else {
+        window.or(screen)
+    }
+}
+
+fn question_about_work(language: UiLanguage, glance: Glance, said: &[String]) -> String {
+    let shown = match glance {
+        Glance::Window(_) => language.pick(
+            "Das Bild zeigt das Fenster, das der Nutzer gerade benutzt. ",
+            "The picture shows the window the user is using right now. ",
+        ),
+        Glance::Screen => language.pick(
+            "Das Bild zeigt den ganzen Bildschirm; die kleine Figur darauf bist du selbst, erwähne \
+             sie nicht. ",
+            "The picture shows the whole screen; the small figure on it is you, do not mention it. ",
+        ),
+    };
+    shown.to_owned() + &question_about_game(language, said)
+}
+
+/// Keeps the last few things it said.
+fn note_said(said: &mut Vec<String>, line: &str) {
+    said.push(line.to_owned());
+    if said.len() > 3 {
+        said.remove(0);
+    }
+}
 
 fn question_about_game(language: UiLanguage, said: &[String]) -> String {
     let mut question = language
@@ -570,6 +625,10 @@ struct Senses {
     next_comment: Option<Instant>,
     /// What it said about the game last.
     comments: Vec<String>,
+    /// When it looks over the user's shoulder again.
+    next_look: Option<Instant>,
+    /// What it said about their work last.
+    said_of_work: Vec<String>,
     /// It walked away from this game; it does so only once.
     made_way: bool,
     /// It does something else, so it does not watch before this.
@@ -1595,7 +1654,7 @@ impl Life {
         };
         if is_new {
             let may_tell = self.everyday.discretion().may_tell_private();
-            let song = if self.settings().reads_titles && may_tell {
+            let song = if self.settings().sees_titles() && may_tell {
                 self.what_plays().await
             } else {
                 None
@@ -2430,7 +2489,7 @@ impl Life {
             (settings.quiet_hours.from, settings.quiet_hours.to),
         );
         let is_hidden = self.is_hidden();
-        self.feel_typing(now, settings.notices_typing && !is_hidden);
+        self.feel_typing(now, settings.sees_typing() && !is_hidden);
         // Put away it does not watch. "Not agreed" would delete the titles.
         if !is_hidden || !settings.keeps_titles() {
             self.keep_titles(now, settings.keeps_titles(), idle).await;
@@ -2524,7 +2583,7 @@ impl Life {
         // Before it could fall asleep: a gamepad does not count as activity.
         if self.watch_game(settings.watches_games && has_stage && !quiet, stage) {
             let is_watching = self.pastimes.doing() == Some(Activity::Watch);
-            if is_watching && settings.comments_games {
+            if is_watching && settings.talks_about_games() {
                 self.comment_on_game();
             }
             return;
@@ -2549,10 +2608,13 @@ impl Life {
         if self.is_talking() || stage.busy || self.desktop.is_fullscreen_active().unwrap_or(false) {
             return;
         }
+        let is_busy = idle.is_none_or(|idle| idle < BUSY) && !lock(&self.companion).is_asleep();
+        let may_look = has_stage && !quiet && held.may_begin();
+        self.look_over_shoulder(now, settings.looks_freely(), may_look && is_busy);
         let lively = has_stage && self.may_be_lively(now);
         let seen = self.notice_windows(
             lively && idle.is_none_or(|idle| idle < AWAY),
-            settings.reads_titles && held.may_tell_private(),
+            settings.sees_titles() && held.may_tell_private(),
         );
         let (scene, song) = self.hear_song(seen).await;
         // With idle detection it knows whether anybody is there to be greeted.
@@ -2852,6 +2914,88 @@ impl Life {
         });
     }
 
+    /// Now and then it looks what the user is doing and says something about
+    /// it. Only with full access (`is_free`); the picture goes to the model on
+    /// this machine and is dropped.
+    fn look_over_shoulder(&self, now: Now, is_free: bool, may: bool) {
+        let mut senses = self.lock_senses();
+        if !is_free {
+            senses.next_look = None;
+            return;
+        }
+        let time = Instant::now();
+        let is_time = time >= *senses.next_look.get_or_insert(time + FIRST_LOOK);
+        // Whoever types is thinking.
+        if !is_time || !may || senses.typing.is_typing(now.ms) {
+            return;
+        }
+        let Some(eyes) = self.eyes.get().filter(|e| e.are_open()).cloned() else {
+            return;
+        };
+        let (wait, roll) = {
+            let mut companion = lock(&self.companion);
+            (companion.roll(), companion.roll())
+        };
+        senses.next_look = Some(time + LOOKS_EVERY.mul_f32(1.0 + wait));
+        let said = senses.said_of_work.clone();
+        drop(senses);
+        let life = self.clone();
+        tokio::spawn(async move {
+            match life.look_at_work(&eyes, roll, &said).await {
+                Ok(Some(line)) => life.says_about_work(line),
+                Ok(None) => {}
+                Err(err) => tracing::debug!("says nothing about the user's work: {err:#}"),
+            }
+        });
+    }
+
+    async fn look_at_work(
+        &self,
+        eyes: &Eyes,
+        roll: f32,
+        said: &[String],
+    ) -> anyhow::Result<Option<String>> {
+        let desktop = Arc::clone(&self.desktop);
+        let look = move || {
+            anyhow::ensure!(
+                desktop.capabilities().capture,
+                "no pictures without a question"
+            );
+            let is_full = graphics_memory().is_none_or(|m| is_short(m, 0));
+            anyhow::ensure!(!is_full, "the graphics card is full");
+            let Some(glance) = what_to_see(&desktop.get_visible_windows()?, roll) else {
+                return Ok(None);
+            };
+            let picture = match glance {
+                Glance::Window(id) => desktop.capture_window(id)?,
+                Glance::Screen => desktop.capture_screen()?,
+            };
+            Ok(Some((glance, picture)))
+        };
+        let Some((glance, picture)) = tokio::task::spawn_blocking(look).await?? else {
+            return Ok(None);
+        };
+        anyhow::ensure!(!is_dark(&picture.rgb), "the picture is dark");
+        let language = lock(&self.companion).language();
+        let question = question_about_work(language.of_prompts(), glance, said);
+        let answer = eyes.look(View::Work, picture, &question, language).await?;
+        Ok(comment(&answer))
+    }
+
+    fn says_about_work(&self, line: String) {
+        // Something may have changed while it was thinking.
+        let may = self.settings().looks_freely() && self.everyday.discretion().may_begin();
+        if !may || self.is_talking() {
+            return;
+        }
+        note_said(&mut self.lock_senses().said_of_work, &line);
+        // The user may want to answer, so the conversation knows of it.
+        self.react(Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
     async fn look_at_game(
         &self,
         eyes: &Eyes,
@@ -2876,15 +3020,12 @@ impl Life {
 
     fn says_about_game(&self, line: String) {
         let is_watching = self.pastimes.doing() == Some(Activity::Watch);
-        if !is_watching || !self.settings().comments_games || self.is_talking() {
+        if !is_watching || !self.settings().talks_about_games() || self.is_talking() {
             return;
         }
         {
             let mut senses = self.lock_senses();
-            senses.comments.push(line.clone());
-            if senses.comments.len() > 3 {
-                senses.comments.remove(0);
-            }
+            note_said(&mut senses.comments, &line);
         }
         let reaction = Reaction {
             line: Some(line),
@@ -3880,6 +4021,23 @@ mod tests {
         // Without a yes in the settings, nothing is said.
         life.says_about_game("Schicke Burg!".into());
         assert!(life.lock_senses().comments.is_empty());
+    }
+
+    #[test]
+    fn looks_at_the_window_or_the_screen_but_never_at_secrets() {
+        let titled = |id, title: &str, is_foreground| WindowInfo {
+            title: title.into(),
+            ..window(id, 0, is_foreground)
+        };
+        let work = titled(1, "Brief", true);
+        let see = |windows: &[WindowInfo], roll| what_to_see(windows, roll);
+        assert_eq!(see(std::slice::from_ref(&work), 0.2), Some(Glance::Screen));
+        let front = Some(Glance::Window(WindowId(1)));
+        assert_eq!(see(std::slice::from_ref(&work), 0.8), front);
+        assert_eq!(see(&[], 0.8), Some(Glance::Screen));
+        let vault = titled(2, "Bitwarden", false);
+        assert_eq!(see(&[work, vault], 0.2), front, "it lies on the screen");
+        assert_eq!(see(&[titled(2, "KeePass", true)], 0.8), None);
     }
 
     #[test]

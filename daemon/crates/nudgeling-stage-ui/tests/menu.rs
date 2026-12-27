@@ -198,6 +198,7 @@ fn sheet(text: &str, revision: u64, edit: u64, edit_revision: u64) -> Arc<Notepa
         }),
         is_writing: false,
         can_undo: false,
+        is_reading: false,
     })
 }
 
@@ -537,6 +538,41 @@ fn character_and_what_it_may_notice() {
         ..SettingsChange::default()
     };
     assert_eq!(all, expected);
+}
+
+#[test]
+fn full_access_warns_and_needs_a_second_click_to_go_on() {
+    let with = |full_access| {
+        let mut input = input();
+        input.settings.full_access = full_access;
+        input
+    };
+    let change = |on| {
+        changed(SettingsChange {
+            full_access: Some(on),
+            ..SettingsChange::default()
+        })
+    };
+    let mut h = open(with(Some(false)), Page::Privacy);
+    assert!(h.query_by_label_contains("Achtung").is_some());
+    switch(&mut h, "Voller Zugriff ohne Nachfragen");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Verstanden, alles erlauben");
+    pause(&mut h);
+    assert_eq!(events(&mut h), [change(true)]);
+    // Off at once; meanwhile the others are on anyway.
+    let mut h = open(with(Some(true)), Page::Privacy);
+    switch(&mut h, "Fenstertitel ansehen");
+    pause(&mut h);
+    assert_eq!(events(&mut h), []);
+    switch(&mut h, "Voller Zugriff ohne Nachfragen");
+    pause(&mut h);
+    assert_eq!(events(&mut h), [change(false)]);
+    // A model on the internet might hear of it.
+    let mut h = open(with(None), Page::Privacy);
+    assert!(h.query_by_label_contains("ausschließlich").is_some());
+    switch(&mut h, "Voller Zugriff ohne Nachfragen");
+    assert!(h.query_by_label("Verstanden, alles erlauben").is_none());
 }
 
 #[test]
@@ -1873,6 +1909,26 @@ fn the_figure_can_be_stopped_and_what_it_wrote_taken_back() {
         [
             UiEvent::Notepad(StageToDaemon::StopSheetWork),
             UiEvent::Notepad(StageToDaemon::UndoSheetWork { id: 3 }),
+        ]
+    );
+}
+
+#[test]
+fn the_figure_reads_the_sheet_aloud_until_it_is_to_stop() {
+    let mut h = open(input(), Page::Notepad);
+    click(&mut h, "Vorlesen");
+    let view = NotepadView::clone(&sheet("Rede", 10, 0, 0));
+    h.state_mut().input.notepad = Some(Arc::new(NotepadView {
+        is_reading: true,
+        ..view
+    }));
+    h.run_steps(2);
+    click(&mut h, "Aufhören");
+    assert_eq!(
+        events(&mut h),
+        [
+            UiEvent::Notepad(StageToDaemon::ReadSheet { id: 3, part: None }),
+            UiEvent::Notepad(StageToDaemon::StopReading),
         ]
     );
 }
