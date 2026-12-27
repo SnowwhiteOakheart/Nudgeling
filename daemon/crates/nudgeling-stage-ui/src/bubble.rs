@@ -47,6 +47,8 @@ struct Shown {
     duration: f64,
     question: Option<u64>,
     offers_session: bool,
+    /// Escape was pressed.
+    is_refused: bool,
     look: Look,
     /// Time of the first frame it was on screen.
     since: Option<f64>,
@@ -93,6 +95,7 @@ impl Bubble {
             look,
             question: None,
             offers_session: false,
+            is_refused: false,
             since: None,
         });
         self.rect = None;
@@ -128,6 +131,18 @@ impl Bubble {
         self.rect = None;
     }
 
+    /// Escape means no, once the question was there long enough to be read.
+    pub(crate) fn hears_escape(&mut self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        let asked = self.shown.as_mut().filter(|s| s.question.is_some());
+        if let Some(shown) = asked
+            && shown.since.is_some_and(|since| now - since >= GUARD_S)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            shown.is_refused = true;
+        }
+    }
+
     pub(crate) fn show(
         &mut self,
         ctx: &Context,
@@ -146,6 +161,7 @@ impl Bubble {
         }
         let question = shown.question;
         let offers_session = shown.offers_session;
+        let is_refused = std::mem::take(&mut shown.is_refused);
 
         let padding = PADDING + shown.look.margin();
         // Short lines stay on one line, long ones wrap at a fixed width.
@@ -250,10 +266,7 @@ impl Bubble {
                 }
             });
 
-        if question.is_some()
-            && !guarded
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
+        if question.is_some() && is_refused {
             answer = Some((false, false));
         }
         if let (Some(id), Some((accepted, for_session))) = (question, answer) {

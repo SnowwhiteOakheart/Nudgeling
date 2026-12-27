@@ -169,6 +169,7 @@ impl Stage {
                 self.emotes.switch(comic_effects);
                 self.keepsakes.switch(keepsakes);
                 let color = blossom_color.unwrap_or_default();
+                let worn = (self.blossom, self.accessory);
                 self.blossom = if blossom == Some(true) {
                     color_name(color)
                 } else {
@@ -187,6 +188,9 @@ impl Stage {
                     name
                 };
                 c.rig_mut().set_accessory(self.accessory);
+                if worn != (self.blossom, self.accessory) {
+                    self.face_due = Some(super::FACE_AFTER_S);
+                }
                 self.ui.accessories.clone_from(accessories);
                 self.ui.settings = Some(message);
                 self.size_share = f32::from(figure_size).clamp(30.0, 300.0) / 100.0;

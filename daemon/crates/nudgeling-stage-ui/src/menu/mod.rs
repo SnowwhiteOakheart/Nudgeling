@@ -407,6 +407,7 @@ impl Menu {
         }
         self.send_pending(events);
         self.pad.send_now(events);
+        self.pad.has_keys = false;
         self.sure = None;
         self.photos.drop_all();
         self.open = false;
@@ -438,6 +439,7 @@ impl Menu {
             self.photos.drop_all();
         }
         self.sure = None;
+        self.pad.has_keys = false;
         self.search.clear();
         self.page = page;
         self.fresh_page = true;

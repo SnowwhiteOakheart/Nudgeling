@@ -1276,6 +1276,29 @@ fn a_question_is_answered_only_after_the_guard() {
 }
 
 #[test]
+fn escape_answers_the_question_and_not_the_menu_behind_it() {
+    let mut h = open(input(), Page::Weather);
+    h.state_mut().ui.ask(Question {
+        id: 9,
+        text: "Darf ich?".into(),
+        timeout: Duration::from_secs(60),
+        offers_session: false,
+    });
+    h.run_steps(8);
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert_eq!(
+        events(&mut h),
+        [UiEvent::ConfirmationAnswered {
+            id: 9,
+            accepted: false,
+            for_session: false
+        }]
+    );
+    assert_eq!(h.state().ui.page(), Page::Weather);
+}
+
+#[test]
 fn bubbles_end_by_time_or_click_and_stay_inside() {
     let mut h = harness(input());
     let area = h.state().input.area;

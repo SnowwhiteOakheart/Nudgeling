@@ -86,6 +86,8 @@ impl Ui {
             // Nobody waits for the answer any more.
             self.bubble.close_any_question();
         }
+        // It lies above everything else, so it hears of the key first.
+        self.bubble.hears_escape(ctx);
         self.ring
             .show(ctx, &self.menu.view(input, now), &mut self.events);
         self.menu.show(ctx, input, &mut self.events);

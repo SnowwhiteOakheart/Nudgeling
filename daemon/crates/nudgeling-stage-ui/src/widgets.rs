@@ -259,7 +259,12 @@ impl Fold {
     /// Has to come after everything it lies on.
     fn show(self, ui: &Ui) {
         let response = ui.interact(self.rect, self.id, Sense::click());
-        let color = if response.hovered() { TEXT } else { DIM };
+        focus_ring(ui, self.rect, &response);
+        let color = if response.hovered() || response.has_focus() {
+            TEXT
+        } else {
+            DIM
+        };
         let at = pos2(self.first.right() - 7.0, self.first.bottom() - 9.0);
         let dir = if self.is_open { -1.0 } else { 1.0 };
         crate::draw::fold(ui.painter(), at, 3.5, dir, egui::Stroke::new(1.5, color));
@@ -451,8 +456,12 @@ pub fn slider(ui: &mut Ui, title: &str, value: u8, range: (u8, u8), step: u8) ->
                 } else {
                     value.saturating_sub(step)
                 };
-                slid.value = Some(to.clamp(range.0, range.1));
-                slid.released = true;
+                let to = to.clamp(range.0, range.1);
+                // At the end nothing changes any more.
+                if to != value {
+                    slid.value = Some(to);
+                    slid.released = true;
+                }
             }
         }
         let shown = f32::from(slid.value.unwrap_or(value));

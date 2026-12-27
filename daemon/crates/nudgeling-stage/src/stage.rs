@@ -1143,7 +1143,10 @@ impl Stage {
         } else {
             self.calm_time + delta
         };
-        self.face_due = self.face_due.map(|left| left - delta);
+        // Until the new figure is there the old one would be in the picture.
+        if !self.relay.is_playing() {
+            self.face_due = self.face_due.map(|left| left - delta);
+        }
         if self.face_due.take_if(|left| *left <= 0.0).is_some() && self.is_menu_open {
             self.requests.push(Request::TakeFace);
         }
@@ -1235,6 +1238,7 @@ impl Stage {
                     rig.set_accessory(self.accessory);
                     rig.set_thing(self.thing.as_ref().map(|(_, thing)| Arc::clone(thing)));
                     rig.add_dances(&self.dances);
+                    self.face_due = Some(FACE_AFTER_S);
                     self.portrait_due = None;
                     self.ui.chosen_name = None;
                     self.tell_figure();

@@ -724,7 +724,11 @@ impl Menu {
             }
         }
         if now.is_none() {
-            if self.search.wants(ui, view, &[view.t(T::FullAccess)]) {
+            if self.search.wants(
+                ui,
+                view,
+                &[view.t(T::FullAccess), view.t(T::FullAccessHelp)],
+            ) {
                 widgets::text(ui, view.t(T::FullAccessOnlyHere), WAITING, SMALL_PX);
             }
         } else if self.asks(Sure::FullAccess) {
