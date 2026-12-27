@@ -72,7 +72,7 @@ mount that changes with every start, which the autostart entry cannot name.
   so they also work while a program with more rights is in front; `OneShot` falls back to watching. `Settings::assign_key` keeps a key
   from being for two things. The icon switches `hide_key` on and off (setting `shortcut`). `--unattended` watches none.
 * **Behind the windows** (setting `is_behind`): the stage gives its window the lowest place and repeats that every 0.3 s, since a click
-  raises it. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
+  raises it. Of two figures the one that spoke last lies in front (`Front::takes_front`), so that its bubble can be read. In front again while the menu or a question is open or the figure is carried (`Stage::is_behind`); `Life::wants_front` ends it for an alarm.
 * **Hidden** (`Life::hidden`, not stored): `look_after` ends the stage process and starts it when the figure is wanted again. Meanwhile the
   microphone is closed, no title or typing is noticed, no music listened to, and nothing starts by itself. Needs go on. An alarm,
   the pomodoro or news about the memory bring the figure back.

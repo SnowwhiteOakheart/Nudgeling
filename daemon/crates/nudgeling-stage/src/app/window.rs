@@ -488,6 +488,8 @@ impl Running {
     /// In front of all windows or behind them. A click on the figure raises it
     /// again, therefore it sinks again and again. Windows does not always bring
     /// it to the front while another program is in use, so that is checked.
+    /// A visitor has a window of its own: of the two, the one that spoke last
+    /// lies in front, so that its bubble can be read.
     fn switch_layer(&mut self, now: Instant) {
         let behind = self.stage.is_behind() && !self.front.is_asking();
         if self.is_behind != behind {
@@ -504,7 +506,10 @@ impl Running {
         } else if now - self.sunk > SINK_AGAIN {
             self.sunk = now;
             if behind {
-                platform::sink(&self.window);
+                // The other one goes below it meanwhile.
+                if !self.front.shows_something() {
+                    platform::sink(&self.window);
+                }
             } else if platform::is_in_front(&self.window) {
                 self.raises = 0;
             } else if self.raises < RAISES {
@@ -513,6 +518,9 @@ impl Running {
                 let is_in_front = platform::is_in_front(&self.window);
                 tracing::info!(is_in_front, "was covered and came to the front again");
             }
+        }
+        if self.front.takes_front() && !behind {
+            platform::raise(&self.window);
         }
     }
 

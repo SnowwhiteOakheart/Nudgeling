@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Fixed
 
 - The settings no longer open so low that the taskbar covers part of them.
+- The speech bubble of a visiting friend is no longer partly hidden by your companion: whoever spoke last is in front.
 
 ### Changed
 

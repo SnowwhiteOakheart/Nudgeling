@@ -290,8 +290,9 @@ mod imp {
         true
     }
 
-    /// The window manager sees to it.
-    pub fn raise(_window: &Window) {}
+    pub fn raise(window: &Window) {
+        x11::raise(window);
+    }
 
     pub fn pass_clicks(window: &Window, pass: bool) {
         if let Err(err) = window.set_cursor_hittest(!pass) {
@@ -327,7 +328,24 @@ mod imp {
         use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, KeyButMask};
         use x11rb::rust_connection::RustConnection;
 
-        use super::{MonitorHandle, Vec2};
+        use egui_winit::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use x11rb::protocol::xproto::{ConfigureWindowAux, StackMode};
+
+        use super::{MonitorHandle, Vec2, Window};
+
+        /// In front of the others that stay on top; the window manager may refuse.
+        pub fn raise(window: &Window) {
+            let id = match window.window_handle().map(|handle| handle.as_raw()) {
+                Ok(RawWindowHandle::Xlib(handle)) => u32::try_from(handle.window).ok(),
+                Ok(RawWindowHandle::Xcb(handle)) => Some(handle.window.get()),
+                _ => None,
+            };
+            if let (Some(id), Some((connection, _))) = (id, display()) {
+                let above = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+                let _ = connection.configure_window(id, &above);
+                let _ = connection.flush();
+            }
+        }
 
         fn display() -> Option<&'static (RustConnection, u32)> {
             static DISPLAY: OnceLock<Option<(RustConnection, u32)>> = OnceLock::new();
@@ -378,7 +396,9 @@ mod imp {
 
     #[cfg(not(target_os = "linux"))]
     mod x11 {
-        use super::{MonitorHandle, Vec2};
+        use super::{MonitorHandle, Vec2, Window};
+
+        pub fn raise(_: &Window) {}
 
         pub fn pointer() -> Option<Vec2> {
             None

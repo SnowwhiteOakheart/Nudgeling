@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Fixed
 
 - Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
+- Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.
 
 ### Changed
 

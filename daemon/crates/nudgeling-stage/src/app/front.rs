@@ -23,6 +23,8 @@ pub struct Front {
     icon: Option<(Arc<[u32]>, TextureHandle)>,
     /// Beside the settings.
     face: Option<TextureHandle>,
+    /// See [`Front::takes_front`].
+    has_news: bool,
 }
 
 impl Default for Front {
@@ -36,6 +38,7 @@ impl Default for Front {
             scale: 0.0,
             icon: None,
             face: None,
+            has_news: false,
         }
     }
 }
@@ -163,7 +166,26 @@ impl Front {
         self.icon = Some((Arc::clone(&copy.pixels), texture));
     }
 
+    /// Something new is to be read: it must not lie below the other figure.
+    /// Asked once each time.
+    pub fn takes_front(&mut self) -> bool {
+        std::mem::take(&mut self.has_news)
+    }
+
+    /// A bubble, the ring or a page is on screen.
+    pub fn shows_something(&self) -> bool {
+        !self.ui.rects().is_empty()
+    }
+
     fn obey(&mut self, command: UiCommand) {
+        self.has_news |= matches!(
+            command,
+            UiCommand::ShowBubble { .. }
+                | UiCommand::ShowNote { .. }
+                | UiCommand::Ask { .. }
+                | UiCommand::OpenMenu(_)
+                | UiCommand::OpenRing
+        );
         match command {
             UiCommand::ShowBubble { text, duration_ms } => {
                 self.ui
@@ -392,4 +414,23 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::MenuGrabbed => UiEvent::MenuGrabbed,
         E::MenuDropped => UiEvent::MenuDropped,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comes_to_the_front_once_for_every_bubble() {
+        let mut front = Front::new();
+        assert!(!front.takes_front());
+        front.obey(UiCommand::ShowBubble {
+            text: "Hallo!".into(),
+            duration_ms: 2000,
+        });
+        assert!(front.takes_front());
+        assert!(!front.takes_front(), "only once");
+        front.obey(UiCommand::CloseMenu);
+        assert!(!front.takes_front());
+    }
 }
