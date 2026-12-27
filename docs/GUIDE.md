@@ -152,7 +152,7 @@ The program runs llama.cpp (`llama-server`) and CrispASR (speech in and out) as 
 everything. By hand: on first start the daemon writes `%LOCALAPPDATA%\Nudgeling\voice.toml`; fill in the model paths (LLM GGUF +
 optional `mmproj`, Qwen3-TTS model + tokenizer, whisper model). If OtakuSoul is installed, the runtime paths are detected
 automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` picks the graphics card
-(`llama-server --list-devices` counts them); without it the build decides.
+(`llama-server --list-devices` and `crispasr --diagnostics` count them, each in its own order); without it the build decides.
 
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
 after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" in the area System
