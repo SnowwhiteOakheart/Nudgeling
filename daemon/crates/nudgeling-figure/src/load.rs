@@ -207,7 +207,10 @@ fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
                     // One that breaks the decoder does not cost the figure.
                     let texture =
                         std::panic::catch_unwind(|| decode(data.unwrap_or_default(), *repeat));
-                    let _ = done[i].set(texture.unwrap_or_else(|_| white()));
+                    let _ = done[i].set(texture.unwrap_or_else(|_| {
+                        tracing::warn!(texture = i, "a texture of the figure breaks the decoder");
+                        white()
+                    }));
                 }
             });
         }

@@ -99,6 +99,11 @@ struct Collider {
     at: [(Vec3, Vec3); 2],
 }
 
+/// Shorter frames (s) are put together with the next one.
+const SHORTEST: f32 = 0.002;
+/// So many times longer than the last frame another one counts at most.
+const MOST_PACE: f32 = 4.0;
+
 #[derive(Debug, Clone)]
 pub(crate) struct Springs {
     skirt: Skirt,
@@ -108,6 +113,8 @@ pub(crate) struct Springs {
     fresh: bool,
     /// Length of the last frame.
     last: f32,
+    /// Of frames too short to count, made up for by the next one.
+    owed: f32,
 }
 
 impl Springs {
@@ -198,6 +205,7 @@ impl Springs {
             root: Vec3::ZERO,
             fresh: true,
             last: 0.0,
+            owed: 0.0,
         }
     }
 
@@ -224,11 +232,22 @@ impl Springs {
         let fresh = self.fresh || delta > PAUSE || self.root.distance(at) > TELEPORT;
         self.root = at;
         self.fresh = false;
-        let delta = delta.clamp(0.0, MAX_DELTA);
+        if fresh {
+            (self.last, self.owed) = (0.0, 0.0);
+        }
+        // Input draws at once, maybe only a moment after the last frame. A way
+        // that short tells nothing about the speed.
+        let delta = delta.max(0.0) + self.owed;
+        let (delta, owed) = if delta < SHORTEST && !fresh {
+            (0.0, delta)
+        } else {
+            (delta.min(MAX_DELTA), 0.0)
+        };
+        self.owed = owed;
         let frames = delta * 60.0;
         // The last way was made in another time.
         let pace = if self.last > 0.0 {
-            delta / self.last
+            (delta / self.last).min(MOST_PACE)
         } else {
             1.0
         };
@@ -549,6 +568,35 @@ mod tests {
             "{} {tip}",
             skeleton.at(3)
         );
+    }
+
+    /// Every key pressed in the menu draws a frame of its own.
+    #[test]
+    fn frames_in_between_do_not_fling_the_strand_away() {
+        let model = strand(1.0, 0.2);
+        let far = |extra: &[f32]| {
+            let mut skeleton = Skeleton::new(&model);
+            let mut springs = Springs::new(&model, &skeleton);
+            run(&mut springs, &mut skeleton, Affine3A::IDENTITY, 10);
+            let mut most: f32 = 0.0;
+            for i in 1..=40u8 {
+                let root = Affine3A::from_translation(Vec3::Z * 0.01 * f32::from(i));
+                for &delta in extra.iter().chain(&[1.0 / 60.0]) {
+                    skeleton.reset();
+                    skeleton.update();
+                    springs.update(&mut skeleton, &root, &root, Whirl::default(), delta);
+                    let rest = root.transform_point3(Vec3::ZERO);
+                    let tail = tail_of(&springs, 0).expect("a tail") - rest;
+                    most = most.max(tail.z.abs());
+                }
+            }
+            most
+        };
+        let calm = far(&[]);
+        for extra in [&[1e-5][..], &[1e-4, 3e-5], &[0.0], &[0.0015]] {
+            let most = far(extra);
+            assert!(most < calm * 1.3, "{extra:?}: {most} instead of {calm}");
+        }
     }
 
     /// The center takes out what a clip does to it, not where the figure goes.
