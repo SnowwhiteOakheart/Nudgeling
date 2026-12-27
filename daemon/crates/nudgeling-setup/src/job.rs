@@ -389,8 +389,14 @@ impl Worker {
         self.show(Step::Loading(title));
         self.measured = (Instant::now(), 0);
         let cancel = self.cancel.clone();
-        let there = download::arrived(wanted.target);
+        let mut there = download::arrived(wanted.target);
+        let mut last = 0;
         let result = download::fetch(http, wanted, &cancel, &mut |bytes| {
+            if bytes < last {
+                // It started over.
+                there = 0;
+            }
+            last = bytes;
             // What was there already is only looked at, which is no speed.
             if bytes <= there {
                 self.measured = (Instant::now(), bytes);

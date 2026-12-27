@@ -163,7 +163,10 @@ fn update(cli: &Cli, me: &Path) -> anyhow::Result<()> {
         install::ENDS_WITHIN,
     );
     let program = it.folder.join(install::PROGRAM);
+    // It never ended: a second one would only complain.
+    let is_there = done.is_err() && install::is_running(&it.folder);
     if !cli.unattended
+        && !is_there
         && let Err(err) = std::process::Command::new(&program).spawn()
     {
         nudgeling_desktop::show_error("Nudgeling", &format!("{}: {err}", program.display()));

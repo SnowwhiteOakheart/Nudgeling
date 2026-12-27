@@ -262,6 +262,8 @@ pub fn update(
         folder.display()
     );
     let mut names = listed(folder);
+    // Also what is not ours.
+    let before: HashSet<PathBuf> = files_in(folder)?.into_iter().collect();
     wait_until_ended(folder, &names, within)?;
     let aside = folder.join(ASIDE);
     if aside.exists() {
@@ -274,6 +276,12 @@ pub fn update(
         install(payload, folder, places, on_desktop, is_german, &cancel).map(drop)
     });
     if let Err(err) = done {
+        // What only the new version has.
+        for name in files_in(folder).unwrap_or_default() {
+            if !name.starts_with(ASIDE) && !before.contains(&name) {
+                let _ = std::fs::remove_file(folder.join(name));
+            }
+        }
         move_all(&names, &aside, folder).context("the old version is not back")?;
         let _ = std::fs::remove_dir_all(&aside);
         return Err(err);
@@ -305,7 +313,11 @@ fn wait_until_ended(folder: &Path, names: &[PathBuf], within: Duration) -> anyho
     let until = Instant::now() + within;
     for name in names {
         let path = folder.join(name);
-        if path.extension().is_none_or(|kind| kind != "exe") || !path.exists() {
+        if path
+            .extension()
+            .is_none_or(|kind| !kind.eq_ignore_ascii_case("exe"))
+            || !path.exists()
+        {
             continue;
         }
         while let Err(err) = File::options().write(true).open(&path) {
@@ -318,6 +330,12 @@ fn wait_until_ended(folder: &Path, names: &[PathBuf], within: Duration) -> anyho
         }
     }
     Ok(())
+}
+
+/// Whether the program in `folder` still runs.
+#[must_use]
+pub fn is_running(folder: &Path) -> bool {
+    wait_until_ended(folder, &[PROGRAM.into()], Duration::ZERO).is_err()
 }
 
 fn write_list(folder: &Path, names: &[&PathBuf]) -> anyhow::Result<()> {
@@ -660,6 +678,7 @@ mod tests {
         assert!(install(&first, &folder, &places, false, true, &cancel).expect("installed"));
         write(&folder, &[("avatars/mine.vrm", "mine")]);
         std::fs::remove_file(dist.join("old.dll")).expect("removed");
+        write(&dist, &[("a new.dll", "new")]);
         let mut second = version("2");
 
         // As the system holds the file of a program that runs.
@@ -668,7 +687,9 @@ mod tests {
             .share_mode(1)
             .open(folder.join(PROGRAM));
         assert!(update(&second, &folder, &places, true, soon).is_err());
+        assert!(is_running(&folder));
         drop(runs.expect("open"));
+        assert!(!is_running(&folder));
         assert_eq!(program(), "1");
         let ping = Path::new(r"C:\Windows\System32\PING.EXE");
         let running = base.join("running.exe");
@@ -689,6 +710,11 @@ mod tests {
         assert!(update(&second, &folder, &places, true, soon).is_err());
         assert_eq!(program(), "1");
         assert!(folder.join("old.dll").is_file() && is_installed(&folder));
+        assert!(
+            !folder.join("a new.dll").exists(),
+            "only the new one has it"
+        );
+        assert!(folder.join("avatars/mine.vrm").is_file(), "the user's own");
         assert!(!folder.join(ASIDE).exists());
 
         second.archive = whole;
