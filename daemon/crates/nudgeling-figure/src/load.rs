@@ -204,7 +204,10 @@ fn read_textures(doc: &gltf::Document, blob: &[u8]) -> Vec<Texture> {
                     let Some((data, repeat)) = sources.get(i) else {
                         return;
                     };
-                    let _ = done[i].set(decode(data.unwrap_or_default(), *repeat));
+                    // One that breaks the decoder does not cost the figure.
+                    let texture =
+                        std::panic::catch_unwind(|| decode(data.unwrap_or_default(), *repeat));
+                    let _ = done[i].set(texture.unwrap_or_else(|_| white()));
                 }
             });
         }
