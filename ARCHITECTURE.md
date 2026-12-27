@@ -800,6 +800,11 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   user), at most one in 1.1 s; the livelier the feeling, the more. Word lists for all ten languages.
 * **Attention in a talk** (`Conversation::attend`, `Ears` in `voice.rs`): `set_attention` tells the stage when the user begins to speak, pauses, and when the model
   thinks. A newer wish is not ended by an older one. After two utterances that were not meant for it, it no longer looks up at voices.
+* **Body in a talk** (stage): `set_attention` and `speech_beats` end in `controller/talk.rs`. `body/attention.rs` decides where the eyes go, when it nods, leans in
+  or looks away to think; every state expires by itself. `body/beats.rs` plays the small movements by the clock of the lip-sync of their utterance. Both only
+  fill a `Talk`, which `nudgeling-figure/src/talking.rs` lays over whatever clip plays; arms go along only while nothing else needs them.
+* **Gaze** (`body/saccade.rs`): the eyes jump, the head follows, small ways are for the eyes alone. `look` in `ik.rs` gives the eyes what the head has not turned
+  yet, within the ranges of the file, so they stay on the target.
 * **Sounds without words** (`noises.rs`; own switch and volume): nine short clips (huff, giggle, whoa …) from the speech server, made in the
   background per voice and language, trimmed, equally loud and kept in memory. Reactions, gestures, refusals and `use_body` trigger them. They
   play through the speaker of the conversation (lip-sync, echo and mute included) but do not count as talking, so a line may follow at once.

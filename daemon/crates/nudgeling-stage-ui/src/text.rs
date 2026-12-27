@@ -381,7 +381,7 @@ texts! {
     QuietHours: "Ruhezeit", "Quiet hours";
     QuietHoursHelp: "Dann meldet es sich nicht von selbst.\nNur beim Start grüßt es ohne Ton. Gleiche Zeiten heißen: keine Ruhezeit.", "It does not speak up by itself then.\nIt only greets without sound when it starts. Equal times mean no quiet hours.";
     RememberTalks: "Gespräche merken", "Remember conversations";
-    RememberTalksHelp: "Schreibt auf, worüber ihr redet, und fragt später nach, wie etwas war.\nDas steht auf diesem Computer. Du kannst alles ansehen und löschen.", "Writes down what you talk about, and asks later how something went.\nThat is on this computer. You can look at all of it and delete it.";
+    RememberTalksHelp: "Schreibt auf, worüber ihr redet.\nDanach fragt sie auch einmal nach, wie etwas war, das du vorhattest. Das steht auf diesem Computer. Du kannst alles ansehen und löschen.", "Writes down what you talk about.\nIt also asks once how something went that you had ahead of you. That is on this computer. You can look at all of it and delete it.";
     ShowMemories: "Erinnerungen ansehen", "Look at memories";
     NothingYet: "Noch nichts. Erzähl mir etwas!", "Nothing yet. Tell me something!";
     Forget: "Vergessen", "Forget";

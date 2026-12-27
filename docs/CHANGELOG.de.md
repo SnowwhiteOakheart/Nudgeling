@@ -11,6 +11,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Mit einem Sprachmodell passen Gesicht und Stimme zu jedem einzelnen Satz: Ein trauriger klingt und sieht traurig aus, ein lustiger frech.
 - Du kannst die Einstellungen und alle anderen Seiten verschieben: Fass sie oben neben dem Titel an und zieh sie, wohin du willst.
 - Deine Figur merkt sich, was du noch vorhast, zum Beispiel eine Prüfung oder eine Reise, und fragt einmal nach, wie es war. Bei den Erinnerungen kannst du das ansehen und löschen.
+- Deine Figur hört sichtbar zu: Sie sieht dich an, beugt sich vor, nickt in deinen Pausen und sieht kurz weg, während sie über die Antwort nachdenkt.
+- Hände und Kopf bewegen sich passend zu dem, was deine Figur sagt: ein Schulterzucken, ein Nicken, eine Hand auf der eigenen Brust oder zu dir hin.
 
 ### Fixed
 
@@ -21,6 +23,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
+- Deine Figur blickt natürlicher umher: Erst springen die Augen, dann folgt der Kopf.
 
 ## [0.10.0] - 2026-12-27
 
