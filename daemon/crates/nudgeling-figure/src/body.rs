@@ -13,6 +13,8 @@ use crate::skeleton::Skeleton;
 
 /// Cross-fade between two clips in seconds.
 const FADE_S: f32 = 0.35;
+/// How fast the talk clip is played, different every time.
+const TALK_TEMPO: (f32, f32) = (0.86, 1.12);
 /// So many clips fade into each other at most.
 const MAX_LAYERS: usize = 6;
 /// How much of the clip the legs keep in calm roles (0 = standing straight),
@@ -78,6 +80,8 @@ struct Layer {
     time: f32,
     /// How far it has faded in over what is below it.
     share: f32,
+    /// Factor on its speed.
+    tempo: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -124,6 +128,7 @@ impl Body {
                 role: Role::Idle,
                 time: 0.0,
                 share: 1.0,
+                tempo: 1.0,
             }],
             before: Vec::new(),
             rng: Rng::default(),
@@ -188,10 +193,19 @@ impl Body {
         if self.layers.len() >= MAX_LAYERS {
             self.layers.remove(0);
         }
+        // Nobody begins every sentence with the same movement.
+        let (time, tempo) = if role == Role::Talk {
+            let (from, to) = TALK_TEMPO;
+            let length = self.clip(role).length;
+            (self.rng.range(0.0, length), self.rng.range(from, to))
+        } else {
+            (0.0, 1.0)
+        };
         self.layers.push(Layer {
             role,
-            time: 0.0,
+            time,
             share: 0.0,
+            tempo,
         });
     }
 
@@ -199,9 +213,10 @@ impl Body {
     /// which must be at rest.
     pub(crate) fn update(&mut self, skeleton: &mut Skeleton, delta: f32, tempo: f32) {
         for i in 0..self.layers.len() {
-            let Layer { role, time, .. } = self.layers[i];
+            let layer = self.layers[i];
+            let role = layer.role;
             let length = self.clip(role).length;
-            let time = time + delta * tempo;
+            let time = layer.time + delta * tempo * layer.tempo;
             let once = matches!(role, Role::Land | Role::Jump);
             self.layers[i].time = if once {
                 time.min(length)

@@ -12,11 +12,13 @@ mod perch;
 mod ride;
 mod squeeze;
 mod stumble;
+mod talk;
 #[cfg(test)]
 mod tests;
 mod trip;
 
 pub use gesture::{Fate, gesture_of};
+pub use talk::Engaged;
 pub use trip::Exploration;
 
 use std::fmt;
@@ -94,6 +96,7 @@ pub struct Controller {
     time: f64,
     walk: locomotion::Walk,
     face: face::Face,
+    talking: talk::Talking,
     gesture: gesture::Playing,
     carry: carry::Carrying,
     perch: perch::Perching,
@@ -145,6 +148,7 @@ impl Controller {
             time: 0.0,
             walk: locomotion::Walk::default(),
             face: face::Face::default(),
+            talking: talk::Talking::default(),
             gesture: gesture::Playing::default(),
             carry: carry::Carrying::default(),
             perch: perch::Perching::default(),
@@ -252,6 +256,7 @@ impl Controller {
             || self.time - self.perch.moved_at < SEAT_RIDE_S
             || (self.perch.state.is_acrobatic() && !self.is_up_behind())
             || self.is_talking()
+            || self.moves_in_talk()
             || self.is_panting()
     }
 
@@ -342,6 +347,7 @@ impl Controller {
         self.rest_a_little(delta);
         self.update_look(delta);
         self.update_visemes();
+        self.update_talk(delta);
         let layout = &self.space.layout;
         let ground = layout.walk_height(layout.index_at(self.anchor), self.anchor.x);
         self.rig

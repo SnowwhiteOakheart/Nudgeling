@@ -672,7 +672,7 @@ fn nothing_remains_of_a_gesture() {
     c.play(Gesture::PointLeft);
     run(&mut c, 1.0);
     assert!(
-        seen.borrow().facing == 0.0 && c.face.gaze.x < -0.3,
+        seen.borrow().facing == 0.0 && c.face.gaze.eyes.x < -0.3,
         "faces the user and looks where it points"
     );
 
@@ -702,6 +702,47 @@ fn nothing_remains_of_a_gesture() {
     }
     c.play(Gesture::Nod);
     assert_eq!(c.gesture.motion, Some(Gesture::Nod), "works while sitting");
+}
+
+#[test]
+fn looks_where_it_is_about_to_walk() {
+    let (mut c, seen) = controller_and_rig();
+    run(&mut c, 1.0);
+    c.move_to(c.anchor - vec2(900.0, 0.0), Locomotion::Walk, 200.0);
+    let at = c.anchor;
+    run(&mut c, 0.1);
+    let look = seen.borrow().look.0 - c.rig().eye_position();
+    assert!(
+        look.x < -0.6 && c.anchor == at,
+        "before the first step: {look}"
+    );
+}
+
+#[test]
+fn listens_and_nods_on_its_seat_with_its_hands_down() {
+    use nudgeling_protocol::{Attention, BeatKind, SpeechBeat};
+    let (mut c, seen) = controller_and_rig();
+    seat_at(&mut c, vec2(1500.0, 700.0));
+    c.set_attention(Attention::Listens);
+    run(&mut c, 3.0);
+    assert!(seen.borrow().talk.lean > 0.01, "leans in");
+    let frame = VisemeFrame {
+        start_ms: 0,
+        duration_ms: 2000,
+        viseme: Viseme::Aa,
+        weight: 0.5,
+    };
+    c.speak(1, vec![frame]);
+    let beat = SpeechBeat {
+        at_ms: 300,
+        kind: BeatKind::Yes,
+        strength: 1.0,
+    };
+    c.set_beats(1, vec![beat]);
+    run(&mut c, 0.35);
+    let talk = seen.borrow().talk;
+    assert!(talk.strokes[0].is_some() && !talk.is_free);
+    assert!(c.seated_on().is_some());
 }
 
 #[test]

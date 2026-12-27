@@ -5,6 +5,7 @@ mod common;
 use common::avatars;
 use glam::Vec3;
 use nudgeling_figure::rig::{Aabb, BodyState, Grip, Rig};
+use nudgeling_figure::talking::{Beat, Stroke, Talk};
 use nudgeling_figure::{Avatar, Gesture, HumanBone as B, Joint};
 
 const FRAME: f32 = 1.0 / 60.0;
@@ -793,5 +794,106 @@ fn puts_its_hands_on_the_floor_and_its_finger_on_its_nose() {
             "{name}: its finger is {closest} from the nose"
         );
         avatar.set_gesture("", 0.0);
+    }
+}
+
+/// A stroke of the left hand, `time` seconds after it began.
+fn stroke(beat: Beat, time: f32, size: f32) -> Talk {
+    let mut talk = Talk {
+        is_free: true,
+        ..Talk::default()
+    };
+    talk.strokes[0] = Some(Stroke {
+        beat,
+        is_left: true,
+        has_hand: true,
+        is_both: false,
+        size,
+        time,
+        hits: 0.2,
+        weight: 1.0,
+    });
+    talk
+}
+
+#[test]
+fn hands_go_along_with_words_beside_the_body_and_without_a_jump() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        avatar.set_talking(true);
+        run(&mut avatar, 1.0);
+        for beat in Beat::ALL {
+            for size in [0.5, 1.4] {
+                let hands =
+                    |a: &Avatar| [true, false].map(|l| Vec3::from(a.hand_frame(l).translation));
+                let mut before = hands(&avatar);
+                let (mut fastest, mut highest) = (0.0_f32, [f32::MIN; 2]);
+                let steps = ((0.2 + beat.lasts()) / FRAME) as u16 + 2;
+                for i in 0..steps {
+                    avatar.set_talk(&stroke(beat, f32::from(i) * FRAME, size));
+                    avatar.update(FRAME);
+                    assert!(finite(&avatar), "{name}: {beat:?}");
+                    let hips = at(&avatar, B::Hips);
+                    for (i, hand) in hands(&avatar).into_iter().enumerate() {
+                        fastest = fastest.max(hand.distance(before[i]) / FRAME / h);
+                        before[i] = hand;
+                        let to = (hand - hips) / h;
+                        highest[i] = highest[i].max(to.y);
+                        // Not in the trunk, nor through it.
+                        let inside = (to.x / 0.07).hypot(to.z / 0.055);
+                        assert!(to.y < 0.05 || inside > 1.0, "{name}: {beat:?} {i} at {to}");
+                    }
+                }
+                assert!(fastest < 4.0, "{name}: {beat:?} {fastest} heights/s");
+                if size > 1.0 && beat.has_hands() {
+                    assert!(highest[0] > 0.1, "{name}: {beat:?} {highest:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn means_itself_with_a_hand_on_its_chest() {
+    for (name, mut avatar) in avatars() {
+        let h = avatar.height();
+        avatar.set_talking(true);
+        run(&mut avatar, 1.0);
+        for i in 0..20_u8 {
+            avatar.set_talk(&stroke(Beat::Me, f32::from(i) * FRAME, 1.0));
+            avatar.update(FRAME);
+        }
+        let hand = Vec3::from(avatar.hand_frame(true).translation);
+        let neck = at(&avatar, B::Neck);
+        let to = (hand - neck) / h;
+        assert!(
+            to.x.abs() < 0.05 && (-0.12..0.0).contains(&to.y) && (0.03..0.16).contains(&to.z),
+            "{name}: {to}"
+        );
+    }
+}
+
+#[test]
+fn words_leave_the_hands_to_everything_else() {
+    for (name, mut avatar) in avatars() {
+        let hold = Vec3::new(-0.09, 0.72, 0.17) * avatar.height();
+        avatar.set_hand_targets(hold, hold, 1.0);
+        run(&mut avatar, 0.5);
+        let before = at(&avatar, B::LeftHand);
+        avatar.set_talk(&stroke(Beat::Shrug, 0.25, 1.4));
+        run(&mut avatar, 0.3);
+        assert!(at(&avatar, B::LeftHand).distance(before) < 0.01, "{name}");
+        avatar.set_hand_targets(hold, hold, 0.0);
+        avatar.set_body_state(BodyState::Sit);
+        run(&mut avatar, 1.0);
+        let without = {
+            let mut other = avatar.clone();
+            other.set_talk(&Talk::default());
+            other.update(0.0);
+            at(&other, B::LeftHand)
+        };
+        avatar.update(0.0);
+        let hand = at(&avatar, B::LeftHand);
+        assert!(hand.distance(without) < 0.02 * avatar.height(), "{name}");
     }
 }

@@ -240,11 +240,12 @@ impl Lounge {
     }
 
     /// On its belly the usual way to look does not work: the face is raised
-    /// from there. Yaw and pitch for the eyes, as from `Ik::look`.
+    /// from there, to `head_to`. Yaw and pitch for the eyes, as from `Ik::look`.
     pub(crate) fn look(
         &self,
         skeleton: &mut Skeleton,
         target: Vec3,
+        head_to: Vec3,
         gaze: f32,
     ) -> Option<(f32, f32)> {
         /// So far it turns its head.
@@ -254,8 +255,9 @@ impl Lounge {
         };
         let head = skeleton.bone(B::Head)?;
         let ahead = Quat::from_rotation_x(-FRAC_PI_2 * 0.9);
-        let want = (target - skeleton.at(head)).normalize_or(ahead * Vec3::Z);
         let from = ahead * Vec3::Z;
+        let eyes = (target - skeleton.at(head)).normalize_or(from);
+        let want = (head_to - skeleton.at(head)).normalize_or(from);
         let angle = (from.angle_between(want) * 0.85).min(MOST) * gaze;
         let turned = from
             .cross(want)
@@ -263,7 +265,7 @@ impl Lounge {
             .map_or(ahead, |axis| Quat::from_axis_angle(axis, angle) * ahead);
         let wanted = turned * skeleton.rest_turns[head];
         skeleton.set_turn(head, skeleton.turn(head).slerp(wanted, weight));
-        let (yaw, pitch) = yaw_pitch(turned.inverse() * want);
+        let (yaw, pitch) = yaw_pitch(turned.inverse() * eyes);
         Some((yaw * gaze, pitch * gaze))
     }
 }

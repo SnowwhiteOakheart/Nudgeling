@@ -327,6 +327,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.play(1.5);
             }
+            // In a talk, large: "listens@4", "listens_shy@4", "pauses@0.5",
+            // "thoughtful@1.2", so long after it began; "says_me@0.3": so long
+            // after it began to talk, with the word at 0.3 s. "says_text@2":
+            // words of all kinds, one after the other.
+            talk if ["listens", "pauses", "thoughtful", "says_"].iter().any(|p| talk.starts_with(p)) => {
+                let (what, at) = talk.split_once('@').unwrap_or((talk, "1"));
+                let (part, how) = what.split_once('_').unwrap_or((what, ""));
+                s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
+                    "barge_in": false, "needs_name": false}))?;
+                s.play(1.0);
+                if part == "says" {
+                    let beats: Vec<_> = if how == "text" {
+                        let kinds = ["stress", "open", "stress", "me", "no", "you", "shrug", "yes", "ask"];
+                        (0_u32..).zip(kinds).map(|(i, kind)| json!({"at_ms": 400 + i * 900, "kind": kind, "strength": 0.9})).collect()
+                    } else {
+                        vec![json!({"at_ms": 300, "kind": how, "strength": 1.0})]
+                    };
+                    let mouth = |i: usize| ["aa", "ih", "ou", "sil"][i % 4];
+                    let frames: Vec<_> = (0..90).map(|i| json!({"start_ms": i * 100, "duration_ms": 100, "viseme": mouth(i), "weight": 0.6})).collect();
+                    s.tell(json!({"type": "speech_beats", "utterance_id": 1, "beats": beats}))?;
+                    s.tell(json!({"type": "speak_viseme", "utterance_id": 1, "frames": frames}))?;
+                } else {
+                    if !how.is_empty() {
+                        s.tell(json!({"type": "set_posture", "posture": how}))?;
+                        s.play(2.0);
+                    }
+                    let attention = if part == "thoughtful" { "thinks" } else { part };
+                    s.tell(json!({"type": "set_attention", "attention": attention}))?;
+                }
+                s.play(at.parse::<f32>()?);
+                save(&mut s, &folder.join(format!("{name}.png")))?;
+                continue;
+            }
             // Looks for an answer.
             "thinks" => {
                 s.tell(json!({"type": "set_expression", "expression": "focused", "weight": 0.4, "fade_ms": 200}))?;

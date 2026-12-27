@@ -40,6 +40,7 @@ mod sleeves;
 mod snowwhite;
 mod spectacles;
 mod springs;
+pub mod talking;
 pub mod thing;
 mod touch;
 mod wardrobe;

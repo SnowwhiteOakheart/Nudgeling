@@ -315,7 +315,7 @@ impl Sofa {
                 point: to_point(friend),
             };
         }
-        if c.is_talking() {
+        if c.is_in_talk() {
             return LookTarget::Cursor;
         }
         let screen = self.frame(place, c) * self.set_at();

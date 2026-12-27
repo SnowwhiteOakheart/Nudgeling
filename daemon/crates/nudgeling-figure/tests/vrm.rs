@@ -179,6 +179,34 @@ fn eyes_never_go_past_the_target() {
 }
 
 #[test]
+fn eyes_stay_on_the_target_while_the_head_follows_or_nods() {
+    let one = json!({ "inputMaxValue": 30, "outputScale": 30 });
+    let look_at = json!({ "type": "bone", "rangeMapHorizontalInner": one,
+        "rangeMapHorizontalOuter": one, "rangeMapVerticalDown": one, "rangeMapVerticalUp": one });
+    let mut avatar = Avatar::new(vrm1(&look_at, &json!({}), &json!([{}]))).expect("moves");
+    look(&mut avatar, 20.0, 0.0);
+    let eyes = avatar.bone_position(B::Head).expect("head") + Vec3::Y * 0.06;
+    let to = |yaw: f32| eyes + Quat::from_rotation_y(yaw.to_radians()) * Vec3::Z * 100.0;
+    for (head, left) in [(0.0, 20.0), (10.0, 12.0), (20.0, 4.0), (30.0, -4.0)] {
+        avatar.set_head_target(Some(to(head)));
+        avatar.update(0.0);
+        let eye = eye(&avatar, B::LeftEye);
+        // The head itself is tilted a little by its posture.
+        let is_there = (eye.0 - left).abs() < 0.5 && eye.1.abs() < 1.2;
+        assert!(is_there, "head at {head}: {eye:?}");
+    }
+    avatar.set_look_target(to(0.0), 1.0);
+    avatar.set_head_target(None);
+    avatar.set_talk(&nudgeling_figure::talking::Talk {
+        head: Vec3::X * 0.1,
+        ..Default::default()
+    });
+    avatar.update(0.0);
+    let eye = eye(&avatar, B::LeftEye);
+    assert!(near(eye, (0.0, -5.73)), "up as the head goes down: {eye:?}");
+}
+
+#[test]
 fn a_gaze_made_of_expressions_moves_pictures_and_not_the_eyes() {
     let to = |x: f32| json!({ "textureTransformBinds": [{ "material": 0, "offset": [x, 0], "scale": [1, 1] }] });
     let faces = json!({ "lookLeft": to(0.2), "lookRight": to(-0.2),

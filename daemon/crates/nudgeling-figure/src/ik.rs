@@ -1,6 +1,8 @@
 //! What is added to the clips: analytic two-bone arms and legs, looking,
 //! leaning, breathing, gestures and the mood's posture. All in model space.
 
+use std::f32::consts::PI;
+
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
 use crate::bones::HumanBone as B;
@@ -14,12 +16,15 @@ use crate::mood::{Hands, Posture};
 use crate::ragdoll::Points;
 use crate::rig::Grip;
 use crate::skeleton::{Skeleton, arc};
+use crate::talking::Talk;
 use crate::touch::{Contact, Touch};
 
 /// Elbows point down and back.
 const ELBOW_POLE: Vec3 = Vec3::new(0.0, -1.0, -0.6);
 /// For gestures with the elbows out to the sides (left arm).
 const ELBOW_POLE_OUT: Vec3 = Vec3::new(1.0, 0.0, -0.2);
+/// For small movements beside the words (left arm): a little away from the body.
+const ELBOW_POLE_TALK: Vec3 = Vec3::new(0.5, -1.0, -0.6);
 /// Knees point forward.
 const KNEE_POLE: Vec3 = Vec3::new(0.0, 0.2, 1.0);
 /// 55 degrees.
@@ -71,6 +76,11 @@ pub(crate) struct Ik {
     pub(crate) soles: Reach,
     pub(crate) look_target: Vec3,
     pub(crate) look_weight: f32,
+    /// Where the head is turned to, if not to where it looks.
+    pub(crate) head_target: Option<Vec3>,
+    /// What a talk adds, and how far the arms may go along.
+    pub(crate) talk: Talk,
+    pub(crate) talk_arms: f32,
     /// How far the eyes go, from the file.
     pub(crate) look_at: Option<LookAt>,
     /// Bent knees: 1 = a usual crouch, up to 1.6 = squatting deeply.
@@ -110,6 +120,9 @@ impl Ik {
             soles: Reach::default(),
             look_target: Vec3::ZERO,
             look_weight: 0.0,
+            head_target: None,
+            talk: Talk::default(),
+            talk_arms: 0.0,
             look_at: None,
             crouch: 0.0,
             lean: 0.0,
@@ -145,7 +158,9 @@ impl Ik {
         let t = self.gesture_time;
         let bend =
             self.lean.clamp(-1.0, 1.0) * MAX_LEAN + self.gesture.map_or(0.0, |g| g.spine_bend(t));
-        skeleton.rotate_bone(B::Spine, PITCH, bend + self.posture.bend);
+        skeleton.rotate_bone(B::Spine, PITCH, bend + self.posture.bend + self.talk.lean);
+        // Leaning in, the face stays up.
+        skeleton.rotate_bone(B::Neck, PITCH, -self.talk.lean);
         let aside = self.gesture.map_or(0.0, |g| g.spine_roll(t));
         skeleton.rotate_bone(B::Spine, ROLL, self.posture.roll + aside);
         skeleton.rotate_bone(B::Spine, Vec3::Y, self.posture.turn);
@@ -178,16 +193,22 @@ impl Ik {
         self.lift_shoulders(skeleton);
         let looks = self.look_weight * self.gesture.map_or(1.0, |g| g.gaze(t));
         let target = to_model.transform_point3(self.look_target);
-        let gaze = if let Some(gaze) = self.lounge.look(skeleton, target, looks) {
+        let head_to = self
+            .head_target
+            .map_or(target, |at| to_model.transform_point3(at));
+        let gaze = if let Some(gaze) = self.lounge.look(skeleton, target, head_to, looks) {
+            turn_head(skeleton, self.talk_turn());
             gaze
         } else if looks > 0.001 {
-            self.look(skeleton, target, looks)
+            self.look(skeleton, target, head_to, looks)
         } else {
+            turn_head(skeleton, self.talk_turn());
             (0.0, 0.0)
         };
         self.tilt_head(skeleton);
         // Window pushing owns the arms; gestures only play with free hands.
         if self.hands.weight > 0.001 {
+            self.move_with_words(skeleton);
             for (is_left, target) in [(true, self.hands.left), (false, self.hands.right)] {
                 let target = to_model.transform_point3(target);
                 solve_limb(
@@ -216,6 +237,7 @@ impl Ik {
             if self.gesture.is_none() {
                 self.lounge.hands(skeleton, self.height);
             }
+            self.move_with_words(skeleton);
             if let Some(gesture) = self.gesture {
                 self.pose_hands(skeleton, gesture, to_model);
             }
@@ -264,6 +286,12 @@ impl Ik {
     }
 
     fn lift_shoulders(&self, skeleton: &mut Skeleton) {
+        let shrugs = self.talk.lifts_shoulders() * self.talk_arms;
+        if shrugs > 0.001 {
+            for (is_left, bone) in [(true, B::LeftShoulder), (false, B::RightShoulder)] {
+                skeleton.rotate_bone(bone, ROLL, shrugs * side(is_left));
+            }
+        }
         let Some(gesture) = self.gesture else { return };
         let lift = gesture.shoulder_lift(self.gesture_time);
         let (up, ahead) = gesture.shoulder_round(self.gesture_time);
@@ -322,6 +350,45 @@ impl Ik {
         }
     }
 
+    /// Hands that go along with the words.
+    fn move_with_words(&self, skeleton: &mut Skeleton) {
+        let Some(hips) = skeleton.bone(B::Hips) else {
+            return;
+        };
+        if self.talk_arms <= 0.001 {
+            return;
+        }
+        let hips_at = skeleton.at(hips);
+        let pole = |is_left| ELBOW_POLE_TALK * Vec3::new(side(is_left), 1.0, 1.0);
+        for stroke in self.talk.strokes() {
+            for is_left in [true, false] {
+                // Not through its body from behind it or out of crossed arms.
+                let held = match self.posture.hands {
+                    Hands::Behind | Hands::Crossed => self.posture.hand_weight,
+                    _ => 0.0,
+                };
+                let free = self.talk_arms * (1.0 - held);
+                if free <= 0.001 {
+                    continue;
+                }
+                if let Some((share, near)) = stroke.touches(is_left) {
+                    let contact = Contact::chest(is_left);
+                    let weight = share * free;
+                    self.fingers
+                        .apply(skeleton, is_left, &fingers::CUPPED, weight);
+                    self.touch_spot(skeleton, is_left, contact, pole(is_left), (weight, near));
+                } else if let Some(hand) = stroke.hand(is_left) {
+                    let weight = hand.weight * free;
+                    let at = hips_at + hand.at * self.height;
+                    let arm = ARMS[usize::from(is_left)];
+                    solve_limb(skeleton, arm, at, weight, pole(is_left));
+                    aim_hand(skeleton, is_left, hand.fingers, hand.palm, weight);
+                    self.fingers.apply(skeleton, is_left, &hand.curls, weight);
+                }
+            }
+        }
+    }
+
     fn pose_hands(&self, skeleton: &mut Skeleton, gesture: Gesture, to_model: &Affine3A) {
         let t = self.gesture_time;
         let weight = gesture.weight(t);
@@ -369,17 +436,30 @@ impl Ik {
     /// The hand comes to a place on the own body, and the finger or the palm
     /// meets it.
     fn touch_itself(&self, skeleton: &mut Skeleton, is_left: bool, contact: Contact, pole: Vec3) {
-        let (Some(gesture), Some(hand)) =
-            (self.gesture, skeleton.bone(ARMS[usize::from(is_left)][2]))
-        else {
-            return;
-        };
+        let Some(gesture) = self.gesture else { return };
         let t = self.gesture_time;
         let weight = gesture.weight(t);
         // First the fingers, as they are what touches.
         if let Some(curls) = fingers::curls(gesture, is_left, t) {
             self.fingers.apply(skeleton, is_left, &curls, weight);
         }
+        let how = (weight, gesture.near(t));
+        self.touch_spot(skeleton, is_left, contact, pole, how);
+    }
+
+    /// The same with the fingers as they are. `weight`, and how close it is:
+    /// 1 = touches.
+    fn touch_spot(
+        &self,
+        skeleton: &mut Skeleton,
+        is_left: bool,
+        contact: Contact,
+        pole: Vec3,
+        (weight, near): (f32, f32),
+    ) {
+        let Some(hand) = skeleton.bone(ARMS[usize::from(is_left)][2]) else {
+            return;
+        };
         let contact = contact.turned(skeleton);
         let fingers = contact.fingers.normalize_or(Vec3::Y);
         let (Some(spot), Some(part), Some(wanted)) = (
@@ -390,7 +470,7 @@ impl Ik {
             return;
         };
         let from_wrist = skeleton.turn(hand).inverse() * (part - skeleton.at(hand));
-        let away = contact.away(gesture.near(t)) * self.height;
+        let away = contact.away(near) * self.height;
         let wrist = spot + away - wanted * from_wrist;
         solve_limb(skeleton, ARMS[usize::from(is_left)], wrist, weight, pole);
         aim_hand(skeleton, is_left, fingers, contact.palm, weight);
@@ -525,43 +605,67 @@ impl Ik {
         }
     }
 
-    /// The head turns most of the way and the eyes add to it. Returns the yaw
-    /// and pitch of the target in degrees.
+    /// How a talk turns the head on top of where it looks.
+    fn talk_turn(&self) -> Quat {
+        let turn = self.talk.turns_head();
+        Quat::from_axis_angle(ROLL, turn.z)
+            * Quat::from_axis_angle(PITCH, turn.x)
+            * Quat::from_rotation_y(turn.y)
+    }
+
+    /// The head turns most of the way to `head_to` and the eyes add what is
+    /// missing to `target`, also while it nods: they stay on it. Returns the yaw
+    /// and pitch of the target in degrees, as seen by the eyes.
     ///
     /// The file's ranges for the eyes are meant for a head that keeps still.
     /// So they get the angle from before the head turned: after it, there is
-    /// so little left that the eyes would hardly move. They never go past the
-    /// target.
-    fn look(&self, skeleton: &mut Skeleton, target: Vec3, weight: f32) -> (f32, f32) {
-        const STRAIGHT: (f32, f32) = (0.0, 0.0);
+    /// so little left that the eyes would hardly move. What the head still
+    /// owes them comes on top. They never go past the target.
+    fn look(
+        &self,
+        skeleton: &mut Skeleton,
+        target: Vec3,
+        head_to: Vec3,
+        weight: f32,
+    ) -> (f32, f32) {
         let Some(head) = skeleton.bone(B::Head) else {
-            return STRAIGHT;
+            return (0.0, 0.0);
         };
         let eyes = self.look_at.map_or(skeleton.at(head), |l| {
             skeleton.globals[head].transform_point3(l.offset)
         });
-        let want = (target - eyes).normalize_or(Vec3::Z);
-        let angle = Vec3::Z.angle_between(want);
-        // Straight ahead, or exactly behind: no meaningful turn.
-        let Some(axis) = Vec3::Z.cross(want).try_normalize() else {
-            return STRAIGHT;
+        let turn = |at: Vec3, share: f32, most: f32| {
+            let want = (at - eyes).normalize_or(Vec3::Z);
+            // Straight ahead, or exactly behind: no meaningful turn.
+            Vec3::Z
+                .cross(want)
+                .try_normalize()
+                .map_or(Quat::IDENTITY, |axis| {
+                    let angle = (Vec3::Z.angle_between(want) * share).min(most);
+                    Quat::from_axis_angle(axis, angle * weight)
+                })
         };
-        if angle < 0.0001 {
-            return STRAIGHT;
-        }
-        let head_angle = (angle * HEAD_SHARE).min(MAX_HEAD_ANGLE) * weight;
-        skeleton.rotate_bone(B::Head, axis, head_angle);
+        let seen = turn(target, 1.0, PI) * Vec3::Z;
+        let whole = turn(target, HEAD_SHARE, MAX_HEAD_ANGLE) * Vec3::Z;
+        let turned = self.talk_turn() * turn(head_to, HEAD_SHARE, MAX_HEAD_ANGLE);
+        turn_head(skeleton, turned);
+        let left = turned.inverse() * seen;
         let Some(look) = self.look_at else {
-            let eye_angle = (angle * weight - head_angle).min(MAX_EYE_ANGLE);
-            skeleton.rotate_bone(B::LeftEye, axis, eye_angle);
-            skeleton.rotate_bone(B::RightEye, axis, eye_angle);
-            return STRAIGHT;
+            if let Some(axis) = Vec3::Z.cross(left).try_normalize() {
+                let angle = Vec3::Z.angle_between(left).min(MAX_EYE_ANGLE);
+                skeleton.rotate_bone(B::LeftEye, turned * axis, angle);
+                skeleton.rotate_bone(B::RightEye, turned * axis, angle);
+            }
+            return (0.0, 0.0);
         };
-        let seen = yaw_pitch(Quat::from_axis_angle(axis, angle * weight) * Vec3::Z);
+        let (seen, whole, now) = (
+            yaw_pitch(seen),
+            yaw_pitch(whole),
+            yaw_pitch(turned * Vec3::Z),
+        );
+        let seen = (seen.0 + whole.0 - now.0, seen.1 + whole.1 - now.1);
         if look.kind == LookKind::Bone {
-            let left =
-                yaw_pitch(Quat::from_axis_angle(axis, angle * weight - head_angle) * Vec3::Z);
-            let turned = Quat::from_axis_angle(axis, head_angle);
+            let left = yaw_pitch(left);
             for bone in [B::LeftEye, B::RightEye] {
                 let Some(node) = skeleton.bone(bone) else {
                     continue;
@@ -573,6 +677,14 @@ impl Ik {
             }
         }
         seen
+    }
+}
+
+fn turn_head(skeleton: &mut Skeleton, by: Quat) {
+    if let Some(head) = skeleton.bone(B::Head)
+        && by != Quat::IDENTITY
+    {
+        skeleton.rotate(head, by);
     }
 }
 
@@ -588,12 +700,12 @@ pub(crate) fn yaw_pitch(direction: Vec3) -> (f32, f32) {
 /// How far one eye turns for a target at `seen`, of which `left` is still
 /// missing after the head turned.
 fn eye_angles(look: &LookAt, is_left: bool, seen: (f32, f32), left: (f32, f32)) -> (f32, f32) {
-    let side = if (seen.0 > 0.0) == is_left {
+    let side = if (left.0 > 0.0) == is_left {
         look.outer
     } else {
         look.inner
     };
-    let height = if seen.1 > 0.0 { look.down } else { look.up };
+    let height = if left.1 > 0.0 { look.down } else { look.up };
     let limited = |want: f32, left: f32| want.clamp(0.0, left.abs()).copysign(left);
     (
         limited(side.map(seen.0), left.0),

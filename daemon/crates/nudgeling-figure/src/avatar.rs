@@ -28,6 +28,7 @@ use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
 use crate::shape::BodyShape;
 use crate::skeleton::Skeleton;
 use crate::springs::{Springs, Whirl};
+use crate::talking::Talk;
 use crate::touch::Touch;
 use crate::wardrobe::Wardrobe;
 use crate::wings::Wish;
@@ -42,6 +43,9 @@ const WALK_TEMPO: (f32, f32) = (0.6, 2.2);
 const GRIP_HEIGHT: f32 = 0.85;
 /// What is around the bones (share of the body height).
 const FLESH: f32 = 0.09;
+
+/// Seconds until the arms go along with its words, or no longer do.
+const HANDS_FREE_S: f32 = 0.18;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AvatarError {
@@ -373,6 +377,14 @@ impl Avatar {
             .update(lounges, self.facing.clamp(-1.0, 1.0), delta);
         let stays = idle || sits || lounges.is_some();
         self.ik.posture.update(delta, hands_free, stays);
+        // Only standing there, with nothing in its hands.
+        let talks_with_hands =
+            self.ik.talk.is_free && idle && gesture.is_none() && self.ik.hands.weight <= 0.001;
+        self.ik.talk_arms = move_toward(
+            self.ik.talk_arms,
+            if talks_with_hands { 1.0 } else { 0.0 },
+            delta / HANDS_FREE_S,
+        );
         self.ik.dangle = move_toward(self.ik.dangle, if sits { 1.0 } else { 0.0 }, delta * 2.0);
         self.ik.dangle_time = (self.ik.dangle_time + delta) % (PI * 2000.0);
         let dances = gesture == Some(Gesture::Dance);
@@ -485,6 +497,10 @@ impl Rig for Avatar {
     fn set_look_target(&mut self, target: Vec3, weight: f32) {
         self.ik.look_target = target;
         self.ik.look_weight = weight.clamp(0.0, 1.0);
+    }
+
+    fn set_head_target(&mut self, target: Option<Vec3>) {
+        self.ik.head_target = target;
     }
 
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
@@ -707,6 +723,10 @@ impl Rig for Avatar {
     fn set_talking(&mut self, talking: bool) {
         self.talking = talking;
         self.play();
+    }
+
+    fn set_talk(&mut self, talk: &Talk) {
+        self.ik.talk = *talk;
     }
 
     fn set_airborne(&mut self, airborne: bool) {

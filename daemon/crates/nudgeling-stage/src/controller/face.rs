@@ -5,15 +5,14 @@ use std::collections::HashMap;
 
 use glam::{Vec2, Vec3, vec3};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{
-    Attention, Expression, LookTarget, MoodLabel, Posture, SpeechBeat, Viseme, VisemeFrame,
-};
+use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Posture, Viseme, VisemeFrame};
 
 use super::Controller;
 use super::carry::{Carry, SWING_SPEED};
 use crate::body::blinker::Blinker;
 use crate::body::gaze::{GazeAttention, Target};
-use crate::geom::{Rng, follow, from_point, move_toward, smoothstep};
+use crate::body::saccade::GazeMotion;
+use crate::geom::{Rng, from_point, move_toward, smoothstep};
 use crate::touch::Touch;
 use nudgeling_figure::Breathing;
 use nudgeling_figure::Gesture;
@@ -24,8 +23,6 @@ const PANTS_OPEN: f32 = 0.45;
 /// How sad it looks when it begs, and how fast that comes and goes.
 const BEG_WEIGHT: f32 = 0.9;
 const BEG_FADE_MS: f32 = 400.0;
-/// How quickly the gaze moves to a new target (1/s).
-const GAZE_FOLLOW: f32 = 9.0;
 /// Gaze shifts beyond this angle (radians) may come with a blink.
 const BLINK_SHIFT: f32 = 0.3;
 const BLINK_SHIFT_SHARE: f32 = 0.6;
@@ -42,6 +39,8 @@ const FLICKER_WEIGHT: f32 = 0.55;
 /// Turned away it glances at the user after so many seconds, for so long.
 const PEEKS_EVERY: (f32, f32) = (3.5, 8.0);
 const PEEK_S: f64 = 0.9;
+/// It does so more often while the user talks to it.
+const PEEKS_LISTENING: f32 = 0.5;
 /// How far it turns to a friend beside it; the head does the rest.
 const TO_FRIEND: f32 = 0.42;
 
@@ -105,6 +104,13 @@ struct Speech {
     start: Option<f64>,
 }
 
+impl Speech {
+    /// Milliseconds of its audio, once it began.
+    fn at(&self, now: f64) -> Option<u32> {
+        Some(self.missed + ((now - self.start?) * 1000.0) as u32)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Face {
     expressions: HashMap<Expression, Fade>,
@@ -112,7 +118,7 @@ pub(super) struct Face {
     mood_expression: Option<Expression>,
     posture: Posture,
     play: Play,
-    look: LookTarget,
+    pub(super) look: LookTarget,
     /// It sees itself in the mirror.
     in_mirror: bool,
     blush: Blush,
@@ -127,8 +133,7 @@ pub(super) struct Face {
     /// The mouth is open to pant.
     pants: bool,
     rng: Rng,
-    pub gaze: Vec3,
-    gaze_goal: Vec3,
+    pub gaze: GazeMotion,
 }
 
 impl Default for Face {
@@ -150,8 +155,7 @@ impl Default for Face {
             breathing: Breathing::default(),
             pants: false,
             rng: Rng::default(),
-            gaze: Vec3::Z,
-            gaze_goal: Vec3::Z,
+            gaze: GazeMotion::new(Rng::default()),
         }
     }
 }
@@ -223,8 +227,18 @@ impl Controller {
         self.wear_face();
     }
 
-    /// Listens to the user, or thinks about what they said.
-    pub fn set_attention(&mut self, _attention: Attention) {}
+    pub(super) const fn posture(&self) -> Posture {
+        self.face.posture
+    }
+
+    pub(super) fn mood(&self) -> Option<MoodLabel> {
+        self.face.mood.map(|(label, _)| label)
+    }
+
+    /// Only its face matters: in the mirror, or held up to be seen.
+    pub(super) const fn is_seen_alone(&self) -> bool {
+        self.face.in_mirror || self.face.face_up
+    }
 
     /// Factor on its walking speed.
     pub(super) fn pace(&self) -> f32 {
@@ -405,10 +419,11 @@ impl Controller {
 
     /// Where somebody looks who has turned away: aside, with short glances.
     fn sulks_at(&mut self, eyes: Vec3, user: Vec3) -> Vec3 {
+        let every = if self.attends() { PEEKS_LISTENING } else { 1.0 };
         let play = &mut self.face.play;
         if self.time > play.peeks + PEEK_S {
             let (from, to) = PEEKS_EVERY;
-            play.peeks = self.time + f64::from(self.face.rng.range(from, to));
+            play.peeks = self.time + f64::from(self.face.rng.range(from, to) * every);
         }
         if self.time >= play.peeks {
             user
@@ -478,12 +493,15 @@ impl Controller {
     }
 
     /// It stands there and does nothing that has a direction of its own.
-    fn may_turn(&self) -> bool {
+    pub(super) fn may_turn(&self) -> bool {
         self.is_free() && !self.walk.is_moving && !self.is_gesturing() && !self.stands_sideways()
     }
 
     /// Turns a little to the friend it looks at.
     pub(super) fn turn_to_friend(&mut self) {
+        if self.attends() {
+            return;
+        }
         if let LookTarget::Friend { point } = self.face.look {
             let side = from_point(point).x - self.anchor.x;
             if side.abs() > 1.0 && self.may_turn() {
@@ -507,6 +525,9 @@ impl Controller {
         let side = self.gesture.motion.map_or(0.0, |m| m.pointing_side());
         let trip_look = self.trip.trip.as_ref().and_then(|trip| trip.look);
         let user = self.space.camera().position;
+        let attentive = self.attentive_look(eyes, user);
+        // A head that does not go all the way with the eyes.
+        let mut head = None;
         let at = if side != 0.0 {
             eyes + vec3(side * 0.8, -0.05, 1.0)
         } else if self.face.in_mirror {
@@ -524,6 +545,15 @@ impl Controller {
                 LookTarget::Cursor if self.face.posture == Posture::Sulky => {
                     self.sulks_at(eyes, user)
                 }
+                LookTarget::Cursor | LookTarget::Friend { .. }
+                    if let Some((at, turned, _)) = attentive =>
+                {
+                    head = Some(turned);
+                    at
+                }
+                LookTarget::Cursor if let Some(side) = self.aims_to() => {
+                    eyes + vec3(side, -0.15, 0.6)
+                }
                 LookTarget::Cursor => self.attention_point(eyes),
                 LookTarget::Screen { point } => self.space.screen_to_world(from_point(point), 0.6),
                 LookTarget::Friend { point } => self.space.screen_to_world(from_point(point), 0.0),
@@ -533,25 +563,20 @@ impl Controller {
         let Some(goal) = (at - eyes).try_normalize() else {
             return;
         };
-        if goal.angle_between(self.face.gaze_goal) > BLINK_SHIFT
-            && self.face.rng.share() < BLINK_SHIFT_SHARE
-        {
+        let head = head.map_or(goal, |at| (at - eyes).normalize_or(goal));
+        let jump = self.face.gaze.update(delta, goal, head, at == user);
+        if jump.is_some_and(|way| way > BLINK_SHIFT) && self.face.rng.share() < BLINK_SHIFT_SHARE {
             self.face.blinker.soon(self.time);
         }
-        self.face.gaze_goal = goal;
-        self.face.gaze = self
-            .face
-            .gaze
-            .lerp(goal, follow(GAZE_FOLLOW, delta))
-            .normalize_or(goal);
         // Seen from behind the user is nowhere to be looked at.
         let turned = if gesture == Some(Gesture::TurnAround) {
             Gesture::TurnAround.weight(self.gesture.time)
         } else {
             0.0
         };
-        self.rig
-            .set_look_target(eyes + self.face.gaze, 1.0 - turned);
+        let gaze = &self.face.gaze;
+        self.rig.set_look_target(eyes + gaze.eyes, 1.0 - turned);
+        self.rig.set_head_target(Some(eyes + gaze.head()));
     }
 
     /// Its own hand, while it follows that with its eyes.
@@ -602,6 +627,11 @@ impl Controller {
             return;
         }
         self.rig.set_talking(!frames.is_empty());
+        if self.attends() && !frames.is_empty() {
+            // The answer is for the user.
+            self.face.attention.meet(self.time);
+            self.talking.listening.speaks();
+        }
         // Frames that come too late begin now.
         let missed = frames.first().map_or(0, |f| f.start_ms);
         self.face.speech = (!frames.is_empty()).then_some(Speech {
@@ -612,10 +642,14 @@ impl Controller {
         });
     }
 
-    /// What hands and head do while it says that utterance.
-    pub fn set_beats(&mut self, _utterance: u64, _beats: Vec<SpeechBeat>) {}
+    /// The utterance it says, and how far it is (ms).
+    pub(super) fn says(&self) -> Option<(u64, u32)> {
+        let speech = self.face.speech.as_ref()?;
+        Some((speech.utterance, speech.at(self.time)?))
+    }
 
     pub fn stop_speaking(&mut self, utterance: u64) {
+        self.stop_beats(utterance);
         if self
             .face
             .speech
@@ -636,8 +670,8 @@ impl Controller {
         let Some(speech) = &mut self.face.speech else {
             return;
         };
-        let t =
-            speech.missed + ((self.time - *speech.start.get_or_insert(self.time)) * 1000.0) as u32;
+        speech.start.get_or_insert(self.time);
+        let t = speech.at(self.time).unwrap_or(speech.missed);
         let end = |f: &VisemeFrame| f.start_ms.saturating_add(f.duration_ms);
         if speech.frames.iter().all(|f| t >= end(f)) {
             self.fall_silent();

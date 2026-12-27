@@ -19,17 +19,17 @@ pub(crate) const OPEN: Curls = [0.0, 0.03, 0.03, 0.05, 0.08];
 const FLAT: Curls = [0.1, 0.0, 0.0, 0.0, 0.0];
 /// A fist with the thumb on top.
 const FLICKS: Curls = [0.2, 0.9, 1.0, 1.0, 1.0];
-const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
+pub(crate) const SOFT: Curls = [0.15, 0.2, 0.25, 0.3, 0.35];
 const FIST: Curls = [0.9, 1.0, 1.0, 1.0, 1.0];
 const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
 /// Around something round.
-const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
+pub(crate) const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
 /// Around a handle.
 pub(crate) const HOLDS: Curls = [0.6, 0.75, 0.8, 0.8, 0.8];
 /// The thumb stands out of the fist.
 const THUMB: Curls = [0.0, 1.0, 1.0, 1.0, 1.0];
-const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
+pub(crate) const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
 
 const LEFT: [[B; 3]; 5] = [
     [

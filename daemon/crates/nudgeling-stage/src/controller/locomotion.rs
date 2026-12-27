@@ -69,6 +69,11 @@ impl Controller {
         self.walk.aim_s = 0.0;
     }
 
+    /// The side it is about to walk to, while it still looks there: -1 or 1.
+    pub(super) fn aims_to(&self) -> Option<f32> {
+        (self.walk.is_moving && self.walk.aim_s > 0.0).then_some(self.walk.faces)
+    }
+
     /// A new target during a walk keeps the speed it has.
     pub(super) fn start_moving(&mut self, mut to: Vec2, locomotion: Locomotion, speed: f32) {
         if locomotion == Locomotion::Walk {
@@ -103,7 +108,6 @@ impl Controller {
                 },
                 ..Walk::default()
             };
-            // A gaze towards the target would start here.
             if dx.abs() > 2.0 {
                 self.walk.faces = dx.signum();
                 self.rig.set_facing(self.walk.faces);

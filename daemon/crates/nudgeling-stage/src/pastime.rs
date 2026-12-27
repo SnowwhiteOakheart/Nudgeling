@@ -239,11 +239,11 @@ impl Pastime {
         };
         self.has_hands = true;
         hold(&pose, &body, out, c);
-        let looks_at = pose.looks_at.filter(|_| holds && !c.is_talking());
+        let looks_at = pose.looks_at.filter(|_| holds && !c.is_in_talk());
         let looks_at = looks_at.map(|at| c.space.world_to_screen(body.at(at)));
         c.set_look_target(
             looks_at
-                .or(self.watched.filter(|_| !c.is_talking()))
+                .or(self.watched.filter(|_| !c.is_in_talk()))
                 .map_or(LookTarget::Cursor, |at| LookTarget::Screen {
                     point: to_point(at),
                 }),

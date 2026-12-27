@@ -29,17 +29,20 @@ pub(crate) enum Spot {
     Ear,
     Crown,
     Belly,
+    /// The upper end of the breastbone.
+    Chest,
     Shoulder,
     Knee,
 }
 
-const SPOTS: [Spot; 8] = [
+const SPOTS: [Spot; 9] = [
     Spot::Nose,
     Spot::Eye,
     Spot::Cheek,
     Spot::Ear,
     Spot::Crown,
     Spot::Belly,
+    Spot::Chest,
     Spot::Shoulder,
     Spot::Knee,
 ];
@@ -322,6 +325,17 @@ fn spots(body: &Surface, skeleton: &Skeleton, height: f32) -> Option<Vec<[Mark; 
                 let hit = body.hit(at + Vec3::Z * height * 0.5, Vec3::NEG_Z, false);
                 (spine, hit.unwrap_or(at + Vec3::Z * height * 0.07))
             }
+            Spot::Chest => {
+                let upper = skeleton.bone(B::UpperChest).or(skeleton.bone(B::Chest));
+                let arm = bone(B::LeftUpperArm, B::RightUpperArm).unwrap_or(spine);
+                let at = vec3(head_at.x, skeleton.rest_at(arm).y, 0.0)
+                    + vec3(out * 0.012, -0.035, 0.0) * height;
+                let hit = body.hit(at + Vec3::Z * height * 0.5, Vec3::NEG_Z, false);
+                (
+                    upper.unwrap_or(spine),
+                    hit.unwrap_or(at + Vec3::Z * height * 0.07),
+                )
+            }
             Spot::Shoulder => {
                 let node = bone(B::LeftUpperArm, B::RightUpperArm).unwrap_or(spine);
                 let at = skeleton.rest_at(node);
@@ -352,11 +366,24 @@ fn spots(body: &Surface, skeleton: &Skeleton, height: f32) -> Option<Vec<[Mark; 
 
 impl Spot {
     const fn is_on_the_head(self) -> bool {
-        !matches!(self, Self::Belly | Self::Shoulder | Self::Knee)
+        !matches!(
+            self,
+            Self::Belly | Self::Chest | Self::Shoulder | Self::Knee
+        )
     }
 }
 
 impl Contact {
+    /// A palm on its chest: it means itself.
+    pub(crate) fn chest(is_left: bool) -> Self {
+        Self {
+            spot: Spot::Chest,
+            part: Part::Palm,
+            fingers: vec3(-side(is_left), 0.3, 0.0),
+            palm: Vec3::NEG_Z,
+        }
+    }
+
     /// Turned as the head is now.
     pub(crate) fn turned(self, skeleton: &Skeleton) -> Self {
         let Some(head) = skeleton

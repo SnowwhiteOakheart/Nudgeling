@@ -76,6 +76,12 @@ impl GazeAttention {
         self.target
     }
 
+    /// Looks at the user now, and for a while.
+    pub fn meet(&mut self, now: f64) {
+        self.target = Target::User;
+        self.until = now + f64::from(self.rng.range(1.5, 4.0));
+    }
+
     /// Skewed towards short: most fixations are brief, some linger.
     fn span(&mut self, (from, to): (f32, f32)) -> f64 {
         let r = self.rng.share();
@@ -146,6 +152,17 @@ mod tests {
             let now = 4.0 + f64::from(i) * STEP;
             a.see(now, true, vec2(1.0, 0.0));
             assert_ne!(a.update(now, false), Target::Pointer);
+        }
+    }
+
+    #[test]
+    fn meets_the_eyes_of_the_user_before_it_speaks() {
+        for seed in 0..20 {
+            let mut a = GazeAttention::new(Rng::new(seed));
+            watch(&mut a, 0.0, 30.0, false, false);
+            a.meet(30.0);
+            let seen = watch(&mut a, 30.0, 31.4, false, true);
+            assert!((share(&seen, Target::User) - 1.0).abs() < 1e-6);
         }
     }
 

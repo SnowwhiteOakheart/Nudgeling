@@ -27,6 +27,8 @@ pub struct Seen {
     pub crouch: f32,
     pub hands: (Vec3, Vec3, f32),
     pub look: (Vec3, f32),
+    pub head: Option<Vec3>,
+    pub talk: nudgeling_figure::talking::Talk,
     pub viseme: (String, f32),
     pub gesture: String,
     pub mood: String,
@@ -84,6 +86,12 @@ impl Rig for TestRig {
     }
     fn set_look_target(&mut self, target: Vec3, weight: f32) {
         self.seen.borrow_mut().look = (target, weight);
+    }
+    fn set_head_target(&mut self, target: Option<Vec3>) {
+        self.seen.borrow_mut().head = target;
+    }
+    fn set_talk(&mut self, talk: &nudgeling_figure::talking::Talk) {
+        self.seen.borrow_mut().talk = *talk;
     }
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32) {
         self.seen.borrow_mut().hands = (left, right, weight);

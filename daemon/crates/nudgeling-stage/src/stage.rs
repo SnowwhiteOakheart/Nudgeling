@@ -26,7 +26,7 @@ use crate::caress::Caress;
 use crate::chase::Chase;
 use crate::clicks::ClickSwitch;
 use crate::closeup::{Change, Closeup};
-use crate::controller::{Controller, Event, Fate};
+use crate::controller::{Controller, Engaged, Event, Fate};
 use crate::corner::Corner;
 use crate::doorway::Doorway;
 use crate::emotes::Emotes;
@@ -1073,6 +1073,17 @@ impl Stage {
         self.game.update(delta, c, &mut self.outgoing);
         self.touch
             .drag(c, &mut self.interaction, c.pointer, &mut self.outgoing);
+        c.set_engaged(if self.bedtime.is_playing() {
+            Engaged::Wholly
+        } else if self.is_occupied
+            || self.board.area().is_some()
+            || self.toss.is_playing()
+            || self.doorway.is_crossing()
+        {
+            Engaged::Hands
+        } else {
+            Engaged::No
+        });
         c.update(delta);
         let on_figure = Touch::is_on_figure(c, c.pointer) || self.chase.reaches(c);
         let is_held = !self.buttons.is_empty();

@@ -217,7 +217,14 @@ pub trait Rig {
     fn set_expression(&mut self, name: &str, weight: f32);
     /// Sets this viseme and resets the others.
     fn set_viseme(&mut self, name: &str, weight: f32);
+    /// Where the eyes look, and the head too as long as it has no target of
+    /// its own.
     fn set_look_target(&mut self, target: Vec3, weight: f32);
+    /// Turns the head as if it looked there, while the eyes stay on theirs;
+    /// `None`: it goes with the eyes.
+    fn set_head_target(&mut self, target: Option<Vec3>) {
+        let _ = target;
+    }
     /// Palms in world space.
     fn set_hand_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
     /// Closes a hand around something, after [`Self::set_hand_targets`], which
@@ -288,6 +295,10 @@ pub trait Rig {
         let _ = width;
     }
     fn set_talking(&mut self, talking: bool);
+    /// Small movements of a talk on top of everything else, until the next call.
+    fn set_talk(&mut self, talk: &crate::talking::Talk) {
+        let _ = talk;
+    }
     /// Nothing below its feet, whatever it does there: wings have to beat.
     fn set_airborne(&mut self, airborne: bool) {
         let _ = airborne;
