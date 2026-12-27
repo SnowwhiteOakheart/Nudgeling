@@ -332,6 +332,7 @@ fn confirmation() {
             text: "Soll ich Musik starten?".into(),
             timeout_ms: 30_000,
             offers_session: false,
+            from_corner: false,
         },
         json!({
             "type": "ask_confirmation", "id": 7, "text": "Soll ich Musik starten?",
@@ -348,10 +349,11 @@ fn confirmation() {
             text: "Soll ich hinsehen?".into(),
             timeout_ms: 30_000,
             offers_session: true,
+            from_corner: true,
         },
         json!({
             "type": "ask_confirmation", "id": 8, "text": "Soll ich hinsehen?",
-            "timeout_ms": 30000, "offers_session": true
+            "timeout_ms": 30000, "offers_session": true, "from_corner": true
         }),
     );
     assert_stage(

@@ -208,6 +208,9 @@ pub struct Stage {
     asks_to_stay: Option<f32>,
     /// It has not asked yet: first its head has to be in the corner.
     is_question_due: bool,
+    /// The daemon asks from a corner: the question's id, and the question until
+    /// the head is there.
+    corner_question: Option<(u64, Option<UiCommand>)>,
     /// Ends the stage after this long (s).
     quits_in: Option<f32>,
     outgoing: Vec<StageToDaemon>,
@@ -284,6 +287,7 @@ impl Stage {
             last_state: None,
             asks_to_stay: None,
             is_question_due: false,
+            corner_question: None,
             quits_in: None,
             outgoing: Vec::new(),
             requests: Vec::new(),
@@ -464,6 +468,7 @@ impl Stage {
         self.streamed_pointer = None;
         self.portrait_due = None;
         self.commands.push_back(UiCommand::CloseAnyQuestion);
+        self.corner_question = None;
         self.stop_begging();
         self.interaction.on_disconnected(&mut self.controller);
         // Nobody would tell it when to stop.
@@ -627,7 +632,12 @@ impl Stage {
                     self.leave();
                 }
             }
-            UiEvent::Tell(message) => self.outgoing.push(message),
+            UiEvent::Tell(message) => {
+                if let StageToDaemon::ConfirmationAnswered { id, .. } = message {
+                    self.is_answered(id);
+                }
+                self.outgoing.push(message);
+            }
             UiEvent::FoodChosen(food) => {
                 // A meal before ends first.
                 self.corner.cancel(&mut self.controller);
@@ -698,12 +708,13 @@ impl Stage {
         if self.asks_to_stay.is_some() {
             return;
         }
+        self.corner_question = None;
         self.cancel_closeup();
         self.game.cancel(&mut self.controller);
         self.ball.stop(&mut self.controller, &mut self.outgoing);
         self.controller.stop_gesture();
         self.controller.beg(true);
-        self.corner.start_to_ask(&mut self.controller);
+        self.corner.start_to_ask(&mut self.controller, false);
         self.close_menu();
         self.is_question_due = true;
         self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
@@ -727,6 +738,31 @@ impl Stage {
             timeout_ms: QUIT_QUESTION_MS,
             offers_session: false,
         });
+    }
+
+    /// Asks what the daemon wants to know with a very large head from a corner
+    /// of the screen. Where it is if it cannot go there.
+    fn ask_from_corner(&mut self, id: u64, question: UiCommand) {
+        if self.asks_to_stay.is_some() {
+            self.commands.push_back(question);
+            return;
+        }
+        self.cancel_closeup();
+        self.make_room();
+        self.controller.stop_gesture();
+        self.corner.start_to_ask(&mut self.controller, true);
+        self.corner_question = Some((id, Some(question)));
+    }
+
+    /// The question is off the screen, so its head can go.
+    fn is_answered(&mut self, id: u64) {
+        if self
+            .corner_question
+            .take_if(|(asked, _)| *asked == id)
+            .is_some()
+        {
+            self.corner.let_go(&mut self.controller);
+        }
     }
 
     fn stop_begging(&mut self) {
@@ -1110,6 +1146,11 @@ impl Stage {
         }
         if self.is_question_due && (self.corner.looks() || !self.corner.is_playing()) {
             self.ask_to_stay();
+        }
+        if (self.corner.looks() || !self.corner.is_playing())
+            && let Some((_, question)) = &mut self.corner_question
+        {
+            self.commands.extend(question.take());
         }
         if let Some(left) = &mut self.asks_to_stay {
             *left -= delta;

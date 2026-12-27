@@ -546,15 +546,24 @@ impl Stage {
                 text,
                 timeout_ms,
                 offers_session,
+                from_corner,
             } => {
-                self.commands.push_back(UiCommand::Ask {
+                let question = UiCommand::Ask {
                     id,
                     text,
                     timeout_ms,
                     offers_session,
-                });
+                };
+                if from_corner {
+                    self.ask_from_corner(id, question);
+                } else {
+                    self.commands.push_back(question);
+                }
             }
-            M::CloseConfirmation { id } => self.commands.push_back(UiCommand::CloseQuestion(id)),
+            M::CloseConfirmation { id } => {
+                self.is_answered(id);
+                self.commands.push_back(UiCommand::CloseQuestion(id));
+            }
             M::SpeakViseme {
                 utterance_id,
                 frames,
@@ -566,7 +575,7 @@ impl Stage {
 
 impl Stage {
     /// Whatever it does ends, so that its hands are free.
-    fn make_room(&mut self) {
+    pub(super) fn make_room(&mut self) {
         let c = &mut self.controller;
         self.corner.cancel(c);
         self.game.cancel(c);

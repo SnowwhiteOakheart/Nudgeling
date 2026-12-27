@@ -281,7 +281,7 @@ texts! {
     VoiceEric: "Männlich, lebhaft und etwas rau.", "Male, lively and a little husky.";
     VoiceUncleFu: "Männlich, tief und ruhig.", "Male, deep and calm.";
     LooksForUpdates: "Nach neuen Versionen sehen", "Look for new versions";
-    LooksForUpdatesHelp: "Sieht einmal in der Woche nach.\nEs geht um llama.cpp und CrispASR. Nudgeling fragt dich, bevor etwas geladen wird.", "Checks once a week.\nIt is about llama.cpp and CrispASR. Nudgeling asks you before anything is loaded.";
+    LooksForUpdatesHelp: "Sieht täglich nach und fragt dich.\nGeladen wird nur nach deinem Ja. Es geht um Nudgeling selbst und einmal in der Woche um llama.cpp und CrispASR, in denen die Modelle laufen. Dafür wird GitHub gefragt.", "Checks daily and asks you.\nNothing is loaded without your yes. It is about Nudgeling itself and, once a week, about llama.cpp and CrispASR, which run the models. GitHub is asked for that.";
     LookNow: "Neue Versionen", "New versions";
     LookNowHelp: "Sieht sofort nach.", "Checks right now.";
     LookNowDo: "Nachsehen", "Check";

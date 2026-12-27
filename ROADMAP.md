@@ -27,6 +27,7 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - AMD and Intel graphics cards (Vulkan); so far only NVIDIA
 - Linux on a real computer: X11 and Wayland windows, Hyprland, Plasma with the KWin script
 - Linux: the webcam, the picture of the screen through the portal, and the packed archive
+- an update of Nudgeling itself from a real release on GitHub; it needs one that is newer than the installed version
 - a real crash while a window is narrowed, and a graphics card without room for the models
 
 **Figures**

@@ -156,7 +156,12 @@ automatically. With a Vulkan build, `card = 1` in `[llm]`, `[tts]` and `[stt]` p
 
 **New versions** of both programs: once a week Nudgeling looks on GitHub, tells you what there is and how large it is, and only loads it
 after your yes. It tries the new version out, and if the models do not run in it, the old one comes back. "Check" in the area System
-looks right away; the switch above it turns the weekly look off. Programs you put somewhere else yourself are left alone.
+looks right away; the switch above it turns the look off. Programs you put somewhere else yourself are left alone.
+
+**A new version of Nudgeling itself** is looked for once a day. As long as there is one, your companion asks you once a day from a corner of
+the screen. After your yes it loads the installer, ends, is replaced and starts again; settings, memories and models stay as they are. If it
+does not work, the old version comes back and says so, and `logs\update.log` in the data folder tells why. If you unpacked Nudgeling instead
+of installing it, and on Linux, it offers to open the page with the download.
 
 If you plug in a headset or choose another output, the sound follows by itself. Windows often leaves the microphone as it was, though: choose the
 playback and the recording device yourself under "Settings" → "Voice and sound". While a chosen device is unplugged, that of the system is used.

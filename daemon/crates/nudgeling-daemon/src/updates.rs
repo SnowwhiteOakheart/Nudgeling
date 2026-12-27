@@ -5,6 +5,8 @@
 //! until the new program has proved itself. Programs that lie elsewhere are the
 //! user's own and are left alone.
 
+pub mod itself;
+
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, bail, ensure};
@@ -314,15 +316,18 @@ impl Source {
         let Some(hint) = release.assets.iter().find(|asset| asset.name == BUILD_OF) else {
             return Ok(release);
         };
-        ensure!(self.is_from(hint, kind), "a file from somewhere else");
+        ensure!(
+            self.is_from(hint, kind.repository()),
+            "a file from somewhere else"
+        );
         let build = self.read(&hint.browser_download_url).await?;
         let build = String::from_utf8(build)?.trim().to_owned();
         ensure!(numbers(&build).is_some(), "an unknown name of a build");
         self.json(&format!("{releases}/tags/{build}")).await
     }
 
-    fn is_from(&self, asset: &Asset, kind: Kind) -> bool {
-        let place = format!("{}/{}/releases/download/", self.files, kind.repository());
+    fn is_from(&self, asset: &Asset, repository: &str) -> bool {
+        let place = format!("{}/{repository}/releases/download/", self.files);
         asset.browser_download_url.starts_with(&place)
     }
 
@@ -349,7 +354,8 @@ impl Source {
             .iter()
             .map(|name| {
                 let asset = release.assets.iter().find(|asset| asset.name == *name)?;
-                let is_good = asset.sha256().is_some() && self.is_from(asset, old.kind);
+                let is_good =
+                    asset.sha256().is_some() && self.is_from(asset, old.kind.repository());
                 is_good.then(|| asset.clone())
             })
             .collect::<Option<Vec<_>>>();

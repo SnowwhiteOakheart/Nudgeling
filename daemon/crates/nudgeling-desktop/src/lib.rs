@@ -110,13 +110,25 @@ pub fn user_folders() -> Vec<std::path::PathBuf> {
 /// # Errors
 /// There is none that could be started.
 pub fn open_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    open(folder.as_os_str())
+}
+
+/// Opens the page `url` in the user's browser. Only for addresses of our own.
+///
+/// # Errors
+/// There is nothing that could be started.
+pub fn open_page(url: &str) -> std::io::Result<()> {
+    open(url.as_ref())
+}
+
+fn open(what: &std::ffi::OsStr) -> std::io::Result<()> {
     let program = if cfg!(windows) {
         "explorer"
     } else {
         "xdg-open"
     };
     std::process::Command::new(program)
-        .arg(folder)
+        .arg(what)
         .spawn()
         .map(drop)
 }

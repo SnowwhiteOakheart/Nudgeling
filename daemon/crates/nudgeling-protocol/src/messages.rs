@@ -389,7 +389,8 @@ pub enum DaemonToStage {
         /// It may look up songs on the internet.
         #[serde(default)]
         looks_up: bool,
-        /// It looks for newer versions of llama.cpp and CrispASR and asks whether to load them.
+        /// It looks for newer versions of Nudgeling, llama.cpp and CrispASR and asks
+        /// whether to load them.
         #[serde(default)]
         looks_for_updates: bool,
         /// Its voice. Missing if the speech server offers no choice.
@@ -787,6 +788,10 @@ pub enum DaemonToStage {
         /// There is a third button: yes, until the program ends.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         offers_session: bool,
+        /// It asks with a very large head from a corner of the screen, if it can
+        /// go there, and stays until the question is answered.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        from_corner: bool,
     },
 
     /// The question is answered or void: take it off the screen.

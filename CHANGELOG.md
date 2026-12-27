@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Drop a text or a picture onto your companion and choose what becomes of it: a sheet on the notepad, tasks on your list, or just a look at it.
 - Your companion reads the notepad aloud, the whole sheet or only the part you marked: press “Read aloud” or say “Read me what is on the notepad”.
 - Ask about files on your computer, for example “What does my packing list say?” or “What is in my downloads?”. Your companion reads texts, PDF and Word files and looks at pictures, after asking you. It never changes a file, and keys and password stores stay closed.
+- Nudgeling updates itself: once a day it looks for a new version. If there is one, your companion looks in from a corner of the screen with a very large head and asks you. After your yes it loads the update, starts again and tells you whether it worked.
 - New under “Privacy”: full access without asking. Your companion then looks at your screen, windows, files and, when told to, through the camera without a question, and now and then says something about what you are doing. It is off at first, warns you, and is only possible if nothing but a language model on your computer answers.
 
 ### Changed

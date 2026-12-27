@@ -107,7 +107,7 @@ pub struct Settings {
     pub makes_room: MakesRoom,
     /// It may look up a song on the internet when the user asks about it.
     pub looks_up: bool,
-    /// It looks for newer versions of llama.cpp and CrispASR and asks whether to load them.
+    /// It looks for newer versions of Nudgeling, llama.cpp and CrispASR and asks whether to load them.
     pub looks_for_updates: bool,
     /// Its voice; `None` if the speech server has none to choose from.
     pub figure_voice: Option<FigureVoice>,

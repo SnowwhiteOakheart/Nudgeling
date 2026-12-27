@@ -401,6 +401,7 @@ async fn main() -> anyhow::Result<()> {
                 voice: !no_voice,
                 tray: false,
                 watches_keys: false,
+                updates_itself: None,
             })
             .await?;
             if ending == Ending::Restart {

@@ -3,6 +3,7 @@
 use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 
+use nudgeling_daemon::updates::itself::{Way, clean_up, is_reached};
 use nudgeling_daemon::updates::{Source, question, with_updates};
 use nudgeling_daemon::voice_config::VoiceConfig;
 use nudgeling_protocol::UiLanguage;
@@ -16,6 +17,8 @@ use zip::write::SimpleFileOptions;
 
 const LLAMA: &str = "ggml-org/llama.cpp/releases";
 const CRISP: &str = "CrispStrobe/CrispASR/releases";
+const OWN: &str = "SnowwhiteOakheart/Nudgeling/releases";
+const SETUP: &str = "Nudgeling-Setup.exe";
 
 fn archive(file: &str) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
@@ -69,6 +72,13 @@ async fn github(build: &'static str) -> String {
                 json!({"tag_name": "v0.9.0", "assets": [asset]})
                     .to_string()
                     .into_bytes()
+            } else if path == format!("/repos/{OWN}/latest") {
+                let setup = asset(&base, OWN, "v1.2.0", SETUP, b"setup");
+                json!({"tag_name": "v1.2.0", "assets": [setup]})
+                    .to_string()
+                    .into_bytes()
+            } else if path.ends_with(SETUP) {
+                b"setup".to_vec()
             } else if path.ends_with(&zip) {
                 llama
             } else {
@@ -144,6 +154,42 @@ async fn leaves_alone_what_is_newer_already_or_for_another_card() {
     assert_eq!(found.expect("answer"), []);
 }
 
+#[tokio::test]
+async fn finds_and_loads_a_newer_nudgeling() {
+    let data = folder("itself");
+    let source = Source::at(&github("b200").await);
+    for current in ["1.2.0", "1.10.0", "2.0.0"] {
+        assert_eq!(source.newer_than(current).await.expect("answer"), None);
+    }
+    let new = source.newer_than("0.9.0").await.expect("answer");
+    let new = new.expect("a newer one");
+    assert_eq!(
+        (new.number.as_str(), new.way(Way::Installs)),
+        ("1.2.0", Way::Installs)
+    );
+    assert!(
+        new.question(Way::Installs, UiLanguage::De)
+            .contains("1.2.0")
+    );
+    assert!(new.page().ends_with("/releases/tag/v1.2.0"));
+
+    let cancel = CancellationToken::new();
+    let downloads = data.join("downloads");
+    std::fs::create_dir_all(&downloads).expect("folder");
+    // Somebody else's file of the same size is never started.
+    std::fs::write(downloads.join("Nudgeling-Setup-1.2.0.exe"), b"wrong").expect("file");
+    let installer = new.load(&source, &data, &cancel).await.expect("loaded");
+    assert_eq!(std::fs::read(&installer).expect("file"), b"setup");
+    std::fs::write(downloads.join("Nudgeling-Setup-1.1.0.exe.part"), b"x").expect("file");
+    clean_up(&data, "1.1.0");
+    assert!(installer.is_file(), "still newer");
+    assert_eq!(std::fs::read_dir(&downloads).expect("folder").count(), 1);
+    clean_up(&data, "1.2.0");
+    assert!(!downloads.exists());
+    assert!(is_reached("1.2.0", "1.10.0") && !is_reached("1.2.0", "1.1.9"));
+    std::fs::remove_dir_all(data).expect("cleaned");
+}
+
 /// Asks GitHub, loads nothing: `cargo test --test updates -- --ignored --nocapture`.
 #[tokio::test]
 #[ignore = "needs the internet"]
@@ -156,4 +202,8 @@ async fn github_answers_as_expected() {
     let found = source.look(&config, data).await.expect("answer");
     println!("{}", question(&found, UiLanguage::De));
     assert_eq!(found.len(), 2);
+    let new = source.newer_than("0.1.0").await.expect("answer");
+    let new = new.expect("a newer one");
+    println!("{}", new.question(Way::Installs, UiLanguage::De));
+    assert_eq!(new.way(Way::Installs), Way::Installs);
 }

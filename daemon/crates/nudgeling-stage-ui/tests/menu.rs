@@ -873,7 +873,7 @@ fn voice_switches_and_their_dependence_on_the_microphone() {
 }
 
 #[test]
-fn looks_for_updates_only_with_models() {
+fn looks_for_updates_also_without_models() {
     let mut h = open(input(), Page::System);
     switch(&mut h, "Nach neuen Versionen sehen");
     assert_eq!(
@@ -891,7 +891,7 @@ fn looks_for_updates_only_with_models() {
     let mut input = input();
     input.voice = None;
     let h = open(input, Page::System);
-    assert!(h.query_by_label("Nachsehen").is_none());
+    assert!(h.query_by_label("Nachsehen").is_some());
 }
 
 #[test]

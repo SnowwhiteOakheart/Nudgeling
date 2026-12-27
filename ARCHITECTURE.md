@@ -165,7 +165,7 @@ Dependency direction: `protocol ← desktop`, `protocol ← brain`, `protocol �
 | `lie_on_floor` | lie down on its belly at this spot of the floor |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `explore_window` | get up on that window, look down from the corner `edge`, then `descent` (`jump`, `climb`, `rope`) or back to `seat` (§4.1) |
-| `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", answered by `confirmation_answered` |
+| `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
 | `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
@@ -1053,6 +1053,11 @@ typed tools with a policy check; anything seen via camera/screen/web is untruste
    (switch `looks_for_updates`, message `look_for_updates`). Only programs in `runtimes` count, only the kind for the same graphics card, and
    only files with a SHA-256 from the repository itself. After a yes they are unpacked beside the old ones, `VoiceStack::change_programs`
    tries them out and goes back if they do not work, then `voice.toml` changes. The old folder goes with the next start.
+   Nudgeling itself (`updates/itself.rs`, same switch): once a day the latest release is compared with the own version. If it is newer the figure
+   asks from a corner of the screen, every day until it is installed; nothing is loaded without a yes. The installer needs a SHA-256 and
+   an address in the own repository. The program then ends (`Ending::Update`) and starts it with `--update`: it waits until the files are
+   free, moves the old ones aside, installs, puts the old ones back if that fails, and starts Nudgeling again, which tells how it went.
+   What went wrong stands in `logs/update.log`. A copy that was not installed, and Linux, only offer to open the page of the release.
    Typing (`windows/key_presses.rs`): raw input wakes the daemon and it **only counts**; which key it was is never fetched from
    the system, so there is nothing that could be stored. Windows only, a switch in the menu. Window titles used for remarks,
    and names of songs, are neither stored nor logged nor given to a model, and there is a switch as well. Only if the user talks about

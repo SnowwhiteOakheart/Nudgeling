@@ -87,6 +87,8 @@ pub struct Corner {
     patience: f32,
     /// It has a question and stays until [`Corner::let_go`].
     asks: bool,
+    /// It is glad to be there.
+    smiles: bool,
     pose: Option<Pose>,
     before: Option<Before>,
     rng: Rng,
@@ -137,8 +139,9 @@ impl Corner {
         self.enter(Phase::FadesOut);
     }
 
-    /// Goes there to ask something. `false` if it cannot right now.
-    pub fn start_to_ask(&mut self, c: &mut Controller) -> bool {
+    /// Goes there to ask something, with a smile if it `smiles`. `false` if it
+    /// cannot right now.
+    pub fn start_to_ask(&mut self, c: &mut Controller, smiles: bool) -> bool {
         self.cancel(c);
         if !c.is_free() {
             return false;
@@ -146,6 +149,7 @@ impl Corner {
         self.phase = Phase::Off;
         self.start(c);
         self.asks = true;
+        self.smiles = smiles;
         true
     }
 
@@ -171,6 +175,7 @@ impl Corner {
     pub fn cancel(&mut self, c: &mut Controller) {
         self.patience = 0.0;
         self.asks = false;
+        self.smiles = false;
         if !matches!(self.phase, Phase::Off | Phase::FadesIn) {
             self.come_back(c);
         }
@@ -245,7 +250,7 @@ impl Corner {
         c.space.pin(pose.window, pose.head + below);
         c.set_look_target(LookTarget::User);
         c.hold_face_up(true);
-        if !self.asks {
+        if !self.asks || self.smiles {
             c.set_expression(Expression::Happy, SMILE, 600);
         }
         c.visible = true;

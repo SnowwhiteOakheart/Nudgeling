@@ -70,6 +70,7 @@ use crate::stage_process::{self, End, Patience, StageCommand};
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
 use crate::updates;
+use crate::updates::itself::Way;
 use crate::visit::Visits;
 use crate::voice::{self, Listening, VoiceDeps, VoiceStack};
 use crate::voice_config::{PersonaConfig, VoiceConfig};
@@ -112,15 +113,20 @@ pub struct DaemonConfig {
     pub tray: bool,
     /// The keys the user chose work everywhere.
     pub watches_keys: bool,
+    /// What happens if there is a newer version; `None`: nobody looks for one.
+    pub updates_itself: Option<Way>,
 }
 
 /// Why [`run`] ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ending {
     /// The user wanted it to.
     Quit,
     /// It has to start again to go back to an older memory.
     Restart,
+    /// This installer of a newer version is to replace it, see
+    /// [`updates::itself::hand_over`].
+    Update(PathBuf),
 }
 
 /// Something dropped that waits for an answer, and the number of the question.
@@ -172,6 +178,11 @@ struct Ctx {
     loading_dances: Arc<AtomicBool>,
     /// The user asks for newer versions of the programs.
     wants_updates: Arc<Notify>,
+    /// The same for Nudgeling itself, which comes first.
+    wants_version: Arc<Notify>,
+    updates_itself: Option<Way>,
+    /// Somebody looks after the programs of the models.
+    has_models: Arc<AtomicBool>,
     settings: SharedSettings,
     /// Voice and pace of each figure.
     figure_voices: FigureVoices,
@@ -200,6 +211,8 @@ struct Ctx {
     backups: Backups,
     /// The program is to start again after the shutdown.
     restart: Arc<AtomicBool>,
+    /// It takes over after the shutdown.
+    installer: Arc<OnceLock<PathBuf>>,
     /// It only writes. Not stored: after a start it can be heard.
     muted: Arc<AtomicBool>,
     /// What it has to tell about its memory once somebody can see it.
@@ -496,6 +509,11 @@ async fn forget(ctx: &Ctx, id: i64) -> String {
 const UPDATES_LOOKED: &str = "updates_looked";
 /// Versions that did not work here, one per line.
 const UPDATES_FAILED: &str = "updates_failed";
+/// Day of the last look for a newer Nudgeling.
+const VERSION_LOOKED: &str = "version_looked";
+/// The version an installer was started for; empty once the user heard of it.
+const VERSION_TRIED: &str = "version_tried";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Starts the voice stack in the background and keeps it alive until shutdown.
 async fn voice_task(ctx: Ctx, data_dir: PathBuf, config: VoiceConfig) {
@@ -723,6 +741,7 @@ async fn watch_for_updates(
         let (config, data_dir) = (config.clone(), data_dir.clone());
         tokio::task::spawn_blocking(move || updates::clean_up(&config, &data_dir));
     }
+    ctx.has_models.store(true, Ordering::Relaxed);
     let mut not_before = None;
     loop {
         let is_wanted = tokio::select! {
@@ -740,12 +759,8 @@ async fn watch_for_updates(
             continue;
         }
         if !is_wanted {
-            let is_bad_moment = !ctx.settings().looks_for_updates
-                || not_before.is_some_and(|at| std::time::Instant::now() < at)
-                || *ctx.playing.borrow()
-                || ctx.is_hidden()
-                || ctx.life.must_be_alone(false)
-                || !ctx.life.may_chat();
+            let is_bad_moment = !ctx.may_offer_updates()
+                || not_before.is_some_and(|at| std::time::Instant::now() < at);
             let today = ZonedDateTime::now().date();
             let looked = ctx.fact(UPDATES_LOOKED).await;
             let looked = looked.and_then(|day| day.parse::<jiff::civil::Date>().ok());
@@ -774,6 +789,61 @@ async fn watch_for_updates(
             ctx.store_fact(UPDATES_LOOKED, today).await;
         } else {
             not_before = Some(std::time::Instant::now() + RETRY);
+        }
+    }
+}
+
+/// Looks once a day for a newer Nudgeling, and whenever the user wants it. The
+/// figure asks from a corner of the screen, once a day as long as there is
+/// one. Never ends.
+async fn watch_for_itself(ctx: Ctx, way: Way, data_dir: PathBuf) {
+    /// The user has just arrived.
+    const FIRST: Duration = Duration::from_secs(2 * 60);
+    const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+    /// Without a connection.
+    const RETRY: Duration = Duration::from_secs(60 * 60);
+    tokio::select! {
+        () = ctx.shutdown.cancelled() => return,
+        () = ctx.tell_of_update() => {}
+    }
+    tokio::task::spawn_blocking({
+        let data_dir = data_dir.clone();
+        move || updates::itself::clean_up(&data_dir, VERSION)
+    });
+    let mut wait = FIRST;
+    let mut not_before = None;
+    loop {
+        let is_wanted = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            () = ctx.wants_version.notified() => true,
+            () = tokio::time::sleep(wait) => false,
+        };
+        wait = LOOK_EVERY;
+        let today = ZonedDateTime::now().date().to_string();
+        if !is_wanted
+            && (!ctx.may_offer_updates()
+                || not_before.is_some_and(|at| std::time::Instant::now() < at)
+                || ctx.fact(VERSION_LOOKED).await.as_ref() == Some(&today))
+        {
+            continue;
+        }
+        let done = tokio::select! {
+            () = ctx.shutdown.cancelled() => return,
+            done = ctx.update_itself(way, &data_dir, is_wanted) => done,
+        };
+        match done {
+            Ok(true) => ctx.store_fact(VERSION_LOOKED, today).await,
+            Ok(false) => not_before = Some(std::time::Instant::now() + RETRY),
+            Err(err) => {
+                tracing::warn!("no new version: {err:#}");
+                not_before = Some(std::time::Instant::now() + RETRY);
+                if is_wanted {
+                    ctx.note((
+                        "Das hat nicht geklappt. Ich bleibe, wie ich bin.",
+                        "That did not work. I stay as I am.",
+                    ));
+                }
+            }
         }
     }
 }
@@ -1464,6 +1534,138 @@ impl Ctx {
         let language = self.settings().figure_language;
         let now = self.identity.look_key(&self.closet.outfit(), language);
         now.as_deref() == Some(look)
+    }
+
+    /// Nobody is disturbed by a question about something new.
+    fn may_offer_updates(&self) -> bool {
+        self.settings().looks_for_updates
+            && !*self.playing.borrow()
+            && !self.is_hidden()
+            && !self.life.must_be_alone(false)
+            && self.life.may_chat()
+    }
+
+    /// After an update: tells whether it worked, once somebody can see it.
+    async fn tell_of_update(&self) {
+        let tried = self.fact(VERSION_TRIED).await.unwrap_or_default();
+        if tried.is_empty() {
+            return;
+        }
+        while self.hub.connected_stages() == 0 || self.is_hidden() {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        // It has to arrive first.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        self.store_fact(VERSION_TRIED, String::new()).await;
+        let is_new = updates::itself::is_reached(&tried, VERSION);
+        tracing::info!(tried, is_new, "back after an update");
+        let ui = self.settings().ui_language;
+        let line = match (is_new, ui) {
+            (true, UiLanguage::De) => {
+                format!("Da bin ich wieder! Ich bin jetzt Version {VERSION}.")
+            }
+            (true, UiLanguage::En) => format!("Here I am again! I am version {VERSION} now."),
+            (false, _) => ui
+                .pick(
+                    "Das Aktualisieren hat nicht geklappt. Ich bin noch die alte Version.",
+                    "The update did not work. I am still the old version.",
+                )
+                .to_owned(),
+        };
+        self.life.react(Reaction {
+            line: Some(line),
+            ..Reaction::default()
+        });
+    }
+
+    /// Looks for a newer Nudgeling, asks the user from a corner of the screen
+    /// and gets it. `true` if that settles it for today.
+    async fn update_itself(
+        &self,
+        way: Way,
+        data_dir: &Path,
+        is_wanted: bool,
+    ) -> anyhow::Result<bool> {
+        /// As long as it is still talking.
+        const PATIENCE: Duration = Duration::from_secs(30);
+        let language = self.settings().ui_language;
+        let source = updates::Source::github()?;
+        let Some(new) = source.newer_than(VERSION).await? else {
+            if is_wanted && self.has_models.load(Ordering::Relaxed) {
+                // Then the programs of the models, which tells the user.
+                self.wants_updates.notify_one();
+            } else if is_wanted {
+                self.note(("Alles auf dem neuesten Stand!", "Everything is up to date!"));
+            }
+            return Ok(true);
+        };
+        tracing::info!(version = new.number, "there is a newer version");
+        if self.life.percher().is_sitting() {
+            self.life.percher().leave();
+            // Until it is down: only from there it gets to the corner.
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        self.tell_the_news(updates::itself::NewVersion::news(language));
+        let confirmer = self
+            .confirmer
+            .clone()
+            .with_patience(Duration::from_secs(120))
+            .from_corner();
+        let decision = confirmer.ask(&new.question(way, language)).await;
+        tracing::info!(decision = decision.as_str(), "a newer version");
+        match decision {
+            Decision::Accepted | Decision::AcceptedForSession => {}
+            // It asks again tomorrow.
+            Decision::Declined | Decision::TimedOut => return Ok(true),
+            Decision::NoStage => return Ok(false),
+        }
+        if new.way(way) == Way::ShowsPage {
+            nudgeling_desktop::open_page(&new.page())?;
+            return Ok(true);
+        }
+        self.note((
+            "Ich lade die neue Version nebenher. Danach bin ich kurz weg und gleich wieder da!",
+            "I load the new version meanwhile. Then I am gone for a moment and right back!",
+        ));
+        let installer = match new.load(&source, data_dir, &self.shutdown).await {
+            Ok(installer) => installer,
+            Err(err) => {
+                self.note((
+                    "Das Laden hat nicht geklappt. Ich versuche es ein andermal.",
+                    "Loading did not work. I will try another time.",
+                ));
+                return Err(err);
+            }
+        };
+        let quiet = async {
+            while self.life.is_talking() {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        };
+        let _ = tokio::time::timeout(PATIENCE, quiet).await;
+        self.store_fact(VERSION_TRIED, new.number.clone()).await;
+        self.note(("Bis gleich!", "See you in a moment!"));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let _ = self.installer.set(installer);
+        self.shutdown.cancel();
+        Ok(true)
+    }
+
+    /// Says `line` aloud if it may and can. The question stands in the bubble.
+    fn tell_the_news(&self, line: &'static str) {
+        /// By then its head is in the corner.
+        const LOOKS_IN: Duration = Duration::from_millis(1500);
+        let may_speak = self.everyday.discretion().may_speak();
+        let conversation = self.conversation.get().filter(|c| c.has_voice());
+        let Some(conversation) = conversation.filter(|_| may_speak).cloned() else {
+            return;
+        };
+        tokio::spawn(async move {
+            tokio::time::sleep(LOOKS_IN).await;
+            if let Err(err) = conversation.say(line).await {
+                tracing::warn!("cannot speak a fixed line: {err:#}");
+            }
+        });
     }
 
     /// Looks for newer versions of the programs in `config`, asks the user and
@@ -2203,6 +2405,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         .with_weather(weather.clone()),
         backups: backups.clone(),
         restart: Arc::default(),
+        installer: Arc::default(),
         muted: Arc::default(),
         news: Arc::new(Mutex::new(repair.map(|r| r.words(stored.ui_language)))),
         logs: config.data_dir.join("logs"),
@@ -2225,6 +2428,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         invitation: Arc::default(),
         loading_dances: Arc::default(),
         wants_updates: Arc::default(),
+        wants_version: Arc::default(),
+        updates_itself: config.updates_itself,
+        has_models: Arc::default(),
         runner,
         desktop,
         hub,
@@ -2344,6 +2550,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     }
     tasks.spawn(recollect_loop(ctx.clone()));
     tasks.spawn(diary_loop(ctx.clone()));
+    if let Some(way) = ctx.updates_itself {
+        tasks.spawn(watch_for_itself(ctx.clone(), way, config.data_dir.clone()));
+    }
     tasks.spawn(closet_loop(ctx.clone(), wishes));
     tasks.spawn(remote_console(ctx.clone(), commands));
     if config.console {
@@ -2367,7 +2576,9 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     ctx.everyday.stored().await;
     ctx.notepad.stored().await;
     anyhow::ensure!(!gave_up.load(Ordering::Relaxed), "the stage does not run");
-    Ok(if ctx.restart.load(Ordering::Relaxed) {
+    Ok(if let Some(installer) = ctx.installer.get() {
+        Ending::Update(installer.clone())
+    } else if ctx.restart.load(Ordering::Relaxed) {
         Ending::Restart
     } else {
         Ending::Quit
@@ -2928,6 +3139,9 @@ async fn stage_event_loop(ctx: Ctx) {
             }
             StageToDaemon::ResetCharacter => {
                 life::lock(ctx.life.companion()).forgets_character();
+            }
+            StageToDaemon::LookForUpdates if ctx.updates_itself.is_some() => {
+                ctx.wants_version.notify_one()
             }
             StageToDaemon::LookForUpdates => ctx.wants_updates.notify_one(),
             StageToDaemon::RequestDances => {

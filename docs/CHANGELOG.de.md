@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Zieh einen Text oder ein Bild auf deine Figur und wähle, was daraus wird: ein Blatt auf dem Notizblock, Aufgaben auf deiner Liste oder nur ein Blick darauf.
 - Deine Figur liest dir den Notizblock vor, das ganze Blatt oder nur den markierten Teil: Drück auf „Vorlesen“ oder sag „Lies mir vor, was auf dem Notizblock steht“.
 - Frag nach Dateien auf deinem Computer, zum Beispiel „Was steht in meiner Packliste?“ oder „Was liegt in meinen Downloads?“. Deine Figur liest Texte, PDF- und Word-Dateien und sieht sich Bilder an, nachdem sie dich gefragt hat. Sie ändert nie eine Datei, und Schlüssel und Passwortspeicher bleiben zu.
+- Nudgeling aktualisiert sich selbst: Einmal am Tag sieht es nach einer neuen Version. Gibt es eine, schaut deine Figur mit ganz großem Kopf aus einer Ecke des Bildschirms und fragt dich. Nach deinem Ja lädt sie das Update, startet neu und sagt dir, ob es geklappt hat.
 - Neu unter „Privatsphäre“: voller Zugriff ohne Nachfragen. Deine Figur sieht sich dann Bildschirm, Fenster, Dateien und auf Zuruf die Kamera ohne Rückfrage an und sagt ab und zu etwas zu dem, was du gerade machst. Das ist anfangs aus, warnt dich und geht nur, wenn ausschließlich ein Sprachmodell auf deinem Computer antwortet.
 
 ### Changed

@@ -34,6 +34,10 @@ struct Cli {
     /// Removes the program again.
     #[arg(long)]
     uninstall: bool,
+    /// Installer only: replaces the installed program as soon as it has ended
+    /// and starts it again. The program calls this by itself.
+    #[arg(long, conflicts_with = "uninstall")]
+    update: bool,
 
     /// Without any window: does what the options below say. Result in the exit
     /// code.
@@ -77,7 +81,8 @@ fn main() {
         .try_init();
     if let Err(err) = run(&cli) {
         tracing::error!("{err:#}");
-        if !cli.unattended && cli.pack.is_none() {
+        // After an update the figure tells it.
+        if !cli.unattended && cli.pack.is_none() && !cli.update {
             nudgeling_desktop::show_error("Nudgeling", &format!("{err:#}"));
         }
         std::process::exit(1);
@@ -91,6 +96,9 @@ fn run(cli: &Cli) -> anyhow::Result<()> {
     }
     if cli.uninstall {
         return uninstall(cli, &me);
+    }
+    if cli.update {
+        return update(cli, &me);
     }
     install::clean_up(&std::env::temp_dir());
     let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
@@ -140,6 +148,36 @@ fn installation(cli: &Cli, me: &Path) -> anyhow::Result<Option<Installation>> {
         on_desktop: install::is_on_desktop(&places),
         places,
     }))
+}
+
+/// Puts this version in the place of the installed one and starts what is there
+/// then, the old one if it did not work.
+fn update(cli: &Cli, me: &Path) -> anyhow::Result<()> {
+    let it = installation(cli, me)?.context("only the installer can do that")?;
+    let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
+    let done = install::update(
+        &it.payload,
+        &it.folder,
+        &it.places,
+        is_german(&data_dir),
+        install::ENDS_WITHIN,
+    );
+    let program = it.folder.join(install::PROGRAM);
+    if !cli.unattended
+        && let Err(err) = std::process::Command::new(&program).spawn()
+    {
+        nudgeling_desktop::show_error("Nudgeling", &format!("{}: {err}", program.display()));
+    }
+    done
+}
+
+/// What the user chose, otherwise what the system speaks.
+fn is_german(data_dir: &Path) -> bool {
+    Before::read(data_dir)
+        .settings
+        .map_or_else(nudgeling_desktop::speaks_german, |settings| {
+            settings.ui_language == UiLanguage::De
+        })
 }
 
 /// Nudgeling holds its port as long as it runs.
@@ -244,12 +282,7 @@ fn uninstall(cli: &Cli, me: &Path) -> anyhow::Result<()> {
     };
     let data_dir = cli.data_dir.clone().unwrap_or_else(default_data_dir);
     let is_inside = me.canonicalize()?.starts_with(folder.canonicalize()?);
-    let german = Before::read(&data_dir)
-        .settings
-        .map_or_else(nudgeling_desktop::speaks_german, |settings| {
-            settings.ui_language == UiLanguage::De
-        });
-    let ui = if german {
+    let ui = if is_german(&data_dir) {
         UiLanguage::De
     } else {
         UiLanguage::En

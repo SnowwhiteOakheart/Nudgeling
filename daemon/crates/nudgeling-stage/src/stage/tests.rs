@@ -666,6 +666,53 @@ fn looks_in_from_a_corner_for_the_daemon() {
 }
 
 #[test]
+fn asks_from_a_corner_for_the_daemon() {
+    let ask = |id| DaemonToStage::AskConfirmation {
+        id,
+        text: "Neue Version?".into(),
+        timeout_ms: 120_000,
+        offers_session: false,
+        from_corner: true,
+    };
+    let asks = |stage: &mut Stage, wanted| {
+        let commands = stage.take_ui_commands();
+        let mut asked = commands.iter();
+        asked.any(|c| matches!(c, UiCommand::Ask { id, .. } if *id == wanted))
+    };
+    let mut stage = stage();
+    for is_answered in [true, false] {
+        let id = 5 + u64::from(is_answered);
+        stage.on_message(ask(id));
+        run(&mut stage, 0.2);
+        assert!(!asks(&mut stage, id), "goes to its corner first");
+        run(&mut stage, 2.0);
+        assert!(asks(&mut stage, id));
+        run(&mut stage, 60.0);
+        assert!(!stage.controller.is_begging());
+        assert!(stage.ui().figure.size().y > 500.0, "waits for the answer");
+        if is_answered {
+            stage.on_ui(UiEvent::Tell(StageToDaemon::ConfirmationAnswered {
+                id,
+                accepted: true,
+                for_session: false,
+            }));
+        } else {
+            stage.on_message(DaemonToStage::CloseConfirmation { id });
+        }
+        run(&mut stage, 5.0);
+        assert!(stage.controller.is_free() && stage.ui().figure.size().y < 400.0);
+    }
+    // The other question is more important and keeps its corner.
+    stage.on_message(ask(9));
+    run(&mut stage, 3.0);
+    stage.on_ui(UiEvent::QuitWanted);
+    run(&mut stage, 3.0);
+    stage.on_message(DaemonToStage::CloseConfirmation { id: 9 });
+    run(&mut stage, 3.0);
+    assert!(stage.controller.is_begging() && stage.ui().figure.size().y > 500.0);
+}
+
+#[test]
 fn copes_without_the_daemon() {
     let mut stage = stage();
     stage.on_message(push(4));
@@ -674,6 +721,7 @@ fn copes_without_the_daemon() {
         text: "Darf ich?".into(),
         timeout_ms: 9000,
         offers_session: true,
+        from_corner: false,
     });
     run(&mut stage, 0.5);
     stage.on_disconnected();

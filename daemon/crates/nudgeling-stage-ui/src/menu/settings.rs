@@ -761,16 +761,13 @@ impl Menu {
         shortcut(&mut self.search, ui, view, KeyUse::Hide, events);
 
         self.search.group(Page::System, T::FilesAndVersions);
-        // The programs its models run in. Without models there are none.
-        if view.input.voice.is_some_and(|v| v.state != VoiceState::Off) {
-            let looks = (T::LooksForUpdates, T::LooksForUpdatesHelp);
-            self.toggle(ui, view, events, looks, settings.looks_for_updates, |c| {
-                &mut c.looks_for_updates
-            });
-            if self.deed(ui, view, (T::LookNow, T::LookNowHelp), T::LookNowDo) {
-                self.close(events);
-                events.push(UiEvent::UpdatesRequested);
-            }
+        let looks = (T::LooksForUpdates, T::LooksForUpdatesHelp);
+        self.toggle(ui, view, events, looks, settings.looks_for_updates, |c| {
+            &mut c.looks_for_updates
+        });
+        if self.deed(ui, view, (T::LookNow, T::LookNowHelp), T::LookNowDo) {
+            self.close(events);
+            events.push(UiEvent::UpdatesRequested);
         }
         if self.deed(ui, view, (T::DataFolder, T::DataFolderHelp), T::Open) {
             self.close(events);

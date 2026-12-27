@@ -75,6 +75,7 @@ pub struct Confirmer {
     one_at_a_time: Arc<Mutex<()>>,
     /// What the user agreed to until the program ends. Never stored.
     lasting: Arc<std::sync::Mutex<HashSet<Lasting>>>,
+    from_corner: bool,
 }
 
 /// What the user can agree to once for as long as the program runs.
@@ -107,7 +108,15 @@ impl Confirmer {
             next_id: Arc::new(AtomicU64::new(1)),
             one_at_a_time: Arc::default(),
             lasting: Arc::default(),
+            from_corner: false,
         }
+    }
+
+    /// The figure asks with a very large head from a corner of the screen.
+    #[must_use]
+    pub const fn from_corner(mut self) -> Self {
+        self.from_corner = true;
+        self
     }
 
     /// Waits only this long for an answer.
@@ -155,6 +164,7 @@ impl Confirmer {
             id,
             text: question.to_owned(),
             offers_session,
+            from_corner: self.from_corner,
             timeout_ms: u32::try_from(self.patience.as_millis()).unwrap_or(u32::MAX),
         });
         let _open = OpenQuestion { hub: &self.hub, id };

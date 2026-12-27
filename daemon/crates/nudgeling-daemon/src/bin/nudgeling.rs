@@ -19,6 +19,7 @@ use nudgeling_daemon::app::{self, DaemonConfig, Ending};
 use nudgeling_daemon::crash;
 use nudgeling_daemon::paths::default_data_dir;
 use nudgeling_daemon::stage_process::StageCommand;
+use nudgeling_daemon::updates::itself::{self, Way};
 use nudgeling_desktop::Autostart;
 use nudgeling_protocol::DEFAULT_IPC_PORT;
 use tracing_subscriber::EnvFilter;
@@ -59,9 +60,10 @@ fn main() {
         return;
     }
     crash::watch_panics(logs.clone(), "nudgeling");
-    let ended = run(&cli, data_dir, &logs).and_then(|ending| match ending {
+    let ended = run(&cli, data_dir.clone(), &logs).and_then(|ending| match ending {
         Ending::Quit => Ok(()),
         Ending::Restart => start_again(),
+        Ending::Update(installer) => hand_over(&installer, &data_dir, &logs),
     });
     if let Err(err) = ended {
         tracing::error!("{err:#}");
@@ -79,6 +81,32 @@ fn start_again() -> anyhow::Result<()> {
         .spawn()
         .context("cannot start again")?;
     Ok(())
+}
+
+/// The installer of the new version goes on from here. If it does not start,
+/// this version comes back and says so.
+fn hand_over(installer: &Path, data_dir: &Path, logs: &Path) -> anyhow::Result<()> {
+    let exe = std::env::current_exe()?;
+    let folder = exe.parent().context("no folder")?;
+    let log = logs.join("update.log");
+    itself::hand_over(installer, folder, data_dir, &log).or_else(|err| {
+        tracing::error!(%err, "the installer does not start");
+        start_again()
+    })
+}
+
+/// Whether the installer put this program where it is.
+#[cfg(windows)]
+fn is_installed() -> bool {
+    let listed = nudgeling_desktop::windows::installed::listed_folder("Nudgeling");
+    let exe = std::env::current_exe().and_then(std::fs::canonicalize).ok();
+    let listed = listed.and_then(|folder| folder.canonicalize().ok());
+    listed.is_some_and(|folder| exe.is_some_and(|exe| exe.parent() == Some(&folder)))
+}
+
+#[cfg(not(windows))]
+const fn is_installed() -> bool {
+    false
 }
 
 /// On the first start the setup assistant comes first; it starts this program
@@ -111,6 +139,13 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
     let exe = std::env::current_exe()?;
     let stage = StageCommand::find(&exe, cli.port, logs)
         .context("`nudgeling-stage` is missing beside the program")?;
+    let updates_itself = if cli.unattended {
+        None
+    } else if is_usual && cli.port == DEFAULT_IPC_PORT && is_installed() {
+        Some(Way::Installs)
+    } else {
+        Some(Way::ShowsPage)
+    };
     let stage = if cli.unattended {
         stage.headless()
     } else {
@@ -128,6 +163,7 @@ async fn run(cli: &Cli, data_dir: PathBuf, logs: &Path) -> anyhow::Result<Ending
         autostart: is_usual.then(|| Autostart::new("Nudgeling")),
         tray: !cli.unattended,
         watches_keys: !cli.unattended,
+        updates_itself,
     })
     .await
 }

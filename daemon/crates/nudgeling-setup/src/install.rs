@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 use nudgeling_desktop::Autostart;
@@ -236,6 +237,89 @@ pub fn install(
     Ok(true)
 }
 
+/// In the folder of the program: its files while an update replaces them.
+const ASIDE: &str = ".before-update";
+/// The program has so long to end before an update.
+pub const ENDS_WITHIN: Duration = Duration::from_secs(60);
+
+/// Replaces the installed program in `folder` with `payload` as soon as it has
+/// ended. If anything goes wrong all of the old files are back. Shortcuts stay
+/// as they are.
+///
+/// # Errors
+/// Nothing is installed there, the program does not end `within` that time, or
+/// see [`install`].
+pub fn update(
+    payload: &Payload,
+    folder: &Path,
+    places: &Places,
+    is_german: bool,
+    within: Duration,
+) -> anyhow::Result<()> {
+    ensure!(
+        is_installed(folder),
+        "no installation in {}",
+        folder.display()
+    );
+    let mut names = listed(folder);
+    wait_until_ended(folder, &names, within)?;
+    let aside = folder.join(ASIDE);
+    if aside.exists() {
+        std::fs::remove_dir_all(&aside)?;
+    }
+    names.push(LIST.into());
+    let done = move_all(&names, folder, &aside).and_then(|()| {
+        let on_desktop = is_on_desktop(places);
+        let cancel = CancellationToken::new();
+        install(payload, folder, places, on_desktop, is_german, &cancel).map(drop)
+    });
+    if let Err(err) = done {
+        move_all(&names, &aside, folder).context("the old version is not back")?;
+        let _ = std::fs::remove_dir_all(&aside);
+        return Err(err);
+    }
+    if let Err(err) = std::fs::remove_dir_all(&aside) {
+        tracing::warn!(%err, "files of the old version stay");
+    }
+    Ok(())
+}
+
+/// Moves what there is of `names`, over what is there.
+fn move_all(names: &[PathBuf], from: &Path, to: &Path) -> anyhow::Result<()> {
+    for name in names {
+        let (old, new) = (from.join(name), to.join(name));
+        if !old.exists() {
+            continue;
+        }
+        if let Some(parent) = new.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&old, &new).with_context(|| format!("cannot move {}", old.display()))?;
+    }
+    Ok(())
+}
+
+/// A program that runs lets nobody write into its file. Appending would be
+/// allowed, and so would be moving it.
+fn wait_until_ended(folder: &Path, names: &[PathBuf], within: Duration) -> anyhow::Result<()> {
+    let until = Instant::now() + within;
+    for name in names {
+        let path = folder.join(name);
+        if path.extension().is_none_or(|kind| kind != "exe") || !path.exists() {
+            continue;
+        }
+        while let Err(err) = File::options().write(true).open(&path) {
+            ensure!(
+                Instant::now() < until,
+                "{} is still in use: {err}",
+                path.display()
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    Ok(())
+}
+
 fn write_list(folder: &Path, names: &[&PathBuf]) -> anyhow::Result<()> {
     let mut list = File::create(folder.join(LIST))?;
     for name in names {
@@ -358,6 +442,8 @@ pub fn uninstall(folder: &Path, places: &Places) -> anyhow::Result<()> {
         remove_file(&path).with_context(|| format!("cannot remove {}", path.display()))?;
     }
     std::fs::remove_file(folder.join(LIST))?;
+    // What an update could not remove.
+    let _ = std::fs::remove_dir_all(folder.join(ASIDE));
     let mut folders: Vec<PathBuf> = folders.into_iter().collect();
     folders.sort_by_key(|f| std::cmp::Reverse(f.components().count()));
     for inside in folders {
@@ -545,6 +631,73 @@ mod tests {
         assert_eq!(files_in(&base.join("start-menu")).expect("menu").len(), 0);
         assert_eq!(files_in(&base.join("desktop")).expect("desktop").len(), 0);
         assert!(uninstall(&folder, &places).is_err(), "nothing there");
+        std::fs::remove_dir_all(base).expect("cleaned");
+    }
+
+    #[test]
+    fn an_update_replaces_all_or_nothing() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
+        let base = std::env::temp_dir().join(format!("nudgeling-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let key = format!("Nudgeling-update-test-{}", std::process::id());
+        let places = Places::inside(&base, &key);
+        let (dist, folder) = (base.join("dist"), base.join("Nudgeling"));
+        write(&base, &[("tool.exe", "tool")]);
+        let version = |name: &str| {
+            write(&dist, &[(PROGRAM, name), (ASSISTANT, "a")]);
+            let setup = base.join("setup.exe");
+            pack(&base.join("tool.exe"), &dist, &setup).expect("packed");
+            payload(&setup).expect("read").expect("installer")
+        };
+        let program = || std::fs::read_to_string(folder.join(PROGRAM)).expect("file");
+        let soon = Duration::from_millis(300);
+        write(&dist, &[("old.dll", "old")]);
+        let first = version("1");
+        assert!(update(&first, &folder, &places, true, soon).is_err());
+        assert!(!folder.exists(), "nothing was installed");
+        let cancel = CancellationToken::new();
+        assert!(install(&first, &folder, &places, false, true, &cancel).expect("installed"));
+        write(&folder, &[("avatars/mine.vrm", "mine")]);
+        std::fs::remove_file(dist.join("old.dll")).expect("removed");
+        let mut second = version("2");
+
+        // As the system holds the file of a program that runs.
+        let runs = File::options()
+            .read(true)
+            .share_mode(1)
+            .open(folder.join(PROGRAM));
+        assert!(update(&second, &folder, &places, true, soon).is_err());
+        drop(runs.expect("open"));
+        assert_eq!(program(), "1");
+        let ping = Path::new(r"C:\Windows\System32\PING.EXE");
+        let running = base.join("running.exe");
+        std::fs::copy(ping, &running).expect("copied");
+        let mut child = std::process::Command::new(&running)
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("started");
+        let names = ["running.exe".into()];
+        assert!(wait_until_ended(&base, &names, soon).is_err());
+        child.kill().expect("ended");
+        child.wait().expect("ended");
+        wait_until_ended(&base, &names, Duration::from_secs(5)).expect("free");
+
+        let whole = second.archive.clone();
+        second.archive.truncate(whole.len() / 2);
+        assert!(update(&second, &folder, &places, true, soon).is_err());
+        assert_eq!(program(), "1");
+        assert!(folder.join("old.dll").is_file() && is_installed(&folder));
+        assert!(!folder.join(ASIDE).exists());
+
+        second.archive = whole;
+        update(&second, &folder, &places, true, soon).expect("updated");
+        assert_eq!(program(), "2");
+        assert!(!folder.join("old.dll").exists() && !folder.join(ASIDE).exists());
+        assert!(folder.join("avatars/mine.vrm").is_file(), "the user's own");
+        assert!(!is_on_desktop(&places), "as before");
+        uninstall(&folder, &places).expect("removed");
         std::fs::remove_dir_all(base).expect("cleaned");
     }
 

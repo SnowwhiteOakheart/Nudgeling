@@ -50,8 +50,9 @@ authority**. Key protections (documented in detail in
 - **Restricted app launching:** only entries from the user's allowlist or
   Windows Start menu may be launched, with rate limiting and no model-supplied
   command-line arguments.
-- **Verified runtime downloads:** updates for `llama.cpp` and `CrispASR` are
-  checked against SHA-256 checksums before use.
+- **Verified downloads:** updates for Nudgeling itself, `llama.cpp` and
+  `CrispASR` are loaded only after the user agrees, only from their own
+  repositories on GitHub, and checked against SHA-256 checksums before use.
 
 ### Out of scope / expected trust boundaries
 

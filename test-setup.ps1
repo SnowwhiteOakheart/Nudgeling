@@ -54,11 +54,23 @@ try {
             Start-Sleep -Milliseconds 200
         }
         Test-That ([bool](Select-String 'stage connected' $log -Quiet)) 'the installed program starts'
+        # An update waits until the program has ended.
+        Set-Content "$folder\LICENSE" 'old'
+        $update = Start-Process $setup -PassThru -RedirectStandardError "$base\update.txt" -ArgumentList "--update $places --folder `"$folder`""
+        $null = $update.Handle
+        Start-Sleep 2
+        Test-That (-not $update.HasExited -and (Get-Content "$folder\LICENSE" -TotalCount 1) -eq 'old') 'an update waits for the program'
         $stage = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id) and Name='nudgeling-stage.exe'"
     } finally {
         if (-not $app.HasExited) { Stop-Process -Id $app.Id }
         if ($stage) { Stop-Process -Id $stage.ProcessId -ErrorAction SilentlyContinue }
     }
+
+    $ended = $update.WaitForExit(90000)
+    if (-not $ended) { Stop-Process -Id $update.Id }
+    Test-That ($ended -and $update.ExitCode -eq 0 -and (Get-Content "$folder\LICENSE" -TotalCount 1) -ne 'old') 'and then replaces it'
+    Test-That (-not (Test-Path "$folder\.before-update") -and (Test-Path "$folder\Nudgeling.exe")) 'without leaving the old files'
+    if ($update.ExitCode -ne 0) { Get-Content "$base\update.txt" | Select-Object -Last 5 | Write-Host }
 
     $code = Invoke-Hidden "$folder\nudgeling-setup.exe" "--uninstall $places"
     $until = (Get-Date).AddSeconds(15)
