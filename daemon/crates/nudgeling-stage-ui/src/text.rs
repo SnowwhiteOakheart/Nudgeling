@@ -96,6 +96,7 @@ texts! {
     CardsTotal: "Deine Karten: {total}", "Your cards: {total}";
     CardsWish: "Was soll als Nächstes kommen?", "What has to come next?";
     CardsDraw: "Ziehen", "Draw";
+    CardsStock: "Kartenstapel", "Stock of cards";
     CardsDrawMany: "{count} ziehen", "Draw {count}";
     CardsKeep: "Behalten", "Keep it";
     CardsHit: "Noch eine Karte", "Another card";

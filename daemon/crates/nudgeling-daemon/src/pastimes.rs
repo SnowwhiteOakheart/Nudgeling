@@ -20,6 +20,12 @@ const WAY_TO_THE_SEAT: Duration = Duration::from_secs(40);
 /// It stays seated a little after fishing.
 const PACK_UP: Duration = Duration::from_secs(20);
 
+/// So long before the end of fishing something bites. It winds that in and then
+/// shows it.
+const HAUL: Duration = Duration::from_secs(8);
+/// It still shows it while it speaks about it.
+const SHOWS_CATCH: Duration = Duration::from_secs(5);
+
 /// Shortly before the end it is still busy with it.
 const LAST_MOMENTS: Duration = Duration::from_secs(3);
 
@@ -35,6 +41,10 @@ struct Current {
     begun: Option<Instant>,
     length: Duration,
     is_photographed: bool,
+    /// Something is at the hook.
+    is_hooked: bool,
+    /// Its time is over and it was told; it only shows its catch.
+    is_done: bool,
 }
 
 impl Current {
@@ -156,6 +166,8 @@ impl Pastimes {
             begun,
             length,
             is_photographed: false,
+            is_hooked: false,
+            is_done: false,
         };
         *self.lock() = Some(current);
         if begun.is_some() {
@@ -177,13 +189,27 @@ impl Pastimes {
         if let Some(begun) = current.begun {
             self.hub.send(DaemonToStage::StopActivity);
             // Asleep it rests all the time, not only at the end.
-            if current.activity != Activity::Sleep {
-                let share = begun.elapsed().as_secs_f32() / current.length.as_secs_f32().max(1.0);
-                let now = Now::at(&jiff::ZonedDateTime::now());
-                words = life::lock(&self.companion).pastime_done(now, current.activity, share);
+            if current.activity != Activity::Sleep && !current.is_done {
+                words = self.words_about(current, begun);
             }
         }
         Some((current.activity, words))
+    }
+
+    fn words_about(&self, current: Current, begun: Instant) -> Option<Reaction> {
+        let share = begun.elapsed().as_secs_f32() / current.length.as_secs_f32().max(1.0);
+        let now = Now::at(&jiff::ZonedDateTime::now());
+        life::lock(&self.companion).pastime_done(now, current.activity, share)
+    }
+
+    /// Something bites, once.
+    fn hooks(&self) {
+        let is_new = (self.lock().as_mut())
+            .is_some_and(|current| !std::mem::replace(&mut current.is_hooked, true));
+        if is_new {
+            let catch = life::lock(&self.companion).hooks();
+            self.hub.send(DaemonToStage::LandCatch { catch });
+        }
     }
 
     /// A new stage does not know yet what it does.
@@ -233,11 +259,29 @@ impl Pastimes {
             self.stop();
             return None;
         }
+        self.goes_on(current, begun)
+    }
+
+    /// The part of [`Self::tick`] for something that has begun.
+    fn goes_on(&self, current: Current, begun: Instant) -> Option<Reaction> {
+        let fishes = current.activity == Activity::Fish;
+        if fishes && begun.elapsed() + HAUL >= current.length {
+            self.hooks();
+        }
         // When it wakes up is up to the companion.
         if current.is_open_ended() || begun.elapsed() < current.length {
             if begun.elapsed() + LAST_MOMENTS >= current.length {
                 self.photographs(current.activity);
             }
+            return None;
+        }
+        if fishes && !current.is_done {
+            if let Some(current) = self.lock().as_mut() {
+                current.is_done = true;
+            }
+            return self.words_about(current, begun);
+        }
+        if fishes && begun.elapsed() < current.length + SHOWS_CATCH {
             return None;
         }
         self.end()?.1
@@ -306,6 +350,55 @@ mod tests {
         tokio::time::advance(length).await;
         assert!(pastimes.tick().is_some_and(|r| r.line.is_some()));
         assert_eq!(pastimes.doing(), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn shows_what_it_caught_before_it_puts_the_rod_away() {
+        let pastimes = pastimes();
+        let mut stage = pastimes.hub.subscribe_commands();
+        let length = Duration::from_secs(60);
+        // As if it sat on a window.
+        let begin = || {
+            *pastimes.lock() = Some(Current {
+                activity: Activity::Fish,
+                at: None,
+                show: None,
+                asked: Instant::now(),
+                begun: Some(Instant::now()),
+                length,
+                is_photographed: true,
+                is_hooked: false,
+                is_done: false,
+            });
+        };
+        begin();
+        let fish = |c: &Pastimes| {
+            let current = (*c.lock()).expect("fishes");
+            c.goes_on(current, current.begun.expect("fishes"))
+        };
+        assert_eq!(fish(&pastimes), None);
+        assert!(stage.try_recv().is_err(), "nothing bites yet");
+        tokio::time::advance(length - HAUL).await;
+        assert_eq!(fish(&pastimes), None);
+        assert_eq!(fish(&pastimes), None);
+        let Ok(DaemonToStage::LandCatch { catch }) = stage.try_recv() else {
+            panic!("nothing bites");
+        };
+        assert!(stage.try_recv().is_err(), "only once");
+        tokio::time::advance(HAUL).await;
+        assert!(fish(&pastimes).is_some_and(|r| r.line.is_some()));
+        // What was shown is what it keeps.
+        let kind = nudgeling_protocol::Catch::ALL
+            .iter()
+            .position(|c| *c == catch);
+        let count = |kind| life::lock(&pastimes.companion).state().catches.count(kind);
+        assert_eq!(count(kind.expect("a kind")), 1);
+        assert_eq!(fish(&pastimes), None);
+        assert_eq!(pastimes.doing(), Some(Activity::Fish), "still shows it");
+        tokio::time::advance(SHOWS_CATCH).await;
+        assert_eq!(fish(&pastimes), None);
+        assert_eq!(pastimes.doing(), None);
+        assert_eq!(count(kind.expect("a kind")), 1, "not twice");
     }
 
     #[tokio::test]

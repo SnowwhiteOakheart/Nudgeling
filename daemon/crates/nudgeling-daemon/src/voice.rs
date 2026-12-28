@@ -1416,7 +1416,7 @@ fn listen<M: Send + 'static>(
                             // An answer is as loud as ever.
                             drop(moment);
                             let is_meant = lock(&wake_word).accepts(&text, ended);
-                            let is_meant = is_meant || conversation.is_for_door(&text);
+                            let is_meant = is_meant || conversation.is_awaited(&text);
                             heed.settle(&conversation, is_meant);
                             if !is_meant {
                                 tracing::debug!("not called by name");

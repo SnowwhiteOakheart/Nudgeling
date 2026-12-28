@@ -955,10 +955,10 @@ impl Conversation {
         self.talk.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// See [`Reflexes::is_for_door`].
+    /// See [`Reflexes::is_awaited`].
     #[must_use]
-    pub fn is_for_door(&self, text: &str) -> bool {
-        self.reflexes.is_for_door(text)
+    pub fn is_awaited(&self, text: &str) -> bool {
+        self.reflexes.is_awaited(text)
     }
 
     /// What the figure is called.

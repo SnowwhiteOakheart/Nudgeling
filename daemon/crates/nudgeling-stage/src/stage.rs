@@ -14,8 +14,8 @@ use nudgeling_figure::rig::{Prop, Rig};
 use nudgeling_figure::thing::Thing;
 use nudgeling_figure::{Gesture, SHOES};
 use nudgeling_protocol::{
-    CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect, StageGame,
-    StageToDaemon, TouchZone, UiLanguage, WindowId,
+    CardPick, CarryState, DaemonToStage, MouseButton, PROTOCOL_VERSION, ScreenPoint, ScreenRect,
+    StageGame, StageToDaemon, TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_stage_ui::InspectTarget;
 use nudgeling_stage_ui::Page;
@@ -509,7 +509,7 @@ impl Stage {
         self.ui.online = false;
         self.ui.charades = None;
         self.ui.cards = None;
-        self.pastime.set_cards(None);
+        self.pastime.set_cards(None, UiLanguage::default());
         self.ui.dropped = None;
         self.tells_clicks = false;
         self.streamed_pointer = None;
@@ -607,6 +607,11 @@ impl Stage {
                     }
                 }
                 if button == MouseButton::Left {
+                    if let Some(step) = self.pastime.draws_at(at) {
+                        let pick = CardPick::Draw;
+                        self.outgoing.push(StageToDaemon::CardMove { step, pick });
+                        return;
+                    }
                     if self.ball.hit(at, c) || self.rhythm.click(self.groove.beat()) {
                         return;
                     }
@@ -770,13 +775,18 @@ impl Stage {
         self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
     }
 
+    /// Language of the program's own texts.
+    fn language(&self) -> UiLanguage {
+        match self.ui.settings {
+            Some(DaemonToStage::StageSettings { ui_language, .. }) => ui_language,
+            _ => UiLanguage::default(),
+        }
+    }
+
     fn ask_to_stay(&mut self) {
         self.is_question_due = false;
         self.asks_to_stay = Some(QUIT_QUESTION_MS as f32 / 1000.0);
-        let language = match self.ui.settings {
-            Some(DaemonToStage::StageSettings { ui_language, .. }) => ui_language,
-            _ => UiLanguage::default(),
-        };
+        let language = self.language();
         self.commands.push_back(UiCommand::Ask {
             id: QUIT_QUESTION,
             text: language
@@ -1500,10 +1510,12 @@ impl Stage {
         let food = self.ui.food.map(|food| food.rect());
         let ball = self.ball.target(&self.controller);
         let hands = self.hands.targets(&self.controller);
+        let window = self.controller.space.window().min;
         let panels: Vec<Rect> = (self.panels.iter().copied())
             .chain(ball)
             .chain(self.rhythm.target(&self.controller))
             .chain(hands)
+            .chain(self.pastime.stock().map(|stock| stock.moved(-window)))
             .collect();
         let told = self.clicks.update(
             delta,

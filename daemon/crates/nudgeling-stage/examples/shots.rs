@@ -6,7 +6,7 @@ use std::path::Path;
 use egui::Event;
 use glam::Vec2;
 use nudgeling_figure::Gesture;
-use nudgeling_protocol::{MouseButton, ScreenRect};
+use nudgeling_protocol::{Food, MouseButton, ScreenRect};
 use nudgeling_stage::app::painter::Painter;
 use nudgeling_stage::controller::Fate;
 use nudgeling_stage::ui_model::UiEvent;
@@ -110,9 +110,21 @@ fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
         table["top"] = json!({"kind": "wild"});
         table["wish"] = json!({"kind": "paint", "paint": "green"});
     }
+    if let Some(number) = (0..=9).find(|n| part(&format!("n{n}"))) {
+        table["top"] = blue(number);
+        table["wish"] = serde_json::Value::Null;
+    }
+    if part("four") {
+        table["top"] = json!({"kind": "wild_four"});
+    }
     if part("mau") {
         table["game"] = "mau_mau".into();
         table["top"] = french("spades", "jack");
+        for rank in ["seven", "ten", "queen", "king"] {
+            if part(rank) {
+                table["top"] = french("hearts", rank);
+            }
+        }
         table["wish"] = json!({"kind": "suit", "suit": "hearts"});
         held = vec![
             french("hearts", "seven"),
@@ -188,6 +200,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         match scene {
             "idle" => {}
+            // "eats_<apple|cake|onigiri|tea>@s": what the user gave it.
+            what if what.starts_with("eats_") => {
+                let (food, at) = what[5..].split_once('@').unwrap_or((&what[5..], "1"));
+                let food = match food {
+                    "apple" => Food::Apple,
+                    "cake" => Food::Cake,
+                    "tea" => Food::Tea,
+                    _ => Food::Onigiri,
+                };
+                s.stage.on_ui(UiEvent::FoodChosen(food));
+                s.play(at.parse::<f32>()?);
+            }
             // What it sees in the mirror; both formats that windows have.
             "portrait" => {
                 s.tell(json!({"type": "request_portrait"}))?;
@@ -748,6 +772,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 s.play(at.parse::<f32>()?);
             }
+            // "lands_<catch>@s": winds it in, so long after the bite.
+            lands if lands.starts_with("lands_") => {
+                let (catch, at) = lands[6..].split_once('@').unwrap_or((&lands[6..], "6"));
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}}))?;
+                s.play(8.0);
+                s.tell(json!({"type": "start_activity", "activity": "fish"}))?;
+                s.play(3.0);
+                s.tell(json!({"type": "land_catch", "catch": catch}))?;
+                s.play(at.parse::<f32>()?);
+            }
             "cup" | "rod" => {
                 let activity = if name == "cup" { "tea" } else { "fish" };
                 s.tell(json!({"type":"start_activity","activity":activity}))?;
@@ -806,7 +840,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             // "cards_mau@s", "cards_last@s", "cards_black@s": so long after "_plays",
             // "_draws", "_stands" or "_user" (who plays then); "_pair" with a visitor,
-            // "_alone" without the user, "_big" twice as large.
+            // "_alone" without the user, "_big" twice as large; "_n7", "_four", "_queen" lie on top.
             game if game.starts_with("cards") => {
                 let (what, at) = game.split_once('@').unwrap_or((game, "3"));
                 let part = |name: &str| what.split('_').any(|part| part == name);

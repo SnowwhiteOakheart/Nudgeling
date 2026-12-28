@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::alarms::{AlarmWish, ClockTime};
+use nudgeling_brain::companion::friends::cards::wants_card;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hearing;
 use nudgeling_brain::companion::lines::{self, Topic, fill};
@@ -20,8 +21,8 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, CardGame, CharadesPick, DaemonToStage, Expression, Gesture, Language, Shown,
-    Together, UiLanguage,
+    Activity, CardGame, CardPick, CharadesPick, DaemonToStage, Expression, Gesture, Language,
+    Shown, Together, UiLanguage,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -239,11 +240,48 @@ impl Reflexes {
         self
     }
 
-    /// Whether `text` answers somebody at the door: then the figure is meant
-    /// without being called by its name.
+    /// Whether `text` answers somebody at the door or says how the user goes on
+    /// in blackjack: then the figure is meant without being called by its name.
     #[must_use]
-    pub fn is_for_door(&self, text: &str) -> bool {
-        self.door.understands(text, &self.languages()).is_some()
+    pub fn is_awaited(&self, text: &str) -> bool {
+        self.door.understands(text, &self.languages()).is_some() || self.card_call(text).is_some()
+    }
+
+    /// Whether the user, whose turn it is in blackjack, asks for another card,
+    /// and at which step.
+    fn card_call(&self, text: &str) -> Option<(u32, bool)> {
+        let cards = self.games().cards.clone();
+        let step = cards.waits_for_words()?;
+        let text = self.identity.called_as_usual(text);
+        let mut languages = self.languages().into_iter();
+        let wants = languages.find_map(|language| wants_card(&text, language))?;
+        Some((step, wants))
+    }
+
+    /// Deals the user another card in blackjack, or goes on itself.
+    fn deals_on(&self, text: &str) -> Option<Handled> {
+        let (step, wants) = self.card_call(text)?;
+        let (pick, what, note) = if wants {
+            (
+                CardPick::Draw,
+                Say::DealsOneMore,
+                "You play blackjack and deal. The user asked for another card and you are just \
+                 dealing it. Say so in one very short sentence. You do not know the card yet, so \
+                 name neither card nor points.",
+            )
+        } else {
+            (
+                CardPick::Pass,
+                Say::TakesOver,
+                "You play blackjack and deal. The user has enough and takes no more cards, now it \
+                 is your turn. Say so in one very short sentence, without cards or points.",
+            )
+        };
+        self.hub.picks_card(step, pick);
+        Some(Handled {
+            for_model: ForModel::Note(note.to_owned()),
+            line: life::lock(&self.companion).visit_words(what),
+        })
     }
 
     /// The game of cards that is going on, for the model.
@@ -475,6 +513,9 @@ impl Reflexes {
     /// Plays along or moves if `text` asks for it.
     pub fn play_or_move(&self, text: &str) -> Option<Handled> {
         if let Some(handled) = self.answers_door(text) {
+            return Some(handled);
+        }
+        if let Some(handled) = self.deals_on(text) {
             return Some(handled);
         }
         let language = self.language();
@@ -2252,6 +2293,59 @@ mod tests {
         it.settings.change(|s| s.ui_language = UiLanguage::En);
         assert!(it.play_or_move("Let's play guess the number").is_some());
         assert!(it.play_or_move("Flip a coin").is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn blackjack_is_played_by_talking() {
+        use crate::card_table::{Player, Table};
+        use nudgeling_protocol::CardPlayer;
+        let it = reflexes();
+        for text in ["Noch eine", "Genug"] {
+            assert!(!it.is_awaited(text), "nobody plays");
+        }
+        let player = |who| Player { who, name: None };
+        let everybody = || vec![player(CardPlayer::Host), player(CardPlayer::User)];
+        let (cards, hub) = (it.games().cards.clone(), it.hub.clone());
+        let deal =
+            |game, seed| Table::deal(cards.clone(), game, everybody(), hub.clone(), None, seed);
+        let held = || {
+            let table = match cards.message() {
+                Some(DaemonToStage::CardTable { table: Some(table) }) => table,
+                other => panic!("no table: {other:?}"),
+            };
+            let count = table.hand.as_ref().map_or(0, |hand| hand.cards.len());
+            (count, table.turn)
+        };
+        let user = Some(CardPlayer::User);
+        // Somebody may have 21 at once or after a card.
+        let mut stood = 0;
+        for seed in 0..8 {
+            let mut table = deal(CardGame::Blackjack, seed);
+            if held() != (2, user) {
+                continue;
+            }
+            assert!(it.is_awaited("Ich will noch eine ziehen"));
+            assert!(!it.is_awaited("Wie geht es dir?"));
+            let said = it
+                .play_or_move("Ich will noch eine ziehen")
+                .expect("a card");
+            assert!(!said.line.is_empty());
+            table.next().await;
+            assert_eq!(held().0, 3, "one more card");
+            if held().1 != user {
+                continue;
+            }
+            it.play_or_move("Nein, genug!").expect("it goes on");
+            table.next().await;
+            assert_eq!(held().0, 3, "no more cards");
+            assert_ne!(held().1, user);
+            assert!(!it.is_awaited("Noch eine"), "too late");
+            stood += 1;
+        }
+        assert!(stood > 0);
+        // The other games are played with the mouse.
+        let _table = deal(CardGame::MauMau, 1);
+        assert!(!it.is_awaited("Noch eine"));
     }
 
     #[test]

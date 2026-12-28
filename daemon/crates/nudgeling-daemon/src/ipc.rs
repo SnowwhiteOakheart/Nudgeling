@@ -16,7 +16,7 @@ use std::time::Duration;
 use anyhow::{Context, bail, ensure};
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use nudgeling_protocol::codec::{Codec, Frame, JsonCodec};
-use nudgeling_protocol::{DaemonToStage, PROTOCOL_VERSION, StageToDaemon};
+use nudgeling_protocol::{CardPick, DaemonToStage, PROTOCOL_VERSION, StageToDaemon};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio_tungstenite::accept_hdr_async;
@@ -132,6 +132,12 @@ impl StageHub {
     #[cfg(test)]
     pub(crate) fn pretend_stage(&self) {
         self.connected.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The user said what could have been clicked on the stage as well.
+    pub(crate) fn picks_card(&self, step: u32, pick: CardPick) {
+        let message = StageToDaemon::CardMove { step, pick };
+        self.publish_event(StageEvent { client: 0, message });
     }
 
     /// As if a stage had sent this.

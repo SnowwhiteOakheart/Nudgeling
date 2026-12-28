@@ -155,15 +155,21 @@ impl Cards {
                         ui.set_width(WIDTH);
                         ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
                         head(ui, &view);
+                        let can_draw = self.sent.is_none() && table.user_may_draw();
+                        let mut draws = false;
                         seats(ui, &view);
                         if table.game == CardGame::Blackjack {
                             dealer(ui, &view);
                         } else {
-                            pile(ui, &view);
+                            draws = pile(ui, &view, can_draw);
                         }
                         let (words, color) = view.status();
                         ui.vertical_centered(|ui| widgets::text(ui, &words, color, TEXT_PX));
-                        let pick = self.hand(ui, &view);
+                        let mut pick = self.hand(ui, &view);
+                        if draws {
+                            self.wishes = None;
+                            pick = Some(CardPick::Draw);
+                        }
                         if let Some(pick) = pick {
                             self.sent = Some((table.step, now));
                             events.push(UiEvent::CardPicked {
@@ -322,17 +328,30 @@ fn holds(seat: &CardSeat, language: UiLanguage) -> String {
     text.get(language).replace("{count}", &count.to_string())
 }
 
-/// The stock, the upper card and what was wished for.
-fn pile(ui: &mut Ui, view: &View<'_>) {
+/// The stock, the upper card and what was wished for. `true`: the user takes a
+/// card from the stock.
+fn pile(ui: &mut Ui, view: &View<'_>, can_draw: bool) -> bool {
     let (table, language) = (view.table, view.language);
     let (rect, response) = ui.allocate_exact_size(vec2(WIDTH, LYING.y + 8.0), Sense::hover());
-    let p = ui.painter();
     let middle = rect.center();
     let stock = Rect::from_center_size(middle - vec2(LYING.x * 0.62, 0.0), LYING);
+    let sense = if can_draw {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let taken = ui.interact(stock, ui.scope_id().with("stock"), sense);
+    name_card(&taken, can_draw, T::CardsStock.get(language));
+    let draws = can_draw && taken.clicked();
+    let p = ui.painter();
     for i in (0..table.stock.min(3)).rev() {
         card_art::back(p, stock.translate(vec2(-2.0, -2.0) * f32::from(i)));
     }
-    let Some(top) = table.top else { return };
+    if can_draw && (taken.hovered() || taken.has_focus()) {
+        let pen = Stroke::new(2.0, ACCENT_HOVER);
+        p.rect_stroke(stock, CornerRadius::same(7), pen, StrokeKind::Outside);
+    }
+    let Some(top) = table.top else { return draws };
     let upper = Rect::from_center_size(middle + vec2(LYING.x * 0.62, 0.0), LYING);
     card_art::card(p, upper, top, language, 0.0);
     let mut words = card_art::name(top, language);
@@ -351,6 +370,7 @@ fn pile(ui: &mut Ui, view: &View<'_>) {
         words = format!("{words}, {name}");
     }
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &words));
+    draws
 }
 
 /// The cards of the others in blackjack; the dealer has one face down.

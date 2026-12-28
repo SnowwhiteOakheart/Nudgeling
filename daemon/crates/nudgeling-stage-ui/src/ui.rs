@@ -256,10 +256,21 @@ impl Ui {
 
 fn paint_food(ctx: &Context, view: FoodView) {
     let size = (view.figure_height * FOOD_SHARE).max(8.0);
-    let half = size * 0.5 * view.left.clamp(0.0, 1.0);
+    let layer = LayerId::new(Order::Foreground, Id::unique("nudgeling-food"));
+    let left = view.left.clamp(0.0, 1.0);
+    if view.food.is_drink() {
+        draw::cup(
+            &ctx.layer_painter(layer),
+            view.center,
+            size * 0.5,
+            left,
+            view.tilt,
+        );
+        return;
+    }
+    let half = size * 0.5 * left;
     if half < 0.5 {
         return;
     }
-    let layer = LayerId::new(Order::Foreground, Id::unique("nudgeling-food"));
     draw::food(&ctx.layer_painter(layer), view.center, half, view.food);
 }

@@ -66,6 +66,7 @@ impl Front {
             center: to_points(f.center, points),
             figure_height: f.figure_height / points,
             left: f.left,
+            tilt: f.tilt,
         }));
         self.ui.set_hand(model.hand.map(|h| ui::HandView {
             at: to_points(h.at, points),

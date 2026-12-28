@@ -1432,6 +1432,7 @@ fn signs_and_food_are_never_clickable() {
         center: pos2(600.0, 500.0),
         figure_height: 300.0,
         left: 0.5,
+        tilt: 0.0,
     }));
     assert_eq!(h.state().ui.effects(), 12);
     assert!(h.state().ui.wants_repaint_soon());
@@ -2293,6 +2294,17 @@ fn plays_and_draws_cards() {
     let mut h = show(table());
     click(&mut h, "2 ziehen");
     assert_eq!(picked(&h), [(7, CardPick::Draw)]);
+
+    // The same with a click on the stock, but only if it is allowed.
+    let mut h = show(table());
+    click(&mut h, "Kartenstapel");
+    click(&mut h, "Kartenstapel");
+    assert_eq!(picked(&h), [(7, CardPick::Draw)]);
+    let mut others = table();
+    others.turn = Some(CardPlayer::Host);
+    let mut h = show(others);
+    click(&mut h, "Kartenstapel");
+    assert!(picked(&h).is_empty());
 }
 
 #[test]

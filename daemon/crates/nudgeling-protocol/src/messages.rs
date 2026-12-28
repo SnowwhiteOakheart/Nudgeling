@@ -670,6 +670,13 @@ pub enum DaemonToStage {
         show: Option<Show>,
     },
 
+    /// While it fishes: something is at the hook. The avatar winds it in and
+    /// shows it until the activity ends; that takes about six seconds.
+    LandCatch {
+        /// What.
+        catch: Catch,
+    },
+
     /// End the activity, if there is one.
     StopActivity,
 
@@ -3183,6 +3190,62 @@ pub enum Food {
     Onigiri,
     /// A cup of tea.
     Tea,
+}
+
+/// Something the avatar can catch when it fishes, the most precious last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Catch {
+    /// An old boot.
+    Boot,
+    /// A little fish.
+    SmallFish,
+    /// A bunch of seaweed.
+    Seaweed,
+    /// A message in a bottle.
+    Bottle,
+    /// A goldfish.
+    Goldfish,
+    /// A shell.
+    Shell,
+    /// An empty can.
+    Can,
+    /// A starfish.
+    Starfish,
+    /// A pufferfish.
+    Pufferfish,
+    /// A lost key.
+    Key,
+    /// A pearl.
+    Pearl,
+    /// A golden fish.
+    GoldenFish,
+}
+
+impl Catch {
+    /// All of them.
+    pub const ALL: [Self; 12] = [
+        Self::Boot,
+        Self::SmallFish,
+        Self::Seaweed,
+        Self::Bottle,
+        Self::Goldfish,
+        Self::Shell,
+        Self::Can,
+        Self::Starfish,
+        Self::Pufferfish,
+        Self::Key,
+        Self::Pearl,
+        Self::GoldenFish,
+    ];
+}
+
+impl Food {
+    /// It is drunk and not eaten.
+    #[must_use]
+    pub const fn is_drink(self) -> bool {
+        matches!(self, Self::Tea)
+    }
 }
 
 /// Part of the avatar that was touched.

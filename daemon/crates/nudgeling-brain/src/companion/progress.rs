@@ -145,22 +145,26 @@ impl Collection {
             .unwrap_or(0)
     }
 
-    /// Something bites: which kind, and whether it is the first of it.
-    pub(super) fn catch(&mut self, level: usize, rng: &mut XorShift) -> (usize, bool) {
+    /// Something bites: which kind.
+    pub(super) fn bites(level: usize, rng: &mut XorShift) -> usize {
         #[allow(clippy::cast_precision_loss)]
         let chance = |(often, more): (f32, f32)| (often + more * level as f32).max(0.02);
         let mut roll = rng.next_f32() * CATCHES.into_iter().map(chance).sum::<f32>();
-        let kind = CATCHES
+        CATCHES
             .into_iter()
             .position(|c| {
                 roll -= chance(c);
                 roll < 0.0
             })
-            .unwrap_or(0);
+            .unwrap_or(0)
+    }
+
+    /// Caught one of this kind; whether it is the first.
+    pub(super) fn add(&mut self, kind: usize) -> bool {
         #[allow(clippy::cast_possible_truncation)]
         let count = self.0.entry(kind as u8).or_default();
         *count = count.saturating_add(1);
-        (kind, *count == 1)
+        *count == 1
     }
 }
 
@@ -391,15 +395,16 @@ mod tests {
             let mut rng = XorShift::new(5);
             let mut all = Collection::default();
             for _ in 0..3000 {
-                all.catch(level, &mut rng);
+                all.add(Collection::bites(level, &mut rng));
             }
             (7..Collection::KINDS).map(|k| all.count(k)).sum::<u32>()
         };
         assert!(rare(5) > rare(0) * 3 / 2);
         let mut all = Collection::default();
         let mut rng = XorShift::new(5);
-        let (kind, is_new) = all.catch(0, &mut rng);
-        assert!(is_new && all.count(kind) == 1);
+        let kind = Collection::bites(0, &mut rng);
+        assert!(all.add(kind) && all.count(kind) == 1);
+        assert!(!all.add(kind) && all.count(kind) == 2);
     }
 
     #[test]

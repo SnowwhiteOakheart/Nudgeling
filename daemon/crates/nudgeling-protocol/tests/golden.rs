@@ -640,6 +640,21 @@ fn watches_a_game() {
 }
 
 #[test]
+fn lands_a_catch() {
+    use nudgeling_protocol::Catch;
+    for (catch, name) in [
+        (Catch::SmallFish, "small_fish"),
+        (Catch::GoldenFish, "golden_fish"),
+        (Catch::Boot, "boot"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::LandCatch { catch },
+            json!({"type": "land_catch", "catch": name}),
+        );
+    }
+}
+
+#[test]
 fn activities() {
     assert_daemon(
         &DaemonToStage::StartActivity {

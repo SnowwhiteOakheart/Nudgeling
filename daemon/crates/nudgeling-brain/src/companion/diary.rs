@@ -2,7 +2,7 @@
 //! getting to know the user, the list of tasks, practice and first times.
 
 use jiff::civil::Date;
-use nudgeling_protocol::{Activity, Expression, Gesture, MoodLabel};
+use nudgeling_protocol::{Activity, Catch, Expression, Gesture, MoodLabel};
 
 use super::bond::Care;
 use super::journal::Notes;
@@ -10,7 +10,7 @@ use super::lines::{self, Topic, fill};
 use super::needs::Temperament;
 use super::pastimes::Pastime;
 use super::profile::{self, About, Heard};
-use super::progress::{First, Skill};
+use super::progress::{Collection, First, Skill};
 use super::tasks::Task;
 use super::wishes::Wish;
 use super::{Companion, Now, Reaction, calendar};
@@ -387,10 +387,19 @@ impl Companion {
         })
     }
 
+    /// Something is at the hook while it fishes. It counts once it is done.
+    pub fn hooks(&mut self) -> Catch {
+        let level = self.state.skills.level(Skill::Fishing);
+        let kind = Collection::bites(level, &mut self.rng);
+        self.hooked = Some(kind);
+        Catch::ALL.get(kind).copied().unwrap_or(Catch::Boot)
+    }
+
     /// It did `activity` for this share of the planned time. Returns what it
     /// says about it if it went on to the end.
     pub fn pastime_done(&mut self, now: Now, activity: Activity, share: f32) -> Option<Reaction> {
         self.pastime_over(activity, share);
+        let hooked = self.hooked.take();
         if share < PRACTICE_SHARE {
             return None;
         }
@@ -399,7 +408,8 @@ impl Companion {
                 self.practised(Skill::Fishing);
                 self.first(now, First::Caught);
                 let level = self.state.skills.level(Skill::Fishing);
-                let (kind, is_new) = self.state.catches.catch(level, &mut self.rng);
+                let kind = hooked.unwrap_or_else(|| Collection::bites(level, &mut self.rng));
+                let is_new = self.state.catches.add(kind);
                 let name = lines::of(self.language).catches.get(kind)?;
                 let topic = if is_new {
                     Topic::CatchNew

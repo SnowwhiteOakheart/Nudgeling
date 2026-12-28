@@ -31,7 +31,12 @@ pub enum Mark {
     Reverse,
     /// So many cards to draw, as little cards.
     Draws(u8),
+    /// A number or a letter out of [`LETTERS`], without a font.
+    Letter(char),
 }
+
+/// Everything there is a [`Mark::Letter`] for.
+pub const LETTERS: &str = "0123456789+ABDJKQ";
 
 /// Color of a [`Paint`].
 #[must_use]
@@ -196,6 +201,9 @@ pub fn pieces(mark: Mark) -> Vec<Vec<Vec2>> {
             }
             all
         }
+        Mark::Letter(letter) => (strokes(letter).iter())
+            .flat_map(|line| pen(line))
+            .collect(),
         Mark::Draws(count) => {
             let count = count.clamp(1, 6);
             let step = 0.36 / f32::from(count).max(2.0);
@@ -213,6 +221,133 @@ pub fn pieces(mark: Mark) -> Vec<Vec<Vec2>> {
                 })
                 .collect()
         }
+    }
+}
+
+/// The lines of a number or a letter.
+fn strokes(letter: char) -> Vec<Vec<Vec2>> {
+    let line = |points: &[(f32, f32)]| points.iter().map(|&(x, y)| vec2(x, y)).collect();
+    // Part of an ellipse, from one angle to another in degrees.
+    let bow = |(x, y): (f32, f32), (w, h): (f32, f32), from: f32, to: f32| -> Vec<Vec2> {
+        (0..=12_u8)
+            .map(|i| {
+                let a = (from + (to - from) * f32::from(i) / 12.0).to_radians();
+                vec2(x + w * a.cos(), y + h * a.sin())
+            })
+            .collect()
+    };
+    let round = |at, size| bow(at, size, 0.0, 360.0);
+    let six = || {
+        vec![
+            round((0.0, -0.15), (0.22, 0.22)),
+            line(&[(0.13, 0.37), (-0.08, 0.17), (-0.2, -0.06)]),
+        ]
+    };
+    match letter {
+        '0' => vec![round((0.0, 0.0), (0.22, 0.37))],
+        '1' => vec![line(&[(-0.16, 0.21), (0.04, 0.37), (0.04, -0.37)])],
+        '2' => vec![
+            [
+                bow((0.0, 0.16), (0.21, 0.21), 165.0, -35.0),
+                line(&[(-0.22, -0.37), (0.23, -0.37)]),
+            ]
+            .concat(),
+        ],
+        '3' => vec![
+            bow((0.0, 0.19), (0.19, 0.18), 150.0, -90.0),
+            bow((0.0, -0.18), (0.22, 0.19), 90.0, -150.0),
+        ],
+        '4' => vec![line(&[
+            (0.09, -0.37),
+            (0.09, 0.37),
+            (-0.24, -0.14),
+            (0.25, -0.14),
+        ])],
+        '5' => vec![
+            [
+                line(&[(0.2, 0.37), (-0.16, 0.37), (-0.18, 0.05)]),
+                bow((0.0, -0.14), (0.22, 0.23), 125.0, -145.0),
+            ]
+            .concat(),
+        ],
+        '6' => six(),
+        '7' => vec![line(&[(-0.22, 0.37), (0.22, 0.37), (-0.06, -0.37)])],
+        '8' => vec![
+            round((0.0, 0.19), (0.18, 0.18)),
+            round((0.0, -0.18), (0.22, 0.19)),
+        ],
+        '9' => (six().into_iter())
+            .map(|points| points.into_iter().map(|p| -p).collect())
+            .collect(),
+        '+' => vec![
+            line(&[(-0.24, 0.0), (0.24, 0.0)]),
+            line(&[(0.0, -0.24), (0.0, 0.24)]),
+        ],
+        'A' => vec![
+            line(&[(-0.25, -0.37), (0.0, 0.37), (0.25, -0.37)]),
+            line(&[(-0.16, -0.13), (0.16, -0.13)]),
+        ],
+        'B' => vec![
+            [
+                line(&[(-0.19, 0.01), (-0.19, 0.37)]),
+                bow((0.0, 0.19), (0.18, 0.18), 90.0, -90.0),
+                line(&[(-0.19, 0.01)]),
+            ]
+            .concat(),
+            [
+                line(&[(-0.19, 0.01)]),
+                bow((0.0, -0.18), (0.21, 0.19), 90.0, -90.0),
+                line(&[(-0.19, -0.37), (-0.19, 0.01)]),
+            ]
+            .concat(),
+        ],
+        'D' => vec![
+            [
+                line(&[(-0.2, 0.37), (-0.2, -0.37)]),
+                bow((-0.02, 0.0), (0.24, 0.37), -90.0, 90.0),
+                line(&[(-0.2, 0.37)]),
+            ]
+            .concat(),
+        ],
+        'J' => vec![
+            [
+                line(&[(0.15, 0.37)]),
+                bow((-0.03, -0.17), (0.18, 0.2), 0.0, -160.0),
+            ]
+            .concat(),
+        ],
+        'K' => vec![
+            line(&[(-0.19, 0.37), (-0.19, -0.37)]),
+            line(&[(0.21, 0.37), (-0.18, -0.04)]),
+            line(&[(-0.04, 0.1), (0.23, -0.37)]),
+        ],
+        'Q' => vec![
+            round((0.0, 0.0), (0.24, 0.37)),
+            line(&[(0.06, -0.18), (0.25, -0.4)]),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// A line with round ends and corners.
+fn pen(line: &[Vec2]) -> Vec<Vec<Vec2>> {
+    const WIDE: f32 = 0.135;
+    let joints = line.iter().map(|&at| disc(at, WIDE * 0.5, 10));
+    let bars = (line.windows(2))
+        .filter(|w| (w[1] - w[0]).length() > 1e-4)
+        .map(|w| bar(w[0], w[1], WIDE));
+    joints.chain(bars).collect()
+}
+
+/// What stands on a card besides its signs.
+#[must_use]
+pub fn label(card: Card, language: UiLanguage) -> String {
+    match card {
+        Card::Suited { rank, .. } => letter(rank, language).to_owned(),
+        Card::Number { number, .. } => number.to_string(),
+        Card::DrawTwo { .. } => "+2".to_owned(),
+        Card::WildFour => "+4".to_owned(),
+        Card::Skip { .. } | Card::Reverse { .. } | Card::Wild => String::new(),
     }
 }
 
@@ -734,7 +869,8 @@ mod tests {
     fn every_sign_is_made_of_convex_pieces() {
         let marks = (Suit::ALL.map(Mark::Suit).into_iter())
             .chain(Paint::ALL.map(Mark::Paint))
-            .chain([Mark::Skip, Mark::Reverse, Mark::Draws(2), Mark::Draws(4)]);
+            .chain([Mark::Skip, Mark::Reverse, Mark::Draws(2), Mark::Draws(4)])
+            .chain(LETTERS.chars().map(Mark::Letter));
         for mark in marks {
             let all = pieces(mark);
             assert!(!all.is_empty());
@@ -747,6 +883,23 @@ mod tests {
                     assert!(u.x * v.y - u.y * v.x > -1e-5, "{mark:?} {piece:?}");
                     assert!(a.x.abs() < 0.56 && a.y.abs() < 0.56, "{mark:?} {a:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_label_can_be_drawn() {
+        let numbers = (0..=9).map(|number| Card::Number {
+            paint: Paint::Red,
+            number,
+        });
+        let suit = Suit::Clubs;
+        let ranks = Rank::ALL.map(|rank| Card::Suited { suit, rank });
+        for card in (numbers.chain(ranks)).chain([Card::WildFour]) {
+            for language in [UiLanguage::De, UiLanguage::En] {
+                let label = label(card, language);
+                assert!(!label.is_empty());
+                assert!(label.chars().all(|c| LETTERS.contains(c)), "{label}");
             }
         }
     }

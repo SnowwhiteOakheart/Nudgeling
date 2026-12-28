@@ -187,6 +187,8 @@
     "cards_ask": ["J'ai apporté des cartes ! Une partie de {game} ?", "Viens sur le canapé, on joue à {game} !"],
     "cards_joined": ["Oh oui, à trois, c'est encore plus drôle !", "Super ! Pousse-toi un peu, je distribue."],
     "cards_alone": ["D'accord, alors on joue tous les deux.", "Ok ! Mais tu peux regarder."],
+    "deals_one_more": ["Tiens, encore une pour toi.", "Voilà, une carte !"],
+    "takes_over": ["D'accord, alors c'est à moi.", "Bien, à mon tour !"],
     "own_last_card": ["Dernière carte !", "Plus qu'une ! J'y suis presque !"],
     "calls_last_card": ["Last Card !", "Last Card ! J'y suis presque !"],
     "their_last_card": ["Oh non, plus qu'une carte ?", "Attends, pas si vite !"],

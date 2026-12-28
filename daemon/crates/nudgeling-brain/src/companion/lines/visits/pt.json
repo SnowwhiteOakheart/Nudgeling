@@ -187,6 +187,8 @@
     "cards_ask": ["Trouxe cartas! Uma partida de {game}?", "Vem para o sofá comigo, vamos jogar {game}!"],
     "cards_joined": ["Oba, a três é ainda mais divertido!", "Ótimo! Chega um pouco para lá, eu dou as cartas."],
     "cards_alone": ["Tudo bem, então jogamos só nós dois.", "Certo! Mas pode ficar olhando."],
+    "deals_one_more": ["Toma, mais uma para você.", "Aqui está, uma carta!"],
+    "takes_over": ["Certo, então é a minha vez.", "Tá bom, agora eu!"],
     "own_last_card": ["Última carta!", "Só falta uma! Quase lá!"],
     "calls_last_card": ["Last Card!", "Last Card! Quase lá!"],
     "their_last_card": ["Ah não, só mais uma carta?", "Espera, não tão rápido!"],

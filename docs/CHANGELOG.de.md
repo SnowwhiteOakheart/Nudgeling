@@ -19,6 +19,10 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Changed
 
+- Beißt beim Angeln etwas an, holt deine Figur die Schnur mit der Kurbel ein und zeigt dir ihren Fang.
+- Die Karten auf dem Tisch zeigen Zahlen und Buchstaben, du siehst also, welche Karte gelegt wurde.
+- Du kannst auch mit einem Klick auf den Kartenstapel ziehen, neben dem Sofa oder auf dem Tisch.
+- Bei Blackjack kannst du auch sagen, was du willst: Mit „noch eine“ bekommst du eine weitere Karte, mit „genug“ ist deine Figur dran.
 - Die Spielkarten haben einen violett-goldenen Rücken, gezeichnete Figuren und besser erkennbare Eckzeichen bei überlappenden Karten.
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
@@ -28,6 +32,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Deine Figur hält die Angel richtig: eine Hand am Griff, die andere an der Kurbel.
+- Den Tee aus dem Rad trinkt deine Figur jetzt, statt die Tasse zu essen.
+- Mit einem Sprachmodell weiß deine Figur, was du ihr heute zu essen und zu trinken gegeben hast.
 - Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
 - Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.
 - Wenn du dich abmeldest oder den Computer herunterfährst, beendet sich deine Figur ordentlich, und das zählt nicht mehr als Absturz.

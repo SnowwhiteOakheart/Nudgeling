@@ -20,6 +20,10 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Changed
 
+- When something bites while your companion fishes, it winds the line in with the crank and shows you its catch.
+- Cards on the table show their numbers and letters, so you see which card was played.
+- You can also draw with a click on the stock, beside the sofa or on the table.
+- In Blackjack you can also say what you want: “one more” gets you another card, “enough” ends your turn.
 - Playing cards have a violet and gold back, illustrated face cards and clearer corner markings when cards overlap.
 - If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it. The switch for dragged windows under Settings, Behavior has to be on for it.
 - Your companion walks with more weight: it picks up speed, slows down before it stops and looks where it is going before a longer way.
@@ -29,6 +33,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- Your companion holds the fishing rod properly: one hand on the grip, the other at the crank.
+- Your companion drinks the tea you give it from the wheel instead of eating the cup.
+- With a language model your companion knows what you gave it to eat and drink today.
 - The settings no longer open so low that the taskbar covers part of them.
 - The speech bubble of a visiting friend is no longer partly hidden by your companion: whoever spoke last is in front.
 - When you log off or shut the computer down, your companion ends properly, and this no longer counts as a crash.

@@ -8,6 +8,7 @@ use glam::{Affine3A, Quat, Vec3, vec3};
 use nudgeling_figure::rig::{Grip, Prop, PropMesh, PropShape};
 use nudgeling_protocol::{
     Card, CardAct, CardGame, CardMove, CardPlayer, CardSeat, CardTable, CardWish, Paint, Suit,
+    UiLanguage,
 };
 use nudgeling_stage_ui::card_art::{self, Mark};
 
@@ -48,10 +49,13 @@ pub(super) struct Cards {
     since: f32,
     /// The upper card before that.
     before: Option<Card>,
+    /// For the letters of jack and queen.
+    language: UiLanguage,
 }
 
 impl Cards {
-    pub(super) fn set(&mut self, table: Option<Arc<CardTable>>) {
+    pub(super) fn set(&mut self, table: Option<Arc<CardTable>>, language: UiLanguage) {
+        self.language = language;
         let old = self.table.as_ref();
         let is_new = match (&table, old) {
             (Some(new), Some(old)) => new.step != old.step,
@@ -79,6 +83,13 @@ impl Cards {
         });
         let at = MOVE_S * 0.5;
         moves && self.since >= at && self.since - delta < at
+    }
+
+    /// The step at which the user may take a card from the stock; not while the
+    /// last one is still on its way.
+    pub(super) fn waits_for_draw(&self) -> Option<u32> {
+        let table = self.table.as_ref().filter(|table| table.user_may_draw())?;
+        (self.since >= MOVE_S).then_some(table.step)
     }
 
     /// Who does something just now, and what.
@@ -196,7 +207,7 @@ impl Cards {
         for i in 0..count {
             let place = body.frame * in_fan(inner, i, count) * Affine3A::from_scale(HELD * out);
             // The viewer sees the backs.
-            card(place, None, &mut props);
+            card(place, None, self.language, &mut props);
         }
         props
     }
@@ -240,7 +251,12 @@ impl Cards {
         let mut put = |place: Affine3A, size: Vec3, face: Option<Card>| {
             let is_here = !is_shared || place.translation.x * -inner > -0.5 * size.y;
             if is_here {
-                card(frame * place * Affine3A::from_scale(size), face, props);
+                card(
+                    frame * place * Affine3A::from_scale(size),
+                    face,
+                    self.language,
+                    props,
+                );
             }
         };
         self.stock_and_pile(table, &mut put);
@@ -419,6 +435,12 @@ fn in_tray(side: f32, level: f32) -> Affine3A {
     board * Affine3A::from_translation(at)
 }
 
+/// Corners of the stock.
+pub(super) fn stock_corners() -> [Vec3; 4] {
+    [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+        .map(|(x, y)| in_tray(-1.0, 1.0).transform_point3(vec3(x, y, 0.0) * LYING))
+}
+
 /// The `i`-th open card of a seat in blackjack: `side` of the sofa, or in front
 /// of the table, where the user is.
 fn on_table(is_user: bool, side: f32, i: u8, count: u8) -> Affine3A {
@@ -516,7 +538,7 @@ fn half_tray(frame: Affine3A, side: f32, props: &mut Vec<Prop>) {
 }
 
 /// What the viewer sees of a card, a unit cube large; `None`: its back.
-fn card(place: Affine3A, face: Option<Card>, props: &mut Vec<Prop>) {
+fn card(place: Affine3A, face: Option<Card>, language: UiLanguage, props: &mut Vec<Prop>) {
     let mut add = |shape, size, at, color| {
         props.push(Prop {
             shape,
@@ -552,15 +574,15 @@ fn card(place: Affine3A, face: Option<Card>, props: &mut Vec<Prop>) {
             let place = place * part(sign_size(0.36), Quat::IDENTITY, front(0.7));
             props.push(sign(place, Mark::Suit(Suit::Hearts), rgba(card_art::GOLD)));
         }
-        Some(Card::Suited { suit, .. }) => {
+        Some(card @ Card::Suited { suit, .. }) => {
+            // Large, as the cards are small: the rank above, the suit below.
             let color = rgba(card_art::suit_color(suit));
-            for (wide, at) in [
-                (0.62, vec3(0.06, -0.06, 0.0)),
-                (0.24, vec3(-0.29, 0.35, 0.0)),
-            ] {
-                let place = place * part(sign_size(wide), Quat::IDENTITY, at + front(0.45));
-                props.push(sign(place, Mark::Suit(suit), color));
-            }
+            let label = card_art::label(card, language);
+            let left = if label.len() > 1 { -0.17 } else { -0.2 };
+            write(place, &label, 0.6, vec3(left, 0.22, 0.95), color, props);
+            let at = vec3(0.12, -0.2, 0.95);
+            let place = place * part(sign_size(0.56), Quat::IDENTITY, at);
+            props.push(sign(place, Mark::Suit(suit), color));
         }
         Some(Card::Wild | Card::WildFour) => {
             for (paint, (x, y)) in
@@ -577,6 +599,15 @@ fn card(place: Affine3A, face: Option<Card>, props: &mut Vec<Prop>) {
                     color,
                 });
             }
+            if face == Some(Card::WildFour) {
+                let size = sign_size(0.56);
+                props.push(Prop {
+                    shape: PropShape::Mesh(Arc::clone(&DISC)),
+                    transform: place * part(size, Quat::IDENTITY, front(0.6)),
+                    color: rgba(card_art::DARK),
+                });
+                write(place, "+4", 0.44, front(0.9), PAPER, props);
+            }
         }
         Some(card) => {
             let round = sign_size(0.74);
@@ -585,11 +616,36 @@ fn card(place: Affine3A, face: Option<Card>, props: &mut Vec<Prop>) {
                 transform: place * part(round, Quat::IDENTITY, front(0.4)),
                 color: PAPER,
             });
-            if let Some(mark) = card_art::mark_of(card) {
+            let label = card_art::label(card, language);
+            if !label.is_empty() {
+                write(place, &label, 0.62, front(0.8), rgba(ground), props);
+            } else if let Some(mark) = card_art::mark_of(card) {
                 let place = place * part(sign_size(0.54), Quat::IDENTITY, front(0.8));
                 props.push(sign(place, mark, rgba(ground)));
             }
+            if let Some(paint) = card_art::paint_of(card) {
+                for side in [-1.0, 1.0] {
+                    let at = vec3(0.3 * side, -0.36 * side, 0.0) + front(0.45);
+                    let place = place * part(sign_size(0.22), Quat::IDENTITY, at);
+                    props.push(sign(place, Mark::Paint(paint), PAPER));
+                }
+            }
         }
+    }
+}
+
+/// Writes a word on a card, `high` card widths high, around `at`.
+fn write(place: Affine3A, word: &str, high: f32, at: Vec3, color: [f32; 4], props: &mut Vec<Prop>) {
+    // Two of them have to share the room.
+    let is_long = word.len() > 1;
+    let wide = high * if is_long { 0.78 } else { 1.0 };
+    let step = wide * 0.62;
+    let mut x = if is_long { -step * 0.5 } else { 0.0 };
+    for letter in word.chars() {
+        let size = vec3(wide, high * LYING.x / LYING.y, 1.0);
+        let place = place * part(size, Quat::IDENTITY, at + Vec3::X * x);
+        props.push(sign(place, Mark::Letter(letter), color));
+        x += step;
     }
 }
 
@@ -606,6 +662,7 @@ static SIGNS: LazyLock<HashMap<Mark, Arc<PropMesh>>> = LazyLock::new(|| {
     (Suit::ALL.map(Mark::Suit).into_iter())
         .chain(Paint::ALL.map(Mark::Paint))
         .chain([Mark::Skip, Mark::Reverse, Mark::Draws(2), Mark::Draws(4)])
+        .chain(card_art::LETTERS.chars().map(Mark::Letter))
         .map(|mark| (mark, Arc::new(flat(card_art::pieces(mark)))))
         .collect()
 });
@@ -635,6 +692,7 @@ fn flat(pieces: Vec<Vec<egui::Vec2>>) -> PropMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nudgeling_protocol::Rank;
 
     fn table(step: u32, top: Card, act: CardAct) -> Arc<CardTable> {
         let seat = |who| CardSeat {
@@ -684,30 +742,33 @@ mod tests {
     #[test]
     fn a_card_lies_on_the_pile_once_it_has_arrived() {
         let mut cards = Cards::default();
-        cards.set(Some(table(1, BLUE, CardAct::Deals)));
+        cards.set(Some(table(1, BLUE, CardAct::Deals)), UiLanguage::En);
         cards.update(5.0);
         let act = CardAct::Plays {
             card: Card::Wild,
             skips: None,
         };
-        cards.set(Some(table(2, Card::Wild, act)));
+        cards.set(Some(table(2, Card::Wild, act)), UiLanguage::En);
         cards.update(0.4);
         let seen = faces(&cards);
         assert!(seen.contains(&Some(BLUE)) && seen.contains(&Some(Card::Wild)));
         // The same step again does not move it once more.
-        cards.set(Some(table(2, Card::Wild, act)));
+        cards.set(Some(table(2, Card::Wild, act)), UiLanguage::En);
         cards.update(0.4);
         let seen = faces(&cards);
         assert!(!seen.contains(&Some(BLUE)));
         assert_eq!(seen.iter().filter(|f| **f == Some(Card::Wild)).count(), 1);
-        cards.set(None);
+        cards.set(None, UiLanguage::En);
         assert_eq!(cards.held(CardPlayer::Host), 0);
     }
 
     #[test]
     fn drawn_cards_come_into_the_hand_one_by_one() {
         let mut cards = Cards::default();
-        cards.set(Some(table(1, BLUE, CardAct::Draws { count: 2 })));
+        cards.set(
+            Some(table(1, BLUE, CardAct::Draws { count: 2 })),
+            UiLanguage::En,
+        );
         assert_eq!(cards.held(CardPlayer::Host), 3);
         assert_eq!(cards.held(CardPlayer::Guest), 5);
         let mut last = 3;
@@ -731,9 +792,12 @@ mod tests {
                 })
                 .count()
         };
-        cards.set(Some(table(1, BLUE, CardAct::Draws { count: 1 })));
+        cards.set(
+            Some(table(1, BLUE, CardAct::Draws { count: 1 })),
+            UiLanguage::En,
+        );
         assert_eq!(sounds(&mut cards), 1);
-        cards.set(Some(table(2, BLUE, CardAct::Passes)));
+        cards.set(Some(table(2, BLUE, CardAct::Passes)), UiLanguage::En);
         assert_eq!(sounds(&mut cards), 0);
     }
 
@@ -741,14 +805,17 @@ mod tests {
     fn the_hands_never_jump() {
         for inner in [-1.0, 1.0] {
             let mut cards = Cards::default();
-            cards.set(Some(table(1, BLUE, CardAct::Draws { count: 1 })));
+            cards.set(
+                Some(table(1, BLUE, CardAct::Draws { count: 1 })),
+                UiLanguage::En,
+            );
             cards.update(3.0);
             let mut last = cards.pose(CardPlayer::Host, inner, 0.0);
             let act = CardAct::Plays {
                 card: BLUE,
                 skips: None,
             };
-            cards.set(Some(table(2, BLUE, act)));
+            cards.set(Some(table(2, BLUE, act)), UiLanguage::En);
             for i in 0..150_u8 {
                 cards.update(0.01);
                 let pose = cards.pose(CardPlayer::Host, inner, f32::from(i) * 0.01);
@@ -757,6 +824,37 @@ mod tests {
                 last = pose;
             }
         }
+    }
+
+    #[test]
+    fn different_cards_look_different_on_the_table() {
+        let look = |face: Card, language| {
+            let mut props = Vec::new();
+            card(Affine3A::IDENTITY, Some(face), language, &mut props);
+            let shape = |prop: &Prop| match &prop.shape {
+                PropShape::Mesh(mesh) => Arc::as_ptr(mesh) as usize,
+                _ => 0,
+            };
+            let all = props.iter().map(|p| (shape(p), p.color.map(f32::to_bits)));
+            all.collect::<Vec<_>>()
+        };
+        let suited = |suit, rank| Card::Suited { suit, rank };
+        let mut all = vec![Card::Wild, Card::WildFour];
+        for suit in Suit::ALL {
+            all.extend(Rank::ALL.map(|rank| suited(suit, rank)));
+        }
+        for paint in Paint::ALL {
+            all.extend((0..=9).map(|number| Card::Number { paint, number }));
+            all.push(Card::Skip { paint });
+            all.push(Card::Reverse { paint });
+            all.push(Card::DrawTwo { paint });
+        }
+        let mut seen = std::collections::HashSet::new();
+        for face in all {
+            assert!(seen.insert(look(face, UiLanguage::De)), "{face:?}");
+        }
+        let jack = suited(Suit::Clubs, Rank::Jack);
+        assert_ne!(look(jack, UiLanguage::De), look(jack, UiLanguage::En));
     }
 
     #[test]

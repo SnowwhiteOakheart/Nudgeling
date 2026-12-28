@@ -760,6 +760,17 @@ fn eats_up_or_not() {
 }
 
 #[test]
+fn drinks_with_pursed_lips() {
+    let (mut c, seen) = controller_and_rig();
+    c.play(Gesture::Drink);
+    run(&mut c, 1.4);
+    assert!(c.is_eating() && seen.borrow().viseme.0 == "ou" && seen.borrow().viseme.1 > 0.3);
+    run(&mut c, 4.0);
+    assert_eq!(c.take_events(), [Event::MealOver { finished: true }]);
+    assert_eq!(seen.borrow().viseme.0, "sil");
+}
+
+#[test]
 fn loses_its_balance_on_one_leg() {
     use nudgeling_protocol::OneLeg::{Down, Fell, Stands, Wobbles};
     let (mut c, _) = controller_and_rig();

@@ -2,7 +2,7 @@
 
 use glam::{Vec2, Vec3, vec2};
 use nudgeling_figure::Gesture;
-use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, eating_mouth};
+use nudgeling_figure::gesture::{FALLS_S, LEG_DOWN_S, WOBBLES_S, cup_tilt, eating_mouth};
 use nudgeling_protocol::{self as protocol, HandstandState};
 
 use super::perch::{Perch, SEAT_FACING};
@@ -487,9 +487,10 @@ impl Controller {
         self.gesture.motion
     }
 
+    /// Also while it drinks.
     #[must_use]
     pub fn is_eating(&self) -> bool {
-        self.gesture.motion == Some(Gesture::Eat)
+        matches!(self.gesture.motion, Some(Gesture::Eat | Gesture::Drink))
     }
 
     /// Stays fixed through opening and closing.
@@ -539,7 +540,7 @@ impl Controller {
             self.events
                 .push(Event::Handstand(state, held.unwrap_or_default()));
         }
-        if motion == Gesture::Eat {
+        if matches!(motion, Gesture::Eat | Gesture::Drink) {
             if !self.is_talking() {
                 self.rig.set_viseme("sil", 0.0);
             }
@@ -631,6 +632,9 @@ impl Controller {
         self.rig.set_gesture(motion.name(), time);
         if motion == Gesture::Eat && !self.is_talking() {
             self.rig.set_viseme("aa", eating_mouth(time));
+        }
+        if motion == Gesture::Drink && !self.is_talking() {
+            self.rig.set_viseme("ou", 0.45 * cup_tilt(time));
         }
     }
 }

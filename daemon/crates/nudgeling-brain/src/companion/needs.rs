@@ -1,16 +1,20 @@
 //! Needs that rise and fall with time and with what happens. What the buddy
 //! does when left alone follows from them.
 
+use jiff::civil::Date;
 pub use nudgeling_protocol::Temperament;
 use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::Now;
 use super::pastimes::{PASTIMES, Pastime};
+use super::wishes::Wish;
 use crate::mood::XorShift;
 
 /// After this many meals of the same food it wants something else.
 pub(super) const SAME_FOOD: usize = 2;
+/// So many snacks it remembers for the language model.
+pub(super) const MOST_SNACKS: usize = 5;
 const HOUR_MS: f32 = 3_600_000.0;
 /// Not running for longer than this it slept, and missed things only slowly.
 const APART_AFTER_MS: i64 = 5 * 60_000;
@@ -55,7 +59,8 @@ fn sit(rng: &mut XorShift) -> IdleAction {
 }
 
 /// How a snack goes down.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Taste {
     /// Loves it.
     Favorite,
@@ -65,6 +70,56 @@ pub enum Taste {
     Again,
     /// Does not like it.
     Disliked,
+}
+
+/// Something to eat or drink from the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Snack {
+    /// What it was.
+    pub food: Food,
+    /// When it was finished.
+    pub at_ms: i64,
+    /// On which day.
+    pub day: Date,
+    /// How it was.
+    pub taste: Taste,
+}
+
+/// What the user gave it today, for the language model.
+pub(super) fn snacks_note(snacks: &[Snack], now: Now, language: UiLanguage) -> Option<String> {
+    let german = language == UiLanguage::De;
+    let told: Vec<String> = (snacks.iter().filter(|snack| snack.day == now.day))
+        .map(|snack| {
+            let minutes = (now.ms - snack.at_ms).max(0) / 60_000;
+            let ago = match (minutes, german) {
+                (0, true) => "gerade eben".to_owned(),
+                (0, false) => "just now".to_owned(),
+                (1, true) => "vor 1 Minute".to_owned(),
+                (1, false) => "1 minute ago".to_owned(),
+                (2..=99, true) => format!("vor {minutes} Minuten"),
+                (2..=99, false) => format!("{minutes} minutes ago"),
+                (_, true) => format!("vor {} Stunden", (minutes + 30) / 60),
+                (_, false) => format!("{} hours ago", (minutes + 30) / 60),
+            };
+            let what = Wish::Snack(snack.food).name(language);
+            let taste = match snack.taste {
+                Taste::Favorite => language.pick(" (liebst du)", " (you love it)"),
+                Taste::Fine => "",
+                Taste::Again => language.pick(" (schon wieder dasselbe)", " (the same yet again)"),
+                Taste::Disliked => language.pick(" (magst du nicht)", " (you do not like it)"),
+            };
+            if german {
+                format!("{ago} {what}{taste}")
+            } else {
+                format!("{what} {ago}{taste}")
+            }
+        })
+        .collect();
+    let label = language.pick(
+        "Vom Nutzer hast du heute bekommen und schon aufgegessen oder ausgetrunken",
+        "Today the user gave you this, and you have already finished it",
+    );
+    (!told.is_empty()).then(|| format!("{label}: {}.", told.join(", ")))
 }
 
 /// What follows from a [`Temperament`].

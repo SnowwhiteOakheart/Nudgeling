@@ -187,6 +187,8 @@
     "cards_ask": ["I brought cards! A round of {game}?", "Come sit with me on the sofa, let's play {game}!"],
     "cards_joined": ["Oh yes, it's even more fun with three!", "Great! Move over a little, I'll deal."],
     "cards_alone": ["All right, then it's just the two of us.", "Okay! But you may watch."],
+    "deals_one_more": ["Here, one more for you.", "There you go, one card!"],
+    "takes_over": ["All right, then it's my turn.", "Okay, now me!"],
     "own_last_card": ["Last card!", "Just one left! I've nearly got it!"],
     "calls_last_card": ["Last Card!", "Last Card! I've nearly got it!"],
     "their_last_card": ["Oh no, only one card left?", "Hold on, not so fast!"],

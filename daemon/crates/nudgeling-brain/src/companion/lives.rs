@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::bond::Bond;
 use super::feeling::Pleasure;
 use super::grudge::Grudge;
-use super::needs::Needs;
+use super::needs::{Needs, Snack};
 use super::threads::Rivalry;
 use super::wishes::Wishes;
 use super::{Companion, Now};
@@ -28,6 +28,7 @@ pub struct Life {
     bond: Bond,
     needs: Needs,
     meals: Vec<Food>,
+    snacks: Vec<Snack>,
     wishes: Wishes,
     starving_ms: i64,
     rivalry: Rivalry,
@@ -76,6 +77,7 @@ impl Companion {
             bond: std::mem::replace(&mut state.bond, life.bond),
             needs: std::mem::replace(&mut state.needs, life.needs),
             meals: std::mem::replace(&mut state.meals, life.meals),
+            snacks: std::mem::replace(&mut state.snacks, life.snacks),
             wishes: std::mem::replace(&mut state.wishes, life.wishes),
             starving_ms: std::mem::replace(&mut state.starving_ms, life.starving_ms),
             rivalry: std::mem::replace(&mut state.rivalry, life.rivalry),

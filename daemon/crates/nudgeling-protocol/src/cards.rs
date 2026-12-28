@@ -327,6 +327,13 @@ impl CardTable {
     pub fn seat(&self, who: CardPlayer) -> Option<&CardSeat> {
         self.seats.iter().find(|seat| seat.who == who)
     }
+
+    /// The user can take a card from the stock now.
+    #[must_use]
+    pub fn user_may_draw(&self) -> bool {
+        let may = |hand: &CardHand| hand.may_hit || (hand.may_draw > 0 && !hand.may_pass);
+        self.turn == Some(CardPlayer::User) && self.hand.as_ref().is_some_and(may)
+    }
 }
 
 /// What the user does.

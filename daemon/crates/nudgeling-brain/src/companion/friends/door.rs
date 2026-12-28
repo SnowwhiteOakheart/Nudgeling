@@ -180,7 +180,7 @@ const fn words(language: Language) -> Words {
 }
 
 /// Words with one space around each; where they are not set apart, all in one.
-fn plain(text: &str, is_dense: bool) -> String {
+pub(super) fn plain(text: &str, is_dense: bool) -> String {
     let text = text.to_lowercase().replace('’', "'").replace('-', " ");
     let words = text
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))

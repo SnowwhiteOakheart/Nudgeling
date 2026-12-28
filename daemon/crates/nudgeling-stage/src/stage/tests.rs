@@ -362,6 +362,41 @@ fn plays_cards_on_the_sofa_until_the_daemon_is_gone() {
     run(&mut stage, 1.0);
     assert!(stage.pastime.props().len() > empty, "cards on the table");
     assert!(stage.ui.cards.is_some() && stage.ui.cards_beside.is_some());
+    assert!(stage.pastime.stock().is_none(), "nothing to draw");
+
+    // A click on the stock takes a card, the pointer finds it.
+    let Some(mut table) = stage.ui.cards.as_deref().cloned() else {
+        panic!("a table");
+    };
+    table.step = 2;
+    table.hand = Some(CardHand {
+        may_draw: 1,
+        ..CardHand::default()
+    });
+    stage.on_message(DaemonToStage::CardTable {
+        table: Some(Box::new(table)),
+    });
+    run(&mut stage, 1.0);
+    let stock = stage.pastime.stock().expect("a stock to click on");
+    let body = stage.height_px();
+    let size = stock.size();
+    assert!(size.x > 0.03 * body && size.y < 0.2 * body, "{stock:?}");
+    let drawn = |stage: &mut Stage| {
+        let is = |m: &StageToDaemon| {
+            let pick = nudgeling_protocol::CardPick::Draw;
+            *m == StageToDaemon::CardMove { step: 2, pick }
+        };
+        stage.take_outgoing().iter().any(is)
+    };
+    let _ = stage.take_outgoing();
+    for (at, takes) in [(stock.center(), true), (stock.max + size, false)] {
+        stage.on_pointer(PointerEvent::Moved, at);
+        run(&mut stage, 0.3);
+        assert!(!takes || stage.takes_clicks());
+        stage.on_pointer(PointerEvent::Pressed(MouseButton::Left), at);
+        stage.on_pointer(PointerEvent::Released(MouseButton::Left), at);
+        assert_eq!(drawn(&mut stage), takes);
+    }
     // The visit and the talk go on meanwhile.
     let busy = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarState { busy: true, .. });
     let _ = stage.take_outgoing();
@@ -537,16 +572,21 @@ fn eats_what_the_user_gives() {
     run(&mut stage, 0.5);
     let food = stage.ui().food.expect("holds it");
     assert!(food.left == 1.0 && stage.ui().figure.contains(food.center));
-    // Another one instead: only that one is eaten.
+    run(&mut stage, 1.0);
+    let bitten = stage.ui().food.expect("still there");
+    assert!(bitten.rect().size().x < food.rect().size().x);
+    // Tea instead: only that counts. The cup stays whole, what is in it goes.
     stage.on_ui(UiEvent::FoodChosen(Food::Tea));
-    run(&mut stage, 2.0);
-    assert!(
-        stage
-            .ui()
-            .food
-            .is_some_and(|f| f.food == Food::Tea && f.left < 0.5)
-    );
-    run(&mut stage, 2.0);
+    run(&mut stage, 0.2);
+    let full = stage.ui().food.expect("a cup");
+    run(&mut stage, 1.2);
+    let sips = stage.ui().food.expect("still drinks");
+    assert!(sips.tilt.abs() > 0.5 && full.tilt.abs() < 0.1);
+    run(&mut stage, 1.2);
+    let half = stage.ui().food.expect("still drinks");
+    assert!(half.food == Food::Tea && half.left < 0.6 && full.left == 1.0);
+    assert_eq!(half.rect().size(), full.rect().size());
+    run(&mut stage, 3.0);
     assert!(stage.ui().food.is_none());
     assert_eq!(
         told(&mut stage),

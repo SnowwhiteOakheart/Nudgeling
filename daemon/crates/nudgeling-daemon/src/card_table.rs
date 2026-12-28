@@ -86,6 +86,14 @@ impl Cards {
         self.lock().wanted.take()
     }
 
+    /// The step at which the user decides about another card in blackjack.
+    pub(crate) fn waits_for_words(&self) -> Option<u32> {
+        let inner = self.lock();
+        let table = inner.shown.as_ref()?;
+        let waits = table.game == CardGame::Blackjack && table.user_may_draw();
+        waits.then_some(table.step)
+    }
+
     /// For a stage that does not know yet what lies on the table.
     pub(crate) fn message(&self) -> Option<DaemonToStage> {
         let table = self.lock().shown.clone()?;
@@ -116,15 +124,25 @@ impl Cards {
             });
         }
         let seats = seats.join("; ");
+        let how = match (table.game, prompts) {
+            (CardGame::Blackjack, UiLanguage::De) => {
+                "Der Nutzer sagt oder klickt, ob er noch eine Karte will. Ausgeteilt wird von \
+                 selbst; behaupte nicht, eine Karte zu geben."
+            }
+            (CardGame::Blackjack, UiLanguage::En) => {
+                "The user says or clicks whether to get another card. Cards are dealt by \
+                 themselves; do not claim to deal one."
+            }
+            (_, UiLanguage::De) => "Gezogen und gelegt wird mit der Maus, nicht im Gespräch.",
+            (_, UiLanguage::En) => "Cards are drawn and played with the mouse, not by talking.",
+        };
         Some(match prompts {
-            UiLanguage::De => format!(
-                "Du sitzt auf dem Sofa und spielst gerade Karten: {game}. {seats}. Gezogen und \
-                 gelegt wird mit der Maus, nicht im Gespräch."
-            ),
-            UiLanguage::En => format!(
-                "You are sitting on the sofa playing cards: {game}. {seats}. Cards are drawn and \
-                 played with the mouse, not by talking."
-            ),
+            UiLanguage::De => {
+                format!("Du sitzt auf dem Sofa und spielst gerade Karten: {game}. {seats}. {how}")
+            }
+            UiLanguage::En => {
+                format!("You are sitting on the sofa playing cards: {game}. {seats}. {how}")
+            }
         })
     }
 }

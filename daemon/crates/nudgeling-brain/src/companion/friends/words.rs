@@ -209,6 +209,10 @@ pub enum Say {
     CardsJoined,
     /// The user does not.
     CardsAlone,
+    /// Deals the user another card in blackjack.
+    DealsOneMore,
+    /// The user has enough in blackjack: now it is its turn.
+    TakesOver,
     /// It has a single card left. These and the next ones are also said in a
     /// game with the user.
     OwnLastCard,

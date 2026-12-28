@@ -55,6 +55,7 @@ gestures! {
     Paper "paper" 3.4,
     Scissors "scissors" 3.4,
     Eat "eat" 3.4,
+    Drink "drink" 5.0,
     RaiseRightArm "raise_right_arm" 5.2,
     RaiseLeftArm "raise_left_arm" 5.2,
     RaiseArms "raise_arms" 5.2,
@@ -131,6 +132,11 @@ pub const BITES_S: [f32; 3] = [0.75, 1.55, 2.35];
 const MOUTH_OPENS_S: f32 = 0.22;
 const MOUTH_SHUTS_S: f32 = 0.08;
 const CHEWS_PER_S: f32 = 2.2;
+/// Drinking (stage only): when the cup leaves for the mouth, is there, leaves
+/// it and is down again, for each sip.
+const SIPS_S: [[f32; 4]; 2] = [[0.4, 0.9, 1.9, 2.4], [2.7, 3.2, 4.2, 4.7]];
+/// It is tilted this fast once it is there.
+const CUP_TILTS_S: f32 = 0.3;
 /// Tossing a coin (stage only): it leaves the right hand, is caught, lies on the
 /// back of the left hand, and the right hand has uncovered it (s).
 pub const COIN_UP_S: f32 = 0.8;
@@ -405,6 +411,7 @@ impl Gesture {
             | Self::Paper
             | Self::Scissors
             | Self::Eat
+            | Self::Drink
             | Self::RaiseRightArm
             | Self::PointLeft
             | Self::PushAwayLeft
@@ -709,6 +716,9 @@ impl Gesture {
                 from_hips(out * 0.13, 0.17 + up, 0.17)
             }
             Self::Eat => from_head(out * 0.03, -0.1, 0.1),
+            Self::Drink => {
+                from_head(out * 0.09, -0.24, 0.13).lerp(from_head(out * 0.022, -0.062, 0.1), sip(t))
+            }
             Self::Think => from_head(out * 0.01, -0.065, 0.07),
             Self::RubEyes => {
                 let circle = t * 13.0;
@@ -809,6 +819,7 @@ impl Gesture {
             Self::Yawn | Self::RubEyes => Vec3::new(0.14, 0.0, 0.0),
             Self::Think => Vec3::new(0.1, 0.0, -0.08),
             Self::Eat => Vec3::new(0.1, 0.0, 0.0),
+            Self::Drink => Vec3::new(0.06 - 0.16 * cup_tilt(t), 0.0, 0.0),
             Self::Heart => Vec3::new(-0.04, 0.0, 0.12),
             Self::Sulk => Vec3::new(-0.06, 0.0, 0.06),
             Self::Bow => Vec3::new(0.3 * bow_bend(t), 0.0, 0.0),
@@ -969,6 +980,37 @@ pub fn food_left(t: f32) -> f32 {
         .max(0.0)
 }
 
+/// How far the cup is on its way to the mouth while drinking.
+#[must_use]
+pub fn sip(t: f32) -> f32 {
+    SIPS_S
+        .iter()
+        .map(|[leaves, there, back, down]| {
+            smoothstep(*leaves, *there, t) * (1.0 - smoothstep(*back, *down, t))
+        })
+        .sum()
+}
+
+/// How far the cup is tilted at the mouth.
+#[must_use]
+pub fn cup_tilt(t: f32) -> f32 {
+    SIPS_S
+        .iter()
+        .map(|[_, there, back, _]| {
+            smoothstep(*there, there + CUP_TILTS_S, t)
+                * (1.0 - smoothstep(back - CUP_TILTS_S, *back, t))
+        })
+        .sum()
+}
+
+/// Share of the drink that is left in the cup.
+#[must_use]
+pub fn drink_left(t: f32) -> f32 {
+    SIPS_S.iter().fold(1.0, |left, [_, there, back, _]| {
+        left - 0.5 * smoothstep(there + CUP_TILTS_S, back - CUP_TILTS_S, t)
+    })
+}
+
 /// How far the mouth is open while eating: wide before a bite, then chewing.
 #[must_use]
 pub fn eating_mouth(t: f32) -> f32 {
@@ -990,6 +1032,7 @@ pub fn eating_mouth(t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{Gesture as G, HOP_AIR, HOP_HEIGHT, HOP_S, eating_mouth, food_left, toes};
+    use super::{cup_tilt, drink_left, sip};
     use crate::fingers::curls;
     use glam::Vec3;
     use std::f32::consts::TAU;
@@ -1155,6 +1198,24 @@ mod tests {
             turns[0] == 0.0 && (turns[36] - TAU).abs() < 1e-4,
             "one full turn"
         );
+    }
+
+    #[test]
+    fn drinks_in_sips() {
+        let end = G::Drink.duration();
+        assert!(drink_left(0.0) == 1.0 && drink_left(end) < 0.01);
+        assert!(sip(0.0) == 0.0 && sip(end) == 0.0);
+        let mut before = 1.0;
+        let mut sips = 0;
+        for t in (0..=100u8).map(|i| f32::from(i) * 0.05) {
+            let left = drink_left(t);
+            assert!(left <= before, "at {t}");
+            // Nothing leaves the cup away from the mouth.
+            assert!(cup_tilt(t) == 0.0 || sip(t) > 0.99, "at {t}");
+            sips += u8::from(before > 0.75 && left <= 0.75 || before > 0.25 && left <= 0.25);
+            before = left;
+        }
+        assert_eq!(sips, 2);
     }
 
     #[test]

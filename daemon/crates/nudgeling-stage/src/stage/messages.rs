@@ -241,13 +241,15 @@ impl Stage {
             }
             M::CardTable { table } => {
                 let table = table.map(std::sync::Arc::from);
-                self.pastime.set_cards(table.clone());
+                let language = self.language();
+                self.pastime.set_cards(table.clone(), language);
                 self.ui.cards = table;
             }
             M::StartActivity { activity, at, .. } => {
                 self.bedtime.stop(c);
                 self.pastime.start(activity, at.map(from_point), c);
             }
+            M::LandCatch { catch } => self.pastime.lands(catch),
             M::StopActivity => {
                 self.bedtime.stop(c);
                 self.pastime.stop(c);

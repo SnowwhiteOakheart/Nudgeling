@@ -60,7 +60,7 @@ use friends::words::Say;
 use habits::Habits;
 use journal::Journal;
 use lines::{Lines, Topic};
-use needs::{Character as _, Happening, Idea, IdleAction, Need, Needs, Taste, Temperament};
+use needs::{Character as _, Happening, Idea, IdleAction, Need, Needs, Snack, Taste, Temperament};
 use open_topics::OpenTopics;
 use pastimes::Pastime;
 use presence::{Greeting, Presence};
@@ -174,6 +174,8 @@ pub struct CompanionState {
     pub needs: Needs,
     /// Its last snacks, newest last.
     pub meals: Vec<Food>,
+    /// What the user gave it to eat and drink, newest last.
+    pub snacks: Vec<Snack>,
     /// The user's alarms.
     pub alarms: AlarmList,
     /// Running pomodoro.
@@ -300,6 +302,8 @@ pub struct Companion {
     /// Its last question and when it asked.
     asked: Option<(About, i64)>,
     skill_up: Option<(Skill, usize)>,
+    /// The kind of thing at the hook, until it is done fishing.
+    hooked: Option<usize>,
     /// See [`Self::set_discreet`].
     discreet: bool,
     /// See [`Self::set_asks_back`].
@@ -348,6 +352,7 @@ impl Companion {
             next_thought_ms: now.ms + FIRST_THOUGHT_MS,
             asked: None,
             skill_up: None,
+            hooked: None,
             discreet: false,
             asks_back: true,
             asks_from_ms: None,
@@ -755,6 +760,14 @@ impl Companion {
         self.state.meals.push(food);
         let old = self.state.meals.len().saturating_sub(needs::SAME_FOOD);
         self.state.meals.drain(..old);
+        self.state.snacks.push(Snack {
+            food,
+            at_ms: now.ms,
+            day: now.day,
+            taste,
+        });
+        let old = self.state.snacks.len().saturating_sub(needs::MOST_SNACKS);
+        self.state.snacks.drain(..old);
         let favorite = taste == Taste::Favorite;
         let softens = self.fed_while_sulking(favorite);
         self.care(now, if favorite { Care::Treat } else { Care::Feed });
@@ -1399,6 +1412,10 @@ impl Companion {
             note.push(' ');
             note.push_str(&needs);
         }
+        if let Some(snacks) = needs::snacks_note(&self.state.snacks, at, language) {
+            note.push(' ');
+            note.push_str(&snacks);
+        }
         if let Some(wish) = self.wish(at) {
             let label = if german {
                 "Du wünschst dir gerade"
@@ -1536,6 +1553,30 @@ mod tests {
             c.fed(now, Food::Cake);
         }
         assert_eq!(c.state.meals, [Food::Cake, Food::Cake]);
+        assert_eq!(c.state.snacks.len(), needs::MOST_SNACKS);
+    }
+
+    #[test]
+    fn the_model_knows_what_the_user_gave_it() {
+        let mut c = companion(&time(2, 14, 0));
+        assert!(!c.prompt_note(&time(2, 14, 0)).contains("Vom Nutzer"));
+        c.fed(Now::at(&time(2, 14, 0)), Food::Onigiri);
+        c.fed(Now::at(&time(2, 14, 20)), Food::Cake);
+        c.fed(Now::at(&time(2, 14, 30)), Food::Tea);
+        let note = c.prompt_note(&time(2, 14, 32));
+        let said = "Vom Nutzer hast du heute bekommen und schon aufgegessen oder ausgetrunken: \
+                    vor 32 Minuten ein Onigiri (liebst du), vor 12 Minuten ein Stück Kuchen, vor 2 \
+                    Minuten eine Tasse Tee (magst du nicht).";
+        assert!(note.contains(said), "{note}");
+        assert!(
+            c.prompt_note(&time(2, 14, 30))
+                .contains("gerade eben eine Tasse Tee")
+        );
+        assert!(
+            c.prompt_note(&time(2, 17, 40))
+                .contains("vor 3 Stunden eine Tasse Tee")
+        );
+        assert!(!c.prompt_note(&time(3, 14, 0)).contains("Tasse Tee"));
     }
 
     #[test]

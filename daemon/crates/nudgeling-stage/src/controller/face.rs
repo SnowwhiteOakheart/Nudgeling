@@ -458,7 +458,7 @@ impl Controller {
     /// something else.
     fn pant(&mut self, breath: f32) {
         let needs_mouth =
-            self.is_talking() || matches!(self.gesture.motion, Some(Gesture::Eat | Gesture::Yawn));
+            self.is_talking() || self.is_eating() || self.gesture.motion == Some(Gesture::Yawn);
         let pants = self.is_panting() && !needs_mouth;
         if pants {
             let spent = self.out_of_breath();

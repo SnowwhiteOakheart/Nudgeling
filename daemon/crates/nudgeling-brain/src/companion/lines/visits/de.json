@@ -187,6 +187,8 @@
     "cards_ask": ["Ich hab Karten dabei! Eine Runde {game}?", "Setz dich zu mir aufs Sofa, wir spielen {game}!"],
     "cards_joined": ["Au ja, zu dritt macht es noch mehr Spaß!", "Super! Rück ein Stück, ich gebe."],
     "cards_alone": ["Alles klar, dann spielen wir zwei allein.", "Okay! Du darfst aber zuschauen."],
+    "deals_one_more": ["Hier, noch eine für dich.", "Bitte sehr, eine Karte!"],
+    "takes_over": ["Alles klar, dann bin ich dran.", "Gut, jetzt ich!"],
     "own_last_card": ["Letzte Karte!", "Nur noch eine! Gleich hab ich's!"],
     "calls_last_card": ["Last Card!", "Last Card! Gleich hab ich's!"],
     "their_last_card": ["Oh nein, nur noch eine Karte?", "Halt, so schnell geht das aber nicht!"],

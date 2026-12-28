@@ -5,6 +5,7 @@
 //! sits already, on the floor there is an armchair), holds its things and lets
 //! go of them while it has something else to do.
 
+mod angling;
 mod cards;
 mod films;
 mod service;
@@ -15,7 +16,7 @@ use std::f32::consts::PI;
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
 use nudgeling_protocol::{
-    Activity, CardPlayer, CardTable, FoleySound, Locomotion, LookTarget, Show,
+    Activity, CardPlayer, CardTable, Catch, FoleySound, Locomotion, LookTarget, Show, UiLanguage,
 };
 
 use crate::controller::Controller;
@@ -56,6 +57,8 @@ pub struct Pastime {
     watched: Option<Vec2>,
     /// Since it has its things in its hands (s).
     time: f32,
+    /// What it winds in with the rod.
+    haul: Option<angling::Haul>,
     /// How far they are out, `0.0..=1.0`.
     out: f32,
     /// How large the armchair is, `0.0..=1.0`, and where it lies.
@@ -70,6 +73,8 @@ pub struct Pastime {
     sofa: Option<sofa::Sofa>,
     /// What is played on the sofa.
     cards: cards::Cards,
+    /// The stock on the table while the user may take a card (desktop pixels).
+    stock: Option<Rect>,
     /// It went where there is room for the sofa.
     made_room: bool,
     reaction: Option<nudgeling_protocol::Expression>,
@@ -99,6 +104,7 @@ impl Pastime {
                 self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
             }
             self.time = 0.0;
+            self.haul = None;
             self.sofa = None;
         }
         self.doing = Some(activity);
@@ -147,9 +153,30 @@ impl Pastime {
         }
     }
 
+    /// Something bites while it fishes: it winds it in and shows it.
+    pub fn lands(&mut self, catch: Catch) {
+        if self.doing == Some(Activity::Fish) {
+            self.haul = Some(angling::Haul { catch, time: 0.0 });
+        }
+    }
+
     /// What lies on the table; `None`: nothing is played.
-    pub fn set_cards(&mut self, table: Option<std::sync::Arc<CardTable>>) {
-        self.cards.set(table);
+    pub fn set_cards(&mut self, table: Option<std::sync::Arc<CardTable>>, language: UiLanguage) {
+        self.cards.set(table, language);
+    }
+
+    /// The stock on the table, if the user may take a card from it now
+    /// (desktop pixels).
+    #[must_use]
+    pub const fn stock(&self) -> Option<Rect> {
+        self.stock
+    }
+
+    /// The user takes a card from the stock at `at`; at which step.
+    #[must_use]
+    pub fn draws_at(&self, at: Vec2) -> Option<u32> {
+        self.stock.filter(|stock| stock.contains(at))?;
+        self.cards.waits_for_draw()
     }
 
     /// Sofa and television on the desktop: the window has to show them as well.
@@ -203,6 +230,9 @@ impl Pastime {
         }
         if let Some(sofa) = &self.sofa {
             return sofa.sound(self.time, delta);
+        }
+        if activity == Activity::Fish {
+            return angling::sound(self.time, self.haul, delta);
         }
         let delay = if activity == Activity::Tea && self.watched.is_some() {
             service::SECOND_POUR
@@ -259,11 +289,16 @@ impl Pastime {
             return;
         };
         self.time += delta;
+        if let Some(haul) = &mut self.haul {
+            haul.time += delta;
+        }
         let body = Body::of(c);
         let out = smoothstep(0.0, 1.0, self.out);
         let pose = if activity == Activity::Tea {
             let seat = service::Seat::new(c, self.watched, self.is_guest);
             seat.serve(&body, self.time, out, self.design, &mut self.props)
+        } else if activity == Activity::Fish {
+            angling::pose(self.time, self.haul)
         } else {
             pose(activity, self.time)
         };
@@ -283,7 +318,8 @@ impl Pastime {
             Activity::Tea => {} // The service also placed the hands above.
             Activity::Fish => {
                 let floor = self.is_sitting.then_some(self.place.y);
-                self.props.extend(rod(&body, self.time, out, floor));
+                self.props
+                    .extend(angling::rod(&body, self.time, self.haul, out, floor));
             }
             Activity::Work => self
                 .props
@@ -318,6 +354,7 @@ impl Pastime {
 
     /// On the sofa: sits or lies there, alone or beside a friend.
     fn update_sofa(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
+        self.stock = None;
         let Some(mut sofa) = self.sofa.take() else {
             return;
         };
@@ -366,6 +403,16 @@ impl Pastime {
                 let body = Body::of(c);
                 let seat = (inner, is_shared);
                 self.cards.draw(frame, me, seat, &body, &mut self.props);
+                if share >= 1.0 && self.cards.waits_for_draw().is_some() {
+                    self.stock = cards::stock_corners()
+                        .map(|at| c.space.world_to_screen(frame.transform_point3(at)))
+                        .map(|at| Rect { min: at, max: at })
+                        .into_iter()
+                        .reduce(|a, b| Rect {
+                            min: a.min.min(b.min),
+                            max: a.max.max(b.max),
+                        });
+                }
             }
         }
         let holds = active && !c.is_gesturing();
@@ -512,7 +559,7 @@ fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
         Activity::Read => passes(PAGE_S, TURNS_S).then_some(FoleySound::Page),
         // Up from the saucer and back on it.
         Activity::Tea => (passes(SIP_S, 4.5) || passes(SIP_S, 7.4)).then_some(FoleySound::Cup),
-        Activity::Fish => passes(BITE_S, BITE_S - PULL_S).then_some(FoleySound::Splash),
+        Activity::Fish => angling::sound(time, None, delta),
         Activity::Work => {
             // Every time a hand comes down; some keys are not heard, or it
             // would sound like a machine.
@@ -574,15 +621,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
             }
         }
         Activity::Fish | Activity::Television | Activity::Cards | Activity::Sleep => {
-            let (left, holds_left) = around_rod(GRIP);
-            let (right, holds_right) = around_rod(GRIP - ROD_WAY.normalize() * 0.08);
-            Pose {
-                left,
-                right,
-                looks_at: Some(rod_tip(time) - Vec3::Y * 0.3),
-                lean: 0.12,
-                grips: [Some(holds_right), Some(holds_left)],
-            }
+            angling::pose(time, None)
         }
     }
 }
@@ -1338,146 +1377,6 @@ fn gamepad(body: &Body, time: f32, out: f32, design: usize) -> Vec<Prop> {
     props
 }
 
-// --- Rod ----------------------------------------------------------------------
-
-const GRIP: Vec3 = vec3(0.07, -0.285, 0.21);
-/// From the grip to the tip.
-const ROD_WAY: Vec3 = vec3(0.62, 0.3, 0.1);
-
-/// A hand that closes around the rod at `at`, from above.
-fn around_rod(at: Vec3) -> (Vec3, Grip) {
-    let fingers = Vec3::Z.reject_from(ROD_WAY).normalize();
-    let grip = Grip {
-        fingers,
-        palm: ROD_WAY.cross(fingers).normalize(),
-        weight: 1.0,
-        curl: 1.0,
-    };
-    // The cork is thick: far forward, or the fingers end behind it.
-    (at - fingers * 0.01 - grip.palm * 0.022, grip)
-}
-/// Something bites this often, and pulls this long (s).
-const BITE_S: f32 = 19.0;
-const PULL_S: f32 = 2.2;
-const LINE_LENGTH: f32 = 0.78;
-
-/// How strongly something pulls right now.
-fn bite(time: f32) -> f32 {
-    let t = time % BITE_S - (BITE_S - PULL_S);
-    if t < 0.0 {
-        return 0.0;
-    }
-    (t / PULL_S * PI).sin() * (0.6 + 0.4 * (t * 17.0).sin())
-}
-
-fn rod_tip(time: f32) -> Vec3 {
-    GRIP + ROD_WAY - Vec3::Y * (0.04 * bite(time) + 0.004 * (time * 1.3).sin())
-}
-
-/// `floor`: the line ends above it (world height).
-fn rod(body: &Body, time: f32, out: f32, floor: Option<f32>) -> Vec<Prop> {
-    let graphite = [0.10, 0.15, 0.22, 1.];
-    let teal = [0.07, 0.52, 0.55, 1.];
-    let pull = bite(time);
-    let axis = ROD_WAY.normalize();
-    let grip = part(
-        Vec3::splat(out),
-        Quat::from_rotation_arc(Vec3::Y, axis),
-        GRIP,
-    );
-    let mut props = Vec::with_capacity(40);
-    // The cork handle stays straight between the two hand targets.
-    for (y, d, length, color) in [
-        (-0.04, 0.027, 0.178, ROD),
-        (-0.128, 0.032, 0.016, graphite),
-        (-0.115, 0.03, 0.009, BRASS),
-        (0.037, 0.03, 0.01, BRASS),
-        (0.059, 0.02, 0.034, graphite),
-    ] {
-        props.push(body.prop(
-            PropShape::Cylinder,
-            grip * part(vec3(d, length, d), Quat::IDENTITY, Vec3::Y * y),
-            color,
-        ));
-    }
-    let reel = GRIP + vec3(0.043, -0.039, 0.012) * out;
-    props.push(body.tube([GRIP + axis * 0.021 * out, reel], 0.006 * out, graphite));
-    for (z, d, depth, color) in [
-        (0., 0.074, 0.034, graphite),
-        (0.018, 0.067, 0.007, BRASS),
-        (0.022, 0.052, 0.006, teal),
-        (0.027, 0.024, 0.009, graphite),
-    ] {
-        props.push(body.prop(
-            PropShape::Cylinder,
-            part(
-                vec3(d, depth, d) * out,
-                Quat::from_rotation_x(PI * 0.5),
-                reel + Vec3::Z * z * out,
-            ),
-            color,
-        ));
-    }
-    let hub = reel + Vec3::Z * 0.032 * out;
-    let crank = hub + Quat::from_rotation_z(0.55 + pull * 2.) * Vec3::X * 0.043 * out;
-    props.push(body.tube([hub, crank], 0.004 * out, BRASS));
-    props.push(body.prop(
-        PropShape::Sphere,
-        part(Vec3::splat(0.019 * out), Quat::IDENTITY, crank),
-        graphite,
-    ));
-    // Taper the shaft and flex the tip when the fish pulls.
-    let base = GRIP + axis * 0.07 * out;
-    let tip = GRIP.lerp(rod_tip(time), out);
-    let bow = |t: f32| base.lerp(tip, t) + Vec3::Y * (0.036 + 0.027 * pull) * out * (PI * t).sin();
-    let mut line = vec![reel];
-    for i in 0..5u8 {
-        let t = f32::from(i) * 0.2;
-        let shaft = (0..=5u8).map(|n| bow(t + f32::from(n) * 0.04));
-        props.push(body.tube(
-            shaft,
-            (0.008 - 0.0045 * t) * out,
-            if i % 2 == 0 { graphite } else { teal },
-        ));
-        let guide = bow(t + 0.2);
-        props.push(body.tube([bow(t + 0.18), guide], (0.009 - 0.004 * t) * out, BRASS));
-        let radius = (0.011 - 0.005 * t) * out;
-        let center = guide - Vec3::Y * radius;
-        let ring = (0..=12u8).map(|j| {
-            let (y, x) = (f32::from(j) * PI / 6.).sin_cos();
-            center + vec3(x, y, 0.) * radius
-        });
-        props.push(body.tube(ring, 0.0028 * out, graphite));
-        line.push(center);
-    }
-    let origin = bow(1.) - Vec3::Y * 0.007 * out;
-    let mut drop = (LINE_LENGTH + 0.022 * pull) * out;
-    if let Some(floor) = floor {
-        drop = drop.min(((body.at(origin).y - floor) / body.height - 0.042 * out).max(0.));
-    }
-    let sway = Vec3::X * 0.016 * (time * 0.9).sin() * out;
-    let float = origin + sway - Vec3::Y * drop;
-    line.extend([origin.lerp(float, 0.5) + sway * 0.3, float]);
-    props.push(body.tube(line, 0.0016 * out, LINE));
-    for (y, d, h, color) in [
-        (0., 0.036, 0.061, FLOAT),
-        (0.011, 0.037, 0.032, CUP),
-        (0.033, 0.009, 0.043, graphite),
-        (0.054, 0.014, 0.021, FLOAT),
-    ] {
-        props.push(body.prop(
-            PropShape::Sphere,
-            part(
-                vec3(d, h, d) * out,
-                Quat::IDENTITY,
-                float + Vec3::Y * y * out,
-            ),
-            color,
-        ));
-    }
-    props
-}
-
 // --- Armchair -------------------------------------------------------------------
 
 /// The seat follows the rig's seated height. Its legs stay on the ground
@@ -1894,9 +1793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_goes_over_and_a_fish_bites() {
-        assert!(bite(1.0).abs() < 1e-6);
-        assert!(bite(BITE_S - PULL_S * 0.5).abs() > 0.1);
+    fn the_cup_goes_to_the_mouth() {
         let cup = |t: f32| cup_at(t).translation.y;
         assert!(cup(6.0) > cup(1.0) + 0.15);
     }

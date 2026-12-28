@@ -41,7 +41,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite and a visitor hold cards on the sofa, beside them the cards of the user.](images/cards.webp) | **Play cards** on the sofa: Mau-Mau, Blackjack for cookies, or Last Card with its four colors. A visitor may ask you to join in. |
 | ![Snowwhite acts something out, with four answers to choose from.](videos/charades.webp) | **Guess what it acts out** in a round of charades. |
 | ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
-| ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |
+| ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. When something bites, it winds it in and shows it to you. With practice rarer things bite. |
 | ![Snowwhite types on her own small laptop.](videos/laptop.webp) | **Work side by side.** It gets its own laptop and types along. It can read a book or drink tea as well. |
 | ![Snowwhite and Finn watch an underwater film on the sofa.](videos/movie.gif) | **Movie night.** Say "Watch a movie" to put on one of nine animated shorts. Your companion can stretch out on the sofa or share it with a visitor. The Petflix and PetDream+ intros follow your sound effects settings. |
 | ![Snowwhite opens an umbrella.](videos/weather.webp) | **Notices the weather**, once you name your town: an umbrella in the rain, a fan in the heat. |
