@@ -24,6 +24,10 @@ const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 /// How often to check whether a foreign stage is still there.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
+/// Exit code of a program that Windows ends because the user logs off or shuts
+/// down (`DBG_TERMINATE_PROCESS`). No other system has codes this large.
+const SESSION_OVER: i32 = 0x4001_0004;
+
 /// When to try again and when to give up.
 #[derive(Debug, Clone, Copy)]
 pub struct Patience {
@@ -67,6 +71,8 @@ pub enum End {
     Shutdown,
     /// The user closed the stage.
     Closed,
+    /// The user logs off or shuts the computer down.
+    SessionOver,
     /// It crashed too often or cannot be started.
     GaveUp,
 }
@@ -239,6 +245,10 @@ pub async fn look_after(
                     tracing::info!("stage closed");
                     return End::Closed;
                 }
+                Ok(status) if status.code() == Some(SESSION_OVER) => {
+                    tracing::info!("the system ended the stage: logging off or shutting down");
+                    return End::SessionOver;
+                }
                 Ok(status) => {
                     tracing::warn!(%status, log = %command.log.display(), "stage crashed");
                     let last = crash::tail_since(&command.log, logged);
@@ -395,6 +405,13 @@ mod tests {
         assert_eq!(a, (End::GaveUp, 3, 3));
         assert_eq!(b, (End::Closed, 1, 0));
         assert_eq!(c, (End::GaveUp, 0, 0));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn logging_off_is_no_crash() {
+        let command = shell("log-off", &format!("echo start&& exit {SESSION_OVER}"));
+        assert_eq!(run(&command).await, (End::SessionOver, 1, 0));
     }
 
     #[tokio::test]

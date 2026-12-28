@@ -99,6 +99,8 @@ mount that changes with every start, which the autostart entry cannot name.
 * **Crashes** (`crash.rs`, `<data>/logs/crash.log`): a panic hook writes thread, place and message; for a stage that ended with an
   error `look_after` adds the exit code and the last 8 KB of what it logged. At most 1 MB and one older file. Nothing is sent.
   A panic message can contain a bit of text, which the head of the file says.
+* **Logging off, shutting down** (Windows): the window of the icon gets `WM_ENDSESSION` and holds it up to 4 s while the daemon ends as
+  usual. A stage that Windows ended first (exit code `0x40010004`) is no crash either, the daemon then ends too.
 
 A third program, `nudgeling-setup`, runs only before the first start and when the user opens it again. It writes what the
 daemon reads (`voice.toml`, settings and figure in the memory, the key in the password store) and downloads models and

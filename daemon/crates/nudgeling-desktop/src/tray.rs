@@ -34,6 +34,9 @@ pub enum TrayEvent {
     Clicked,
     /// Chose this entry of the menu.
     Chosen(u16),
+    /// Logs off or shuts the computer down: the program has a few seconds to
+    /// end by itself.
+    SessionEnds,
 }
 
 /// Gets the events, on a thread of the icon. Must return at once.

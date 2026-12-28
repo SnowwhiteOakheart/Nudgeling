@@ -2,8 +2,10 @@
 //! clicks and shows the menu.
 
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use nudgeling_protocol::WindowId;
 use windows::Win32::Foundation::{
@@ -20,8 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
     MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
     SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CLOSE, WM_DESTROY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL,
-    WM_RBUTTONUP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    TrackPopupMenu, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_LBUTTONUP,
+    WM_NULL, WM_RBUTTONUP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
@@ -35,6 +37,10 @@ const ICON_ID: u32 = 1;
 /// `winresource` gives the program's icon this number.
 const ICON_RESOURCE: usize = 1;
 
+/// So long the end of the session waits for the program to end. Windows itself
+/// loses patience after five seconds.
+const LAST_WORDS: Duration = Duration::from_secs(4);
+
 type Menu = Arc<Mutex<Vec<TrayEntry>>>;
 
 /// Belongs to the thread of the window.
@@ -42,6 +48,7 @@ struct State {
     title: String,
     menu: Menu,
     on_event: OnTrayEvent,
+    session_ends: Arc<AtomicBool>,
     /// The Explorer sends this when it starts again; the icons are gone then.
     taskbar_created: u32,
     /// For tests: there, but nobody sees it.
@@ -68,6 +75,8 @@ fn tell(event: TrayEvent) {
 pub(crate) struct TrayIcon {
     window: WindowId,
     menu: Menu,
+    /// Its thread holds up the end of the session.
+    session_ends: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -78,10 +87,12 @@ fn failed(message: String) -> DesktopError {
 impl TrayIcon {
     pub(crate) fn start(title: &str, on_event: OnTrayEvent, invisible: bool) -> Result<Self> {
         let menu = Menu::default();
+        let session_ends = Arc::new(AtomicBool::new(false));
         let state = State {
             title: title.to_owned(),
             menu: Arc::clone(&menu),
             on_event,
+            session_ends: Arc::clone(&session_ends),
             // SAFETY: a static, null-terminated string.
             taskbar_created: unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) },
             invisible,
@@ -99,6 +110,7 @@ impl TrayIcon {
             Ok(window) => Ok(Self {
                 window,
                 menu,
+                session_ends,
                 thread: Some(thread),
             }),
             Err(message) => {
@@ -121,6 +133,10 @@ impl TrayIcon {
 
 impl Drop for TrayIcon {
     fn drop(&mut self) {
+        if self.session_ends.load(Ordering::Relaxed) {
+            // It waits for this process to end.
+            return;
+        }
         self.post(WM_CLOSE, WPARAM(0), LPARAM(0));
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -345,6 +361,15 @@ unsafe extern "system" fn window_proc(
             }
             return LRESULT(0);
         }
+        // Zero: somebody stopped it, the session goes on.
+        WM_ENDSESSION if wparam.0 != 0 => {
+            with_state(|s| s.session_ends.store(true, Ordering::Relaxed));
+            remove_icon(hwnd);
+            tell(TrayEvent::SessionEnds);
+            // Once this returns, Windows may end the process at any time.
+            std::thread::sleep(LAST_WORDS);
+            return LRESULT(0);
+        }
         WM_DESTROY => {
             remove_icon(hwnd);
             // SAFETY: ends this thread's message loop.
@@ -364,7 +389,7 @@ unsafe extern "system" fn window_proc(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use std::time::Instant;
     use windows::Win32::UI::Shell::NIM_MODIFY;
     use windows::Win32::UI::WindowsAndMessaging::{GetMenuItemCount, GetMenuState, MF_BYPOSITION};
 
@@ -406,6 +431,27 @@ mod tests {
         assert_eq!(events, [clicked, clicked, clicked]);
         drop(tray);
         assert!(rx.recv().is_err(), "nothing else, and the thread is gone");
+    }
+
+    #[test]
+    fn tells_when_the_session_ends() {
+        let (tx, rx) = mpsc::channel();
+        let on_event = Box::new(move |event| {
+            let _ = tx.send(event);
+        });
+        let tray = TrayIcon::start("Nudgeling", on_event, true).expect("icon");
+        // Somebody stopped the shutdown.
+        tray.post(WM_ENDSESSION, WPARAM(0), LPARAM(0));
+        tray.post(WM_ICON, WPARAM(0), LPARAM(WM_LBUTTONUP as isize));
+        tray.post(WM_ENDSESSION, WPARAM(1), LPARAM(0));
+        let next = || rx.recv_timeout(Duration::from_secs(5)).expect("event");
+        assert_eq!(
+            [next(), next()],
+            [TrayEvent::Clicked, TrayEvent::SessionEnds]
+        );
+        let started = Instant::now();
+        drop(tray);
+        assert!(started.elapsed() < LAST_WORDS / 2, "the program may end");
     }
 
     #[test]

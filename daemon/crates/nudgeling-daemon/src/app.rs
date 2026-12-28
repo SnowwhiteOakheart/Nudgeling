@@ -2549,7 +2549,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
             )
             .await;
             match end {
-                End::Closed => shutdown.cancel(),
+                End::Closed | End::SessionOver => shutdown.cancel(),
                 End::GaveUp if needs_stage => {
                     gave_up.store(true, Ordering::Relaxed);
                     shutdown.cancel();
@@ -2802,6 +2802,11 @@ async fn tray_loop(ctx: Ctx) {
             TrayEvent::Clicked => Some(Wish::Hide),
             // Of the menu that the user saw.
             TrayEvent::Chosen(id) => shown.as_ref().unwrap_or(&view).wish(id),
+            TrayEvent::SessionEnds => {
+                tracing::info!("the user logs off or shuts down");
+                ctx.shutdown.cancel();
+                return;
+            }
         };
         shown = Some(view);
         if let Some(wish) = wish {

@@ -24,6 +24,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
 - Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.
+- Wenn du dich abmeldest oder den Computer herunterfährst, beendet sich deine Figur ordentlich, und das zählt nicht mehr als Absturz.
 - Die Stimme lädt nicht mehr ungefragt ein Modell für Satzzeichen aus dem Internet. Gebraucht wurde es nie.
 
 ## [0.10.0] - 2026-12-27
