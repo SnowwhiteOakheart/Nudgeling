@@ -61,13 +61,6 @@ impl Front {
         }
         let points = self.ctx.pixels_per_point();
         let model = stage.ui();
-        self.ui.set_food(model.food.map(|f| ui::FoodView {
-            food: f.food,
-            center: to_points(f.center, points),
-            figure_height: f.figure_height / points,
-            left: f.left,
-            tilt: f.tilt,
-        }));
         self.ui.set_hand(model.hand.map(|h| ui::HandView {
             at: to_points(h.at, points),
             figure_height: h.figure_height / points,

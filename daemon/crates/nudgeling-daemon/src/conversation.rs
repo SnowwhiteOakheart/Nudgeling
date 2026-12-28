@@ -1567,6 +1567,10 @@ impl Conversation {
             note.push(' ');
             note.push_str(&visit);
         }
+        if let Some(doing) = self.reflexes.doing_note(prompts) {
+            note.push(' ');
+            note.push_str(&doing);
+        }
         if let Some(game) = self.reflexes.card_note() {
             note.push(' ');
             note.push_str(&game);

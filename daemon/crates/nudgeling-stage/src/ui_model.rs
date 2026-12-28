@@ -147,23 +147,17 @@ pub struct Album {
 pub struct FoodInHand {
     pub food: Food,
     pub center: Vec2,
-    /// The picture is sized by it.
-    pub figure_height: f32,
-    /// Share that is left, `0.0..=1.0`; a snack is drawn that much smaller, a
-    /// cup is that full.
+    /// As large as it is whole.
+    pub size: f32,
+    /// Share that is left, `0.0..=1.0`: a snack gets smaller, a cup emptier.
     pub left: f32,
-    /// Of a cup, radians; its rim goes to the right if positive. The handle is
-    /// on the other side.
-    pub tilt: f32,
 }
 
 impl FoodInHand {
     /// Where it takes clicks.
     #[must_use]
     pub fn rect(&self) -> Rect {
-        let size = Vec2::splat(
-            self.figure_height * 0.11 * if self.food.is_drink() { 1.0 } else { self.left },
-        );
+        let size = Vec2::splat(self.size * if self.food.is_drink() { 1.0 } else { self.left });
         Rect::at(self.center - size * 0.5, size)
     }
 }

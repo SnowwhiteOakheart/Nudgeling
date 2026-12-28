@@ -7,6 +7,7 @@ use std::f32::consts::{PI, TAU};
 use glam::Vec3;
 
 use crate::ease::{lerp, smoothstep};
+use crate::held::Held;
 
 macro_rules! gestures {
     ($($name:ident $text:literal $seconds:literal),* $(,)?) => {
@@ -126,6 +127,8 @@ gestures! {
     CatchBreath "catch_breath" 6.0,
 }
 
+/// Roughly, from the head bone. Where they are known, they count instead.
+const LIPS: Vec3 = Vec3::new(0.0, 0.01, 0.06);
 /// Eating (stage only): when the bites are taken.
 pub const BITES_S: [f32; 3] = [0.75, 1.55, 2.35];
 /// The mouth opens this long before a bite and shuts this fast.
@@ -685,6 +688,7 @@ impl Gesture {
             Self::WiggleFingers => Some((Vec3::new(out * 0.15, 1.0, 0.1), Vec3::Z)),
             Self::ThumbsUp => Some((Vec3::new(-out * 0.35, 0.1, 1.0), Vec3::new(-out, 0.0, 0.0))),
             Self::Victory => Some((Vec3::new(out * 0.2, 1.0, 0.1), Vec3::Z)),
+            Self::Eat | Self::Drink => self.holds(t).map(Held::aim),
             _ => self.tumbling_aim(t),
         }
     }
@@ -697,6 +701,9 @@ impl Gesture {
         let from_hips = |x: f32, y: f32, z: f32| hips + Vec3::new(x, y, z) * height;
         if let Some(at) = self.moving_hand(is_left, t, head, hips, height) {
             return at;
+        }
+        if let Some(held) = self.holds(t) {
+            return head + (LIPS + held.wrist()) * height;
         }
         match self {
             Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
@@ -714,10 +721,6 @@ impl Gesture {
                     0.07 * (t / BEAT_S * PI).cos().abs()
                 };
                 from_hips(out * 0.13, 0.17 + up, 0.17)
-            }
-            Self::Eat => from_head(out * 0.03, -0.1, 0.1),
-            Self::Drink => {
-                from_head(out * 0.09, -0.24, 0.13).lerp(from_head(out * 0.022, -0.062, 0.1), sip(t))
             }
             Self::Think => from_head(out * 0.01, -0.065, 0.07),
             Self::RubEyes => {

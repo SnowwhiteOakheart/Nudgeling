@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError, WindowInfo};
 use nudgeling_protocol::{
-    DaemonToStage, Descent, HorizontalDirection, ScreenPoint, ScreenRect, WindowId,
+    DaemonToStage, Descent, HorizontalDirection, ScreenPoint, ScreenRect, UiLanguage, WindowId,
 };
 use tokio::time::Instant;
 
@@ -602,6 +602,37 @@ impl Percher {
     pub(crate) fn lies(&self, on_floor: bool) -> bool {
         let how = if on_floor { How::OnFloor } else { How::Lies };
         self.lock().sitting.is_some_and(|s| s.how == how)
+    }
+
+    /// How it sits, lies or leans, for the model.
+    pub(crate) fn posture(&self, prompts: UiLanguage) -> Option<&'static str> {
+        let sitting = self.lock().sitting.filter(|s| s.arrived)?;
+        Some(match sitting.how {
+            How::Sits => prompts.pick(
+                "Du sitzt gerade oben auf der Kante eines Fensters.",
+                "You are sitting on the upper edge of a window.",
+            ),
+            How::Lies => prompts.pick(
+                "Du liegst gerade bäuchlings oben auf einem Fenster.",
+                "You are lying on your belly on top of a window.",
+            ),
+            How::OnFloor => prompts.pick(
+                "Du liegst gerade bäuchlings auf dem Boden.",
+                "You are lying on your belly on the floor.",
+            ),
+            How::Peeks => prompts.pick(
+                "Du schaust gerade hinter einem Fenster hervor.",
+                "You are peeking out from behind a window.",
+            ),
+            How::Leans { sits: true, .. } => prompts.pick(
+                "Du sitzt gerade auf dem Boden und lehnst mit dem Rücken an einem Fenster.",
+                "You are sitting on the floor with your back against a window.",
+            ),
+            How::Leans { .. } => prompts.pick(
+                "Du lehnst gerade im Stehen an der Seite eines Fensters.",
+                "You are leaning against the side of a window.",
+            ),
+        })
     }
 
     /// Does it sit already, not only on its way?

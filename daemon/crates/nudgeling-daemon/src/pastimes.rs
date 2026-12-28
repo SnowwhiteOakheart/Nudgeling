@@ -8,9 +8,11 @@ use std::time::Duration;
 use nudgeling_brain::companion::pastimes::Pastime;
 use nudgeling_brain::companion::progress::First;
 use nudgeling_brain::companion::{Now, Reaction};
-use nudgeling_protocol::{Activity, DaemonToStage, ScreenPoint, Show};
+use nudgeling_protocol::{Activity, Catch, DaemonToStage, Film, ScreenPoint, Show, UiLanguage};
 use tokio::time::Instant;
 
+use crate::body::Ability;
+use crate::doing::{Doing, Occupation};
 use crate::ipc::StageHub;
 use crate::life::{self, SharedCompanion};
 use crate::perch::{PerchError, Percher};
@@ -34,20 +36,35 @@ struct Current {
     activity: Activity,
     /// What it watches, or the centre of what it shares with a friend.
     at: Option<ScreenPoint>,
-    /// `None`: the stage picks a film.
+    /// The film, for television.
     show: Option<Show>,
     asked: Instant,
     /// Not yet while it is on its way to a window.
     begun: Option<Instant>,
     length: Duration,
     is_photographed: bool,
-    /// Something is at the hook.
-    is_hooked: bool,
+    /// What is at the hook.
+    hooked: Option<Catch>,
     /// Its time is over and it was told; it only shows its catch.
     is_done: bool,
 }
 
+/// What it did before.
+#[derive(Debug, Clone, Copy, Default)]
+struct Past {
+    done: Option<(Occupation, Instant)>,
+    asked: Option<(&'static Ability, Instant)>,
+}
+
 impl Current {
+    fn occupation(&self) -> Occupation {
+        Occupation {
+            activity: self.activity,
+            film: self.show.map(|show| show.film),
+            has_begun: self.begun.is_some(),
+        }
+    }
+
     const fn message(&self) -> DaemonToStage {
         DaemonToStage::StartActivity {
             activity: self.activity,
@@ -72,6 +89,7 @@ pub struct Pastimes {
     companion: SharedCompanion,
     percher: Percher,
     current: Arc<Mutex<Option<Current>>>,
+    past: Arc<Mutex<Past>>,
 }
 
 impl Pastimes {
@@ -83,11 +101,37 @@ impl Pastimes {
             companion,
             percher,
             current: Arc::default(),
+            past: Arc::default(),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Current>> {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn past(&self) -> MutexGuard<'_, Past> {
+        self.past.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The user or the model asked it to do this, and it does.
+    pub(crate) fn was_asked_for(&self, ability: &'static Ability) {
+        self.past().asked = Some((ability, Instant::now()));
+    }
+
+    /// What it does and did, for the model.
+    pub(crate) fn note(&self, prompts: UiLanguage) -> Option<String> {
+        let current = *self.lock();
+        let past = *self.past();
+        let catch = current.and_then(|c| c.hooked);
+        let catch = catch.and_then(|catch| life::lock(&self.companion).name_of_catch(catch));
+        Doing {
+            now: current.map(|c| c.occupation()),
+            catch: catch.as_deref(),
+            before: past.done.map(|(what, ended)| (what, ended.elapsed())),
+            asked: past.asked.map(|(what, at)| (what, at.elapsed())),
+            posture: self.percher.posture(prompts),
+        }
+        .note(prompts)
     }
 
     /// What it does.
@@ -146,6 +190,13 @@ impl Pastimes {
         length: Duration,
     ) -> Result<(), PerchError> {
         self.stop();
+        // So that it can tell which one it is.
+        let show = show.or_else(|| {
+            (activity == Activity::Television).then(|| Show {
+                film: any_film(life::lock(&self.companion).roll()),
+                side: None,
+            })
+        });
         if matches!(activity, Activity::Television | Activity::Cards) {
             // The sofa stands on the floor.
             self.percher.leave();
@@ -166,7 +217,7 @@ impl Pastimes {
             begun,
             length,
             is_photographed: false,
-            is_hooked: false,
+            hooked: None,
             is_done: false,
         };
         *self.lock() = Some(current);
@@ -187,6 +238,7 @@ impl Pastimes {
         let current = self.lock().take()?;
         let mut words = None;
         if let Some(begun) = current.begun {
+            self.past().done = Some((current.occupation(), Instant::now()));
             self.hub.send(DaemonToStage::StopActivity);
             // Asleep it rests all the time, not only at the end.
             if current.activity != Activity::Sleep && !current.is_done {
@@ -204,10 +256,12 @@ impl Pastimes {
 
     /// Something bites, once.
     fn hooks(&self) {
-        let is_new = (self.lock().as_mut())
-            .is_some_and(|current| !std::mem::replace(&mut current.is_hooked, true));
+        let is_new = self.lock().is_some_and(|current| current.hooked.is_none());
         if is_new {
             let catch = life::lock(&self.companion).hooks();
+            if let Some(current) = self.lock().as_mut() {
+                current.hooked = Some(catch);
+            }
             self.hub.send(DaemonToStage::LandCatch { catch });
         }
     }
@@ -288,6 +342,17 @@ impl Pastimes {
     }
 }
 
+/// `roll`: `0.0..1.0`.
+fn any_film(roll: f32) -> Film {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let index = (roll * Film::ALL.len() as f32) as usize;
+    Film::ALL[index.min(Film::ALL.len() - 1)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,7 +399,7 @@ mod tests {
         let middle = ScreenPoint::new(500, 1040);
         let show = Show {
             film: nudgeling_protocol::Film::Castle,
-            side: nudgeling_protocol::HorizontalDirection::Left,
+            side: Some(nudgeling_protocol::HorizontalDirection::Left),
         };
         let length = Duration::from_secs(60);
         pastimes.share_sofa(middle, show, length).expect("starts");
@@ -353,6 +418,36 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn knows_which_film_it_watches_alone() {
+        let pastimes = pastimes();
+        let mut stage = pastimes.hub.subscribe_commands();
+        let minute = Duration::from_secs(60);
+        assert_eq!(pastimes.note(UiLanguage::En), None);
+        pastimes
+            .start(Activity::Television, minute)
+            .expect("starts");
+        let Ok(DaemonToStage::StartActivity {
+            show: Some(Show { side: None, .. }),
+            ..
+        }) = stage.try_recv()
+        else {
+            panic!("the stage is told the film");
+        };
+        let note = pastimes.note(UiLanguage::En).expect("a note");
+        assert!(
+            note.contains("sofa") && note.contains("on television, with"),
+            "{note}"
+        );
+        pastimes.stop();
+        tokio::time::advance(minute * 2).await;
+        let note = pastimes.note(UiLanguage::En).expect("a note");
+        assert!(note.starts_with("Until 2 min ago"), "{note}");
+        assert!(
+            (0..9_u8).all(|i| any_film((f32::from(i) + 0.5) / 9.0) == Film::ALL[usize::from(i)])
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn shows_what_it_caught_before_it_puts_the_rod_away() {
         let pastimes = pastimes();
         let mut stage = pastimes.hub.subscribe_commands();
@@ -367,7 +462,7 @@ mod tests {
                 begun: Some(Instant::now()),
                 length,
                 is_photographed: true,
-                is_hooked: false,
+                hooked: None,
                 is_done: false,
             });
         };

@@ -1008,7 +1008,13 @@ impl Stay<'_> {
         } else {
             HorizontalDirection::Right
         };
-        let sofa = Shared::Sofa(middle, Show { film, side });
+        let sofa = Shared::Sofa(
+            middle,
+            Show {
+                film,
+                side: Some(side),
+            },
+        );
         let subject = Subject::Watching(film);
         self.together(Activity::Television, FILM, sofa, Some(subject))
             .await
@@ -1260,7 +1266,7 @@ mod tests {
             assert_eq!(middle, ScreenPoint::new((-1400 - apart) / 2, 900));
             let show = Show {
                 film: Film::Ocean,
-                side: HorizontalDirection::Left,
+                side: Some(HorizontalDirection::Left),
             };
             let sofa = Shared::Sofa(middle, show);
             assert!(sofa.is_near(guest), "{h} {g}");

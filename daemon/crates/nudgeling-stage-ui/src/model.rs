@@ -404,22 +404,6 @@ pub struct Inspected {
     pub report: Report,
 }
 
-/// The snack in the figure's hand.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FoodView {
-    /// What it is.
-    pub food: Food,
-    /// Middle of the picture.
-    pub center: Pos2,
-    /// Height of the figure; the picture is sized by it.
-    pub figure_height: f32,
-    /// How much is left, `1` whole or full, `0` eaten or empty.
-    pub left: f32,
-    /// Of a cup, radians; its rim goes to the right if positive, the handle is
-    /// on the other side.
-    pub tilt: f32,
-}
-
 /// The hand in place of the mouse pointer.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HandView {

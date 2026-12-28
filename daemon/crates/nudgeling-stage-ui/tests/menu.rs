@@ -17,9 +17,9 @@ use nudgeling_protocol::{
     VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
-    Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, FoodView, GarmentEntry,
-    Hours, InnerLife, Look, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui,
-    UiEvent, UiInput, Voice,
+    Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
+    InnerLife, Look, NotepadView, Page, Question, Settings, SettingsChange, Shortcuts, Ui, UiEvent,
+    UiInput, Voice,
 };
 
 struct State {
@@ -1422,24 +1422,16 @@ fn letters_and_signs_can_be_read_as_long_as_a_bubble() {
 }
 
 #[test]
-fn signs_and_food_are_never_clickable() {
+fn signs_are_never_clickable() {
     let mut h = harness(input());
     for what in [Effect::Heart, Effect::Sweat, Effect::Note] {
         h.state_mut().ui.burst(what, pos2(600.0, 400.0), 1.0, 7);
     }
-    h.state_mut().ui.set_food(Some(FoodView {
-        food: Food::Cake,
-        center: pos2(600.0, 500.0),
-        figure_height: 300.0,
-        left: 0.5,
-        tilt: 0.0,
-    }));
     assert_eq!(h.state().ui.effects(), 12);
     assert!(h.state().ui.wants_repaint_soon());
     h.run_steps(12);
     assert_eq!(h.state().ui.effects(), 0);
     assert!(h.state().ui.rects().is_empty());
-    h.state_mut().ui.set_food(None);
     assert!(!h.state().ui.wants_repaint_soon());
 }
 

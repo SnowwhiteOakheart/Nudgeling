@@ -11,6 +11,8 @@ use nudgeling_brain::companion::friends::{Deed, Manner};
 use nudgeling_brain::llm::{ChatMessage, ChatRequest, LlmChunk, LlmProvider, Role};
 use nudgeling_protocol::{Film, Language, UiLanguage};
 
+use crate::doing::shown;
+
 /// Lines of a talk.
 const LINES: std::ops::RangeInclusive<usize> = 2..=8;
 /// A longer line does not fit into a bubble.
@@ -197,45 +199,6 @@ impl Subject {
                 ),
             },
         }
-    }
-}
-
-/// What the stage shows in this film.
-const fn shown(film: Film, prompts: UiLanguage) -> &'static str {
-    match film {
-        Film::Space => prompts.pick(
-            "einer kleinen Rakete, die an Sternen und einem Planeten mit Ringen vorbeifliegt",
-            "a small rocket that flies past stars and a planet with rings",
-        ),
-        Film::Ocean => prompts.pick(
-            "bunten Fischen, Luftblasen und einem großen Wal unter Wasser",
-            "colorful fish, bubbles and a big whale under water",
-        ),
-        Film::Western => prompts.pick(
-            "jemandem, der auf einem Pferd durch die Wüste in die Abendsonne galoppiert",
-            "somebody who gallops on a horse through the desert into the evening sun",
-        ),
-        Film::Castle => prompts.pick(
-            "einer Burg bei Nacht, über der ein grüner Drache kreist und Feuer speit",
-            "a castle at night and a green dragon that circles above it and breathes fire",
-        ),
-        Film::Race => prompts.pick("einem spannenden Autorennen", "an exciting car race"),
-        Film::Anime => prompts.pick(
-            "einer Zugfahrt durch Kirschblüten",
-            "a train ride through cherry blossoms",
-        ),
-        Film::Nature => prompts.pick(
-            "Polarlichtern am Bergsee",
-            "the northern lights above a mountain lake",
-        ),
-        Film::Cartoon => prompts.pick(
-            "zwei Tieren auf der Jagd nach einem Ball",
-            "two animals chasing a ball",
-        ),
-        Film::Mystery => prompts.pick(
-            "jemandem mit Hut und Taschenlampe, der nachts in einer dunklen Straße Spuren sucht",
-            "somebody with a hat and a torch who looks for clues in a dark street at night",
-        ),
     }
 }
 

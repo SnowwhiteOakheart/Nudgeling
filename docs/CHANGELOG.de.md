@@ -34,6 +34,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Deine Figur hält die Angel richtig: eine Hand am Griff, die andere an der Kurbel.
 - Den Tee aus dem Rad trinkt deine Figur jetzt, statt die Tasse zu essen.
+- Deine Figur hält Apfel, Kuchen, Reisbällchen und Teetasse wirklich in den Fingern und führt sie zum Mund.
+- Mit einem Sprachmodell weiß deine Figur, was sie gerade tut und welchen Film sie schaut.
 - Mit einem Sprachmodell weiß deine Figur, was du ihr heute zu essen und zu trinken gegeben hast.
 - Die Einstellungen öffnen sich nicht mehr so tief, dass die Taskleiste einen Teil verdeckt.
 - Die Sprechblase eines Freundes zu Besuch wird nicht mehr teilweise von deiner Figur verdeckt: Wer zuletzt gesprochen hat, steht vorn.

@@ -2,26 +2,22 @@
 
 use std::time::Duration;
 
-use egui::{Context, Id, LayerId, Order, Pos2, Rect};
+use egui::{Context, Pos2, Rect};
 
 use crate::bubble::{Bubble, Question};
 use crate::cards::Cards;
 use crate::charades::Answers;
-use crate::draw;
 use crate::drop_offer::DropOffer;
 use crate::effects::{Effect, Effects};
 use crate::hand::Hand;
 use crate::menu::{Menu, Page};
-use crate::model::{FoodView, HandView, UiEvent, UiInput};
+use crate::model::{HandView, UiEvent, UiInput};
 use crate::notes::Look;
 use crate::radial::Ring;
 use crate::random::Random;
 use crate::style;
 
-/// Size of the snack compared to the figure's height.
-const FOOD_SHARE: f32 = 0.085;
-
-/// Menu, speech bubble, comic signs and snack.
+/// Menu, speech bubble and comic signs.
 #[derive(Debug)]
 pub struct Ui {
     menu: Menu,
@@ -31,7 +27,6 @@ pub struct Ui {
     dropped: DropOffer,
     bubble: Bubble,
     effects: Effects,
-    food: Option<FoodView>,
     hand: Hand,
     events: Vec<UiEvent>,
     random: Random,
@@ -63,7 +58,6 @@ impl Ui {
             dropped: DropOffer::default(),
             bubble: Bubble::default(),
             effects: Effects::default(),
-            food: None,
             hand: Hand::default(),
             events: Vec::new(),
             random: Random::seeded(),
@@ -105,9 +99,6 @@ impl Ui {
             self.dropped.rect = None;
         }
         self.bubble.show(ctx, input, language, &mut self.events);
-        if let Some(view) = self.food {
-            paint_food(ctx, view);
-        }
         self.hand.show(ctx, dt);
         self.effects.show(ctx, dt);
         std::mem::take(&mut self.events)
@@ -211,11 +202,6 @@ impl Ui {
         self.menu.whole_pages = true;
     }
 
-    /// The snack in the figure's hand, or none.
-    pub fn set_food(&mut self, food: Option<FoodView>) {
-        self.food = food;
-    }
-
     /// The hand on the figure, or none; it takes the place of the pointer.
     pub fn set_hand(&mut self, hand: Option<HandView>) {
         self.hand.set(hand);
@@ -246,31 +232,6 @@ impl Ui {
     /// and measured with its input time; the host has to honor both.
     #[must_use]
     pub fn wants_repaint_soon(&self) -> bool {
-        self.effects.count() > 0
-            || self.food.is_some()
-            || self.hand.is_coming()
-            || self.bubble.moving
-            || self.menu.busy()
+        self.effects.count() > 0 || self.hand.is_coming() || self.bubble.moving || self.menu.busy()
     }
-}
-
-fn paint_food(ctx: &Context, view: FoodView) {
-    let size = (view.figure_height * FOOD_SHARE).max(8.0);
-    let layer = LayerId::new(Order::Foreground, Id::unique("nudgeling-food"));
-    let left = view.left.clamp(0.0, 1.0);
-    if view.food.is_drink() {
-        draw::cup(
-            &ctx.layer_painter(layer),
-            view.center,
-            size * 0.5,
-            left,
-            view.tilt,
-        );
-        return;
-    }
-    let half = size * 0.5 * left;
-    if half < 0.5 {
-        return;
-    }
-    draw::food(&ctx.layer_painter(layer), view.center, half, view.food);
 }

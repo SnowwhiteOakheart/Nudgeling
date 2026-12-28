@@ -23,6 +23,7 @@ mod faces;
 mod fingers;
 mod flow;
 pub mod gesture;
+pub mod held;
 mod ik;
 pub mod inspect;
 pub mod load;

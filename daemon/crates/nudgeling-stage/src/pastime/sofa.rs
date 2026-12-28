@@ -67,15 +67,16 @@ impl Posture {
     pub(super) const ALL: [Self; 3] = [Self::Sits, Self::Reclines, Self::Belly];
 }
 
-/// Any film, on the side where there is room for it.
-pub(super) fn anything(rng: &mut Rng, c: &Controller) -> Show {
+/// What is not said yet: any film, on the side where there is room for it.
+pub(super) fn settled(show: Option<Show>, rng: &mut Rng, c: &Controller) -> Show {
+    let side = if c.roomier_side() < 0.0 {
+        HorizontalDirection::Left
+    } else {
+        HorizontalDirection::Right
+    };
     Show {
-        film: Film::ALL[rng.pick(Film::ALL.len())],
-        side: if c.roomier_side() < 0.0 {
-            HorizontalDirection::Left
-        } else {
-            HorizontalDirection::Right
-        },
+        film: show.map_or_else(|| Film::ALL[rng.pick(Film::ALL.len())], |show| show.film),
+        side: Some(show.and_then(|show| show.side).unwrap_or(side)),
     }
 }
 
@@ -120,7 +121,7 @@ impl Sofa {
         };
         let show = Show {
             film: Film::Space,
-            side,
+            side: Some(side),
         };
         let mut sofa = Self::new(show, shared, Posture::Sits, c);
         sofa.is_for_cards = true;
@@ -215,7 +216,10 @@ impl Sofa {
     /// Side of the television: -1 left, 1 right.
     #[allow(clippy::cast_precision_loss)]
     pub(super) const fn side(&self) -> f32 {
-        self.show.side.sign() as f32
+        match self.show.side {
+            Some(side) => side.sign() as f32,
+            None => 1.0,
+        }
     }
 
     /// It is the one beside the television, or alone.
@@ -267,7 +271,10 @@ impl Sofa {
     }
 
     pub(super) fn matches(&self, show: Option<Show>, middle: Option<Vec2>) -> bool {
-        self.shared == middle && show.is_none_or(|show| show == self.show)
+        self.shared == middle
+            && show.is_none_or(|show| {
+                show.film == self.show.film && (show.side.is_none() || show.side == self.show.side)
+            })
     }
 
     /// The set in units of the sofa from its middle.
@@ -1148,7 +1155,7 @@ mod tests {
 
     const SHOW: Show = Show {
         film: Film::Space,
-        side: HorizontalDirection::Right,
+        side: Some(HorizontalDirection::Right),
     };
 
     fn play(p: &mut Pastime, c: &mut Controller, seconds: f32) {
@@ -1200,7 +1207,14 @@ mod tests {
         ] {
             c.anchor.x = x;
             let mut p = Pastime::default();
-            p.watch_television(Some(Show { side, ..SHOW }), None, &mut c);
+            p.watch_television(
+                Some(Show {
+                    side: Some(side),
+                    ..SHOW
+                }),
+                None,
+                &mut c,
+            );
             play(&mut p, &mut c, 20.0);
             let area = p.area(&c).expect("a sofa");
             assert!(area.min.x > -2.0 && area.max.x < 2562.0, "{area:?}");

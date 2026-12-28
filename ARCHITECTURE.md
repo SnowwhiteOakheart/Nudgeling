@@ -189,7 +189,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film and the side of the set, without it the stage picks both; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set), `cards` (on the same sofa with a table, `pastime/cards.rs`; `at` as for the television) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film, which the daemon picks so that the model knows it, and maybe the side of the set, else the stage takes the one with more room; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set), `cards` (on the same sofa with a table, `pastime/cards.rs`; `at` as for the television) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `land_catch` | while it fishes: this `catch` is at the hook; the stage winds it in (about six seconds) and shows it until the activity ends |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
@@ -987,7 +987,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   and stretching the figure joins in (`Habit`). A pomodoro may have a goal, which it asks about in the break.
 * **Appointments** (`appointments.rs`): day, time, length, title; a reminder ten minutes before. Local time, so a clock change moves none.
 * Fixed lines go through `Conversation::say`, which never cuts into a turn, and are shown as a
-  bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache).
+  bubble. The model sees the state only in the per-turn `[Kontext: …]` block (KV cache). What the figure is
+  doing stands there too (`doing.rs`): pastime, film, catch, how it sits, what it was just asked for, and for half an hour what it did before.
 
 Greetings, hints, wishes and idle actions pause for fullscreen apps, conversations, running actions, in the quiet hours (except the
 silent greeting) and when the user is away. Alarms at a time and the pomodoro always ring, in a meeting without a sound.

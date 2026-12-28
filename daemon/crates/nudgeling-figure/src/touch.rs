@@ -118,6 +118,12 @@ impl Touch {
         Some(marks[usize::from(is_left)].now(skeleton))
     }
 
+    /// Where the mouth is now, model space: just below the point of the nose.
+    pub(crate) fn lips(&self, skeleton: &Skeleton, height: f32) -> Option<Vec3> {
+        let nose = self.spot(skeleton, Spot::Nose, false)?;
+        Some(nose + vec3(0.0, -0.02, -0.008) * height)
+    }
+
     /// Where the touching part of a hand is now, model space.
     pub(crate) fn part(&self, skeleton: &Skeleton, part: Part, is_left: bool) -> Option<Vec3> {
         let hand = self.hands[usize::from(is_left)]?;

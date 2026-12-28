@@ -48,6 +48,7 @@ pub mod dance_pack;
 mod datebook;
 pub mod dice;
 pub mod discretion;
+mod doing;
 pub mod download;
 pub mod drops;
 pub mod everyday;

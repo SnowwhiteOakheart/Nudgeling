@@ -155,6 +155,13 @@ pub struct Ability {
     english: &'static str,
 }
 
+impl Ability {
+    /// "Du …" or "You …" while it does it, without the first word.
+    pub(crate) const fn told(&self, prompts: UiLanguage) -> &'static str {
+        prompts.pick(self.german, self.english)
+    }
+}
+
 const fn gesture(
     name: &'static str,
     gesture: Gesture,
@@ -525,7 +532,7 @@ impl Body {
 
     /// The user wants it to do something: it does, if it can and feels like it.
     #[must_use]
-    pub fn asked(&self, ability: &Ability) -> Answer {
+    pub fn asked(&self, ability: &'static Ability) -> Answer {
         // The stage waits until it is free to play.
         let is_game = matches!(ability.what, Move::Game(_));
         if self.view().is_busy() && !is_game {
@@ -536,7 +543,7 @@ impl Body {
 
     /// The same from the menu, which keeps the stage busy itself.
     #[must_use]
-    pub fn asked_in_menu(&self, ability: &Ability) -> Answer {
+    pub fn asked_in_menu(&self, ability: &'static Ability) -> Answer {
         if let Err(why) = self.can(ability.what) {
             return Answer::Cannot(why);
         }
@@ -574,6 +581,7 @@ impl Body {
         match self.does(ability.what) {
             Ok(()) => {
                 tracing::info!(ability = ability.name, "moves as asked");
+                self.pastimes.was_asked_for(ability);
                 if matches!(
                     ability.what,
                     Move::Gesture(Gesture::Dance) | Move::NextWindow

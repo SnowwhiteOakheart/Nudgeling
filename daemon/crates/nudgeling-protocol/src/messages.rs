@@ -2603,8 +2603,9 @@ pub enum Activity {
 pub struct Show {
     /// The kind of film.
     pub film: Film,
-    /// Side of the sofa the set stands on.
-    pub side: HorizontalDirection,
+    /// Side of the sofa the set stands on; without it, where there is more room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<HorizontalDirection>,
 }
 
 /// Kinds of films; the stage has moving pictures for each.

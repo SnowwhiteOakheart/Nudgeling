@@ -176,52 +176,39 @@ pub(crate) fn food(p: &Painter, c: Pos2, r: f32, what: Food) {
                 nori,
             );
         }
-        // The handle on the right.
-        Food::Tea => cup(p, c, r, 1.0, -0.0001),
-    }
-}
-
-/// A cup of tea, `left` full. It is tilted by `tilt` radians, with the handle on
-/// the side the rim does not go to; tilted or empty it does not steam.
-pub(crate) fn cup(p: &Painter, c: Pos2, r: f32, left: f32, tilt: f32) {
-    let side = if tilt < 0.0 { 1.0 } else { -1.0 };
-    let turn = egui::emath::Rot2::from_angle(tilt);
-    let at = |x: f32, y: f32| c + turn * vec2(x * side, y) * r;
-    let poly = |points: &[(f32, f32)], fill| {
-        let points = points.iter().map(|&(x, y)| at(x, y)).collect();
-        p.add(Shape::convex_polygon(points, fill, Stroke::NONE));
-    };
-    let china = Color32::from_rgb(0xd9, 0xe2, 0xff);
-    let inside = Color32::from_rgb(0xa9, 0xb4, 0xd8);
-    let tea = Color32::from_rgb(0x9c, 0xc4, 0x6a);
-    p.circle_stroke(at(0.6, 0.2), 0.28 * r, Stroke::new(0.14 * r, china));
-    poly(
-        &[(-0.75, -0.1), (0.6, -0.1), (0.4, 0.75), (-0.55, 0.75)],
-        china,
-    );
-    let rim = [(-0.68, -0.1), (0.53, -0.1), (0.5, 0.08), (-0.65, 0.08)];
-    poly(&rim, inside);
-    if left > 0.02 {
-        // It sinks and gets narrower.
-        let low = 0.12 * (1.0 - left);
-        let narrow = 0.1 * (1.0 - left);
-        poly(
-            &[
-                (-0.68 + narrow, -0.1 + low),
-                (0.53 - narrow, -0.1 + low),
-                (0.5 - narrow, 0.08),
-                (-0.65 + narrow, 0.08),
-            ],
-            tea,
-        );
-    }
-    let steams = left * (1.0 - tilt.abs() / 0.2).clamp(0.0, 1.0);
-    if steams > 0.05 {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let white = Color32::from_white_alpha((150.0 * steams) as u8);
-        for x in [-0.35, 0.15] {
-            let points = [(x, -0.3), (x + 0.13, -0.55), (x, -0.85)];
-            line(p, c, r, &points, Stroke::new(0.09 * r, white));
+        Food::Tea => {
+            let cup = Color32::from_rgb(0xd9, 0xe2, 0xff);
+            p.circle_stroke(at(c, r, 0.6, 0.2), 0.28 * r, Stroke::new(0.14 * r, cup));
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.75, -0.1), (0.6, -0.1), (0.4, 0.75), (-0.55, 0.75)],
+                cup,
+            );
+            let tea = Color32::from_rgb(0x9c, 0xc4, 0x6a);
+            polygon(
+                p,
+                c,
+                r,
+                &[(-0.68, -0.1), (0.53, -0.1), (0.5, 0.08), (-0.65, 0.08)],
+                tea,
+            );
+            let steam = Stroke::new(0.09 * r, Color32::from_white_alpha(150));
+            line(
+                p,
+                c,
+                r,
+                &[(-0.35, -0.3), (-0.22, -0.55), (-0.35, -0.85)],
+                steam,
+            );
+            line(
+                p,
+                c,
+                r,
+                &[(0.15, -0.3), (0.28, -0.55), (0.15, -0.85)],
+                steam,
+            );
         }
     }
 }

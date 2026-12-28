@@ -284,6 +284,11 @@ impl Reflexes {
         })
     }
 
+    /// What it is doing, for the model.
+    pub(crate) fn doing_note(&self, prompts: UiLanguage) -> Option<String> {
+        self.body.as_ref()?.pastimes.note(prompts)
+    }
+
     /// The game of cards that is going on, for the model.
     pub(crate) fn card_note(&self) -> Option<String> {
         let cards = self.games().cards.clone();

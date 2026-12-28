@@ -699,7 +699,7 @@ fn an_evening_on_the_sofa() {
                 at: Some(ScreenPoint::new(900, 1040)),
                 show: Some(Show {
                     film,
-                    side: HorizontalDirection::Right,
+                    side: Some(HorizontalDirection::Right),
                 }),
             },
             json!({"type": "start_activity", "activity": "television", "at": {"x": 900, "y": 1040},

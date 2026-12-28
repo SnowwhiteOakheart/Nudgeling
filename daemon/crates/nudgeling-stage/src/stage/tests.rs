@@ -580,8 +580,8 @@ fn eats_what_the_user_gives() {
     run(&mut stage, 0.2);
     let full = stage.ui().food.expect("a cup");
     run(&mut stage, 1.2);
-    let sips = stage.ui().food.expect("still drinks");
-    assert!(sips.tilt.abs() > 0.5 && full.tilt.abs() < 0.1);
+    let holds = stage.meal.props(&stage.controller);
+    assert!(holds.len() > 5, "a cup to look at");
     run(&mut stage, 1.2);
     let half = stage.ui().food.expect("still drinks");
     assert!(half.food == Food::Tea && half.left < 0.6 && full.left == 1.0);

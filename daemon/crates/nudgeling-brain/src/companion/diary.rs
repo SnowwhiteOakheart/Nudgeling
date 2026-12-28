@@ -395,6 +395,13 @@ impl Companion {
         Catch::ALL.get(kind).copied().unwrap_or(Catch::Boot)
     }
 
+    /// "ein alter Stiefel".
+    #[must_use]
+    pub fn name_of_catch(&self, catch: Catch) -> Option<String> {
+        let kind = Catch::ALL.iter().position(|c| *c == catch)?;
+        lines::of(self.language).catches.get(kind).cloned()
+    }
+
     /// It did `activity` for this share of the planned time. Returns what it
     /// says about it if it went on to the end.
     pub fn pastime_done(&mut self, now: Now, activity: Activity, share: f32) -> Option<Reaction> {

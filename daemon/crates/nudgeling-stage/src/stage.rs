@@ -429,6 +429,7 @@ impl Stage {
         props.extend_from_slice(self.hands.props());
         props.extend(self.rhythm.props(&self.controller));
         props.extend(self.chase.props(&self.controller));
+        props.extend(self.meal.props(&self.controller));
         props.extend(self.coin.props(&self.controller));
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));

@@ -409,6 +409,11 @@ impl Ik {
                 ELBOW_POLE
             };
             let mut target = gesture.hand_target(is_left, t, head_at, hips_at, self.height);
+            if let (Some(held), Some(lips)) =
+                (gesture.holds(t), self.touch.lips(skeleton, self.height))
+            {
+                target = lips + held.wrist() * self.height;
+            }
             if let Some((down, up, wrist)) = gesture.hands_on_floor(t) {
                 let depth = self.touch.palm_depth(is_left, self.height);
                 target += up * (depth - wrist * self.height) * down;

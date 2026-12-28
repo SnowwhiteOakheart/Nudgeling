@@ -27,6 +27,8 @@ const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
 pub(crate) const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
 /// Around a handle.
 pub(crate) const HOLDS: Curls = [0.6, 0.75, 0.8, 0.8, 0.8];
+/// Around a snack.
+const AROUND: Curls = [0.3, 0.42, 0.45, 0.48, 0.5];
 /// The thumb stands out of the fist.
 const THUMB: Curls = [0.0, 1.0, 1.0, 1.0, 1.0];
 pub(crate) const CURVED: Curls = [0.1, 0.35, 0.35, 0.35, 0.35];
@@ -112,7 +114,9 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::RaiseRightArm | G::RaiseLeftArm | G::RaiseArms | G::JumpUp => Some(OPEN),
         G::PushAwayLeft | G::PushAwayRight | G::FlingAwayLeft | G::FlingAwayRight => Some(OPEN),
         G::Cheer | G::RubEyes | G::Rock => Some(FIST),
-        G::Sulk | G::Yawn | G::Eat | G::Drink | G::Crouch | G::Jump | G::Shiver => Some(SOFT),
+        G::Sulk | G::Yawn | G::Crouch | G::Jump | G::Shiver => Some(SOFT),
+        G::Eat => Some(AROUND),
+        G::Drink => Some(HOLDS),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
         G::Heart => Some(CURVED),
         G::Hug | G::HighFive => Some(OPEN),

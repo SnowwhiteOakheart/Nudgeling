@@ -35,6 +35,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Your companion holds the fishing rod properly: one hand on the grip, the other at the crank.
 - Your companion drinks the tea you give it from the wheel instead of eating the cup.
+- Your companion really holds apple, cake, rice ball and teacup in its fingers and brings them to its mouth.
+- With a language model your companion knows what it is doing right now and which film it is watching.
 - With a language model your companion knows what you gave it to eat and drink today.
 - The settings no longer open so low that the taskbar covers part of them.
 - The speech bubble of a visiting friend is no longer partly hidden by your companion: whoever spoke last is in front.

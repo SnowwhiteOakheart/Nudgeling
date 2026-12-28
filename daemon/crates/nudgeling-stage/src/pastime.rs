@@ -130,7 +130,7 @@ impl Pastime {
         self.start(Activity::Television, middle, c);
         if is_new {
             let posture = sofa::Posture::ALL[self.rng.pick(sofa::Posture::ALL.len())];
-            let show = show.unwrap_or_else(|| sofa::anything(&mut self.rng, c));
+            let show = sofa::settled(show, &mut self.rng, c);
             self.made_room = false;
             self.sofa = Some(sofa::Sofa::new(show, middle, posture, c));
         }
@@ -884,27 +884,26 @@ fn cup_at(time: f32) -> Affine3A {
     )
 }
 
-fn tea(body: &Body, time: f32, out: f32, design: usize, saucer_at: Vec3, fill: f32) -> Vec<Prop> {
-    let grown = Affine3A::from_scale(Vec3::splat(out));
-    let cup = placed_cup(saucer_at, time) * grown;
+const fn cup_color(design: usize) -> [f32; 4] {
+    [
+        [0.22, 0.16, 0.42, 1.],
+        [0.06, 0.5, 0.47, 1.],
+        [0.83, 0.24, 0.4, 1.],
+    ][design]
+}
+
+/// The cup without its saucer; `out`: how large it is.
+fn teacup(body: &Body, cup: Affine3A, out: f32, design: usize, fill: f32) -> Vec<Prop> {
+    let indigo = cup_color(design);
     let round = |whole: Affine3A, size: Vec3, y: f32, color| {
         let at = part(size, Quat::IDENTITY, Vec3::Y * y);
         body.prop(PropShape::Cylinder, whole * at, color)
     };
-    let saucer = part(Vec3::ONE, Quat::IDENTITY, saucer_at) * grown;
-    let indigo = [
-        [0.22, 0.16, 0.42, 1.],
-        [0.06, 0.5, 0.47, 1.],
-        [0.83, 0.24, 0.4, 1.],
-    ][design];
     let handle = (0..=16u8).map(|i| {
         let (sin, cos) = (PI * f32::from(i) / 16.).sin_cos();
         cup.transform_point3(vec3(-0.026 - 0.019 * sin, 0.017 * cos, 0.))
     });
     let mut props = vec![
-        round(saucer, vec3(0.105, 0.006, 0.105), 0., indigo),
-        round(saucer, vec3(0.106, 0.003, 0.106), 0.003, BRASS),
-        round(saucer, vec3(0.095, 0.003, 0.095), 0.004, CUP),
         round(cup, vec3(0.045, 0.008, 0.045), -0.023, BRASS),
         body.prop(
             PropShape::Sphere,
@@ -951,6 +950,32 @@ fn tea(body: &Body, time: f32, out: f32, design: usize, saucer_at: Vec3, fill: f
             ));
         }
     }
+    props
+}
+
+/// A cup in the hand: `whole` is its place in the world, one unit = `height`.
+pub(crate) fn cup_in_hand(whole: Affine3A, height: f32, out: f32, fill: f32) -> Vec<Prop> {
+    let body = Body {
+        frame: whole,
+        height,
+    };
+    teacup(&body, Affine3A::from_scale(Vec3::splat(out)), out, 0, fill)
+}
+
+fn tea(body: &Body, time: f32, out: f32, design: usize, saucer_at: Vec3, fill: f32) -> Vec<Prop> {
+    let grown = Affine3A::from_scale(Vec3::splat(out));
+    let cup = placed_cup(saucer_at, time) * grown;
+    let round = |whole: Affine3A, size: Vec3, y: f32, color| {
+        let at = part(size, Quat::IDENTITY, Vec3::Y * y);
+        body.prop(PropShape::Cylinder, whole * at, color)
+    };
+    let saucer = part(Vec3::ONE, Quat::IDENTITY, saucer_at) * grown;
+    let mut props = vec![
+        round(saucer, vec3(0.105, 0.006, 0.105), 0., cup_color(design)),
+        round(saucer, vec3(0.106, 0.003, 0.106), 0.003, BRASS),
+        round(saucer, vec3(0.095, 0.003, 0.095), 0.004, CUP),
+    ];
+    props.extend(teacup(body, cup, out, design, fill));
     // Steam rises from the moving cup and dissipates before it reaches the face.
     let origin = cup.transform_point3(Vec3::Y * 0.028);
     for i in 0..2u8 {
