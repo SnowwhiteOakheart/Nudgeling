@@ -1914,6 +1914,7 @@ impl Conversation {
         let mut said_anything = false;
         // Something others wrote is in this turn: no more tools.
         let mut outside = false;
+        let mut asked_again = false;
         for round in 0..=MAX_TOOL_ROUNDS {
             let Some(llm) = self.model_for(outside) else {
                 break;
@@ -1930,6 +1931,7 @@ impl Conversation {
                 }
             };
             let mut round_text = String::new();
+            let mut is_stuck = false;
             let mut calls: Vec<ToolCallRequest> = Vec::new();
             loop {
                 let chunk = tokio::select! {
@@ -1941,6 +1943,11 @@ impl Conversation {
                         first_token.get_or_insert_with(|| started.elapsed());
                         full_text.push_str(&text);
                         round_text.push_str(&text);
+                        if feeling::is_stuck(&round_text) {
+                            // Without the stream the model stops as well.
+                            is_stuck = true;
+                            break;
+                        }
                         for part in parts.push(&text) {
                             let (sentences, next) = match part {
                                 Part::Text(text) => (chunker.push(&text), feeling),
@@ -1989,6 +1996,17 @@ impl Conversation {
                         tracing::warn!(%e, "LLM stream error");
                         break;
                     }
+                }
+            }
+            drop(stream);
+            if is_stuck {
+                tracing::warn!(round, asked_again, "the model only repeats itself");
+                let has_said = !feeling::without(&round_text).is_empty();
+                if !has_said && !asked_again && round < MAX_TOOL_ROUNDS {
+                    asked_again = true;
+                    full_text.truncate(full_text.len() - round_text.len());
+                    parts = Parts::default();
+                    continue;
                 }
             }
             pauses.cancel();
@@ -2083,7 +2101,7 @@ impl Conversation {
             turn_messages.push(ChatMessage::text(
                 Role::Assistant,
                 if reply.is_empty() {
-                    full_text.trim().to_owned()
+                    feeling::without(&full_text)
                 } else {
                     for_model
                 },

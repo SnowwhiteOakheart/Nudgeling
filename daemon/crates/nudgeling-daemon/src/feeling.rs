@@ -80,7 +80,12 @@ const WORDS: [(Feeling, &[&str]); 13] = [
         Feeling::Annoyed,
         &["annoyed", "angry", "grumpy", "genervt", "wütend"],
     ),
-    (Feeling::Thoughtful, &["thoughtful", "nachdenklich"]),
+    // The first one is what the model reads: "thoughtful" begins like the mark
+    // Gemma puts before its thinking, and it got lost in that.
+    (
+        Feeling::Thoughtful,
+        &["pensive", "thoughtful", "thought", "nachdenklich"],
+    ),
 ];
 
 impl Feeling {
@@ -248,6 +253,31 @@ impl Parts {
     }
 }
 
+/// So often the same one in a row is no answer any more.
+const STUCK_AFTER: usize = 4;
+
+/// The model only repeats the same bracket, without a word in between. Gemma
+/// does that at times and would go on for a minute.
+#[must_use]
+pub fn is_stuck(text: &str) -> bool {
+    let mut rest = text.trim_end();
+    let mut last = None;
+    for _ in 0..STUCK_AFTER {
+        let Some(inner) = rest.strip_suffix(']') else {
+            return false;
+        };
+        let Some((before, word)) = inner.rsplit_once('[') else {
+            return false;
+        };
+        if last.is_some_and(|last| last != word) {
+            return false;
+        }
+        last = Some(word);
+        rest = before.trim_end();
+    }
+    true
+}
+
 /// `text` without the feelings.
 #[must_use]
 pub fn without(text: &str) -> String {
@@ -264,6 +294,16 @@ pub fn without(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_bracket_over_and_over_is_no_answer() {
+        assert!(is_stuck("[thought]\n[thought]\n[thought]\n[thought]\n"));
+        assert!(is_stuck("Na gut. [shy] [shy] [shy] [shy]"));
+        assert!(!is_stuck("[thought]\n[thought]\n[thought]\n"));
+        assert!(!is_stuck("[shy] Na. [shy] Ja. [shy] Gut. [shy]"));
+        assert!(!is_stuck("[shy] [sad] [shy] [sad]"));
+        assert!(!is_stuck(""));
+    }
 
     fn read(pieces: &[&str]) -> Vec<Part> {
         let mut parts = Parts::default();
