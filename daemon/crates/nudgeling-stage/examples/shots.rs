@@ -787,14 +787,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "land_catch", "catch": catch}))?;
                 s.play(at.parse::<f32>()?);
             }
-            // "holds_<tea|watch|fish|read|work>@s": large, so long after it began.
-            holds if holds.starts_with("holds_") => {
-                let (activity, at) = holds[6..].split_once('@').unwrap_or((&holds[6..], "3"));
+            // "holds_<tea|watch|fish|read|work>@s", "acts_<gesture>@s": large, so
+            // long after it began.
+            holds if holds.starts_with("holds_") || holds.starts_with("acts_") => {
+                let (what, at) = holds.split_once('@').unwrap_or((holds, "3"));
+                let begins = match what.strip_prefix("acts_") {
+                    Some(gesture) => json!({"type": "play_gesture", "gesture": gesture}),
+                    None => json!({"type": "start_activity", "activity": &what[6..]}),
+                };
                 s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
                     "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
                     "barge_in": false, "needs_name": false}))?;
                 s.play(1.0);
-                s.tell(json!({"type": "start_activity", "activity": activity}))?;
+                s.tell(begins)?;
                 s.play(at.parse::<f32>()?);
             }
             "cup" | "rod" => {

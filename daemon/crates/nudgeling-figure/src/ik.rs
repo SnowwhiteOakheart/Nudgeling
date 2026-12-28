@@ -9,7 +9,7 @@ use crate::bones::HumanBone as B;
 use crate::doll_pose::{self, DollPose};
 use crate::ease::{smoothstep, wrap_angle};
 use crate::fingers::{self, Fingers};
-use crate::gesture::{Gesture, side};
+use crate::gesture::{Gesture, crossed_aim, side};
 use crate::lounge::Lounge;
 use crate::model::{LookAt, LookKind, NodeId};
 use crate::mood::{Hands, Posture};
@@ -346,6 +346,12 @@ impl Ik {
                     pole = turn * pole;
                 }
                 solve_limb(skeleton, ARMS[usize::from(is_left)], target, weight, pole);
+                if hands == Hands::Crossed {
+                    let turn = Quat::from_rotation_y(self.posture.turn);
+                    let (fingers, palm) = crossed_aim(is_left);
+                    let fingers = turn * fingers.normalize();
+                    aim_hand(skeleton, is_left, fingers, turn * palm, weight);
+                }
             }
         }
     }

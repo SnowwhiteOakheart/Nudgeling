@@ -638,6 +638,23 @@ impl Gesture {
                     Vec3::new(-out * 0.2, -1.0, 0.4),
                 ))
             }
+            // Wrists together, from there each hand is one half: outwards, and
+            // the fingers around and back to the middle.
+            Self::Heart => Some((
+                Vec3::new(out * 0.57, 0.82, 0.0),
+                Vec3::new(-out * 0.82, 0.57, 0.0),
+            )),
+            // The index finger at the chin.
+            Self::Think => Some((Vec3::new(-out * 0.3, 1.0, -0.3), Vec3::NEG_Z)),
+            // Flat before the mouth.
+            Self::Yawn => Some((Vec3::new(-out, 0.25, 0.0), Vec3::NEG_Z)),
+            // On the heart, however far the chest leans.
+            Self::Bow => {
+                let (sin, cos) = (0.55 * bow_bend(t)).sin_cos();
+                Some((Vec3::new(-out, 0.3, 0.0), Vec3::new(0.0, sin, -cos)))
+            }
+            Self::Sulk => Some(crossed_aim(is_left)),
+            Self::Cheer => Some((Vec3::new(out * 0.15, 1.0, 0.0), Vec3::new(-out, 0.0, 0.6))),
             Self::Clap => Some((Vec3::new(-out * 0.1, 0.75, 0.65), Vec3::new(-out, 0.0, 0.0))),
             // The palm against the pointer, the back of the hand to itself.
             Self::PushAwayLeft
@@ -708,11 +725,11 @@ impl Gesture {
         match self {
             Self::Wave => from_head(out * (0.2 + 0.04 * (t * TAU * 2.2).sin()), 0.09, 0.06),
             Self::Stretch => from_head(out * 0.06, 0.24, 0.0),
-            Self::Heart => from_head(out * 0.035, 0.17, 0.03),
+            Self::Heart => from_hips(out * 0.012, 0.18, 0.22),
             Self::Cheer => from_hips(out * 0.09, 0.27, 0.11),
             Self::Flinch => from_hips(out * 0.05, 0.19, 0.11),
             Self::Sulk => crossed_arm(is_left, hips, height),
-            Self::Yawn => from_head(0.0, -0.012, 0.08),
+            Self::Yawn => from_head(out * 0.05, -0.05, 0.1),
             Self::Rock | Self::Paper | Self::Scissors => {
                 // Down on every beat, then held out to the user.
                 let up = if shows_hand(t) {
@@ -722,7 +739,7 @@ impl Gesture {
                 };
                 from_hips(out * 0.13, 0.17 + up, 0.17)
             }
-            Self::Think => from_head(out * 0.01, -0.065, 0.07),
+            Self::Think => from_head(out * 0.03, -0.115, 0.1),
             Self::RubEyes => {
                 let circle = t * 13.0;
                 from_head(
@@ -733,7 +750,7 @@ impl Gesture {
             }
             Self::Bow => {
                 let bent = bow_bend(t);
-                from_hips(0.02, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent)
+                from_hips(-0.025, 0.21 - 0.05 * bent, 0.09 + 0.08 * bent)
             }
             Self::RaiseRightArm | Self::RaiseLeftArm | Self::RaiseArms => {
                 swung(out, lerp(ARM_DOWN, ARM_UP, self.arm_swing(t)), head, height)
@@ -893,6 +910,11 @@ pub fn toes(prone: f32) -> f32 {
 /// 1 on the left side of the body, which is at +X.
 pub(crate) const fn side(is_left: bool) -> f32 {
     if is_left { 1.0 } else { -1.0 }
+}
+
+/// Where fingers and palm of a crossed arm point: they lie on the other arm.
+pub(crate) fn crossed_aim(is_left: bool) -> (Vec3, Vec3) {
+    (Vec3::new(-side(is_left), 0.2, -0.3), Vec3::NEG_Z)
 }
 
 pub(crate) fn crossed_arm(is_left: bool, hips: Vec3, height: f32) -> Vec3 {

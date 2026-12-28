@@ -25,6 +25,8 @@ const POINTING: Curls = [0.5, 0.1, 0.85, 0.95, 1.0];
 const SCISSORS: Curls = [0.9, 0.0, 0.0, 1.0, 1.0];
 /// Around something round.
 pub(crate) const CUPPED: Curls = [0.1, 0.12, 0.12, 0.12, 0.14];
+/// Each hand half of a heart.
+const HALF_A_HEART: Curls = [0.6, 0.67, 0.67, 0.67, 0.67];
 /// Around a handle.
 pub(crate) const HOLDS: Curls = [0.6, 0.75, 0.8, 0.8, 0.8];
 /// Around a snack.
@@ -118,7 +120,7 @@ pub(crate) fn curls(gesture: Gesture, is_left: bool, t: f32) -> Option<Curls> {
         G::Eat => Some(AROUND),
         G::Drink => Some(HOLDS),
         G::Think | G::PointLeft | G::PointRight => Some(POINTING),
-        G::Heart => Some(CURVED),
+        G::Heart => Some(HALF_A_HEART),
         G::Hug | G::HighFive => Some(OPEN),
         // It bursts after the bump.
         G::FistBump if t > 1.4 => Some(OPEN),

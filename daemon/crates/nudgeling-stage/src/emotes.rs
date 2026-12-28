@@ -1,6 +1,6 @@
 //! When small signs as in a comic appear at the figure's head: sweat while it
 //! exerts itself, notes while it dances, a question mark while it thinks,
-//! steam while it sulks, hearts where it is petted. The UI draws them.
+//! steam while it sulks, hearts where it is petted and from the heart it makes with its hands. The UI draws them.
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::{Gesture, Joint};
@@ -88,7 +88,8 @@ impl Emotes {
             Effect::Note => self.rng.range(0.55, 0.95),
             Effect::Steam => self.rng.range(0.35, 0.5),
             // One at a time.
-            Effect::Question | Effect::Heart => 4.5,
+            Effect::Question => 4.5,
+            Effect::Heart => 1.2,
         };
         self.side = -self.side;
         Some(UiCommand::Effect {
@@ -109,6 +110,7 @@ impl Emotes {
             Some(Gesture::Dance) => Effect::Note,
             Some(Gesture::Think) => Effect::Question,
             Some(Gesture::Sulk) => Effect::Steam,
+            Some(Gesture::Heart) if time > 0.3 && time < 2.8 => Effect::Heart,
             _ if strains => Effect::Sweat,
             _ if dances => Effect::Note,
             _ => {
@@ -132,7 +134,8 @@ fn place(what: Effect, side: f32, c: &Controller) -> Vec2 {
     let size = up.length();
     let middle = base + up * 0.55;
     let at = match what {
-        Effect::Heart => middle,
+        // Out of its hands.
+        Effect::Heart => base - up * 0.5,
         // From the forehead.
         Effect::Sweat => middle + up * 0.2 + vec2(side * size * 0.42, 0.0),
         Effect::Note => middle + vec2(side * size * 0.75, -size * 0.1),
@@ -168,6 +171,10 @@ mod tests {
         assert!(notes.iter().all(|n| *n == Effect::Note));
         c.play(Gesture::Think);
         assert_eq!(signs(&mut e, &mut c, 4.0, false), [Effect::Question]);
+        c.play(Gesture::Heart);
+        let hearts = signs(&mut e, &mut c, 3.4, false);
+        assert!((2..=4).contains(&hearts.len()), "{hearts:?}");
+        assert!(hearts.iter().all(|s| *s == Effect::Heart));
         c.play(Gesture::Sulk);
         assert!(signs(&mut e, &mut c, 4.0, false).contains(&Effect::Steam));
         c.play(Gesture::PushUps);

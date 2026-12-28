@@ -8,7 +8,7 @@ use glam::{Affine3A, Quat, Vec3};
 
 use crate::bones::HumanBone as B;
 use crate::ease::{move_toward, smoothstep};
-use crate::gesture::{crossed_arm, side};
+use crate::gesture::{crossed_aim, crossed_arm, side};
 use crate::ik::{ARMS, LEGS, aim_hand, solve_limb, yaw_pitch};
 use crate::rig::{Aabb, BodyState};
 use crate::skeleton::Skeleton;
@@ -216,6 +216,8 @@ impl Lounge {
                     let target = crossed_arm(is_left, hips, height);
                     let pole = Vec3::new(out, -0.6, 0.2);
                     solve_limb(skeleton, arm, target, weight, pole);
+                    let (fingers, palm) = crossed_aim(is_left);
+                    aim_hand(skeleton, is_left, fingers.normalize(), palm, weight);
                 }
                 Lounging::Belly => {
                     let Some(head) = skeleton.bone(B::Head) else {
