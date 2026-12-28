@@ -540,9 +540,17 @@ fn card(place: Affine3A, face: Option<Card>, props: &mut Vec<Prop>) {
     add(cube(), vec3(0.9, 0.93, 0.5), front(-0.05), rgba(ground));
     match face {
         None => {
-            let mark = Mark::Suit(Suit::Hearts);
-            let place = place * part(sign_size(0.5), Quat::IDENTITY, front(0.45));
-            props.push(sign(place, mark, [0.72, 0.66, 1.0, 1.0]));
+            for (width, depth, color) in [(0.62, 0.35, card_art::GOLD), (0.54, 0.5, card_art::DARK)]
+            {
+                add(
+                    PropShape::Mesh(Arc::clone(&DISC)),
+                    sign_size(width),
+                    front(depth),
+                    rgba(color),
+                );
+            }
+            let place = place * part(sign_size(0.36), Quat::IDENTITY, front(0.7));
+            props.push(sign(place, Mark::Suit(Suit::Hearts), rgba(card_art::GOLD)));
         }
         Some(Card::Suited { suit, .. }) => {
             let color = rgba(card_art::suit_color(suit));

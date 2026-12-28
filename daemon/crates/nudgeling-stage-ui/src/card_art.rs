@@ -5,8 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use egui::epaint::Shape;
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2,
-    vec2,
+    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, vec2,
 };
 use nudgeling_protocol::{Card, CardWish, Paint, Rank, Suit, UiLanguage};
 
@@ -15,7 +14,7 @@ pub const PAPER: Color32 = Color32::from_rgb(0xfb, 0xf6, 0xea);
 /// Black suits, and the cards that wish for a color.
 pub const DARK: Color32 = Color32::from_rgb(0x2b, 0x27, 0x3d);
 /// Their backs.
-pub const BACK: Color32 = Color32::from_rgb(0x5a, 0x46, 0xb4);
+pub const BACK: Color32 = Color32::from_rgb(0x48, 0x37, 0x99);
 const BACK_LIGHT: Color32 = Color32::from_rgb(0xb7, 0xa8, 0xff);
 const RED: Color32 = Color32::from_rgb(0xd5, 0x2f, 0x4a);
 
@@ -345,94 +344,315 @@ pub(crate) fn name(card: Card, language: UiLanguage) -> String {
 pub(crate) fn card(p: &Painter, rect: Rect, card: Card, language: UiLanguage, faint: f32) {
     let unit = rect.width();
     let round = corner(unit);
-    let tone = |color: Color32| color.lerp_to_gamma(crate::style::CARD, faint);
-    let text = |at: Pos2, align: Align2, words: &str, size: f32, color: Color32| {
-        p.text(at, align, words, FontId::proportional(size), tone(color));
-    };
-    let near = rect.min + vec2(unit * 0.18, unit * 0.2);
-    let far = rect.max - vec2(unit * 0.18, unit * 0.2);
     let middle = rect.center();
+    let tone = |color: Color32| color.lerp_to_gamma(crate::style::CARD, faint);
+    let text = |at: Pos2, words: &str, size: f32, color: Color32| {
+        p.text(
+            at,
+            Align2::CENTER_CENTER,
+            words,
+            FontId::proportional(unit * size),
+            tone(color),
+        );
+    };
+    let corners = [
+        rect.min + vec2(0.17, 0.19) * unit,
+        rect.max - vec2(0.17, 0.19) * unit,
+    ];
+    p.rect_filled(rect, round, tone(PAPER));
+    let inner = rect.shrink(unit * 0.05);
+    let ring = |radius, color| {
+        p.circle_stroke(
+            middle,
+            unit * radius,
+            Stroke::new(unit * 0.018, tone(color)),
+        );
+    };
     match card {
         Card::Suited { suit, rank } => {
             let color = suit_color(suit);
-            p.rect_filled(rect, round, tone(PAPER));
-            let words = letter(rank, language);
-            text(near, Align2::CENTER_CENTER, words, unit * 0.31, color);
-            let small = near + vec2(0.0, unit * 0.27);
-            mark(p, small, unit * 0.2, Mark::Suit(suit), tone(color));
-            if matches!(rank, Rank::Jack | Rank::Queen | Rank::King) {
-                // A small portrait frame with a crown over the letter.
-                let frame = Rect::from_center_size(
-                    middle + vec2(unit * 0.1, unit * 0.08),
-                    vec2(unit * 0.56, unit * 0.86),
+            for (at, side) in corners.into_iter().zip([1.0, -1.0]) {
+                text(
+                    at,
+                    letter(rank, language),
+                    if rank == Rank::Ten { 0.235 } else { 0.29 },
+                    color,
                 );
-                p.rect_filled(frame, corner(unit * 0.8), tone(color.gamma_multiply(0.13)));
-                let pen = Stroke::new(unit * 0.02, tone(color));
-                p.rect_stroke(frame, corner(unit * 0.8), pen, StrokeKind::Inside);
-                crown(p, frame.center() - vec2(0.0, unit * 0.22), unit, tone(GOLD));
-                let at = frame.center() + vec2(0.0, unit * 0.08);
-                mark(p, at, unit * 0.36, Mark::Suit(suit), tone(color));
-            } else {
-                let at = middle + vec2(unit * 0.1, unit * 0.1);
-                mark(p, at, unit * 0.58, Mark::Suit(suit), tone(color));
+                mark(
+                    p,
+                    at + vec2(0.0, side * unit * 0.22),
+                    unit * 0.17 * side,
+                    Mark::Suit(suit),
+                    tone(color),
+                );
+            }
+            match rank {
+                Rank::Jack | Rank::Queen | Rank::King => {
+                    portrait(p, middle, unit, rank, suit, &tone)
+                }
+                Rank::Ace => {
+                    ring(0.32, GOLD);
+                    for side in [-1.0, 1.0] {
+                        sparkle(
+                            p,
+                            middle + vec2(0.0, side * unit * 0.42),
+                            unit * 0.075,
+                            tone(GOLD),
+                        );
+                    }
+                    mark(p, middle, unit * 0.49, Mark::Suit(suit), tone(color));
+                }
+                _ => pips(rank, |x, y| {
+                    let size = match rank {
+                        Rank::Two | Rank::Three => 0.26,
+                        Rank::Nine | Rank::Ten => 0.146,
+                        _ => 0.17,
+                    };
+                    mark(
+                        p,
+                        middle + vec2(x, y) * unit,
+                        unit * size * if y > 0.0 { -1.0 } else { 1.0 },
+                        Mark::Suit(suit),
+                        tone(color),
+                    );
+                }),
             }
         }
         Card::Wild | Card::WildFour => {
-            p.rect_filled(rect, round, tone(PAPER));
-            p.rect_filled(rect.shrink(unit * 0.05), corner(unit * 0.8), tone(DARK));
-            let four = card == Card::WildFour;
-            fields(p, middle, unit * 0.68, &tone);
-            if four {
-                p.circle_filled(middle, unit * 0.23, tone(DARK));
-                text(middle, Align2::CENTER_CENTER, "+4", unit * 0.29, PAPER);
-                text(near, Align2::CENTER_CENTER, "+4", unit * 0.2, PAPER);
+            p.rect_filled(inner, corner(unit * 0.8), tone(DARK));
+            fields(p, middle, unit * 0.76, &tone);
+            if card == Card::Wild {
+                fields(p, corners[0] + vec2(0.04, 0.02) * unit, unit * 0.20, &tone);
+            }
+            if card == Card::WildFour {
+                p.circle_filled(middle, unit * 0.238, tone(DARK));
+                ring(0.23, GOLD);
+                text(middle, "+4", 0.30, PAPER);
+                for at in corners {
+                    text(at + (middle - at) * 0.08, "+4", 0.22, PAPER);
+                }
+            }
+            for y in [-0.52, 0.52] {
+                sparkle(p, middle + vec2(0.0, y) * unit, unit * 0.075, tone(GOLD));
             }
         }
-        Card::Number { .. } | Card::Skip { .. } | Card::Reverse { .. } | Card::DrawTwo { .. } => {
-            let Some(paint) = paint_of(card) else {
-                return;
-            };
+        Card::Number { paint, .. }
+        | Card::Skip { paint }
+        | Card::Reverse { paint }
+        | Card::DrawTwo { paint } => {
             let color = paint_color(paint);
-            p.rect_filled(rect, round, tone(color));
-            for at in [near, far] {
-                mark(p, at, unit * 0.23, Mark::Paint(paint), tone(PAPER));
-            }
-            p.circle_filled(middle, unit * 0.36, tone(PAPER));
-            // Dark enough on the paper, also the yellow.
-            let ink = color.lerp_to_gamma(DARK, 0.35);
+            let ink = color.lerp_to_gamma(DARK, 0.42);
+            p.rect_filled(inner, corner(unit * 0.8), tone(ink));
+            p.rect_filled(inner.shrink(unit * 0.023), corner(unit * 0.65), tone(color));
+            let index = rect.min + vec2(0.21, 0.205) * unit;
             match card {
-                Card::Number { number, .. } => {
-                    let words = number.to_string();
-                    text(middle, Align2::CENTER_CENTER, &words, unit * 0.56, ink);
-                }
-                Card::DrawTwo { .. } => {
-                    text(middle, Align2::CENTER_CENTER, "+2", unit * 0.42, ink);
-                }
+                Card::Number { number, .. } => text(index, &number.to_string(), 0.265, PAPER),
+                Card::DrawTwo { .. } => text(index, "+2", 0.213, PAPER),
                 _ => {
                     if let Some(sign) = mark_of(card) {
-                        mark(p, middle, unit * 0.48, sign, tone(ink));
+                        mark(p, index, unit * 0.20, sign, tone(PAPER));
+                    }
+                }
+            }
+            for (at, side) in corners.into_iter().zip([1.0, -1.0]) {
+                mark(
+                    p,
+                    if side > 0.0 {
+                        at + vec2(0.008, 0.215) * unit
+                    } else {
+                        at - vec2(0.045, 0.035) * unit
+                    },
+                    unit * 0.147,
+                    Mark::Paint(paint),
+                    tone(PAPER),
+                );
+                for i in [0.0_f32, 0.12, 0.24] {
+                    p.circle_filled(
+                        middle + vec2(0.04 + i, -0.49) * unit * side,
+                        unit * 0.027,
+                        tone(PAPER),
+                    );
+                }
+            }
+            p.circle_filled(middle + vec2(0.0, unit * 0.035), unit * 0.37, tone(ink));
+            p.circle_filled(middle, unit * 0.37, tone(PAPER));
+            ring(0.325, color);
+            match card {
+                Card::Number { number, .. } => text(middle, &number.to_string(), 0.54, ink),
+                Card::DrawTwo { .. } => text(middle, "+2", 0.36, ink),
+                _ => {
+                    if let Some(sign) = mark_of(card) {
+                        mark(p, middle, unit * 0.47, sign, tone(ink));
                     }
                 }
             }
         }
     }
-    let edge = Color32::from_black_alpha(70);
-    p.rect_stroke(rect, round, Stroke::new(1.0, edge), StrokeKind::Inside);
+    p.rect_stroke(
+        rect,
+        round,
+        Stroke::new(1.0, Color32::from_black_alpha(70)),
+        StrokeKind::Inside,
+    );
 }
 
-const GOLD: Color32 = Color32::from_rgb(0xe2, 0xa8, 0x32);
+/// Coordinates in card widths, with the bottom half turned over by the caller.
+fn pips(rank: Rank, mut put: impl FnMut(f32, f32)) {
+    let rows: &[f32] = match rank {
+        Rank::Four | Rank::Five => &[-0.37, 0.37],
+        Rank::Six | Rank::Seven | Rank::Eight => &[-0.42, 0.0, 0.42],
+        Rank::Nine | Rank::Ten => &[-0.45, -0.15, 0.15, 0.45],
+        Rank::Two | Rank::Three => {
+            put(0.0, -0.38);
+            put(0.0, 0.38);
+            &[]
+        }
+        _ => &[],
+    };
+    for &y in rows {
+        for x in [-0.127, 0.127] {
+            put(x, y);
+        }
+    }
+    match rank {
+        Rank::Three | Rank::Five | Rank::Nine => put(0.0, 0.0),
+        Rank::Seven => put(0.0, -0.21),
+        Rank::Eight | Rank::Ten => {
+            let y = if rank == Rank::Eight { 0.21 } else { 0.30 };
+            put(0.0, -y);
+            put(0.0, y);
+        }
+        _ => {}
+    }
+}
+
+/// Gold foil on the court cards and backs.
+pub const GOLD: Color32 = Color32::from_rgb(0xf4, 0xbf, 0x52);
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn corner(unit: f32) -> CornerRadius {
-    CornerRadius::same((unit * 0.13).clamp(1.0, 40.0) as u8)
+    CornerRadius::same((unit * 0.11).clamp(1.0, 40.0) as u8)
 }
 
-fn crown(p: &Painter, c: Pos2, unit: f32, color: Color32) {
-    let at = |x: f32, y: f32| pos2(c.x + x * unit, c.y + y * unit);
-    for x in [-0.12, 0.0, 0.12] {
-        let points = vec![at(x - 0.07, 0.06), at(x, -0.09), at(x + 0.07, 0.06)];
-        p.add(Shape::convex_polygon(points, color, Stroke::NONE));
+fn sparkle(p: &Painter, c: Pos2, r: f32, color: Color32) {
+    for axis in [Vec2::X, Vec2::Y] {
+        let a = axis * r;
+        let b = a.rot90() * 0.28;
+        p.add(Shape::convex_polygon(
+            vec![c - a, c + b, c + a, c - b],
+            color,
+            Stroke::NONE,
+        ));
     }
+}
+
+/// A miniature bust with a feathered cap, tiara or crown.
+fn portrait(
+    p: &Painter,
+    c: Pos2,
+    u: f32,
+    rank: Rank,
+    suit: Suit,
+    tone: &dyn Fn(Color32) -> Color32,
+) {
+    let at = |x, y| c + vec2(x, y) * u;
+    let dot = |x, y, r: f32, color| {
+        p.circle_filled(at(x, y), r * u, tone(color));
+    };
+    let poly = |points: &[(f32, f32)], color| {
+        p.add(Shape::convex_polygon(
+            points.iter().map(|&(x, y)| at(x, y)).collect(),
+            tone(color),
+            Stroke::NONE,
+        ));
+    };
+    let robe = suit_color(suit);
+    let hair = if rank == Rank::Queen {
+        Color32::from_rgb(164, 76, 46)
+    } else {
+        DARK
+    };
+    let skin = Color32::from_rgb(255, 207, 160);
+    dot(0.0, 0.0, 0.302, GOLD);
+    dot(0.0, 0.0, 0.278, robe.lerp_to_gamma(PAPER, 0.76));
+    dot(0.0, -0.06, 0.212, hair);
+    for s in [-1.0, 1.0] {
+        dot(0.154 * s, 0.025, 0.078, hair);
+        if rank == Rank::Queen {
+            dot(0.172 * s, 0.115, 0.083, hair);
+            dot(0.174 * s, 0.067, 0.029, GOLD);
+        }
+    }
+    poly(
+        &[
+            (-0.23, 0.31),
+            (-0.2, 0.19),
+            (0.0, 0.1),
+            (0.2, 0.19),
+            (0.23, 0.31),
+            (0.0, 0.425),
+        ],
+        GOLD,
+    );
+    poly(
+        &[
+            (-0.21, 0.30),
+            (-0.18, 0.2),
+            (0.0, 0.13),
+            (0.18, 0.2),
+            (0.21, 0.30),
+            (0.0, 0.395),
+        ],
+        robe,
+    );
+    mark(p, at(0.0, 0.29), u * 0.145, Mark::Suit(suit), tone(PAPER));
+    dot(0.0, -0.026, 0.159, skin);
+    for x in [-0.067, 0.067] {
+        dot(x, -0.025, 0.023, DARK);
+    }
+    if rank == Rank::King {
+        poly(
+            &[
+                (-0.15, 0.035),
+                (0.15, 0.035),
+                (0.10, 0.14),
+                (0.0, 0.20),
+                (-0.10, 0.14),
+            ],
+            hair,
+        );
+        dot(0.0, 0.07, 0.033, skin);
+    } else {
+        dot(0.0, 0.065, 0.028, RED);
+        dot(0.0, 0.046, 0.03, skin);
+    }
+    if rank == Rank::Jack {
+        dot(-0.082, -0.215, 0.127, robe);
+        poly(
+            &[(-0.20, -0.16), (0.13, -0.29), (0.21, -0.15), (-0.15, -0.11)],
+            robe,
+        );
+        poly(
+            &[(0.06, -0.17), (0.11, -0.35), (0.21, -0.43), (0.20, -0.29)],
+            GOLD,
+        );
+    } else {
+        let peak = if rank == Rank::King { 0.36 } else { 0.29 };
+        for s in [-1.0, 1.0] {
+            poly(&[(0.16 * s, -0.14), (0.21 * s, -peak), (0.0, -0.16)], GOLD);
+        }
+        poly(&[(-0.155, -0.15), (0.0, -0.445), (0.155, -0.15)], GOLD);
+        dot(0.0, -0.265, 0.044, robe);
+    }
+    poly(
+        &[
+            (-0.18, -0.18),
+            (0.18, -0.18),
+            (0.16, -0.125),
+            (-0.16, -0.125),
+        ],
+        GOLD,
+    );
 }
 
 /// Four fields with all colors and their signs.
@@ -451,20 +671,64 @@ fn fields(p: &Painter, c: Pos2, size: f32, tone: &dyn Fn(Color32) -> Color32) {
 
 /// Paints the back of a card.
 pub(crate) fn back(p: &Painter, rect: Rect) {
-    let unit = rect.width();
-    p.rect_filled(rect, corner(unit), PAPER);
-    let inner = rect.shrink(unit * 0.07);
-    p.rect_filled(inner, corner(unit * 0.8), BACK);
-    let at = inner.center();
-    p.circle_stroke(at, unit * 0.26, Stroke::new(unit * 0.03, BACK_LIGHT));
-    mark(p, at, unit * 0.32, Mark::Suit(Suit::Hearts), BACK_LIGHT);
-    let edge = Stroke::new(1.0, Color32::from_black_alpha(70));
-    p.rect_stroke(rect, corner(unit), edge, StrokeKind::Inside);
+    let u = rect.width();
+    let c = rect.center();
+    p.rect_filled(rect, corner(u), PAPER);
+    p.rect_filled(rect.shrink(u * 0.052), corner(u * 0.75), BACK);
+    let pen = Stroke::new(u * 0.016, GOLD);
+    p.rect_stroke(
+        rect.shrink(u * 0.09),
+        corner(u * 0.5),
+        pen,
+        StrokeKind::Inside,
+    );
+    if u >= 32.0 {
+        for s in [-1.0, 1.0] {
+            sparkle(p, c + vec2(0.0, s * 0.47) * u, u * 0.095, GOLD);
+            for x in [-1.0_f32, 1.0] {
+                let at = |a, b| c + vec2(x * a, s * b) * u;
+                p.line_segment(
+                    [at(0.0, 0.59), at(0.39, 0.0)],
+                    Stroke::new(u * 0.012, BACK_LIGHT),
+                );
+                sparkle(p, at(0.29, 0.51), u * 0.068, PAPER);
+                for (a, b) in [(0.16, 0.51), (0.30, 0.32), (0.12, 0.32)] {
+                    p.circle_filled(at(a, b), u * 0.019, BACK_LIGHT);
+                }
+            }
+        }
+    }
+    p.circle_filled(c, u * 0.276, DARK);
+    p.circle_stroke(c, u * 0.276, pen);
+    p.circle_stroke(c, u * 0.23, Stroke::new(u * 0.012, BACK_LIGHT));
+    mark(p, c, u * 0.32, Mark::Suit(Suit::Hearts), GOLD);
+    p.rect_stroke(
+        rect,
+        corner(u),
+        Stroke::new(1.0, Color32::from_black_alpha(70)),
+        StrokeKind::Inside,
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn number_cards_have_the_right_count_of_distinct_pips() {
+        for rank in Rank::ALL {
+            let Ok(count) = letter(rank, UiLanguage::En).parse::<usize>() else {
+                continue;
+            };
+            let mut positions = Vec::new();
+            pips(rank, |x, y| {
+                let at = vec2(x, y);
+                assert!(!positions.contains(&at), "{rank:?}");
+                positions.push(at);
+            });
+            assert_eq!(positions.len(), count, "{rank:?}");
+        }
+    }
 
     #[test]
     fn every_sign_is_made_of_convex_pieces() {
