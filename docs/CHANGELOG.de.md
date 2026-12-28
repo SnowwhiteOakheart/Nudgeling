@@ -5,9 +5,11 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
-- Spiel Karten mit deiner Figur: Mau-Mau, Blackjack um Kekse und Last Card, ein schnelles Spiel mit vier Farben. Sie setzt sich dafür mit einem Tisch aufs Sofa, und deine Karten liegen neben dem Sofa. Sag „Lass uns Karten spielen“ oder wähle im Rad Spielen, Mehr Spiele, Karten.
+- Spiel Karten mit deiner Figur: Mau-Mau, Blackjack um Kekse und Last Card, ein schnelles Spiel mit vier Farben. Sie setzt sich dafür mit einem Tisch aufs Sofa, und deine Karten liegen neben dem Sofa. Sag „Lass uns Karten spielen“ oder wähle im Rad Spielen, Mehr Spiele, Karten. Du ziehst mit einem Klick auf den Kartenstapel, und bei Blackjack kannst du auch „noch eine“ oder „genug“ sagen.
 - Wenn ein Freund zu Besuch ist, haben die beiden manchmal Lust auf Karten und fragen, ob du mitspielen willst. Sagst du ja, spielt ihr zu dritt; ohne Antwort spielen sie allein.
 - Die Spiele sind jetzt zu hören: bei Tic-Tac-Toe der Stift, wenn er Kreuze und Kreise zeichnet, und bei Vier gewinnt, wie die Münzen herunterfallen und aufkommen. Schalte dafür in den Einstellungen „Leise Geräusche“ ein.
 - Mit einem Sprachmodell passen Gesicht und Stimme zu jedem einzelnen Satz: Ein trauriger klingt und sieht traurig aus, ein lustiger frech.
@@ -20,10 +22,6 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Changed
 
 - Beißt beim Angeln etwas an, holt deine Figur die Schnur mit der Kurbel ein und zeigt dir ihren Fang.
-- Die Karten auf dem Tisch zeigen Zahlen und Buchstaben, du siehst also, welche Karte gelegt wurde.
-- Du kannst auch mit einem Klick auf den Kartenstapel ziehen, neben dem Sofa oder auf dem Tisch.
-- Bei Blackjack kannst du auch sagen, was du willst: Mit „noch eine“ bekommst du eine weitere Karte, mit „genug“ ist deine Figur dran.
-- Die Spielkarten haben einen violett-goldenen Rücken, gezeichnete Figuren und besser erkennbare Eckzeichen bei überlappenden Karten.
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
 - Deine Figur blickt natürlicher umher: Erst springen die Augen, dann folgt der Kopf.
@@ -32,6 +30,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Macht deine Figur ein Herz, formen ihre Hände wirklich eins, und kleine Herzen steigen daraus auf. Beim Nachdenken, Gähnen, Verbeugen und Schmollen verdeckt die Hand nicht mehr das Gesicht und hängt nicht mehr in der Luft.
 - Deine Figur hält die Angel richtig: eine Hand am Griff, die andere an der Kurbel.
 - Den Tee aus dem Rad trinkt deine Figur jetzt, statt die Tasse zu essen.
 - Deine Figur hält Apfel, Kuchen, Reisbällchen und Teetasse wirklich in den Fingern und führt sie zum Mund.

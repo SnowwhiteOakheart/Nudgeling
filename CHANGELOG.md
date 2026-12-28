@@ -6,9 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 ### Added
 
-- Play cards with your companion: Mau-Mau, Blackjack for cookies and Last Card, a fast game with four colors. It sits down on the sofa with a table in front of it, and your cards are beside the sofa. Say “Let's play cards” or choose Play, More games, Cards in the wheel.
+- Play cards with your companion: Mau-Mau, Blackjack for cookies and Last Card, a fast game with four colors. It sits down on the sofa with a table in front of it, and your cards are beside the sofa. Say “Let's play cards” or choose Play, More games, Cards in the wheel. You draw with a click on the stock, and in Blackjack you can also say “one more” or “enough”.
 - When a friend visits, the two sometimes feel like playing cards and ask whether you want to join. Say yes and you play as three; without an answer they play on their own.
 - You hear the games: the pen as it draws crosses and circles in tic-tac-toe, and in four in a row how the discs rattle down and land. Switch on “Quiet sounds” in the settings for it.
 - With a language model, face and voice follow what each sentence is about: a sad sentence sounds and looks sad, a funny one cheeky.
@@ -21,10 +23,6 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Changed
 
 - When something bites while your companion fishes, it winds the line in with the crank and shows you its catch.
-- Cards on the table show their numbers and letters, so you see which card was played.
-- You can also draw with a click on the stock, beside the sofa or on the table.
-- In Blackjack you can also say what you want: “one more” gets you another card, “enough” ends your turn.
-- Playing cards have a violet and gold back, illustrated face cards and clearer corner markings when cards overlap.
 - If you have put your companion behind the windows, a window you drag pushes it aside. Only when there is no room left does the window cover it. The switch for dragged windows under Settings, Behavior has to be on for it.
 - Your companion walks with more weight: it picks up speed, slows down before it stops and looks where it is going before a longer way.
 - Your companion looks around like a living being: first the eyes jump, then the head follows.
@@ -33,6 +31,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- When your companion makes a heart, its hands really form one, and little hearts rise from it. When it thinks, yawns, bows or sulks, its hand no longer covers its face or hangs in the air.
 - Your companion holds the fishing rod properly: one hand on the grip, the other at the crank.
 - Your companion drinks the tea you give it from the wheel instead of eating the cup.
 - Your companion really holds apple, cake, rice ball and teacup in its fingers and brings them to its mouth.
