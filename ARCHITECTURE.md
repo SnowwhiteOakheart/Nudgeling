@@ -663,6 +663,10 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   130 ms. Until the voice is 1.2 s ahead, llama-server gets the lowest priority on the graphics card
   (`D3DKMTSetProcessSchedulingPriorityClass`, Windows only, only for a server of our own), afterwards the normal one. Permanently it
   would starve beside a game. A sentence nobody hears warms the voice up at the start.
+* **A slow voice** (`tempo.rs`): every sentence measures how fast speech is made. Below 1.2 times real time (until it is 1.6 again) the
+  context note asks for two short sentences, the voice lets a model on this machine finish writing first (2.5 s at most), and
+  a clip also begins when the rest of the sentence, judged by its letters, will be made in time. A wish for a story or a thorough explanation
+  (`asks_for_more`) gets a note that it may be long, on every computer.
 * **Measured on 2026-12-25** (RTX 5090 Laptop, Gemma 4 12B Q4, no game, `voice-test --read-ahead`, 5 to 11 turns): first audio 1.54 s on
   average with whole sentences, 0.96–1.17 s in pieces, **0.53 s** with the voice first (0.44–0.68 s). The pause that tells the end of what
   the user says (0.7 s) comes before that.

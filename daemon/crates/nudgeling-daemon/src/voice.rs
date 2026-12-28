@@ -152,6 +152,7 @@ impl VoiceStack {
             self.conversation.warm_voice(),
             warm_hearing(self.stt.as_ref()),
         );
+        self.conversation.measures_voice().await;
         self.conversation.prepares_noises();
         if let Err(err) = warmed {
             tracing::warn!("prompt cache warm-up failed: {err:#}");
@@ -442,6 +443,7 @@ pub async fn start(
         conversation.warm_voice(),
         warm_hearing(stt_client.as_ref()),
     );
+    conversation.measures_voice().await;
     conversation.prepares_noises();
     match warmed {
         Ok(took) => tracing::info!(ms = took.as_millis(), "prompt cache warmed"),

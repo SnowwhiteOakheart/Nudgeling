@@ -19,6 +19,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Hast du deine Figur hinter die Fenster geschickt, schiebt ein gezogenes Fenster sie zur Seite. Erst wenn kein Platz mehr ist, verdeckt es sie. Dafür muss unter Einstellungen, Verhalten „Bei gezogenen Fenstern mitmachen“ eingeschaltet sein.
 - Deine Figur geht mit mehr Gewicht: Sie läuft an, wird vor dem Stehenbleiben langsamer und dreht sich vor einem längeren Weg erst in die Richtung.
 - Deine Figur blickt natürlicher umher: Erst springen die Augen, dann folgt der Kopf.
+- Auf Computern mit langsamer Grafikkarte antwortet deine Figur früher mit Stimme: Sie merkt selbst, dass ihre Stimme lange braucht, fasst sich kurz und beginnt so früh zu sprechen, wie es ohne Stocken geht.
+- Bitte um eine Geschichte, ein Gedicht oder eine ausführliche Erklärung, und deine Figur erzählt alles, statt nach drei Sätzen aufzuhören.
 
 ### Fixed
 

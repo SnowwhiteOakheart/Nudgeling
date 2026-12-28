@@ -50,6 +50,7 @@ use crate::recollection::Talk;
 use crate::reflexes::{ForModel, Handled, Reflexes};
 use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
+use crate::tempo::{Tempo, asks_for_more};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
 use crate::voice_tools;
@@ -153,6 +154,8 @@ pub struct Conversation {
     reflexes: Reflexes,
     associations: Option<Associations>,
     model_process: ModelProcess,
+    /// How fast its voice is made here.
+    tempo: Tempo,
     /// Last fixed line, told to the model once so it knows what an answer
     /// like "danke" refers to.
     last_line: Mutex<Option<String>>,
@@ -330,6 +333,28 @@ const CONTEXT_GUIDE: &str = "\n\nJede Nutzernachricht beginnt mit einem [Kontext
 const CONTEXT_GUIDE_EN: &str = "\n\nEvery user message begins with a [Context: …] block (time, \
     your current mood, what you know about the user). It does not come from the user: let it color \
     your tone, but never quote or mention it.";
+
+/// The character says to be brief, and models then even tell stories in three
+/// sentences.
+const LENGTH_GUIDE: &str = "\n\nKurz antwortest du beim Plaudern. Will der Nutzer eine Geschichte, \
+    ein Gedicht oder eine ausführliche Erklärung hören, darf es länger werden: Erzähl dann alles \
+    in dieser einen Antwort, mit Anfang und Ende.";
+const LENGTH_GUIDE_EN: &str = "\n\nYou are brief when you chat. If the user wants to hear a story, \
+    a poem or a thorough explanation it may be longer: then tell all of it in this one answer, \
+    with a beginning and an end.";
+
+/// Added to a wish for more: small models do not keep to the guide alone.
+const TELL_ALL: &str = "[Hier darfst du länger sprechen: etwa zehn bis fünfzehn Sätze, mit Anfang \
+    und Ende, ohne Rückfrage, ob du anfangen sollst.]";
+const TELL_ALL_EN: &str = "[You may talk longer here: about ten to fifteen sentences, with a \
+    beginning and an end, without asking whether to start.]";
+
+/// For a computer that makes speech slowly: the first words come sooner.
+const BE_SHORT: &str = " Antworte in höchstens zwei kurzen Sätzen, der erste ist ganz kurz.";
+const BE_SHORT_EN: &str = " Answer in two short sentences at most, the first one very short.";
+/// So long a slow voice waits for the language model to finish: together both
+/// take longer than one after the other.
+const LETS_WRITE: Duration = Duration::from_millis(2500);
 
 /// Appended to the system prompt when tools are available.
 const TOOL_GUIDE: &str = "\n\nWerkzeuge: Wenn der Nutzer dich bittet, ein Fenster zu schieben, \
@@ -590,6 +615,7 @@ impl Conversation {
             reflexes: parts.reflexes,
             associations: parts.associations,
             model_process: parts.model_process,
+            tempo: Tempo::default(),
             last_line: Mutex::new(None),
             history: Mutex::new(Vec::new()),
             forgotten: AtomicU64::new(0),
@@ -1010,7 +1036,8 @@ impl Conversation {
                 }
             }
             let may_begin = |pcm: &mut Pcm| {
-                is_over || is_far_enough(pcm.duration_secs(), started.elapsed().as_secs_f32())
+                let (made, took) = (pcm.duration_secs(), started.elapsed().as_secs_f32());
+                is_over || is_far_enough(made, took) || self.tempo.will_keep_up(text, made, took)
             };
             if let Some(pcm) = waiting.take_if(may_begin) {
                 let id = self.next_clip.fetch_add(1, Ordering::Relaxed);
@@ -1038,6 +1065,8 @@ impl Conversation {
                 aside.take();
             }
             if is_over {
+                self.tempo
+                    .measured(text, made, started.elapsed().as_secs_f32());
                 if let Some(id) = clip {
                     voice.speaker.finish(id);
                 }
@@ -1053,9 +1082,24 @@ impl Conversation {
             return;
         };
         let (language, style) = (self.language().code(), self.manner(None).style);
+        self.tempo.forget();
+        let started = Instant::now();
         let speech = voice.tts.speak(ANYTHING, language, Some(style)).await;
         let Ok(mut speech) = speech else { return };
-        while let Ok(Some(_)) = speech.next().await {}
+        let mut made = 0.0;
+        while let Ok(Some(pcm)) = speech.next().await {
+            made += pcm.duration_secs();
+        }
+        self.tempo
+            .measured(ANYTHING, made, started.elapsed().as_secs_f32());
+    }
+
+    /// If the voice was slow at the start: whether it still is, now that it is
+    /// warm and nothing else loads or reads.
+    pub async fn measures_voice(&self) {
+        if self.tempo.is_slow() {
+            self.warm_voice().await;
+        }
     }
 
     fn lock_words(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Words>> {
@@ -1423,6 +1467,7 @@ impl Conversation {
         let identity = self.reflexes.identity();
         let mut prompt = identity.prompt(&self.persona, language);
         prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
+        prompt.push_str(prompts.pick(LENGTH_GUIDE, LENGTH_GUIDE_EN));
         prompt.push_str(&feeling::guide(language));
         if let Some(tools) = &self.tools {
             prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
@@ -1529,6 +1574,9 @@ impl Conversation {
                     note.push('.');
                 }
             }
+        }
+        if self.tempo.is_slow() && self.voice().is_some() && !asks_for_more(user_text, language) {
+            note.push_str(prompts.pick(BE_SHORT, BE_SHORT_EN));
         }
         // Right before the answer: otherwise it follows the user or an
         // earlier part of the conversation into another language.
@@ -1776,12 +1824,18 @@ impl Conversation {
             let text = format!("\n{now}");
             user_message.content.push(ContentPart::Text { text });
         }
+        let is_long = handled.is_none() && asks_for_more(user_text, language);
+        if is_long {
+            let tell = language.of_prompts().pick(TELL_ALL, TELL_ALL_EN);
+            let text = format!("\n{tell}");
+            user_message.content.push(ContentPart::Text { text });
+        }
         *self
             .last_line
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
         // A text for the clipboard is longer than anything it says.
-        let most = if self.tools.is_some() {
+        let most = if self.tools.is_some() || is_long {
             self.max_tokens.max(TOKENS_TO_WRITE)
         } else {
             self.max_tokens
@@ -1795,9 +1849,14 @@ impl Conversation {
 
         // TTS worker: synthesizes sentences in order and queues them.
         let (sentence_tx, mut sentence_rx) = mpsc::unbounded_channel::<Sentence>();
+        // The model is done, or waits for a tool.
+        let pauses = CancellationToken::new();
         let worker = {
             let this = Arc::clone(self);
             let cancel = cancel.clone();
+            let pauses = pauses.clone();
+            // Only a model on this machine is in the way of the voice.
+            let takes_turns = !is_long && self.tempo.is_slow() && self.local_llm().is_some();
             tokio::spawn(async move {
                 let mut spoken: Vec<(u64, Sentence)> = Vec::new();
                 let mut written = String::new();
@@ -1812,6 +1871,13 @@ impl Conversation {
                         spoken.push((this.write(written.trim_end()), sentence));
                         continue;
                     };
+                    if takes_turns && spoken.is_empty() {
+                        tokio::select! {
+                            () = cancel.cancelled() => break,
+                            () = pauses.cancelled() => {}
+                            () = tokio::time::sleep(LETS_WRITE) => {}
+                        }
+                    }
                     let manner = this.manner(sentence.feeling);
                     let said = this.voice_out(voice, &sentence.text, language, manner, &cancel);
                     match said.await {
@@ -1925,6 +1991,7 @@ impl Conversation {
                     }
                 }
             }
+            pauses.cancel();
             if cancel.is_cancelled() || calls.is_empty() || round == MAX_TOOL_ROUNDS {
                 break;
             }
