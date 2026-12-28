@@ -310,6 +310,9 @@ fn speech_args(
         cfg.port.to_string(),
         "-m".into(),
         cfg.model.clone(),
+        // Else it loads a model for punctuation from the internet, unasked.
+        "--punc-model".into(),
+        "none".into(),
     ];
     if !cfg.backend.is_empty() {
         args.extend(["--backend".into(), cfg.backend.clone()]);
@@ -381,5 +384,14 @@ mod tests {
             args.contains(&"--no-gpu".to_owned())
         };
         assert!(has_no_card(true) && !has_no_card(false));
+    }
+
+    #[test]
+    fn speech_servers_load_nothing_from_the_internet() {
+        let config = VoiceConfig::default();
+        for speech in [&config.tts, &config.stt] {
+            let args = speech_args(speech, "de", Path::new("voices"), false);
+            assert!(args.windows(2).any(|a| a == ["--punc-model", "none"]));
+        }
     }
 }
