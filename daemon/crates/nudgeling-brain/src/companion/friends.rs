@@ -6,13 +6,14 @@
 //! ([`Companion::tells_of_its_day`]).
 
 pub mod board;
+pub mod cards;
 pub mod door;
 pub mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
-use nudgeling_protocol::{Keepsake, UiLanguage};
+use nudgeling_protocol::{CardGame, Keepsake, UiLanguage};
 use serde::{Deserialize, Serialize};
 
 use super::lines::fill;
@@ -82,11 +83,17 @@ pub enum Deed {
     Prank,
     /// Watch television side by side on a sofa.
     Television,
+    /// Mau-Mau on the sofa, also with the user.
+    MauMau,
+    /// Blackjack, the same way.
+    Blackjack,
+    /// Last Card: the cards in four colors.
+    Colors,
 }
 
 impl Deed {
     /// All of them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::Talk,
         Self::Dance,
         Self::Guess,
@@ -106,6 +113,9 @@ impl Deed {
         Self::Read,
         Self::Prank,
         Self::Television,
+        Self::MauMau,
+        Self::Blackjack,
+        Self::Colors,
     ];
 
     /// Somebody can win it.
@@ -120,7 +130,31 @@ impl Deed {
                 | Self::TicTacToe
                 | Self::Four
                 | Self::PushUps
+                | Self::MauMau
+                | Self::Blackjack
+                | Self::Colors
         )
+    }
+
+    /// The game, if they play it with cards.
+    #[must_use]
+    pub const fn cards(self) -> Option<CardGame> {
+        match self {
+            Self::MauMau => Some(CardGame::MauMau),
+            Self::Blackjack => Some(CardGame::Blackjack),
+            Self::Colors => Some(CardGame::Colors),
+            _ => None,
+        }
+    }
+
+    /// Playing this with cards.
+    #[must_use]
+    pub const fn with_cards(game: CardGame) -> Self {
+        match game {
+            CardGame::MauMau => Self::MauMau,
+            CardGame::Blackjack => Self::Blackjack,
+            CardGame::Colors => Self::Colors,
+        }
     }
 
     /// For its diary.
@@ -150,6 +184,12 @@ impl Deed {
             Self::Television => {
                 language.pick("zusammen ferngesehen", "watched television together")
             }
+            Self::MauMau => language.pick("Mau-Mau gespielt", "played Mau-Mau"),
+            Self::Blackjack => language.pick(
+                "Blackjack um Kekse gespielt",
+                "played blackjack for cookies",
+            ),
+            Self::Colors => language.pick("Last Card gespielt", "played Last Card"),
         }
     }
 }
@@ -220,15 +260,15 @@ impl Manner {
     const fn likes(self, what: Deed) -> f32 {
         // Dance, guess, hands, tea, fish, sit, handstand, hide; tic-tac-toe, four
         // in a row, ball, push-ups, tricks, charades, story, read, prank,
-        // television.
+        // television, Mau-Mau, blackjack, colors.
         #[rustfmt::skip]
-        let likes: [f32; 18] = match self {
-            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0, 3.0, 3.0, 1.5, 0.4, 0.4, 0.6, 3.0, 4.0, 0.5, 3.5],
-            Self::Boastful => [2.0, 2.0, 2.0, 1.0, 2.0, 1.0, 5.0, 1.0, 2.0, 3.0, 2.0, 6.0, 5.0, 1.0, 2.0, 0.5, 2.0, 1.5],
-            Self::Dancer => [60.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 3.0, 2.0, 4.0, 3.0, 1.0, 0.5, 1.0, 1.0],
-            Self::Curious => [1.0, 3.0, 1.5, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 3.0],
-            Self::Joker => [2.0, 1.5, 2.0, 1.0, 1.0, 1.0, 2.0, 5.0, 2.0, 2.0, 3.0, 1.5, 3.0, 4.0, 3.0, 0.5, 7.0, 2.5],
-            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0, 1.5, 1.5, 1.0, 0.4, 0.6, 1.0, 6.0, 5.0, 0.6, 4.0],
+        let likes: [f32; 21] = match self {
+            Self::Shy => [1.0, 2.0, 2.0, 4.0, 3.0, 3.0, 0.4, 1.0, 3.0, 3.0, 1.5, 0.4, 0.4, 0.6, 3.0, 4.0, 0.5, 3.5, 1.2, 0.8, 1.2],
+            Self::Boastful => [2.0, 2.0, 2.0, 1.0, 2.0, 1.0, 5.0, 1.0, 2.0, 3.0, 2.0, 6.0, 5.0, 1.0, 2.0, 0.5, 2.0, 1.5, 0.8, 1.8, 1.2],
+            Self::Dancer => [60.0, 1.0, 2.0, 2.0, 1.0, 1.0, 2.0, 1.0, 1.0, 1.0, 3.0, 2.0, 4.0, 3.0, 1.0, 0.5, 1.0, 1.0, 0.5, 0.5, 0.8],
+            Self::Curious => [1.0, 3.0, 1.5, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 3.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 2.0, 3.0, 1.2, 1.0, 1.4],
+            Self::Joker => [2.0, 1.5, 2.0, 1.0, 1.0, 1.0, 2.0, 5.0, 2.0, 2.0, 3.0, 1.5, 3.0, 4.0, 3.0, 0.5, 7.0, 2.5, 1.4, 1.0, 1.8],
+            Self::Dreamy => [1.5, 1.0, 1.0, 4.0, 4.0, 5.0, 0.4, 1.0, 1.5, 1.5, 1.0, 0.4, 0.6, 1.0, 6.0, 5.0, 0.6, 4.0, 0.8, 0.5, 0.8],
         };
         match what {
             // They talk anyway.
@@ -312,7 +352,12 @@ impl Friend {
                 roll < 0.0
             });
             let Some(at) = at else { break };
-            plan.push(open.swap_remove(at).0);
+            let deed = open.swap_remove(at).0;
+            plan.push(deed);
+            if deed.cards().is_some() {
+                // One game with cards is enough for a visit.
+                open.retain(|(other, _)| other.cards().is_none());
+            }
         }
         plan
     }

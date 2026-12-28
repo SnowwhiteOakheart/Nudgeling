@@ -70,6 +70,37 @@ texts! {
     CharadesCount: "Runde {round} von {rounds} · erraten: {score}", "Round {round} of {rounds} · guessed: {score}";
     CharadesHint: "Tipp", "Hint";
     CharadesStop: "Aufhören", "Stop";
+    RingCards: "Karten", "Cards";
+    PlayCards: "Karten spielen", "Play cards";
+    MauMau: "Mau-Mau", "Mau-Mau";
+    Blackjack: "Blackjack", "Blackjack";
+    LastCard: "Last Card", "Last Card";
+    CardsYou: "Du", "You";
+    CardsHost: "Figur", "Figure";
+    CardsGuest: "Besuch", "Visitor";
+    CardsYourTurn: "Du bist dran", "Your turn";
+    CardsTurn: "{name} ist dran", "It is {name}'s turn";
+    CardsYouWin: "Du hast gewonnen!", "You win!";
+    CardsWins: "{name} gewinnt", "{name} wins";
+    CardsEven: "Unentschieden", "A draw";
+    CardsNextRound: "Gleich geht es weiter", "Next round soon";
+    CardsRoundWon: "Diese Runde geht an dich", "You win this round";
+    CardsRoundLost: "Diese Runde ist verloren", "You lose this round";
+    CardsBlackjack: "Blackjack!", "Blackjack!";
+    CardsBust: "Mehr als 21 – verloren", "More than 21 – you lose";
+    CardsRound: "Runde {round} von {rounds}", "Round {round} of {rounds}";
+    CardsOne: "1 Karte", "1 card";
+    CardsCount: "{count} Karten", "{count} cards";
+    CardsCookie: "1 Keks", "1 cookie";
+    CardsCookies: "{count} Kekse", "{count} cookies";
+    CardsTotal: "Deine Karten: {total}", "Your cards: {total}";
+    CardsWish: "Was soll als Nächstes kommen?", "What has to come next?";
+    CardsDraw: "Ziehen", "Draw";
+    CardsDrawMany: "{count} ziehen", "Draw {count}";
+    CardsKeep: "Behalten", "Keep it";
+    CardsHit: "Noch eine Karte", "Another card";
+    CardsStand: "Genug", "Enough";
+    CardsAgain: "Nochmal", "Again";
     LookInside: "Dateien ansehen", "Look into the files";
     Reading: "Wird gelesen …", "Reading …";
     BrokenFigure: "Diese Datei lässt sich nicht als Figur lesen.", "This file cannot be read as a figure.";
@@ -555,6 +586,7 @@ pub const fn activity(activity: Activity) -> T {
         Activity::Work => T::WorkAlong,
         Activity::Watch => T::WatchGame,
         Activity::Television => T::Television,
+        Activity::Cards => T::PlayCards,
     }
 }
 

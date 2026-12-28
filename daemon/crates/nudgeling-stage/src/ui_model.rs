@@ -84,6 +84,9 @@ pub struct UiModel {
     pub inspected: Option<nudgeling_stage_ui::Inspected>,
     /// A round of charades.
     pub charades: Option<nudgeling_stage_ui::CharadesView>,
+    /// The cards that are played, and what they must not lie on (window pixels).
+    pub cards: Option<std::sync::Arc<nudgeling_protocol::CardTable>>,
+    pub cards_beside: Option<Rect>,
     /// Shared, as it is handed on every frame.
     pub notepad: Option<std::sync::Arc<nudgeling_stage_ui::NotepadView>>,
     /// What to do with something the user dropped.

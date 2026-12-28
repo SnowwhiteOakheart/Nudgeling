@@ -184,6 +184,20 @@
     "prank_idea": ["Psst … shall we play a prank on the human out there?", "Hey, I have a cheeky idea …"],
     "prank_agrees": ["Oh yes! But quietly!", "Hehe, I'll do it!"],
     "prank_done": ["Did you see that face? Hehe!", "It wasn't us. Honestly!"],
+    "cards_ask": ["I brought cards! A round of {game}?", "Come sit with me on the sofa, let's play {game}!"],
+    "cards_joined": ["Oh yes, it's even more fun with three!", "Great! Move over a little, I'll deal."],
+    "cards_alone": ["All right, then it's just the two of us.", "Okay! But you may watch."],
+    "own_last_card": ["Last card!", "Just one left! I've nearly got it!"],
+    "calls_last_card": ["Last Card!", "Last Card! I've nearly got it!"],
+    "their_last_card": ["Oh no, only one card left?", "Hold on, not so fast!"],
+    "own_makes_draw": ["Hehe, draw some cards, please!", "Here, a few extra cards. You're welcome!"],
+    "own_draws": ["Oh no, so many cards!", "Who is supposed to hold all of these?"],
+    "their_draws": ["Hehe, so many cards!", "Oh, that was mean. A little."],
+    "own_skips": ["Skip a turn, please!", "And I'm right past you."],
+    "own_bust": ["Darn, one card too many!", "Oh dear, I went bust!"],
+    "their_bust": ["Oh, bust! Bad luck.", "One card less would have been better."],
+    "own_twenty_one": ["Twenty-one! Just like that!", "Ha, twenty-one! It doesn't get better."],
+    "their_twenty_one": ["Twenty-one? How do you do that?", "Wow, exactly twenty-one!"],
     "misses": ["I miss {name} a little.", "I wonder what {name} is doing right now."]
   },
   "tells": {
@@ -221,8 +235,11 @@
     "story": {"bye": "Your stories are the best. See you soon!", "recall": "{name} tells the loveliest stories."},
     "read": {"bye": "I have to go home, my book is so exciting!", "recall": "Reading next to {name} is cosy."},
     "prank": {"bye": "I was never here if anyone asks! Hehe, bye!", "recall": "{name} and I played a prank. Psst!"},
-    "television": {"bye": "That film was great! Next time I'll pick one. Bye!", "recall": "On the sofa with {name}, every film is good."}
+    "television": {"bye": "That film was great! Next time I'll pick one. Bye!", "recall": "On the sofa with {name}, every film is good."},
+    "mau_mau": {"bye": "Next time at Mau-Mau I'll have nothing but jacks! Bye!", "recall": "Mau-Mau with {name} is a thriller every time."},
+    "blackjack": {"bye": "Thanks for the cookies at blackjack! See you soon!", "recall": "{name} never stops in time at blackjack."},
+    "colors": {"bye": "Next time I'll be the first to call “Last Card”! Bye!", "recall": "{name} gave me so many cards at Last Card. Hehe!"}
   },
   "presents": ["a shell", "a smooth pebble", "a cookie", "a colorful feather", "a glass marble", "a dried clover leaf", "a shiny button", "a paper star", "a little lantern"],
-  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups"}
+  "games": {"dance": "dancing", "guess": "guessing numbers", "hands": "rock, paper, scissors", "handstand": "handstands", "tic_tac_toe": "Tic-tac-toe", "four": "Four in a row", "push_ups": "Push-ups", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
 }

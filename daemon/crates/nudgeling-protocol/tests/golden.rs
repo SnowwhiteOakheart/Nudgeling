@@ -11,15 +11,17 @@
 use nudgeling_protocol::{
     Accessory, ActionOutcome, Activity, AlarmItem, AppointmentItem, Attention, AudioDevice,
     AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
-    CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent, DiaryPage, DropUse,
-    Expression, FigureVoice, Film, FirstItem, FirstPhoto, FoleySound, Food, FriendBoard,
-    FriendSide, Gesture, Hand, HandstandState, HideState, HorizontalDirection, InterruptReason,
-    Keepsake, KeyUse, Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel,
-    MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet,
-    Posture, QuietHours, Ride, ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish,
-    Show, Shown, SkillItem, SpeechBeat, StageGame, StageToDaemon, TalkItem, TaskItem, Thing,
-    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
-    WeatherProblem, WindowId, WindowInteraction, WornAt,
+    Card, CardAct, CardGame, CardHand, CardMove, CardOutcome, CardPick, CardPlayer, CardSeat,
+    CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent,
+    DiaryPage, DropUse, Expression, FigureVoice, Film, FirstItem, FirstPhoto, FoleySound, Food,
+    FriendBoard, FriendSide, Gesture, Hand, HandCard, HandstandState, HideState,
+    HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, Loss,
+    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook,
+    OneLeg, OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
+    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
+    StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
+    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
 
@@ -654,6 +656,7 @@ fn activities() {
         (Activity::Sleep, "sleep"),
         (Activity::Work, "work"),
         (Activity::Television, "television"),
+        (Activity::Cards, "cards"),
     ] {
         assert_daemon(
             &DaemonToStage::StartActivity {
@@ -1173,6 +1176,24 @@ fn doing_things_together() {
     for (what, json) in [
         (Together::Ball, json!({"kind": "ball"})),
         (Together::Invite, json!({"kind": "invite"})),
+        (
+            Together::Cards {
+                game: CardGame::MauMau,
+            },
+            json!({"kind": "cards", "game": "mau_mau"}),
+        ),
+        (
+            Together::Cards {
+                game: CardGame::Blackjack,
+            },
+            json!({"kind": "cards", "game": "blackjack"}),
+        ),
+        (
+            Together::Cards {
+                game: CardGame::Colors,
+            },
+            json!({"kind": "cards", "game": "colors"}),
+        ),
         (
             Together::Timer { minutes: 10 },
             json!({"kind": "timer", "minutes": 10}),
@@ -2172,6 +2193,227 @@ fn playing_without_a_menu() {
         assert_stage(
             &StageToDaemon::AvatarTouched { touch, zone },
             json!({"type": "avatar_touched", "touch": names.0, "zone": names.1}),
+        );
+    }
+}
+
+#[test]
+fn cards_on_the_table() {
+    let seat = |who, cards| CardSeat {
+        who,
+        name: (who == CardPlayer::Guest).then(|| "Rin".into()),
+        cards,
+        open: Vec::new(),
+        total: None,
+        cookies: None,
+        outcome: None,
+    };
+    let seven = Card::Suited {
+        suit: Suit::Hearts,
+        rank: Rank::Seven,
+    };
+    let jack = Card::Suited {
+        suit: Suit::Clubs,
+        rank: Rank::Jack,
+    };
+    assert_daemon(
+        &DaemonToStage::CardTable {
+            table: Some(Box::new(CardTable {
+                game: CardGame::MauMau,
+                seats: vec![
+                    seat(CardPlayer::Host, 4),
+                    seat(CardPlayer::Guest, 5),
+                    seat(CardPlayer::User, 1),
+                ],
+                turn: Some(CardPlayer::User),
+                top: Some(seven),
+                wish: Some(CardWish::Suit {
+                    suit: Suit::Diamonds,
+                }),
+                stock: 12,
+                step: 9,
+                last: Some(CardMove {
+                    by: CardPlayer::Host,
+                    act: CardAct::Plays {
+                        card: seven,
+                        skips: Some(CardPlayer::Guest),
+                    },
+                }),
+                round: 1,
+                rounds: 1,
+                is_over: false,
+                winner: None,
+                hand: Some(CardHand {
+                    cards: vec![HandCard {
+                        card: jack,
+                        fits: true,
+                    }],
+                    may_draw: 2,
+                    may_pass: false,
+                    may_hit: false,
+                }),
+            })),
+        },
+        json!({"type": "card_table", "table": {
+            "game": "mau_mau",
+            "seats": [
+                {"who": "host", "cards": 4},
+                {"who": "guest", "name": "Rin", "cards": 5},
+                {"who": "user", "cards": 1},
+            ],
+            "turn": "user",
+            "top": {"kind": "suited", "suit": "hearts", "rank": "seven"},
+            "wish": {"kind": "suit", "suit": "diamonds"},
+            "stock": 12,
+            "step": 9,
+            "last": {"by": "host", "act": {"kind": "plays",
+                "card": {"kind": "suited", "suit": "hearts", "rank": "seven"}, "skips": "guest"}},
+            "round": 1,
+            "rounds": 1,
+            "is_over": false,
+            "hand": {
+                "cards": [{"card": {"kind": "suited", "suit": "clubs", "rank": "jack"}, "fits": true}],
+                "may_draw": 2, "may_pass": false, "may_hit": false,
+            },
+        }}),
+    );
+    assert_daemon(
+        &DaemonToStage::CardTable { table: None },
+        json!({"type": "card_table", "table": null}),
+    );
+}
+
+#[test]
+fn a_round_of_blackjack() {
+    let ace = Card::Suited {
+        suit: Suit::Spades,
+        rank: Rank::Ace,
+    };
+    for (outcome, name) in [
+        (CardOutcome::Won, "won"),
+        (CardOutcome::Blackjack, "blackjack"),
+        (CardOutcome::Even, "even"),
+        (CardOutcome::Lost, "lost"),
+        (CardOutcome::Bust, "bust"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::CardTable {
+                table: Some(Box::new(CardTable {
+                    game: CardGame::Blackjack,
+                    seats: vec![CardSeat {
+                        who: CardPlayer::User,
+                        name: None,
+                        cards: 1,
+                        open: vec![ace],
+                        total: Some(11),
+                        cookies: Some(12),
+                        outcome: Some(outcome),
+                    }],
+                    turn: None,
+                    top: None,
+                    wish: None,
+                    stock: 40,
+                    step: 3,
+                    last: None,
+                    round: 5,
+                    rounds: 5,
+                    is_over: true,
+                    winner: Some(CardPlayer::User),
+                    hand: None,
+                })),
+            },
+            json!({"type": "card_table", "table": {
+                "game": "blackjack",
+                "seats": [{"who": "user", "cards": 1,
+                    "open": [{"kind": "suited", "suit": "spades", "rank": "ace"}],
+                    "total": 11, "cookies": 12, "outcome": name}],
+                "stock": 40, "step": 3, "round": 5, "rounds": 5,
+                "is_over": true, "winner": "user",
+            }}),
+        );
+    }
+}
+
+#[test]
+fn cards_have_names() {
+    let paint = Paint::Red;
+    for (card, value) in [
+        (
+            Card::Number { paint, number: 7 },
+            json!({"kind": "number", "paint": "red", "number": 7}),
+        ),
+        (
+            Card::Skip { paint },
+            json!({"kind": "skip", "paint": "red"}),
+        ),
+        (
+            Card::Reverse { paint },
+            json!({"kind": "reverse", "paint": "red"}),
+        ),
+        (
+            Card::DrawTwo { paint },
+            json!({"kind": "draw_two", "paint": "red"}),
+        ),
+        (Card::Wild, json!({"kind": "wild"})),
+        (Card::WildFour, json!({"kind": "wild_four"})),
+    ] {
+        assert_eq!(serde_json::to_value(card).expect("json"), value);
+        assert_eq!(serde_json::from_value::<Card>(value).expect("json"), card);
+    }
+    assert_eq!(
+        serde_json::to_value(Paint::ALL).expect("json"),
+        json!(["yellow", "green", "blue", "red"])
+    );
+    assert_eq!(
+        serde_json::to_value(Suit::ALL).expect("json"),
+        json!(["clubs", "spades", "hearts", "diamonds"])
+    );
+    assert_eq!(
+        serde_json::to_value(Rank::ALL).expect("json"),
+        json!([
+            "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack",
+            "queen", "king", "ace"
+        ])
+    );
+    for (act, value) in [
+        (CardAct::Deals, json!({"kind": "deals"})),
+        (
+            CardAct::Draws { count: 2 },
+            json!({"kind": "draws", "count": 2}),
+        ),
+        (CardAct::Passes, json!({"kind": "passes"})),
+        (CardAct::Stands, json!({"kind": "stands"})),
+        (CardAct::Reveals, json!({"kind": "reveals"})),
+    ] {
+        assert_eq!(serde_json::to_value(act).expect("json"), value);
+    }
+}
+
+#[test]
+fn the_user_plays_a_card() {
+    for (pick, value) in [
+        (
+            CardPick::Play {
+                index: 2,
+                wish: Some(CardWish::Paint { paint: Paint::Blue }),
+            },
+            json!({"kind": "play", "index": 2, "wish": {"kind": "paint", "paint": "blue"}}),
+        ),
+        (
+            CardPick::Play {
+                index: 0,
+                wish: None,
+            },
+            json!({"kind": "play", "index": 0}),
+        ),
+        (CardPick::Draw, json!({"kind": "draw"})),
+        (CardPick::Pass, json!({"kind": "pass"})),
+        (CardPick::Again, json!({"kind": "again"})),
+        (CardPick::Leave, json!({"kind": "leave"})),
+    ] {
+        assert_stage(
+            &StageToDaemon::CardMove { step: 4, pick },
+            json!({"type": "card_move", "step": 4, "pick": value}),
         );
     }
 }

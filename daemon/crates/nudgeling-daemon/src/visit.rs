@@ -48,7 +48,7 @@ use crate::settings::SharedSettings;
 use crate::stage_process::StageCommand;
 use crate::weather::Weather;
 use crate::web_search::Search;
-use door::{Bell, Door};
+use door::{Asked, Bell, Door};
 use stay::{Heard, Stay};
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -457,7 +457,7 @@ impl Visits {
             AtDoor::Asks => self.asks().await.map(|()| false),
             AtDoor::Opens => Ok(true),
             AtDoor::KeepsShut { cross } => {
-                let mut waiting = self.door.waits();
+                let mut waiting = self.door.waits(Asked::In);
                 self.life.keeps_door_shut(cross);
                 // The user has the last word.
                 match timeout(CHANGES_MIND, waiting.answered()).await {
@@ -488,7 +488,7 @@ impl Visits {
             return Ok(());
         };
         let before = door.at.x - height * AT_DOOR / 100;
-        let mut waiting = self.door.waits();
+        let mut waiting = self.door.waits(Asked::In);
         tokio::select! {
             biased;
             Some(false) = waiting.answered() => return Err(NoVisit::NotToday),
@@ -529,7 +529,7 @@ impl Visits {
     async fn asks(&self) -> Result<(), NoVisit> {
         let question = at_door(self.settings.get().ui_language);
         let confirmer = self.confirmer.clone().with_patience(WAITS_AT_DOOR);
-        let mut waiting = self.door.waits();
+        let mut waiting = self.door.waits(Asked::In);
         let decision = tokio::select! {
             decision = confirmer.ask(question) => decision,
             Some(comes_in) = waiting.answered() => {

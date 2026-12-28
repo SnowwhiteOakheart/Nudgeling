@@ -14,6 +14,8 @@ All of this passes its tests, but only with played parts, made-up files or pictu
 - a friend and the figure talking close together: whether the bubble that matters is always in front
 - its body in a talk: gaze, listening, movements for words, and how walking starts and stops
 - the character: whether its growth over weeks feels right
+- playing cards alone with the figure and with a visitor: whether the pace, the remarks and the size of the panel are right, and
+  whether both halves of the table fit together
 - goals over days, late nights, long absences and the wish for a rematch in everyday use
 
 **Full access and files**

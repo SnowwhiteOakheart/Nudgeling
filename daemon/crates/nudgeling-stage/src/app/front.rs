@@ -107,6 +107,10 @@ impl Front {
             max: glam::vec2(r.max.x, r.max.y) * points,
         });
         stage.set_panels(panels.collect());
+        stage.set_cards_rect(self.ui.cards_rect().map(|r| Rect {
+            min: glam::vec2(r.min.x, r.min.y) * points,
+            max: glam::vec2(r.max.x, r.max.y) * points,
+        }));
         stage.set_menu_rect(self.ui.menu_rect().map(|r| Rect {
             min: glam::vec2(r.min.x, r.min.y) * points,
             max: glam::vec2(r.max.x, r.max.y) * points,
@@ -346,6 +350,8 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         inspecting: model.inspecting.clone(),
         inspected: model.inspected.clone(),
         charades: model.charades.clone(),
+        cards: model.cards.clone(),
+        cards_beside: model.cards_beside.map(rect),
         notepad: model.notepad.clone(),
         dropped: model.dropped.clone(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -369,6 +375,7 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::OnlineFiguresRequested => UiEvent::Tell(StageToDaemon::RequestOnlineFigures),
         E::OnlineFigureWanted(id) => UiEvent::Tell(StageToDaemon::LoadFigure { id }),
         E::Together(what) => UiEvent::Tell(StageToDaemon::DoTogether { what }),
+        E::CardPicked { step, pick } => UiEvent::Tell(StageToDaemon::CardMove { step, pick }),
         E::Charades(pick) => UiEvent::Tell(StageToDaemon::Charades { pick }),
         E::Everyday(message) | E::Notepad(message) => UiEvent::Tell(message),
         E::DropUsed(how) => UiEvent::Tell(StageToDaemon::UseDrop { how }),

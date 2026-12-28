@@ -132,6 +132,9 @@ impl Subject {
             (Deed::TicTacToe, _) => "Tic-Tac-Toe",
             (Deed::Four, UiLanguage::De) => "Vier gewinnt",
             (Deed::Four, UiLanguage::En) => "four in a row",
+            (Deed::MauMau, _) => "Mau-Mau",
+            (Deed::Blackjack, _) => "Blackjack",
+            (Deed::Colors, _) => "Last Card",
             (_, UiLanguage::De) => "Ball",
             (_, UiLanguage::En) => "ball",
         };

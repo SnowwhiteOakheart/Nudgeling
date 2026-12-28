@@ -19,6 +19,7 @@ use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use nudgeling_brain::companion::alarms::{Alarm, Phase};
 use nudgeling_brain::companion::bond::Gifts;
+use nudgeling_brain::companion::friends::cards::{CardMoment, must_call};
 use nudgeling_brain::companion::friends::door::AtDoor;
 use nudgeling_brain::companion::friends::words::Say;
 use nudgeling_brain::companion::hello::{News, Wants};
@@ -38,11 +39,11 @@ use nudgeling_desktop::{
     DesktopAdapter, DesktopIcon, Picture, Playing, WindowInfo, graphics_memory,
 };
 use nudgeling_protocol::{
-    ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CarryState, CatchItem,
-    DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture, Greeting,
-    HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget, MoodLabel,
-    OneLeg, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind, TouchZone,
-    UiLanguage, WindowId,
+    ActionOutcome, Activity, AlarmItem, BallState, BoardMoment, BoardResult, CardGame, CardPlayer,
+    CarryState, CatchItem, DaemonToStage, Descent, DiaryPage, Expression, FirstItem, Food, Gesture,
+    Greeting, HandstandState, HideState, HorizontalDirection, Language, Locomotion, LookTarget,
+    MoodLabel, OneLeg, ScreenPoint, ScreenRect, Shown, SkillItem, TaskItem, Together, TouchKind,
+    TouchZone, UiLanguage, WindowId,
 };
 use nudgeling_voice::beat::BeatListener;
 use tokio::sync::{Notify, oneshot, watch};
@@ -53,6 +54,8 @@ pub(crate) use self::mischief::Knock;
 use crate::actions::{ActionRunner, InteractionKind, WindowAction};
 use crate::around::{Computer, Music, Step, TypesAlong};
 use crate::body::Body;
+use crate::card_table::{self, Cards};
+use crate::card_talk;
 use crate::console::Attention;
 use crate::conversation::{Conversation, GuestVoice};
 use crate::discretion::{self, Discretion};
@@ -79,6 +82,8 @@ pub type SharedCompanion = Arc<Mutex<Companion>>;
 /// Key of the stored state in the memory's fact table.
 /// Two remarks about moves on the board are so far apart.
 const BOARD_REMARK_EVERY: Duration = Duration::from_secs(7);
+/// How often it finds words of its own for a special moment with the cards.
+const OWN_WORDS: f32 = 0.6;
 const STATE_KEY: &str = "companion_state";
 const TICK: Duration = Duration::from_secs(1);
 /// Input at most this long ago counts as "the user is active".
@@ -1459,6 +1464,9 @@ impl Life {
         *self.lock_shown() = [const { None }; 10];
         *self.lock_keepsakes() = None;
         self.pastimes.stage_connected();
+        if let Some(table) = self.cards().message() {
+            self.hub.send(table);
+        }
     }
 
     fn lock_shown(&self) -> MutexGuard<'_, [Option<DaemonToStage>; 10]> {
@@ -1994,12 +2002,24 @@ impl Life {
     /// A friend comes or is gone.
     pub(crate) fn receives(&self, visitor: bool) {
         self.has_visitor.store(visitor, Ordering::Relaxed);
+        self.cards().take_wanted();
         if visitor {
             // Also out of bed, if the user invited somebody in the night.
             lock(&self.companion).rouse(Now::at(&ZonedDateTime::now()));
             self.wake_up();
             self.pastimes.stop();
         }
+    }
+
+    /// A friend is there.
+    pub(crate) fn has_company(&self) -> bool {
+        self.has_visitor.load(Ordering::Relaxed)
+    }
+
+    /// What goes on with the cards.
+    pub(crate) fn cards(&self) -> Cards {
+        let games = self.games.lock().unwrap_or_else(PoisonError::into_inner);
+        games.cards.clone()
     }
 
     /// Says hello to the friend and waves.
@@ -2284,6 +2304,86 @@ impl Life {
             line: Some(line),
             ..Reaction::default()
         });
+    }
+
+    /// The user plays cards with it, and something happened at the table. What
+    /// it says about that depends on its character; a special moment it may
+    /// put into words of its own.
+    pub(crate) fn sees_cards(&self, game: CardGame, moment: CardMoment, is_own: bool) {
+        let now = Now::at(&ZonedDateTime::now());
+        self.lock_initiative().attention(now.ms);
+        let calls = is_own && must_call(game, moment);
+        let mut last = self
+            .board_remark
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_early = last.is_some_and(|at| at.elapsed() < BOARD_REMARK_EVERY);
+        if !calls && (is_early || self.is_talking()) {
+            return;
+        }
+        let line = lock(&self.companion).comments_on_cards(game, moment, is_own);
+        let Some(line) = line else { return };
+        *last = Some(Instant::now());
+        drop(last);
+        if calls && self.is_talking() {
+            // It has to, even if it is talking.
+            self.bubble(&line, bubble_ms(&line));
+            return;
+        }
+        let face = match (moment, is_own) {
+            (CardMoment::Draws | CardMoment::Bust, true) => Expression::Sad,
+            (CardMoment::LastCard | CardMoment::TwentyOne, false) => Expression::Surprised,
+            (CardMoment::Draws | CardMoment::Bust, false) | (CardMoment::MakesDraw, true) => {
+                Expression::Smirk
+            }
+            _ => Expression::Happy,
+        };
+        let fixed = Reaction {
+            face: Some((face, 2500)),
+            line: Some(line),
+            ..Reaction::default()
+        };
+        if calls || !moment.is_big() || lock(&self.companion).roll() >= OWN_WORDS {
+            self.react(fixed);
+            return;
+        }
+        let life = self.clone();
+        tokio::spawn(async move {
+            let own = life.words_on_cards(game, moment, is_own).await;
+            life.react(own.unwrap_or(fixed));
+        });
+    }
+
+    /// What its language model makes of a special moment.
+    async fn words_on_cards(
+        &self,
+        game: CardGame,
+        moment: CardMoment,
+        is_own: bool,
+    ) -> Option<Reaction> {
+        let conversation = Arc::clone(self.conversation.get()?);
+        let llm = conversation.llm()?;
+        let language = conversation.language();
+        let prompts = language.of_prompts();
+        let traits = lock(&self.companion).traits().showing();
+        let nature: Vec<&str> = traits.iter().take(2).map(|t| t.name(prompts)).collect();
+        let moment = card_talk::Moment {
+            speaker: &conversation.figure_name(),
+            nature: &nature.join(", "),
+            game,
+            what: moment,
+            who: (!is_own).then(|| card_table::called(CardPlayer::User, None, prompts)),
+        };
+        let said = card_talk::remark(llm.as_ref(), &moment, language);
+        let said = card_table::soon(card_talk::WITHIN, said).await;
+        // It pushed the usual prompt out of the server's cache.
+        tokio::spawn(async move { conversation.warm_up().await });
+        let (line, feeling) = said?;
+        Some(Reaction {
+            face: feeling.face().map(|(face, _)| (face, 3000)),
+            line: Some(line),
+            ..Reaction::default()
+        })
     }
 
     /// A game on the board in the menu is over.

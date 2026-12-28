@@ -7,6 +7,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Spiel Karten mit deiner Figur: Mau-Mau, Blackjack um Kekse und Last Card, ein schnelles Spiel mit vier Farben. Sie setzt sich dafür mit einem Tisch aufs Sofa, und deine Karten liegen neben dem Sofa. Sag „Lass uns Karten spielen“ oder wähle im Rad Spielen, Mehr Spiele, Karten.
+- Wenn ein Freund zu Besuch ist, haben die beiden manchmal Lust auf Karten und fragen, ob du mitspielen willst. Sagst du ja, spielt ihr zu dritt; ohne Antwort spielen sie allein.
 - Die Spiele sind jetzt zu hören: bei Tic-Tac-Toe der Stift, wenn er Kreuze und Kreise zeichnet, und bei Vier gewinnt, wie die Münzen herunterfallen und aufkommen. Schalte dafür in den Einstellungen „Leise Geräusche“ ein.
 - Mit einem Sprachmodell passen Gesicht und Stimme zu jedem einzelnen Satz: Ein trauriger klingt und sieht traurig aus, ein lustiger frech.
 - Du kannst die Einstellungen und alle anderen Seiten verschieben: Fass sie oben neben dem Titel an und zieh sie, wohin du willst.

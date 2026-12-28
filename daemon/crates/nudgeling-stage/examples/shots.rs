@@ -74,6 +74,83 @@ fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
+/// The message with a table, before or after somebody has done something.
+fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
+    let french = |suit: &str, rank: &str| json!({"kind": "suited", "suit": suit, "rank": rank});
+    let by = if part("user") { "user" } else { "host" };
+    let act = if part("draws") {
+        json!({"kind": "draws", "count": 2})
+    } else if part("stands") {
+        json!({"kind": "stands"})
+    } else {
+        json!({"kind": "plays", "card": {"kind": "wild"}})
+    };
+    let (step, last) = if is_before {
+        (1, json!({"by": by, "act": {"kind": "deals"}}))
+    } else {
+        (2, json!({"by": by, "act": act}))
+    };
+    let mut seats = vec![json!({"who": "host", "cards": 5})];
+    if part("pair") {
+        seats.push(json!({"who": "guest", "name": "Rin", "cards": 7}));
+    }
+    if !part("alone") {
+        seats.push(json!({"who": "user", "cards": 4}));
+    }
+    let blue = |number: u8| json!({"kind": "number", "paint": "blue", "number": number});
+    let mut table = json!({"game": "colors", "seats": seats, "turn": "user", "top": blue(4),
+        "stock": 40, "step": step, "last": last, "round": 1, "rounds": 1, "is_over": false});
+    let mut held = vec![
+        blue(7),
+        json!({"kind": "skip", "paint": "red"}),
+        json!({"kind": "draw_two", "paint": "yellow"}),
+        json!({"kind": "reverse", "paint": "green"}),
+    ];
+    if !is_before && !part("draws") && !part("stands") {
+        table["top"] = json!({"kind": "wild"});
+        table["wish"] = json!({"kind": "paint", "paint": "green"});
+    }
+    if part("mau") {
+        table["game"] = "mau_mau".into();
+        table["top"] = french("spades", "jack");
+        table["wish"] = json!({"kind": "suit", "suit": "hearts"});
+        held = vec![
+            french("hearts", "seven"),
+            french("clubs", "ten"),
+            french("diamonds", "ace"),
+        ];
+    }
+    if part("black") {
+        table["game"] = "blackjack".into();
+        table["top"] = serde_json::Value::Null;
+        table["wish"] = serde_json::Value::Null;
+        held = vec![
+            french("hearts", "king"),
+            french("clubs", "four"),
+            french("diamonds", "two"),
+        ];
+        if let Some(seats) = table["seats"].as_array_mut() {
+            for seat in seats {
+                let is_host = seat["who"] == "host";
+                seat["cards"] = if is_host { 2 } else { 3 }.into();
+                seat["cookies"] = 10.into();
+                seat["open"] = if is_host {
+                    json!([french("spades", "nine")])
+                } else {
+                    held.clone().into()
+                };
+            }
+        }
+    }
+    if !part("alone") {
+        let held: Vec<_> = (held.into_iter())
+            .map(|card| json!({"card": card, "fits": true}))
+            .collect();
+        table["hand"] = json!({"cards": held, "may_draw": 1, "may_pass": false, "may_hit": true});
+    }
+    json!({"type": "card_table", "table": table})
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (given, names): (Vec<String>, Vec<String>) =
@@ -726,6 +803,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(start)?;
                 s.play(at.parse::<f32>()?);
                 if part("crop"){cinema(&folder.join(format!("{name}.png")),&mut [&mut s])?;continue;}
+            }
+            // "cards_mau@s", "cards_last@s", "cards_black@s": so long after "_plays",
+            // "_draws", "_stands" or "_user" (who plays then); "_pair" with a visitor,
+            // "_alone" without the user, "_big" twice as large.
+            game if game.starts_with("cards") => {
+                let (what, at) = game.split_once('@').unwrap_or((game, "3"));
+                let part = |name: &str| what.split('_').any(|part| part == name);
+                let at = at.parse::<f32>()?;
+                if part("big") {
+                    s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                        "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
+                        "barge_in": false, "needs_name": false}))?;
+                    s.play(1.0);
+                }
+                let mut tables = [cards(&part, true), cards(&part, false)];
+                if !part("pair") {
+                    s.tell(json!({"type": "start_activity", "activity": "cards"}))?;
+                    s.tell(tables[0].take())?;
+                    s.play(4.0);
+                    s.tell(tables[1].take())?;
+                    s.play(at);
+                    cinema(&folder.join(format!("{name}.png")), &mut [&mut s])?;
+                    continue;
+                }
+                let mut guest_options = options.clone();
+                guest_options.guest = true;
+                let mut guest = Scene::new(&guest_options, monitor, wgpu::PowerPreference::LowPower)?;
+                let half = ((s.stage.height_px() + guest.stage.height_px()) * 0.115).round() as i32;
+                let side = if part("left") { -1 } else { 1 };
+                for (actor, x, is_guest) in [
+                    (&mut s, 1000 - side * half, false),
+                    (&mut guest, 1000 + side * half, true),
+                ] {
+                    if is_guest {
+                        // Only the avatar's stage gets the hand of the user.
+                        for table in &mut tables {
+                            table["table"]["hand"] = serde_json::Value::Null;
+                        }
+                    }
+                    actor.tell(json!({"type": "move_avatar", "action_id": 0, "speed_px_per_s": 720.0,
+                        "target": {"x": x, "y": 1040}, "locomotion": "walk"}))?;
+                    actor.play(5.0);
+                    actor.tell(json!({"type": "start_activity", "activity": "cards", "at": {"x": 1000, "y": 1040}}))?;
+                    actor.tell(tables[0].clone())?;
+                    actor.play(4.0);
+                    actor.tell(tables[1].clone())?;
+                    actor.play(at);
+                }
+                cinema(&folder.join(format!("{name}.png")), &mut [&mut s, &mut guest])?;
+                continue;
             }
             // Large, to see how the hands hold it.
             // "read_close@7.4": so long after it began, to see it turn a page;

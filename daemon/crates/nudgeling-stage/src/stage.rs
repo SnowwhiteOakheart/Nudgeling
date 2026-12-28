@@ -185,6 +185,8 @@ pub struct Stage {
     ui: UiModel,
     is_menu_open: bool,
     menu_place: MenuPlace,
+    /// Where the cards of the user were drawn, desktop pixels.
+    cards_shown: Option<Rect>,
     /// Its face looks different now; so long until the settings show that.
     face_due: Option<f32>,
     /// The ring of actions around the figure.
@@ -277,6 +279,7 @@ impl Stage {
             ui,
             is_menu_open: false,
             menu_place: MenuPlace::default(),
+            cards_shown: None,
             face_due: None,
             ring: Ring::default(),
             is_behind: false,
@@ -396,6 +399,12 @@ impl Stage {
         self.menu_place.shown(rect.map(|rect| rect.moved(window)));
     }
 
+    /// The same for the cards of the user.
+    pub(crate) fn set_cards_rect(&mut self, rect: Option<Rect>) {
+        let window = self.controller.space.window().min;
+        self.cards_shown = rect.map(|rect| rect.moved(window));
+    }
+
     pub(crate) fn board_scene(
         &mut self,
         scene: Option<nudgeling_stage_ui::BoardScene>,
@@ -499,6 +508,8 @@ impl Stage {
         tracing::info!("the daemon is gone, trying again");
         self.ui.online = false;
         self.ui.charades = None;
+        self.ui.cards = None;
+        self.pastime.set_cards(None);
         self.ui.dropped = None;
         self.tells_clicks = false;
         self.streamed_pointer = None;
@@ -1147,6 +1158,9 @@ impl Stage {
         if let Some(area) = self.menu_place.needs(&c.space.layout) {
             c.space.show_this_too(area);
         }
+        if let Some(area) = self.cards_shown {
+            c.space.show_this_too(area);
+        }
         let has_room = !self.bedtime.is_playing()
             && !self.closeup.is_playing()
             && !self.corner.is_playing()
@@ -1463,6 +1477,7 @@ impl Stage {
         let window = c.space.window().min;
         let at = head.map_or(c.anchor, |head| head.center());
         ui.screen = self.menu_place.screen(&c.space.layout, at).moved(-window);
+        ui.cards_beside = self.pastime.area(c).map(|area| area.moved(-window));
         ui.menu_at = self.menu_place.at().map(|at| at - window);
         ui.is_behind = self.is_behind;
         ui.food = self.meal.view(c);

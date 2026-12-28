@@ -184,6 +184,20 @@
     "prank_idea": ["Psst … on fait une farce à l'humain là dehors ?", "Dis, j'ai une idée coquine …"],
     "prank_agrees": ["Oh oui ! Mais sans bruit !", "Hihi, je m'en charge !"],
     "prank_done": ["Tu as vu sa tête ? Hihi !", "Ce n'était pas nous. Promis !"],
+    "cards_ask": ["J'ai apporté des cartes ! Une partie de {game} ?", "Viens sur le canapé, on joue à {game} !"],
+    "cards_joined": ["Oh oui, à trois, c'est encore plus drôle !", "Super ! Pousse-toi un peu, je distribue."],
+    "cards_alone": ["D'accord, alors on joue tous les deux.", "Ok ! Mais tu peux regarder."],
+    "own_last_card": ["Dernière carte !", "Plus qu'une ! J'y suis presque !"],
+    "calls_last_card": ["Last Card !", "Last Card ! J'y suis presque !"],
+    "their_last_card": ["Oh non, plus qu'une carte ?", "Attends, pas si vite !"],
+    "own_makes_draw": ["Hihi, pioche donc un peu !", "Tiens, quelques cartes en plus. De rien !"],
+    "own_draws": ["Oh non, autant de cartes !", "Qui va tenir tout ça ?"],
+    "their_draws": ["Hihi, que de cartes !", "Oh, c'était méchant. Un petit peu."],
+    "own_skips": ["Passe ton tour, s'il te plaît !", "Et hop, je te passe devant."],
+    "own_bust": ["Zut, une carte de trop !", "Aïe, j'ai dépassé !"],
+    "their_bust": ["Oh, dépassé ! Pas de chance.", "Une carte de moins aurait été mieux."],
+    "own_twenty_one": ["Vingt et un ! Et voilà !", "Ha, vingt et un ! On ne fait pas mieux."],
+    "their_twenty_one": ["Vingt et un ? Comment tu fais ?", "Waouh, exactement vingt et un !"],
     "misses": ["{name} me manque un peu.", "Je me demande ce que fait {name} en ce moment."]
   },
   "tells": {
@@ -221,8 +235,11 @@
     "story": {"bye": "Tes histoires sont les meilleures. À bientôt !", "recall": "{name} raconte les plus belles histoires."},
     "read": {"bye": "Je rentre, mon livre est trop passionnant !", "recall": "Lire à côté de {name}, c'est douillet."},
     "prank": {"bye": "Si on demande, je n'étais pas là ! Hihi, salut !", "recall": "{name} et moi avons fait une farce. Chut !"},
-    "television": {"bye": "Ce film était génial ! La prochaine fois, c'est moi qui choisis. Salut !", "recall": "Sur le canapé avec {name}, tous les films sont bons."}
+    "television": {"bye": "Ce film était génial ! La prochaine fois, c'est moi qui choisis. Salut !", "recall": "Sur le canapé avec {name}, tous les films sont bons."},
+    "mau_mau": {"bye": "La prochaine fois au Mau-Mau, je n'aurai que des valets ! Salut !", "recall": "Le Mau-Mau avec {name}, c'est un vrai suspense à chaque fois."},
+    "blackjack": {"bye": "Merci pour les biscuits au blackjack ! À bientôt !", "recall": "{name} ne s'arrête jamais à temps au blackjack."},
+    "colors": {"bye": "Quelle visite haute en couleur ! Salut !", "recall": "{name} m'a donné tant de cartes à Last Card. Hihi !"}
   },
   "presents": ["un coquillage", "un galet tout lisse", "un biscuit", "une plume colorée", "une bille en verre", "un trèfle séché", "un bouton brillant", "une étoile en papier", "une petite lanterne"],
-  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes"}
+  "games": {"dance": "la danse", "guess": "deviner un nombre", "hands": "pierre, feuille, ciseaux", "handstand": "le poirier", "tic_tac_toe": "Morpion", "four": "Puissance 4", "push_ups": "Pompes", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
 }

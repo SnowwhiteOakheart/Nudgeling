@@ -49,6 +49,7 @@ impl Feeling {
             Self::Busy(Activity::Work) => ("arbeitet mit dir mit", "is working along with you"),
             Self::Busy(Activity::Watch) => ("schaut dir beim Spielen zu", "is watching you play"),
             Self::Busy(Activity::Television) => ("schaut gerade fern", "is watching television"),
+            Self::Busy(Activity::Cards) => ("spielt gerade Karten", "is playing cards"),
             Self::Busy(Activity::Sleep) => ("schläft", "is asleep"),
             Self::Offended => (
                 "beleidigt, weil du so viel gestupst hast",

@@ -30,7 +30,25 @@ struct Known {
     names: &'static [&'static str],
 }
 
-const GAMES: [Known; 9] = [
+const GAMES: [Known; 12] = [
+    Known {
+        ability: "play_mau_mau",
+        german: "Mau-Mau",
+        english: "Mau-Mau",
+        names: &["mau mau", "maumau", "crazy eights", "karten", "cards"],
+    },
+    Known {
+        ability: "play_blackjack",
+        german: "Blackjack",
+        english: "blackjack",
+        names: &["blackjack", "black jack", "siebzehn und vier", "17 und 4"],
+    },
+    Known {
+        ability: "play_last_card",
+        german: "Last Card (Karten)",
+        english: "Last Card (cards)",
+        names: &["last card", "lastcard", "uno"],
+    },
     Known {
         ability: "play_rock_paper_scissors",
         german: "Schere, Stein, Papier",
@@ -221,10 +239,13 @@ pub fn hear(text: &str) -> Option<Wish> {
         known.names.iter().any(name)
     };
     if let Some(known) = GAMES.iter().find(named) {
-        let is_ball = known.ability == "play_ball";
+        // A word that means many other things as well.
+        let is_plain = known.ability == "play_ball"
+            || !(known.names.iter())
+                .any(|name| !["karten", "cards"].contains(name) && padded.contains(name));
         let length = known.names.iter().filter(|n| padded.contains(**n));
         let length = length.map(|n| n.split(' ').count()).max().unwrap_or(1);
-        let is_just_the_name = !is_ball && words.len() < length + JUST_THE_NAME;
+        let is_just_the_name = !is_plain && words.len() < length + JUST_THE_NAME;
         return (has(&BEGIN) || proposes || is_just_the_name).then_some(Wish::Begin(known.ability));
     }
     (asks_for_list(&words) || wants_any(&words)).then_some(Wish::List)
@@ -364,6 +385,24 @@ mod tests {
     }
 
     #[test]
+    fn hears_the_card_games() {
+        for (text, ability) in [
+            ("Lass uns Mau-Mau spielen", "mau_mau"),
+            ("Spiel Blackjack mit mir", "blackjack"),
+            ("Let's play last card", "last_card"),
+            ("Lass uns Uno spielen", "last_card"),
+            ("Lass uns Karten spielen", "mau_mau"),
+            ("Let's play cards", "mau_mau"),
+        ] {
+            let heard = hear(text).map(|heard| format!("{heard:?}"));
+            assert!(
+                heard.as_ref().is_some_and(|heard| heard.contains(ability)),
+                "{text}: {heard:?}"
+            );
+        }
+    }
+
+    #[test]
     fn leaves_the_rest_alone() {
         for text in [
             "",
@@ -372,6 +411,10 @@ mod tests {
             "Ich will nicht Verstecken spielen",
             "Kennst du Tic-Tac-Toe?",
             "Der Ball ist rund",
+            "Karten",
+            "Ich will Karten für das Konzert kaufen",
+            "Kannst du mir Karten bestellen?",
+            "Wo sind meine Karten?",
             "Ball",
             "Spiel was von Queen",
             "Welche Spiele habe ich gestern gespielt?",

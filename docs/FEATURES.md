@@ -38,6 +38,7 @@ your windows instead of in front of them, and **Ctrl+Alt+N** hides it completely
 | ![Snowwhite reaches for the mouse pointer.](videos/wave.webp) | **Catches the pointer.** Wiggle the mouse in front of its face and it tries to grab it. |
 | ![Cake from the menu is fed to Snowwhite.](videos/feed.webp) | **Feed it** apples, cake, onigiri or tea from the menu. |
 | ![A round of rock, paper, scissors against Snowwhite.](videos/rps.webp) | **Play** rock, paper, scissors against the figure itself, or tic-tac-toe, four in a row, hide and seek, catch, or guessing a number. It also flips coins and rolls dice. Just say "Let's play hide and seek". |
+| ![Snowwhite and a visitor hold cards on the sofa, beside them the cards of the user.](images/cards.webp) | **Play cards** on the sofa: Mau-Mau, Blackjack for cookies, or Last Card with its four colors. A visitor may ask you to join in. |
 | ![Snowwhite acts something out, with four answers to choose from.](videos/charades.webp) | **Guess what it acts out** in a round of charades. |
 | ![Snowwhite runs after a firefly.](videos/firefly.webp) | **Chases fireflies** that fly by now and then. |
 | ![Snowwhite sits on the browser window with a fishing rod.](videos/fish.webp) | **Go fishing.** It sits down on a window and casts its line. With practice rarer things bite. |

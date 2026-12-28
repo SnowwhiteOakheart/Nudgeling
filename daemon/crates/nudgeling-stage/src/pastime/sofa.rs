@@ -9,6 +9,7 @@ use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
 use nudgeling_protocol::{Film, HorizontalDirection, LookTarget, Show};
 
+use super::cards::{self, Looks};
 use super::films;
 use super::{
     AHEAD, BRASS, Body, EATS_S, Pose, around_bucket, bites, blend, part, popcorn, snack_hand,
@@ -81,6 +82,8 @@ pub(super) fn anything(rng: &mut Rng, c: &Controller) -> Show {
 #[derive(Debug)]
 pub(super) struct Sofa {
     show: Show,
+    /// A table with cards in front of it instead of the television.
+    is_for_cards: bool,
     posture: Posture,
     /// Foot of its middle on the desktop if it is shared.
     shared: Option<Vec2>,
@@ -94,6 +97,7 @@ impl Sofa {
     pub(super) fn new(show: Show, shared: Option<Vec2>, posture: Posture, c: &Controller) -> Self {
         let mut sofa = Self {
             show,
+            is_for_cards: false,
             posture: if shared.is_some() {
                 Posture::Sits
             } else {
@@ -105,6 +109,70 @@ impl Sofa {
         };
         sofa.settle(c);
         sofa
+    }
+
+    /// With a table for cards. Alone it leaves the other seat free.
+    pub(super) fn for_cards(shared: Option<Vec2>, c: &Controller) -> Self {
+        let side = if shared.is_none() && c.roomier_side() < 0.0 {
+            HorizontalDirection::Right
+        } else {
+            HorizontalDirection::Left
+        };
+        let show = Show {
+            film: Film::Space,
+            side,
+        };
+        let mut sofa = Self::new(show, shared, Posture::Sits, c);
+        sofa.is_for_cards = true;
+        sofa
+    }
+
+    pub(super) const fn is_for_cards(&self) -> bool {
+        self.is_for_cards
+    }
+
+    /// Side of the middle seen from the figure, and whether a friend sits there.
+    pub(super) const fn seat(&self) -> (f32, bool) {
+        (self.to_middle.signum(), self.shared.is_some())
+    }
+
+    /// Where the table with the cards stands, `share` large.
+    pub(super) fn table(&self, place: Vec3, share: f32, c: &Controller) -> Option<Affine3A> {
+        self.is_for_cards
+            .then(|| self.frame(place, c) * Affine3A::from_scale(Vec3::splat(share)))
+    }
+
+    /// Where it looks while it plays cards.
+    pub(super) fn looks_at_cards(&self, looks: Looks, place: Vec3, c: &Controller) -> LookTarget {
+        let friend = self.friend(c);
+        if c.is_in_talk() || looks == Looks::User {
+            return LookTarget::Cursor;
+        }
+        if let Some(friend) = friend.filter(|_| looks == Looks::Friend || c.is_talking()) {
+            return friend;
+        }
+        let at = if looks == Looks::Hand {
+            // The eyes do the rest of the way, else the hair hides its face.
+            Body::of(c).at(cards::fan(-self.to_middle.signum()) + Vec3::Y * 0.1)
+        } else {
+            self.frame(place, c)
+                .transform_point3(cards::middle() + Vec3::Y * 0.24)
+        };
+        LookTarget::Screen {
+            point: to_point(c.space.world_to_screen(at)),
+        }
+    }
+
+    /// The one on the other half.
+    fn friend(&self, c: &Controller) -> Option<LookTarget> {
+        let middle = self.shared?;
+        let at = vec2(
+            2.0 * middle.x - c.anchor.x,
+            c.space.world_to_screen(c.rig().eye_position()).y,
+        );
+        Some(LookTarget::Friend {
+            point: to_point(at),
+        })
     }
 
     /// The figure is where it will sit.
@@ -152,7 +220,7 @@ impl Sofa {
 
     /// It is the one beside the television, or alone.
     fn has_set(&self) -> bool {
-        self.shared.is_none() || self.to_middle * self.side() < 0.0
+        !self.is_for_cards && (self.shared.is_none() || self.to_middle * self.side() < 0.0)
     }
 
     pub(super) const fn state(&self) -> BodyState {
@@ -169,6 +237,9 @@ impl Sofa {
     }
 
     pub(super) fn facing(&self) -> f32 {
+        if self.is_for_cards {
+            return self.to_middle.signum() * 0.16;
+        }
         self.side()
             * match self.posture {
                 Posture::Sits => 0.3,
@@ -254,6 +325,9 @@ impl Sofa {
 
     /// Color of the light that comes from the screen.
     pub(super) fn light(&self, time: f32) -> Vec3 {
+        if self.is_for_cards {
+            return Vec3::ZERO;
+        }
         films::light(self.show.film, time - ON_S) * smoothstep(ON_S, ON_S + 0.4, time)
     }
 
@@ -263,6 +337,9 @@ impl Sofa {
 
     pub(super) fn reaction(&self, time: f32) -> Option<nudgeling_protocol::Expression> {
         use nudgeling_protocol::Expression;
+        if self.is_for_cards {
+            return None;
+        }
         let t = self.story(time);
         if self.dozes(time) {
             return Some(Expression::Blink);
@@ -306,14 +383,8 @@ impl Sofa {
             || (self.has_set() && t > 43.)
             || (12.3..13.9).contains(&(t % 14.))
             || (time + phase) % GLANCES_S > GLANCES_S - GLANCED_S;
-        if let Some(middle) = self.shared.filter(|_| glances || c.is_talking()) {
-            let friend = vec2(
-                2.0 * middle.x - c.anchor.x,
-                c.space.world_to_screen(c.rig().eye_position()).y,
-            );
-            return LookTarget::Friend {
-                point: to_point(friend),
-            };
+        if let Some(friend) = self.friend(c).filter(|_| glances || c.is_talking()) {
+            return friend;
         }
         if c.is_in_talk() {
             return LookTarget::Cursor;
@@ -504,7 +575,7 @@ impl Sofa {
                 half_sofa(seat, half, top, occupied, props);
                 let t = self.story(time);
                 let cover = smoothstep(40., 42., t) * (1. - smoothstep(45.8, 47.6, t));
-                if cover > 0. && self.has_hands() && occupied {
+                if cover > 0. && !self.is_for_cards && self.has_hands() && occupied {
                     blanket(grown, half, top, cover, props);
                 }
             }
@@ -589,7 +660,7 @@ impl Sofa {
 }
 
 /// A hand on its thigh.
-fn in_lap(side: f32) -> (Vec3, Grip) {
+pub(super) fn in_lap(side: f32) -> (Vec3, Grip) {
     let grip = Grip {
         fingers: vec3(-0.35 * side, -0.05, 1.0).normalize(),
         palm: Vec3::NEG_Y,
@@ -1222,6 +1293,7 @@ mod tests {
     fn its_hands_do_not_jump() {
         for to_middle in [-SEAT, SEAT] {
             let sofa = Sofa {
+                is_for_cards: false,
                 show: SHOW,
                 posture: Posture::Sits,
                 shared: Some(Vec2::ZERO),

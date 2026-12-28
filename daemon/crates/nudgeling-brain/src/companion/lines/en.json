@@ -171,6 +171,8 @@
     "read_done": ["What a chapter!", "There, enough reading.", "I didn't expect that ending!", "Bookmark in. More tomorrow.", "Lovely book. A little sad."],
     "tea_done": ["Ah, that was good.", "The cup is empty.", "Wonderful. I feel better now.", "Down to the last drop!"],
     "television_done": ["There, television off. That was nice.", "What an ending! I need a moment.", "Now my eyes are square."],
+    "cards": ["Cards on the table!", "I shuffle, you cut.", "Sit down, I'm dealing!"],
+    "cards_done": ["There, cards away. That was nice.", "Until the next round!"],
     "fish_done": ["An old boot! Great.", "A fish! I let it go again.", "Caught nothing, but it was nice.", "They didn't feel like it today.", "Only seaweed. Pretty, though.", "The one that got away was huge!"],
     "wish_petting": ["Will you pet me?", "I would love a few pats.", "My head could use a hand.", "Ruffle my hair once, please!"],
     "wish_talk": ["Do you want to talk to me for a bit?", "Tell me something!", "How has your day been so far?", "I feel like chatting. You too?"],

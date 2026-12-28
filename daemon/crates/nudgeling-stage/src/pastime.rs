@@ -5,6 +5,7 @@
 //! sits already, on the floor there is an armchair), holds its things and lets
 //! go of them while it has something else to do.
 
+mod cards;
 mod films;
 mod service;
 mod sofa;
@@ -13,7 +14,9 @@ use std::f32::consts::PI;
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{BodyState, Grip, Prop, PropShape};
-use nudgeling_protocol::{Activity, FoleySound, Locomotion, LookTarget, Show};
+use nudgeling_protocol::{
+    Activity, CardPlayer, CardTable, FoleySound, Locomotion, LookTarget, Show,
+};
 
 use crate::controller::Controller;
 use crate::foley::passes;
@@ -65,6 +68,8 @@ pub struct Pastime {
     is_raised: bool,
     /// The sofa instead of the armchair, until it is gone.
     sofa: Option<sofa::Sofa>,
+    /// What is played on the sofa.
+    cards: cards::Cards,
     /// It went where there is room for the sofa.
     made_room: bool,
     reaction: Option<nudgeling_protocol::Expression>,
@@ -125,6 +130,28 @@ impl Pastime {
         }
     }
 
+    /// Sits down on the sofa to play cards; `middle` as for the television.
+    pub fn play_cards(&mut self, middle: Option<Vec2>, c: &mut Controller) {
+        if self
+            .sofa
+            .as_ref()
+            .is_some_and(|sofa| !sofa.matches(None, middle))
+        {
+            self.stop(c);
+        }
+        let is_new = self.doing != Some(Activity::Cards);
+        self.start(Activity::Cards, middle, c);
+        if is_new {
+            self.made_room = false;
+            self.sofa = Some(sofa::Sofa::for_cards(middle, c));
+        }
+    }
+
+    /// What lies on the table; `None`: nothing is played.
+    pub fn set_cards(&mut self, table: Option<std::sync::Arc<CardTable>>) {
+        self.cards.set(table);
+    }
+
     /// Sofa and television on the desktop: the window has to show them as well.
     #[must_use]
     pub fn area(&self, c: &Controller) -> Option<Rect> {
@@ -171,6 +198,9 @@ impl Pastime {
     pub fn sound(&self, delta: f32) -> Option<FoleySound> {
         // Its things are still on their way otherwise.
         let activity = self.doing.filter(|_| self.out >= 1.0)?;
+        if activity == Activity::Cards {
+            return self.cards.sounds(delta).then_some(FoleySound::Page);
+        }
         if let Some(sofa) = &self.sofa {
             return sofa.sound(self.time, delta);
         }
@@ -269,7 +299,7 @@ impl Pastime {
                 }
             }
             // The sofa has its own way, see above.
-            Activity::Sleep | Activity::Television => {}
+            Activity::Sleep | Activity::Television | Activity::Cards => {}
         }
     }
 
@@ -291,7 +321,13 @@ impl Pastime {
         let Some(mut sofa) = self.sofa.take() else {
             return;
         };
-        let is_on = self.doing == Some(Activity::Television);
+        let is_on = matches!(self.doing, Some(Activity::Television | Activity::Cards));
+        let me = if self.is_guest {
+            CardPlayer::Guest
+        } else {
+            CardPlayer::Host
+        };
+        self.cards.update(delta);
         if is_on && !is_blocked {
             // The sofa stands on the floor.
             c.sit_up();
@@ -325,6 +361,12 @@ impl Pastime {
             self.is_raised = self.chair > 0.0;
             c.offset(Vec3::Y * share * sofa.lifts(c));
             sofa.draw(self.place, share, self.time, c, &mut self.props);
+            if let Some(frame) = sofa.table(self.place, share, c) {
+                let (inner, is_shared) = sofa.seat();
+                let body = Body::of(c);
+                let seat = (inner, is_shared);
+                self.cards.draw(frame, me, seat, &body, &mut self.props);
+            }
         }
         let holds = active && !c.is_gesturing();
         self.out = move_toward(self.out, if holds { 1.0 } else { 0.0 }, delta / TAKE_S);
@@ -341,13 +383,24 @@ impl Pastime {
         );
         if active && self.out > 0.0 {
             let out = smoothstep(0.0, 1.0, self.out);
-            let look = sofa.looks_at(self.place, self.time, c);
+            let look = if sofa.is_for_cards() {
+                let looks = self.cards.looks(me, self.time);
+                sofa.looks_at_cards(looks, self.place, c)
+            } else {
+                sofa.looks_at(self.place, self.time, c)
+            };
             if sofa.has_hands() {
                 self.has_hands = true;
                 let body = Body::of(c);
-                let pose = sofa.pose(self.time);
+                let pose = if sofa.is_for_cards() {
+                    let (inner, _) = sofa.seat();
+                    self.props.extend(self.cards.fan(&body, me, inner, out));
+                    self.cards.pose(me, inner, self.time)
+                } else {
+                    sofa.things(&body, self.time, out, &mut self.props);
+                    sofa.pose(self.time)
+                };
                 hold(&pose, &body, out, c);
-                sofa.things(&body, self.time, out, &mut self.props);
                 let eats = pose.looks_at.map(|at| c.space.world_to_screen(body.at(at)));
                 let eats = eats.map(|at| LookTarget::Screen {
                     point: to_point(at),
@@ -467,7 +520,7 @@ fn sound(activity: Activity, time: f32, delta: f32) -> Option<FoleySound> {
             let is_heard = ((time / tap).floor() * 2.4).sin() > -0.4;
             (time % THINKS_S < 7.0 && passes(tap, 0.0) && is_heard).then_some(FoleySound::Key)
         }
-        Activity::Watch | Activity::Television | Activity::Sleep => None,
+        Activity::Watch | Activity::Television | Activity::Cards | Activity::Sleep => None,
     }
 }
 
@@ -520,7 +573,7 @@ fn pose(activity: Activity, time: f32) -> Pose {
                 grips: [Some(holds_right), Some(holds_left)],
             }
         }
-        Activity::Fish | Activity::Television | Activity::Sleep => {
+        Activity::Fish | Activity::Television | Activity::Cards | Activity::Sleep => {
             let (left, holds_left) = around_rod(GRIP);
             let (right, holds_right) = around_rod(GRIP - ROD_WAY.normalize() * 0.08);
             Pose {

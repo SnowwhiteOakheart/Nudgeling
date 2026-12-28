@@ -69,6 +69,9 @@ you talked about only gets in if it may remember conversations.
 * rock-paper-scissors, tic-tac-toe, four in a row, hide and seek, playing ball, guessing a number, coin and dice
   * Rock-paper-scissors is played with your companion itself: it comes closer, you click one of the three hands in front of
     it, you both count, and whoever wins two rounds wins. A right-click on it ends the game.
+* cards on the sofa: Mau-Mau, Blackjack (five rounds for cookies) and Last Card, in which you get rid of cards in four colors.
+  Your cards are beside the sofa: click the ones that stand out, or the buttons below. It works without a language model.
+  A visiting friend sometimes wants to play too; then they ask whether you want to join.
 * charades: your companion acts something out and you guess, by typing, speaking or clicking one of four answers, over five
   rounds. "Hint" helps, "stop" ends it. It works without a language model, in all ten languages; it also ends by itself
   after two rounds without a right answer, or when a meeting begins.
@@ -78,7 +81,7 @@ you talked about only gets in if it may remember conversations.
 * appointments ("I have a meeting tomorrow at 14:00 for an hour"). During a meeting your companion is silent and stands behind your windows;
   reminders only show up as a silent bubble. "The meeting is over" ends that early.
 * reading, tea, fishing, working along, dancing, watching television on the sofa ("Watch TV")
-* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games and ball, compete, dance, have tea or watch a film on the sofa
+* inviting a friend: a second figure drops in for a few minutes; they greet each other with a hug, a fist bump or a high five, talk about films, books and their own stories, play board games, cards and ball, compete, dance, have tea or watch a film on the sofa
 
 **Drop files onto it**: a figure (`.vrm`, `.glb`) is copied to your figures and your companion changes into it. A content folder
 ([PACKS.md](PACKS.md)) is copied too and counts from the next start on. With a text or a

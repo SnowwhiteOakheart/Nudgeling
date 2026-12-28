@@ -20,14 +20,15 @@ use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, CharadesPick, DaemonToStage, Expression, Gesture, Language, Shown, Together,
-    UiLanguage,
+    Activity, CardGame, CharadesPick, DaemonToStage, Expression, Gesture, Language, Shown,
+    Together, UiLanguage,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::backup::Backups;
 use crate::body::{self, Ability, Answer, Body};
+use crate::card_table::Cards;
 use crate::charades::{self, Heard as CharadesHeard};
 use crate::closet::Closet;
 use crate::datebook;
@@ -41,7 +42,7 @@ use crate::life::{self, BLUSH, Life, SharedCompanion};
 use crate::rps::{self, Round};
 use crate::settings::SharedSettings;
 use crate::songs;
-use crate::visit::door::Door;
+use crate::visit::door::{Asked, Door};
 use crate::voice_config::DEFAULT_NAME;
 use crate::weather::{Day, Report, Weather, WeatherError};
 
@@ -95,6 +96,8 @@ pub(crate) struct Games {
     pub(crate) hands: rps::Game,
     pub(crate) guessing: guessing::Game,
     pub(crate) charades: charades::Game,
+    /// The table with the cards.
+    pub(crate) cards: Cards,
     /// Counts what was asked of the body; what waits for its turn looks here.
     pub(crate) turn: u64,
     shows: Option<Shows>,
@@ -243,24 +246,42 @@ impl Reflexes {
         self.door.understands(text, &self.languages()).is_some()
     }
 
-    /// Asks in or sends away who waits at the door.
+    /// The game of cards that is going on, for the model.
+    pub(crate) fn card_note(&self) -> Option<String> {
+        let cards = self.games().cards.clone();
+        cards.note(self.language())
+    }
+
+    /// Asks in or sends away who waits at the door, or says whether the user
+    /// plays cards with the two.
     fn answers_door(&self, text: &str) -> Option<Handled> {
-        let comes_in = self.door.understands(text, &self.languages())?;
-        if !self.door.answer(comes_in) {
+        let asked = self.door.asked()?;
+        let agrees = self.door.understands(text, &self.languages())?;
+        if !self.door.answer(agrees) {
             return None;
         }
-        let (what, note) = if comes_in {
-            (
+        let (what, note) = match (asked, agrees) {
+            (Asked::In, true) => (
                 Say::LetsIn,
                 "A friend of yours rang at the door. The user just asked it in and it is coming in \
                  now. Call to it in one very short sentence that it may come in.",
-            )
-        } else {
-            (
+            ),
+            (Asked::In, false) => (
                 Say::NotToday,
                 "A friend of yours rang at the door. The user wants no visit today, so it goes home. \
                  Say in one very short sentence that this is all right.",
-            )
+            ),
+            (Asked::ToCards, true) => (
+                Say::CardsJoined,
+                "You and your visitor want to play cards and asked the user to join. The user plays \
+                 along. Be glad about it in one very short sentence.",
+            ),
+            (Asked::ToCards, false) => (
+                Say::CardsAlone,
+                "You and your visitor want to play cards and asked the user to join. The user would \
+                 rather not, so you two play alone. Say in one very short sentence that this is all \
+                 right.",
+            ),
         };
         Some(Handled {
             for_model: ForModel::Note(note.to_owned()),
@@ -495,6 +516,8 @@ impl Reflexes {
             return Some(self.threw(&throw));
         }
         match games::hear(&self.identity.called_as_usual(text)) {
+            // "Last Card!" belongs to a game that is going on.
+            Some(GameWish::Begin(_)) if is_call(text) && self.card_note().is_some() => {}
             Some(GameWish::Begin(name)) => {
                 let begun = body::ability(name).and_then(|ability| self.asked(ability));
                 if begun.is_some() {
@@ -1201,6 +1224,7 @@ impl Reflexes {
                 | Together::Ball
                 | Together::Firefly
                 | Together::Rhythm
+                | Together::Cards { .. }
         ) {
             let moves = self.games().charades.end();
             self.moved_on(moves);
@@ -1246,8 +1270,15 @@ impl Reflexes {
                     Activity::Television => "watch_television",
                     Activity::Sleep => "sleep",
                     Activity::Work => "work_along",
-                    // By itself, once a game runs.
-                    Activity::Watch => return None,
+                    // By itself, once a game runs; with cards there is one to choose.
+                    Activity::Watch | Activity::Cards => return None,
+                });
+            }
+            Together::Cards { game } => {
+                return self.moves(match game {
+                    CardGame::MauMau => "play_mau_mau",
+                    CardGame::Blackjack => "play_blackjack",
+                    CardGame::Colors => "play_last_card",
                 });
             }
             Together::Ball => return self.moves("play_ball"),
@@ -1264,6 +1295,11 @@ impl Reflexes {
         let answer = self.body.as_ref()?.asked_in_menu(ability);
         Some(says(ability.line(&answer, &self.companion)))
     }
+}
+
+/// Two words are called out and do not ask for a game.
+fn is_call(text: &str) -> bool {
+    text.split_whitespace().count() <= 2
 }
 
 fn capitalized(word: &str) -> String {

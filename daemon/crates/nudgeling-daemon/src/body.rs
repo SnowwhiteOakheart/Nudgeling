@@ -22,8 +22,8 @@ use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion, MoodLabel,
-    Posture, ScreenPoint, StageGame, UiLanguage,
+    Activity, CardGame, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion,
+    MoodLabel, Posture, ScreenPoint, StageGame, UiLanguage,
 };
 use serde_json::json;
 
@@ -135,6 +135,8 @@ pub enum Game {
     Guessing,
     /// It acts and the user guesses what.
     Charades,
+    /// Cards on the sofa.
+    Cards(CardGame),
     /// One the stage runs.
     OnStage(StageGame),
 }
@@ -232,7 +234,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 113] = [
+pub const ABILITIES: [Ability; 116] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -324,6 +326,9 @@ pub const ABILITIES: [Ability; 113] = [
     game("play_hide_and_seek", Game::OnStage(StageGame::HideAndSeek), "spielst Verstecken: du versteckst dich, der Nutzer sucht dich. Auch wenn du an der Reihe bist, versteckst du dich nur damit", "play hide and seek: you hide, the user looks for you. When it is your turn, too, only this makes you hide"),
     game("play_tic_tac_toe", Game::OnStage(StageGame::TicTacToe), "öffnest das Brett für Tic-Tac-Toe gegen dich", "open the board to play tic-tac-toe against you"),
     game("play_four_in_a_row", Game::OnStage(StageGame::FourInARow), "öffnest das Brett für Vier gewinnt gegen dich", "open the board to play four in a row against you"),
+    game("play_mau_mau", Game::Cards(CardGame::MauMau), "setzt dich aufs Sofa und spielst mit dem Nutzer Mau-Mau (Karten)", "sit down on the sofa and play Mau-Mau with the user (cards)"),
+    game("play_blackjack", Game::Cards(CardGame::Blackjack), "setzt dich aufs Sofa und spielst mit dem Nutzer Blackjack um Kekse (Karten)", "sit down on the sofa and play blackjack for cookies with the user (cards)"),
+    game("play_last_card", Game::Cards(CardGame::Colors), "setzt dich aufs Sofa und spielst mit dem Nutzer Last Card (Karten in vier Farben, manche sagen Uno dazu)", "sit down on the sofa and play Last Card with the user (cards in four colors, some call it Uno)"),
     shows("act_sulky", Move::Pose(Posture::Sulky), "schmollst eine Weile mit verschränkten Armen", "sulk for a while with your arms crossed"),
     shows("act_confident", Move::Pose(Posture::Confident), "stehst eine Weile übermütig da, die Hände in den Hüften", "stand there full of yourself for a while, hands on your hips"),
     shows("act_proud", Move::Pose(Posture::Proud), "stehst eine Weile stolz da, das Kinn erhoben", "stand there proudly for a while with your chin up"),
@@ -448,6 +453,7 @@ impl Ability {
             (Answer::Does, Move::Pastime(activity)) => Pastime::of(activity).begins,
             (Answer::Does, Move::Ball) => Topic::BallInvite,
             (Answer::Does, Move::Game(Game::Hands)) => Topic::RpsInvite,
+            (Answer::Does, Move::Game(Game::Cards(_))) => Topic::Cards,
             (Answer::Does, Move::Game(Game::Guessing)) => {
                 return guessing::Event::Started(Range::default()).bubble(companion.language());
             }
@@ -846,6 +852,15 @@ impl Body {
                 let moves = games().charades.start(language, shown, Instant::now());
                 for message in moves.send {
                     self.hub.send(message);
+                }
+            }
+            Game::Cards(game) => {
+                let life = self.life.as_ref().ok_or(NO_LIFE)?;
+                if life.has_company() {
+                    // The two play it with the user as soon as they can.
+                    life.cards().wants(game);
+                } else {
+                    life.plays_cards(game);
                 }
             }
             Game::OnStage(game) => {

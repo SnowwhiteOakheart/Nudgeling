@@ -53,9 +53,10 @@ use crate::mood::{Stimulus, XorShift};
 use alarms::{Alarm, AlarmError, AlarmList, AlarmWish, Phase, Pomodoro};
 use bond::{Bond, Care};
 use character::words::Moment;
-use character::{Characters, Lesson};
+use character::{Characters, Lesson, Trait};
 use feeling::{Feeling, Pleasure};
 use friends::Friends;
+use friends::words::Say;
 use habits::Habits;
 use journal::Journal;
 use lines::{Lines, Topic};
@@ -1142,13 +1143,36 @@ impl Companion {
 
     /// A game on the board is over.
     pub fn finished_board(&mut self, now: Now, result: BoardResult) -> Reaction {
+        let line = self.lines().board(result, &mut self.speaker);
+        self.finished_game(now, result, line)
+    }
+
+    /// The same with cards: here it depends on its character how it loses.
+    pub fn finished_cards(&mut self, now: Now, result: BoardResult) -> Reaction {
+        let line = self.visit_words(match result {
+            BoardResult::AvatarWon => Say::Winner,
+            BoardResult::UserWon => Say::Loser,
+            BoardResult::Draw => Say::Draw,
+        });
+        let mut reaction = self.finished_game(now, result, line);
+        if result == BoardResult::UserWon {
+            let traits = self.traits();
+            let sulks = traits.of(Trait::Moody) + traits.of(Trait::Proud);
+            if self.roll() < 0.15 + 0.6 * sulks {
+                reaction.gesture = Some(Gesture::Sulk);
+                reaction.face = Some((Expression::Sad, 3500));
+            }
+        }
+        reaction
+    }
+
+    fn finished_game(&mut self, now: Now, result: BoardResult, line: String) -> Reaction {
         self.user_active(now);
         self.played(now);
         self.practised(Skill::Games);
         if result == BoardResult::AvatarWon {
             self.first(now, First::Won);
         }
-        let line = self.lines().board(result, &mut self.speaker);
         let line = match result {
             BoardResult::AvatarWon => self.match_over(now, false, line),
             BoardResult::UserWon => self.match_over(now, true, line),

@@ -10,10 +10,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
-    BoardResult, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse,
-    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, SheetItem, SheetPart,
-    SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem,
-    VoiceState, WeatherProblem,
+    BoardResult, Card, CardGame, CardHand, CardPick, CardPlayer, CardSeat, CardTable, CardWish,
+    CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food, HandCard, KeyUse,
+    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, Paint, SheetItem,
+    SheetPart, SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together, UiLanguage,
+    VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, FoodView, GarmentEntry,
@@ -440,6 +441,24 @@ fn everything_in_the_ring_does_what_it_says() {
         (
             &["Spielen", "Mehr Spiele", "Im Takt"],
             together(Together::Rhythm),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Karten", "Mau-Mau"],
+            together(Together::Cards {
+                game: CardGame::MauMau,
+            }),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Karten", "Last Card"],
+            together(Together::Cards {
+                game: CardGame::Colors,
+            }),
+        ),
+        (
+            &["Spielen", "Mehr Spiele", "Karten", "Blackjack"],
+            together(Together::Cards {
+                game: CardGame::Blackjack,
+            }),
         ),
         (
             &["Spielen", "Mehr Spiele", "Einladen"],
@@ -2171,4 +2190,163 @@ fn the_menu_is_taken_at_its_head_and_goes_where_it_is_put() {
     let rect = h.state().ui.menu_rect().expect("open");
     let screen = h.state().input.screen;
     assert!(screen.contains_rect(rect) && rect.bottom() > screen.bottom() - 1.0);
+}
+
+fn seat(who: CardPlayer, name: Option<&str>, cards: u8) -> CardSeat {
+    CardSeat {
+        who,
+        name: name.map(Into::into),
+        cards,
+        open: Vec::new(),
+        total: None,
+        cookies: None,
+        outcome: None,
+    }
+}
+
+/// A game of Last Card in which the user has a five and a card with a wish.
+fn table() -> CardTable {
+    let blue = |number| Card::Number {
+        paint: Paint::Blue,
+        number,
+    };
+    CardTable {
+        game: CardGame::Colors,
+        seats: vec![
+            seat(CardPlayer::Host, None, 4),
+            seat(CardPlayer::Guest, Some("Rin"), 3),
+            seat(CardPlayer::User, None, 3),
+        ],
+        turn: Some(CardPlayer::User),
+        top: Some(blue(2)),
+        wish: None,
+        stock: 40,
+        step: 7,
+        last: None,
+        round: 1,
+        rounds: 1,
+        is_over: false,
+        winner: None,
+        hand: Some(CardHand {
+            cards: [
+                (blue(5), true),
+                (Card::Skip { paint: Paint::Red }, false),
+                (Card::Wild, true),
+            ]
+            .map(|(card, fits)| HandCard { card, fits })
+            .to_vec(),
+            may_draw: 2,
+            may_pass: false,
+            may_hit: false,
+        }),
+    }
+}
+
+fn picked(h: &Harness<'static, State>) -> Vec<(u32, CardPick)> {
+    (h.state().events.iter())
+        .filter_map(|event| match event {
+            UiEvent::CardPicked { step, pick } => Some((*step, *pick)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn plays_and_draws_cards() {
+    let show = |table: CardTable| {
+        let mut h = harness(UiInput {
+            own_name: "Snowwhite".into(),
+            cards: Some(Arc::new(table)),
+            ..input()
+        });
+        h.run_steps(4);
+        h
+    };
+    let mut h = show(table());
+    assert!(h.state().ui.cards_rect().is_some());
+    h.get_by_label("Snowwhite: 4 Karten");
+    h.get_by_label("Rin: 3 Karten");
+    h.get_by_label("Du bist dran");
+    click(&mut h, "Rot Aussetzen");
+    assert!(picked(&h).is_empty(), "it does not fit");
+    click(&mut h, "Blau 5");
+    let five = CardPick::Play {
+        index: 0,
+        wish: None,
+    };
+    assert_eq!(picked(&h), [(7, five)]);
+    click(&mut h, "2 ziehen");
+    assert_eq!(picked(&h).len(), 1, "one thing at a time");
+
+    let mut h = show(table());
+    click(&mut h, "Farbwahl");
+    assert!(picked(&h).is_empty(), "it asks for the color first");
+    click(&mut h, "Grün");
+    let wild = CardPick::Play {
+        index: 2,
+        wish: Some(CardWish::Paint {
+            paint: Paint::Green,
+        }),
+    };
+    assert_eq!(picked(&h), [(7, wild)]);
+
+    let mut h = show(table());
+    click(&mut h, "2 ziehen");
+    assert_eq!(picked(&h), [(7, CardPick::Draw)]);
+}
+
+#[test]
+fn cards_are_only_for_those_who_play() {
+    // As the stage of the visitor gets it.
+    let mut watched = table();
+    watched.hand = None;
+    watched.turn = Some(CardPlayer::Host);
+    let mut h = harness(UiInput {
+        cards: Some(Arc::new(watched)),
+        ..input()
+    });
+    h.run_steps(4);
+    assert!(h.state().ui.cards_rect().is_none());
+    // Another round only without a visitor.
+    let mut over = table();
+    over.is_over = true;
+    over.turn = None;
+    over.winner = Some(CardPlayer::User);
+    h.state_mut().input.cards = Some(Arc::new(over.clone()));
+    h.run_steps(4);
+    h.get_by_label("Du hast gewonnen!");
+    assert!(h.query_by_label("Nochmal").is_none());
+    over.seats.remove(1);
+    h.state_mut().input.cards = Some(Arc::new(over));
+    h.run_steps(4);
+    click(&mut h, "Nochmal");
+    assert_eq!(picked(&h), [(7, CardPick::Again)]);
+}
+
+#[test]
+fn all_cards_stay_within_the_panel() {
+    for count in [1, 9, 10, 25] {
+        let mut full = table();
+        let card = HandCard {
+            card: Card::Wild,
+            fits: false,
+        };
+        full.hand = Some(CardHand {
+            cards: vec![card; count],
+            ..CardHand::default()
+        });
+        let mut h = harness(UiInput {
+            cards: Some(Arc::new(full)),
+            ..input()
+        });
+        h.run_steps(5);
+        let rect = h.state().ui.cards_rect().expect("shown");
+        assert!(rect.width() < 370.0 && rect.height() < 720.0, "{rect:?}");
+        let mut seen = 0;
+        for card in h.query_all_by_label("Farbwahl") {
+            assert!(rect.contains_rect(card.rect()), "{count}");
+            seen += 1;
+        }
+        assert_eq!(seen, count);
+    }
 }

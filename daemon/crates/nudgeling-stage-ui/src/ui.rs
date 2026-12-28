@@ -5,6 +5,7 @@ use std::time::Duration;
 use egui::{Context, Id, LayerId, Order, Pos2, Rect};
 
 use crate::bubble::{Bubble, Question};
+use crate::cards::Cards;
 use crate::charades::Answers;
 use crate::draw;
 use crate::drop_offer::DropOffer;
@@ -26,6 +27,7 @@ pub struct Ui {
     menu: Menu,
     ring: Ring,
     charades: Answers,
+    cards: Cards,
     dropped: DropOffer,
     bubble: Bubble,
     effects: Effects,
@@ -57,6 +59,7 @@ impl Ui {
             menu: Menu::new(),
             ring: Ring::default(),
             charades: Answers::default(),
+            cards: Cards::default(),
             dropped: DropOffer::default(),
             bubble: Bubble::default(),
             effects: Effects::default(),
@@ -94,9 +97,11 @@ impl Ui {
         let language = self.menu.language(input);
         if self.menu.rect().is_none() && !self.ring.is_open() {
             self.charades.show(ctx, input, language, &mut self.events);
+            self.cards.show(ctx, input, language, &mut self.events);
             self.dropped.show(ctx, input, language, &mut self.events);
         } else {
             self.charades.rect = None;
+            self.cards.rect = None;
             self.dropped.rect = None;
         }
         self.bubble.show(ctx, input, language, &mut self.events);
@@ -216,6 +221,12 @@ impl Ui {
         self.hand.set(hand);
     }
 
+    /// The cards of the user; the window has to grow for them.
+    #[must_use]
+    pub const fn cards_rect(&self) -> Option<Rect> {
+        self.cards.rect
+    }
+
     /// Everything clickable that is visible; the overlay takes clicks there.
     #[must_use]
     pub fn rects(&self) -> Vec<Rect> {
@@ -224,6 +235,7 @@ impl Ui {
             .into_iter()
             .chain(self.ring.rects().iter().copied())
             .chain(self.charades.rect)
+            .chain(self.cards.rect)
             .chain(self.dropped.rect)
             .chain(self.bubble.rect)
             .collect()

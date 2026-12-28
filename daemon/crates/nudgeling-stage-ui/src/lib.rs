@@ -5,6 +5,8 @@
 //! All positions are egui points inside the overlay window.
 
 mod bubble;
+pub mod card_art;
+mod cards;
 mod changes;
 mod charades;
 mod draw;

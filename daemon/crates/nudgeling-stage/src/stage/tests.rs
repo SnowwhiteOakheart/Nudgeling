@@ -323,6 +323,57 @@ fn charades_shows_its_answers_until_it_is_over() {
 }
 
 #[test]
+fn plays_cards_on_the_sofa_until_the_daemon_is_gone() {
+    use nudgeling_protocol::{CardGame, CardHand, CardPlayer, CardSeat, CardTable};
+    let mut stage = stage_with(Options::default());
+    stage.on_message(DaemonToStage::StartActivity {
+        activity: nudgeling_protocol::Activity::Cards,
+        at: None,
+        show: None,
+    });
+    run(&mut stage, 8.0);
+    let empty = stage.pastime.props().len();
+    let seat = |who| CardSeat {
+        who,
+        name: None,
+        cards: 5,
+        open: Vec::new(),
+        total: None,
+        cookies: None,
+        outcome: None,
+    };
+    stage.on_message(DaemonToStage::CardTable {
+        table: Some(Box::new(CardTable {
+            game: CardGame::MauMau,
+            seats: vec![seat(CardPlayer::Host), seat(CardPlayer::User)],
+            turn: Some(CardPlayer::User),
+            top: None,
+            wish: None,
+            stock: 20,
+            step: 1,
+            last: None,
+            round: 1,
+            rounds: 1,
+            is_over: false,
+            winner: None,
+            hand: Some(CardHand::default()),
+        })),
+    });
+    run(&mut stage, 1.0);
+    assert!(stage.pastime.props().len() > empty, "cards on the table");
+    assert!(stage.ui.cards.is_some() && stage.ui.cards_beside.is_some());
+    // The visit and the talk go on meanwhile.
+    let busy = |m: &StageToDaemon| matches!(m, StageToDaemon::AvatarState { busy: true, .. });
+    let _ = stage.take_outgoing();
+    run(&mut stage, 2.0);
+    assert!(!stage.take_outgoing().iter().any(busy));
+    stage.on_disconnected();
+    assert!(stage.ui.cards.is_none(), "nobody would end it");
+    run(&mut stage, 3.0);
+    assert!(stage.pastime.props().is_empty());
+}
+
+#[test]
 fn asks_about_something_dropped_until_it_is_settled() {
     let mut stage = stage();
     let offer = DaemonToStage::DropOffered {

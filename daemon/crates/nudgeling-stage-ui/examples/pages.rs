@@ -9,8 +9,9 @@ use std::sync::Arc;
 use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
-    Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, OpenSheet,
-    SheetItem, TalkItem, UiLanguage, VoiceState,
+    Accessory, AudioDevice, Card, CardGame, CardHand, CardPlayer, CardSeat, CardTable, CardWish,
+    FigureVoice, FirstItem, FirstPhoto, HandCard, Language, MakesRoom, OpenSheet, Paint, Rank,
+    SheetItem, Suit, TalkItem, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, NotepadView,
@@ -241,6 +242,101 @@ fn input_with(language: UiLanguage, photo: Option<&str>) -> UiInput {
     }
 }
 
+/// A table with cards, as the user sees it.
+fn table(name: &str) -> CardTable {
+    let french = |suit, rank| Card::Suited { suit, rank };
+    let number = |paint, number| Card::Number { paint, number };
+    let seat = |who, name: Option<&str>, cards| CardSeat {
+        who,
+        name: name.map(Into::into),
+        cards,
+        open: Vec::new(),
+        total: None,
+        cookies: None,
+        outcome: None,
+    };
+    let hold = |cards: Vec<(Card, bool)>| CardHand {
+        cards: (cards.into_iter())
+            .map(|(card, fits)| HandCard { card, fits })
+            .collect(),
+        may_draw: 1,
+        ..CardHand::default()
+    };
+    let (host, user) = (CardPlayer::Host, CardPlayer::User);
+    let mut table = CardTable {
+        game: CardGame::MauMau,
+        seats: vec![seat(host, None, 4), seat(user, None, 5)],
+        turn: Some(user),
+        top: Some(french(Suit::Spades, Rank::Jack)),
+        wish: Some(CardWish::Suit { suit: Suit::Hearts }),
+        stock: 12,
+        step: 3,
+        last: None,
+        round: 1,
+        rounds: 1,
+        is_over: false,
+        winner: None,
+        hand: Some(hold(vec![
+            (french(Suit::Hearts, Rank::Seven), true),
+            (french(Suit::Hearts, Rank::Queen), true),
+            (french(Suit::Clubs, Rank::Ten), false),
+            (french(Suit::Diamonds, Rank::Ace), false),
+            (french(Suit::Spades, Rank::King), false),
+        ])),
+    };
+    if name == "cards_blackjack" {
+        table.game = CardGame::Blackjack;
+        (table.top, table.wish, table.rounds, table.round) = (None, None, 5, 2);
+        let dealt = [
+            (vec![french(Suit::Spades, Rank::Nine)], 9, 2),
+            (
+                vec![
+                    french(Suit::Hearts, Rank::King),
+                    french(Suit::Clubs, Rank::Four),
+                ],
+                14,
+                2,
+            ),
+        ];
+        for (seat, (open, total, cards)) in table.seats.iter_mut().zip(dealt) {
+            (seat.open, seat.total, seat.cards) = (open, Some(total), cards);
+            seat.cookies = Some(10);
+        }
+        let own = table.seats[1].open.iter().map(|&card| (card, false));
+        table.hand = Some(CardHand {
+            may_draw: 0,
+            may_hit: true,
+            ..hold(own.collect())
+        });
+    } else if name != "cards_mau_mau" {
+        table.game = CardGame::Colors;
+        table.wish = None;
+        table.top = Some(number(Paint::Blue, 4));
+        table
+            .seats
+            .insert(1, seat(CardPlayer::Guest, Some("Rin"), 1));
+        table.hand = Some(hold(vec![
+            (number(Paint::Blue, 7), true),
+            (number(Paint::Yellow, 4), true),
+            (number(Paint::Green, 9), false),
+            (Card::Skip { paint: Paint::Red }, false),
+            (Card::Reverse { paint: Paint::Blue }, true),
+            (
+                Card::DrawTwo {
+                    paint: Paint::Green,
+                },
+                false,
+            ),
+            (Card::Wild, true),
+            (Card::WildFour, true),
+        ]));
+        if name == "cards_over" {
+            (table.is_over, table.turn, table.winner) = (true, None, Some(CardPlayer::Guest));
+        }
+    }
+    table
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = PathBuf::from(std::env::args().nth(1).ok_or("which folder?")?);
     std::fs::create_dir_all(&folder)?;
@@ -263,6 +359,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Notepad, "dropped"),
         (Page::Inspector, "inspector_pack"),
         (Page::Inspector, "inspector_broken"),
+        (Page::Notepad, "cards_mau_mau"),
+        (Page::Notepad, "cards_last_card"),
+        (Page::Notepad, "cards_blackjack"),
+        (Page::Notepad, "cards_over"),
     ];
     if photo.is_some() {
         pages = vec![(Page::Album, "album")];
@@ -295,6 +395,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }),
                                 ..input(language)
                             },
+                            cards if cards.starts_with("cards_") => UiInput {
+                                cards: Some(Arc::new(table(cards))),
+                                ..input(language)
+                            },
                             "inspector_pack" => input_looking(language, false),
                             "inspector_broken" => input_looking(language, true),
                             _ => input_with(language, photo.as_deref()),
@@ -302,7 +406,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         false,
                     ),
                 );
-            if name != "dropped" {
+            if name != "dropped" && !name.starts_with("cards_") {
                 harness.state_mut().0.open_menu(page);
             }
             harness.run_steps(6);

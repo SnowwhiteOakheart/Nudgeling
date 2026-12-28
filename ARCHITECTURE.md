@@ -125,7 +125,7 @@ a mark), written by `nudgeling-setup --pack`.
 | Crate | Responsibility | Key items |
 |---|---|---|
 | `nudgeling-protocol` ✅ | Wire contract, geometry, codec | `DaemonToStage`, `StageToDaemon`, `WindowInteraction`, `codec::{Codec, JsonCodec}`, golden tests |
-| `nudgeling-games` ✅ | Rules of the board games, and what was special about a move | `Rules`, `moment`, `tictactoe::Board`, `four::Four` |
+| `nudgeling-games` ✅ | Rules of the board and card games, how the figures play them, and what was special about a move | `Rules`, `moment`, `tictactoe::Board`, `four::Four`, `cards::shed`, `cards::blackjack` |
 | `nudgeling-desktop` ✅ | OS window control | `DesktopAdapter`, `Win32Desktop`, `TestWindow`, `X11Desktop`, `HyprlandDesktop`, `KWinDesktop`, `FallbackDesktop`, `MacDesktop`, `MockDesktop`, `Tray`, `Autostart` |
 | `nudgeling-brain` ✅ | Mind | `LlmProvider`, `LlmRouter`, `MemoryStore`, `SqliteMemoryStore`, `MoodEngine`, `DefaultMoodEngine` |
 | `nudgeling-voice` ✅ | Sound and speech | `Speaker`, `MicCapture`, `Vad`, `SentenceChunker`, `BeatListener`, clients for voice and transcription servers |
@@ -189,7 +189,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `bond` | name of the bond's level, days together and the way to the next level, for the menu; after connecting and on change |
 | `avatar` | file name of the model the user chose, after connecting and after `avatar_chosen`; ignored if `--model` named one |
 | `voice_status` | `off`, `loading`, `ready`, `failed` or `resting` (the models made room for a game), `can_listen` (there is speech recognition), `thinks` (a language model answers) and `problem` (`no_speakers`, `little_memory` or missing); after connecting and on change |
-| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film and the side of the set, without it the stage picks both; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
+| `start_activity` / `stop_activity` | `read`, `tea` (during visits `at` is the shared tabletop centre in desktop pixels, the host draws the table and pours for both), `fish`, `work` (types on a laptop), `watch` (popcorn, in turns with a gamepad, turned to the point `at`), `television` (on a sofa, `pastime/sofa.rs`; `show` holds the film and the side of the set, without it the stage picks both; during visits `at` is the foot of the sofa's middle, each stage draws the half of its own figure and the nearer one the set), `cards` (on the same sofa with a table, `pastime/cards.rs`; `at` as for the television) or `sleep`: the stage sits the figure down with its things (`pastime.rs`) or sends it to bed (`bedtime.rs`) until it is told to stop |
 | `inner_life` | how full each need is in percent, how it feels and why, and what it wishes for, for the menu; after connecting and on change |
 | `character` | sentences about what it is like, for the menu, and whether it `has_changed` since it moved in; after connecting and on change |
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
@@ -204,6 +204,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `play_rhythm` | the user clicks to the beat of `music` (`rhythm.rs`) |
 | `start_game` | `hide_and_seek`, `tic_tac_toe` or `four_in_a_row`, as if chosen in the menu |
 | `charades` / `charades_over` | the answers to choose from in a round of charades, those already wrong, round and score / take them away |
+| `card_table` | what everybody sees of a game of cards: seats, turn, upper card, wish, stock and the `last` move, which the stage shows once for each `step`; the `hand` of the user only for the avatar's stage; without `table` the cards go away |
 | `play_hands` / `hand_round` | rock, paper, scissors with the figure (`hands.rs`): both hands, words to count with, the score, and whether it was the last round |
 | `toss_coin` / `roll_dice` | shows a throw the daemon has drawn (`throws.rs`) |
 | `peek_from_corner` | it vanishes and looks in from a lower corner of its monitor, only the head and very large; it returns by itself (`corner.rs`) |
@@ -296,6 +297,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
 | `charades` | the user chose an answer, wants a hint or stops |
+| `card_move` | the user plays a card, draws, passes, wants another game or leaves; `step` is that of the table they saw, an old one does not count |
 | `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, chasing a firefly, clicking to the beat, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
 | `request_talks` / `forget_talks` | the user opens the kept conversations / deletes the one with this `id`, or all without one |
@@ -614,6 +616,13 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   else wanted it. The stage shows the answers beside the figure. A clock in `Reflexes` shows a gesture again, gives up on a
   round and ends the game in a meeting or without a stage. What it says after a click or by itself is read aloud by
   `Life::reads_aloud`, not in the quiet hours; an answer to a sentence of the user is spoken by the conversation.
+* **Cards** (`card_table.rs`, rules in `nudgeling-games/src/cards`): the daemon deals, knows all hands and plays for the figures; up to three
+  sit at the table. Both stages get the same `card_table`, so they cannot disagree. The figure plays alone with the user as a
+  pastime without an end (`Cards`, shared through `Games`); with a visitor `visit/stay/cards.rs` first asks the user, who joins by a click or
+  by words (`Asked::ToCards` at the `Door`), and goes on without them if there is no answer. If the user falls silent in the middle, the figures finish on their own.
+  Remarks on special moves (`friends/cards.rs` in the brain) roll by character; big ones may come from the language model with a feeling
+  (`card_talk.rs`, one sentence within 3.5 s, else a fixed line). In Last Card everybody calls the name of the game with one card left.
+  The signs on the cards are convex pieces in `nudgeling-stage-ui/src/card_art.rs`, used by the panel (`cards.rs`) and by the small cards on the table.
 * **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
   names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage

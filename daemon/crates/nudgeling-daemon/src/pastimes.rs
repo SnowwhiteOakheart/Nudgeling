@@ -1,4 +1,4 @@
-//! Runs what it does for minutes: reading, tea, fishing, sleeping, watching, television. The brain
+//! Runs what it does for minutes: reading, tea, fishing, sleeping, watching, television, cards. The brain
 //! says what it feels like ([`nudgeling_brain::companion::pastimes`]), the
 //! stage shows it, and this keeps the time in between.
 
@@ -48,7 +48,10 @@ impl Current {
 
     /// Somebody else says when it is over.
     const fn is_open_ended(&self) -> bool {
-        matches!(self.activity, Activity::Sleep | Activity::Watch)
+        matches!(
+            self.activity,
+            Activity::Sleep | Activity::Watch | Activity::Cards
+        )
     }
 }
 
@@ -115,6 +118,16 @@ impl Pastimes {
         self.begin(Activity::Television, Some(middle), Some(show), length)
     }
 
+    /// Sits down on the sofa to play cards, until it is stopped. `middle`: the
+    /// foot of the middle of a sofa that is shared with a friend.
+    pub(crate) fn play_cards(
+        &self,
+        middle: Option<ScreenPoint>,
+        length: Duration,
+    ) -> Result<(), PerchError> {
+        self.begin(Activity::Cards, middle, None, length)
+    }
+
     fn begin(
         &self,
         activity: Activity,
@@ -123,7 +136,7 @@ impl Pastimes {
         length: Duration,
     ) -> Result<(), PerchError> {
         self.stop();
-        if activity == Activity::Television {
+        if matches!(activity, Activity::Television | Activity::Cards) {
             // The sofa stands on the floor.
             self.percher.leave();
         }

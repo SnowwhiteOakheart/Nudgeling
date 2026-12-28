@@ -3444,6 +3444,8 @@ async fn stage_event_loop(ctx: Ctx) {
             StageToDaemon::BoardMove { moment, by_user } => {
                 ctx.life.moved_on_board(moment, by_user)
             }
+            // Whoever deals the cards listens to that.
+            StageToDaemon::CardMove { .. } => {}
             StageToDaemon::BoardGame { result } => ctx.life.finished_board(result),
             StageToDaemon::AvatarCarried { state, drop_px } => ctx.life.carried(state, drop_px),
             StageToDaemon::AvatarLetGo { seat } => {

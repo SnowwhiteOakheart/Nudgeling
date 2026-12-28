@@ -68,7 +68,7 @@ llama.cpp and CrispASR (C++), and Nudgeling works without them.</sub>
 a to-do list or ask for a reminder. When you need a quiet stretch, press **Ctrl+Alt+N** to hide your companion
 and close the microphone.
 
-**When you take a break**, play four in a row, go fishing or invite a second companion over for a visit.
+**When you take a break**, play four in a row or a round of cards, go fishing or invite a second companion over for a visit.
 Your companion has moods and wishes of their own. As your friendship grows, you unlock accessories
 and skills, and an album records firsts like the day you danced together.
 

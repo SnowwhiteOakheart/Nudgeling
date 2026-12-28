@@ -5,10 +5,10 @@ use std::sync::Arc;
 use egui::{Pos2, Rect};
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
-    BoardResult, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse, FigureVoice,
-    FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure,
-    OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem, Thing,
-    Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    BoardResult, CardPick, CardTable, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse,
+    FigureVoice, FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars,
+    OnlineFigure, OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem,
+    Thing, Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -589,6 +589,11 @@ pub struct UiInput {
     pub inspected: Option<Inspected>,
     /// A round of charades waits for a guess.
     pub charades: Option<CharadesView>,
+    /// Cards are played; shown if it has the hand of the user.
+    pub cards: Option<Arc<CardTable>>,
+    /// Sofa and table, also those of a visitor: the cards of the user stay
+    /// beside them. `None`: beside the body.
+    pub cards_beside: Option<Rect>,
     /// Last `notepad`; shared, as it may be long.
     pub notepad: Option<Arc<NotepadView>>,
     /// Something dropped waits for an answer.
@@ -640,6 +645,8 @@ impl Default for UiInput {
             inspecting: None,
             inspected: None,
             charades: None,
+            cards: None,
+            cards_beside: None,
             notepad: None,
             dropped: None,
         }
@@ -703,6 +710,13 @@ pub enum UiEvent {
     Inspect(Option<InspectTarget>),
     /// Guesses, asks for help or gives up in charades.
     Charades(CharadesPick),
+    /// Does something with the cards.
+    CardPicked {
+        /// Of the table the user saw.
+        step: u32,
+        /// What.
+        pick: CardPick,
+    },
     /// Offers a snack.
     FoodServed(Food),
     /// Wants to play hide and seek.

@@ -35,6 +35,8 @@ pub mod backup;
 pub mod beats;
 pub mod body;
 pub mod card_room;
+mod card_table;
+mod card_talk;
 pub mod charades;
 pub mod child;
 pub mod closet;

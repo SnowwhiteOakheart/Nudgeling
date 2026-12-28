@@ -231,6 +231,19 @@ impl Stage {
                 self.bedtime.stop(c);
                 self.pastime.watch_television(show, at.map(from_point), c);
             }
+            M::StartActivity {
+                activity: Activity::Cards,
+                at,
+                ..
+            } => {
+                self.bedtime.stop(c);
+                self.pastime.play_cards(at.map(from_point), c);
+            }
+            M::CardTable { table } => {
+                let table = table.map(std::sync::Arc::from);
+                self.pastime.set_cards(table.clone());
+                self.ui.cards = table;
+            }
             M::StartActivity { activity, at, .. } => {
                 self.bedtime.stop(c);
                 self.pastime.start(activity, at.map(from_point), c);

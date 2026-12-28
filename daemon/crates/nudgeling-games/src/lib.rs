@@ -1,6 +1,8 @@
-//! Rules of the board games. The menu plays them with the user, the daemon
-//! lets two figures play them, and both know what there is to say about a move.
+//! Rules of the board games and the [`cards`]. The menu plays the board games
+//! with the user, the daemon lets two figures play them, and both know what
+//! there is to say about a move. Cards are always dealt by the daemon.
 
+pub mod cards;
 pub mod four;
 pub mod tictactoe;
 

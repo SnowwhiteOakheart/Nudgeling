@@ -184,6 +184,20 @@
     "prank_idea": ["Psst … facciamo uno scherzo all'umano là fuori?", "Senti, ho un'idea birichina …"],
     "prank_agrees": ["Oh sì! Ma piano!", "Hihi, ci penso io!"],
     "prank_done": ["Hai visto che faccia? Hihi!", "Non siamo stati noi. Davvero!"],
+    "cards_ask": ["Ho portato le carte! Una partita a {game}?", "Vieni sul divano con me, giochiamo a {game}!"],
+    "cards_joined": ["Oh sì, in tre è ancora più divertente!", "Fantastico! Fammi posto, do io le carte."],
+    "cards_alone": ["Va bene, allora giochiamo noi due.", "Ok! Però puoi guardare."],
+    "own_last_card": ["Ultima carta!", "Me ne resta una! Ci sono quasi!"],
+    "calls_last_card": ["Last Card!", "Last Card! Ci sono quasi!"],
+    "their_last_card": ["Oh no, solo una carta?", "Aspetta, non così in fretta!"],
+    "own_makes_draw": ["Hihi, pesca un po' di carte!", "Ecco, qualche carta in più. Prego!"],
+    "own_draws": ["Oh no, quante carte!", "E chi le tiene tutte?"],
+    "their_draws": ["Hihi, quante carte!", "Oh, è stato cattivello. Un pochino."],
+    "own_skips": ["Salta un turno, prego!", "E ti ho già superato."],
+    "own_bust": ["Accidenti, una carta di troppo!", "Ahi, ho sballato!"],
+    "their_bust": ["Oh, sballato! Che sfortuna.", "Una carta in meno era meglio."],
+    "own_twenty_one": ["Ventuno! Proprio così!", "Ah, ventuno! Meglio di così non si può."],
+    "their_twenty_one": ["Ventuno? Ma come fai?", "Wow, ventuno esatto!"],
     "misses": ["Mi manca un po' {name}.", "Chissà che cosa fa {name} adesso."]
   },
   "tells": {
@@ -221,8 +235,11 @@
     "story": {"bye": "Le tue storie sono le migliori. A presto!", "recall": "{name} racconta le storie più belle."},
     "read": {"bye": "Devo andare, il mio libro è troppo avvincente!", "recall": "Leggere accanto a {name} è rilassante."},
     "prank": {"bye": "Se chiedono, io non c'ero! Hihi, ciao!", "recall": "{name} e io abbiamo fatto uno scherzo. Sst!"},
-    "television": {"bye": "Che bel film! La prossima volta lo scelgo io. Ciao!", "recall": "Sul divano con {name} ogni film è bello."}
+    "television": {"bye": "Che bel film! La prossima volta lo scelgo io. Ciao!", "recall": "Sul divano con {name} ogni film è bello."},
+    "mau_mau": {"bye": "La prossima volta a Mau-Mau avrò solo fanti! Ciao!", "recall": "A Mau-Mau con {name} è sempre un thriller."},
+    "blackjack": {"bye": "Grazie per i biscotti al blackjack! A presto!", "recall": "{name} non si ferma mai in tempo a blackjack."},
+    "colors": {"bye": "Che visita piena di colori! Ciao!", "recall": "{name} mi ha dato tantissime carte a Last Card. Hihi!"}
   },
   "presents": ["una conchiglia", "un sassolino liscio", "un biscotto", "una piuma colorata", "una biglia di vetro", "un trifoglio secco", "un bottone lucido", "una stella di carta", "una piccola lanterna"],
-  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni"}
+  "games": {"dance": "il ballo", "guess": "indovina il numero", "hands": "sasso, carta, forbici", "handstand": "la verticale", "tic_tac_toe": "Tris", "four": "Forza quattro", "push_ups": "Flessioni", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
 }

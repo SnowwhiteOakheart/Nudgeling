@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use nudgeling_brain::companion::friends::door::lets_in;
+use nudgeling_brain::companion::friends::door::{joins_in, lets_in};
 use nudgeling_protocol::{AudioUse, FoleySound, Language};
 use tokio::sync::oneshot;
 
@@ -15,7 +15,19 @@ use crate::life::Life;
 /// Lets the user answer with words while somebody waits. Cheap to clone; all
 /// clones are the same door.
 #[derive(Debug, Clone, Default)]
-pub struct Door(Arc<Mutex<Option<oneshot::Sender<bool>>>>);
+pub struct Door(Arc<Mutex<Option<Question>>>);
+
+/// What is asked, and who waits for the answer.
+type Question = (Asked, oneshot::Sender<bool>);
+
+/// What the user is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    /// Whether the visitor may come in.
+    In,
+    /// Whether the user plays cards with the two.
+    ToCards,
+}
 
 /// Somebody waits at the door until this is dropped.
 #[derive(Debug)]
@@ -25,31 +37,40 @@ pub(super) struct Waiting {
 }
 
 impl Door {
-    fn lock(&self) -> MutexGuard<'_, Option<oneshot::Sender<bool>>> {
+    fn lock(&self) -> MutexGuard<'_, Option<(Asked, oneshot::Sender<bool>)>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn waits(&self) -> Waiting {
+    pub(super) fn waits(&self, asked: Asked) -> Waiting {
         let (tell, answer) = oneshot::channel();
-        *self.lock() = Some(tell);
+        *self.lock() = Some((asked, tell));
         Waiting {
             door: self.clone(),
             answer,
         }
     }
 
+    /// What somebody wants to know right now.
+    #[must_use]
+    pub fn asked(&self) -> Option<Asked> {
+        self.lock().as_ref().map(|(asked, _)| *asked)
+    }
+
     /// What `text` means for somebody who waits; `None` if nobody does or it is
     /// about something else.
     #[must_use]
     pub fn understands(&self, text: &str, languages: &[Language]) -> Option<bool> {
-        self.lock().as_ref()?;
-        languages.iter().find_map(|l| lets_in(text, *l))
+        let means = match self.asked()? {
+            Asked::In => lets_in,
+            Asked::ToCards => joins_in,
+        };
+        languages.iter().find_map(|l| means(text, *l))
     }
 
     /// Answers whoever waits. `false`: nobody does any more.
     pub fn answer(&self, comes_in: bool) -> bool {
         let tell = self.lock().take();
-        tell.is_some_and(|tell| tell.send(comes_in).is_ok())
+        tell.is_some_and(|(_, tell)| tell.send(comes_in).is_ok())
     }
 }
 
@@ -95,13 +116,19 @@ mod tests {
         let languages = [Language::De, Language::En];
         assert_eq!(door.understands("Komm rein", &languages), None);
         assert!(!door.answer(true));
-        let mut waiting = door.waits();
+        let mut waiting = door.waits(Asked::In);
         assert_eq!(door.understands("Come in!", &languages), Some(true));
         assert_eq!(door.understands("Wie spät ist es?", &languages), None);
         assert!(door.clone().answer(false));
         assert_eq!(waiting.answered().await, Some(false));
         assert_eq!(door.understands("Komm rein", &languages), None, "once");
-        drop(door.waits());
+        drop(door.waits(Asked::In));
         assert!(!door.answer(true), "gone again");
+        let _waiting = door.waits(Asked::ToCards);
+        assert_eq!(door.understands("Komm rein", &languages), None);
+        assert_eq!(
+            door.understands("Klar, ich spiele mit", &languages),
+            Some(true)
+        );
     }
 }

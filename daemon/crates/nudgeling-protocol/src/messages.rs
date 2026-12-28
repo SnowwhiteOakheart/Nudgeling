@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cards::{CardGame, CardPick, CardTable};
 use crate::geometry::{HorizontalDirection, ScreenPoint, ScreenRect, WindowId};
 
 /// Correlates all messages that belong to one long-running avatar action
@@ -294,6 +295,13 @@ pub enum DaemonToStage {
     FriendBall {
         /// The next throw.
         throw: Option<BallThrow>,
+    },
+
+    /// The cards on the table in front of the sofa, sent after everything that
+    /// happens there; during a visit to both stages. `None` puts them away.
+    CardTable {
+        /// What lies there now.
+        table: Option<Box<CardTable>>,
     },
 
     /// Show text in a speech bubble above the avatar.
@@ -654,7 +662,7 @@ pub enum DaemonToStage {
         /// What.
         activity: Activity,
         /// The watched point for `watch`, the centre of a shared tabletop for `tea`, or
-        /// the foot of the middle of a shared sofa for `television`.
+        /// the foot of the middle of a shared sofa for `television` and `cards`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at: Option<ScreenPoint>,
         /// What is on, for `television`.
@@ -1904,6 +1912,15 @@ pub enum StageToDaemon {
         result: BoardResult,
     },
 
+    /// The user did something with the cards.
+    CardMove {
+        /// [`CardTable::step`] of the table they saw; what is meant for an older
+        /// one does not count.
+        step: u32,
+        /// What.
+        pick: CardPick,
+    },
+
     /// The user picked the avatar up with the mouse, or it is back on the floor.
     AvatarCarried {
         /// What happened.
@@ -2528,6 +2545,11 @@ pub enum Together {
     Ball,
     /// Invites a friend over.
     Invite,
+    /// Plays cards on the sofa, see [`DaemonToStage::CardTable`].
+    Cards {
+        /// Which game.
+        game: CardGame,
+    },
     /// The avatar should do this for a while.
     Activity {
         /// What.
@@ -2565,6 +2587,8 @@ pub enum Activity {
     Watch,
     /// Watches a film on television, on a sofa.
     Television,
+    /// Plays cards on a sofa with a low table, see [`DaemonToStage::CardTable`].
+    Cards,
 }
 
 /// What is on television, and where the set stands.

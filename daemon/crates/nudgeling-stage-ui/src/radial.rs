@@ -10,7 +10,7 @@ use egui::{
     Align2, Area, Color32, Context, FontId, Id, Key, Mesh, Modifiers, Order, Painter, Pos2, Rect,
     Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
-use nudgeling_protocol::{Activity, Food, Together, UiLanguage};
+use nudgeling_protocol::{Activity, Card, CardGame, Food, Rank, Suit, Together, UiLanguage};
 
 use crate::draw;
 use crate::menu::{LOW, Page, View};
@@ -19,6 +19,7 @@ use crate::style::{ACCENT, ACCENT_HOVER, BACK, DIM, EDGE, GOOD, HEART, TEXT, WAI
 use crate::talk::{self, Talk};
 use crate::text::{self, T};
 use crate::widgets;
+use crate::{card_art, cards};
 
 /// The wheel, points: its hole and its rim.
 const INNER: f32 = 90.0;
@@ -63,6 +64,7 @@ pub(crate) enum Level {
     Food,
     Games,
     MoreGames,
+    Cards,
     Busy,
     Day,
     Away,
@@ -72,6 +74,7 @@ impl Level {
     const fn parent(self) -> Self {
         match self {
             Self::MoreGames => Self::Games,
+            Self::Cards => Self::MoreGames,
             _ => Self::Main,
         }
     }
@@ -145,16 +148,24 @@ fn items(level: Level, input: &UiInput) -> Vec<Act> {
             Act::Together(Together::Hands),
             Act::Open(Level::MoreGames),
         ],
-        Level::MoreGames => [
-            Together::Coin,
-            Together::Dice,
-            Together::GuessNumber,
-            Together::Firefly,
-            Together::Rhythm,
-            Together::Invite,
-        ]
-        .map(Act::Together)
-        .to_vec(),
+        Level::MoreGames => {
+            let mut all = vec![Act::Open(Level::Cards)];
+            all.extend(
+                [
+                    Together::Coin,
+                    Together::Dice,
+                    Together::GuessNumber,
+                    Together::Firefly,
+                    Together::Rhythm,
+                    Together::Invite,
+                ]
+                .map(Act::Together),
+            );
+            all
+        }
+        Level::Cards => [CardGame::MauMau, CardGame::Colors, CardGame::Blackjack]
+            .map(|game| Act::Together(Together::Cards { game }))
+            .to_vec(),
         Level::Busy => vec![
             Act::Together(Together::Dance),
             busy(Activity::Read),
@@ -468,6 +479,7 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
         Act::Open(Level::Food) => T::RingFeed,
         Act::Open(Level::Games) => T::RingPlay,
         Act::Open(Level::MoreGames) => T::RingMoreGames,
+        Act::Open(Level::Cards) => T::RingCards,
         Act::Open(Level::Busy) => T::RingBusy,
         Act::Open(Level::Day) => T::RingDay,
         Act::Open(Level::Away) => T::RingAway,
@@ -492,6 +504,7 @@ fn name(act: Act, language: UiLanguage) -> &'static str {
             Together::Firefly => T::RingFirefly,
             Together::Rhythm => T::RingRhythm,
             Together::Charades => T::Charades,
+            Together::Cards { game } => cards::game(game),
             Together::Invite => T::RingInvite,
             _ => T::Dance,
         },
@@ -626,6 +639,20 @@ fn picture(p: &Painter, c: Pos2, act: Act) {
             ] {
                 p.circle_filled(at(x, y), 2.0, ACCENT);
             }
+        }
+        // Two cards, one leaning on the other.
+        Act::Open(Level::Cards) => {
+            let small = |x: f32, y: f32| Rect::from_center_size(at(x, y), vec2(14.0, 20.0));
+            card_art::back(p, small(-5.0, -2.0));
+            let suit = Suit::Hearts;
+            let rank = Rank::Ace;
+            card_art::card(
+                p,
+                small(4.0, 2.0),
+                Card::Suited { suit, rank },
+                UiLanguage::En,
+                0.0,
+            );
         }
         Act::Open(Level::MoreGames) => {
             for x in [-8.0, 0.0, 8.0] {
@@ -906,6 +933,21 @@ fn pastime(p: &Painter, c: Pos2, what: Together) {
                 &[(-5.0, 3.0), (0.0, 6.5), (5.0, 3.0)],
                 Stroke::new(2.0, BACK),
             );
+        }
+        Together::Cards { game } => {
+            let card = match game {
+                CardGame::MauMau => Card::Suited {
+                    suit: Suit::Clubs,
+                    rank: Rank::Seven,
+                },
+                CardGame::Blackjack => Card::Suited {
+                    suit: Suit::Diamonds,
+                    rank: Rank::Ace,
+                },
+                CardGame::Colors => Card::Wild,
+            };
+            let rect = Rect::from_center_size(c, vec2(18.0, 26.0));
+            card_art::card(p, rect, card, UiLanguage::En, 0.0);
         }
         // Two heads.
         Together::Invite => {

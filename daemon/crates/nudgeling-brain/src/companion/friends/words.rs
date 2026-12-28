@@ -203,6 +203,35 @@ pub enum Say {
     PrankAgrees,
     /// They did it.
     PrankDone,
+    /// Wants to play `{game}` with cards on the sofa.
+    CardsAsk,
+    /// The user joins in.
+    CardsJoined,
+    /// The user does not.
+    CardsAlone,
+    /// It has a single card left. These and the next ones are also said in a
+    /// game with the user.
+    OwnLastCard,
+    /// The same in the game that is called like that: there it has to call it.
+    CallsLastCard,
+    /// Somebody else has.
+    TheirLastCard,
+    /// Its card makes somebody draw.
+    OwnMakesDraw,
+    /// It has to draw several cards.
+    OwnDraws,
+    /// Somebody else has to.
+    TheirDraws,
+    /// Its card makes somebody miss a turn.
+    OwnSkips,
+    /// It has more than 21.
+    OwnBust,
+    /// Somebody else has.
+    TheirBust,
+    /// It has 21.
+    OwnTwentyOne,
+    /// Somebody else has.
+    TheirTwentyOne,
     /// Misses `{name}`.
     Misses,
 }

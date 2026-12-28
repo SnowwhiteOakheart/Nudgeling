@@ -193,6 +193,10 @@ topics! {
     TeaDone,
     /// Turns the television off.
     TelevisionDone,
+    /// Lays the cards on the table.
+    Cards,
+    /// Puts the cards away.
+    CardsDone,
     /// Stops fishing.
     FishDone,
     /// Wants to be petted.

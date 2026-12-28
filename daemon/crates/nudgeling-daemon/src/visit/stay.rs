@@ -10,8 +10,9 @@ use nudgeling_brain::companion::friends::{Deed, Friend, Manner, Score, Visit, mo
 use nudgeling_brain::companion::lines::{self, fill};
 use nudgeling_brain::companion::{Now, Reaction};
 use nudgeling_protocol::{
-    Activity, DaemonToStage, Expression, Film, Gesture, HandstandState, HorizontalDirection,
-    Language, Locomotion, LookTarget, MusicBeat, ScreenPoint, Show, StageToDaemon, UiLanguage,
+    Activity, CardGame, DaemonToStage, Expression, Film, Gesture, HandstandState,
+    HorizontalDirection, Language, Locomotion, LookTarget, MusicBeat, ScreenPoint, Show,
+    StageToDaemon, UiLanguage,
 };
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, timeout};
@@ -29,6 +30,7 @@ use crate::life::{Stand, bubble_ms, lock};
 use crate::perch::Percher;
 use crate::weather::Sky;
 
+mod cards;
 mod pair;
 
 /// The last beat of the music and when it was told.
@@ -87,6 +89,9 @@ const TALKS_BETWEEN: f32 = 0.7;
 const MAKES_UP: f32 = 0.5;
 /// How often they talk about the film again, and not about something else.
 const ON_FILM: f32 = 0.55;
+/// How often they go on with their talk after a move while the user plays cards
+/// with them.
+const CHATS_WITH_USER: f32 = 0.1;
 
 /// Follows the music that the figure hears, as the visitor's stage hears
 /// nothing of it. Never ends as long as there is a hub.
@@ -130,6 +135,8 @@ enum Shared {
     Table(ScreenPoint),
     /// The foot of its middle, and what they watch.
     Sofa(ScreenPoint, Show),
+    /// The same with a table for cards.
+    Cards(ScreenPoint),
 }
 
 impl Shared {
@@ -138,7 +145,9 @@ impl Shared {
         let (center, is_low) = match self {
             Self::Nothing => return true,
             Self::Table(center) => (center, guest.at.y > center.y),
-            Self::Sofa(middle, _) => (middle, (guest.at.y - middle.y).abs() <= EXACTLY * 2),
+            Self::Sofa(middle, _) | Self::Cards(middle) => {
+                (middle, (guest.at.y - middle.y).abs() <= EXACTLY * 2)
+            }
         };
         let distance = (guest.at.x - center.x).abs();
         is_low && distance >= guest.height / 8 && distance <= guest.height * 2 / 5
@@ -202,6 +211,7 @@ impl Stay<'_> {
         let plan = lock(self.visits.life.companion()).plans_visit(&self.file, has_music, pranks);
         for (turn, deed) in plan.into_iter().enumerate() {
             self.rest(&has_whispered).await;
+            self.plays_what_user_wants().await;
             self.come_near(self.apart(), CLOSE_ENOUGH).await;
             if turn > 0 && self.roll() < TALKS_BETWEEN {
                 self.talks_between(turn, sky).await;
@@ -213,6 +223,7 @@ impl Stay<'_> {
             }
         }
         self.rest(&has_whispered).await;
+        self.plays_what_user_wants().await;
         self.says_goodbye().await;
     }
 
@@ -373,6 +384,9 @@ impl Stay<'_> {
         let end = Instant::now() + PAUSE;
         while Instant::now() < end {
             sleep(LOOK_EVERY).await;
+            if self.visits.life.cards().is_wanted() {
+                return;
+            }
             if !has_whispered.load(Ordering::Relaxed) && self.is_pointer_near() {
                 has_whispered.store(true, Ordering::Relaxed);
                 self.plays(Side::Guest, Gesture::FingerToLips);
@@ -764,6 +778,9 @@ impl Stay<'_> {
             Deed::Read => self.read().await,
             Deed::Prank => self.tease().await,
             Deed::Television => self.watch_television().await,
+            Deed::MauMau => self.play_cards(CardGame::MauMau).await,
+            Deed::Blackjack => self.play_cards(CardGame::Blackjack).await,
+            Deed::Colors => self.play_cards(CardGame::Colors).await,
         }
     }
 
@@ -1047,6 +1064,7 @@ impl Stay<'_> {
             Shared::Nothing => (pastimes.start(activity, length), None, None),
             Shared::Table(at) => (pastimes.serve_tea(at, length), Some(at), None),
             Shared::Sofa(at, show) => (pastimes.share_sofa(at, show, length), Some(at), Some(show)),
+            Shared::Cards(at) => (pastimes.play_cards(Some(at), length), Some(at), None),
         };
         if let Err(err) = result {
             tracing::debug!(%err, ?activity, "not together");

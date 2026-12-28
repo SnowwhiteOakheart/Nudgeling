@@ -184,6 +184,20 @@
     "prank_idea": ["Pssst … wollen wir dem Menschen da draußen einen Streich spielen?", "Du, ich hab eine freche Idee …"],
     "prank_agrees": ["Au ja! Aber leise!", "Hihi, ich mach's!"],
     "prank_done": ["Hast du das Gesicht gesehen? Hihi!", "Wir waren das nicht. Ehrlich!"],
+    "cards_ask": ["Ich hab Karten dabei! Eine Runde {game}?", "Setz dich zu mir aufs Sofa, wir spielen {game}!"],
+    "cards_joined": ["Au ja, zu dritt macht es noch mehr Spaß!", "Super! Rück ein Stück, ich gebe."],
+    "cards_alone": ["Alles klar, dann spielen wir zwei allein.", "Okay! Du darfst aber zuschauen."],
+    "own_last_card": ["Letzte Karte!", "Nur noch eine! Gleich hab ich's!"],
+    "calls_last_card": ["Last Card!", "Last Card! Gleich hab ich's!"],
+    "their_last_card": ["Oh nein, nur noch eine Karte?", "Halt, so schnell geht das aber nicht!"],
+    "own_makes_draw": ["Hihi, einmal ziehen, bitte!", "Hier, ein paar Karten extra. Gern geschehen!"],
+    "own_draws": ["Och nö, so viele Karten!", "Wer soll die denn alle halten?"],
+    "their_draws": ["Hihi, so viele Karten!", "Oh, das war gemein. Ein bisschen."],
+    "own_skips": ["Einmal aussetzen, bitte!", "Und schon bin ich an dir vorbei."],
+    "own_bust": ["Mist, eine Karte zu viel!", "Oje, überkauft!"],
+    "their_bust": ["Oh, überkauft! Pech gehabt.", "Eine Karte weniger wäre besser gewesen."],
+    "own_twenty_one": ["Einundzwanzig! Genau so!", "Ha, einundzwanzig! Besser geht's nicht."],
+    "their_twenty_one": ["Einundzwanzig? Wie machst du das?", "Wow, genau einundzwanzig!"],
     "misses": ["Ich vermisse {name} ein bisschen.", "Was {name} wohl gerade macht?"]
   },
   "tells": {
@@ -221,8 +235,11 @@
     "story": {"bye": "Deine Geschichten sind die besten. Bis bald!", "recall": "{name} erzählt die schönsten Geschichten."},
     "read": {"bye": "Ich muss heim, mein Buch ist so spannend!", "recall": "Neben {name} liest es sich gemütlich."},
     "prank": {"bye": "Ich war nie hier, falls jemand fragt! Hihi, tschüss!", "recall": "{name} und ich haben einen Streich gespielt. Pssst!"},
-    "television": {"bye": "Der Film war toll! Nächstes Mal such ich einen aus. Tschüss!", "recall": "Mit {name} auf dem Sofa ist jeder Film gut."}
+    "television": {"bye": "Der Film war toll! Nächstes Mal such ich einen aus. Tschüss!", "recall": "Mit {name} auf dem Sofa ist jeder Film gut."},
+    "mau_mau": {"bye": "Beim nächsten Mau-Mau hab ich nur Buben! Tschüss!", "recall": "Mau-Mau mit {name} ist jedes Mal ein Krimi."},
+    "blackjack": {"bye": "Danke für die Kekse beim Blackjack! Bis bald!", "recall": "{name} hört beim Blackjack nie rechtzeitig auf."},
+    "colors": {"bye": "Beim nächsten Mal rufe ich zuerst „Last Card“! Tschüss!", "recall": "{name} hat mir bei Last Card so viele Karten gegeben. Hihi!"}
   },
   "presents": ["eine Muschel", "ein glatter Stein", "ein Keks", "eine bunte Feder", "eine Glasmurmel", "ein getrocknetes Kleeblatt", "ein glänzender Knopf", "ein Stern aus Papier", "eine kleine Laterne"],
-  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze"}
+  "games": {"dance": "Tanzen", "guess": "Zahlenraten", "hands": "Schere, Stein, Papier", "handstand": "Handstand", "tic_tac_toe": "Tic-Tac-Toe", "four": "Vier gewinnt", "push_ups": "Liegestütze", "mau_mau": "Mau-Mau", "blackjack": "Blackjack", "colors": "Last Card"}
 }

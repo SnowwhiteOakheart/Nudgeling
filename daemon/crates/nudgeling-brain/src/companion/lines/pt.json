@@ -171,6 +171,8 @@
     "read_done": ["Que capítulo!", "Eu não esperava esse final!"],
     "tea_done": ["Ah, que delícia."],
     "television_done": ["Pronto, TV desligada. Foi bom.", "Que final!"],
+    "cards": ["Cartas na mesa!", "Eu embaralho, você corta."],
+    "cards_done": ["Pronto, cartas guardadas. Foi bom.", "Até a próxima partida!"],
     "fish_done": ["Uma bota velha! Que ótimo.", "Um peixe! Já soltei.", "O que escapou era enorme!"],
     "wish_petting": ["Me faz um carinho?", "Minha cabeça precisava de uma mão."],
     "wish_talk": ["Conversa um pouco comigo?", "Como está o seu dia?"],

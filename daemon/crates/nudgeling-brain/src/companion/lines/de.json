@@ -171,6 +171,8 @@
     "read_done": ["Was für ein Kapitel!", "So, genug gelesen.", "Das Ende hab ich nicht erwartet!", "Lesezeichen rein. Morgen geht's weiter.", "Schönes Buch. Ein bisschen traurig."],
     "tea_done": ["Ah, das tat gut.", "Die Tasse ist leer.", "Herrlich. Jetzt geht's mir besser.", "Bis auf den letzten Tropfen!"],
     "television_done": ["So, Fernseher aus. Das war schön.", "Was für ein Ende! Ich brauch einen Moment.", "Jetzt hab ich viereckige Augen."],
+    "cards": ["Karten auf den Tisch!", "Ich mische, du hebst ab.", "Setz dich, es wird ausgeteilt!"],
+    "cards_done": ["So, Karten weg. Das war schön.", "Bis zur nächsten Runde!"],
     "fish_done": ["Ein alter Stiefel! Na toll.", "Ein Fisch! Ich hab ihn wieder freigelassen.", "Nichts gefangen, aber schön war's.", "Heute wollten sie nicht.", "Nur Algen. Dafür schöne.", "Der Fisch, der weg ist, war riesig!"],
     "wish_petting": ["Streichelst du mich mal?", "Ich hätte gern ein paar Streicheleinheiten.", "Mein Kopf könnte eine Hand gebrauchen.", "Einmal Haare wuscheln, bitte!"],
     "wish_talk": ["Magst du kurz mit mir reden?", "Erzähl mir doch was!", "Wie war dein Tag bisher?", "Ich hab Lust zu quatschen. Du auch?"],

@@ -961,6 +961,11 @@ impl Conversation {
         self.reflexes.is_for_door(text)
     }
 
+    /// What the figure is called.
+    pub(crate) fn figure_name(&self) -> String {
+        self.reflexes.identity().name()
+    }
+
     /// The language model, if there is one right now.
     pub(crate) fn llm(&self) -> Option<Arc<dyn LlmProvider>> {
         let rest = self.lock_rest();
@@ -1561,6 +1566,10 @@ impl Conversation {
         if let Some(visit) = self.reflexes.identity().visit_note(prompts) {
             note.push(' ');
             note.push_str(&visit);
+        }
+        if let Some(game) = self.reflexes.card_note() {
+            note.push(' ');
+            note.push_str(&game);
         }
         if let Some(closet) = self.reflexes.closet() {
             note.push(' ');

@@ -196,11 +196,76 @@ fn plain(text: &str, is_dense: bool) -> String {
 /// else.
 #[must_use]
 pub fn lets_in(text: &str, language: Language) -> Option<bool> {
+    agrees(text, language, &words(language))
+}
+
+/// Whether the user plays along, when the two want to play cards. `None`: it is
+/// about something else.
+#[must_use]
+pub fn joins_in(text: &str, language: Language) -> Option<bool> {
+    let (comes_in, stays_out) = playing_along(language);
+    let words = Words {
+        comes_in,
+        stays_out,
+        ..words(language)
+    };
+    agrees(text, language, &words)
+}
+
+/// What one says to join a game, and to leave it to the others.
+#[rustfmt::skip]
+const fn playing_along(language: Language) -> (&'static [&'static str], &'static [&'static str]) {
+    match language {
+        Language::De => (
+            &["ich spiel mit", "ich spiele mit", "spiel ich mit", "spiele ich mit", "bin dabei", "mach mit", "mache mit",
+                "will mitspielen", "möchte mitspielen", "würde mitspielen", "zu dritt"],
+            &["spielt ihr", "spielt ruhig", "spielt allein", "spielt alleine", "ohne mich", "keine zeit", "keine lust",
+                "heute nicht", "jetzt nicht", "gerade nicht", "ein andermal", "nächstes mal"],
+        ),
+        Language::En => (
+            &["i'll play", "i will play", "i'll join", "i will join", "i'm in", "count me in", "deal me in", "want to play", "love to"],
+            &["you two play", "play without me", "without me", "no time", "not today", "not now", "another time", "next time"],
+        ),
+        Language::Fr => (
+            &["je joue", "je participe", "j'en suis", "à trois"],
+            &["sans moi", "pas le temps", "pas maintenant", "pas aujourd'hui", "une autre fois", "jouez tous les deux"],
+        ),
+        Language::Es => (
+            &["yo juego", "me apunto", "juego con vosotros", "juego con ustedes", "quiero jugar"],
+            &["sin mí", "no tengo tiempo", "ahora no", "hoy no", "otro día", "jugad vosotros", "jueguen ustedes"],
+        ),
+        Language::It => (
+            &["gioco anch'io", "gioco anche io", "ci sto", "voglio giocare"],
+            &["senza di me", "non ho tempo", "non adesso", "non ora", "un'altra volta", "giocate voi"],
+        ),
+        Language::Pt => (
+            &["eu jogo", "tô dentro", "estou dentro", "quero jogar", "vou jogar"],
+            &["sem mim", "não tenho tempo", "agora não", "hoje não", "outra hora", "joguem vocês"],
+        ),
+        Language::Ru => (
+            &["я играю", "я с вами", "сыграю", "хочу играть"],
+            &["без меня", "нет времени", "не сейчас", "не сегодня", "в другой раз", "играйте сами"],
+        ),
+        Language::Zh => (
+            &["我也玩", "一起玩", "我加入", "算我一个"],
+            &["你们玩", "没时间", "现在不", "今天不", "下次吧"],
+        ),
+        Language::Ja => (
+            &["やる", "遊ぶ", "参加する", "まぜて", "混ぜて"],
+            &["二人で", "時間がない", "今はだめ", "また今度", "また後で"],
+        ),
+        Language::Ko => (
+            &["나도 할래", "같이 할래", "나도 할게", "끼워 줘"],
+            &["둘이 해", "시간 없어", "지금은 안", "다음에", "나중에"],
+        ),
+    }
+}
+
+fn agrees(text: &str, language: Language, words: &Words) -> Option<bool> {
     if text.chars().count() > MOST_CHARS {
         return None;
     }
     let is_dense = matches!(language, Language::Zh | Language::Ja);
-    let words = words(language);
     let mut said = plain(text, is_dense);
     let has = |said: &str, any: &[&str]| any.iter().any(|w| said.contains(&plain(w, is_dense)));
     let agrees = has(&said, words.why_not);
@@ -276,6 +341,30 @@ mod tests {
             for text in words.stays_out.iter().chain(words.no) {
                 assert_eq!(lets_in(text, language), Some(false), "{language:?} {text}");
             }
+        }
+    }
+
+    #[test]
+    fn hears_who_plays_along() {
+        for language in Language::ALL {
+            let (joins, stays) = playing_along(language);
+            for text in joins {
+                assert_eq!(joins_in(text, language), Some(true), "{language:?} {text}");
+            }
+            for text in stays {
+                assert_eq!(joins_in(text, language), Some(false), "{language:?} {text}");
+            }
+        }
+        for (text, wanted) in [
+            ("Ja!", Some(true)),
+            ("Klar, ich spiele mit", Some(true)),
+            ("Nein danke", Some(false)),
+            ("Spielt ihr mal, ich muss arbeiten", Some(false)),
+            ("Ich spiele nicht mit", None),
+            ("Wie spät ist es?", None),
+            ("Komm rein", None),
+        ] {
+            assert_eq!(joins_in(text, Language::De), wanted, "{text}");
         }
     }
 

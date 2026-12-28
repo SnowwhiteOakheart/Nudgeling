@@ -29,7 +29,7 @@ pub const fn about(moment: BoardMoment, is_own: bool) -> Option<Say> {
 }
 
 /// How likely it says something about a move, 0..1.
-fn talkative(traits: &Traits) -> f32 {
+pub(super) fn talkative(traits: &Traits) -> f32 {
     let of = |what| traits.of(what);
     let more = 0.35 * of(Trait::Cheeky) + 0.3 * of(Trait::Cocky) + 0.15 * of(Trait::Proud);
     (0.4 + more - 0.4 * of(Trait::Shy)).clamp(0.08, 0.9)
