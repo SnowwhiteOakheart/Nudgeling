@@ -327,6 +327,7 @@ fn shown(model: &ui_model::UiModel, points: f32) -> ui::UiInput {
         },
         pomodoro: model.pomodoro.clone(),
         memories: model.memories.clone(),
+        talks: model.talks.clone(),
         figures: model
             .figures
             .iter()
@@ -357,6 +358,8 @@ fn translate(event: ui::UiEvent) -> Option<UiEvent> {
         E::Text(text) => UiEvent::Tell(StageToDaemon::UserText { text }),
         E::SettingsChanged(change) => UiEvent::Tell(change.into_message()),
         E::MemoriesRequested => UiEvent::Tell(StageToDaemon::RequestMemories),
+        E::TalksRequested => UiEvent::Tell(StageToDaemon::RequestTalks),
+        E::TalksForgotten(id) => UiEvent::Tell(StageToDaemon::ForgetTalks { id }),
         E::PhotoRemoved(id) => UiEvent::Tell(StageToDaemon::RemovePhoto { id }),
         E::DiaryPageRemoved(id) => UiEvent::Tell(StageToDaemon::RemoveDiaryPage { id }),
         E::CharacterReset => UiEvent::Tell(StageToDaemon::ResetCharacter),

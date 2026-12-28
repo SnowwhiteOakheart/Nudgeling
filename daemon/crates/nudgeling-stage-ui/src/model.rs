@@ -7,8 +7,8 @@ use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor, BoardMoment,
     BoardResult, CatchItem, CharadesPick, DaemonToStage, DiaryPage, DropUse, FigureVoice,
     FirstItem, Food, KeyUse, Language, MakesRoom, MemoryItem, MoodLabel, NeedBars, OnlineFigure,
-    OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TaskItem, Thing, Together,
-    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
+    OpenSheet, QuietHours, SheetItem, SkillItem, StageToDaemon, TalkItem, TaskItem, Thing,
+    Together, UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use crate::menu::Page;
@@ -115,6 +115,8 @@ settings!(
     notices_typing: bool,
     /// Window titles are stored and given to the language model.
     remembers_titles: bool,
+    /// Days whole conversations are kept, 0: not at all.
+    kept_talk_days: u16,
     /// Dances when the computer plays music.
     dances_along: bool,
     /// Hearts, notes and the like rise from it.
@@ -180,6 +182,7 @@ impl Default for Settings {
             reads_titles: false,
             notices_typing: false,
             remembers_titles: false,
+            kept_talk_days: 0,
             dances_along: false,
             comic_effects: true,
             keepsakes: true,
@@ -560,6 +563,8 @@ pub struct UiInput {
     pub pomodoro: Option<String>,
     /// Last `memories`.
     pub memories: Vec<MemoryItem>,
+    /// Last `talks`.
+    pub talks: Vec<TalkItem>,
     /// Models to choose from.
     pub figures: Vec<FigureEntry>,
     /// File of the model on screen.
@@ -623,6 +628,7 @@ impl Default for UiInput {
             everyday: Everyday::default(),
             pomodoro: None,
             memories: Vec::new(),
+            talks: Vec::new(),
             figures: Vec::new(),
             current_figure: String::new(),
             own_name: String::new(),
@@ -651,6 +657,10 @@ pub enum UiEvent {
     MemoriesRequested,
     /// Deleted a memory.
     MemoryForgotten(i64),
+    /// Looks at the conversations that were kept.
+    TalksRequested,
+    /// Deleted one of them, `None`: all.
+    TalksForgotten(Option<i64>),
     /// Takes its character back to how it was at first.
     CharacterReset,
     /// Removes this page of the diary.
@@ -791,7 +801,7 @@ macro_rules! same_on_the_wire {
     )+};
 }
 
-same_on_the_wire!(bool, u8, UiLanguage, Language, Accessory, MakesRoom);
+same_on_the_wire!(bool, u8, u16, UiLanguage, Language, Accessory, MakesRoom);
 
 impl Wire for Hours {
     type Wire = QuietHours;
@@ -882,6 +892,7 @@ mod tests {
             reads_titles: true,
             notices_typing: false,
             remembers_titles: true,
+            kept_talk_days: 30,
             dances_along: true,
             comic_effects: false,
             keepsakes: true,

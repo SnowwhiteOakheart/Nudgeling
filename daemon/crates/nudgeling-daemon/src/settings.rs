@@ -78,6 +78,9 @@ pub struct Settings {
     /// The user agreed that window titles are stored and given to the language
     /// model. Off until then.
     pub remembers_titles: bool,
+    /// For how many days whole conversations are kept (`talks.rs`), 0: not at
+    /// all. Off unless the user wants it.
+    pub kept_talk_days: u16,
     /// It dances when the computer plays music.
     pub dances_along: bool,
     /// Hearts, notes and the like rise from it.
@@ -216,6 +219,7 @@ impl Default for Settings {
             reads_titles: true,
             notices_typing: true,
             remembers_titles: false,
+            kept_talk_days: 0,
             dances_along: true,
             comic_effects: true,
             keepsakes: true,
@@ -404,6 +408,7 @@ impl Settings {
     pub fn in_range(self) -> Self {
         Self {
             volume: self.volume.min(100),
+            kept_talk_days: self.kept_talk_days.min(crate::talks::MOST_DAYS),
             pace: self.pace.clamp(*PACES.start(), *PACES.end()),
             foley_volume: self.foley_volume.min(100),
             noises_volume: self.noises_volume.min(100),
@@ -458,6 +463,7 @@ impl Settings {
             reads_titles: self.reads_titles,
             notices_typing: self.notices_typing,
             remembers_titles: self.remembers_titles,
+            kept_talk_days: self.kept_talk_days,
             dances_along: self.dances_along,
             comic_effects: self.comic_effects,
             keepsakes: self.keepsakes,
@@ -574,6 +580,7 @@ mod tests {
             reads_titles: false,
             notices_typing: false,
             remembers_titles: true,
+            kept_talk_days: 90,
             dances_along: false,
             comic_effects: false,
             keepsakes: false,

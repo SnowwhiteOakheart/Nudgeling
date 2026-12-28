@@ -86,6 +86,7 @@ pub mod song_info;
 pub mod songs;
 pub mod stage_process;
 mod talk_over;
+pub mod talks;
 pub mod tempo;
 pub mod tools;
 pub mod tray;

@@ -97,6 +97,26 @@ const MIGRATIONS: &[&str] = &[
         is_reminded INTEGER NOT NULL
     );
     ",
+    // v5: whole conversations, only if the user wants them kept.
+    r"
+    CREATE TABLE talks (
+        id    INTEGER PRIMARY KEY,
+        at_ms INTEGER NOT NULL,
+        user  TEXT    NOT NULL,
+        buddy TEXT    NOT NULL
+    );
+    CREATE INDEX idx_talks_at ON talks(at_ms);
+    CREATE VIRTUAL TABLE talks_fts USING fts5(
+        user, buddy, content='talks', content_rowid='id', tokenize='unicode61'
+    );
+    CREATE TRIGGER talks_ai AFTER INSERT ON talks BEGIN
+        INSERT INTO talks_fts(rowid, user, buddy) VALUES (new.id, new.user, new.buddy);
+    END;
+    CREATE TRIGGER talks_ad AFTER DELETE ON talks BEGIN
+        INSERT INTO talks_fts(talks_fts, rowid, user, buddy)
+        VALUES ('delete', old.id, old.user, old.buddy);
+    END;
+    ",
 ];
 
 /// Highest schema version known to this build.

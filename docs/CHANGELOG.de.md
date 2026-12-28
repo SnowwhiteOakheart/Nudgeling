@@ -13,6 +13,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 - Deine Figur merkt sich, was du noch vorhast, zum Beispiel eine Prüfung oder eine Reise, und fragt einmal nach, wie es war. Bei den Erinnerungen kannst du das ansehen und löschen.
 - Deine Figur hört sichtbar zu: Sie sieht dich an, beugt sich vor, nickt in deinen Pausen und sieht kurz weg, während sie über die Antwort nachdenkt.
 - Hände und Kopf bewegen sich passend zu dem, was deine Figur sagt: ein Schulterzucken, ein Nicken, eine Hand auf der eigenen Brust oder zu dir hin.
+- Wenn du willst, bewahrt deine Figur eure Gespräche Wort für Wort 7, 30, 90 oder 365 Tage lang auf und kann darauf zurückkommen. Das ist anfangs aus; du findest es unter Einstellungen, Privatsphäre, und dort kannst du sie auch lesen und löschen.
 
 ### Changed
 

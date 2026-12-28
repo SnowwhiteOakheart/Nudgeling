@@ -693,6 +693,8 @@ impl Menu {
             &mut c.remembers_talks
         });
         self.leads(ui, view, events, (T::ShowMemories, ""), Page::Memories);
+        self.keeps_talks(ui, view, events);
+        self.leads(ui, view, events, (T::ShowTalks, ""), Page::Talks);
 
         self.search.group(Page::Privacy, T::WhatGoesOut);
         let looks_up = (T::LooksUp, T::LooksUpHelp);
@@ -712,6 +714,47 @@ impl Menu {
 
         self.search.group(Page::Privacy, T::NoSecrets);
         self.full_access(ui, view, events);
+    }
+
+    /// For how many days whole conversations are kept. Fewer only with a second
+    /// click: what is older is deleted at once.
+    fn keeps_talks(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        const GAP: f32 = 4.0;
+        const DAYS: [(u16, &str); 5] = [(0, ""), (7, "7"), (30, "30"), (90, "90"), (365, "365")];
+        let (title, help) = (view.t(T::KeepTalks), view.t(T::KeepTalksHelp));
+        if !self.search.wants(ui, view, &[title, help]) {
+            return;
+        }
+        let now = view.settings.kept_talk_days;
+        widgets::card(ui, |ui| {
+            widgets::name_and_help(ui, title, view.brief(T::KeepTalksHelp));
+            ui.add_space(5.0);
+            let count = f32::from(u8::try_from(DAYS.len()).unwrap_or(u8::MAX));
+            let width = (ui.available_width() - (count - 1.0) * GAP) / count;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for (days, name) in DAYS {
+                    let name = if days == 0 { view.t(T::Off) } else { name };
+                    let button = widgets::Button::new(name, Kind::Choice)
+                        .selected(now == days)
+                        .text_size(13.0)
+                        .sized(ui, vec2(width, 28.0));
+                    if button.clicked()
+                        && now != days
+                        && (days > now || self.confirmed(Sure::KeepTalks(days)))
+                    {
+                        self.set(events, |change| change.kept_talk_days = Some(days));
+                    }
+                }
+            });
+            if DAYS
+                .iter()
+                .any(|(days, _)| self.asks(Sure::KeepTalks(*days)))
+            {
+                ui.add_space(4.0);
+                widgets::text(ui, view.t(T::KeepTalksSure), BAD, SMALL_PX);
+            }
+        });
     }
 
     /// Switches everything off that keeps it from seeing. On only with a second

@@ -151,7 +151,7 @@ Nudgeling has no account, no advertising and no server of its own.
 
 **On your computer**
 
-* **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies.
+* **Conversations and memories** stay in a local database. You can review and delete them, including backed-up copies. Whole conversations are only kept if you choose for how many days, and never in a backup.
 * **Screen, window and webcam snapshots** require permission each time. For the screen and windows you can give it for the whole
   session. Only if you switch on "Comment on the game" or full access does it take pictures by itself.
   Nudgeling takes one picture, processes it locally and discards it. Pictures never go to a remote model.

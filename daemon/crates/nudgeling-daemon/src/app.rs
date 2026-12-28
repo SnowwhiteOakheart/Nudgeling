@@ -67,6 +67,7 @@ use crate::reflexes::Reflexes;
 use crate::settings::{Settings, SharedSettings};
 use crate::shortcuts::{Choosing, Chosen, Follower, OneShot, Wanted};
 use crate::stage_process::{self, End, Patience, StageCommand};
+use crate::talks;
 use crate::tools::ToolRegistry;
 use crate::tray::{View, Wish};
 use crate::updates;
@@ -1064,7 +1065,8 @@ impl Ctx {
         if let Some(conversation) = self.conversation.get() {
             conversation.set_volume(settings.volume);
             conversation.set_pace(settings.pace);
-            if before.keeps_titles() && !settings.keeps_titles() {
+            let stops_keeping = before.kept_talk_days > 0 && settings.kept_talk_days == 0;
+            if stops_keeping || (before.keeps_titles() && !settings.keeps_titles()) {
                 conversation.forget_history();
             }
         }
@@ -1072,7 +1074,14 @@ impl Ctx {
             std::mem::replace(lean, settings.lean_graphics) != settings.lean_graphics
         });
         if let Some(memory) = self.memory.clone() {
-            tokio::task::spawn_blocking(move || settings.save(memory.as_ref())).await??;
+            tokio::task::spawn_blocking(move || {
+                settings.save(memory.as_ref())?;
+                if settings.kept_talk_days < before.kept_talk_days {
+                    talks::tidy(memory.as_ref(), settings.kept_talk_days)?;
+                }
+                anyhow::Ok(())
+            })
+            .await??;
         }
         Ok(())
     }
@@ -1365,6 +1374,35 @@ impl Ctx {
     async fn send_memories(&self) -> anyhow::Result<()> {
         let items = memory_items(self).await?;
         self.hub.send(DaemonToStage::Memories { items });
+        Ok(())
+    }
+
+    async fn send_talks(&self) -> anyhow::Result<()> {
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        let language = self.settings().ui_language;
+        let items = tokio::task::spawn_blocking(move || talks::items(memory.as_ref(), language));
+        self.hub.send(DaemonToStage::Talks {
+            items: items.await??,
+        });
+        Ok(())
+    }
+
+    /// Deletes one conversation that was kept, or all. No backup has them.
+    async fn forget_talks(&self, id: Option<i64>) -> anyhow::Result<()> {
+        let Some(memory) = self.memory.clone() else {
+            return Ok(());
+        };
+        tokio::task::spawn_blocking(move || match id {
+            Some(id) => memory.forget_talk(id).map(|_| ()),
+            None => memory.drop_talks(None).map(|_| ()),
+        })
+        .await??;
+        // It may have looked one up just now.
+        if let Some(conversation) = self.conversation.get() {
+            conversation.forget_history();
+        }
         Ok(())
     }
 
@@ -2562,6 +2600,11 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     tasks.spawn(mood_ticker(ctx.clone()));
     tasks.spawn(ctx.reflexes.clone().charades_clock(shutdown.clone()));
     tasks.spawn(backups.run(shutdown.clone()));
+    tasks.spawn(talks::run(
+        ctx.memory.clone(),
+        ctx.settings.clone(),
+        shutdown.clone(),
+    ));
     tasks.spawn(quiet_while_hidden(ctx.clone()));
     tasks.spawn(follow_day(ctx.clone()));
     tasks.spawn(watch_for_games(ctx.clone(), playtime, room));
@@ -3037,6 +3080,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 reads_titles,
                 notices_typing,
                 remembers_titles,
+                kept_talk_days,
                 dances_along,
                 comic_effects,
                 keepsakes,
@@ -3086,6 +3130,7 @@ async fn stage_event_loop(ctx: Ctx) {
                     s.reads_titles = reads_titles.unwrap_or(s.reads_titles);
                     s.notices_typing = notices_typing.unwrap_or(s.notices_typing);
                     s.remembers_titles = remembers_titles.unwrap_or(s.remembers_titles);
+                    s.kept_talk_days = kept_talk_days.unwrap_or(s.kept_talk_days);
                     s.dances_along = dances_along.unwrap_or(s.dances_along);
                     s.comic_effects = comic_effects.unwrap_or(s.comic_effects);
                     s.keepsakes = keepsakes.unwrap_or(s.keepsakes);
@@ -3225,6 +3270,20 @@ async fn stage_event_loop(ctx: Ctx) {
                 tracing::info!(%output, "the user deletes a memory");
                 if let Err(err) = ctx.send_memories().await {
                     tracing::warn!("memories not read: {err:#}");
+                }
+            }
+            StageToDaemon::RequestTalks => {
+                if let Err(err) = ctx.send_talks().await {
+                    tracing::warn!("conversations not read: {err:#}");
+                }
+            }
+            StageToDaemon::ForgetTalks { id } => {
+                match ctx.forget_talks(id).await {
+                    Ok(()) => tracing::info!(all = id.is_none(), "the user deletes conversations"),
+                    Err(err) => tracing::warn!("conversations not deleted: {err:#}"),
+                }
+                if let Err(err) = ctx.send_talks().await {
+                    tracing::warn!("conversations not read: {err:#}");
                 }
             }
             // Answered by the server itself.

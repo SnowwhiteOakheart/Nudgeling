@@ -281,6 +281,7 @@ impl Stage {
             }
             M::OnlineFigures { items, failed: _ } => self.ui.online_figures = Some(items),
             M::Memories { items } => self.ui.memories = items,
+            M::Talks { items } => self.ui.talks = items,
             M::SetMood(mood) => {
                 c.set_mood(mood.label, mood.energy);
                 self.ui.mood = Some(mood.label);

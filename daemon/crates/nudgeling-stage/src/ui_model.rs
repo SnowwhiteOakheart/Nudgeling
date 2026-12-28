@@ -8,7 +8,7 @@ use glam::Vec2;
 use nudgeling_protocol::{
     Accessory, AlarmItem, AppointmentItem, AudioDevice, CatchItem, DaemonToStage, DiaryPage,
     FirstItem, Food, KeyUse, MemoryItem, MoodLabel, NeedBars, NoteLook, OnlineFigure, SkillItem,
-    StageToDaemon, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
+    StageToDaemon, TalkItem, TaskItem, Thing, VoiceProblem, VoiceState, WeatherProblem,
 };
 
 use nudgeling_stage_ui::Page;
@@ -67,6 +67,7 @@ pub struct UiModel {
     /// How the pomodoro stands, if one runs.
     pub pomodoro: Option<String>,
     pub memories: Vec<MemoryItem>,
+    pub talks: Vec<TalkItem>,
     pub figures: Vec<Figure>,
     /// File name of the present model.
     pub current_figure: String,
@@ -268,7 +269,7 @@ pub enum UiEvent {
     MenuDropped,
     /// Passed on to the daemon as it is: `user_text`, `change_settings`,
     /// `confirmation_answered`, `board_game`, `request_memories`,
-    /// `forget_memory`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
+    /// `forget_memory`, `request_talks`, `forget_talks`, `request_dances`, `request_online_figures`, `load_figure`, `do_together`.
     Tell(StageToDaemon),
     /// See [`nudgeling_stage_ui::UiEvent::Inspect`].
     Inspect(Option<nudgeling_stage_ui::InspectTarget>),

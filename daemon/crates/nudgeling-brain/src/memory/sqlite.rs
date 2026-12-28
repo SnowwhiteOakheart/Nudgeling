@@ -9,8 +9,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension, Row, params}
 use crate::companion::appointments::Appointment;
 
 use super::{
-    AuditEntry, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery, MemoryStore,
-    NewMemory, WindowUse, migrations, now_ms,
+    AuditEntry, KeptTalk, Likeness, Memory, MemoryError, MemoryId, MemoryKind, MemoryQuery,
+    MemoryStore, NewMemory, TalkQuery, WindowUse, migrations, now_ms,
 };
 
 const DEFAULT_LIMIT: usize = 8;
@@ -52,10 +52,12 @@ impl SqliteMemoryStore {
         conn.pragma_update(None, "secure_delete", true)?;
         migrations::migrate(&mut conn)?;
         // The index for searching keeps the words of deleted memories otherwise.
-        conn.execute(
-            "INSERT INTO memories_fts(memories_fts, rank) VALUES('secure-delete', 1)",
-            [],
-        )?;
+        for index in ["memories_fts", "talks_fts"] {
+            conn.execute(
+                &format!("INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)"),
+                [],
+            )?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -112,6 +114,20 @@ fn fts_query(text: &str) -> Option<String> {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|t| t.chars().count() >= 2)
         .map(|t| format!("\"{}\"", t.to_lowercase()))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" OR "))
+}
+
+/// The same, and the beginning of a longer word is enough: words change their
+/// endings.
+fn fts_beginnings(text: &str) -> Option<String> {
+    let terms: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.chars().count() >= 2)
+        .map(|t| {
+            let any_end = if t.chars().count() >= 4 { "*" } else { "" };
+            format!("\"{}\"{any_end}", t.to_lowercase())
+        })
         .collect();
     (!terms.is_empty()).then(|| terms.join(" OR "))
 }
@@ -255,6 +271,7 @@ impl MemoryStore for SqliteMemoryStore {
             }
             let copy = Connection::open(&unfinished)?;
             copy.execute("DELETE FROM windows_used", [])?;
+            copy.execute("DELETE FROM talks", [])?;
             copy.execute(
                 "DELETE FROM appointments WHERE ends_ms < ?1",
                 params![now_ms()],
@@ -513,6 +530,67 @@ impl MemoryStore for SqliteMemoryStore {
         Ok(())
     }
 
+    fn note_talk(&self, user: &str, buddy: &str) -> Result<(), MemoryError> {
+        self.lock().execute(
+            "INSERT INTO talks (at_ms, user, buddy) VALUES (?1, ?2, ?3)",
+            params![now_ms(), user, buddy],
+        )?;
+        Ok(())
+    }
+
+    fn find_talks(&self, query: &TalkQuery) -> Result<Vec<KeptTalk>, MemoryError> {
+        let words = match &query.words {
+            Some(words) => match fts_beginnings(words) {
+                Some(words) => Some(words),
+                None => return Ok(Vec::new()),
+            },
+            None => None,
+        };
+        let (from, to) = query.between_ms.unwrap_or((i64::MIN, i64::MAX));
+        let limit = i64::try_from(query.limit).unwrap_or(i64::MAX);
+        let to_talk = |row: &Row<'_>| {
+            Ok(KeptTalk {
+                id: row.get(0)?,
+                at_ms: row.get(1)?,
+                user: row.get(2)?,
+                buddy: row.get(3)?,
+            })
+        };
+        let conn = self.lock();
+        let found = if let Some(words) = words {
+            conn.prepare(
+                "SELECT t.id, t.at_ms, t.user, t.buddy
+                 FROM talks_fts f JOIN talks t ON t.id = f.rowid
+                 WHERE talks_fts MATCH ?1 AND t.at_ms >= ?2 AND t.at_ms < ?3
+                 ORDER BY bm25(talks_fts), t.id DESC LIMIT ?4",
+            )?
+            .query_map(params![words, from, to, limit], to_talk)?
+            .collect::<rusqlite::Result<_>>()?
+        } else {
+            conn.prepare(
+                "SELECT id, at_ms, user, buddy FROM talks
+                 WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY at_ms DESC, id DESC LIMIT ?3",
+            )?
+            .query_map(params![from, to, limit], to_talk)?
+            .collect::<rusqlite::Result<_>>()?
+        };
+        Ok(found)
+    }
+
+    fn forget_talk(&self, id: i64) -> Result<bool, MemoryError> {
+        let gone = self
+            .lock()
+            .execute("DELETE FROM talks WHERE id = ?1", params![id])?;
+        Ok(gone > 0)
+    }
+
+    fn drop_talks(&self, before_ms: Option<i64>) -> Result<usize, MemoryError> {
+        Ok(self.lock().execute(
+            "DELETE FROM talks WHERE ?1 IS NULL OR at_ms < ?1",
+            params![before_ms],
+        )?)
+    }
+
     fn appointments(&self) -> Result<Vec<Appointment>, MemoryError> {
         let conn = self.lock();
         let mut stmt = conn.prepare(
@@ -650,7 +728,7 @@ mod tests {
     }
 
     #[test]
-    fn a_backup_has_everything_but_the_windows() {
+    fn a_backup_has_everything_but_windows_and_talks() {
         let folder = std::env::temp_dir().join(format!("nudgeling-copy-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("folder");
         let (file, copy) = (folder.join("memory.sqlite3"), folder.join("copy.sqlite3"));
@@ -660,6 +738,7 @@ mod tests {
                 .expect("remember");
             s.set_fact("key", "value").expect("fact");
             s.note_window(1, "Geheimer Titel", "app", 5).expect("note");
+            s.note_talk("Geheimer Titel", "Oh!").expect("talk");
             let past = appointment(1, 5, "Geheimer Titel");
             let ahead = appointment(2, now_ms() + 3_600_000, "Kino");
             s.keep_appointments(&[past, ahead]).expect("keep");
@@ -667,8 +746,11 @@ mod tests {
         }
         SqliteMemoryStore::check(&copy).expect("sound");
         let bytes = std::fs::read(&copy).expect("read");
-        let title = b"Geheimer Titel";
-        assert!(!bytes.windows(title.len()).any(|part| part == title));
+        // In small letters as well: so the search index has it.
+        for title in ["Geheimer Titel", "geheimer"] {
+            let title = title.as_bytes();
+            assert!(!bytes.windows(title.len()).any(|part| part == title));
+        }
         {
             let s = SqliteMemoryStore::open(&copy).expect("open");
             assert_eq!(s.get_fact("key").expect("fact").as_deref(), Some("value"));
@@ -691,6 +773,35 @@ mod tests {
         let check = SqliteMemoryStore::check(&copy);
         assert!(matches!(check, Err(MemoryError::Damaged(_))), "{check:?}");
         std::fs::remove_dir_all(&folder).expect("tidy");
+    }
+
+    #[test]
+    fn talks_are_found_and_forgotten() {
+        let s = store();
+        s.note_talk("Meine Schwester hat Geburtstag", "Was schenkst du ihr?")
+            .expect("note");
+        s.note_talk("Ein Buch", "Gute Idee.").expect("note");
+        let find = |words: Option<&str>, between_ms| {
+            s.find_talks(&TalkQuery {
+                words: words.map(str::to_owned),
+                between_ms,
+                limit: 9,
+            })
+            .expect("find")
+        };
+        let all = find(None, None);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].user, "Ein Buch", "newest first");
+        assert_eq!(find(Some("geburtstag"), None)[0].id, all[1].id);
+        assert_eq!(find(Some("schenkst"), None).len(), 1, "the answer counts");
+        assert!(find(Some("?"), None).is_empty());
+        assert!(find(None, Some((0, 5))).is_empty());
+        assert!(s.forget_talk(all[1].id).expect("forget"));
+        assert!(!s.forget_talk(all[1].id).expect("forget"));
+        assert!(find(Some("geburtstag"), None).is_empty());
+        assert_eq!(s.drop_talks(Some(5)).expect("drop"), 0);
+        assert_eq!(s.drop_talks(None).expect("drop"), 1);
+        assert!(find(None, None).is_empty());
     }
 
     #[test]

@@ -82,6 +82,8 @@ pub enum Page {
     Wardrobe,
     Languages,
     Memories,
+    /// Conversations that were kept.
+    Talks,
     Board,
     Timer,
     Four,
@@ -97,7 +99,7 @@ pub enum Page {
 
 impl Page {
     /// Every page.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Figure,
         Self::Behaviour,
         Self::Daily,
@@ -112,6 +114,7 @@ impl Page {
         Self::Wardrobe,
         Self::Languages,
         Self::Memories,
+        Self::Talks,
         Self::Board,
         Self::Timer,
         Self::Four,
@@ -147,7 +150,7 @@ impl Page {
             Self::Behaviour => Self::Behaviour,
             Self::Daily | Self::Weather => Self::Daily,
             Self::Voice | Self::Speakers | Self::Microphones => Self::Voice,
-            Self::Privacy | Self::Memories => Self::Privacy,
+            Self::Privacy | Self::Memories | Self::Talks => Self::Privacy,
             Self::System | Self::About => Self::System,
             _ => return None,
         })
@@ -158,7 +161,7 @@ impl Page {
         Some(match self {
             Self::Figures | Self::Languages | Self::Wardrobe => Self::Figure,
             Self::MoreFigures | Self::Inspector => Self::Figures,
-            Self::Memories => Self::Privacy,
+            Self::Memories | Self::Talks => Self::Privacy,
             Self::Weather => Self::Daily,
             Self::Speakers | Self::Microphones => Self::Voice,
             Self::About => Self::System,
@@ -181,6 +184,7 @@ impl Page {
             Self::Wardrobe => T::Wardrobe.get(language),
             Self::Languages => T::FigureLanguage.get(language),
             Self::Memories => T::Memories.get(language),
+            Self::Talks => T::Talks.get(language),
             Self::Board => T::TicTacToe.get(language),
             Self::Timer => T::Timer.get(language),
             Self::Four => T::FourInARow.get(language),
@@ -202,6 +206,10 @@ impl Page {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sure {
     Forget(i64),
+    /// A conversation, `None`: all.
+    ForgetTalks(Option<i64>),
+    /// Conversations are kept for fewer days: older ones go at once.
+    KeepTalks(u16),
     /// The page of the diary in this place.
     TearOut(usize),
     /// The picture of the first time in this place.
@@ -432,6 +440,9 @@ impl Menu {
     pub(crate) fn go(&mut self, page: Page, events: &mut Vec<UiEvent>) {
         if page == Page::Memories && self.page != page {
             events.push(UiEvent::MemoriesRequested);
+        }
+        if page == Page::Talks && self.page != page {
+            events.push(UiEvent::TalksRequested);
         }
         if page == Page::MoreFigures && self.page != page {
             events.push(UiEvent::OnlineFiguresRequested);
@@ -689,6 +700,7 @@ impl Menu {
                 Page::Wardrobe => Self::wardrobe(ui, view, events),
                 Page::Languages => self.languages(ui, view, events),
                 Page::Memories => self.memories(ui, view, events),
+                Page::Talks => self.talks(ui, view, events),
                 Page::Board => {}
                 Page::Timer => self.timer(ui, view, events),
                 Page::Four => {}

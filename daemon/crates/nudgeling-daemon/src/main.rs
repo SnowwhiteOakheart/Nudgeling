@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::Context;
 use clap::{Parser, Subcommand, ValueEnum};
 use nudgeling_brain::companion::needs::Temperament;
-use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore};
+use nudgeling_brain::memory::{MemoryQuery, MemoryStore, SqliteMemoryStore, TalkQuery};
 use nudgeling_brain::mood::{DefaultMoodEngine, Personality};
 use nudgeling_daemon::actions::InteractionKind;
 use nudgeling_daemon::app::{self, DaemonConfig, DemoOptions, Ending};
@@ -126,6 +126,10 @@ enum Command {
         /// Write a memory about the turns (in memory only) and print it.
         #[arg(long)]
         diary: bool,
+        /// Keep conversations (in memory only), with two earlier ones to ask
+        /// about: a sister's birthday and a cake. Needs its tools.
+        #[arg(long)]
+        keep_talks: bool,
         /// Language of the figure instead of the one in voice.toml, e.g. en.
         #[arg(long)]
         language: Option<String>,
@@ -428,6 +432,7 @@ async fn main() -> anyhow::Result<()> {
             change_programs,
             talk_over,
             hold_key,
+            keep_talks,
             language,
         } => {
             let data_dir = data_dir.unwrap_or_else(nudgeling_daemon::paths::default_data_dir);
@@ -436,6 +441,9 @@ async fn main() -> anyhow::Result<()> {
                 config.language = language;
             }
             let settings = SharedSettings::new(Settings::from_config(&config));
+            if keep_talks {
+                settings.change(|s| s.kept_talk_days = 7);
+            }
             // Serve the stage too, so a running overlay shows the lip-sync.
             let hub = StageHub::new();
             match IpcServer::bind_for_user(ipc_addr, hub.clone()).await {
@@ -466,6 +474,13 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 (None, None, None, None, None, None)
             };
+            if let Some(memory) = memory.as_ref().filter(|_| keep_talks) {
+                memory.note_talk(
+                    "Meine Schwester Anna wird am Samstag dreißig, ich schenke ihr eine Kamera.",
+                    "Oh, da freut sie sich bestimmt!",
+                )?;
+                memory.note_talk("Ich habe einen Mohnkuchen gebacken.", "Lecker!")?;
+            }
             let diary = if diary {
                 Some(match &memory {
                     Some(memory) => Arc::clone(memory),
@@ -528,6 +543,15 @@ async fn main() -> anyhow::Result<()> {
             }
             if let Some(memory) = memory {
                 let stored = memory.recall(&MemoryQuery::default()).unwrap_or_default();
+                if keep_talks {
+                    println!(
+                        "talks kept: {:#?}",
+                        memory.find_talks(&TalkQuery {
+                            limit: 9,
+                            ..TalkQuery::default()
+                        })?
+                    );
+                }
                 println!("memories stored: {}", stored.len());
                 for m in stored {
                     println!("  [{:?}] {}", m.kind, m.content);

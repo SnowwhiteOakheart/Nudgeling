@@ -398,6 +398,9 @@ pub enum DaemonToStage {
         /// language model.
         #[serde(default)]
         remembers_titles: bool,
+        /// For how many days whole conversations are kept, 0: not at all.
+        #[serde(default)]
+        kept_talk_days: u16,
         /// It dances when the computer plays music. Only how loud it is counts.
         #[serde(default)]
         dances_along: bool,
@@ -733,6 +736,13 @@ pub enum DaemonToStage {
     Memories {
         /// The latest ones.
         items: Vec<MemoryItem>,
+    },
+
+    /// Conversations that were kept, newest first. Answers
+    /// [`StageToDaemon::RequestTalks`] and [`StageToDaemon::ForgetTalks`].
+    Talks {
+        /// The latest ones.
+        items: Vec<TalkItem>,
     },
 
     /// Dances (VRM Animation files) the user loaded. Sent after connecting and
@@ -1258,6 +1268,19 @@ pub struct MemoryItem {
     pub id: i64,
     /// Plain text.
     pub text: String,
+}
+
+/// What the user said once and what the buddy answered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TalkItem {
+    /// For [`StageToDaemon::ForgetTalks`].
+    pub id: i64,
+    /// Day and time, as the user reads it.
+    pub when: String,
+    /// The user's words.
+    pub user: String,
+    /// The answer.
+    pub buddy: String,
 }
 
 /// A figure on the internet.
@@ -1974,6 +1997,10 @@ pub enum StageToDaemon {
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         remembers_titles: Option<bool>,
+        /// See [`DaemonToStage::StageSettings`]. Fewer days delete at once
+        /// what is older.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept_talk_days: Option<u16>,
         /// See [`DaemonToStage::StageSettings`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dances_along: Option<bool>,
@@ -2409,6 +2436,16 @@ pub enum StageToDaemon {
     ForgetMemory {
         /// Which one.
         id: i64,
+    },
+
+    /// The user looks at the conversations that were kept.
+    RequestTalks,
+
+    /// The user deletes one of [`DaemonToStage::Talks`], or all there are.
+    ForgetTalks {
+        /// Which one; missing: all.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<i64>,
     },
 
     /// The user pressed a button of a [`DaemonToStage::AskConfirmation`].

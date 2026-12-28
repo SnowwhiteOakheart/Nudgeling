@@ -12,8 +12,8 @@ use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
     BoardResult, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food, KeyUse,
     Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, SheetItem, SheetPart,
-    SheetWish, SkillItem, StageToDaemon, TaskItem, Together, UiLanguage, VoiceProblem, VoiceState,
-    WeatherProblem,
+    SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together, UiLanguage, VoiceProblem,
+    VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, FoodView, GarmentEntry,
@@ -159,6 +159,12 @@ fn input() -> UiInput {
                     .into(),
             },
         ],
+        talks: vec![TalkItem {
+            id: 5,
+            when: "21.12.2026, 18:04".into(),
+            user: "Meine Schwester hat bald Geburtstag.".into(),
+            buddy: "Was schenkst du ihr?".into(),
+        }],
         figures: vec![
             FigureEntry {
                 file: "a.glb".into(),
@@ -1163,6 +1169,38 @@ fn the_diary_is_in_the_album_and_pages_can_go() {
         events(&mut h),
         [UiEvent::DiaryPageRemoved("2026-02-01".into())]
     );
+}
+
+#[test]
+fn conversations_are_deleted_with_a_second_click() {
+    let mut h = open(input(), Page::Talks);
+    click(&mut h, "Vergessen: 21.12.2026, 18:04");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Vergessen?");
+    assert_eq!(events(&mut h), [UiEvent::TalksForgotten(Some(5))]);
+    click(&mut h, "Alle Gespräche löschen");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "Wirklich alle löschen?");
+    assert_eq!(events(&mut h), [UiEvent::TalksForgotten(None)]);
+}
+
+#[test]
+fn keeping_conversations_for_fewer_days_asks_back() {
+    let keep = |days| {
+        changed(SettingsChange {
+            kept_talk_days: Some(days),
+            ..SettingsChange::default()
+        })
+    };
+    let mut input = input();
+    input.settings.kept_talk_days = 30;
+    let mut h = open(input, Page::Privacy);
+    click(&mut h, "90");
+    assert_eq!(events(&mut h), [keep(90)]);
+    click(&mut h, "7");
+    assert_eq!(events(&mut h), []);
+    click(&mut h, "7");
+    assert_eq!(events(&mut h), [keep(7)]);
 }
 
 #[test]

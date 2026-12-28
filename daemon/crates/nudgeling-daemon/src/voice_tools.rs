@@ -51,6 +51,7 @@ use crate::plugins::Plugins;
 use crate::settings::SharedSettings;
 use crate::song_info::{Known, Library};
 use crate::songs;
+use crate::talks;
 use crate::tools::{Prepared, Tool, ToolBox};
 use crate::weather::{Day, Weather, WeatherError};
 use crate::web_search::{self, Search};
@@ -100,6 +101,7 @@ const TOO_MANY_MOVES: &str = "not done: you moved enough windows for now, take a
 /// What reads something the user would not show to others.
 const IN_PRIVATE: &[&str] = &[
     "forget",
+    talks::TOOL,
     "list_windows",
     "list_alarms",
     "cancel_alarm",
@@ -1437,6 +1439,17 @@ impl DesktopTools {
         }
     }
 
+    async fn search_talks(&self, args: &Value) -> String {
+        let Some(memory) = self.memory.clone() else {
+            return "error: memory is not available".into();
+        };
+        let args = args.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            talks::search(memory.as_ref(), &args, &ZonedDateTime::now())
+        });
+        found.await.unwrap_or_else(|err| format!("error: {err}"))
+    }
+
     fn remember(&self, args: &Value) -> String {
         let Some(memory) = &self.memory else {
             return "error: memory is not available".into();
@@ -1572,6 +1585,9 @@ impl ToolBox for DesktopTools {
             })
             .private(),
         ];
+        if self.memory.is_some() && self.settings.get().kept_talk_days > 0 {
+            tools.push(Tool::safe(talks::spec()).private());
+        }
         if self.settings.get().looks_up {
             tools.push(
                 Tool::safe(ToolSpec {
@@ -1679,6 +1695,9 @@ impl ToolBox for DesktopTools {
             ("web_search", _) if self.settings.get().looks_up => self.web_search(args).await,
             ("weather", _) => self.tell_weather().await,
             ("remember", _) => self.remember(args),
+            (talks::TOOL, _) if self.settings.get().kept_talk_days > 0 => {
+                self.search_talks(args).await
+            }
             ("set_alarm", Some(companion)) => Self::set_alarm(companion, args),
             ("list_alarms", Some(companion)) => Self::list_alarms(companion),
             ("cancel_alarm", Some(companion)) => self.cancel_alarm(companion, args),

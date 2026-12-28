@@ -383,6 +383,15 @@ texts! {
     RememberTalks: "Gespräche merken", "Remember conversations";
     RememberTalksHelp: "Schreibt auf, worüber ihr redet.\nDanach fragt sie auch einmal nach, wie etwas war, das du vorhattest. Das steht auf diesem Computer. Du kannst alles ansehen und löschen.", "Writes down what you talk about.\nIt also asks once how something went that you had ahead of you. That is on this computer. You can look at all of it and delete it.";
     ShowMemories: "Erinnerungen ansehen", "Look at memories";
+    KeepTalks: "Gespräche aufbewahren (Tage)", "Keep conversations (days)";
+    KeepTalksHelp: "Wort für Wort, damit es darauf zurückkommen kann.\nDanach werden sie von selbst gelöscht. Sie stehen nur auf diesem Computer und in keiner Sicherung. Fragst du nach früher, liest das Sprachmodell die passenden Stellen.", "Word for word, so that it can come back to them.\nAfter that they are deleted by themselves. They are only on this computer and in no backup. If you ask about earlier, the language model reads the parts that fit.";
+    KeepTalksSure: "Das löscht ältere Gespräche sofort. Klick noch einmal, wenn du das willst.", "This deletes older conversations at once. Click again if you want that.";
+    ShowTalks: "Gespräche ansehen", "Look at conversations";
+    Talks: "Gespräche", "Conversations";
+    TalksHelp: "Was es sich daraus gemerkt hat, steht bei den Erinnerungen.", "What it remembered from them is with its memories.";
+    NoTalks: "Es ist kein Gespräch aufbewahrt.", "No conversation is kept.";
+    ForgetAll: "Alle Gespräche löschen", "Delete all conversations";
+    ForgetAllSure: "Wirklich alle löschen?", "Really delete all?";
     NothingYet: "Noch nichts. Erzähl mir etwas!", "Nothing yet. Tell me something!";
     Forget: "Vergessen", "Forget";
     ReallyForget: "Vergessen?", "Forget?";

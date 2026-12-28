@@ -25,6 +25,7 @@ impl Table {
             "sessions" => "Gespräche",
             "tool_calls" => "Ausgeführte Aktionen",
             "windows_used" => "Benutzte Fenster",
+            "talks" => "Aufbewahrte Gespräche",
             "appointments" => "Termine",
             other => other,
         }

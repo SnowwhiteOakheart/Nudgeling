@@ -170,10 +170,35 @@ pub struct WindowUse {
     pub total_ms: i64,
 }
 
+/// What the user said once and what the buddy answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptTalk {
+    /// For [`MemoryStore::forget_talk`].
+    pub id: i64,
+    /// When (unix ms).
+    pub at_ms: i64,
+    /// The user's words.
+    pub user: String,
+    /// The answer.
+    pub buddy: String,
+}
+
+/// Which conversations to look for.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TalkQuery {
+    /// Words that were said, best match first; `None`: the newest first.
+    pub words: Option<String>,
+    /// From this moment on and before that one (unix ms).
+    pub between_ms: Option<(i64, i64)>,
+    /// Max results.
+    pub limit: usize,
+}
+
 /// Long-term memory storage.
 pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// Writes a copy of everything to the new file `to`, except the titles of
-    /// windows and appointments that are over: they are only kept for a while.
+    /// windows, conversations and appointments that are over: they are only
+    /// kept for a while.
     ///
     /// # Errors
     /// Storage failures, or if this memory is damaged; then there is no file.
@@ -276,6 +301,31 @@ pub trait MemoryStore: Send + Sync + std::fmt::Debug {
     /// # Errors
     /// Storage failures.
     fn forget_windows(&self) -> Result<(), MemoryError>;
+
+    /// Keeps what was said word for word. Only call it if the user wants it.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn note_talk(&self, user: &str, buddy: &str) -> Result<(), MemoryError>;
+
+    /// Conversations that were kept.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn find_talks(&self, query: &TalkQuery) -> Result<Vec<KeptTalk>, MemoryError>;
+
+    /// Deletes one of them; `false` if there is none with this number.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn forget_talk(&self, id: i64) -> Result<bool, MemoryError>;
+
+    /// Deletes those before this moment (unix ms), `None`: all. Returns how
+    /// many.
+    ///
+    /// # Errors
+    /// Storage failures.
+    fn drop_talks(&self, before_ms: Option<i64>) -> Result<usize, MemoryError>;
 
     /// The user's appointments.
     ///

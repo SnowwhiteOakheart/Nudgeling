@@ -17,8 +17,8 @@ use nudgeling_protocol::{
     Keepsake, KeyUse, Language, Locomotion, LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel,
     MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet,
     Posture, QuietHours, Ride, ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish,
-    Show, Shown, SkillItem, SpeechBeat, StageGame, StageToDaemon, TaskItem, Thing, Together,
-    TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
+    Show, Shown, SkillItem, SpeechBeat, StageGame, StageToDaemon, TalkItem, TaskItem, Thing,
+    Together, TouchKind, TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState,
     WeatherProblem, WindowId, WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -440,6 +440,7 @@ fn stage_settings() {
             reads_titles: true,
             notices_typing: true,
             remembers_titles: false,
+            kept_talk_days: 30,
             dances_along: true,
             comic_effects: true,
             keepsakes: false,
@@ -463,7 +464,7 @@ fn stage_settings() {
             "volume": 80, "pace": 90, "foley": true, "foley_volume": 60, "noises": true, "noises_volume": 70, "figure_size": 100, "barge_in": true, "needs_name": false, "blossom": true,
             "blossom_color": "white", "ui_language": "en", "figure_language": "fr",
             "strict_needs": false, "reads_titles": true, "notices_typing": true,
-            "remembers_titles": false, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
+            "remembers_titles": false, "kept_talk_days": 30, "dances_along": true, "comic_effects": true, "keepsakes": false, "watches_games": true, "comments_games": true, "full_access": false, "notices_computer": true,
             "starts_with_system": false, "accessory": "top_hat",
             "accessories": ["glasses", "top_hat"], "has_visitors": false, "mischief": true, "makes_room": "auto",
             "looks_up": true,
@@ -498,6 +499,7 @@ fn stage_settings() {
             reads_titles: None,
             notices_typing: Some(false),
             remembers_titles: Some(true),
+            kept_talk_days: Some(7),
             dances_along: Some(false),
             comic_effects: Some(false),
             keepsakes: Some(true),
@@ -518,7 +520,7 @@ fn stage_settings() {
             "type": "change_settings", "follows_windows": true, "microphone": false, "quiet_hours": {"from": 0, "to": 0},
             "volume": 40, "pace": 110, "foley": false, "foley_volume": 30, "noises": false, "noises_volume": 20, "mischief": true, "needs_name": true, "blossom_color": "blue", "ui_language": "de",
             "figure_language": "ja", "strict_needs": true,
-            "notices_typing": false, "remembers_titles": true, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
+            "notices_typing": false, "remembers_titles": true, "kept_talk_days": 7, "dances_along": false, "comic_effects": false, "keepsakes": true, "watches_games": false, "comments_games": true, "full_access": true,
             "starts_with_system": true, "accessory": "party_hat", "makes_room": "never",
             "looks_up": false,
             "looks_for_updates": false,
@@ -1266,6 +1268,35 @@ fn voice_status() {
         old,
         DaemonToStage::VoiceStatus { thinks: true, .. }
     ));
+}
+
+#[test]
+fn talks() {
+    assert_daemon(
+        &DaemonToStage::Talks {
+            items: vec![TalkItem {
+                id: 7,
+                when: "21.12.2026, 18:04".into(),
+                user: "Hallo".into(),
+                buddy: "Hallo du!".into(),
+            }],
+        },
+        json!({"type": "talks", "items": [
+            {"id": 7, "when": "21.12.2026, 18:04", "user": "Hallo", "buddy": "Hallo du!"}
+        ]}),
+    );
+    assert_stage(
+        &StageToDaemon::RequestTalks,
+        json!({"type": "request_talks"}),
+    );
+    assert_stage(
+        &StageToDaemon::ForgetTalks { id: Some(7) },
+        json!({"type": "forget_talks", "id": 7}),
+    );
+    assert_stage(
+        &StageToDaemon::ForgetTalks { id: None },
+        json!({"type": "forget_talks"}),
+    );
 }
 
 #[test]

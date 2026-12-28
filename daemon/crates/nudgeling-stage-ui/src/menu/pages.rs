@@ -233,4 +233,61 @@ impl Menu {
             }
         }
     }
+
+    /// Conversations word for word, newest first.
+    pub(super) fn talks(&mut self, ui: &mut egui::Ui, view: &View<'_>, events: &mut Vec<UiEvent>) {
+        widgets::text(ui, view.t(T::TalksHelp), DIM, SMALL_PX);
+        if view.input.talks.is_empty() {
+            widgets::text(ui, view.t(T::NoTalks), DIM, TEXT_PX);
+            return;
+        }
+        let all = Sure::ForgetTalks(None);
+        let name = if self.asks(all) {
+            T::ForgetAllSure
+        } else {
+            T::ForgetAll
+        };
+        let width = ui.available_width();
+        let button = widgets::Button::new(view.t(name), Kind::Flat)
+            .color(BAD)
+            .sized(ui, vec2(width, 28.0));
+        if button.clicked() && self.confirmed(all) {
+            events.push(UiEvent::TalksForgotten(None));
+        }
+        for item in &view.input.talks {
+            let this = Sure::ForgetTalks(Some(item.id));
+            let asks = self.asks(this);
+            let room = if asks { 96.0 } else { 28.0 };
+            let (_, clicked) = widgets::card(ui, |ui| {
+                let clicked = ui
+                    .horizontal(|ui| {
+                        let words = ui.available_width() - room - 8.0;
+                        ui.vertical(|ui| {
+                            ui.set_width(words);
+                            widgets::text(ui, &item.when, DIM, SMALL_PX);
+                        });
+                        ui.add_space(8.0 - ui.spacing().item_spacing.x);
+                        if asks {
+                            widgets::Button::new(view.t(T::ReallyForget), Kind::Flat)
+                                .color(BAD)
+                                .sized(ui, vec2(room, 28.0))
+                                .clicked()
+                        } else {
+                            let name = format!("{}: {}", view.t(T::Forget), item.when);
+                            widgets::icon_button(ui, &name, Kind::Flat, vec2(room, 28.0), |p, r| {
+                                draw::cross(p, r.center(), 4.0, Stroke::new(1.6, DIM));
+                            })
+                            .clicked()
+                        }
+                    })
+                    .inner;
+                widgets::text(ui, &item.user, TEXT, TEXT_PX);
+                widgets::text(ui, &item.buddy, DIM, TEXT_PX);
+                clicked
+            });
+            if clicked && self.confirmed(this) {
+                events.push(UiEvent::TalksForgotten(Some(item.id)));
+            }
+        }
+    }
 }

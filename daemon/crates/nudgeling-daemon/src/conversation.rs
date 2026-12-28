@@ -50,6 +50,7 @@ use crate::recollection::Talk;
 use crate::reflexes::{ForModel, Handled, Reflexes};
 use crate::servers::ModelProcess;
 use crate::settings::SharedSettings;
+use crate::talks;
 use crate::tempo::{Tempo, asks_for_more};
 use crate::tools::VoiceTools;
 use crate::voice_config::PersonaConfig;
@@ -482,6 +483,23 @@ const SEARCH_GUIDE_EN: &str = " You can search the internet: if the user asks ab
     you to look something up. For small talk and for questions about you or your conversation you \
     do not search.";
 
+/// Right beside a question about earlier: the guide alone is not always heeded.
+const LOOK_BACK: &str = "[Lies zuerst mit search_conversations nach, was ihr gesagt habt.]";
+const LOOK_BACK_EN: &str = "[First read with search_conversations what you two said.]";
+
+/// Without it the model says that it cannot remember, or makes something up.
+const TALKS_GUIDE: &str = " Du siehst hier nur den letzten Teil eurer Gespräche, alles Frühere \
+    kannst du wörtlich nachlesen: Fragt der Nutzer, worüber ihr geredet habt, ob heute oder an \
+    einem anderen Tag, oder nach etwas, das er dir erzählt hat, rufe IMMER search_conversations \
+    auf, bevor du antwortest. Sag nie ohne nachzulesen, dass ihr über etwas nicht oder kaum \
+    geredet habt. Erzähl es dann in eigenen Worten und erfinde nichts dazu.";
+
+const TALKS_GUIDE_EN: &str = " You only see the last part of your conversations here, you can read \
+    everything before word for word: if the user asks what you talked about, today or on another \
+    day, or about something they told you, ALWAYS call search_conversations before you answer. \
+    Never say without reading that you did not or hardly talk about something. Then tell it in \
+    your own words and make nothing up.";
+
 /// Without it the model invents clothes.
 const CLOTHES_GUIDE: &str = " Im Kontext steht, was du trägst und was du an- und ablegen kannst \
     (manche Namen sind englisch, sag sie in deiner Sprache). Sollst du etwas an- oder ablegen, \
@@ -580,7 +598,7 @@ fn acknowledgement(
         "remember" => Some(&lines.will_remember),
         // Not for the body: it may not feel like it.
         "set_alarm" => Some(&lines.all_right),
-        "song_info" | "web_search" => Some(&lines.will_check),
+        "song_info" | "web_search" | talks::TOOL => Some(&lines.will_check),
         "look_at_window" | "look_through_camera" | voice_tools::FILE_TOOL if !asks => {
             Some(&lines.will_check)
         }
@@ -1489,6 +1507,7 @@ impl Conversation {
                 ),
                 ("song_info", prompts.pick(SONG_GUIDE, SONG_GUIDE_EN)),
                 ("web_search", prompts.pick(SEARCH_GUIDE, SEARCH_GUIDE_EN)),
+                (talks::TOOL, prompts.pick(TALKS_GUIDE, TALKS_GUIDE_EN)),
                 (closet::TOOL, prompts.pick(CLOTHES_GUIDE, CLOTHES_GUIDE_EN)),
                 (identity::NAME_TOOL, prompts.pick(NAME_GUIDE, NAME_GUIDE_EN)),
                 (
@@ -1774,6 +1793,26 @@ impl Conversation {
         report
     }
 
+    /// Earlier conversations are kept, and it may speak of them now.
+    fn can_look_back(&self) -> bool {
+        let may_tell = self.reflexes.everyday().discretion().may_tell_private();
+        may_tell && self.tools.is_some() && self.settings.get().kept_talk_days > 0
+    }
+
+    /// Word for word, if the user wants that.
+    fn keep_talk(&self, user: &str, buddy: &str) {
+        if self.settings.get().kept_talk_days == 0 {
+            return;
+        }
+        if let Some(memory) = self.memory.clone() {
+            let (user, buddy) = (user.to_owned(), buddy.to_owned());
+            let settings = self.settings.clone();
+            tokio::task::spawn_blocking(move || {
+                talks::keep(memory.as_ref(), &settings, &user, &buddy);
+            });
+        }
+    }
+
     async fn run_turn(self: &Arc<Self>, user_text: &str) -> TurnReport {
         let cancel = CancellationToken::new();
         let turn = self.next_turn.fetch_add(1, Ordering::Relaxed);
@@ -1828,6 +1867,11 @@ impl Conversation {
         if is_long {
             let tell = language.of_prompts().pick(TELL_ALL, TELL_ALL_EN);
             let text = format!("\n{tell}");
+            user_message.content.push(ContentPart::Text { text });
+        }
+        if talks::looks_back(user_text) && self.can_look_back() {
+            let look = language.of_prompts().pick(LOOK_BACK, LOOK_BACK_EN);
+            let text = format!("\n{look}");
             user_message.content.push(ContentPart::Text { text });
         }
         *self
@@ -2121,8 +2165,9 @@ impl Conversation {
             }
         }
         if !reply.is_empty() {
-            self.talk()
-                .add(user_text, diary_line(&reply, outside, language));
+            let line = diary_line(&reply, outside, language);
+            self.talk().add(user_text, line);
+            self.keep_talk(user_text, line);
             if let Some(companion) = &self.companion {
                 life::lock(companion).may_have_asked(Now::at(&ZonedDateTime::now()), &reply);
             }

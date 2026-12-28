@@ -14,6 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 - Your companion remembers what you have ahead of you, such as an exam or a trip, and asks once how it went. You can look at this and delete it with its memories.
 - Your companion listens visibly: it looks at you, leans in, nods in your pauses and looks away for a moment while it thinks about the answer.
 - Hands and head move with what your companion says: a shrug, a nod, a hand on its own chest or towards you.
+- If you want, your companion keeps your conversations word for word for 7, 30, 90 or 365 days and can come back to them. This is off at first; you find it under Settings, Privacy, where you can also read and delete them.
 
 ### Changed
 

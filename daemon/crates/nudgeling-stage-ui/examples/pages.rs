@@ -10,7 +10,7 @@ use egui::{Pos2, Rect, vec2};
 use egui_kittest::Harness;
 use nudgeling_protocol::{
     Accessory, AudioDevice, FigureVoice, FirstItem, FirstPhoto, Language, MakesRoom, OpenSheet,
-    SheetItem, UiLanguage, VoiceState,
+    SheetItem, TalkItem, UiLanguage, VoiceState,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, DropView, FigureEntry, Hours, InspectTarget, Inspected, NotepadView,
@@ -107,6 +107,24 @@ fn input(language: UiLanguage) -> UiInput {
         current_figure: "a.glb".into(),
         own_name: "Snowwhite".into(),
         offers_dances: true,
+        talks: vec![TalkItem {
+            id: 1,
+            when: language
+                .pick("27.12.2026, 18:04", "2026-12-27, 18:04")
+                .into(),
+            user: language
+                .pick(
+                    "Meine Schwester hat bald Geburtstag.",
+                    "My sister's birthday is coming up.",
+                )
+                .into(),
+            buddy: language
+                .pick(
+                    "Oh, wie schön! Was schenkst du ihr denn?",
+                    "Oh, how nice! What will you give her?",
+                )
+                .into(),
+        }],
         version: env!("CARGO_PKG_VERSION").into(),
         ..UiInput::default()
     }
@@ -233,6 +251,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (Page::Daily, "daily"),
         (Page::Voice, "voice"),
         (Page::Privacy, "privacy"),
+        (Page::Talks, "talks"),
         (Page::Microphones, "microphones"),
         (Page::Weather, "weather"),
         (Page::System, "system"),

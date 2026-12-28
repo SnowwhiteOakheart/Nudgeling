@@ -89,7 +89,7 @@ mount that changes with every start, which the autostart entry cannot name.
   touch side by side (`discretion::can_walk`) it floats there. Tray and menu show the first two and end them.
 * **Mute** (not stored): the conversation goes on in the speech bubble. Moving the volume slider ends it.
 * **Backups** (`backup.rs`, `<data>/backups`): one copy a day and on demand, written with `VACUUM INTO`, checked, and without
-  `windows_used`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
+  `windows_used` and `talks`. Kept are the three newest and the newest of each of seven days. When the user has something forgotten, all copies
   are deleted at once and a new one is made ten seconds later. That goes for memories, appointments, tasks, sheets of the notepad, alarms
   with words of the user, the place of the weather and the character that is taken back; a timer without words does not cost the backups. To restore, a note (`put-back.txt`) is left and the program starts
   again: before the memory is opened, the present one is backed up and the wanted one takes its place. A memory that does
@@ -180,7 +180,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `ask_confirmation` / `close_confirmation` | question with a yes and a no button, with `offers_session` also "yes, for this session", with `from_corner` asked with a very large head from a corner until it is answered; answered by `confirmation_answered` |
 | `cursor` | pointer position, only on Wayland, where the stage cannot see it |
 | `click_switch_ready` | the daemon can let clicks pass through the stage's window (Windows, after every `hello`); from then on the stage sets no input region and sends `takes_clicks` |
-| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
+| `stage_settings` | the user's switches (`ragdoll_falls`, `nudges_windows`, `follows_windows`, `lively`, `microphone`, `remembers_talks`, `lean_graphics`, `quiet_hours`, `volume` and `figure_size` in percent, `barge_in`, `needs_name`, `ui_language`, `figure_language`, `strict_needs`, `reads_titles`, `notices_typing`, `remembers_titles`, `kept_talk_days` (0: none), `dances_along`, `watches_games`, `comments_games`, `full_access` (missing where a remote model could answer), `notices_computer`, `has_visitors`, `mischief`, `comic_effects`, `keepsakes`, `makes_room`, `looks_up`, `figure_voice` (only where the speech server has voices to choose from), `looks_for_updates`, `starts_with_system` where that is possible, `accessory` with the `accessories` the bond brought, and `blossom` and `blossom_color` once the bond brought them), after connecting and on change |
 | `set_mood` | label + energy/valence/playfulness |
 | `set_posture` | how it holds itself from now on: sulky, confident, proud, tender or shy; after connecting and on change |
 | `set_attention` | its part in a talk while it says nothing: `free`, `listens`, `pauses` (the user may go on) or `thinks` |
@@ -217,6 +217,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `audio_devices` | the `outputs` and `inputs` that are there (id and name) and the ones the user chose (`output`, `input`; none: that of the system), for the menu; answers the two below |
 | `album` | skills, what it fished, first times and its diary, for the menu; after connecting and on change |
 | `memories` | the newest 50 memories with their ids, for the menu; answers `request_memories` and `forget_memory` |
+| `talks` | the newest 100 conversations that were kept (`id`, `when`, `user`, `buddy`), for the menu; answers `request_talks` and `forget_talks` |
 | `wardrobes` | per figure (file name) what the user changed about the clothes in its file; after connecting, before `avatar`. What there is to change, the stage finds in the file (`nudgeling-figure/src/wardrobe.rs`) |
 | `switch_garment` | the figure puts on or takes off one of its `garments`, because the user asked it to; the stage answers with `wardrobe_changed` |
 | `figure_name` | the name the user gave the figure (`chosen`, nothing if none), for the menu |
@@ -297,6 +298,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `charades` | the user chose an answer, wants a hint or stops |
 | `do_together` | something from the menu: timer, cancel an alarm, pomodoro, rock-paper-scissors and the hand the user clicked, coin, dice, guess a number, charades, dance, playing ball, chasing a firefly, clicking to the beat, a pastime, inviting a friend |
 | `request_memories` / `forget_memory` | the user opens the list of memories / deletes one of them |
+| `request_talks` / `forget_talks` | the user opens the kept conversations / deletes the one with this `id`, or all without one |
 | `quit_requested` | "Beenden" in the menu, once the user said yes to the figure's sad question (the stage asks it itself, with the figure's large head in a corner; without an answer in 20 s it stays): the daemon shuts down |
 | `user_text` | chat input; `/…` runs console commands |
 
@@ -735,7 +737,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   own transaction; newer DB than binary → `SchemaTooNew` (no silent downgrade).
 * Tables: `memories` (kind fact/preference/episode/reflection, importance, tags, access stats,
   `embedding BLOB`), `memories_fts` (FTS5, trigger-synced), `facts` (key/value: settings, companion state),
-  `mood_log`, `sessions`, the audit log of the tools, `appointments` (written as a whole on every change; deleting one deletes the backups too) and `windows_used` (window titles, only with consent, §9).
+  `mood_log`, `sessions`, the audit log of the tools, `appointments` (written as a whole on every change; deleting one deletes the backups too), `windows_used` (window titles, only with consent, §9) and
+  `talks` with `talks_fts` (whole conversations, only if the user wants them kept).
 * What is deleted or overwritten is wiped from the file as well (`secure_delete` of SQLite and of its search index), not only marked as free.
 * Settings are read one by one if they cannot be read as a whole, so a value of another version costs only itself.
 * Backups: §1, "Everyday running".
@@ -753,6 +756,14 @@ least three exchanges becomes one dated episode (one or two sentences by the sam
 are removed after it is stored. Only spoken words go in, never tool results. It gives way as soon as the
 user talks again (what was not written down yet is kept for the next time), and the prompt cache is warmed afterwards. Switch: "Merkt sich, worüber ihr redet".
 Checked with Qwen3-VL-30B: 1.7 s for four exchanges (`voice-test --diary`).
+
+**Whole conversations ✅ (`nudgeling-daemon::talks`):** off at first (`kept_talk_days` = 0). Otherwise every exchange with the
+language model is kept word for word for that many days (7, 30, 90 or 365 in the menu); of an answer that used something from outside only
+that it did (`diary_line`). Older ones go at the start and every hour, with fewer days at once, and no backup has them. The model
+looks them up with the tool `search_conversations` (words, a day or both; at most 6 hits or 12 of a day, the beginning of a word is enough), which it
+has only while they are kept and not while others watch. A question about earlier (`looks_back`) gets a hint beside it, because Gemma 12B
+often answered from the talk at hand when only the system prompt said so. The menu shows and deletes them; that also ends the running talk, which may have
+quoted one.
 
 ### Mood (`nudgeling-brain::mood`) ✅
 
