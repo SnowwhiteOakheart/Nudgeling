@@ -122,6 +122,8 @@ pub(super) struct Stay<'a> {
     pub(super) friend: Friend,
     pub(super) occasion: Option<Fits>,
     pub(super) record: &'a Mutex<Option<Visit>>,
+    /// What the language model let them talk about on this visit.
+    pub(super) subjects: Mutex<Vec<Subject>>,
 }
 
 /// `None`: something came in between, mostly the user.
@@ -216,6 +218,7 @@ impl Stay<'_> {
             if turn > 0 && self.roll() < TALKS_BETWEEN {
                 self.talks_between(turn, sky).await;
                 self.rest(&has_whispered).await;
+                self.plays_what_user_wants().await;
             }
             // Instead of something that was not possible they may have done it.
             if !self.deeds().contains(&deed) {
@@ -620,12 +623,19 @@ impl Stay<'_> {
     }
 
     fn any_subject(&self) -> Subject {
-        match games::part(self.roll(), 4) {
-            0 => Subject::Film,
-            1 => Subject::Book,
-            2 => Subject::Story,
-            _ => Subject::WhatIf,
-        }
+        let had = self.subjects.lock().unwrap_or_else(PoisonError::into_inner);
+        // Each one once, before one comes again.
+        let all = [
+            Subject::Film,
+            Subject::Book,
+            Subject::Story,
+            Subject::WhatIf,
+        ];
+        let new: Vec<Subject> = all.into_iter().filter(|s| !had.contains(s)).collect();
+        drop(had);
+        let left = if new.is_empty() { &all[..] } else { &new[..] };
+        let count = u32::try_from(left.len()).unwrap_or(1);
+        left[games::part(self.roll(), count) as usize]
     }
 
     /// A talk of their own about `subject`, or else fixed lines.
@@ -642,11 +652,16 @@ impl Stay<'_> {
     }
 
     async fn recites(&self, talk: Talk) -> Done {
-        for (side, line) in &talk.lines {
-            self.says(*side, line).await?;
-        }
+        // Also if they are interrupted: they began to talk about it.
         if let Some(title) = talk.title {
             self.note(|visit| visit.topics.push(title));
+        }
+        for (side, line) in &talk.lines {
+            self.says(*side, line).await?;
+            // The user waits for the cards: they do not finish every sentence.
+            if *side == Side::Host && self.visits.life.cards().is_wanted() {
+                break;
+            }
         }
         let last = |who| talk.lines.iter().rfind(|(side, _)| *side == who);
         if let (Some((_, says)), Some((_, answer))) = (last(Side::Guest), last(Side::Host)) {
@@ -724,7 +739,11 @@ impl Stay<'_> {
         let again = std::sync::Arc::clone(conversation);
         tokio::spawn(async move { again.warm_up().await });
         match talk {
-            Ok(Ok(talk)) => Some(talk),
+            Ok(Ok(talk)) => {
+                let mut had = self.subjects.lock().unwrap_or_else(PoisonError::into_inner);
+                had.push(subject);
+                Some(talk)
+            }
             Ok(Err(err)) => {
                 tracing::debug!("the friends use fixed lines: {err:#}");
                 None

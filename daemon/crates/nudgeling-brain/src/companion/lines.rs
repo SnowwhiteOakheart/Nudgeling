@@ -195,6 +195,8 @@ topics! {
     TelevisionDone,
     /// Lays the cards on the table.
     Cards,
+    /// Asks the user to wait for the cards: it still talks to its visitor.
+    CardsSoon,
     /// Puts the cards away.
     CardsDone,
     /// Stops fishing.

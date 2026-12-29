@@ -79,6 +79,36 @@ async fn the_visitor_follows_the_size_of_the_figure() {
     assert!(sizes[0].0 < entered, "before anybody sees it");
 }
 
+/// Whoever wants to play cards while the two talk is told to wait, and then
+/// they play.
+#[tokio::test(start_paused = true)]
+async fn the_user_is_asked_to_wait_for_the_cards() {
+    let home = home(1);
+    let body = home.visits.life.body();
+    let user = tokio::spawn(async move {
+        sleep(Duration::from_secs(40)).await;
+        let ability = crate::body::ability("play_mau_mau").expect("known");
+        let answer = body.asked_in_menu(ability);
+        (ability.line(&answer, &body.companion), answer)
+    });
+    let (_, seen) = visit(&home, true, None).await;
+    let (line, answer) = user.await.expect("the user");
+    assert_eq!(answer, crate::body::Answer::Soon);
+    let waits = nudgeling_brain::companion::lines::of(Language::De)
+        .all_about(nudgeling_brain::companion::lines::Topic::CardsSoon);
+    assert!(waits.contains(&line), "{line}");
+    let is_cards = |m: &DaemonToStage| {
+        matches!(
+            m,
+            DaemonToStage::StartActivity {
+                activity: nudgeling_protocol::Activity::Cards,
+                ..
+            }
+        )
+    };
+    assert!(seen.guest.iter().any(is_cards), "then they play");
+}
+
 #[test]
 fn rolls_within_bounds() {
     assert_eq!(roll(0), 0);

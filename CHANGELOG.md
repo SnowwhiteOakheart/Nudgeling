@@ -16,6 +16,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- If you ask for a card game while your companion talks to its visitor, it asks you to wait a moment. The two finish sooner, and it tells you when the game begins. Before, it called for cards and then went on talking.
+- Your companion and its visitor no longer ask each other the same question several times.
 - Wide skirts and dresses lie on the body when your companion lies down. Before, they stood up like a big belly.
 - Your companion now also takes PDF, Word, PowerPoint and OpenDocument files that you drop onto it: it tells you what they are about, puts the text onto the notepad or makes tasks of it. If there is no text in it, as in a scan, it says so.
 - Visitors who speak German should no longer slip made-up words into their sentences.

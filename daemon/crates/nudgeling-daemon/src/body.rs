@@ -458,6 +458,8 @@ pub fn guide(language: UiLanguage) -> String {
 pub enum Answer {
     /// It does it right now.
     Does,
+    /// It does it as soon as it and its visitor are done with something.
+    Soon,
     /// It does not feel like it.
     Refuses(Excuse),
     /// Not possible right now, and why.
@@ -505,6 +507,7 @@ impl Ability {
             (Answer::Does, Move::Game(Game::Charades)) => {
                 return charades::Game::opening(companion.language()).to_owned();
             }
+            (Answer::Soon, _) => Topic::CardsSoon,
             (Answer::Does, _) => return lines::of(companion.language()).will_do.clone(),
             (Answer::Refuses(Excuse::Tired), _) => Topic::RefuseTired,
             (Answer::Refuses(Excuse::Grumpy), _) => Topic::RefuseGrumpy,
@@ -529,6 +532,11 @@ impl Ability {
                 )
             }
             Answer::Does => format!("you now {}. Say one short sentence", self.english),
+            Answer::Soon => format!(
+                "you and your visitor are still in the middle of something; right after that you \
+                 {}, all three of you. Ask the user in one short sentence to wait a moment",
+                self.english
+            ),
             Answer::Refuses(excuse) => format!(
                 "not done: {}. Say so briefly in your own way",
                 excuse_words(*excuse)
@@ -616,7 +624,14 @@ impl Body {
             });
             return Answer::Refuses(excuse);
         }
+        // With a friend there the two finish first what they are at.
+        let is_later = matches!(ability.what, Move::Game(Game::Cards(_)))
+            && !self.stays_where_it_is(&ability.what);
         match self.does(ability.what) {
+            Ok(()) if is_later => {
+                tracing::info!(ability = ability.name, "will do so soon");
+                Answer::Soon
+            }
             Ok(()) => {
                 tracing::info!(ability = ability.name, "moves as asked");
                 self.pastimes.was_asked_for(ability);
@@ -2349,7 +2364,7 @@ mod tests {
                     refused += 1;
                     assert_eq!(body.asked(get("raise_right_arm")), Answer::Does);
                 }
-                Answer::Cannot(why) => panic!("{why}"),
+                answer => panic!("{answer:?}"),
             }
         }
         assert!((1..60).contains(&refused), "{refused}");

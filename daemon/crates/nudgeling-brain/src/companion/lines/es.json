@@ -172,6 +172,7 @@
     "tea_done": ["Ah, qué bien sienta."],
     "television_done": ["Listo, apago la tele. Ha estado bien.", "¡Menudo final!"],
     "cards": ["¡Las cartas sobre la mesa!", "Yo barajo, tú cortas."],
+    "cards_soon": ["Un momento, todavía estamos hablando. ¡Luego jugamos a las cartas!", "¡Enseguida! Terminamos esto y jugamos los tres."],
     "cards_done": ["Listo, guardo las cartas. Ha estado bien.", "¡Hasta la próxima partida!"],
     "fish_done": ["¡Una bota vieja! Genial.", "¡Un pez! Lo he soltado.", "¡El que se escapó era enorme!"],
     "wish_petting": ["¿Me haces una caricia?", "A mi cabeza le vendría bien una mano."],

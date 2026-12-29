@@ -5,6 +5,8 @@
 //! the internet says about films and books. Nothing of the user, neither what
 //! they said nor what is remembered of them, belongs in there.
 
+use std::collections::BTreeSet;
+
 use anyhow::{Context as _, bail};
 use futures_util::StreamExt as _;
 use nudgeling_brain::companion::friends::{Deed, Manner};
@@ -44,7 +46,7 @@ pub(super) struct Scene<'a> {
     /// What the figure told about its own day.
     pub(super) told: &'a [String],
     pub(super) subject: Subject,
-    /// Films, books and stories they had already.
+    /// Films, books, stories and questions they had already.
     pub(super) known: &'a [String],
     /// Found on the internet, written by others.
     pub(super) facts: &'a [String],
@@ -206,7 +208,7 @@ impl Subject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Talk {
     pub(super) lines: Vec<(Side, String)>,
-    /// Name of the film, the book or the story.
+    /// Name of the film, the book or the story, or the question they began with.
     pub(super) title: Option<String>,
 }
 
@@ -274,7 +276,7 @@ impl Scene<'_> {
                 &self.told.join(" "),
             );
         }
-        if self.subject.has_title() {
+        if self.subject.has_title() || self.subject == Subject::WhatIf {
             add(
                 "Darüber haben sie schon geredet, nimm etwas anderes: ",
                 "They talked about these already, take something else: ",
@@ -323,7 +325,30 @@ pub(super) async fn make_up(
             bail!("the model does not stop");
         }
     }
-    read(&answer).context("no dialogue")
+    let mut talk = read(&answer).context("no dialogue")?;
+    if scene.subject == Subject::WhatIf {
+        talk.title = talk.lines.first().map(|(_, question)| question.clone());
+    }
+    let is_old = |title: &String| scene.known.iter().any(|known| is_alike(known, title));
+    if talk.title.as_ref().is_some_and(is_old) {
+        bail!("they talked about that already");
+    }
+    Ok(talk)
+}
+
+/// Whether two texts are nearly the same: small models like to ask the same
+/// question again in slightly other words.
+fn is_alike(one: &str, other: &str) -> bool {
+    let pairs = |text: &str| -> BTreeSet<(char, char)> {
+        let letters: Vec<char> = (text.chars().filter(|c| c.is_alphanumeric()))
+            .flat_map(char::to_lowercase)
+            .collect();
+        letters.windows(2).map(|two| (two[0], two[1])).collect()
+    };
+    let (one, other) = (pairs(one), pairs(other));
+    let shared = one.intersection(&other).count();
+    // Three quarters of both.
+    shared > 0 && shared * 8 >= (one.len() + other.len()) * 3
 }
 
 /// The lines of a talk; `None` if they are not one.
@@ -439,6 +464,29 @@ mod tests {
             assert!(talk(bad, true).await.is_err(), "{bad}");
         }
         assert!(talk(good, false).await.is_err(), "it stopped halfway");
+    }
+
+    #[tokio::test]
+    async fn asks_no_question_twice() {
+        let question = "Was wäre, wenn Wolken aus Zuckerwatte wären?";
+        let what_if = |known| Scene {
+            subject: Subject::WhatIf,
+            known,
+            ..scene(&[])
+        };
+        let llm = says(&format!("B: {question}\nA: Dann regnet es Sirup!"), true);
+        let talk = make_up(&llm, &what_if(&[]), Language::De).await;
+        assert_eq!(talk.expect("a talk").title.as_deref(), Some(question));
+        let known = ["Was wäre, wenn die Wolken aus Zuckerwatte wären?".to_owned()];
+        let scene = what_if(&known);
+        assert!(format!("{:?}", scene.messages(Language::De)).contains(&known[0]));
+        let llm = says(&format!("B: {question}\nA: Dann regnet es Sirup!"), true);
+        assert!(make_up(&llm, &scene, Language::De).await.is_err());
+        assert!(!is_alike(
+            question,
+            "Was wäre, wenn Katzen Klavier spielen könnten?"
+        ));
+        assert!(!is_alike("", ""));
     }
 
     #[test]

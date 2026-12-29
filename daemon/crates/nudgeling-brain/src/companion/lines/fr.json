@@ -172,6 +172,7 @@
     "tea_done": ["Ah, ça fait du bien."],
     "television_done": ["Voilà, j'éteins la télé. C'était bien.", "Quelle fin !"],
     "cards": ["Cartes sur table !", "Je mélange, tu coupes."],
+    "cards_soon": ["Un instant, on discute encore. Après, on joue aux cartes !", "Tout de suite ! On finit ça, et on joue à trois."],
     "cards_done": ["Voilà, je range les cartes. C'était bien.", "À la prochaine partie !"],
     "fish_done": ["Une vieille botte ! Super.", "Un poisson ! Je l'ai relâché.", "Celui qui est parti était énorme !"],
     "wish_petting": ["Tu me fais une caresse ?", "Ma tête aurait besoin d'une main."],

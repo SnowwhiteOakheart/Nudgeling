@@ -419,6 +419,7 @@ impl Visits {
             friend,
             occasion,
             record,
+            subjects: Mutex::default(),
         };
         tokio::select! {
             () = stay::listen(self.life.body().hub, &heard) => {}

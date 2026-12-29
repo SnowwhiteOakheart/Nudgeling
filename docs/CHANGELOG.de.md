@@ -15,6 +15,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Möchtest du Karten spielen, während deine Figur mit ihrem Besuch redet, bittet sie dich, einen Moment zu warten. Die beiden kommen schneller zum Ende, und sie sagt Bescheid, wenn es losgeht. Vorher rief sie zu den Karten und redete dann einfach weiter.
+- Deine Figur und ihr Besuch stellen sich nicht mehr mehrmals dieselbe Frage.
 - Weite Röcke und Kleider liegen am Körper an, wenn deine Figur sich hinlegt. Vorher standen sie hoch wie ein dicker Bauch.
 - Deine Figur nimmt jetzt auch PDF-, Word-, PowerPoint- und OpenDocument-Dateien an, die du auf sie ziehst: Sie sagt dir, worum es darin geht, schreibt den Text auf den Notizblock oder macht Aufgaben daraus. Steht kein Text darin, wie bei einem Scan, sagt sie dir das.
 - Besucher, die Deutsch sprechen, sollten keine erfundenen Wörter mehr in ihre Sätze mischen.

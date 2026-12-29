@@ -343,7 +343,7 @@ async fn moves_its_body_when_asked() {
             match body.asked(ability) {
                 Answer::Does => return,
                 Answer::Refuses(_) => {}
-                Answer::Cannot(why) => panic!("{text}: {why}"),
+                answer => panic!("{text}: {answer:?}"),
             }
         }
         panic!("{text}: refused twice");

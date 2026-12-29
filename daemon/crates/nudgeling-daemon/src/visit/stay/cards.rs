@@ -69,6 +69,8 @@ impl Stay<'_> {
         let Some(game) = self.visits.life.cards().take_wanted() else {
             return;
         };
+        // The user waited for this: now it begins.
+        self.line(Side::Host, Say::CardsJoined).await;
         if self.sits_at_cards(game, true).await.is_some() {
             self.did(Deed::with_cards(game));
         }

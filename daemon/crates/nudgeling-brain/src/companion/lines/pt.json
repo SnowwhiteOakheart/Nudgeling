@@ -172,6 +172,7 @@
     "tea_done": ["Ah, que delícia."],
     "television_done": ["Pronto, TV desligada. Foi bom.", "Que final!"],
     "cards": ["Cartas na mesa!", "Eu embaralho, você corta."],
+    "cards_soon": ["Só um momento, ainda estamos conversando. Depois jogamos cartas!", "Já já! A gente termina isso e joga a três."],
     "cards_done": ["Pronto, cartas guardadas. Foi bom.", "Até a próxima partida!"],
     "fish_done": ["Uma bota velha! Que ótimo.", "Um peixe! Já soltei.", "O que escapou era enorme!"],
     "wish_petting": ["Me faz um carinho?", "Minha cabeça precisava de uma mão."],

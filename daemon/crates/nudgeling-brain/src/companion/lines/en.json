@@ -172,6 +172,7 @@
     "tea_done": ["Ah, that was good.", "The cup is empty.", "Wonderful. I feel better now.", "Down to the last drop!"],
     "television_done": ["There, television off. That was nice.", "What an ending! I need a moment.", "Now my eyes are square."],
     "cards": ["Cards on the table!", "I shuffle, you cut.", "Sit down, I'm dealing!"],
+    "cards_soon": ["Just a moment, we're still talking. Then we'll play cards!", "In a minute! Let us finish this, then the three of us play.", "Oh yes, cards! Give us one minute, okay?"],
     "cards_done": ["There, cards away. That was nice.", "Until the next round!"],
     "fish_done": ["An old boot! Great.", "A fish! I let it go again.", "Caught nothing, but it was nice.", "They didn't feel like it today.", "Only seaweed. Pretty, though.", "The one that got away was huge!"],
     "wish_petting": ["Will you pet me?", "I would love a few pats.", "My head could use a hand.", "Ruffle my hair once, please!"],
