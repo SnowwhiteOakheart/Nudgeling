@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use nudgeling_desktop::{DesktopAdapter, DesktopError, WindowInfo};
 use nudgeling_protocol::{
-    DaemonToStage, Descent, HorizontalDirection, ScreenPoint, ScreenRect, UiLanguage, WindowId,
+    DaemonToStage, Descent, FloorPose, HorizontalDirection, LadderPlace, ScreenPoint, ScreenRect,
+    UiLanguage, WindowId,
 };
 use tokio::time::Instant;
 
@@ -32,11 +33,20 @@ const FOLLOW_TICK: Duration = Duration::from_millis(16);
 const LOOK_EVERY: u32 = 25;
 /// Longest way to the seat.
 const ARRIVE_WITHIN: Duration = Duration::from_secs(15);
+/// The same with a ladder, which it has to set up first.
+const CLIMB_WITHIN: Duration = Duration::from_secs(45);
+/// For a ladder a window has to be this high above the floor, in percent of its
+/// own height, and there has to be room beside it: in percent of the window's
+/// height and of its own, and some pixels.
+const LADDER_HEIGHT: i32 = 135;
+const LADDER_ROOM: (i32, i32, i32) = (28, 34, 60);
 /// Room for the upper body above a new seat, and the least while sitting.
 const HEADROOM_PX: i32 = 210;
 const LEAST_HEADROOM_PX: i32 = 110;
-/// Room for the legs above the lower screen edge.
+/// Room for the legs above the lower screen edge, and the least, taskbar
+/// included: on a low window it hops up and sits there cross-legged.
 const LEGROOM_PX: i32 = 190;
+const LEAST_LEGROOM_PX: i32 = 100;
 /// Free edge the avatar needs to each side of the seat.
 const HALF_WIDTH_PX: i32 = 60;
 /// Height of the strip below the edge that must not be covered.
@@ -114,17 +124,28 @@ struct Ledge {
 
 /// Is there room above and below an edge at `y` on the monitor showing `x`?
 fn has_room(screens: &[ScreenRect], x: i32, y: i32, headroom: i32) -> bool {
-    screens
-        .iter()
-        .any(|s| s.x <= x && x < s.right() && s.y + headroom <= y && y + LEGROOM_PX <= s.bottom())
+    screens.iter().any(|s| {
+        s.x <= x && x < s.right() && s.y + headroom <= y && y + LEAST_LEGROOM_PX <= s.bottom()
+    })
 }
 
-/// Free stretches of the upper edge of `windows[index]` (front to back).
+/// Free stretches of the upper edge of `windows[index]` (front to back) with
+/// `headroom` above them.
 fn ledges(
     windows: &[WindowInfo],
     index: usize,
     screens: &[ScreenRect],
     headroom: i32,
+) -> Vec<Ledge> {
+    ledges_with(windows, index, screens, (headroom, LEAST_LEGROOM_PX))
+}
+
+/// The same with room above and below.
+fn ledges_with(
+    windows: &[WindowInfo],
+    index: usize,
+    screens: &[ScreenRect],
+    (headroom, legroom): (i32, i32),
 ) -> Vec<Ledge> {
     let window = &windows[index];
     let edge = window.rect;
@@ -133,7 +154,7 @@ fn ledges(
     }
     let mut free = Vec::new();
     for s in screens {
-        if s.y + headroom <= edge.y && edge.y + LEGROOM_PX <= s.bottom() {
+        if s.y + headroom <= edge.y && edge.y + legroom <= s.bottom() {
             let (from, to) = (edge.x.max(s.x), edge.right().min(s.right()));
             if from < to {
                 free.push((from, to));
@@ -182,19 +203,30 @@ fn is_free(
 
 /// Picks a seat: on `wanted`, otherwise preferably not on the active window,
 /// whose title the legs would cover. `roll` (0..1) decides where on the edge.
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 fn find_seat(
     windows: &[WindowInfo],
     screens: &[ScreenRect],
     wanted: Option<WindowId>,
     roll: f32,
 ) -> Option<(usize, i32)> {
+    find_seat_with(windows, screens, wanted, roll, LEAST_LEGROOM_PX)
+}
+
+/// The same with this much room below.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn find_seat_with(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    wanted: Option<WindowId>,
+    roll: f32,
+    legroom: i32,
+) -> Option<(usize, i32)> {
     let mut best: Option<(usize, Ledge)> = None;
     for (index, window) in windows.iter().enumerate() {
         if wanted.is_some_and(|id| id != window.id) {
             continue;
         }
-        let Some(longest) = ledges(windows, index, screens, HEADROOM_PX)
+        let Some(longest) = ledges_with(windows, index, screens, (HEADROOM_PX, legroom))
             .into_iter()
             .max_by_key(|l| l.to - l.from)
         else {
@@ -221,7 +253,7 @@ fn find_two(
     roll: f32,
 ) -> Option<(usize, i32, i32)> {
     let edges = (0..windows.len()).filter_map(|index| {
-        let ledges = ledges(windows, index, screens, HEADROOM_PX).into_iter();
+        let ledges = ledges_with(windows, index, screens, (HEADROOM_PX, LEGROOM_PX)).into_iter();
         let longest = ledges.max_by_key(|l| l.to - l.from)?;
         (longest.to - longest.from >= apart).then_some((index, longest))
     });
@@ -299,6 +331,43 @@ fn corners(
         .collect()
 }
 
+/// A window for a ladder, the seat on it and the corner beside which there is
+/// room for a buddy this high.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+fn find_ladder(
+    windows: &[WindowInfo],
+    screens: &[ScreenRect],
+    height: i32,
+    rolls: (f32, f32),
+) -> Option<(usize, i32, ScreenPoint)> {
+    let mut places = Vec::new();
+    for (index, window) in windows.iter().enumerate() {
+        for ledge in ledges(windows, index, screens, HEADROOM_PX) {
+            let along = (ledge.to - ledge.from) as f32 * rolls.1.clamp(0.0, 1.0);
+            let x = ledge.from + along as i32;
+            let seat = ScreenPoint::new(x, window.rect.y);
+            for corner in corners(windows, index, screens, seat) {
+                let side = if corner.at.x > x { 1 } else { -1 };
+                let has_place = screens.iter().any(|s| {
+                    let up = s.bottom() - corner.at.y;
+                    let (share, own, more) = LADDER_ROOM;
+                    let outside = corner.at.x + side * ((up * share + height * own) / 100 + more);
+                    s.x <= outside.min(x)
+                        && outside.max(x) < s.right()
+                        && up * 100 >= height * LADDER_HEIGHT
+                });
+                if has_place {
+                    places.push((index, x, corner.at));
+                }
+            }
+        }
+    }
+    let pick = (rolls.0 * places.len() as f32) as usize;
+    places
+        .get(pick.min(places.len().saturating_sub(1)))
+        .copied()
+}
+
 /// The first edge below `at`, where the user let go of the buddy, and the seat
 /// on it. Here less headroom will do: they put it there.
 fn find_landing(
@@ -331,8 +400,8 @@ enum How {
     Sits,
     /// There as well, on its belly.
     Lies,
-    /// On its belly on the floor.
-    OnFloor,
+    /// On the floor, on its belly or in some other pose.
+    OnFloor(FloorPose),
     /// Behind it, looking over the edge.
     Peeks,
     /// Against its side.
@@ -462,6 +531,8 @@ struct Sitting {
     /// Tells an old follower that its seat was given up.
     turn: u64,
     window: WindowId,
+    /// It gets up with a ladder.
+    ladder: Option<LadderPlace>,
     /// Seat relative to the left end of the edge.
     offset: i32,
     seat: ScreenPoint,
@@ -496,11 +567,15 @@ impl Sitting {
                 side,
                 sits,
             },
-            How::OnFloor => DaemonToStage::LieOnFloor { at: self.seat },
+            How::OnFloor(pose) => DaemonToStage::LieOnFloor {
+                at: self.seat,
+                pose,
+            },
             How::Sits | How::Lies => DaemonToStage::SitOnWindow {
                 window,
                 seat: self.seat,
                 lies: matches!(self.how, How::Lies),
+                ladder: self.ladder,
             },
         }
     }
@@ -597,11 +672,17 @@ impl Percher {
         self.lock().sitting.is_some_and(|s| s.how == How::Sits)
     }
 
-    /// Does it lie on its belly or is it about to? `on_floor`: there and not on
-    /// a window.
-    pub(crate) fn lies(&self, on_floor: bool) -> bool {
-        let how = if on_floor { How::OnFloor } else { How::Lies };
-        self.lock().sitting.is_some_and(|s| s.how == how)
+    /// Does it lie on its belly on a window or is it about to?
+    pub(crate) fn lies(&self) -> bool {
+        self.lock().sitting.is_some_and(|s| s.how == How::Lies)
+    }
+
+    /// What it does on the floor or is about to do there.
+    pub(crate) fn floor_pose(&self) -> Option<FloorPose> {
+        match self.lock().sitting?.how {
+            How::OnFloor(pose) => Some(pose),
+            _ => None,
+        }
     }
 
     /// How it sits, lies or leans, for the model.
@@ -616,7 +697,19 @@ impl Percher {
                 "Du liegst gerade bäuchlings oben auf einem Fenster.",
                 "You are lying on your belly on top of a window.",
             ),
-            How::OnFloor => prompts.pick(
+            How::OnFloor(FloorPose::Back) => prompts.pick(
+                "Du liegst gerade flach auf dem Rücken auf dem Boden.",
+                "You are lying flat on your back on the floor.",
+            ),
+            How::OnFloor(FloorPose::Meditation) => prompts.pick(
+                "Du sitzt gerade im Schneidersitz auf einer Matte und meditierst.",
+                "You are sitting cross-legged on a mat and meditating.",
+            ),
+            How::OnFloor(FloorPose::Yoga) => prompts.pick(
+                "Du machst gerade Yoga auf einer Matte.",
+                "You are doing yoga on a mat.",
+            ),
+            How::OnFloor(FloorPose::Belly) => prompts.pick(
                 "Du liegst gerade bäuchlings auf dem Boden.",
                 "You are lying on your belly on the floor.",
             ),
@@ -656,6 +749,33 @@ impl Percher {
     ) -> Result<WindowInfo, PerchError> {
         self.sit_where(stay, How::Sits, |windows, screens| {
             find_seat(windows, screens, wanted, roll)
+        })
+    }
+
+    /// Like [`Self::sit`] on any window, with its legs hanging down. If it sits
+    /// that way already, it stays there.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn sit_with_legroom(&self, roll: f32, stay: Duration) -> Result<(), PerchError> {
+        if self.is_sitting() && self.has_legroom() {
+            return Ok(());
+        }
+        self.sit_where(stay, How::Sits, |windows, screens| {
+            find_seat_with(windows, screens, None, roll, LEGROOM_PX)
+        })
+        .map(|_| ())
+    }
+
+    /// Is there room for its legs below where it sits?
+    pub(crate) fn has_legroom(&self) -> bool {
+        let state = self.lock();
+        state.sitting.is_some_and(|s| {
+            (state.screens.iter()).any(|screen| {
+                screen.x <= s.seat.x
+                    && s.seat.x < screen.right()
+                    && s.seat.y + LEGROOM_PX <= screen.bottom()
+            })
         })
     }
 
@@ -794,12 +914,58 @@ impl Percher {
         })
     }
 
-    /// Lies down on the floor for `stay` near `x`, where there is room for all
-    /// of it. Must be called inside the tokio runtime.
+    /// Climbs onto a window with a ladder and sits there for `stay`. `rolls`
+    /// (0..1) pick the window and the seat. Returns the window. Must be called
+    /// inside the tokio runtime.
     ///
     /// # Errors
     /// See [`PerchError`].
-    pub(crate) fn lie_on_floor(&self, x: i32, stay: Duration) -> Result<(), PerchError> {
+    pub(crate) fn climb_ladder(
+        &self,
+        stand: Stand,
+        rolls: (f32, f32),
+        stay: Duration,
+    ) -> Result<WindowInfo, PerchError> {
+        if self.hub.connected_stages() == 0 {
+            return Err(PerchError::NoStage);
+        }
+        if self.is_sitting() {
+            return Err(PerchError::OnItsWay);
+        }
+        let mut windows = self.desktop.get_visible_windows()?;
+        let mut state = self.lock();
+        let (index, x, edge) = find_ladder(&windows, &state.screens, stand.height, rolls)
+            .ok_or(PerchError::NoCorner)?;
+        let window = windows.swap_remove(index);
+        let ladder = LadderPlace {
+            edge,
+            height: window.rect.height.unsigned_abs(),
+        };
+        let seat = ScreenPoint::new(x, window.rect.y);
+        let place = (window.id, window.rect);
+        self.settle_with(&mut state, place, How::Sits, seat, stay, Some(ladder));
+        Ok(window)
+    }
+
+    /// The ladder fell over, and it with it: it is on its way nowhere.
+    pub(crate) fn fell_from_ladder(&self) {
+        let mut state = self.lock();
+        if (state.sitting).is_some_and(|s| s.ladder.is_some() && !s.arrived) {
+            state.sitting = None;
+        }
+    }
+
+    /// Lies down on the floor for `stay` near `x` or does yoga there, where
+    /// there is room for all of it. Must be called inside the tokio runtime.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn lie_on_floor(
+        &self,
+        x: i32,
+        pose: FloorPose,
+        stay: Duration,
+    ) -> Result<(), PerchError> {
         if self.hub.connected_stages() == 0 {
             return Err(PerchError::NoStage);
         }
@@ -814,7 +980,7 @@ impl Percher {
         // The stage knows where the floor is.
         let at = ScreenPoint::new(x, screen.bottom() - 1);
         let place = (WindowId::FLOOR, screen);
-        self.settle(&mut state, place, How::OnFloor, at, stay);
+        self.settle(&mut state, place, How::OnFloor(pose), at, stay);
         Ok(())
     }
 
@@ -879,22 +1045,42 @@ impl Percher {
         seat: ScreenPoint,
         stay: Duration,
     ) {
+        self.settle_with(state, (window, rect), how, seat, stay, None);
+    }
+
+    fn settle_with(
+        &self,
+        state: &mut State,
+        (window, rect): (WindowId, ScreenRect),
+        how: How,
+        seat: ScreenPoint,
+        stay: Duration,
+        ladder: Option<LadderPlace>,
+    ) {
         let now = Instant::now();
+        let arrive_by = now
+            + if ladder.is_some() {
+                CLIMB_WITHIN
+            } else {
+                ARRIVE_WITHIN
+            };
         state.turns += 1;
         let sitting = Sitting {
             how,
             rect,
             turn: state.turns,
             window,
+            ladder,
             offset: seat.x - rect.x,
             seat,
-            until: now + stay,
-            arrive_by: now + ARRIVE_WITHIN,
+            until: (now + stay).max(arrive_by),
+            arrive_by,
             arrived: false,
             time_over: false,
             asked: false,
             trip_until: None,
-            width: None,
+            // The corner with the ladder would be elsewhere.
+            width: ladder.map(|_| rect.width),
             slips_since: None,
         };
         state.sitting = Some(sitting);
@@ -912,7 +1098,7 @@ impl Percher {
             return Err(PerchError::OnItsWay);
         }
         self.sit_where(stay, How::Peeks, |windows, screens| {
-            find_seat(windows, screens, None, roll)
+            find_seat_with(windows, screens, None, roll, LEGROOM_PX)
         })
     }
 
@@ -1013,7 +1199,7 @@ impl Percher {
             self.hub.send(DaemonToStage::LeaveSeat {
                 window: sitting.window,
                 window_gone: is_gone
-                    || (sitting.how != How::OnFloor
+                    || (!matches!(sitting.how, How::OnFloor(_))
                         && self.desktop.window_info(sitting.window).is_err()),
                 stumbles,
             });
@@ -1097,7 +1283,7 @@ impl Percher {
         if !sitting.arrived && now >= sitting.arrive_by {
             return Keep::Leave("did not get there");
         }
-        if sitting.how == How::OnFloor {
+        if matches!(sitting.how, How::OnFloor(_)) {
             return Keep::Stay;
         }
         let steady = self.lock().steady;
@@ -1358,6 +1544,7 @@ mod tests {
         let now = Instant::now();
         percher.lock().sitting = Some(Sitting {
             how: How::Sits,
+            ladder: None,
             rect: ScreenRect::default(),
             turn: 1,
             window: WindowId(1),
@@ -1699,10 +1886,60 @@ mod tests {
         assert_eq!(seat(), ScreenPoint::new(700, 130));
         assert!(percher.is_on(WindowId(7)) && !percher.is_on(WindowId(1)));
         percher.lie_down(0.0, far).expect("room");
-        assert!(percher.lies(false) && percher.is_on(WindowId(7)));
+        assert!(percher.lies() && percher.is_on(WindowId(7)));
         assert_eq!(seat(), ScreenPoint::new(700, 130), "right there");
         percher.sit_near(WindowId(7), 1390, far).expect("room");
         assert_eq!(seat().x, 1400 - BUTTONS_PX - HALF_WIDTH_PX);
+    }
+
+    #[tokio::test]
+    async fn takes_a_ladder_only_where_there_is_room() {
+        let (percher, desktop) = percher();
+        percher.hub.has_stage_for_test();
+        let mut stage = percher.hub.subscribe_commands();
+        let far = Duration::from_secs(60);
+        let stand = |height| Stand {
+            at: ScreenPoint::new(100, 1040),
+            height,
+        };
+        let climb = |height| percher.climb_ladder(stand(height), (0.9, 0.5), far);
+        assert!(climb(700).is_err(), "it is nearly as high as the window");
+        climb(300).expect("room on the right");
+        let Ok(DaemonToStage::SitOnWindow {
+            ladder: Some(ladder),
+            seat,
+            ..
+        }) = stage.try_recv()
+        else {
+            panic!("it takes a ladder");
+        };
+        assert_eq!(ladder.edge, ScreenPoint::new(1000, 400));
+        assert_eq!((ladder.height, seat.y), (500, 400));
+        assert!(climb(300).is_err(), "it is on its way");
+        // Together with the ladder.
+        percher.fell_from_ladder();
+        assert!(!percher.is_sitting());
+        climb(300).expect("again");
+        percher.stage_seated(Some(WindowId(1)));
+        percher.fell_from_ladder();
+        assert!(percher.is_sitting(), "it is up there already");
+        percher.leave();
+        // No room beside it.
+        desktop.insert_window(window(1, ScreenRect::new(40, 400, 1840, 500)));
+        assert!(climb(300).is_err());
+    }
+
+    #[test]
+    fn low_windows_are_for_hopping_and_not_for_fishing() {
+        let low = window(1, ScreenRect::new(200, SCREEN.bottom() - 140, 900, 300));
+        let windows = [low];
+        assert!(find_seat(&windows, &[SCREEN], None, 0.5).is_some());
+        assert!(find_seat_with(&windows, &[SCREEN], None, 0.5, LEGROOM_PX).is_none());
+        let lower = [window(
+            1,
+            ScreenRect::new(200, SCREEN.bottom() - 80, 900, 300),
+        )];
+        assert!(find_seat(&lower, &[SCREEN], None, 0.5).is_none());
     }
 
     #[tokio::test]
@@ -1711,15 +1948,21 @@ mod tests {
         percher.hub.has_stage_for_test();
         let mut stage = percher.hub.subscribe_commands();
         let far = Duration::from_secs(60);
-        percher.lie_on_floor(SCREEN.right(), far).expect("room");
-        let Ok(DaemonToStage::LieOnFloor { at }) = stage.try_recv() else {
+        percher
+            .lie_on_floor(SCREEN.right(), FloorPose::Yoga, far)
+            .expect("room");
+        let Ok(DaemonToStage::LieOnFloor { at, .. }) = stage.try_recv() else {
             panic!("it lies down");
         };
         assert!(at.x < SCREEN.right() - LYING_PX, "all of it is visible");
         let turn = percher.lock().turns;
         percher.stage_seated(Some(WindowId::FLOOR));
         assert!(matches!(percher.keep_seat(turn, true), Keep::Stay));
-        assert!(percher.is_sitting() && percher.lies(true) && !percher.has_arrived());
+        assert!(
+            percher.is_sitting()
+                && percher.floor_pose() == Some(FloorPose::Yoga)
+                && !percher.has_arrived()
+        );
         percher.leave();
         let gone = std::iter::from_fn(|| stage.try_recv().ok()).last();
         assert_eq!(

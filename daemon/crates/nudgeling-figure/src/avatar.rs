@@ -296,7 +296,11 @@ impl Avatar {
             | BodyState::LeanLeft
             | BodyState::LeanRight
             | BodyState::LieOnBelly
-            | BodyState::Recline => Role::Idle,
+            | BodyState::Recline
+            | BodyState::LieOnBack
+            | BodyState::SitCrossed
+            | BodyState::Meditate
+            | BodyState::Yoga => Role::Idle,
         };
         self.body.play(role);
     }
@@ -320,7 +324,12 @@ impl Avatar {
             | BodyState::LeanLeft
             | BodyState::LeanRight
             | BodyState::LieOnBelly
-            | BodyState::Recline => Some(Wish::Folded),
+            | BodyState::Recline
+            | BodyState::SitCrossed
+            | BodyState::Meditate
+            | BodyState::Yoga => Some(Wish::Folded),
+            // Spread out below it.
+            BodyState::LieOnBack => Some(Wish::Open),
             // In the way of a friend's arms.
             BodyState::Idle if self.ik.meeting.is_some() => Some(Wish::Folded),
             BodyState::Idle if self.prone > 0.1 || self.tumble != Tumble::default() => {
@@ -775,7 +784,7 @@ impl Rig for Avatar {
             let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();
             costume.sit(&mut self.skeleton, seated, free);
             costume.spread(&mut self.skeleton, delta, wish, idle);
-            costume.raise_wings(&mut self.skeleton, self.ik.lounge.lies());
+            costume.raise_wings(&mut self.skeleton, self.ik.lounge.on_belly());
         }
         self.constraints.apply(&mut self.skeleton);
         let upright = self.upright_root();

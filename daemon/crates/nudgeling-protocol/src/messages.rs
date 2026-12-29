@@ -88,14 +88,20 @@ pub enum DaemonToStage {
         /// It lies there on its belly, the chin in its hands.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         lies: bool,
+        /// It gets up with a ladder, if there is room for one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ladder: Option<LadderPlace>,
     },
 
-    /// Lie down on the floor, on its belly with the chin in its hands, until
+    /// Lie down on the floor or do something else there on its own, until
     /// `leave_seat`. The avatar goes there and names [`WindowId::FLOOR`] as its
     /// seat in [`StageToDaemon::AvatarState`] once it lies.
     LieOnFloor {
         /// Where on the floor.
         at: ScreenPoint,
+        /// How.
+        #[serde(default, skip_serializing_if = "FloorPose::is_belly")]
+        pose: FloorPose,
     },
 
     /// Walk to the side of a window and lean on it until `leave_seat`. Sent
@@ -2798,6 +2804,38 @@ pub enum ChaseState {
     Escaped,
     /// Not over yet: it hops for the firefly, which is held too high. Told after every try.
     TooHigh,
+}
+
+/// Where the avatar leans its ladder against a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LadderPlace {
+    /// Upper corner of the window beside which there is room.
+    pub edge: ScreenPoint,
+    /// Height of the window in pixels.
+    pub height: u32,
+}
+
+/// What the avatar does on the floor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FloorPose {
+    /// Lies on its belly, the chin in its hands.
+    #[default]
+    Belly,
+    /// Lies flat on its back.
+    Back,
+    /// Sits cross-legged with closed eyes.
+    Meditation,
+    /// Goes from one yoga pose to the next.
+    Yoga,
+}
+
+impl FloorPose {
+    /// The one that is not sent.
+    #[allow(clippy::trivially_copy_pass_by_ref)] // what serde asks for
+    const fn is_belly(&self) -> bool {
+        matches!(self, Self::Belly)
+    }
 }
 
 /// How the avatar gets down from a window.

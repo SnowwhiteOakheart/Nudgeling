@@ -173,6 +173,7 @@ impl Life {
 
     /// Its window was taken away from it.
     pub(crate) fn support_lost(&self, how: Loss) {
+        self.percher.fell_from_ladder();
         let now = Now::at(&ZonedDateTime::now());
         self.lock_initiative().attention(now.ms);
         self.makes(if how == Loss::Fell {

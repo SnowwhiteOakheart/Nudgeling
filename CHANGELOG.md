@@ -9,6 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Added
 
 - Your companion can raise a leg and one or both arms at the same time. Say “Raise your left leg and both arms”, or ask for the arms while it already stands on one leg.
+- Your companion can lie flat on its back on the taskbar, meditate and do yoga on a small mat. It does so by itself now and then, or when you say “Lie on your back”, “Meditate” or “Do some yoga”.
+- Your companion sometimes leans a ladder against a high window and climbs up. Move the window away while it is on the ladder, and it falls over together with it. You can also say “Climb onto a window with a ladder”.
+- Your companion now hops onto low windows too, which it used to ignore. If there is no room for its legs, it sits there cross-legged.
 
 ### Fixed
 

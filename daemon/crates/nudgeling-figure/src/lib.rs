@@ -47,6 +47,7 @@ pub mod thing;
 mod touch;
 mod wardrobe;
 mod wings;
+mod yoga;
 
 pub use avatar::{Avatar, AvatarError};
 pub use bones::HumanBone;

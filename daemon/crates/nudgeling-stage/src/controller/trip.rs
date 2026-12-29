@@ -49,7 +49,7 @@ impl Controller {
         self.sit_up();
         self.trip.trip = Some(LedgeTrip::new(
             self.perch.seat.x - plan.seat.x,
-            self.rig.seat_height() * self.space.pixels_per_meter(),
+            self.seat_drop().y,
             self.height_px(),
             plan.edge.x - plan.seat.x,
             plan.depth,

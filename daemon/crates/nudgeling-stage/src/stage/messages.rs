@@ -99,8 +99,22 @@ impl Stage {
             M::ReleaseWindow { action_id, outcome } => {
                 self.interaction.release(action_id, outcome, c)
             }
-            M::LieOnFloor { at } => c.lie_on_floor(from_point(at)),
-            M::SitOnWindow { window, seat, lies } => c.sit_on(window, from_point(seat), lies),
+            M::LieOnFloor { at, pose } => c.lie_on_floor(from_point(at), pose),
+            M::SitOnWindow {
+                window,
+                seat,
+                lies,
+                ladder,
+            } => match ladder {
+                Some(ladder) => c.climb_onto(
+                    window,
+                    from_point(seat),
+                    lies,
+                    from_point(ladder.edge),
+                    ladder.height as f32,
+                ),
+                None => c.sit_on(window, from_point(seat), lies),
+            },
             M::LeanOnWindow {
                 window,
                 at,

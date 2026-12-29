@@ -3918,6 +3918,10 @@ async fn execute(ctx: &Ctx, cmd: ConsoleCommand) -> String {
             Ok(place) => format!("makes itself comfortable at '{place}'"),
             Err(err) => format!("error: {err}"),
         },
+        ConsoleCommand::Ladder => match ctx.life.climb_ladder(SIT_ON_COMMAND) {
+            Ok(title) => format!("climbs onto '{title}'"),
+            Err(err) => format!("error: {err}"),
+        },
         ConsoleCommand::Icon => match ctx.life.play_with_icon().await {
             Ok(()) => "plays with an icon".to_owned(),
             Err(why) => format!("error: {why}"),

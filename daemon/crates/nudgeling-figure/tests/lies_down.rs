@@ -1,4 +1,4 @@
-//! Lying on its belly with the figures that come with the program.
+//! Lying down and yoga with the figures that come with the program.
 
 use glam::Vec3;
 use nudgeling_figure::rig::{BodyState, Rig};
@@ -43,5 +43,70 @@ fn the_elbows_carry_the_head_and_no_cloth_hangs_down() {
                 assert!(above > -0.03, "{name}: {node} hangs down {above}");
             }
         }
+    }
+}
+
+/// Heights above the floor in body heights, after `seconds` in this pose.
+fn heights(name: &str, state: BodyState, facing: f32, seconds: f32, bones: &[B]) -> Vec<f32> {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../../avatars/{name}.vrm"));
+    let model = nudgeling_figure::load_file(&file).expect("bundled figure");
+    let mut avatar = Avatar::new(model).expect("rig");
+    avatar.set_facing(facing);
+    avatar.set_body_state(state);
+    let mut time = 0.0;
+    while time < seconds {
+        avatar.update(1.0 / 30.0);
+        time += 1.0 / 30.0;
+    }
+    let (height, pose, model) = (avatar.height(), avatar.pose(), avatar.model());
+    let up = |bone: &B| {
+        let node = model.bone(*bone).expect("bone");
+        let at = Vec3::from(pose.globals[node].translation);
+        pose.root.transform_point3(at).y / height
+    };
+    bones.iter().map(up).collect()
+}
+
+#[test]
+fn lies_flat_and_sits_cross_legged_on_the_floor() {
+    for name in FIGURES {
+        let bones = [B::Head, B::Hips, B::LeftFoot, B::RightFoot, B::LeftHand];
+        let flat = heights(name, BodyState::LieOnBack, 0.86, 4.0, &bones);
+        assert!(
+            flat.iter().all(|up| (0.0..0.2).contains(up)),
+            "{name}: {flat:?}"
+        );
+        for state in [BodyState::SitCrossed, BodyState::Meditate] {
+            let sits = heights(name, state, 0.0, 4.0, &bones);
+            assert!((0.05..0.16).contains(&sits[1]), "{name}: {sits:?}");
+            assert!((0.35..0.62).contains(&sits[0]), "{name}: {sits:?}");
+            assert!(
+                (sits[2..4].iter()).all(|up| (0.01..0.1).contains(up)),
+                "{name}: {sits:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_yoga_pose_has_a_foot_on_the_floor() {
+    let bones = [B::LeftFoot, B::RightFoot, B::LeftHand, B::RightHand];
+    for name in FIGURES {
+        let mut highest = 0.0f32;
+        for pose in 0..8u8 {
+            let at = heights(
+                name,
+                BodyState::Yoga,
+                0.0,
+                f32::from(pose) * 7.0 + 5.0,
+                &bones,
+            );
+            let (left, right) = (at[0], at[1]);
+            assert!(left.min(right) < 0.11, "{name} {pose}: {at:?}");
+            assert!(at.iter().all(|up| *up > 0.0), "{name} {pose}: {at:?}");
+            highest = highest.max(at[2]);
+        }
+        assert!(highest > 1.0, "{name}: the arms go up, {highest}");
     }
 }

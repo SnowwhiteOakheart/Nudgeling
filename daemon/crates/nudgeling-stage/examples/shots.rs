@@ -523,6 +523,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 600}, "lies": true}))?;
                 s.play(8.0);
             }
+            // Up with a ladder: "ladder@5" (5 s later), "ladder_gone@7", "ladder_fell@7" (then the window is taken
+            // away and she falls), "low": onto a low window.
+            _ if name.starts_with("ladder") => {
+                let (name, seconds) = name.split_once('@').unwrap_or((name.as_str(), "6"));
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 420},
+                    "ladder": {"edge": {"x": 1250, "y": 420}, "height": 500}}))?;
+                s.play(seconds.parse()?);
+                if name != "ladder" {
+                    s.tell(json!({"type": "leave_seat", "window": 7, "window_gone": true}))?;
+                    s.play(if name == "ladder_gone" { 1.15 } else { 3.0 });
+                }
+            }
+            "low" => {
+                s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 975}}))?;
+                s.play(7.0);
+            }
+            // On the floor: "ground_back", "ground_meditation", "ground_yoga@12" (12 s later).
+            _ if name.starts_with("ground_") => {
+                let (pose, seconds) = name.trim_start_matches("ground_").split_once('@').unwrap_or((name.trim_start_matches("ground_"), "6"));
+                s.tell(json!({"type": "lie_on_floor", "at": {"x": 1536, "y": 1040}, "pose": pose}))?;
+                s.play(seconds.parse()?);
+            }
             "belly_floor" => {
                 s.tell(json!({"type": "lie_on_floor", "at": {"x": 1200, "y": 1040}}))?;
                 s.play(6.0);

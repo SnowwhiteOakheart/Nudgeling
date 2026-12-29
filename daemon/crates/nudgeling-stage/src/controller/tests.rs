@@ -4,8 +4,8 @@ use glam::{Vec2, vec2};
 use nudgeling_figure::Gesture;
 use nudgeling_figure::rig::BodyState;
 use nudgeling_protocol::{
-    Descent, HorizontalDirection, Locomotion, LookTarget, Loss, MoodLabel, ScreenPoint, ScreenRect,
-    Viseme, VisemeFrame, WindowId,
+    Descent, FloorPose, HorizontalDirection, Locomotion, LookTarget, Loss, MoodLabel, ScreenPoint,
+    ScreenRect, Viseme, VisemeFrame, WindowId,
 };
 
 use super::carry::Carry;
@@ -1165,7 +1165,7 @@ fn lies_on_the_floor_and_stands_up() {
     let (mut c, seen) = controller_and_rig();
     let floor = c.anchor.y;
     let there = c.anchor.x + 200.0;
-    c.lie_on_floor(vec2(there, floor + 40.0));
+    c.lie_on_floor(vec2(there, floor + 40.0), FloorPose::Belly);
     run(&mut c, 0.2);
     assert_eq!(c.seated_on(), None, "walks there first");
     run(&mut c, 8.0);
@@ -1178,10 +1178,26 @@ fn lies_on_the_floor_and_stands_up() {
     // From a window it jumps down there.
     c.sit_on(WINDOW, vec2(1500.0, 700.0), false);
     run(&mut c, 12.0);
-    c.lie_on_floor(vec2(1200.0, floor));
+    c.lie_on_floor(vec2(1200.0, floor), FloorPose::Back);
     run(&mut c, 6.0);
     assert_eq!(c.seated_on(), Some(WindowId::FLOOR));
     assert_eq!(c.anchor, vec2(1200.0, floor));
+    assert_eq!(seen.borrow().state, BodyState::LieOnBack);
+    // Something else there needs no way.
+    for (pose, state) in [
+        (FloorPose::Meditation, BodyState::Meditate),
+        (FloorPose::Yoga, BodyState::Yoga),
+    ] {
+        c.lie_on_floor(vec2(1200.0, floor), pose);
+        assert_eq!(seen.borrow().state, state);
+        assert_eq!(c.floor_pose(), Some(pose));
+        run(&mut c, 0.5);
+    }
+    // On a window it only lies on its belly.
+    c.sit_on(WINDOW, vec2(1500.0, 700.0), true);
+    run(&mut c, 8.0);
+    assert_eq!(seen.borrow().state, BodyState::LieOnBelly);
+    assert_eq!(c.floor_pose(), None);
 }
 
 #[test]
@@ -1277,4 +1293,97 @@ fn a_target_named_again_every_frame_does_not_slow_it_down() {
     }
     let way = from.x - c.anchor.x;
     assert!(way > 300.0 * 1.5, "{way}");
+}
+
+/// Climbs a ladder at the right corner until `up` is reached.
+fn on_the_ladder(
+    up: f32,
+) -> (
+    Controller,
+    std::rc::Rc<std::cell::RefCell<crate::test_rig::Seen>>,
+) {
+    let (mut c, seen) = controller_and_rig();
+    let floor = c.space.layout.floor_at(vec2(1500.0, 900.0));
+    let edge = floor - 2.6 * c.height_px();
+    c.climb_onto(WINDOW, vec2(1500.0, edge), false, vec2(1800.0, edge), 600.0);
+    assert_eq!(c.perch.state, Perch::Ladder);
+    for _ in 0..1800 {
+        c.update(DT);
+        if c.anchor.y < floor - up * c.height_px() {
+            return (c, seen);
+        }
+    }
+    panic!("it does not get up there: {}", c.anchor);
+}
+
+#[test]
+fn climbs_a_ladder_onto_a_window() {
+    let (mut c, seen) = on_the_ladder(1.0);
+    assert_eq!(seen.borrow().state, BodyState::Climb);
+    assert!(seen.borrow().tilt < -0.1, "leans like the ladder");
+    assert!(!c.ladder_props().is_empty() && c.is_lively());
+    assert_eq!(c.seated_on(), None, "not there yet");
+    run(&mut c, 12.0);
+    assert_eq!(c.seated_on(), Some(WINDOW));
+    assert_eq!(seen.borrow().state, BodyState::Sit);
+    assert!(c.perch.state == Perch::Seated && c.ladder_props().is_empty());
+    assert!((c.seat_px() - c.perch.seat).length() < 1.0);
+    assert!(seen.borrow().tilt.abs() < 0.01 && seen.borrow().hands.2 < 0.01);
+}
+
+#[test]
+fn falls_with_the_ladder_if_the_window_goes_away() {
+    let fell = |c: &mut Controller| {
+        let floor = c.space.layout.floor_at(c.anchor);
+        let mut lost = 0;
+        for _ in 0..720 {
+            c.update(DT);
+            lost += (c.take_events().iter())
+                .filter(|e| matches!(e, Event::SupportLost(Loss::Fell)))
+                .count();
+        }
+        assert_eq!(lost, 1);
+        assert!(!c.is_seat_bound() && c.ladder_props().is_empty());
+        assert_eq!(c.anchor.y, floor);
+    };
+    // Closed.
+    let (mut c, _) = on_the_ladder(0.8);
+    c.lose_support(false);
+    assert_eq!(c.perch.state, Perch::Ladder, "the ladder has to fall first");
+    fell(&mut c);
+    // Moved away.
+    let (mut c, _) = on_the_ladder(0.8);
+    let seat = c.perch.seat;
+    c.move_seat(WINDOW, seat - vec2(900.0, 0.0));
+    fell(&mut c);
+    // A little further it only leans over more.
+    let (mut c, _) = on_the_ladder(0.8);
+    c.move_seat(WINDOW, c.perch.seat - vec2(20.0, 0.0));
+    run(&mut c, 14.0);
+    assert_eq!(c.seated_on(), Some(WINDOW));
+}
+
+#[test]
+fn needs_no_ladder_for_a_low_window() {
+    let mut c = controller();
+    let floor = c.space.layout.floor_at(vec2(1500.0, 900.0));
+    let low = floor - 0.3 * c.legs_px();
+    c.climb_onto(WINDOW, vec2(1500.0, low), false, vec2(1800.0, low), 200.0);
+    assert_eq!(c.perch.state, Perch::Approach);
+    run(&mut c, 9.0);
+    assert_eq!(c.seated_on(), Some(WINDOW));
+    assert!(c.perch.crossed && (c.anchor.y - low).abs() < 1.0);
+    // With room below it lets its legs hang down, and pulls them up again.
+    c.move_seat(WINDOW, vec2(1500.0, floor - 1.5 * c.legs_px()));
+    assert!(!c.perch.crossed);
+    c.move_seat(WINDOW, vec2(1500.0, low));
+    assert!(c.perch.crossed);
+    // Taken from the ladder.
+    let (mut c, seen) = on_the_ladder(0.6);
+    c.pick_up(c.anchor);
+    run(&mut c, 0.3);
+    assert!(seen.borrow().hands.2 < 0.01);
+    c.let_go();
+    run(&mut c, 5.0);
+    assert!(c.is_free() && c.ladder_props().is_empty());
 }

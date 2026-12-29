@@ -125,6 +125,11 @@ impl Controller {
                 self.lean.side
             }
             Perch::Seated if self.perch.lies => self.lies_towards(),
+            Perch::Ladder if self.ladder.is_on_it() => {
+                // It falls as soon as the ladder does.
+                self.ladder.loses_window();
+                return;
+            }
             state => {
                 self.leave_seat();
                 if matches!(state, Perch::Seated | Perch::Explore) {
@@ -140,6 +145,11 @@ impl Controller {
 
     pub(super) fn update_lean(&mut self, delta: f32) {
         if self.is_stumbling() {
+            return;
+        }
+        if let Some(tilt) = self.ladder.tilt() {
+            self.lean.tilt = tilt;
+            self.rig.set_tilt(tilt);
             return;
         }
         let mut tilt = 0.0;
@@ -178,7 +188,9 @@ impl Controller {
             }
         }
         if self.lean.tilt != tilt {
-            self.lean.tilt = move_toward(self.lean.tilt, tilt, delta * leaning() / SETTLES_S * 1.3);
+            // From a ladder it has further to go.
+            let speed = (leaning() / SETTLES_S * 1.3).max((self.lean.tilt.abs() - 0.15) * 4.0);
+            self.lean.tilt = move_toward(self.lean.tilt, tilt, delta * speed);
             self.rig.set_tilt(self.lean.tilt);
         }
     }

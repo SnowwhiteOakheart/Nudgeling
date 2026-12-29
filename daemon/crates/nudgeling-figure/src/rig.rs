@@ -38,6 +38,14 @@ pub enum BodyState {
     /// Lies on its back on a sofa, propped up against its arm, the feet where
     /// it faces.
     Recline,
+    /// Lies flat on its back, the feet where it faces.
+    LieOnBack,
+    /// Sits cross-legged, the hands on its knees.
+    SitCrossed,
+    /// The same with a straight back and open hands.
+    Meditate,
+    /// Goes from one yoga pose to the next.
+    Yoga,
 }
 
 /// One frame of the figure, ready to be drawn.

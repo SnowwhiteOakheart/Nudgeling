@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use glam::{Vec2, Vec3, vec3};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{Expression, LookTarget, MoodLabel, Posture, Viseme, VisemeFrame};
+use nudgeling_protocol::{
+    Expression, FloorPose, LookTarget, MoodLabel, Posture, Viseme, VisemeFrame,
+};
 
 use super::Controller;
 use super::carry::{Carry, SWING_SPEED};
@@ -372,6 +374,7 @@ impl Controller {
         // It blinks by itself on top of what is asked for.
         let time = self.gesture.time;
         let shut = (self.gesture.motion).map_or(0.0, |gesture| gesture.shuts_eyes(time));
+        let shut = shut.max(self.shuts_eyes(delta));
         let blinks = self.face.blinker.update(self.time);
         self.rig
             .set_expression("blink", blinks.max(requested).max(shut));
@@ -524,13 +527,14 @@ impl Controller {
         let eyes = self.rig.eye_position();
         let side = self.gesture.motion.map_or(0.0, |m| m.pointing_side());
         let trip_look = self.trip.trip.as_ref().and_then(|trip| trip.look);
+        let trip_look = trip_look.or(self.ladder.look().map(|at| at - self.perch.seat));
         let user = self.space.camera().position;
         let attentive = self.attentive_look(eyes, user);
         // A head that does not go all the way with the eyes.
         let mut head = None;
         let at = if side != 0.0 {
             eyes + vec3(side * 0.8, -0.05, 1.0)
-        } else if self.face.in_mirror {
+        } else if self.face.in_mirror || self.floor_pose() == Some(FloorPose::Meditation) {
             eyes + Vec3::Z
         } else if let Some(hand) = self.watched_hand(eyes) {
             hand

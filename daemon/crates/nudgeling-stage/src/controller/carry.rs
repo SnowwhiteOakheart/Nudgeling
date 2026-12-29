@@ -27,7 +27,7 @@ const GET_UP_TIME: f32 = 0.9;
 const TUMBLE_TIME: (f32, f32) = (0.8, 3.5);
 const LIES_STILL: f32 = 0.35;
 /// Losing its balance it goes over this fast (m/s).
-const TOPPLE_SPEED: f32 = 1.3;
+pub(super) const TOPPLE_SPEED: f32 = 1.3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Carry {
@@ -123,8 +123,12 @@ impl Controller {
     /// Loses its balance and falls over to `side` (-1 left, 1 right), whether
     /// it falls as a ragdoll otherwise or not.
     pub(super) fn topple(&mut self, side: f32) {
+        self.topple_with(Vec3::new(side * TOPPLE_SPEED, 0.0, 0.0));
+    }
+
+    /// The same with this speed (m/s).
+    pub(super) fn topple_with(&mut self, push: Vec3) {
         self.stop_gesture();
-        let push = Vec3::new(side * TOPPLE_SPEED, 0.0, 0.0);
         let Some(doll) = self.rig.make_ragdoll(push) else {
             return;
         };

@@ -47,12 +47,13 @@ fn sit(rng: &mut XorShift) -> IdleAction {
     match rng.next_f32() {
         roll if roll < 0.4 => IdleAction::Sit { share, seconds },
         roll => IdleAction::Lounge {
-            how: if roll < 0.62 {
-                Lounge::Belly
-            } else if roll < 0.84 {
-                Lounge::Floor
-            } else {
-                Lounge::Beside
+            how: match roll {
+                ..0.58 => Lounge::Belly,
+                ..0.74 => Lounge::Floor,
+                ..0.84 => Lounge::Beside,
+                ..0.89 => Lounge::Flat,
+                ..0.95 => Lounge::Meditation,
+                _ => Lounge::Yoga,
             },
             seconds,
         },
@@ -377,7 +378,8 @@ pub enum IdleAction {
     },
 }
 
-/// How it makes itself comfortable at a window, other than sitting on it.
+/// How it makes itself comfortable at a window or on the floor, other than
+/// sitting on an edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lounge {
     /// On its belly on the title bar, the chin in its hands.
@@ -388,6 +390,12 @@ pub enum Lounge {
     Floor,
     /// On its belly on the floor, which needs no window.
     Ground,
+    /// Flat on its back there.
+    Flat,
+    /// Cross-legged there, its eyes closed.
+    Meditation,
+    /// On a mat there, from one pose to the next.
+    Yoga,
 }
 
 /// Something it wants to do, and why.

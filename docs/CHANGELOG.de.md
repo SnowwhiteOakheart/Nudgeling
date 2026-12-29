@@ -8,6 +8,9 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Added
 
 - Deine Figur kann ein Bein und einen oder beide Arme gleichzeitig heben. Sag „Heb das linke Bein und beide Arme“ oder bitte sie um die Arme, während sie schon auf einem Bein steht.
+- Deine Figur kann sich flach auf den Rücken auf die Taskleiste legen, meditieren und auf einer kleinen Matte Yoga machen. Das tut sie ab und zu von selbst oder wenn du „Leg dich auf den Rücken“, „Meditier“ oder „Mach Yoga“ sagst.
+- Deine Figur lehnt manchmal eine Leiter an ein hohes Fenster und klettert hinauf. Schiebst du das Fenster weg, während sie auf der Leiter steht, fällt sie mitsamt der Leiter um. Du kannst auch „Kletter mit der Leiter auf ein Fenster“ sagen.
+- Deine Figur hüpft jetzt auch auf niedrige Fenster, die sie bisher nicht beachtet hat. Ist dort kein Platz für ihre Beine, setzt sie sich in den Schneidersitz.
 
 ### Fixed
 

@@ -106,6 +106,15 @@ pub struct LedgeTrip {
     from: Vec2,
 }
 
+/// How it sits with its feet this far below the edge.
+fn seated(sunk: f32) -> BodyState {
+    if sunk > 0.0 {
+        BodyState::Sit
+    } else {
+        BodyState::SitCrossed
+    }
+}
+
 impl LedgeTrip {
     /// `start_x`: where it sits now; `sunk`: feet below the edge while sitting;
     /// `depth`: length of the window's side, 0 = down to the floor.
@@ -123,7 +132,7 @@ impl LedgeTrip {
             step: Step::StandUp,
             time: 0.0,
             feet,
-            state: BodyState::Sit,
+            state: seated(sunk),
             facing: 0.0,
             lean: 0.0,
             crouch: 0.0,
@@ -141,6 +150,19 @@ impl LedgeTrip {
             sunk,
             depth: if depth > 0.0 { depth } else { f32::INFINITY },
             from: feet,
+        }
+    }
+
+    /// It came up at a corner, stands at `start_x` and goes to its seat.
+    #[must_use]
+    pub fn arrives(start_x: f32, sunk: f32, height: f32, edge_x: f32) -> Self {
+        let feet = vec2(start_x, 0.0);
+        Self {
+            step: Step::WalkBack,
+            feet,
+            state: BodyState::Idle,
+            from: feet,
+            ..Self::new(start_x, sunk, height, edge_x, 0.0, None)
         }
     }
 
@@ -313,7 +335,7 @@ impl LedgeTrip {
         self.state = if share > 0.25 {
             BodyState::Idle
         } else {
-            BodyState::Sit
+            seated(self.sunk)
         };
         self.facing = 0.0;
         // Pushes itself up with the hands beside it.

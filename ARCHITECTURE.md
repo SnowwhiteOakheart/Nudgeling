@@ -169,8 +169,8 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `push_window` / `pull_window` | start a window interaction (rect, direction, distance, duration, effort) |
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
-| `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up (§4.1) |
-| `lie_on_floor` | lie down on its belly at this spot of the floor |
+| `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up; with `ladder` (the free corner `edge` and the window's `height`) it climbs up with a ladder (§4.1) |
+| `lie_on_floor` | lie down at this spot of the floor; `pose`: `belly` (left out), `back`, `meditation` or `yoga` |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `squeeze_between` / `squeeze_ends` | two windows close in on it, with the edges on its left and right; sent again whenever one moves (§4.1) |
 | `shove_aside` | the `edge` of a dragged window pushes it `to` the left or right, until `squeeze_ends` (§4.1) |
@@ -397,7 +397,16 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   than 8 px, is minimized, maximized or closed sends `leave_seat` with `window_gone`, and `Controller::lose_support` lets it
   fall over as a ragdoll and answers `support_lost`. Standing it keeps its balance (`stumbles`, `stumble.rs`) unless the window
   goes faster than `Companion::steadiness`, which skill raises and tiredness lowers; the speed is measured over 48 ms. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
-  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on its belly on the floor or taskbar, without a window. Console `rest <belly|ground|floor|beside>`.
+  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on the floor or taskbar, without a window: on its belly, flat on its back, or on a mat
+  (`mat.rs`) to meditate or do yoga (`yoga.rs` of the figure: a list of poses, blended by time). Console
+  `rest <belly|ground|floor|beside|flat|meditation|yoga>`.
+* **Low windows:** down to 100 px above the lower screen edge it hops up. Where its legs would go through the floor it sits
+  cross-legged, and lets them hang down as soon as the window is higher. Fishing and peeking need 190 px.
+* **Ladder** (`ledge/ladder.rs`, `controller/ladder.rs` of the stage): now and then, or when asked, it climbs onto a window
+  that is at least 1.35 of its heights above the floor and has room beside a free corner (`find_ladder`). It pulls the ladder out
+  and lets it tip against the corner. The ladder is a falling rod that only the window holds: moved a little it leans over more,
+  beyond 38° it slips, pushed past upright it tips over to the other side, and without the window it falls. At about 49° the
+  figure lets go and goes on as a ragdoll with the speed it has there; the stage reports `support_lost`. Console `ladder`.
 * **A seat that is gone**: if the window it sits or lies on is closed or minimized, `Percher::drops` looks for an edge below and sends
   `sit_on_window` right after `leave_seat`; the stage catches the fall there. Only a drop by the user's hand reports `landed`.
 * **Walking** (`body/stride.rs`, `controller/locomotion.rs`): it picks up speed, brakes so that it stops exactly at its target, and brakes first before it

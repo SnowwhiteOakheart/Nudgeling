@@ -34,6 +34,7 @@ pub mod keepsakes;
 pub mod layout;
 pub mod ledge;
 pub mod light;
+pub mod mat;
 pub mod meal;
 pub mod menu_place;
 pub mod options;

@@ -22,8 +22,8 @@ use nudgeling_brain::llm::{ChatMessage, ToolCallRequest, ToolSpec};
 use nudgeling_brain::mood::{DefaultMoodEngine, MoodEngine as _};
 use nudgeling_desktop::DesktopAdapter;
 use nudgeling_protocol::{
-    Activity, CardGame, DaemonToStage, Descent, Expression, Gesture, Language, Locomotion,
-    MoodLabel, Posture, ScreenPoint, StageGame, UiLanguage,
+    Activity, CardGame, DaemonToStage, Descent, Expression, FloorPose, Gesture, Language,
+    Locomotion, MoodLabel, Posture, ScreenPoint, StageGame, UiLanguage,
 };
 use serde_json::json;
 
@@ -32,7 +32,7 @@ use crate::discretion;
 use crate::games;
 use crate::guessing::{self, Range};
 use crate::ipc::StageHub;
-use crate::life::{self, Life, SharedCompanion, StageView, Stunt};
+use crate::life::{self, Life, SharedCompanion, StageView, Stunt, TAKES_LADDER};
 use crate::noises::Noise;
 use crate::pastimes::Pastimes;
 use crate::perch::{PerchError, Percher};
@@ -100,6 +100,8 @@ pub enum Move {
     GetDown,
     /// Sits down on a window.
     Sit,
+    /// The same, up a ladder.
+    Ladder,
     /// Lies down on a window or leans against one.
     Lounge(Lounge),
     /// Chases a firefly that the pointer leads around.
@@ -264,7 +266,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 122] = [
+pub const ABILITIES: [Ability; 126] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -345,6 +347,10 @@ pub const ABILITIES: [Ability; 122] = [
     going("sit_down", Move::Sit, "setzt dich auf eine Fensterkante", "sit down on the edge of a window"),
     going("lie_on_window", Move::Lounge(Lounge::Belly), "legst dich bäuchlings auf ein Fenster und stützt das Kinn in die Hände", "lie on your belly on a window with your chin in your hands"),
     going("lie_on_floor", Move::Lounge(Lounge::Ground), "legst dich bäuchlings auf den Boden und stützt das Kinn in die Hände", "lie on your belly on the floor with your chin in your hands"),
+    going("lie_flat", Move::Lounge(Lounge::Flat), "legst dich flach auf den Rücken auf den Boden", "lie flat on your back on the floor"),
+    going("meditate", Move::Lounge(Lounge::Meditation), "setzt dich im Schneidersitz auf eine Matte und meditierst mit geschlossenen Augen", "sit cross-legged on a mat and meditate with your eyes closed"),
+    going("do_yoga", Move::Lounge(Lounge::Yoga), "machst auf einer Matte Yoga, eine Haltung nach der anderen", "do yoga on a mat, one pose after the other"),
+    going("climb_ladder", Move::Ladder, "stellst eine Leiter an ein Fenster, kletterst hinauf und setzt dich auf die Kante", "lean a ladder against a window, climb up and sit down on the edge"),
     going("lean_on_window", Move::Lounge(Lounge::Beside), "lehnst dich im Stehen lässig an die Seite eines Fensters", "lean casually against the side of a window"),
     going("sit_on_floor", Move::Lounge(Lounge::Floor), "setzt dich auf den Boden und lehnst den Rücken an ein Fenster", "sit on the floor with your back against a window"),
     pastime("read_a_book", Activity::Read, "liest eine Weile in einem Buch", "read a book for a while"),
@@ -655,8 +661,12 @@ impl Body {
         let already = Err("you are doing that already");
         match what {
             Move::Sit if self.percher.sits_upright() => already,
-            Move::Lounge(Lounge::Belly) if self.percher.lies(false) => already,
-            Move::Lounge(Lounge::Ground) if self.percher.lies(true) => already,
+            Move::Lounge(Lounge::Belly) if self.percher.lies() => already,
+            Move::Lounge(how)
+                if on_floor(how).is_some_and(|pose| self.percher.floor_pose() == Some(pose)) =>
+            {
+                already
+            }
             Move::GetDown if !self.percher.is_sitting() => {
                 Err("you are standing on the floor already")
             }
@@ -703,8 +713,23 @@ impl Body {
             self.takes_turn();
         }
         match what {
+            Move::Ladder if self.percher.is_sitting() => {
+                self.on_the_floor(|body| {
+                    if let Err(err) = body.climb_ladder(STAY) {
+                        tracing::debug!(%err, "no place for a ladder");
+                    }
+                });
+                Ok(())
+            }
+            Move::Ladder => self.climb_ladder(STAY).map(|_| ()).map_err(|err| {
+                tracing::debug!(%err, "no place for a ladder");
+                "there is no window that is high enough and has room beside it for a ladder"
+            }),
             Move::Sit => {
-                let roll = life::lock(&self.companion).roll();
+                let (roll, takes) = life::lock(&self.companion).rolls();
+                if takes < TAKES_LADDER && self.climb_ladder(STAY).is_ok() {
+                    return Ok(());
+                }
                 self.percher.sit(None, roll, STAY).map_err(|err| {
                     tracing::debug!(%err, "nowhere to sit");
                     "there is no window with a free upper edge and room above it"
@@ -740,7 +765,9 @@ impl Body {
                         Lounge::Belly => {
                             "there is no window with a free upper edge that is long enough"
                         }
-                        Lounge::Ground => "you cannot lie down right now",
+                        Lounge::Ground | Lounge::Flat | Lounge::Meditation | Lounge::Yoga => {
+                            "you cannot do that right now"
+                        }
                         Lounge::Beside | Lounge::Floor => {
                             "there is no window beside you that comes down far enough to lean on"
                         }
@@ -1106,21 +1133,32 @@ impl Body {
     /// # Errors
     /// See [`PerchError`].
     pub(crate) fn lounge(&self, how: Lounge, stay: Duration) -> Result<String, PerchError> {
+        if let Some(pose) = on_floor(how) {
+            let x = self.view().x().ok_or(PerchError::NoStage)?;
+            self.percher.lie_on_floor(x, pose, stay)?;
+            return Ok("floor".to_owned());
+        }
         let sits = match how {
             Lounge::Belly => {
                 let roll = life::lock(&self.companion).roll();
                 return self.percher.lie_down(roll, stay).map(|w| w.title);
             }
-            Lounge::Ground => {
-                let x = self.view().x().ok_or(PerchError::NoStage)?;
-                self.percher.lie_on_floor(x, stay)?;
-                return Ok("floor".to_owned());
-            }
-            Lounge::Beside => false,
             Lounge::Floor => true,
+            _ => false,
         };
         let stand = self.view().stand().ok_or(PerchError::NoStage)?;
         self.percher.lean(stand, sits, stay).map(|w| w.title)
+    }
+
+    /// Climbs onto a window with a ladder and sits there for `stay`. Returns
+    /// the title of the window.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub(crate) fn climb_ladder(&self, stay: Duration) -> Result<String, PerchError> {
+        let stand = self.view().stand().ok_or(PerchError::NoStage)?;
+        let rolls = life::lock(&self.companion).rolls();
+        (self.percher.climb_ladder(stand, rolls, stay)).map(|window| window.title)
     }
 
     /// Walks around on its window; how it gets down is up to its mood, or
@@ -1248,6 +1286,20 @@ const fn phrase(
 }
 
 const JUMP_DE: &[&str] = &["spring", "springe", "hüpf", "hüpfe", "kletter", "klettere"];
+const LADDER_DE: &[&str] = &[
+    "kletter", "klettere", "steig", "steige", "nimm", "hol", "hole", "stell", "stelle", "lehn",
+    "lehne", "benutz", "benutze",
+];
+const LADDERING_DE: &[&str] = &[
+    "klettern",
+    "hochklettern",
+    "steigen",
+    "nehmen",
+    "holen",
+    "stellen",
+    "lehnen",
+    "benutzen",
+];
 const JUMPING_DE: &[&str] = &["springen", "hüpfen", "klettern"];
 const LIFT_DE: &[&str] = &["heb", "hebe", "streck", "strecke", "nimm", "reck", "recke"];
 const LIFTING_DE: &[&str] = &[
@@ -1336,6 +1388,17 @@ const GO_SCREEN_EN: &[&str] = &[
 const LYING_DE: &[&str] = &["legen", "hinlegen"];
 const FLOOR_DE: &[&str] = &["boden", "fußboden", "taskleiste", "startleiste"];
 const FLOOR_EN: &[&str] = &["floor", "ground", "taskbar"];
+/// What it does on the floor without any window.
+const fn on_floor(how: Lounge) -> Option<FloorPose> {
+    match how {
+        Lounge::Ground => Some(FloorPose::Belly),
+        Lounge::Flat => Some(FloorPose::Back),
+        Lounge::Meditation => Some(FloorPose::Meditation),
+        Lounge::Yoga => Some(FloorPose::Yoga),
+        Lounge::Belly | Lounge::Beside | Lounge::Floor => None,
+    }
+}
+
 /// Not while it sits, lies or leans.
 const fn needs_the_floor(gesture: Gesture) -> bool {
     matches!(
@@ -1375,6 +1438,12 @@ const GERMAN: &[Phrase] = &[
     phrase("right_screen", GO_SCREEN_DE, GOING_SCREEN_DE, &[SCREEN_DE, &["rechts", "rechten"]]),
     phrase("next_screen", GO_SCREEN_DE, GOING_SCREEN_DE, &[SCREEN_DE, &["nächsten", "nächster", "anderen", "zweiten"]]),
     phrase("next_screen", &["wechsel", "wechsle"], &["wechseln"], &[SCREEN_DE]),
+    phrase("climb_ladder", LADDER_DE, LADDERING_DE, &[&["leiter"]]),
+    phrase("meditate", &["meditier", "meditiere"], &["meditieren"], &[]),
+    phrase("meditate", MAKE_DE, MAKING_DE, &[&["meditation"]]),
+    phrase("meditate", &["setz", "setze"], &["setzen"], &[&["schneidersitz", "lotussitz"]]),
+    phrase("do_yoga", MAKE_DE, MAKING_DE, &[&["yoga", "joga"]]),
+    phrase("lie_flat", &["leg", "lege"], LYING_DE, &[&["dich"], &["rücken", "flach"]]),
     phrase("lie_on_floor", &["leg", "lege"], LYING_DE, &[&["dich"], FLOOR_DE]),
     phrase("lie_on_window", &["leg", "lege"], LYING_DE, &[&["dich"], &["bauch", "fenster", "fensterrand", "titelleiste"]]),
     phrase("backflip", MAKE_DE, MAKING_DE, &[BACKFLIP_DE]),
@@ -1532,6 +1601,9 @@ const JUMP_EN: &[&str] = &["jump", "hop", "climb"];
 /// In English command and infinitive are the same word.
 #[rustfmt::skip]
 const ENGLISH: &[Phrase] = &[
+    phrase("climb_ladder", &["climb", "use", "take"], &["climb", "use", "take"], &[&["ladder"]]),
+    phrase("meditate", &["meditate"], &["meditate"], &[]),
+    phrase("do_yoga", &["do", "practice", "practise"], &["do", "practice", "practise"], &[&["yoga"]]),
     phrase("backflip", MAKE_EN, MAKE_EN, &[&["backflip", "backflips"]]),
     phrase("backflip", MAKE_EN, MAKE_EN, &[FLIP_EN, &["back", "backward", "backwards"]]),
     Phrase { most: 3, ..phrase("backflip", &["backflip"], &["backflip"], &[]) },
@@ -1637,6 +1709,7 @@ const ENGLISH: &[Phrase] = &[
     phrase("watch_television", &["sit", "lie", "lay"], &["sit", "lie", "lay"], &[&["sofa", "couch"]]),
     phrase("sit_on_floor", &["sit"], &["sit"], &[&["floor", "ground"]]),
     phrase("lean_on_window", &["lean"], &["lean"], &[&["window", "against", "on"]]),
+    phrase("lie_flat", &["lie", "lay"], &["lie", "lay"], &[&["back", "flat"]]),
     phrase("lie_on_floor", &["lie", "lay"], &["lie", "lay"], &[FLOOR_EN]),
     phrase("lie_on_window", &["lie", "lay"], &["lie", "lay"], &[&["belly", "stomach", "tummy", "window", "windows"]]),
     Phrase { most: 3, ..phrase("lie_on_window", &["lie", "lay"], &[], &[&["down"]]) },
@@ -2045,6 +2118,14 @@ mod tests {
             ("Kannst du dich auf das Fenster legen?", "lie_on_window"),
             ("Leg dich auf die Taskleiste", "lie_on_floor"),
             ("Leg dich bitte mit dem Bauch auf den Boden", "lie_on_floor"),
+            ("Leg dich flach auf den Boden", "lie_flat"),
+            ("Kannst du dich auf den Rücken legen?", "lie_flat"),
+            ("Meditier mal ein bisschen", "meditate"),
+            ("Setz dich in den Schneidersitz", "meditate"),
+            ("Mach mal Yoga", "do_yoga"),
+            ("Kannst du Joga machen?", "do_yoga"),
+            ("Kletter mit der Leiter auf ein Fenster", "climb_ladder"),
+            ("Stell eine Leiter ans Fenster", "climb_ladder"),
             ("Steh auf", "get_down"),
             ("Schau fern", "watch_television"),
             ("Kannst du Fernsehen gucken?", "watch_television"),
@@ -2170,6 +2251,11 @@ mod tests {
             ("Can you lie down on the window?", "lie_on_window"),
             ("Lie down on the taskbar", "lie_on_floor"),
             ("Lie on your belly on the floor", "lie_on_floor"),
+            ("Lie flat on the floor", "lie_flat"),
+            ("Lie on your back", "lie_flat"),
+            ("Can you meditate?", "meditate"),
+            ("Do some yoga", "do_yoga"),
+            ("Climb onto the window with a ladder", "climb_ladder"),
             ("Catch the firefly!", "chase_firefly"),
             ("Watch some TV", "watch_television"),
             ("Can you watch a movie?", "watch_television"),
@@ -2285,7 +2371,8 @@ mod tests {
                 answer => answer,
             };
             assert_eq!(answer, Answer::Does, "{name}");
-            assert!(body.percher.lies(on_floor), "{name}");
+            let lies = body.percher.floor_pose() == Some(FloorPose::Belly);
+            assert_eq!((lies, body.percher.lies()), (on_floor, !on_floor), "{name}");
         }
     }
 
@@ -2315,7 +2402,7 @@ mod tests {
         *body.stage.lock().expect("lock") = StageView::at(screen, 900, false);
         let mut after = async |moves: &[Move]| {
             body.percher
-                .lie_on_floor(900, Duration::from_secs(600))
+                .lie_on_floor(900, FloorPose::Belly, Duration::from_secs(600))
                 .expect("lies");
             for what in moves {
                 assert_eq!(body.does(*what), Ok(()));

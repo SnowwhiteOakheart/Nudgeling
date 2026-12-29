@@ -5,6 +5,7 @@
 mod carry;
 mod face;
 mod gesture;
+mod ladder;
 mod lean;
 mod locomotion;
 mod peek;
@@ -101,6 +102,7 @@ pub struct Controller {
     carry: carry::Carrying,
     perch: perch::Perching,
     trip: trip::Exploring,
+    ladder: ladder::Laddering,
     riding: ride::Riding,
     lean: lean::Leaning,
     peek: peek::Peeking,
@@ -153,6 +155,7 @@ impl Controller {
             carry: carry::Carrying::default(),
             perch: perch::Perching::default(),
             trip: trip::Exploring::default(),
+            ladder: ladder::Laddering::default(),
             riding: ride::Riding::default(),
             lean: lean::Leaning::default(),
             peek: peek::Peeking::default(),

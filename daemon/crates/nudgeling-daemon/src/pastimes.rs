@@ -207,10 +207,12 @@ impl Pastimes {
             self.percher.leave();
         }
         let mut begun = Some(Instant::now());
-        if Pastime::of(activity).needs_window && !self.percher.has_arrived() {
-            if !self.percher.is_sitting() {
+        // The line hangs down from there: a low window will not do.
+        let has_seat = self.percher.has_arrived() && self.percher.has_legroom();
+        if Pastime::of(activity).needs_window && !has_seat {
+            if !self.percher.is_sitting() || !self.percher.has_legroom() {
                 let stay = length + WAY_TO_THE_SEAT + PACK_UP;
-                let sits = self.percher.sit(None, 0.5, stay);
+                let sits = self.percher.sit_with_legroom(0.5, stay);
                 if was_busy {
                     self.hub.send(DaemonToStage::StopActivity);
                 }

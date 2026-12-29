@@ -3,6 +3,7 @@
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
 use nudgeling_figure::rig::{Prop, PropShape};
+use nudgeling_protocol::FloorPose;
 
 use crate::controller::Controller;
 use crate::geom::smoothstep;
@@ -52,6 +53,13 @@ pub fn props(c: &Controller, evening: f32) -> Vec<Prop> {
 
 fn spots(c: &Controller, height: f32) -> Vec<Spot> {
     let to_side = |x: f32| vec2(x * height, 0.0);
+    let is_upright = match c.floor_pose() {
+        Some(FloorPose::Yoga) => return feet(c, height),
+        pose => pose == Some(FloorPose::Meditation),
+    };
+    if is_upright {
+        return vec![(c.anchor, vec2(0.27, 0.035), 1.0)];
+    }
     if c.lies_on_window() {
         let ahead = c.lies_towards();
         return vec![(c.anchor + to_side(ahead * 0.06), vec2(0.4, 0.035), 1.0)];

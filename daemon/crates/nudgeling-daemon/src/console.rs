@@ -30,7 +30,9 @@ commands:
            touch_nose|finger_to_lips|touch_cheeks|touch_ears|cover_eyes|touch_head|
            touch_belly|touch_shoulders|touch_knees|hands_on_hips|thumbs_up|victory>
   sit [title...]                            sit down on a window
+  ladder                                    climb onto a window with a ladder
   rest <belly|ground|floor|beside>          lie on a window or the floor, or sit or stand against its side
+  rest <flat|meditation|yoga>               do that on the floor
   stand                                     get up from it
   peek                                      hide behind a window and look over it
   corner                                    look in from a corner with a giant head
@@ -132,6 +134,8 @@ pub enum ConsoleCommand {
     Nudges(Option<bool>),
     /// Lie down on a window or lean against one.
     Lounge(Lounge),
+    /// Climb onto a window with a ladder.
+    Ladder,
     /// Hide behind a window and peek over its edge.
     Peek,
     /// Play with an icon of the desktop.
@@ -280,8 +284,14 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["ground"] => Lounge::Ground,
             ["floor"] => Lounge::Floor,
             ["beside"] => Lounge::Beside,
-            _ => return err("usage: rest <belly|ground|floor|beside>"),
+            ["flat"] => Lounge::Flat,
+            ["meditation"] => Lounge::Meditation,
+            ["yoga"] => Lounge::Yoga,
+            _ => {
+                return err("usage: rest <belly|ground|floor|beside|flat|meditation|yoga>");
+            }
         }),
+        "ladder" => ConsoleCommand::Ladder,
         "peek" => ConsoleCommand::Peek,
         "icon" => ConsoleCommand::Icon,
         "corner" => ConsoleCommand::Corner,
@@ -605,6 +615,11 @@ mod tests {
             parse("rest floor").expect("ok"),
             Some(ConsoleCommand::Lounge(Lounge::Floor))
         );
+        assert_eq!(
+            parse("rest yoga").expect("ok"),
+            Some(ConsoleCommand::Lounge(Lounge::Yoga))
+        );
+        assert_eq!(parse("ladder").expect("ok"), Some(ConsoleCommand::Ladder));
         assert!(parse("rest").is_err());
         assert_eq!(parse("icon").expect("ok"), Some(ConsoleCommand::Icon));
         assert_eq!(parse("corner").expect("ok"), Some(ConsoleCommand::Corner));

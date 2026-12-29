@@ -327,6 +327,9 @@ fn evening(time: &ZonedDateTime, is_dark: bool) -> f32 {
     (most * STEPS).round() / STEPS
 }
 
+/// How often it takes a ladder to get onto a window, where there is room.
+pub(crate) const TAKES_LADDER: f32 = 0.3;
+
 /// Where an avatar stands and how large it is, desktop pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stand {
@@ -3637,9 +3640,24 @@ impl Life {
         self.body().lounge(how, stay)
     }
 
+    /// Climbs onto a window with a ladder and sits there for `stay`. Returns
+    /// the title of the window.
+    ///
+    /// # Errors
+    /// See [`PerchError`].
+    pub fn climb_ladder(&self, stay: Duration) -> Result<String, PerchError> {
+        self.body().climb_ladder(stay)
+    }
+
     /// Sits down on a window, or stretches if there is none to sit on.
     fn sit_down(&self, share: f32, seconds: u16) -> bool {
         let stay = Duration::from_secs(u64::from(seconds));
+        if lock(&self.companion).roll() < TAKES_LADDER
+            && let Ok(window) = self.climb_ladder(stay)
+        {
+            tracing::info!(window, seconds, "climbs a ladder");
+            return true;
+        }
         match self.percher.sit(None, share, stay) {
             Ok(window) => {
                 tracing::info!(window = %window.id, seconds, "sits down on a window");

@@ -1602,6 +1602,7 @@ fn shaken_on_its_window_it_holds_on_and_falls_off() {
         window,
         seat: seat(0),
         lies: false,
+        ladder: None,
     });
     run(&mut stage, 12.0);
     assert_eq!(stage.controller.seated_on(), Some(window));
@@ -1645,7 +1646,12 @@ fn lies_down_where_it_sits() {
     stage.on_connected();
     run(&mut stage, 0.5);
     let (window, seat) = (WindowId(3), ScreenPoint::new(900, 700));
-    let sit = |lies| DaemonToStage::SitOnWindow { window, seat, lies };
+    let sit = |lies| DaemonToStage::SitOnWindow {
+        window,
+        seat,
+        lies,
+        ladder: None,
+    };
     stage.on_message(sit(false));
     run(&mut stage, 12.0);
     assert!(!stage.controller.lies_on_window());
@@ -1655,6 +1661,7 @@ fn lies_down_where_it_sits() {
     assert_eq!(to_point(stage.controller.anchor), seat);
     stage.on_message(DaemonToStage::LieOnFloor {
         at: ScreenPoint::new(900, 1000),
+        pose: nudgeling_protocol::FloorPose::Belly,
     });
     run(&mut stage, 6.0);
     assert_eq!(stage.controller.seated_on(), Some(WindowId::FLOOR));

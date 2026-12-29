@@ -13,14 +13,14 @@ use nudgeling_protocol::{
     AudioUse, BallRole, BallState, BallThrow, BeatKind, BlossomColor, BoardMoment, BoardResult,
     Card, CardAct, CardGame, CardHand, CardMove, CardOutcome, CardPick, CardPlayer, CardSeat,
     CardTable, CardWish, CarryState, CatchItem, CharadesPick, ChaseState, DaemonToStage, Descent,
-    DiaryPage, DropUse, Expression, FigureVoice, Film, FirstItem, FirstPhoto, FoleySound, Food,
-    FriendBoard, FriendSide, Gesture, Hand, HandCard, HandstandState, HideState,
-    HorizontalDirection, InterruptReason, Keepsake, KeyUse, Language, Locomotion, LookTarget, Loss,
-    MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat, NeedBars, NoteLook,
-    OneLeg, OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride, ScreenPoint,
-    ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem, SpeechBeat,
-    StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind, TouchZone,
-    UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
+    DiaryPage, DropUse, Expression, FigureVoice, Film, FirstItem, FirstPhoto, FloorPose,
+    FoleySound, Food, FriendBoard, FriendSide, Gesture, Hand, HandCard, HandstandState, HideState,
+    HorizontalDirection, InterruptReason, Keepsake, KeyUse, LadderPlace, Language, Locomotion,
+    LookTarget, Loss, MakesRoom, MemoryItem, MoodLabel, MoodSnapshot, MouseButton, MusicBeat,
+    NeedBars, NoteLook, OneLeg, OnlineFigure, OpenSheet, Paint, Posture, QuietHours, Rank, Ride,
+    ScreenPoint, ScreenRect, Shake, SheetItem, SheetPart, SheetWish, Show, Shown, SkillItem,
+    SpeechBeat, StageGame, StageToDaemon, Suit, TalkItem, TaskItem, Thing, Together, TouchKind,
+    TouchZone, UiLanguage, Viseme, VisemeFrame, VoiceProblem, VoiceState, WeatherProblem, WindowId,
     WindowInteraction, WornAt,
 };
 use serde_json::{Value, json};
@@ -1366,6 +1366,7 @@ fn sitting_on_windows() {
             window,
             seat,
             lies: false,
+            ladder: None,
         },
         json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}}),
     );
@@ -1417,15 +1418,38 @@ fn sitting_on_windows() {
             window,
             seat,
             lies: true,
+            ladder: None,
         },
         json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300}, "lies": true}),
+    );
+    let edge = ScreenPoint::new(900, 300);
+    assert_daemon(
+        &DaemonToStage::SitOnWindow {
+            window,
+            seat,
+            lies: false,
+            ladder: Some(LadderPlace { edge, height: 500 }),
+        },
+        json!({"type": "sit_on_window", "window": 4242, "seat": {"x": 640, "y": 300},
+            "ladder": {"edge": {"x": 900, "y": 300}, "height": 500}}),
     );
     assert_daemon(
         &DaemonToStage::LieOnFloor {
             at: ScreenPoint { x: 640, y: 1040 },
+            pose: FloorPose::Belly,
         },
         json!({"type": "lie_on_floor", "at": {"x": 640, "y": 1040}}),
     );
+    for (pose, name) in [
+        (FloorPose::Back, "back"),
+        (FloorPose::Meditation, "meditation"),
+        (FloorPose::Yoga, "yoga"),
+    ] {
+        assert_daemon(
+            &DaemonToStage::LieOnFloor { at: seat, pose },
+            json!({"type": "lie_on_floor", "at": {"x": 640, "y": 300}, "pose": name}),
+        );
+    }
     for (sits, wire) in [
         (
             false,

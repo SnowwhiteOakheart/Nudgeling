@@ -41,6 +41,7 @@ use crate::interaction::{Interaction, Phase};
 use crate::keepsakes::Keepsakes;
 use crate::layout::{Layout, Screen};
 use crate::light::Ambience;
+use crate::mat::Mat;
 use crate::meal::Meal;
 use crate::menu_place::MenuPlace;
 use crate::options::Options;
@@ -147,6 +148,7 @@ pub struct Stage {
     caress: Caress,
     emotes: Emotes,
     keepsakes: Keepsakes,
+    mat: Mat,
     light: Ambience,
     photos: Photos,
     shove: Shove,
@@ -249,6 +251,7 @@ impl Stage {
             caress: Caress::default(),
             emotes: Emotes::default(),
             keepsakes: Keepsakes::default(),
+            mat: Mat::default(),
             light: Ambience::default(),
             photos: Photos::default(),
             shove: Shove::default(),
@@ -430,6 +433,7 @@ impl Stage {
         }
         props.extend(self.rig().props());
         props.extend_from_slice(self.controller.props());
+        props.extend_from_slice(self.controller.ladder_props());
         props.extend_from_slice(self.pastime.props());
         props.extend_from_slice(self.bedtime.props());
         self.board.draw(&self.controller, &mut props);
@@ -443,6 +447,7 @@ impl Stage {
         props.extend(self.dice.props(&self.controller));
         props.extend(weather_props::props(&self.controller));
         props.extend(self.keepsakes.props(&self.controller));
+        props.extend(self.mat.props(&self.controller));
         props.extend(self.light.props(&self.controller));
         // In bed and leaning in from a corner it stands nowhere, and in a door
         // it stands further back.
@@ -1196,6 +1201,7 @@ impl Stage {
             && !self.doorway.is_crossing()
             && !self.game.is_playing();
         self.keepsakes.update(delta, has_room, c);
+        self.mat.update(delta, c);
         let reads = has_room && self.pastime.is_reading();
         self.light.update(delta, reads);
         self.light.shine(self.pastime.screen_light());
@@ -1235,6 +1241,7 @@ impl Stage {
             || self.relay.is_playing()
             || self.corner.is_playing()
             || self.keepsakes.is_moving()
+            || self.mat.is_moving()
             || self.light.is_changing()
             || self.groove.is_playing()
             || self.bedtime.is_lively();

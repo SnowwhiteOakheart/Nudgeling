@@ -3,9 +3,10 @@
 
 use std::collections::VecDeque;
 
-use glam::{Vec2, vec2};
+use glam::{Vec2, Vec3, vec2};
 use nudgeling_protocol::{Ride, Shake};
 
+use super::carry::TOPPLE_SPEED;
 use super::perch::Perch;
 use super::{Controller, Event};
 use crate::geom::move_toward;
@@ -199,10 +200,15 @@ impl Controller {
 
     /// Loses its balance where it is, also up on a window.
     pub fn falls_over(&mut self, side: f32) {
+        self.falls_with(Vec3::new(side * TOPPLE_SPEED, 0.0, 0.0));
+    }
+
+    /// Falls off with this speed (m/s).
+    pub(super) fn falls_with(&mut self, push: Vec3) {
         self.walk.is_moving = false;
         self.perch.state = Perch::None;
         self.rig.set_facing(0.0);
-        self.topple(side);
+        self.topple_with(push);
         if !self.is_carried() {
             self.fall_to_floor();
         }

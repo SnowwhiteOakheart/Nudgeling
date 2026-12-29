@@ -2,12 +2,12 @@
 
 use glam::{Vec2, vec2};
 use nudgeling_figure::rig::BodyState;
-use nudgeling_protocol::{Locomotion, WindowId};
+use nudgeling_protocol::{FloorPose, Locomotion, WindowId};
 
 use super::carry::Carry;
 use super::{Controller, Event};
 use crate::body::carry_physics::SIDE_MARGIN;
-use crate::geom::smoothstep;
+use crate::geom::{move_toward, smoothstep};
 
 /// Let go above a window it lands this close to its seat, or hops there.
 const SEAT_NEAR_PX: f32 = 4.0;
@@ -29,6 +29,8 @@ const GRIP_DEPTH: f32 = 0.06;
 pub(super) const SEAT_FACING: f32 = 0.22;
 /// Lying it is seen from the side.
 const LYING_FACING: f32 = 0.86;
+/// Meditating it closes its eyes within this time (s).
+const EYES_CLOSE_S: f32 = 1.2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(super) enum Perch {
@@ -48,6 +50,8 @@ pub(super) enum Perch {
     Peek,
     /// Leans against its side or is on the way there (`lean.rs`).
     Lean,
+    /// Gets up with a ladder or is on the way there (`ladder.rs`).
+    Ladder,
 }
 
 impl Perch {
@@ -65,6 +69,12 @@ pub(super) struct Perching {
     pub seat: Vec2,
     /// On its belly instead of sitting.
     pub lies: bool,
+    /// What it does on the floor.
+    pub pose: FloorPose,
+    /// Sits cross-legged: there is no room for its legs below the edge.
+    pub crossed: bool,
+    /// How far its eyes are closed for that.
+    pub eyes: f32,
     /// When the window it sits on last moved.
     pub moved_at: f64,
     pub jump_from: Vec2,
@@ -83,6 +93,9 @@ impl Default for Perching {
             window: WindowId(0),
             seat: Vec2::ZERO,
             lies: false,
+            pose: FloorPose::Belly,
+            crossed: false,
+            eyes: 0.0,
             moved_at: f64::NEG_INFINITY,
             jump_from: Vec2::ZERO,
             jump_time: 0.0,
@@ -101,7 +114,7 @@ impl Controller {
             self.drop_onto(window, seat);
             return;
         }
-        if self.busy || self.is_carried() {
+        if self.busy || self.is_carried() || self.ladder.is_tipping() {
             return;
         }
         self.stop_gesture();
@@ -111,6 +124,7 @@ impl Controller {
         self.perch.window = window;
         self.perch.seat = seat;
         self.perch.lies = lies;
+        self.perch.crossed = self.is_low(seat);
         if is_there {
             // It only lies down there, or sits up.
             self.sit();
@@ -129,12 +143,14 @@ impl Controller {
         self.start_moving(seat, Locomotion::Walk, speed);
     }
 
-    /// Lies down on the floor near `at`, from a window as well.
-    pub fn lie_on_floor(&mut self, at: Vec2) {
+    /// Lies down on the floor near `at` or does yoga there, from a window as
+    /// well.
+    pub fn lie_on_floor(&mut self, at: Vec2, pose: FloorPose) {
         // In the air it has other worries.
-        if self.is_carried() {
+        if self.busy || self.is_carried() {
             return;
         }
+        self.perch.pose = pose;
         let floor = self.space.layout.floor_at(at);
         self.sit_on(WindowId::FLOOR, vec2(at.x, floor), true);
     }
@@ -144,6 +160,7 @@ impl Controller {
         self.perch.window = window;
         self.perch.seat = seat;
         self.perch.lies = false;
+        self.perch.crossed = self.is_low(seat);
         self.perch.jump_from = self.anchor;
         if self.carry.state == Carry::Tumbling {
             self.carry.state = Carry::Falling;
@@ -179,11 +196,23 @@ impl Controller {
     }
 
     /// From the seat down to the feet. Lying down there is nothing below it.
-    fn seat_drop(&self) -> Vec2 {
-        if self.perch.lies && self.perch.state != Perch::None {
+    pub(super) fn seat_drop(&self) -> Vec2 {
+        if (self.perch.lies || self.perch.crossed) && self.perch.state != Perch::None {
             return Vec2::ZERO;
         }
-        vec2(0.0, self.rig.seat_height() * self.space.pixels_per_meter())
+        vec2(0.0, self.legs_px())
+    }
+
+    /// Length of its legs below a seat.
+    pub(super) fn legs_px(&self) -> f32 {
+        self.rig.seat_height() * self.space.pixels_per_meter()
+    }
+
+    /// Its legs would go through the floor if they hung down from `seat`.
+    fn is_low(&self, seat: Vec2) -> bool {
+        // Not to and fro where it is just enough.
+        let needs = if self.perch.crossed { 1.08 } else { 1.0 };
+        self.space.layout.floor_at(seat) - seat.y < needs * self.legs_px()
     }
 
     /// The user moved the window.
@@ -192,8 +221,15 @@ impl Controller {
             return;
         }
         self.seat_moved(self.perch.seat, seat);
+        let way = seat - self.perch.seat;
         self.perch.seat = seat;
         self.perch.moved_at = self.time;
+        let is_low = self.is_low(seat);
+        if self.perch.state == Perch::Seated && is_low != self.perch.crossed {
+            self.perch.crossed = is_low;
+            self.rig.set_body_state(self.seated_state());
+        }
+        self.ladder_moves(way);
         if self.perch.state == Perch::Approach && self.walk.is_moving {
             self.walk.target.x = self
                 .space
@@ -242,7 +278,7 @@ impl Controller {
     /// Still walks below or beside its window.
     #[must_use]
     pub fn is_on_the_way(&self) -> bool {
-        self.perch.state == Perch::Approach || self.perch.state == Perch::Lean
+        matches!(self.perch.state, Perch::Approach | Perch::Lean) || self.is_below_ladder()
     }
 
     /// Root position with the seat at its place.
@@ -264,7 +300,7 @@ impl Controller {
         self.rig.set_hand_targets(left, right, weight);
     }
 
-    fn jump(&mut self) {
+    pub(super) fn jump(&mut self) {
         self.walk.is_moving = false;
         self.perch.leaps = self.perch.state == Perch::Seated;
         self.perch.climbs = self.hang_anchor().y < self.anchor.y - 1.0;
@@ -277,6 +313,7 @@ impl Controller {
     }
 
     pub(super) fn update_perch(&mut self, delta: f32) {
+        self.update_ladder(delta);
         self.update_trip(delta);
         self.update_peek(delta);
         if self.perch.hands_on_edge
@@ -375,10 +412,10 @@ impl Controller {
     pub(super) fn sit(&mut self) {
         self.perch.state = Perch::Seated;
         let is_from_left = self.perch.jump_from.x <= self.perch.seat.x;
-        let facing = if self.perch.lies {
-            LYING_FACING
-        } else {
-            SEAT_FACING
+        let facing = match self.seated_state() {
+            BodyState::LieOnBelly | BodyState::LieOnBack => LYING_FACING,
+            BodyState::Meditate | BodyState::Yoga => 0.0,
+            _ => SEAT_FACING,
         };
         self.rig
             .set_facing(if is_from_left { facing } else { -facing });
@@ -386,14 +423,40 @@ impl Controller {
     }
 
     const fn seated_state(&self) -> BodyState {
-        if self.perch.lies {
-            BodyState::LieOnBelly
-        } else {
-            BodyState::Sit
+        if !self.perch.lies {
+            return if self.perch.crossed {
+                BodyState::SitCrossed
+            } else {
+                BodyState::Sit
+            };
+        }
+        match self.perch.pose {
+            FloorPose::Back if self.is_floor_seat() => BodyState::LieOnBack,
+            FloorPose::Meditation if self.is_floor_seat() => BodyState::Meditate,
+            FloorPose::Yoga if self.is_floor_seat() => BodyState::Yoga,
+            _ => BodyState::LieOnBelly,
         }
     }
 
-    /// Lies on its belly on a window or on the floor.
+    const fn is_floor_seat(&self) -> bool {
+        self.perch.window.0 == WindowId::FLOOR.0
+    }
+
+    /// What it does on the floor, once it is there.
+    #[must_use]
+    pub fn floor_pose(&self) -> Option<FloorPose> {
+        (self.lies_on_window() && self.is_floor_seat()).then_some(self.perch.pose)
+    }
+
+    /// How far its eyes are closed because it meditates.
+    pub(super) fn shuts_eyes(&mut self, delta: f32) -> f32 {
+        let is_in = self.floor_pose() == Some(FloorPose::Meditation);
+        let to = if is_in { 1.0 } else { 0.0 };
+        self.perch.eyes = move_toward(self.perch.eyes, to, delta / EYES_CLOSE_S);
+        smoothstep(0.0, 1.0, self.perch.eyes)
+    }
+
+    /// Lies on a window or on the floor, or does something else there.
     #[must_use]
     pub fn lies_on_window(&self) -> bool {
         self.perch.lies && self.perch.state == Perch::Seated
