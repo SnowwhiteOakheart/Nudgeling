@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 ### Added
 
 - Your companion now sleeps in pajamas, with a teddy bear in its arm. It puts them on before it fetches the bed, and in the morning it changes back in a little cloud. This also works with figures of your own if their file keeps skin and clothes apart; otherwise they sleep in what they wear.

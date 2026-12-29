@@ -5,6 +5,8 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-29
+
 ### Added
 
 - Deine Figur schläft jetzt im Schlafanzug und mit einem Teddybären im Arm. Sie zieht ihn an, bevor sie das Bett holt, und morgens zieht sie sich in einer kleinen Wolke wieder um. Das klappt auch bei eigenen Figuren, wenn ihre Datei Haut und Kleidung trennt; sonst schlafen sie in dem, was sie anhaben.
