@@ -227,8 +227,19 @@ impl Hands {
             Self::Behind => hips + Vec3::new(out * 0.025, 0.03, -0.1) * height,
             Self::OnHip | Self::OnHips => hips + Vec3::new(out * 0.105, 0.045, 0.02) * height,
             Self::Crossed => crossed_arm(is_left, hips, height),
-            Self::Folded => hips + Vec3::new(out * 0.018, 0.0, 0.095) * height,
+            Self::Folded => {
+                // The right one lies on the back of the left one.
+                let ahead = if is_left { 0.112 } else { 0.133 };
+                hips + Vec3::new(out * 0.045, 0.02, ahead) * height
+            }
         }
+    }
+
+    /// Where fingers and palm of [`Self::Folded`] point: down to the other side
+    /// and to the body.
+    pub(crate) fn folded_aim(is_left: bool) -> (Vec3, Vec3) {
+        let fingers = Vec3::new(-side(is_left), -0.75, 0.45).normalize();
+        (fingers, Vec3::NEG_Z)
     }
 
     pub(crate) fn elbow_pole(self, is_left: bool) -> Vec3 {
@@ -283,5 +294,18 @@ mod tests {
             posture.hand_weight == 0.0,
             "frees its hands for other things"
         );
+    }
+
+    #[test]
+    fn folded_hands_lie_on_each_other_and_not_in_each_other() {
+        let at = |is_left| Hands::Folded.target(is_left, Vec3::ZERO, 1.0);
+        let (left, right) = (at(true), at(false));
+        assert!(left.x > 0.03 && right.x < -0.03, "wrists apart");
+        assert!(right.z > left.z + 0.015, "one before the other");
+        for is_left in [true, false] {
+            let (fingers, palm) = Hands::folded_aim(is_left);
+            assert!(fingers.x * at(is_left).x < 0.0, "to the other side");
+            assert!(fingers.y < 0.0 && palm.z < 0.0, "down, palms to the body");
+        }
     }
 }

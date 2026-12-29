@@ -187,6 +187,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some(scene) => (true, scene.to_owned()),
             None => (false, name),
         };
+        // "large_<scene>": twice as tall, to see the hands.
+        let (is_large, name) = match name.strip_prefix("large_") {
+            Some(scene) => (true, scene.to_owned()),
+            None => (false, name),
+        };
         println!("{name}");
         // "ring_low", "ring_small": the screen of a small notebook with large and with small texts.
         let monitor = if name.contains("_low") || name.contains("_small") {
@@ -209,6 +214,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             scene_options.guest = true;
         }
         let mut s = Scene::new(&scene_options, monitor, wgpu::PowerPreference::LowPower)?;
+        if is_large {
+            s.tell(json!({"type": "stage_settings", "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
+                "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
+                "barge_in": false, "needs_name": false}))?;
+            s.play(1.0);
+        }
         let window = json!({"x": 700, "y": 600, "width": 700, "height": 300});
         // "menu_en", "album_en", "figure_en": in English, for the documents.
         let is_english = matches!(name.as_str(), "menu_en" | "album_en" | "figure_en");

@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Fixed
 
+- When your companion stands there with its hands together, one hand now lies on the other. Before, they were stuck in each other and looked twisted.
 - If you ask for a card game while your companion talks to its visitor, it asks you to wait a moment. The two finish sooner, and it tells you when the game begins. Before, it called for cards and then went on talking.
 - Your companion and its visitor no longer ask each other the same question several times.
 - Wide skirts and dresses lie on the body when your companion lies down. Before, they stood up like a big belly.

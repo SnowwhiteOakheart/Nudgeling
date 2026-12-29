@@ -359,6 +359,12 @@ impl Ik {
                     let fingers = turn * fingers.normalize();
                     aim_hand(skeleton, is_left, fingers, turn * palm, weight);
                 }
+                if hands == Hands::Folded {
+                    let (fingers, palm) = Hands::folded_aim(is_left);
+                    aim_hand(skeleton, is_left, fingers, palm, weight);
+                    self.fingers
+                        .apply(skeleton, is_left, &fingers::SOFT, weight);
+                }
             }
         }
     }

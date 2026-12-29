@@ -16,6 +16,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Fixed
 
+- Steht deine Figur mit den Händen vor dem Körper da, liegt jetzt eine Hand auf der anderen. Vorher steckten sie ineinander und sahen verdreht aus.
 - Möchtest du Karten spielen, während deine Figur mit ihrem Besuch redet, bittet sie dich, einen Moment zu warten. Die beiden kommen schneller zum Ende, und sie sagt Bescheid, wenn es losgeht. Vorher rief sie zu den Karten und redete dann einfach weiter.
 - Deine Figur und ihr Besuch stellen sich nicht mehr mehrmals dieselbe Frage.
 - Weite Röcke und Kleider liegen am Körper an, wenn deine Figur sich hinlegt. Vorher standen sie hoch wie ein dicker Bauch.
