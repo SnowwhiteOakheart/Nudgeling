@@ -273,6 +273,20 @@ topics! {
     UserHappy,
     /// The user is bored.
     UserBored,
+    /// It is tired, and what helps.
+    NeedRest,
+    /// It is hungry, and what helps.
+    NeedFood,
+    /// It wants attention, and what helps.
+    NeedCloseness,
+    /// It wants to play, and what helps.
+    NeedPlay,
+    /// It wants to see something new, and what helps.
+    NeedCuriosity,
+    /// It misses nothing.
+    NeedNothing,
+    /// It is full and does not want to eat.
+    NotHungry,
     /// The user is hungry.
     UserHungry,
     /// The user is ill.

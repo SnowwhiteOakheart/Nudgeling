@@ -3303,6 +3303,7 @@ async fn stage_event_loop(ctx: Ctx) {
                 }
             }
             StageToDaemon::AvatarTouched { touch, zone } => ctx.life.touched(touch, zone),
+            StageToDaemon::FoodOffered { food } => ctx.life.offered(food),
             StageToDaemon::AvatarFed { food } => ctx.life.fed(food),
             StageToDaemon::SeatShaken { how } => ctx.life.shaken(how),
             StageToDaemon::Dropped { path } => {
@@ -3581,8 +3582,10 @@ async fn closet_loop(ctx: Ctx, mut wishes: tokio::sync::mpsc::UnboundedReceiver<
         let Some(Order { piece, on, done }) = wish else {
             return;
         };
-        if let Err(err) = ctx.change_clothes(piece, on).await {
-            tracing::warn!("clothes not changed: {err:#}");
+        match ctx.change_clothes(piece, on).await {
+            // It talks about it anyway.
+            Ok(()) => ctx.life.looks_different(),
+            Err(err) => tracing::warn!("clothes not changed: {err:#}"),
         }
         // Whoever asked may be gone.
         let _ = done.send(());

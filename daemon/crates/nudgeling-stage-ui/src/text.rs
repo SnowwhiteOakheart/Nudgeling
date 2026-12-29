@@ -284,7 +284,12 @@ texts! {
     StartWithSystem: "Mit Windows starten", "Start with Windows";
     StartWithSystemHelp: "Ist gleich da, wenn du dich anmeldest.", "Is there as soon as you sign in.";
     Rest: "Energie", "Energy";
-    Fullness: "Satt", "Fed";
+    Hunger: "Hunger", "Hunger";
+    RestNeed: "Wie ausgeruht die Figur ist. Schlafen, eine Tasse Tee oder Fernsehen auf dem Sofa helfen.", "How rested the figure is. Sleep, a cup of tea or television on the sofa help.";
+    HungerNeed: "Voll heißt satt. Gib ihr einen Apfel, Kuchen oder ein Onigiri. Ist sie satt, lehnt sie auch mal ab.", "Full means it is not hungry. Give it an apple, cake or a rice ball. If it is full, it may say no.";
+    ClosenessNeed: "Streicheln und miteinander reden.", "Pet it and talk with it.";
+    FunNeed: "Spielt zusammen: Schere, Stein, Papier, Verstecken, Ball oder Karten.", "Play together: rock paper scissors, hide and seek, ball or cards.";
+    CuriosityNeed: "Abwechslung. Zieh ihr etwas anderes an, seht zusammen einen Film, trag sie an einen anderen Platz, spiel mit ihr oder erzähl ihr etwas. Lesen hilft auch.", "Variety. Give it something else to wear, watch a film together, carry it to another place, play with it or tell it something. Reading helps, too.";
     Closeness: "Nähe", "Closeness";
     Fun: "Spaß", "Fun";
     Curiosity: "Neues", "Novelty";

@@ -2079,13 +2079,14 @@ impl Life {
         self.hub.send(DaemonToStage::PlayGesture { gesture });
     }
 
+    /// It changed its clothes because the user asked for it.
+    pub fn looks_different(&self) {
+        lock(&self.companion).looks_different(Now::at(&ZonedDateTime::now()));
+    }
+
     /// The user gave it something to wear.
     pub fn dressed(&self) {
-        let reaction = {
-            let mut companion = lock(&self.companion);
-            companion.first(Now::at(&ZonedDateTime::now()), First::Dressed);
-            companion.remarks(Topic::WearsNew)
-        };
+        let reaction = lock(&self.companion).dressed(Now::at(&ZonedDateTime::now()));
         self.react(reaction);
     }
 
@@ -2254,6 +2255,17 @@ impl Life {
         self.react(reaction);
         if blushes && !self.is_hidden() {
             self.hub.send(BLUSH);
+        }
+    }
+
+    /// The user offers it a snack: it takes it or says no.
+    pub fn offered(&self, food: Food) {
+        let now = Now::at(&ZonedDateTime::now());
+        self.lock_initiative().attention(now.ms);
+        let declines = lock(&self.companion).offered(now, food);
+        match declines {
+            Some(reaction) => self.react(reaction),
+            None => self.hub.send(DaemonToStage::TakeFood { food }),
         }
     }
 
@@ -2960,6 +2972,7 @@ impl Life {
                     .or_else(|| companion.take_break_hint(now))
                     .or_else(|| companion.take_complaint(now))
                     .or_else(|| companion.take_rematch(now))
+                    .or_else(|| companion.take_need(now))
                     .or_else(|| companion.take_wish(now));
                 if reaction.is_none() && lively && doing != Some(Activity::Sleep) {
                     reaction = companion

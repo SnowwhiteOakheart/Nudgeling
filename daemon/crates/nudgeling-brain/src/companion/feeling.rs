@@ -109,11 +109,9 @@ impl Feeling {
         match self {
             Self::Exhausted => Topic::Starving,
             Self::Offended | Self::Mood(MoodLabel::Grumpy) => Topic::FeelGrumpy,
-            Self::Lacks(Need::Food) => Topic::FeelHungry,
-            Self::Lacks(Need::Rest)
-            | Self::Busy(Activity::Sleep)
-            | Self::Mood(MoodLabel::Sleepy) => Topic::FeelSleepy,
-            Self::Lacks(_) | Self::Mood(MoodLabel::Bored) => Topic::FeelBored,
+            Self::Lacks(need) => need.topic(),
+            Self::Busy(Activity::Sleep) | Self::Mood(MoodLabel::Sleepy) => Topic::FeelSleepy,
+            Self::Mood(MoodLabel::Bored) => Topic::FeelBored,
             Self::Busy(_) | Self::Mood(MoodLabel::Calm) => Topic::FeelCalm,
             Self::Pleased(_) | Self::Mood(_) => Topic::FeelHappy,
         }

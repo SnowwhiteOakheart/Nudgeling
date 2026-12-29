@@ -2000,6 +2000,14 @@ fn avatar_fed() {
             &StageToDaemon::AvatarFed { food },
             json!({"type": "avatar_fed", "food": name}),
         );
+        assert_stage(
+            &StageToDaemon::FoodOffered { food },
+            json!({"type": "food_offered", "food": name}),
+        );
+        assert_daemon(
+            &DaemonToStage::TakeFood { food },
+            json!({"type": "take_food", "food": name}),
+        );
     }
 }
 

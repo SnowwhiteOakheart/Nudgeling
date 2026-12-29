@@ -1,6 +1,8 @@
 time|qué hora es|dime la hora|sabes qué hora es
 date|qué día es hoy|qué fecha es hoy|a cuántos estamos
 how_are_you|cómo estás|qué tal|cómo te sientes|cómo te va
+needs|qué necesitas|necesitas algo|te falta algo
+hungry|tienes hambre|quieres comer algo
 can_do|qué sabes hacer|qué puedes hacer|ayuda
 joke|cuéntame un chiste|sabes un chiste|hazme reír
 story|cuéntame una historia|cuéntame algo|cuéntame un cuento

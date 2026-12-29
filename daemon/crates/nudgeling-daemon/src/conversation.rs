@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use futures_util::StreamExt;
 use jiff::ZonedDateTime;
 use nudgeling_brain::companion::character::Trait;
-use nudgeling_brain::companion::{Now, lines};
+use nudgeling_brain::companion::{Now, lines, needs};
 use nudgeling_brain::llm::{
     ChatMessage, ChatRequest, ContentPart, LlmChunk, LlmProvider, Role, ToolCallRequest,
 };
@@ -1492,6 +1492,9 @@ impl Conversation {
         prompt.push_str(prompts.pick(CONTEXT_GUIDE, CONTEXT_GUIDE_EN));
         prompt.push_str(prompts.pick(LENGTH_GUIDE, LENGTH_GUIDE_EN));
         prompt.push_str(&feeling::guide(language));
+        if self.companion.is_some() {
+            prompt.push_str(needs::guide(prompts));
+        }
         if let Some(tools) = &self.tools {
             prompt.push_str(prompts.pick(TOOL_GUIDE, TOOL_GUIDE_EN));
             let specs = tools.specs();

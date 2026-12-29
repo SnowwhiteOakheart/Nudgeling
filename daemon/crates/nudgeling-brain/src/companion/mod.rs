@@ -108,6 +108,15 @@ const COMPLAINS_EVERY_MS: i64 = 30 * 60_000;
 /// Share of answers that come out of its character, with a trait at its
 /// strongest.
 const CHARACTER_SHARE: f32 = 0.6;
+/// From this hunger on it eats whatever it gets; below it may turn food down.
+const PECKISH: f32 = 0.2;
+/// Offered something again within this time, it gives in.
+const INSISTS_MS: i64 = 3 * 60_000;
+/// It does not begin with what it misses.
+const FIRST_NEED_MS: i64 = 10 * 60_000;
+/// Between two needs it speaks of, and until it speaks of the same one again.
+const NEEDS_EVERY_MS: i64 = 40 * 60_000;
+const SAME_NEED_MS: i64 = 3 * 3_600_000;
 /// Away for so many days it takes it personally.
 const LONG_AWAY_DAYS: i64 = 4;
 /// Strict needs: what neglect costs the bond.
@@ -298,6 +307,12 @@ pub struct Companion {
     /// A wish came true and it has not said so yet.
     granted: bool,
     next_complaint_ms: i64,
+    /// Not before this it says what it misses.
+    next_need_ms: i64,
+    /// The needs it spoke of and when.
+    told_needs: Vec<(Need, i64)>,
+    /// When it turned food down.
+    declined_ms: Option<i64>,
     next_thought_ms: i64,
     /// Its last question and when it asked.
     asked: Option<(About, i64)>,
@@ -349,6 +364,9 @@ impl Companion {
             asked_posture: None,
             granted: false,
             next_complaint_ms: now.ms + COMPLAINS_EVERY_MS,
+            next_need_ms: now.ms + FIRST_NEED_MS,
+            told_needs: Vec::new(),
+            declined_ms: None,
             next_thought_ms: now.ms + FIRST_THOUGHT_MS,
             asked: None,
             skill_up: None,
@@ -753,6 +771,50 @@ impl Companion {
         }
     }
 
+    /// The user holds out something to eat. `None`: it takes it. Full it may
+    /// say no, but not twice in a row, and not to what it wished for.
+    pub fn offered(&mut self, now: Now, food: Food) -> Option<Reaction> {
+        self.user_active(now);
+        let insists =
+            (self.declined_ms.take()).is_some_and(|at| (0..INSISTS_MS).contains(&(now.ms - at)));
+        let hunger = self.state.needs.levels.food;
+        let is_wanted = self.wish(now) == Some(Wish::Snack(food));
+        // A cup of tea always fits in, and while it sulks food is a way to make up.
+        if insists || is_wanted || food.is_drink() || hunger >= PECKISH || self.is_sulking(now) {
+            return None;
+        }
+        let taste = self.temperament().taste(food, &self.state.meals);
+        let tempts = if taste == Taste::Favorite { 0.5 } else { 1.0 };
+        let chance = (0.85 - 0.5 * hunger / PECKISH) * tempts;
+        if self.rng.next_f32() >= chance {
+            return None;
+        }
+        self.declined_ms = Some(now.ms);
+        self.postpone_idle(now);
+        Some(Reaction {
+            face: Some((Expression::Relaxed, 2500)),
+            gesture: Some(Gesture::ShakeHead),
+            line: Some(self.words(Topic::NotHungry)),
+            ..Reaction::default()
+        })
+    }
+
+    /// What it says when asked whether it is hungry.
+    pub fn says_if_hungry(&mut self) -> String {
+        let is_hungry = self.state.needs.levels.food >= PECKISH;
+        self.words(if is_hungry {
+            Topic::FeelHungry
+        } else {
+            Topic::NotHungry
+        })
+    }
+
+    /// What it says when asked what it needs.
+    pub fn says_what_it_needs(&mut self) -> String {
+        let need = self.state.needs.felt(self.temperament(), self.strict);
+        self.words(need.map_or(Topic::NeedNothing, Need::topic))
+    }
+
     /// It ate a snack from the user.
     pub fn fed(&mut self, now: Now, food: Food) -> Reaction {
         self.user_active(now);
@@ -826,6 +888,8 @@ impl Companion {
             self.dirty = true;
         }
         if drop_px < HARD_LANDING_PX {
+            // The view is different here.
+            self.state.needs.happened(now, Happening::Surprised);
             return Reaction::default();
         }
         self.state.needs.happened(now, Happening::Dropped);
@@ -960,6 +1024,49 @@ impl Companion {
             },
             ..Reaction::default()
         })
+    }
+
+    /// It says what it misses and what the user can do about it, if a need is
+    /// strong and it has not spoken of it for a while.
+    pub fn take_need(&mut self, now: Now) -> Option<Reaction> {
+        if now.ms < self.next_need_ms
+            || !self.user_present(now)
+            || self.asleep_since.is_some()
+            || self.wish(now).is_some()
+        {
+            return None;
+        }
+        let need = self.state.needs.felt(self.temperament(), self.strict)?;
+        // Strict needs have words of their own, see `take_complaint`.
+        if self.strict && matches!(need, Need::Food | Need::Closeness) {
+            return None;
+        }
+        self.told_needs
+            .retain(|(_, at)| (0..SAME_NEED_MS).contains(&(now.ms - at)));
+        if self.told_needs.iter().any(|(told, _)| *told == need) {
+            return None;
+        }
+        self.told_needs.push((need, now.ms));
+        self.next_need_ms = now.ms + NEEDS_EVERY_MS;
+        let line = self.words(need.topic());
+        Some(Reaction {
+            face: Some((Expression::Relaxed, 4000)),
+            line: Some(self.flavored(line)),
+            ..Reaction::default()
+        })
+    }
+
+    /// It has something new to wear.
+    pub fn dressed(&mut self, now: Now) -> Reaction {
+        self.first(now, First::Dressed);
+        self.looks_different(now);
+        self.remarks(Topic::WearsNew)
+    }
+
+    /// It wears something else than before, which is a change.
+    pub fn looks_different(&mut self, now: Now) {
+        self.state.needs.happened(now, Happening::Surprised);
+        self.dirty = true;
     }
 
     /// Its joy about a wish that came true, once.
@@ -1289,6 +1396,9 @@ impl Companion {
         if activity == Activity::Tea {
             self.state.needs.eased(Need::Food, 0.1 * share);
         }
+        if activity == Activity::Television {
+            self.state.needs.eased(Need::Curiosity, 0.5 * share);
+        }
     }
 
     /// How long it wants to do `activity` this time, in seconds.
@@ -1557,6 +1667,77 @@ mod tests {
     }
 
     #[test]
+    fn full_it_turns_food_down_but_not_for_long() {
+        let now = Now::at(&time(2, 14, 0));
+        let later = |s: i64| Now::at(&(&time(2, 14, 0) + s.seconds()));
+        let mut c = companion(&time(2, 14, 0));
+        for _ in 0..50 {
+            c.state.needs.levels.food = 0.5;
+            assert_eq!(c.offered(now, Food::Cake), None, "hungry it eats");
+        }
+        c.state.needs.levels.food = 0.0;
+        let mut declined = 0;
+        for i in 0..100 {
+            let at = i * 600;
+            assert_eq!(c.offered(later(at), Food::Tea), None, "tea always fits in");
+            if let Some(no) = c.offered(later(at), Food::Cake) {
+                assert!(no.line.is_some() && no.gesture == Some(Gesture::ShakeHead));
+                assert_eq!(c.offered(later(at + 5), Food::Cake), None, "gives in");
+                declined += 1;
+            }
+        }
+        assert!((60..100).contains(&declined), "{declined}");
+        c.state.wishes.wants(now.ms, Wish::Snack(Food::Cake));
+        for _ in 0..50 {
+            assert_eq!(c.offered(now, Food::Cake), None, "it wished for it");
+        }
+    }
+
+    #[test]
+    fn says_what_it_misses_now_and_then() {
+        let start = time(2, 12, 0);
+        let mut c = companion(&start);
+        let mut told = Vec::new();
+        for m in 0..180 {
+            let now = Now::at(&(&start + m.minutes()));
+            c.user_active(now);
+            c.state.needs.levels = needs::Levels {
+                rest: 0.1,
+                curiosity: 1.0,
+                closeness: 0.1,
+                play: if m < 60 { 0.1 } else { 5.0 },
+                food: 0.1,
+            };
+            if let Some(line) = c.take_need(now).and_then(|r| r.line) {
+                let is_about = |topic| lines::of(Language::De).all_about(topic).contains(&line);
+                assert!(
+                    is_about(Topic::NeedCuriosity) || is_about(Topic::NeedPlay),
+                    "{line}"
+                );
+                told.push(m);
+            }
+        }
+        assert_eq!(told, [10, 60], "each of them once");
+    }
+
+    #[test]
+    fn the_user_can_give_it_something_new() {
+        let now = Now::at(&time(2, 14, 0));
+        let mut c = companion(&time(2, 14, 0));
+        let mut eased = |deed: &mut dyn FnMut(&mut Companion)| {
+            c.state.needs.levels.curiosity = 1.0;
+            deed(&mut c);
+            assert!(c.state.needs.levels.curiosity < 0.9);
+        };
+        eased(&mut |c| drop(c.dressed(now)));
+        eased(&mut |c| drop(c.landed(now, 0, None)));
+        eased(&mut |c| c.talked(now));
+        eased(&mut |c| c.played(now));
+        eased(&mut |c| c.pastime_over(Activity::Television, 1.0));
+        eased(&mut |c| c.pastime_over(Activity::Read, 1.0));
+    }
+
+    #[test]
     fn the_model_knows_what_the_user_gave_it() {
         let mut c = companion(&time(2, 14, 0));
         assert!(!c.prompt_note(&time(2, 14, 0)).contains("Vom Nutzer"));
@@ -1776,6 +1957,8 @@ mod tests {
         assert_eq!(
             c.prompt_note(&start),
             "It is Monday, 2026-03-02, 14:05. You two are new to each other (day 1 together). \
+             Your needs in percent (100 = met): energy 80, hunger 80 (100 = full), closeness 70, \
+             fun 60, novelty 50. \
              Alarms and timers running now (the time left is exact, do not work it out or \
              guess): No. 1, today at 14:30, „Tee“, 25 min left."
         );

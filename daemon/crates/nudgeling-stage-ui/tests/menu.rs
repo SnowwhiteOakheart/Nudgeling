@@ -525,7 +525,7 @@ fn timers_and_the_pomodoro() {
 fn needs_are_named_for_screen_readers() {
     // Right below the wheel as well, without another click.
     for h in [open(input(), Page::Album), ring(input(), &[])] {
-        for bar in ["Energie: 80 %", "Satt: 12 %", "Neues: 100 %"] {
+        for bar in ["Energie: 80 %", "Hunger: 12 %", "Neues: 100 %"] {
             h.get_by_label(bar);
         }
         h.get_by_label("Wunsch: ein Stück Kuchen");

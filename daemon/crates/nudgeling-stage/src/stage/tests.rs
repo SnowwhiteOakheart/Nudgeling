@@ -606,14 +606,14 @@ fn ring_and_menu_take_turns() {
 #[test]
 fn eats_what_the_user_gives() {
     let mut stage = stage();
-    stage.on_ui(UiEvent::FoodChosen(Food::Apple));
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Apple });
     run(&mut stage, 0.5);
     let food = stage.ui().food.expect("holds it");
     assert!(food.left == 1.0 && stage.ui().figure.contains(food.center));
     run(&mut stage, 1.0);
     let bitten = stage.ui().food.expect("still there");
     assert!(bitten.rect().size().x < food.rect().size().x);
-    // Tea instead: only that counts. The cup stays whole, what is in it goes.
+    // Tea instead, with its mouth full it does not argue: only that counts. The cup stays whole, what is in it goes.
     stage.on_ui(UiEvent::FoodChosen(Food::Tea));
     run(&mut stage, 0.2);
     let full = stage.ui().food.expect("a cup");
@@ -630,6 +630,21 @@ fn eats_what_the_user_gives() {
         told(&mut stage),
         [StageToDaemon::AvatarFed { food: Food::Tea }]
     );
+}
+
+#[test]
+fn asks_the_daemon_whether_it_wants_to_eat() {
+    let food = Food::Cake;
+    let mut stage = stage();
+    stage.on_connected();
+    let _ = told(&mut stage);
+    stage.on_ui(UiEvent::FoodChosen(food));
+    run(&mut stage, 0.5);
+    assert!(stage.ui().food.is_none(), "not without a yes");
+    assert!(told(&mut stage).contains(&StageToDaemon::FoodOffered { food }));
+    stage.on_message(DaemonToStage::TakeFood { food });
+    run(&mut stage, 0.5);
+    assert!(stage.ui().food.is_some(), "it takes it");
 }
 
 #[test]
@@ -935,7 +950,7 @@ fn moves_a_real_figure() {
             && bounds.contains(stage.controller.anchor - vec2(0.0, 5.0))
             && stage.camera().view_proj().is_finite()
     };
-    stage.on_ui(UiEvent::FoodChosen(Food::Cake));
+    stage.on_message(DaemonToStage::TakeFood { food: Food::Cake });
     run(&mut stage, 1.0);
     let food = stage.ui().food.expect("eats");
     let figure = stage.ui().figure;

@@ -1,6 +1,8 @@
 time|wie spät ist es|wie viel uhr haben wir|sag mir die uhrzeit|weißt du wie spät es ist
 date|welcher tag ist heute|welches datum haben wir|den wievielten haben wir heute
 how_are_you|wie geht es dir|wie fühlst du dich|na wie läuft's bei dir|was macht die laune|geht es dir gut|bist du gut drauf
+needs|was brauchst du|fehlt dir etwas|was fehlt dir|was würde dir jetzt guttun|welche bedürfnisse hast du
+hungry|hast du hunger|bist du hungrig|bist du satt|möchtest du etwas essen
 can_do|was kannst du alles|was für sachen kannst du|womit kannst du mir helfen|was soll ich dich fragen
 joke|erzähl mir einen witz|kennst du einen witz|bring mich zum lachen|sag was lustiges
 story|erzähl mir eine geschichte|erzähl mir was|kennst du eine geschichte|weißt du was interessantes|erzähl mir was spannendes

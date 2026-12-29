@@ -99,8 +99,9 @@ a will of its own, but gives in when you ask again.
 
 ![The album beside Snowwhite shows friendship, mood, needs and the diary.](images/menu.png)
 
-* **Needs and moods.** Energy, hunger, closeness, fun and curiosity change over the day and decide what it feels like doing. It cannot starve
-  unless you switch on strict needs.
+* **Needs and moods.** Energy, hunger, closeness, fun and curiosity change over the day and decide what it feels like doing. It tells you
+  when it misses something and what helps; ask “What do you need?” or point at a bar in the album. When it is full it may turn food down. It
+  cannot starve unless you switch on strict needs.
 * **A character that grows:** cheeky, cocky, proud, moody, affectionate or shy. Every figure starts with its own, and how you treat it shapes it over weeks.
 * **Friendship** grows with the time you spend together and unlocks accessories. Skills such as fishing get better with practice.
 * **An album** collects your first times together, some with a small picture of the figure, and in the evening it writes a few sentences into its diary.

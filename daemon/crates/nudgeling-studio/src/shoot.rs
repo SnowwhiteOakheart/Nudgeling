@@ -612,7 +612,9 @@ impl<'a> Shot<'a> {
             "wheel" => self.actors[0].stage.on_ui(UiEvent::RingWanted),
             "food" => {
                 let food = serde_json::from_value(json!(word(action, 2)?))?;
-                self.actors[0].stage.on_ui(UiEvent::FoodChosen(food));
+                self.actors[0]
+                    .stage
+                    .on_message(nudgeling_protocol::DaemonToStage::TakeFood { food });
             }
             "camera" | "tall" => {
                 let is_mine = (what == "tall") == (self.shape == Shape::Tall);

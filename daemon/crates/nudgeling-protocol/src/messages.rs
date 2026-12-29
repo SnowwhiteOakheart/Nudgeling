@@ -274,6 +274,12 @@ pub enum DaemonToStage {
         gesture: Gesture,
     },
 
+    /// It takes what the user offered ([`StageToDaemon::FoodOffered`]).
+    TakeFood {
+        /// What.
+        food: Food,
+    },
+
     /// Greet the friend who stands beside the avatar. Both get the same place,
     /// so their hands meet there.
     GreetFriend {
@@ -1902,6 +1908,13 @@ pub enum StageToDaemon {
         touch: TouchKind,
         /// Where.
         zone: TouchZone,
+    },
+
+    /// The user holds out a snack. Answered with [`DaemonToStage::TakeFood`] if
+    /// it wants it, otherwise it says no.
+    FoodOffered {
+        /// What.
+        food: Food,
     },
 
     /// The avatar finished a snack that the user gave it.

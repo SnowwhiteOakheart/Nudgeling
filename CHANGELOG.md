@@ -10,9 +10,13 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Cards are really played now: your companion gathers and shuffles them, deals one after the other, takes cards from the stock with its hand and lays them on the pile. In Blackjack it hands out every card and turns its hidden one over. With “Quiet sounds” on you hear it too.
 - You can change the card game in the middle of a round, in the menu or by saying “Let's switch to Blackjack”. Your companion stays on the sofa, gathers the cards and deals anew.
+- Your companion tells you when it misses something and what you can do about it. Ask “What do you need?”, or point at one of the five bars in the album to read what helps.
+- Novelty is variety, and you can now give it: other clothes, a film together, another place on the screen, a game or a talk.
+- When it is full, your companion sometimes turns food down. If you offer it again right away, it gives in.
 
 ### Changed
 
+- The need “Fed” is now called “Hunger”. A full bar still means that it is not hungry.
 - Movements pass over into each other: if your companion breaks off a gesture, lets go of something or loses its hold, it no longer jumps into the next pose. It turns to you before it waves, bows, cheers or plays rock, paper, scissors.
 - Rock, paper, scissors is held up where you can see it, with the fingers of the scissors spread. Nodding, sighing and circling the shoulders are easier to see, and the arms swing more softly when it hops or cheers.
 - Going from the sofa to the armchair or back, it gets up first and the old seat disappears before the new one comes. Before, the seats were swapped in an instant while it lay there. From the sofa it also gets up before it goes to bed.

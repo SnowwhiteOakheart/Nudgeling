@@ -196,6 +196,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `clocks` | the alarms with their ids and how the pomodoro stands, for the menu; after connecting and on change |
 | `everyday` | appointments, until when a meeting lasts, and the switches `morning_summary`, `evening_chat`, `stays_on_monitor`, `in_public`, `still_in_public`, for the menu; after connecting and on change |
 | `music` | the beat of the music that is playing (`period_ms`, `next_ms`), every 2 s; without `beat` it is over. The stage keeps the beat itself in between (`groove.rs`) |
+| `take_food` | it takes the snack of `food_offered` and eats it |
 | `lower_leg` | puts the raised leg down; without it the figure falls over in the end |
 | `play_ball` | it throws the ball; `skill` says how well it catches (`ball.rs`) |
 | `fitness` | how well it does acrobatics by now (`skill`); after connecting and on change |
@@ -294,6 +295,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `wear_thing` | the user chose one of `things`; choosing an accessory takes it off |
 | `request_dances` | the user wants the optional dances; the daemon shows source, size and licence and loads them only after a click on yes (`dance_pack.rs`, checked by SHA-256, kept in `<data>/dances`) |
 | `request_online_figures` / `load_figure` | the user opened the page with more figures / wants one: the daemon fetches the list of `otakusoul-data`, asks with size, maker and licence, loads the file into `<data>/avatars` and answers with `avatar` (`more_figures.rs`). Only single `.vrm` files from below that address without an adult mark count, checked by size and SHA-256; redirects are not followed |
+| `food_offered` | the user chose a snack (`apple`, `cake`, `onigiri`, `tea`); answered by `take_food`, or it says no because it is full. Without a daemon, or while it eats, the stage serves it at once |
 | `avatar_fed` | snack from the menu (`apple`, `cake`, `onigiri`, `tea`), sent once it is eaten up |
 | `confirmation_answered` | yes or no to `ask_confirmation`; `for_session`: until the program ends |
 | `change_settings` | switches changed in the menu (`nudgeling-stage-ui`); only the changed ones, sliders once the user pauses, answered by `stage_settings` |
@@ -813,10 +815,13 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   With `morning_summary` the first greeting of a day also tells appointments and open tasks (`News::day`), so nobody is greeted twice.
 * **Evening chat** (`routine.rs`, only with `evening_chat`): asks once in the evening how the day was; the answer is a fact for the diary page.
 * **Habits**: usual arrival time, favourite spot on the floor, favourite thing to do.
-* **Needs**: rest, curiosity, closeness, play grow over time and pick what it does by itself
+* **Needs**: rest, curiosity, closeness, play, food grow over time and pick what it does by itself
   (gesture, stroll or pastime), paced by `initiative_drive`. Its temperament (see Character)
   shifts them. They also pull at the mood, and a need only shrinks if
-  the action really happened. The menu shows them with a feeling and its reason.
+  the action really happened. The menu shows them with a feeling and its reason, and says under the pointer what helps.
+  It names a strong need itself and what the user can do about it (`take_need`, at most every 40 minutes, the same one every
+  3 hours), answers “What do you need?”, and the language model gets all levels (`Needs::prompt_note`) and what eases them
+  (`needs::guide`; what stands there must really ease the need). Full, it may turn food down (`Companion::offered`).
 * **Character** (`character.rs`, lines in `lines/character/`): six traits (cheeky, cocky, proud, moody, affectionate, shy) per figure file.
   Each has an origin, made for the bundled figures and drawn from a checksum of the file name for all others, and a stored shift.
   What the user does (`Lesson`) moves them a little, at most 0.04 a day and 0.6 in all; foods and pastimes grow on it too. The temperament

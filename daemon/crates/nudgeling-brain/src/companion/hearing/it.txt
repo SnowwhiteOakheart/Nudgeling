@@ -1,6 +1,8 @@
 time|che ore sono|che ora è|dimmi l'ora
 date|che giorno è oggi|qual è la data di oggi|quanti ne abbiamo oggi
 how_are_you|come stai|come va|come ti senti|tutto bene
+needs|di cosa hai bisogno|ti serve qualcosa|ti manca qualcosa
+hungry|hai fame|vuoi mangiare qualcosa
 can_do|cosa sai fare|cosa puoi fare|aiuto
 joke|raccontami una barzelletta|sai una barzelletta|fammi ridere
 story|raccontami una storia|raccontami qualcosa

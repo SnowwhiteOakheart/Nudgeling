@@ -694,14 +694,11 @@ impl Stage {
                 }
                 self.outgoing.push(message);
             }
-            UiEvent::FoodChosen(food) => {
-                // A meal before ends first.
-                self.corner.cancel(&mut self.controller);
-                self.controller.stop_gesture();
-                self.ball.stop(&mut self.controller, &mut self.outgoing);
-                self.handle_events();
-                self.meal.serve(food, &mut self.controller);
+            // Whether it wants it knows the daemon. With its mouth full it does not argue.
+            UiEvent::FoodChosen(food) if self.ui.online && !self.controller.is_eating() => {
+                self.outgoing.push(StageToDaemon::FoodOffered { food });
             }
+            UiEvent::FoodChosen(food) => self.serve(food),
             UiEvent::HideAndSeekWanted => self.start_game(StageGame::HideAndSeek),
             UiEvent::Inspect(target) => self.look_into(target),
             UiEvent::FigureChosen(file) => {
@@ -717,6 +714,16 @@ impl Stage {
             UiEvent::OpenDataFolder => self.requests.push(Request::OpenFolder(data_dir())),
             UiEvent::QuitWanted => self.beg_to_stay(),
         }
+    }
+
+    /// It eats or drinks this now.
+    fn serve(&mut self, food: nudgeling_protocol::Food) {
+        // A meal before ends first.
+        self.corner.cancel(&mut self.controller);
+        self.controller.stop_gesture();
+        self.ball.stop(&mut self.controller, &mut self.outgoing);
+        self.handle_events();
+        self.meal.serve(food, &mut self.controller);
     }
 
     /// What the menu wants to know about a file or a content folder; without

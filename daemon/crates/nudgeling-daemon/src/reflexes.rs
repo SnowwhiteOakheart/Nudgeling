@@ -1082,6 +1082,8 @@ impl Reflexes {
             "song" => Order::Song,
             "weather" => Order::Weather,
             "how_are_you" => Order::HowAreYou,
+            "needs" => Order::Needs,
+            "hungry" => Order::Hungry,
             "pomodoro_on" => Order::Pomodoro(true),
             "pomodoro_off" => Order::Pomodoro(false),
             "coin" => return Some(self.threw(&Throw::coin()?).line),
@@ -1149,6 +1151,8 @@ impl Reflexes {
                 let feeling = companion.feeling(Now::at(now), label, None);
                 companion.words(feeling.topic())
             }
+            Order::Needs => life::lock(&self.companion).says_what_it_needs(),
+            Order::Hungry => life::lock(&self.companion).says_if_hungry(),
             Order::Song => {
                 let song = self.song().take();
                 song.map_or_else(
@@ -1402,6 +1406,9 @@ enum Order {
     /// How the weather is or will be.
     Weather,
     HowAreYou,
+    /// What it needs.
+    Needs,
+    Hungry,
     Say(Topic),
 }
 
@@ -1593,6 +1600,33 @@ fn hear(text: &str) -> Option<Order> {
         ),
         (Order::Say(Topic::Joke), &["witz", "joke"]),
         (
+            Order::Needs,
+            &[
+                "was brauchst du",
+                "brauchst du was",
+                "brauchst du etwas",
+                "brauchst du irgendwas",
+                "was fehlt dir",
+                "fehlt dir was",
+                "fehlt dir etwas",
+                "deine bedürfnisse",
+                "what do you need",
+                "do you need anything",
+                "do you need something",
+                "your needs",
+            ],
+        ),
+        (
+            Order::Hungry,
+            &[
+                "bist du hungrig",
+                "hast du hunger",
+                "bist du satt",
+                "are you hungry",
+                "are you full",
+            ],
+        ),
+        (
             Order::HowAreYou,
             &[
                 "wie geht",
@@ -1600,13 +1634,10 @@ fn hear(text: &str) -> Option<Order> {
                 "alles gut",
                 "alles klar",
                 "bist du müde",
-                "bist du hungrig",
-                "hast du hunger",
                 "how are you",
                 "how do you feel",
                 "are you okay",
                 "are you tired",
-                "are you hungry",
             ],
         ),
     ];
@@ -2175,6 +2206,9 @@ mod tests {
             ("Do I need an umbrella today?", Order::Weather),
             ("Wie geht's dir?", Order::HowAreYou),
             ("How are you?", Order::HowAreYou),
+            ("Was brauchst du gerade?", Order::Needs),
+            ("Do you need anything?", Order::Needs),
+            ("Hast du Hunger?", Order::Hungry),
             ("Was kannst du?", Order::Say(Topic::CanDo)),
             ("Erzähl mir einen Witz", Order::Say(Topic::Joke)),
             ("Hallo!", Order::Say(Topic::Hello)),

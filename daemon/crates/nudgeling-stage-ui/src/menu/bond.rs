@@ -52,17 +52,17 @@ pub(super) fn inner_life(ui: &mut egui::Ui, view: &View<'_>, inner: &InnerLife) 
 /// A small bar for each of its needs, in one line.
 pub(crate) fn needs(ui: &mut egui::Ui, view: &View<'_>, needs: NeedBars) {
     let bars = [
-        (T::Rest, needs.rest),
-        (T::Fullness, needs.food),
-        (T::Closeness, needs.closeness),
-        (T::Fun, needs.play),
-        (T::Curiosity, needs.curiosity),
+        (T::Rest, T::RestNeed, needs.rest),
+        (T::Hunger, T::HungerNeed, needs.food),
+        (T::Closeness, T::ClosenessNeed, needs.closeness),
+        (T::Fun, T::FunNeed, needs.play),
+        (T::Curiosity, T::CuriosityNeed, needs.curiosity),
     ];
     ui.horizontal(|ui| {
         let gap = 8.0;
         ui.spacing_mut().item_spacing.x = gap;
         let width = (ui.available_width() - gap * 4.0) / 5.0;
-        for (name, percent) in bars {
+        for (name, help, percent) in bars {
             let name = view.t(name);
             let (place, response) = ui.allocate_exact_size(vec2(width, 24.0), Sense::hover());
             let painter = ui.painter();
@@ -78,7 +78,7 @@ pub(crate) fn needs(ui: &mut egui::Ui, view: &View<'_>, needs: NeedBars) {
             let color = if percent < LOW { WAITING } else { GOOD };
             painter.rect_filled(Rect::from_min_size(bar.min, size), round, color);
             let label = format!("{name}: {percent} %");
-            let response = response.on_hover_text(&label);
+            let response = response.on_hover_text(format!("{label}\n{}", view.t(help)));
             response.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::accesskit::Role::Meter, true, &label)
             });

@@ -1,6 +1,8 @@
 time|what time is it|tell me the time|do you know how late it is|what's the time
 date|what day is it today|what's the date|which date do we have
 how_are_you|how are you|how do you feel|how's it going|are you all right|what's up|are you in a good mood
+needs|what do you need|do you need anything|what are you missing|what would do you good|what are your needs
+hungry|are you hungry|are you full|do you want something to eat
 can_do|what can you do|what are you able to do|how can you help me|what should i ask you
 joke|tell me a joke|do you know a joke|make me laugh|say something funny
 story|tell me a story|tell me something|do you know a story|tell me something interesting|do you know a fun fact

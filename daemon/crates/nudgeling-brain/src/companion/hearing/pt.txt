@@ -1,6 +1,8 @@
 time|que horas são|me diz as horas|sabe que horas são
 date|que dia é hoje|qual é a data de hoje
 how_are_you|como você está|tudo bem|como vai|como se sente
+needs|do que você precisa|você precisa de alguma coisa|está faltando alguma coisa
+hungry|você está com fome|quer comer alguma coisa
 can_do|o que você sabe fazer|o que você pode fazer|ajuda
 joke|conta uma piada|sabe uma piada|me faz rir
 story|conta uma história|me conta alguma coisa

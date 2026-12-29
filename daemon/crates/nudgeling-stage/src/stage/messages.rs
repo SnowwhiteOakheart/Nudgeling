@@ -370,6 +370,7 @@ impl Stage {
                 if self.ball.is_playing()
                     || self.corner.is_playing()
                     || self.closeup.is_playing() => {}
+            M::TakeFood { food } => self.serve(food),
             M::LowerLeg => c.lower_leg(),
             M::PlayGesture { gesture } => {
                 c.play(gesture_of(gesture));

@@ -7,6 +7,7 @@ use nudgeling_protocol::{Activity, Descent, Food, Gesture, NeedBars, UiLanguage}
 use serde::{Deserialize, Serialize};
 
 use super::Now;
+use super::lines::Topic;
 use super::pastimes::{PASTIMES, Pastime};
 use super::wishes::Wish;
 use crate::mood::XorShift;
@@ -271,6 +272,18 @@ impl Need {
         Self::Play,
         Self::Food,
     ];
+
+    /// How it says that it misses this, and what the user can do about it.
+    #[must_use]
+    pub const fn topic(self) -> Topic {
+        match self {
+            Self::Rest => Topic::NeedRest,
+            Self::Curiosity => Topic::NeedCuriosity,
+            Self::Closeness => Topic::NeedCloseness,
+            Self::Play => Topic::NeedPlay,
+            Self::Food => Topic::NeedFood,
+        }
+    }
 }
 
 impl Levels {
@@ -315,6 +328,8 @@ pub enum Happening {
     Played,
     /// Got a snack.
     Fed,
+    /// Got to see something new: other clothes, another place.
+    Surprised,
     /// Fell from high up.
     Dropped,
 }
@@ -526,10 +541,14 @@ impl Needs {
                 ease(&mut l.play, 0.15);
                 self.petted = self.petted.saturating_add(1);
             }
-            Happening::Talked => ease(&mut l.closeness, 0.2),
+            Happening::Talked => {
+                ease(&mut l.closeness, 0.2);
+                ease(&mut l.curiosity, 0.15);
+            }
             Happening::Played => {
                 ease(&mut l.play, 0.5);
                 ease(&mut l.closeness, 0.15);
+                ease(&mut l.curiosity, 0.2);
                 ease(&mut l.rest, -0.08);
             }
             Happening::Fed => {
@@ -537,6 +556,7 @@ impl Needs {
                 ease(&mut l.closeness, 0.2);
                 ease(&mut l.rest, 0.1);
             }
+            Happening::Surprised => ease(&mut l.curiosity, 0.4),
             Happening::Dropped => {
                 ease(&mut l.curiosity, 0.2);
                 self.dropped = self.dropped.saturating_add(1);
@@ -698,7 +718,20 @@ impl Needs {
         ]
         .into_iter()
         .max_by(|a, b| a.0.total_cmp(&b.0))?;
-        let mut parts = Vec::new();
+        let bars = self.bars();
+        let mut parts = vec![if german {
+            format!(
+                "Deine Bedürfnisse in Prozent (100 = gestillt): Energie {}, Hunger {} (100 = satt), \
+                 Nähe {}, Spaß {}, Neues {}.",
+                bars.rest, bars.food, bars.closeness, bars.play, bars.curiosity
+            )
+        } else {
+            format!(
+                "Your needs in percent (100 = met): energy {}, hunger {} (100 = full), closeness {}, \
+                 fun {}, novelty {}.",
+                bars.rest, bars.food, bars.closeness, bars.play, bars.curiosity
+            )
+        }];
         if level >= LEADS {
             parts.push(if german {
                 format!("Du bist gerade {}.", felt.0)
@@ -723,8 +756,33 @@ impl Needs {
                 parts.push(dropped.to_owned());
             }
         }
-        (!parts.is_empty()).then(|| parts.join(" "))
+        Some(parts.join(" "))
     }
+}
+
+/// What its needs are and what helps, for the language model. It never changes.
+/// What is named here must ease the need, see [`Needs::happened`] and [`PASTIMES`].
+#[must_use]
+pub const fn guide(language: UiLanguage) -> &'static str {
+    language.pick(
+        "\n\nDu hast fünf Bedürfnisse, wie es darum steht, sagt der Kontext. Energie: Schlaf, eine \
+         Tasse Tee oder Fernsehen auf dem Sofa. Hunger: Der Nutzer gibt dir über das Menü einen \
+         Apfel, Kuchen, ein Onigiri oder Tee; bist du satt, lehnst du Essen auch mal ab. Nähe: \
+         streicheln, mit dir reden. Spaß: zusammen spielen, etwa Schere, Stein, Papier, Verstecken, \
+         Ball oder Karten. Neues (im Menü „Neues“): Abwechslung, also etwas anderes anziehen, \
+         zusammen einen Film sehen, dich an einen anderen Platz tragen, spielen, dir etwas erzählen \
+         oder dich lesen lassen. Ist ein Wert niedrig und passt es gerade, sag es als Gefühl und nenne \
+         ein oder zwei Dinge, die helfen. Zahlen nennst du nur, wenn der Nutzer danach fragt, und du \
+         bettelst nicht in jeder Antwort.",
+        "\n\nYou have five needs, the context says how they are. Energy: sleep, a cup of tea or \
+         television on the sofa. Hunger: the user gives you an apple, cake, a rice ball or tea from \
+         the menu; when you are full you may turn food down. Closeness: being petted, talking with \
+         you. Fun: playing together, such as rock paper scissors, hide and seek, ball or cards. \
+         Novelty (called that in the menu): variety, so wearing something else, watching a film \
+         together, being carried to another place, playing, being told something or being left to \
+         read. If a value is low and it fits, say it as a feeling and name one or two things that \
+         help. Only give numbers if the user asks for them, and do not beg in every answer.",
+    )
 }
 
 #[cfg(test)]

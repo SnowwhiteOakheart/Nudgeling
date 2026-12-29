@@ -1,6 +1,8 @@
 time|quelle heure est-il|il est quelle heure|dis-moi l'heure
 date|quel jour sommes-nous|quelle est la date d'aujourd'hui
 how_are_you|comment ça va|ça va|comment tu vas|comment te sens-tu
+needs|de quoi as-tu besoin|tu as besoin de quelque chose|il te manque quelque chose
+hungry|tu as faim|tu veux manger quelque chose
 can_do|qu'est-ce que tu sais faire|que peux-tu faire|aide
 joke|raconte-moi une blague|tu connais une blague|fais-moi rire
 story|raconte-moi une histoire|raconte-moi quelque chose|tu connais une histoire

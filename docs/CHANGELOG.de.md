@@ -9,9 +9,13 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 - Karten werden jetzt richtig gespielt: Deine Figur sammelt sie ein, mischt sie, teilt sie nacheinander aus, nimmt mit der Hand Karten vom Stapel und legt sie ab. Bei Blackjack gibt sie jede Karte selbst aus und dreht ihre verdeckte um. Mit „Leise Geräusche“ hörst du das auch.
 - Du kannst das Kartenspiel mitten in einer Runde wechseln, im Menü oder mit „Lass uns lieber Blackjack spielen“. Deine Figur bleibt auf dem Sofa sitzen, sammelt die Karten ein und teilt neu aus.
+- Deine Figur sagt dir, wenn ihr etwas fehlt und was du dagegen tun kannst. Frag „Was brauchst du?“ oder zeig im Album auf einen der fünf Balken, dann steht dort, was hilft.
+- „Neues“ heißt Abwechslung, und die kannst du ihr jetzt geben: andere Kleidung, ein gemeinsamer Film, ein anderer Platz auf dem Bildschirm, ein Spiel oder ein Gespräch.
+- Ist deine Figur satt, lehnt sie Essen manchmal ab. Bietest du es ihr gleich noch einmal an, gibt sie nach.
 
 ### Changed
 
+- Das Bedürfnis „Satt“ heißt jetzt „Hunger“. Ein voller Balken bedeutet weiterhin, dass sie keinen Hunger hat.
 - Bewegungen gehen ineinander über: Bricht deine Figur eine Geste ab, lässt etwas los oder verliert den Halt, springt sie nicht mehr in die nächste Haltung. Bevor sie winkt, sich verbeugt, jubelt oder Schere, Stein, Papier spielt, dreht sie sich zu dir.
 - Schere, Stein und Papier hält sie gut sichtbar hoch, die Finger der Schere sind gespreizt. Nicken, Seufzen und Schulterkreisen sieht man besser, und beim Hüpfen und Jubeln schwingen die Arme weicher.
 - Wechselt sie vom Sofa in den Sessel oder zurück, steht sie erst auf, und das alte Möbel verschwindet, bevor das neue kommt. Vorher wurden sie schlagartig getauscht, während sie noch darauf lag. Auch bevor sie ins Bett geht, steht sie erst vom Sofa auf.

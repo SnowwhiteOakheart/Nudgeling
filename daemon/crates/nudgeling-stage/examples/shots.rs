@@ -223,7 +223,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 200,
                     "barge_in": false, "needs_name": false}))?;
                 s.play(1.0);
-                s.stage.on_ui(UiEvent::FoodChosen(food));
+                s.stage.on_message(nudgeling_protocol::DaemonToStage::TakeFood { food });
                 s.play(at.parse::<f32>()?);
             }
             // What it sees in the mirror; both formats that windows have.
