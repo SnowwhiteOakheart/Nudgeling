@@ -52,6 +52,9 @@ const CELLS: (usize, usize) = (36, 3);
 const MARGIN: f32 = 4.0;
 /// Between the wheel and the panel, and around what is in it.
 const BELOW: f32 = 8.0;
+/// So far the head may be from the middle of the wheel; farther away the wheel
+/// covers its face.
+const FACE: f32 = INNER / 2.0;
 const PADDING: f32 = 12.0;
 const PANEL_WIDTH: f32 = talk::WIDTH + 2.0 * PADDING;
 /// Height of the panel before it was drawn once.
@@ -232,15 +235,17 @@ fn middle(wanted: Pos2, area: Rect, panel: f32) -> Pos2 {
 }
 
 /// The middle of the wheel and the corner of the panel of this size: below the
-/// wheel, or beside it on a screen that is too low for both.
+/// wheel, or beside it if both do not fit there or the wheel would have to go up
+/// so far that it covers the face.
 fn places(wanted: Pos2, area: Rect, panel: Vec2) -> (Pos2, Pos2) {
     let reach = OUTER + LIFT;
     let is_low = area.height() < 2.0 * (MARGIN + reach) + BELOW + panel.y;
     let is_wide = area.width() >= 2.0 * (MARGIN + reach) + BELOW + panel.x;
-    if !(is_low && is_wide) {
-        let middle = middle(wanted, area, panel.y);
-        let corner = middle + vec2(-panel.x / 2.0, reach + BELOW);
-        return (middle, corner);
+    let above = middle(wanted, area, panel.y);
+    let below = (above, above + vec2(-panel.x / 2.0, reach + BELOW));
+    let is_hidden = above.distance(wanted) > FACE;
+    if !(is_wide && (is_low || is_hidden)) {
+        return below;
     }
     let mut free = area;
     let on_right = area.right() - wanted.x >= wanted.x - area.left();
@@ -249,7 +254,10 @@ fn places(wanted: Pos2, area: Rect, panel: Vec2) -> (Pos2, Pos2) {
     } else {
         free.min.x += BELOW + panel.x;
     }
-    let middle = middle(wanted, free, 0.0);
+    let middle = middle(wanted, free, -BELOW);
+    if !is_low && middle.distance(wanted) >= above.distance(wanted) {
+        return below;
+    }
     let x = if on_right {
         middle.x + reach + BELOW
     } else {
@@ -1066,6 +1074,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_panel_goes_beside_the_wheel_before_that_covers_the_face() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1366.0, 720.0));
+        let panel = vec2(PANEL_WIDTH, 150.0);
+        // Small figures on the taskbar, left, right and in the middle.
+        for x in [250.0, 683.0, 1100.0] {
+            for above_floor in [150.0, 190.0, 250.0] {
+                let head = pos2(x, screen.bottom() - above_floor);
+                let (middle, corner) = places(head, screen, panel);
+                assert!(middle.distance(head) <= FACE, "{head:?}: {middle:?}");
+                assert!(corner.y < middle.y, "{head:?}: below it");
+            }
+        }
+        // With room for both it is below.
+        let head = pos2(683.0, 300.0);
+        let (middle, corner) = places(head, screen, panel);
+        assert_eq!(middle, head);
+        assert!(corner.y > middle.y + OUTER);
     }
 
     #[test]
