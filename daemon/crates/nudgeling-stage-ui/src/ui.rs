@@ -213,6 +213,12 @@ impl Ui {
         self.cards.rect
     }
 
+    /// The ring with its panel; the window has to grow for it.
+    #[must_use]
+    pub const fn ring_rect(&self) -> Option<Rect> {
+        self.ring.bounds()
+    }
+
     /// Everything clickable that is visible; the overlay takes clicks there.
     #[must_use]
     pub fn rects(&self) -> Vec<Rect> {

@@ -53,6 +53,7 @@ const MARGIN: f32 = 4.0;
 /// Between the wheel and the panel, and around what is in it.
 const BELOW: f32 = 8.0;
 const PADDING: f32 = 12.0;
+const PANEL_WIDTH: f32 = talk::WIDTH + 2.0 * PADDING;
 /// Height of the panel before it was drawn once.
 const PANEL: f32 = 140.0;
 
@@ -108,6 +109,8 @@ pub(crate) struct Ring {
     since: Option<f64>,
     /// Where the slices and the panel take clicks.
     rects: Vec<Rect>,
+    /// All of it with its shadow; the window has to grow for it.
+    bounds: Option<Rect>,
     talk: Talk,
     /// Height of the panel with a single line in its field.
     panel: Option<f32>,
@@ -228,6 +231,33 @@ fn middle(wanted: Pos2, area: Rect, panel: f32) -> Pos2 {
     )
 }
 
+/// The middle of the wheel and the corner of the panel of this size: below the
+/// wheel, or beside it on a screen that is too low for both.
+fn places(wanted: Pos2, area: Rect, panel: Vec2) -> (Pos2, Pos2) {
+    let reach = OUTER + LIFT;
+    let is_low = area.height() < 2.0 * (MARGIN + reach) + BELOW + panel.y;
+    let is_wide = area.width() >= 2.0 * (MARGIN + reach) + BELOW + panel.x;
+    if !(is_low && is_wide) {
+        let middle = middle(wanted, area, panel.y);
+        let corner = middle + vec2(-panel.x / 2.0, reach + BELOW);
+        return (middle, corner);
+    }
+    let mut free = area;
+    let on_right = area.right() - wanted.x >= wanted.x - area.left();
+    if on_right {
+        free.max.x -= BELOW + panel.x;
+    } else {
+        free.min.x += BELOW + panel.x;
+    }
+    let middle = middle(wanted, free, 0.0);
+    let x = if on_right {
+        middle.x + reach + BELOW
+    } else {
+        middle.x - reach - BELOW - panel.x
+    };
+    (middle, pos2(x, middle.y - panel.y / 2.0))
+}
+
 /// Squares that cover the wheel, but neither its hole nor the corners around it.
 #[allow(clippy::cast_precision_loss)]
 fn cells(middle: Pos2) -> Vec<Rect> {
@@ -253,6 +283,7 @@ impl Ring {
     pub(crate) fn close(&mut self, events: &mut Vec<UiEvent>) {
         if std::mem::take(&mut self.open) {
             self.rects.clear();
+            self.bounds = None;
             events.push(UiEvent::RingClosed);
         }
     }
@@ -264,6 +295,11 @@ impl Ring {
     /// Where the buttons and the panel take clicks.
     pub(crate) fn rects(&self) -> &[Rect] {
         &self.rects
+    }
+
+    /// Where it is on the screen, with everything around it.
+    pub(crate) const fn bounds(&self) -> Option<Rect> {
+        self.bounds
     }
 
     fn go(&mut self, level: Level) {
@@ -288,7 +324,9 @@ impl Ring {
         // Around its head, which looks through the hole.
         let body = input.body;
         let head = pos2(body.center().x, body.top() + body.height() * 0.2);
-        let middle = middle(head, input.area, self.panel.unwrap_or(PANEL));
+        // On the whole screen: around a small figure the window has too little room.
+        let size = vec2(PANEL_WIDTH, self.panel.unwrap_or(PANEL));
+        let (middle, corner) = places(head, input.screen, size);
         let now = ctx.input(|i| i.time);
         #[allow(clippy::cast_possible_truncation)]
         let opened = ((now - *self.since.get_or_insert(now)) as f32 / OPENS_S).clamp(0.0, 1.0);
@@ -342,7 +380,10 @@ impl Ring {
                 }
             });
         self.rects = cells(middle);
-        let written = self.panel(ctx, view, middle, opened, events);
+        let around = wheel.expand(SHADOW);
+        let written = self.panel(ctx, view, corner, opened, events);
+        let all_of_it = self.rects.iter().fold(around, |all, rect| all.union(*rect));
+        self.bounds = Some(all_of_it.intersect(input.screen));
         if let Some(text) = written {
             self.close(events);
             events.push(UiEvent::Text(text));
@@ -354,25 +395,24 @@ impl Ring {
         }
     }
 
-    /// The panel below the wheel; what is to be sent.
+    /// The panel at `corner`; what is to be sent.
     fn panel(
         &mut self,
         ctx: &Context,
         view: &View<'_>,
-        middle: Pos2,
+        corner: Pos2,
         opened: f32,
         events: &mut Vec<UiEvent>,
     ) -> Option<String> {
-        let area = view.input.area;
+        let area = view.input.screen;
         let height = self.panel.unwrap_or(PANEL) + self.talk.extra;
-        let width = talk::WIDTH + 2.0 * PADDING;
         // A long text grows up over the wheel where there is no room below.
-        let top = (middle.y + OUTER + LIFT + BELOW)
+        let top = (corner.y)
             .min(area.bottom() - MARGIN - height)
             .max(area.top());
         let shown = Area::new(Id::unique("nudgeling-talk"))
             .order(Order::Foreground)
-            .fixed_pos(pos2(middle.x - width / 2.0, top))
+            .fixed_pos(pos2(corner.x, top))
             .constrain(false)
             .fade_in(false)
             .show(ctx, |ui| {
@@ -1000,6 +1040,30 @@ mod tests {
             for cell in cells(middle) {
                 assert!(area.contains_rect(cell), "{cell:?}");
                 assert!(!cell.contains(middle));
+            }
+        }
+    }
+
+    #[test]
+    fn the_panel_is_on_the_screen_even_if_that_is_low() {
+        let panel = vec2(PANEL_WIDTH, 190.0);
+        for size in [
+            vec2(1920.0, 1040.0),
+            vec2(1280.0, 680.0),
+            vec2(910.0, 470.0),
+        ] {
+            let screen = Rect::from_min_size(pos2(-300.0, -200.0), size);
+            for x in [0.0, 0.3, 0.7, 1.0] {
+                for y in [0.0, 0.5, 0.95] {
+                    let head = screen.min + size * vec2(x, y);
+                    let (middle, corner) = places(head, screen, panel);
+                    let panel = Rect::from_min_size(corner, panel);
+                    assert!(screen.contains_rect(panel), "{size:?} {head:?}: {panel:?}");
+                    for cell in cells(middle) {
+                        assert!(screen.contains_rect(cell), "{size:?} {head:?}: {cell:?}");
+                        assert!(!panel.intersects(cell), "{size:?} {head:?}: below it");
+                    }
+                }
             }
         }
     }

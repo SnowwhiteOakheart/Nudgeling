@@ -102,7 +102,7 @@ impl Talk {
                 ui.set_width(width);
                 egui::ScrollArea::vertical()
                     .id_salt("chat")
-                    .max_height(FIELD_HEIGHT.min(view.input.area.height() * 0.3))
+                    .max_height(FIELD_HEIGHT.min(view.input.screen.height() * 0.3))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         let hint = egui::RichText::new(view.t(T::SaySomething)).color(DIM);

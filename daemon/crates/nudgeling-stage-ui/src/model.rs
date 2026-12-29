@@ -499,10 +499,10 @@ pub struct UiInput {
     pub anchor: Pos2,
     /// Body of the figure; the menu goes beside it.
     pub body: Rect,
-    /// Visible part of the window; panels stay inside.
+    /// Visible part of the window; bubbles and small panels stay inside.
     pub area: Rect,
-    /// The monitor down to its taskbar, also beyond the window: the menu may be
-    /// anywhere on it, the window grows for it.
+    /// The monitor down to its taskbar, also beyond the window: menu and ring may
+    /// be anywhere on it, the window grows for them.
     pub screen: Rect,
     /// Where the user has put the menu (its corner); `None`: beside the figure.
     pub menu_at: Option<Pos2>,

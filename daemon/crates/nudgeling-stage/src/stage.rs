@@ -187,6 +187,8 @@ pub struct Stage {
     menu_place: MenuPlace,
     /// Where the cards of the user were drawn, desktop pixels.
     cards_shown: Option<Rect>,
+    /// The same of the ring.
+    ring_shown: Option<Rect>,
     /// Its face looks different now; so long until the settings show that.
     face_due: Option<f32>,
     /// The ring of actions around the figure.
@@ -280,6 +282,7 @@ impl Stage {
             is_menu_open: false,
             menu_place: MenuPlace::default(),
             cards_shown: None,
+            ring_shown: None,
             face_due: None,
             ring: Ring::default(),
             is_behind: false,
@@ -403,6 +406,12 @@ impl Stage {
     pub(crate) fn set_cards_rect(&mut self, rect: Option<Rect>) {
         let window = self.controller.space.window().min;
         self.cards_shown = rect.map(|rect| rect.moved(window));
+    }
+
+    /// The same for the ring and its panel.
+    pub(crate) fn set_ring_rect(&mut self, rect: Option<Rect>) {
+        let window = self.controller.space.window().min;
+        self.ring_shown = rect.map(|rect| rect.moved(window));
     }
 
     pub(crate) fn board_scene(
@@ -1178,7 +1187,7 @@ impl Stage {
         if let Some(area) = self.menu_place.needs(&c.space.layout) {
             c.space.show_this_too(area);
         }
-        if let Some(area) = self.cards_shown {
+        for area in [self.cards_shown, self.ring_shown].into_iter().flatten() {
             c.space.show_this_too(area);
         }
         let has_room = !self.bedtime.is_playing()

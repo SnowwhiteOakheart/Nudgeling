@@ -105,6 +105,10 @@ impl Front {
             min: glam::vec2(r.min.x, r.min.y) * points,
             max: glam::vec2(r.max.x, r.max.y) * points,
         }));
+        stage.set_ring_rect(self.ui.ring_rect().map(|r| Rect {
+            min: glam::vec2(r.min.x, r.min.y) * points,
+            max: glam::vec2(r.max.x, r.max.y) * points,
+        }));
         stage.set_menu_rect(self.ui.menu_rect().map(|r| Rect {
             min: glam::vec2(r.min.x, r.min.y) * points,
             max: glam::vec2(r.max.x, r.max.y) * points,
