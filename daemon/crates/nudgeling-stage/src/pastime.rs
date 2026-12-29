@@ -44,6 +44,13 @@ const LINE: [f32; 4] = [0.92, 0.94, 0.97, 0.9];
 const FLOAT: [f32; 4] = [0.9, 0.22, 0.2, 1.0];
 const CUSHION: [f32; 4] = [0.39, 0.25, 0.56, 1.0];
 
+/// A seat that it gets up from before it takes the other kind.
+#[derive(Debug)]
+enum OldSeat {
+    Armchair,
+    Sofa(sofa::Sofa),
+}
+
 #[derive(Debug, Default)]
 pub struct Pastime {
     doing: Option<Activity>,
@@ -71,6 +78,8 @@ pub struct Pastime {
     is_raised: bool,
     /// The sofa instead of the armchair, until it is gone.
     sofa: Option<sofa::Sofa>,
+    /// Still there; what it does next begins when it is gone.
+    old_seat: Option<OldSeat>,
     /// What is played on the sofa.
     cards: cards::Cards,
     /// The stock on the table while the user may take a card (desktop pixels).
@@ -99,7 +108,13 @@ impl Pastime {
     pub fn start(&mut self, activity: Activity, watched: Option<Vec2>, c: &mut Controller) {
         if self.doing != Some(activity) {
             let on_sofa = matches!(activity, Activity::Television | Activity::Cards);
+            let changes_seat = self.sofa.is_some() != on_sofa;
             self.goes_over(on_sofa, c);
+            // A seat that comes after an old one is not there yet.
+            if changes_seat && self.chair > 0.0 && self.old_seat.is_none() {
+                let old = self.sofa.take().map(OldSeat::Sofa);
+                self.old_seat = Some(old.unwrap_or(OldSeat::Armchair));
+            }
             self.design = self.rng.pick(3);
             if activity == Activity::Work {
                 self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
@@ -202,16 +217,29 @@ impl Pastime {
     /// Sofa and television on the desktop: the window has to show them as well.
     #[must_use]
     pub fn area(&self, c: &Controller) -> Option<Rect> {
-        self.sofa
-            .as_ref()
-            .filter(|_| self.chair > 0.0)
-            .map(|sofa| sofa.area(c))
+        self.sofa_there().map(|sofa| sofa.area(c))
+    }
+
+    /// The sofa that can be seen now.
+    fn sofa_there(&self) -> Option<&sofa::Sofa> {
+        let sofa = match &self.old_seat {
+            Some(OldSeat::Sofa(sofa)) => Some(sofa),
+            Some(OldSeat::Armchair) => None,
+            None => self.sofa.as_ref(),
+        };
+        sofa.filter(|_| self.chair > 0.0)
+    }
+
+    /// It gets up and has nothing else to do; the seat is not gone yet.
+    #[must_use]
+    pub fn is_getting_up(&self) -> bool {
+        self.doing.is_none() && self.chair > 0.0
     }
 
     /// Side and color of the light from the television.
     #[must_use]
     pub fn screen_light(&self) -> Option<(f32, Vec3)> {
-        let sofa = self.sofa.as_ref().filter(|_| self.chair > 0.0)?;
+        let sofa = self.sofa_there()?;
         Some((sofa.side(), sofa.light(self.time) * self.chair))
     }
 
@@ -278,6 +306,20 @@ impl Pastime {
     /// `is_blocked`: the figure plays something else.
     pub fn update(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
         self.props.clear();
+        if let Some(old) = self.old_seat.take() {
+            self.chair = move_toward(self.chair, 0.0, delta / CHAIR_S);
+            let share = smoothstep(0.0, 1.0, self.chair);
+            c.offset(Vec3::Y * share * Self::lifts(&old, c));
+            self.is_raised = self.chair > 0.0;
+            if self.is_raised {
+                match &old {
+                    OldSeat::Armchair => self.props.extend(armchair(self.place, share, c)),
+                    OldSeat::Sofa(sofa) => sofa.draw(self.place, share, 0.0, c, &mut self.props),
+                }
+                self.old_seat = Some(old);
+            }
+            return;
+        }
         if self.sofa.is_some() {
             self.update_sofa(delta, is_blocked, c);
             return;
@@ -369,6 +411,14 @@ impl Pastime {
             }
             // The sofa has its own way, see above.
             Activity::Sleep | Activity::Television | Activity::Cards => {}
+        }
+    }
+
+    /// How far a seat lifts it (m).
+    fn lifts(seat: &OldSeat, c: &Controller) -> f32 {
+        match seat {
+            OldSeat::Armchair => FEET_HANG * c.rig().height(),
+            OldSeat::Sofa(sofa) => sofa.lifts(c),
         }
     }
 
@@ -1624,6 +1674,34 @@ mod tests {
             assert_eq!(seen.borrow().state, BodyState::Idle);
             assert!(seen.borrow().hands.2.abs() < 1e-3);
             assert!(p.props().is_empty());
+        }
+    }
+
+    #[test]
+    fn gets_up_before_it_takes_another_kind_of_seat() {
+        let steps = [Activity::Television, Activity::Read, Activity::Cards];
+        let (mut c, seen) = controller_and_rig();
+        let mut p = Pastime::default();
+        for activity in steps {
+            match activity {
+                Activity::Television => p.watch_television(None, None, &mut c),
+                Activity::Cards => p.play_cards(None, &mut c),
+                _ => p.start(activity, None, &mut c),
+            }
+            let mut before = c.rig().position().y;
+            let mut lowest = f32::MAX;
+            for _ in 0..(8.0 / DT) as usize {
+                play(&mut p, &mut c, DT * 1.5);
+                let now = c.rig().position().y;
+                let step = (now - before).abs() / c.rig().height();
+                // Climbing onto the sofa takes 0.02, changing seats at once 0.09.
+                assert!(step < 0.04, "{activity:?}: jumps by {step}");
+                before = now;
+                lowest = lowest.min(p.chair);
+            }
+            assert!(lowest < 0.2, "{activity:?}: the old seat goes first");
+            assert_eq!(p.chair, 1.0, "{activity:?}");
+            assert_ne!(seen.borrow().state, BodyState::Idle, "{activity:?}");
         }
     }
 

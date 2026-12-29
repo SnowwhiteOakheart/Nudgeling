@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 - Movements pass over into each other: if your companion breaks off a gesture, lets go of something or loses its hold, it no longer jumps into the next pose. It turns to you before it waves, bows, cheers or plays rock, paper, scissors.
 - Rock, paper, scissors is held up where you can see it, with the fingers of the scissors spread. Nodding, sighing and circling the shoulders are easier to see, and the arms swing more softly when it hops or cheers.
+- Going from the sofa to the armchair or back, it gets up first and the old seat disappears before the new one comes. Before, the seats were swapped in an instant while it lay there. From the sofa it also gets up before it goes to bed.
 - The cards on the table look exactly like the ones in the panel beside the sofa.
 - If you ask your companion for something else while it sits on the sofa or in the armchair, it stays seated and just goes over to it. If it is doing that already, it goes on for longer.
 

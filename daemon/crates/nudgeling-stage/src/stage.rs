@@ -1150,7 +1150,9 @@ impl Stage {
             || self.corner.is_playing()
             || c.is_squeezed()
             || c.is_stumbling();
-        self.bedtime.update(delta, hands_are_full, c);
+        // It gets up before it goes to bed.
+        let still_sits = self.pastime.is_getting_up();
+        self.bedtime.update(delta, hands_are_full || still_sits, c);
         let hands_are_full = hands_are_full || self.bedtime.is_playing();
         self.pastime.update(delta, hands_are_full, c);
         let hands_are_full = hands_are_full || self.pastime.doing().is_some();
