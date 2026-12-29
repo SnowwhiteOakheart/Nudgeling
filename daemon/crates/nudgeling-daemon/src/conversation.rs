@@ -1367,13 +1367,10 @@ impl Conversation {
             speaker: Arc::clone(&own.speaker),
         };
         let language = self.language();
-        let style = match language {
-            // Said in German, every voice has less of an accent.
-            Language::De => "Fröhlich und freundlich. Sprich akzentfreies Hochdeutsch.",
-            _ => "cheerful, friendly",
-        };
         let manner = Manner {
-            style,
+            // In English for German too: told in German to speak without an
+            // accent, the voice sometimes said words that are not in the text.
+            style: tts_style(MoodLabel::Cheerful),
             feeling: None,
         };
         let clip = self

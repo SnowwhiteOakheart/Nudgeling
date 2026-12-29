@@ -15,6 +15,7 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Fixed
 
 - Deine Figur nimmt jetzt auch PDF-, Word-, PowerPoint- und OpenDocument-Dateien an, die du auf sie ziehst: Sie sagt dir, worum es darin geht, schreibt den Text auf den Notizblock oder macht Aufgaben daraus. Steht kein Text darin, wie bei einem Scan, sagt sie dir das.
+- Besucher, die Deutsch sprechen, sollten keine erfundenen Wörter mehr in ihre Sätze mischen.
 - Deine Figur trinkt ihren Tee nicht mehr an einem Tisch, der vor einem Fenster hängt. Sie steigt dafür auf die Taskleiste hinunter und räumt den Tee weg, wenn du sie auf ein Fenster setzt.
 - Das Rad und das Feld zum Schreiben bleiben auf dem Bildschirm, auch bei einer kleinen Figur oder einem kleinen Bildschirm. Ist unter dem Rad zu wenig Platz, steht das Feld daneben, damit das Gesicht zu sehen bleibt.
 

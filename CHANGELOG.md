@@ -16,6 +16,7 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Fixed
 
 - Your companion now also takes PDF, Word, PowerPoint and OpenDocument files that you drop onto it: it tells you what they are about, puts the text onto the notepad or makes tasks of it. If there is no text in it, as in a scan, it says so.
+- Visitors who speak German should no longer slip made-up words into their sentences.
 - Your companion no longer drinks its tea at a table that hangs in front of a window. It gets down to the taskbar for it, and puts the tea away if you set it onto a window.
 - The wheel and the field to write in stay on the screen, also with a small figure or on a small screen. If there is too little room below the wheel, the field is beside it, so the face stays visible.
 
