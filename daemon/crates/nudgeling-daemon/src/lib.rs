@@ -63,6 +63,7 @@ pub mod hearing;
 pub mod identity;
 pub mod interpolator;
 pub mod ipc;
+pub mod kartoffel;
 pub mod life;
 pub mod more_figures;
 pub mod narrowed;

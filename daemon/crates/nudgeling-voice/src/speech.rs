@@ -66,6 +66,8 @@ pub struct TtsClient {
     voice: Arc<Mutex<Option<String>>>,
     /// See [`Self::in_pieces`].
     in_pieces: bool,
+    /// See [`Self::with_emotions`].
+    has_emotions: bool,
     http: reqwest::Client,
 }
 
@@ -79,6 +81,7 @@ impl TtsClient {
             base_url: base_url.into().trim_end_matches('/').to_owned(),
             voice: Arc::new(Mutex::new(voice)),
             in_pieces: false,
+            has_emotions: false,
             http: client(Duration::from_secs(60))?,
         })
     }
@@ -88,6 +91,20 @@ impl TtsClient {
     pub const fn in_pieces(mut self, in_pieces: bool) -> Self {
         self.in_pieces = in_pieces;
         self
+    }
+
+    /// The server is Kartoffel-Orpheus, which knows no instructions: the style
+    /// is one of its emotions and goes in front of the text.
+    #[must_use]
+    pub const fn with_emotions(mut self, has_emotions: bool) -> Self {
+        self.has_emotions = has_emotions;
+        self
+    }
+
+    /// Whether a style must be an emotion, see [`Self::with_emotions`].
+    #[must_use]
+    pub const fn has_emotions(&self) -> bool {
+        self.has_emotions
     }
 
     /// The preset voice it speaks with.
@@ -115,7 +132,7 @@ impl TtsClient {
 
     /// Synthesizes one chunk. `language` is a code, e.g. `de`; `style` an
     /// optional speaking-style instruction (Qwen3-TTS CustomVoice), e.g.
-    /// `"cheerful, playful"`.
+    /// `"cheerful, playful"`, or an emotion (see [`Self::with_emotions`]).
     ///
     /// # Errors
     /// [`SpeechError`] on transport, server or decoding failure.
@@ -165,11 +182,16 @@ impl TtsClient {
             "response_format": if in_pieces { "pcm" } else { "wav" },
             "stream": in_pieces,
         });
-        if let Some(voice) = self.voice() {
-            body["voice"] = voice.into();
+        let voice = self.voice();
+        if let Some(style) = style.map(str::trim).filter(|s| !s.is_empty()) {
+            if !self.has_emotions {
+                body["instructions"] = style.into();
+            } else if let Some(voice) = &voice {
+                body["input"] = format!("{voice} - {style}: {text}").into();
+            }
         }
-        if let Some(style) = style.filter(|s| !s.trim().is_empty()) {
-            body["instructions"] = style.trim().into();
+        if let Some(voice) = voice {
+            body["voice"] = voice.into();
         }
         let request = self
             .http
@@ -396,6 +418,45 @@ mod tests {
         let client = TtsClient::new("http://127.0.0.1:1", Some("vivian".into())).expect("client");
         client.clone().set_voice("serena");
         assert_eq!(client.voice().as_deref(), Some("serena"));
+    }
+
+    #[tokio::test]
+    async fn an_emotion_goes_in_front_of_the_text() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        for (has_emotions, input) in [(true, "Anne - Happy: Hallo"), (false, "Hallo")] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let url = format!("http://{}", listener.local_addr().expect("address"));
+            let asked = tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.expect("accept");
+                let mut request = Vec::new();
+                while !request.ends_with(b"}") {
+                    assert!(stream.read_buf(&mut request).await.expect("read") > 0);
+                }
+                let _ = stream
+                    .write_all(b"HTTP/1.1 500 No\r\nContent-Length: 0\r\n\r\n")
+                    .await;
+                String::from_utf8(request).expect("text")
+            });
+            let client = TtsClient::new(url, Some("Anne".into()))
+                .expect("client")
+                .with_emotions(has_emotions);
+            assert!(
+                client
+                    .synthesize("Hallo", "de", Some("Happy"))
+                    .await
+                    .is_err()
+            );
+            let asked = asked.await.expect("request");
+            let (_, body) = asked.split_once("\r\n\r\n").expect("body");
+            let body: serde_json::Value = serde_json::from_str(body).expect("json");
+            assert_eq!(
+                (&body["input"], &body["voice"]),
+                (&json!(input), &json!("Anne"))
+            );
+            assert_eq!(body.get("instructions").is_none(), has_emotions);
+        }
     }
 
     #[tokio::test]

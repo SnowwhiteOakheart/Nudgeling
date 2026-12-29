@@ -371,7 +371,7 @@ impl Settings {
         }
         Ok(Self {
             // The user may have another speech server by now.
-            figure_voice: self.figure_voice.and(stored.figure_voice),
+            figure_voice: (self.figure_voice).map(|voice| stored.figure_voice.unwrap_or(voice)),
             thinks_here: self.thinks_here,
             ..stored
         })
@@ -618,6 +618,8 @@ mod tests {
         };
         let voice = Settings::load(Some(&memory), without_choice).figure_voice;
         assert_eq!(voice, None, "another speech server");
+        without_choice.save(&memory).expect("save");
+        assert_eq!(load().figure_voice, defaults.figure_voice, "and back again");
         memory.set_fact(KEY, r#"{"other": 1}"#).expect("set");
         assert_eq!(load(), defaults);
         memory

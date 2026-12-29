@@ -440,6 +440,8 @@ async fn main() -> anyhow::Result<()> {
             if let Some(language) = language {
                 config.language = language;
             }
+            let language = config.language();
+            let config = config.speaking(language);
             let settings = SharedSettings::new(Settings::from_config(&config));
             if keep_talks {
                 settings.change(|s| s.kept_talk_days = 7);

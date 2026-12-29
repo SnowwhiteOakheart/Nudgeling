@@ -2411,7 +2411,7 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
     }
     let runner = ActionRunner::new(Arc::clone(&desktop), hub.clone(), ActionConfig::default());
     let runner = Arc::new(runner.with_notes(note));
-    let voice_config = config
+    let mut voice_config = config
         .voice
         .then(|| VoiceConfig::load_or_create(&config.data_dir.join("voice.toml")));
     let defaults = match &voice_config {
@@ -2431,6 +2431,14 @@ pub async fn run(config: DaemonConfig) -> anyhow::Result<Ending> {
         {
             tracing::warn!("full access stays stored: {err:#}");
         }
+    }
+    if let Some(Ok(voice)) = voice_config {
+        let voice = voice.speaking(stored.figure_language);
+        // Only some speech servers let the user choose.
+        stored.figure_voice = stored
+            .figure_voice
+            .filter(|_| voice.tts.figure_voice().is_some());
+        voice_config = Some(Ok(voice));
     }
     let settings = SharedSettings::new(stored);
     let weather = Weather::new(memory.clone());

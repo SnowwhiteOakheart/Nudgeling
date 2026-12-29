@@ -42,6 +42,7 @@ use crate::closet;
 use crate::feeling::{self, Feeling, Part, Parts};
 use crate::identity;
 use crate::ipc::StageHub;
+use crate::kartoffel;
 use crate::life::{self, SharedCompanion, bubble_ms};
 use crate::noises::{self, Noise, Noises, Voicing};
 use crate::nuances;
@@ -272,6 +273,17 @@ const FACE_OF_WRITTEN: Duration = Duration::from_secs(5);
 /// Shorter pieces of an answer are said together with what follows, even if
 /// that is meant differently.
 const LEAST_WITH_A_FEELING: usize = 12;
+
+/// How the voice says something that is meant like this in this mood.
+/// `has_emotions`: see [`TtsClient::with_emotions`].
+#[must_use]
+pub fn voice_style(feeling: Option<Feeling>, mood: MoodLabel, has_emotions: bool) -> &'static str {
+    if has_emotions {
+        return kartoffel::emotion(feeling, mood);
+    }
+    let style = feeling.and_then(|feeling| feeling.style(mood));
+    style.unwrap_or_else(|| tts_style(mood))
+}
 
 fn tts_style(label: MoodLabel) -> &'static str {
     match label {
@@ -800,10 +812,12 @@ impl Conversation {
                 return Ok(false);
             };
             let (text, language) = (noise.spelled(of.language), of.language.code());
-            let made = voice
-                .tts
-                .synthesize(text, language, Some(noise.style()))
-                .await?;
+            let style = if voice.tts.has_emotions() {
+                kartoffel::emotion_of(noise)
+            } else {
+                noise.style()
+            };
+            let made = voice.tts.synthesize(text, language, Some(style)).await?;
             if let Some(pcm) = noises::trimmed(made) {
                 self.noises.keep(noise, pcm);
             }
@@ -910,9 +924,9 @@ impl Conversation {
             .unwrap_or_else(PoisonError::into_inner)
             .snapshot()
             .label;
-        let style = feeling.and_then(|feeling| feeling.style(mood));
+        let has_emotions = (self.voice.as_ref()).is_some_and(|voice| voice.tts.has_emotions());
         Manner {
-            style: style.unwrap_or_else(|| tts_style(mood)),
+            style: voice_style(feeling, mood, has_emotions),
             feeling,
         }
     }
@@ -1368,6 +1382,7 @@ impl Conversation {
         };
         let language = self.language();
         let style = match language {
+            _ if voice.tts.has_emotions() => kartoffel::emotion(None, MoodLabel::Cheerful),
             // Said in German, every voice has less of an accent.
             Language::De => "Fröhlich und freundlich. Sprich akzentfreies Hochdeutsch.",
             _ => "cheerful, friendly",
