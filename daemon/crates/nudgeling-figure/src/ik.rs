@@ -74,6 +74,9 @@ pub(crate) struct Ik {
     pub(crate) grips: [Option<Grip>; 2],
     /// Ankles.
     pub(crate) soles: Reach,
+    /// See [`Rig::set_folded`](crate::rig::Rig::set_folded).
+    pub(crate) folded: f32,
+    pub(crate) toes: f32,
     pub(crate) look_target: Vec3,
     pub(crate) look_weight: f32,
     /// Where the head is turned to, if not to where it looks.
@@ -118,6 +121,8 @@ impl Ik {
             hands: Reach::default(),
             grips: [None; 2],
             soles: Reach::default(),
+            folded: 0.0,
+            toes: 0.0,
             look_target: Vec3::ZERO,
             look_weight: 0.0,
             head_target: None,
@@ -193,6 +198,9 @@ impl Ik {
                 to_model.transform_point3(self.soles.right),
                 self.soles.weight,
             );
+            for foot in [B::LeftFoot, B::RightFoot] {
+                skeleton.rotate_bone(foot, PITCH, -self.toes * self.soles.weight);
+            }
         }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);

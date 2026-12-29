@@ -1007,7 +1007,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _ => 40.5,
                 });
             }
-            // Pushes the bed in, hops, lies, pulls the blanket up, sleeps, fades.
+            // The whole way into the bed and out of it, picture by picture.
+            "bed_film" => {
+                s.tell(json!({"type": "start_activity", "activity": "sleep"}))?;
+                s.play(2.6);
+                for i in 0..60 {
+                    if i == 32 {
+                        s.play(6.0);
+                        s.tell(json!({"type": "stop_activity"}))?;
+                    }
+                    s.play(if i < 32 { 0.35 } else { 0.3 });
+                    save(&mut s, &folder.join(format!("film_{i:02}.png")))?;
+                }
+            }
+            // "bedtime@s": so long after it was sent to bed; "wakes@s": so long after it was woken there.
+            _ if name.starts_with("bedtime@") || name.starts_with("wakes@") => {
+                let (what, at) = name.split_once('@').unwrap_or((&name, "0"));
+                s.tell(json!({"type": "start_activity", "activity": "sleep"}))?;
+                if what == "wakes" {
+                    s.play(20.0);
+                    s.tell(json!({"type": "stop_activity"}))?;
+                }
+                s.play(at.parse::<f32>()?);
+            }
+            // Pushes the bed in, sits down, lies, pulls the blanket up, sleeps, fades.
             // "other_": at the left edge, which is nearer then.
             "bed" | "hop" | "lie" | "cover" | "sleep" | "asleep" | "other_bed" | "other_hop"
             | "other_cover" | "other_sleep" => {
@@ -1019,9 +1042,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "start_activity", "activity": "sleep"}))?;
                 s.play(match what.unwrap_or(&name) {
                     "bed" => 3.8,
-                    "hop" => 5.3,
-                    "lie" => 5.75,
-                    "cover" => 6.5,
+                    "hop" => 8.0,
+                    "lie" => 9.4,
+                    "cover" => 11.0,
                     "sleep" => 26.0,
                     _ => 75.0,
                 });

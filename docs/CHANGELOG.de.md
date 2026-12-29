@@ -7,12 +7,17 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ### Added
 
+- Deine Figur schläft jetzt im Schlafanzug und mit einem Teddybären im Arm. Sie zieht ihn an, bevor sie das Bett holt, und morgens zieht sie sich in einer kleinen Wolke wieder um. Das klappt auch bei eigenen Figuren, wenn ihre Datei Haut und Kleidung trennt; sonst schlafen sie in dem, was sie anhaben.
 - Das Programm und sein Setup gibt es jetzt auch auf Chinesisch. Wähl 中文 auf der ersten Seite des Setups oder später unter Einstellungen → System → Sprache des Menüs. Auf einem chinesischen Windows beginnt das Setup gleich auf Chinesisch, und deine Figur spricht dann von Anfang an Chinesisch. Was in jeder Version neu ist, steht dort auf Englisch.
 - Deine Figur kann ein Bein und einen oder beide Arme gleichzeitig heben. Sag „Heb das linke Bein und beide Arme“ oder bitte sie um die Arme, während sie schon auf einem Bein steht.
 - Deine Figur kann sich auch flach auf den Bauch oder auf die Seite legen, dir zugewandt oder mit dem Rücken zu dir. Auf der Seite stützt sie den Kopf in die Hand und rollt sich nach einer Weile zum Dösen zusammen. Sag „Leg dich auf die Seite“, „Leg dich auf die Seite, weg von mir“ oder „Leg dich flach auf den Bauch“.
 - Deine Figur kann sich flach auf den Rücken auf die Taskleiste legen, meditieren und auf einer kleinen Matte Yoga machen. Das tut sie ab und zu von selbst oder wenn du „Leg dich auf den Rücken“, „Meditier“ oder „Mach Yoga“ sagst.
 - Deine Figur lehnt manchmal eine Leiter an ein hohes Fenster und klettert hinauf. Schiebst du das Fenster weg, während sie auf der Leiter steht, fällt sie mitsamt der Leiter um. Du kannst auch „Kletter mit der Leiter auf ein Fenster“ sagen.
 - Deine Figur hüpft jetzt auch auf niedrige Fenster, die sie bisher nicht beachtet hat. Ist dort kein Platz für ihre Beine, setzt sie sich in den Schneidersitz.
+
+### Changed
+
+- Deine Figur geht natürlicher ins Bett und steht natürlicher auf: Sie geht um das Bett herum, setzt sich auf die Kante, schwingt die Beine hinein und zieht beim Zurücklegen die Decke hoch. Morgens macht sie es umgekehrt. Vorher hüpfte sie hinein und hinaus.
 
 ### Fixed
 

@@ -40,6 +40,7 @@ pub struct Seen {
     pub tilt: f32,
     /// Pace of the steps (m/s).
     pub walk_speed: f32,
+    pub pajamas: bool,
     /// 0 until it was squashed.
     pub squash: f32,
 }
@@ -131,6 +132,9 @@ impl Rig for TestRig {
     }
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
         self.seen.borrow_mut().wishes.clone_from(wishes);
+    }
+    fn set_pajamas(&mut self, is_on: bool) {
+        self.seen.borrow_mut().pajamas = is_on;
     }
     fn leave_shoes(&mut self, at: Option<(Vec3, f32)>) {
         self.seen.borrow_mut().shoes = at.map(|(at, _)| at);

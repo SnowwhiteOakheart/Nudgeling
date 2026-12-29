@@ -875,8 +875,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   is for, how long it takes and what it says. Tea, television and cards need the floor: it leaves
   its window for them. Anything else it is asked for ends them.
 * **Sleep**: dozes in the quiet hours, after 20 min alone, or sent to bed; touching or talking wakes it, alarms too.
-  The stage plays it (`bedtime.rs`): walks off the nearer edge, comes back pushing a bed into the lower corner there, hops in,
-  pulls the blanket up, z Z z. Below the blanket the figure is not drawn, so clothes cannot stick out. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
+  The stage plays it (`bedtime.rs`): walks off the nearer edge, comes back in pajamas pushing a bed with a teddy bear into the
+  lower corner there, walks around it, sits down, swings its legs in and pulls the blanket up, z Z z. Getting up is the same way back; then a cloud hides how it changes. Below the blanket the figure is not drawn, so clothes cannot stick out. After 20 s the picture fades within a minute to a tenth; the pointer on the bed brings it back.
 * **Wishes**: one small thing at a time (a snack, a dance, a talk ...). Granted it is happy and the bond grows, otherwise
   the wish fades within an hour, without consequences.
 * **Strict needs**: hunger can become starving, neglect shows in its words and the bond fades. **Off by default**, and only
@@ -991,6 +991,8 @@ Pure state (time and randomness are passed in), stored as JSON in the `facts` ta
   surface of each figure at rest and follow its bones, so a fingertip ends on the skin. In a handstand the hips move so that the palms reach the floor.
 * **Loose sleeves** (`sleeves.rs`): most files fix wide sleeves to the forearm. On loading they get a ring of eight spring chains;
   tight sleeves and those with bones of their own stay as they are. **Shoes** are found by their surfaces (`wardrobe.rs`); barefoot the figure stands lower.
+* **Pajamas** (`pajamas.rs`): sewn on loading from cuts through the body, as more primitives of the model that no look shows. They need materials
+  called "...skin" and "...cloth"; without them the figure sleeps in its clothes. While they are on, only the skin beside them is drawn.
 * **Shoes on the floor** (`shoes.rs` in `nudgeling-stage`): the renderer draws their part of the model a second time as it lies in the file
   (`Left` in `rig.rs`). They keep their place on the desktop, the window grows in steps to show them, and the figure walks there to put them on.
 * **Signs above the head** (`emotes.rs` decides when, `effects.rs` in `nudgeling-stage-ui` draws): hearts, notes, sweat, steam, a question mark.

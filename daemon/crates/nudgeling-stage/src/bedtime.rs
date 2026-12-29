@@ -1,6 +1,6 @@
 //! How it goes to sleep: walks off the desktop over the nearer edge, comes back
-//! pushing a bed into the lower corner there, hops in, pulls the blanket up and snores (z Z z)
-//! while the picture slowly fades. The pointer on the bed brings the picture
+//! in its pajamas, pushing a bed with a teddy bear into the lower corner there, walks around it, sits down on its edge, swings the
+//! legs in, pulls the blanket up as it lies down and snores (z Z z) while the picture slowly fades. The pointer on the bed brings the picture
 //! back; the daemon says when it wakes up.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -16,11 +16,18 @@ use crate::layout::{Screen, Side};
 
 /// Off the desktop it needs this long to find the bed (s).
 const AWAY_S: f32 = 0.9;
-const HOP_S: f32 = 0.95;
-const COVER_S: f32 = 1.5;
-const UNCOVER_S: f32 = 0.6;
+/// From the end of the bed around its corner (s).
+const AROUND_S: f32 = 1.7;
+/// The way from standing before the bed to lying in it, see [`Bedtime::lie`].
+/// Getting up is the same way back, a little faster.
+const WAY_S: f32 = 6.2;
+const UP_SPEED: f32 = 1.25;
 /// The empty bed is gone after this time (s).
 const BED_GOES_S: f32 = 0.7;
+/// Then the figure takes this long to step to where it usually stands.
+const STEPS_BACK_S: f32 = 0.5;
+/// A little cloud hides how it changes its clothes in the morning.
+const CLOUD_S: f32 = 1.1;
 /// Speeds in body heights per second.
 const LEAVE_SPEED: f32 = 0.95;
 const PUSH_SPEED: f32 = 0.5;
@@ -53,6 +60,16 @@ const HEM: f32 = 0.02;
 /// edge of the desktop.
 const REACH: f32 = 0.3;
 const ROOM: f32 = 0.2;
+/// Where it stands before the bed and sits on its edge.
+const STANDS: Vec2 = vec2(0.1, 0.4);
+const SITS: Vec3 = vec3(0.1, MATTRESS + 0.065, 0.15);
+/// How far an ankle is above what the foot stands or lies on, and from the middle.
+const ANKLE: f32 = 0.05;
+const APART: f32 = 0.045;
+/// The teddy bear sits at the pillow, and later lies in its arm: its middle and
+/// how far it is tipped over (radians).
+const BEAR_SITS: (Vec3, f32) = (vec3(0.43, MATTRESS + 0.06, 0.17), -0.12);
+const BEAR_LIES: (Vec3, f32) = (vec3(0.18, MATTRESS + 0.1, 0.25), -0.95);
 /// Lying it turns a little to the user.
 const FACING: f32 = -0.6;
 
@@ -75,11 +92,11 @@ enum Phase {
     Vanishes,
     Away,
     Pushes,
-    HopsIn,
-    CoversUp,
+    /// Around the bed to its front.
+    WalksAround,
+    LiesDown,
     Sleeps,
-    Uncovers,
-    HopsOut,
+    GetsUp,
     /// Up again; only the bed is left.
     BedGoes,
 }
@@ -96,6 +113,12 @@ pub struct Bedtime {
     /// Edge of the desktop there, and which one it is.
     edge: f32,
     side: Side,
+    /// How far it is on its way into the bed (s), `0.0..=WAY_S`.
+    way: f32,
+    /// It got up and still stands nearer to the user than usual.
+    is_before_bed: bool,
+    /// The cloud goes on for this long already (s); below 0 it is still to come.
+    cloud: Option<f32>,
     /// How far the blanket is up, `0.0..=1.0`.
     cover: f32,
     /// How much of the picture has faded, `0.0..=1.0`.
@@ -114,6 +137,9 @@ impl Default for Bedtime {
             bed: Vec2::ZERO,
             edge: 0.0,
             side: Side::Right,
+            way: 0.0,
+            is_before_bed: false,
+            cloud: None,
             cover: 0.0,
             faded: 0.0,
             stays: 0.0,
@@ -132,8 +158,8 @@ impl Bedtime {
     pub fn stop(&mut self, c: &mut Controller) {
         self.is_wanted = false;
         match self.phase {
-            Phase::HopsIn | Phase::CoversUp | Phase::Sleeps => {
-                self.enter(Phase::Uncovers);
+            Phase::LiesDown | Phase::Sleeps => {
+                self.enter(Phase::GetsUp);
                 show_asleep(false, c);
             }
             Phase::Leaves => {
@@ -143,7 +169,7 @@ impl Bedtime {
                 }
             }
             Phase::Vanishes | Phase::Away => self.let_go(Phase::Off, c),
-            Phase::Pushes => self.let_go(Phase::BedGoes, c),
+            Phase::Pushes | Phase::WalksAround => self.let_go(Phase::BedGoes, c),
             _ => {}
         }
     }
@@ -157,7 +183,9 @@ impl Bedtime {
     /// Every frame counts.
     #[must_use]
     pub fn is_lively(&self) -> bool {
-        !matches!(self.phase, Phase::Off | Phase::Sleeps) || (self.stays > 0.0 && self.faded > 0.0)
+        !matches!(self.phase, Phase::Off | Phase::Sleeps)
+            || (self.stays > 0.0 && self.faded > 0.0)
+            || self.cloud.is_some()
     }
 
     /// How much of the picture is left.
@@ -202,43 +230,70 @@ impl Bedtime {
                 self.enter(Phase::Pushes);
             }
             Phase::Pushes => self.push(height * delta, c),
-            Phase::HopsIn => {
-                self.lie(smoothstep(0.0, 1.0, self.time / HOP_S), c);
-                if self.time >= HOP_S {
-                    self.enter(Phase::CoversUp);
-                }
-            }
-            Phase::CoversUp => {
-                self.cover = smoothstep(0.0, 1.0, self.time / COVER_S);
-                self.lie(1.0, c);
-                self.hold_blanket(1.0, c);
-                if self.time >= COVER_S {
+            Phase::WalksAround => self.walk_around(c),
+            Phase::LiesDown => {
+                self.way = (self.way + delta).min(WAY_S);
+                self.lie(c);
+                if self.way >= WAY_S {
                     show_asleep(true, c);
                     self.enter(Phase::Sleeps);
                 }
             }
-            Phase::Sleeps => {
-                self.lie(1.0, c);
-                self.hold_blanket(1.0 - smoothstep(0.0, 1.2, self.time), c);
-            }
-            Phase::Uncovers => {
-                self.lie(1.0, c);
-                self.cover = move_toward(self.cover, 0.0, delta / UNCOVER_S);
-                if self.cover <= 0.0 {
-                    self.enter(Phase::HopsOut);
+            Phase::Sleeps => self.lie(c),
+            Phase::GetsUp => {
+                self.way = (self.way - delta * UP_SPEED).max(0.0);
+                self.lie(c);
+                if self.way <= 0.0 {
+                    self.stand_up(c);
                 }
             }
-            Phase::HopsOut => {
-                self.lie(1.0 - smoothstep(0.0, 1.0, self.time / HOP_S), c);
-                if self.time >= HOP_S {
-                    self.let_go(Phase::BedGoes, c);
+            Phase::BedGoes if self.time >= BED_GOES_S + STEPS_BACK_S => {
+                self.is_before_bed = false;
+                self.enter(Phase::Off);
+            }
+            Phase::BedGoes if self.is_before_bed => {
+                let share = 1.0 - smoothstep(0.0, STEPS_BACK_S, self.time - BED_GOES_S);
+                if c.is_free() && !c.is_walking() {
+                    c.offset(Vec3::Z * STANDS.y * share * c.rig().height());
+                } else {
+                    self.is_before_bed = false;
+                    c.offset(Vec3::ZERO);
                 }
             }
-            Phase::BedGoes if self.time >= BED_GOES_S => self.enter(Phase::Off),
             _ => {}
         }
         self.fade(delta, c);
         self.furnish(c);
+        self.change(delta, c);
+    }
+
+    /// Puts on its pajamas where nobody sees it, and its clothes in a cloud.
+    fn change(&mut self, delta: f32, c: &mut Controller) {
+        match self.phase {
+            Phase::Away
+            | Phase::Pushes
+            | Phase::WalksAround
+            | Phase::LiesDown
+            | Phase::Sleeps
+            | Phase::GetsUp => {
+                self.cloud = None;
+                c.rig_mut().set_pajamas(true);
+            }
+            _ => {}
+        }
+        let Some(time) = &mut self.cloud else {
+            return;
+        };
+        *time += delta;
+        let share = *time / CLOUD_S;
+        if share > 0.5 {
+            c.rig_mut().set_pajamas(false);
+        }
+        if share >= 1.0 {
+            self.cloud = None;
+        } else if share > 0.0 {
+            puff(share, c, &mut self.props);
+        }
     }
 
     fn enter(&mut self, phase: Phase) {
@@ -253,12 +308,20 @@ impl Bedtime {
             let way = c.height_px() * (REACH + LENGTH * 0.5);
             self.bed.x = c.anchor.x - self.side.sign() * way;
         }
+        // Away nobody sees it.
+        self.cloud = Some(match self.phase {
+            Phase::Vanishes | Phase::Away => CLOUD_S,
+            Phase::GetsUp if self.way <= 0.0 => -BED_GOES_S - STEPS_BACK_S,
+            _ => 0.0,
+        });
         show_asleep(false, c);
         c.visible = true;
         c.offset(Vec3::ZERO);
         c.rig_mut().set_tilt(0.0);
         let at = c.rig().position();
         c.rig_mut().set_hand_targets(at, at, 0.0);
+        c.rig_mut().set_sole_targets(at, at, 0.0);
+        c.rig_mut().set_folded(0.0, 0.0);
         c.rig_mut().set_effort(0.0, 0.0);
         c.set_expression(Expression::Strain, 0.0, 300);
         c.set_look_target(LookTarget::Cursor);
@@ -339,26 +402,131 @@ impl Bedtime {
             c.rig_mut().set_hand_targets(rest, rest, 0.0);
             c.set_effort(0.0, 0.0);
             c.set_expression(Expression::Strain, 0.0, 300);
-            c.rig_mut().set_body_state(BodyState::Lie);
-            self.enter(Phase::HopsIn);
+            let speed = 0.75 * height / c.space.pixels_per_meter();
+            c.rig_mut().set_walk_speed(speed);
+            c.rig_mut().set_body_state(BodyState::Walk);
+            self.enter(Phase::WalksAround);
         }
     }
 
-    /// `share`: 0 = stands beside the bed, 1 = lies in it.
-    fn lie(&self, share: f32, c: &mut Controller) {
-        let height = c.height_px();
-        let stand = self.out(-height * ROOM);
-        c.teleport(vec2(lerp(stand, self.bed.x, share), self.bed.y));
-        // Feet first over the end of the bed.
-        let hop = (share * PI).sin() * 0.42;
-        let up = (MATTRESS + LIES) * share + hop;
+    /// The figure stands on the floor there, seen from the middle of the bed.
+    fn stand(&self, at: Vec2, c: &mut Controller) {
+        let sign = self.side.sign();
+        c.teleport(vec2(self.bed.x + sign * at.x * c.height_px(), self.bed.y));
+        let meters = c.rig().height();
+        c.offset(Vec3::Z * at.y * meters);
+    }
+
+    /// In a curve from the end of the bed to the middle of its long side.
+    fn walk_around(&mut self, c: &mut Controller) {
+        let share = (self.time / AROUND_S).min(1.0);
+        let from = vec2(LENGTH * 0.5 + REACH, 0.0);
+        let corner = vec2(LENGTH * 0.5 + REACH * 0.9, STANDS.y * 1.35);
+        let (a, b) = (from.lerp(corner, share), corner.lerp(STANDS, share));
+        self.stand(a.lerp(b, share), c);
+        let ahead = b - a;
+        // 0 = to the user, 1 = along the bed.
+        let along = (-ahead.x).atan2(ahead.y.max(0.0)) / FRAC_PI_2;
+        let turns = 1.0 - smoothstep(0.78, 0.95, share);
+        c.turn_to(-self.side.sign() * along * turns);
+        if share >= 1.0 {
+            self.way = 0.0;
+            c.rig_mut().set_body_state(BodyState::Lie);
+            self.enter(Phase::LiesDown);
+        }
+    }
+
+    /// Stands on its feet again, before the bed.
+    fn stand_up(&mut self, c: &mut Controller) {
+        self.let_go(Phase::BedGoes, c);
+        self.stand(STANDS, c);
+        self.is_before_bed = true;
+    }
+
+    /// Where it is on its way into the bed: sits down on the edge, swings the
+    /// legs in with the trunk leaning to the pillow, sits up to reach for the
+    /// blanket and pulls it along as it lies back.
+    fn lie(&mut self, c: &mut Controller) {
+        let t = self.way;
+        let sits = smoothstep(0.0, 1.2, t);
+        let lifts = smoothstep(1.7, 2.6, t);
+        let turns = smoothstep(1.9, 3.1, t);
+        let reaches = smoothstep(2.8, 3.5, t);
+        let back = smoothstep(3.7, 5.9, t);
+        self.cover = 0.55 * smoothstep(3.5, 4.5, t) + 0.45 * smoothstep(4.3, 6.0, t);
+
         let meters = c.rig().height();
         let sign = self.side.sign();
-        c.offset(vec3(sign * FEET * share, up, 0.0) * meters);
-        c.rig_mut()
-            .set_tilt(sign * FRAC_PI_2 * smoothstep(0.1, 0.95, share));
-        c.turn_to(sign * FACING * share);
+        let hips_up = c.rig().hips_height() / meters;
+        // The trunk: to the pillow while the legs come up, then all the way back.
+        let aside = 0.38 * smoothstep(1.7, 2.4, t) * (1.0 - smoothstep(2.6, 3.4, t));
+        let tilt = lerp(aside, FRAC_PI_2, back);
+        let facing = lerp(-turns, FACING, back);
+        // Bends forward to sit down, and for the blanket.
+        let bend = 0.85 * (sits * (1.0 - smoothstep(0.7, 1.6, t)) * 2.0).min(1.0)
+            + 0.9 * reaches * (1.0 - smoothstep(0.0, 0.5, back));
+
+        let stands = vec3(STANDS.x, hips_up, STANDS.y);
+        let lies = vec3(FEET + hips_up, MATTRESS + LIES, 0.0);
+        let hips = stands.lerp(SITS, sits).lerp(lies, turns);
+        // The figure turns around its feet, so they are where the hips want them.
+        let feet = hips - vec3(tilt.sin(), tilt.cos(), 0.0) * hips_up;
+        c.teleport(vec2(self.bed.x + sign * hips.x * c.height_px(), self.bed.y));
+        c.offset(vec3(sign * (feet.x - hips.x), feet.y, feet.z) * meters);
+        c.turn_to(sign * facing);
+
+        // The feet stay on the floor until the legs swing in around the hips.
+        let reach = lerp(lerp(STANDS.y - SITS.z, 0.4, turns), 0.53, back);
+        let yaw = facing * FRAC_PI_2;
+        let (ahead, left) = (vec2(yaw.sin(), yaw.cos()), vec2(yaw.cos(), -yaw.sin()));
+        let over = 0.07 * (lifts * PI).sin();
+        let ankle = |out: f32| {
+            let swung = vec2(hips.x, hips.z) + ahead * reach + left * out * sign;
+            let stood = STANDS + vec2(out * sign, 0.0);
+            let at = stood.lerp(swung, smoothstep(1.6, 1.9, t));
+            self.at(
+                c,
+                vec3(at.x, lerp(ANKLE, MATTRESS + ANKLE, lifts) + over, at.y),
+            )
+        };
+        let (left_sole, right_sole) = (ankle(APART), ankle(-APART));
+
+        // First on the edge beside it, then the hand at the pillow carries it.
+        let edge = |side: f32| vec3(SITS.x + side * 0.14, MATTRESS + 0.02, 0.17);
+        let props = vec3(lies.x + 0.24, MATTRESS + 0.02, 0.1);
+        let thigh = vec3(
+            hips.x + ahead.x * 0.17,
+            hips.y + 0.06,
+            hips.z + ahead.y * 0.17,
+        );
+        let hem = |z: f32| vec3(self.blanket_end() + 0.01, MATTRESS + LIES + 0.07, z);
+        // In the end one arm is around the bear.
+        let hugs = smoothstep(4.4, 4.9, t);
+        let bear = self.bear().0 + vec3(-0.01, 0.0, 0.05);
+        let near = edge(1.0).lerp(props, lifts).lerp(hem(0.1), reaches);
+        let near = near.lerp(bear, hugs);
+        let far = edge(-1.0).lerp(thigh, lifts).lerp(hem(-0.02), reaches);
+        let (left_hand, right_hand) = self.mirrored(self.at(c, near), self.at(c, far));
+
+        let rig = c.rig_mut();
+        rig.set_tilt(sign * tilt);
+        rig.set_effort(bend * 2.0, 0.0);
+        rig.set_hand_targets(left_hand, right_hand, smoothstep(0.5, 1.2, t));
+        let placed = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(5.2, 6.0, t));
+        rig.set_sole_targets(left_sole, right_sole, placed);
+        let toes = turns * (FRAC_PI_2 - tilt) * 0.8;
+        rig.set_folded(sits * (1.0 - back), toes);
         c.set_look_target(LookTarget::User);
+    }
+
+    /// Where the bear is, and how far it is tipped to the pillow.
+    fn bear(&self) -> (Vec3, f32) {
+        let share = smoothstep(4.9, 6.0, self.way);
+        let lifted = Vec3::Y * 0.05 * (share * PI).sin();
+        (
+            BEAR_SITS.0.lerp(BEAR_LIES.0, share) + lifted,
+            lerp(BEAR_SITS.1, BEAR_LIES.1, share),
+        )
     }
 
     /// Left and right hand; on the left side of the desktop they change roles.
@@ -367,14 +535,6 @@ impl Bedtime {
             Side::Right => (left, right),
             Side::Left => (right, left),
         }
-    }
-
-    /// Both hands at the upper end of the blanket.
-    fn hold_blanket(&self, weight: f32, c: &mut Controller) {
-        let x = self.blanket_end() + 0.01;
-        let at = |z: f32| self.at(c, vec3(x, MATTRESS + LIES + 0.07, z));
-        let (left, right) = self.mirrored(at(0.1), at(-0.02));
-        c.rig_mut().set_hand_targets(left, right, weight);
     }
 
     fn fade(&mut self, delta: f32, c: &Controller) {
@@ -415,10 +575,8 @@ impl Bedtime {
     /// from its feet.
     #[must_use]
     pub fn covered_to(&self, c: &Controller) -> Option<Cover> {
-        let is_covered = matches!(
-            self.phase,
-            Phase::CoversUp | Phase::Sleeps | Phase::Uncovers
-        );
+        let is_covered = matches!(self.phase, Phase::LiesDown | Phase::Sleeps | Phase::GetsUp)
+            && self.cover > 0.0;
         is_covered.then(|| Cover {
             x: self.at(c, Vec3::X * (self.blanket_end() - HEM)).x,
             is_right: self.side == Side::Left,
@@ -432,6 +590,7 @@ impl Bedtime {
     fn furnish(&mut self, c: &Controller) {
         let shows = match self.phase {
             Phase::Off | Phase::Leaves | Phase::Vanishes | Phase::Away => return,
+            Phase::BedGoes if self.time >= BED_GOES_S => return,
             Phase::BedGoes => 1.0 - self.time / BED_GOES_S,
             _ => 1.0,
         };
@@ -575,6 +734,17 @@ impl Bedtime {
             vec3(end - 0.145, MATTRESS + 0.007, 0.),
             blush,
         );
+        let (middle, tipped) = self.bear();
+        let over = Quat::from_rotation_z(tipped);
+        for (size, at, color) in BEAR {
+            add(
+                PropShape::Sphere,
+                size,
+                Quat::from_rotation_z(tipped * sign),
+                middle + over * at,
+                color,
+            );
+        }
         // The blanket: a long round hill, a little higher with every breath.
         let breath = 1.0 + 0.035 * (self.time * TAU / 4.6).sin();
         let (from, to) = (BLANKET.0, self.blanket_end());
@@ -704,6 +874,60 @@ impl Bedtime {
     }
 }
 
+/// Size, place and color of everything the bear is made of, seen from its middle.
+const BEAR: [(Vec3, Vec3, [f32; 4]); 20] = {
+    const FUR: [f32; 4] = [0.72, 0.5, 0.33, 1.0];
+    const LIGHT: [f32; 4] = [0.93, 0.79, 0.62, 1.0];
+    const DARK: [f32; 4] = [0.16, 0.1, 0.1, 1.0];
+    const BOW: [f32; 4] = [0.88, 0.32, 0.45, 1.0];
+    [
+        (vec3(0.088, 0.1, 0.075), Vec3::ZERO, FUR),
+        (vec3(0.056, 0.068, 0.02), vec3(0.0, -0.004, 0.032), LIGHT),
+        (vec3(0.088, 0.08, 0.074), vec3(0.0, 0.078, 0.0), FUR),
+        (vec3(0.034, 0.034, 0.02), vec3(-0.035, 0.112, 0.0), FUR),
+        (vec3(0.034, 0.034, 0.02), vec3(0.035, 0.112, 0.0), FUR),
+        (vec3(0.02, 0.02, 0.008), vec3(-0.035, 0.112, 0.009), LIGHT),
+        (vec3(0.02, 0.02, 0.008), vec3(0.035, 0.112, 0.009), LIGHT),
+        (vec3(0.04, 0.03, 0.026), vec3(0.0, 0.066, 0.032), LIGHT),
+        (vec3(0.014, 0.01, 0.01), vec3(0.0, 0.073, 0.045), DARK),
+        (vec3(0.01, 0.012, 0.007), vec3(-0.019, 0.089, 0.0325), DARK),
+        (vec3(0.01, 0.012, 0.007), vec3(0.019, 0.089, 0.0325), DARK),
+        (vec3(0.034, 0.055, 0.034), vec3(-0.046, 0.008, 0.018), FUR),
+        (vec3(0.034, 0.055, 0.034), vec3(0.046, 0.008, 0.018), FUR),
+        (vec3(0.04, 0.04, 0.066), vec3(-0.03, -0.04, 0.034), FUR),
+        (vec3(0.04, 0.04, 0.066), vec3(0.03, -0.04, 0.034), FUR),
+        (vec3(0.026, 0.026, 0.01), vec3(-0.03, -0.04, 0.066), LIGHT),
+        (vec3(0.026, 0.026, 0.01), vec3(0.03, -0.04, 0.066), LIGHT),
+        (vec3(0.026, 0.02, 0.012), vec3(-0.014, 0.039, 0.036), BOW),
+        (vec3(0.026, 0.02, 0.012), vec3(0.014, 0.039, 0.036), BOW),
+        (vec3(0.011, 0.011, 0.013), vec3(0.0, 0.039, 0.04), BOW),
+    ]
+};
+
+/// Little clouds in front of the whole figure, that grow and dissolve.
+fn puff(share: f32, c: &Controller, props: &mut Vec<Prop>) {
+    let height = c.rig().height();
+    let feet = c.rig().position();
+    let alpha = smoothstep(0.0, 0.35, share) * (1.0 - smoothstep(0.62, 1.0, share));
+    for i in 0..26_u8 {
+        let i = f32::from(i);
+        // Evenly spread, but in no order the eye would see.
+        let (x, y) = ((i * 0.618).fract() - 0.5, (i + 0.5) / 26.0);
+        let grows = 0.65 + 0.5 * share + 0.12 * (i * 2.4).sin();
+        let at = vec3(x * 0.44 * (0.8 + 0.5 * share), y * 1.04, 0.24);
+        let tint = 0.94 + 0.05 * (i * 1.7).sin();
+        props.push(Prop {
+            shape: PropShape::Soft,
+            transform: Affine3A::from_scale_rotation_translation(
+                Vec3::splat(0.42 * grows * height),
+                Quat::IDENTITY,
+                feet + at * height,
+            ),
+            color: [tint, tint, 1.0, alpha],
+        });
+    }
+}
+
 fn show_asleep(asleep: bool, c: &mut Controller) {
     c.set_expression(Expression::Blink, if asleep { 1.0 } else { 0.0 }, EYES_MS);
 }
@@ -802,6 +1026,7 @@ mod tests {
         assert!(c.visible && b.props().len() > 10);
         until(&mut b, &mut c, Phase::Sleeps);
         assert!((seen.borrow().tilt - FRAC_PI_2).abs() < 1e-3);
+        assert!(seen.borrow().pajamas);
         assert!(b.bed.x > 2560.0 * 0.8 && b.bed.x < 2560.0);
         let hem = b.covered_to(&c).expect("a blanket");
         assert!(!hem.is_right);
@@ -826,11 +1051,54 @@ mod tests {
 
         b.stop(&mut c);
         until(&mut b, &mut c, Phase::Off);
-        assert!(!b.is_playing() && b.props().is_empty());
+        assert!(!b.is_playing() && b.cloud.is_some());
+        play(&mut b, &mut c, CLOUD_S);
+        assert!(b.props().is_empty() && !seen.borrow().pajamas);
+        assert!(
+            seen.borrow().position.z.abs() < 1e-6,
+            "where it usually stands"
+        );
         assert_eq!(b.covered_to(&c), None);
         assert_eq!(seen.borrow().state, BodyState::Idle);
         assert!(seen.borrow().tilt.abs() < 1e-6);
         assert!(c.anchor.x < 2560.0, "stands beside the bed");
+    }
+
+    /// No jump, neither on the way into the bed nor out of it, nor if it is
+    /// woken halfway.
+    #[test]
+    fn sits_down_and_gets_up_without_a_jump() {
+        for woken_after in [0.6, 2.4, 4.5, WAY_S] {
+            let (mut c, seen) = controller_and_rig();
+            let mut b = Bedtime::default();
+            b.start();
+            until(&mut b, &mut c, Phase::WalksAround);
+            let mut before = None;
+            let mut lay = 0.0;
+            while b.phase != Phase::Off {
+                play(&mut b, &mut c, DT * 1.5);
+                if matches!(b.phase, Phase::LiesDown | Phase::Sleeps) {
+                    lay += DT;
+                    if lay >= woken_after {
+                        b.stop(&mut c);
+                    }
+                }
+                let seen = seen.borrow();
+                // Its hips: the feet are not where it moves around.
+                let up = vec3(seen.tilt.sin(), seen.tilt.cos(), 0.0) * 0.85;
+                let hips = seen.position + up;
+                if let Some((at, tilt)) = before.replace((hips, seen.tilt)) {
+                    assert!(
+                        hips.distance(at) < 0.05,
+                        "{:?} at {}: {at} {hips}",
+                        b.phase,
+                        b.way
+                    );
+                    assert!((seen.tilt - tilt).abs() < 0.05, "{:?}", b.phase);
+                }
+            }
+            assert!(!b.is_playing());
+        }
     }
 
     /// The whole scene, mirrored.
@@ -879,6 +1147,7 @@ mod tests {
         c.let_go();
         play(&mut b, &mut c, 6.0);
         assert!(!b.is_playing() && b.props().is_empty() && c.visible);
+        assert!(!seen.borrow().pajamas);
     }
 
     #[test]

@@ -250,6 +250,12 @@ pub trait Rig {
     }
     /// Ankles in world space.
     fn set_sole_targets(&mut self, left: Vec3, right: Vec3, weight: f32);
+    /// With [`BodyState::Lie`] and feet that are placed: how far its skirt lies
+    /// as on a seat (`0.0..=1.0`), and how far its toes point up from where the
+    /// body faces (radians).
+    fn set_folded(&mut self, seated: f32, toes: f32) {
+        let _ = (seated, toes);
+    }
     /// 0 standing, 1 crouching, 1.6 squatting deeply; the feet stay.
     fn set_crouch(&mut self, amount: f32);
     /// Lean -1..1 (positive = into the facing direction), strain 0..1.
@@ -275,6 +281,10 @@ pub trait Rig {
     /// Dresses as its file has it, except for these: id and whether it is on.
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
         let _ = wishes;
+    }
+    /// Puts on pajamas instead of its clothes, if there are some for it.
+    fn set_pajamas(&mut self, is_on: bool) {
+        let _ = is_on;
     }
     /// The shoes it took off stand on the floor there (world space), turned by
     /// this angle around the vertical axis. `None`: nowhere.

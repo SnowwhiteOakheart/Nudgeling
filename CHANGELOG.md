@@ -8,12 +8,17 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ### Added
 
+- Your companion now sleeps in pajamas, with a teddy bear in its arm. It puts them on before it fetches the bed, and in the morning it changes back in a little cloud. This also works with figures of your own if their file keeps skin and clothes apart; otherwise they sleep in what they wear.
 - The program and its setup now also speak Chinese. Choose 中文 on the first page of the setup, or later under Settings → System → Language of the menu. On a Chinese Windows the setup starts in Chinese, and your companion then talks Chinese from the start. What is new in each version stays in English.
 - Your companion can raise a leg and one or both arms at the same time. Say “Raise your left leg and both arms”, or ask for the arms while it already stands on one leg.
 - Your companion can also lie flat on its belly or on its side, facing you or with its back to you. On its side it props its head on its hand and curls up to doze after a while. Say “Lie on your side”, “Lie on your side facing away from me” or “Lie flat on your stomach”.
 - Your companion can lie flat on its back on the taskbar, meditate and do yoga on a small mat. It does so by itself now and then, or when you say “Lie on your back”, “Meditate” or “Do some yoga”.
 - Your companion sometimes leans a ladder against a high window and climbs up. Move the window away while it is on the ladder, and it falls over together with it. You can also say “Climb onto a window with a ladder”.
 - Your companion now hops onto low windows too, which it used to ignore. If there is no room for its legs, it sits there cross-legged.
+
+### Changed
+
+- Your companion goes to bed and gets up more naturally: it walks around the bed, sits down on the edge, swings its legs in and pulls the blanket up as it lies back. In the morning it does the same the other way round. Before, it hopped in and out.
 
 ### Fixed
 

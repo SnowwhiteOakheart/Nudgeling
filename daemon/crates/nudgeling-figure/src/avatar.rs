@@ -24,6 +24,7 @@ use crate::ik::{Ik, Reach};
 use crate::lounge::Lounging;
 use crate::model::{Material, Model, NodeId};
 use crate::moves::Tumble;
+use crate::pajamas::Pajamas;
 use crate::passing::{Manner, Passing};
 use crate::ragdoll::{Joint, Ragdoll};
 use crate::rig::{Aabb, BodyState, Grip, Left, PRIVATE_SHARE, Pose, Prop, Rig};
@@ -84,6 +85,8 @@ pub struct Avatar {
     blush: f32,
     thing: Option<std::sync::Arc<crate::thing::Thing>>,
     wardrobe: Wardrobe,
+    /// `None`: there are none that would fit.
+    pajamas: Option<Pajamas>,
     /// Nodes that move the meshes.
     bones: Vec<NodeId>,
     /// Around all bones as posed, model space.
@@ -119,7 +122,7 @@ pub struct Avatar {
 
 impl Avatar {
     /// The model needs at least hips and a head; what else is missing does not move.
-    pub fn new(model: Model) -> Result<Self, AvatarError> {
+    pub fn new(mut model: Model) -> Result<Self, AvatarError> {
         for bone in [B::Hips, B::Head] {
             if model.bone(bone).is_none() {
                 return Err(AvatarError::MissingBone(bone.name()));
@@ -149,7 +152,7 @@ impl Avatar {
         }));
         bones.sort_unstable();
         bones.dedup();
-        let pose = Pose {
+        let mut pose = Pose {
             root: Affine3A::IDENTITY,
             globals: skeleton.globals.clone(),
             morphs: model
@@ -168,18 +171,29 @@ impl Avatar {
         let hoop = Hoop::new(&model, &skeleton);
         ik.lounge.has_skirt = hoop.is_some();
         let faces = Faces::new(&model);
+        let wardrobe = Wardrobe::new(&model, &skeleton, height, &faces);
+        // Everything else only knows what the file has.
+        let (shape, chest) = (BodyShape::new(&model, &skeleton, &[]), female_chest(&model));
+        let flows = Flows::new(&model);
+        let pajamas = Pajamas::sew(&mut model, &skeleton, height, &faces, &wardrobe.pieces());
+        let known = pose.materials.len();
+        let sewn = &model.materials[known..];
+        pose.materials.extend(sewn.iter().map(Material::at_rest));
+        let missing = model.instances.len() - pose.morphs.len();
+        pose.morphs.extend(vec![Vec::new(); missing]);
         let mut out = Self {
-            wardrobe: Wardrobe::new(&model, &skeleton, height, &faces),
+            wardrobe,
+            pajamas,
             ik,
             passing: Passing::new(&skeleton, height),
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
             hoop,
-            chest: female_chest(&model),
+            chest,
             faces,
-            flows: Flows::new(&model),
-            shape: BodyShape::new(&model, &skeleton, &[]),
+            flows,
+            shape,
             blossom: None,
             blossom_color: String::new(),
             head: None,
@@ -226,6 +240,32 @@ impl Avatar {
         )
     }
 
+    /// Shows what it has on.
+    fn wear(&mut self) {
+        let mut changes = self.wardrobe.changes(&self.model);
+        if let Some(pajamas) = &self.pajamas {
+            pajamas.cover(&mut changes.hidden);
+        }
+        for (instance, shape, weight) in changes.shapes {
+            self.pose.morphs[instance][shape] = weight;
+        }
+        for (name, weight) in changes.expressions {
+            self.faces.set(&name, weight);
+        }
+        if self.pose.hidden != changes.hidden {
+            self.shape = BodyShape::new(&self.model, &self.skeleton, &changes.hidden);
+            self.pose.hidden = changes.hidden;
+        }
+    }
+
+    /// How far it is lowered to stand on its soles without shoes.
+    fn lifts_off(&self) -> f32 {
+        match &self.pajamas {
+            Some(pajamas) if pajamas.is_on => pajamas.sole,
+            _ => self.wardrobe.lifts_off(),
+        }
+    }
+
     fn set_blush(&mut self, weight: f32) {
         self.blush = weight.clamp(0.0, 1.0);
         if self.blush > 0.0 {
@@ -266,7 +306,7 @@ impl Avatar {
         let tilted = Affine3A::from_rotation_translation(
             Quat::from_rotation_z(self.sway - self.tilt),
             // Without its shoes it stands on its soles.
-            self.position - Vec3::Y * self.wardrobe.lifts_off() * upright,
+            self.position - Vec3::Y * self.lifts_off() * upright,
         );
         tilted
             * Affine3A::from_rotation_translation(Quat::from_rotation_z(self.swing), grip)
@@ -547,6 +587,11 @@ impl Rig for Avatar {
         };
     }
 
+    fn set_folded(&mut self, seated: f32, toes: f32) {
+        self.ik.folded = seated.clamp(0.0, 1.0);
+        self.ik.toes = toes;
+    }
+
     fn set_crouch(&mut self, amount: f32) {
         self.ik.crouch = amount;
     }
@@ -623,16 +668,15 @@ impl Rig for Avatar {
 
     fn dress(&mut self, wishes: &std::collections::BTreeMap<String, bool>) {
         self.wardrobe.dress(wishes);
-        let changes = self.wardrobe.changes(&self.model);
-        for (instance, shape, weight) in changes.shapes {
-            self.pose.morphs[instance][shape] = weight;
-        }
-        for (name, weight) in changes.expressions {
-            self.faces.set(&name, weight);
-        }
-        if self.pose.hidden != changes.hidden {
-            self.shape = BodyShape::new(&self.model, &self.skeleton, &changes.hidden);
-            self.pose.hidden = changes.hidden;
+        self.wear();
+    }
+
+    fn set_pajamas(&mut self, is_on: bool) {
+        if let Some(pajamas) = &mut self.pajamas
+            && pajamas.is_on != is_on
+        {
+            pajamas.is_on = is_on;
+            self.wear();
         }
     }
 
@@ -789,7 +833,11 @@ impl Rig for Avatar {
             .write(&mut self.pose.morphs, &mut self.pose.materials);
         self.flows.update(delta, &mut self.pose.materials);
         let wish = self.wing_wish();
-        let seated = self.ik.dangle.max(self.ik.lounge.seated());
+        let seated = self
+            .ik
+            .dangle
+            .max(self.ik.lounge.seated())
+            .max(self.ik.folded);
         if let Some(costume) = &mut self.costume {
             let idle = self.state == BodyState::Idle && !self.talking && self.ik.gesture.is_none();
             let free = self.ik.hands.weight <= 0.001 && self.ik.gesture.is_none();

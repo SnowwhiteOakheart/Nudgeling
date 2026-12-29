@@ -88,7 +88,7 @@ const PRIVATE: [&str; 27] = [
 /// A mesh as high as this (share of the height) is the body.
 const WHOLE: f32 = 0.85;
 /// Materials of what is worn on the feet, and the one garment they are.
-const FOOTWEAR: [&str; 7] = [
+pub(crate) const FOOTWEAR: [&str; 7] = [
     "boot", "boots", "sandals", "shoe", "shoes", "slippers", "sneakers",
 ];
 pub const SHOES: &str = "shoes";
@@ -291,6 +291,17 @@ impl Wardrobe {
             starts_on: true,
             covers: Covers::default(),
         });
+    }
+
+    /// Mesh instances that are something to wear and no part of the body.
+    pub(crate) fn pieces(&self) -> Vec<usize> {
+        let mut out = Vec::new();
+        for item in &self.items {
+            if let What::Parts(parts) = &item.what {
+                out.extend(parts);
+            }
+        }
+        out
     }
 
     /// The surfaces of its shoes, if they are off.

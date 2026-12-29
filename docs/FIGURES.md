@@ -47,6 +47,8 @@ The menu offers what the user can switch, found by itself in GLB and VRM files:
 What goes around chest or hips only comes off while something else does as well. Clothes in the mesh of the body count for that if
 their material is called "...cloth". Underwear and anything that undresses is never offered. `inspect` lists what was found.
 
+For the night the program sews pajamas around the body. They need materials called "...skin" and "...cloth" as well.
+
 ## Custom properties
 
 **Material** (Properties → Material → Custom Properties). With `toon_shade_color` it is drawn as a toon surface,
