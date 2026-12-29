@@ -9,12 +9,14 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 ### Added
 
 - Your companion can raise a leg and one or both arms at the same time. Say “Raise your left leg and both arms”, or ask for the arms while it already stands on one leg.
+- Your companion can also lie flat on its belly or on its side, facing you or with its back to you. On its side it props its head on its hand and curls up to doze after a while. Say “Lie on your side”, “Lie on your side facing away from me” or “Lie flat on your stomach”.
 - Your companion can lie flat on its back on the taskbar, meditate and do yoga on a small mat. It does so by itself now and then, or when you say “Lie on your back”, “Meditate” or “Do some yoga”.
 - Your companion sometimes leans a ladder against a high window and climbs up. Move the window away while it is on the ladder, and it falls over together with it. You can also say “Climb onto a window with a ladder”.
 - Your companion now hops onto low windows too, which it used to ignore. If there is no room for its legs, it sits there cross-legged.
 
 ### Fixed
 
+- Wide skirts and dresses lie on the body when your companion lies down. Before, they stood up like a big belly.
 - Your companion now also takes PDF, Word, PowerPoint and OpenDocument files that you drop onto it: it tells you what they are about, puts the text onto the notepad or makes tasks of it. If there is no text in it, as in a scan, it says so.
 - Visitors who speak German should no longer slip made-up words into their sentences.
 - Your companion no longer drinks its tea at a table that hangs in front of a window. It gets down to the taskbar for it, and puts the tea away if you set it onto a window.

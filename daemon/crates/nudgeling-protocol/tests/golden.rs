@@ -1442,6 +1442,9 @@ fn sitting_on_windows() {
     );
     for (pose, name) in [
         (FloorPose::Back, "back"),
+        (FloorPose::Front, "front"),
+        (FloorPose::Side, "side"),
+        (FloorPose::SideAway, "side_away"),
         (FloorPose::Meditation, "meditation"),
         (FloorPose::Yoga, "yoga"),
     ] {

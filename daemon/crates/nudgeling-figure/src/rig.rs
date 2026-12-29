@@ -40,6 +40,14 @@ pub enum BodyState {
     Recline,
     /// Lies flat on its back, the feet where it faces.
     LieOnBack,
+    /// Lies flat on its belly, the cheek on its hands, the head where it faces.
+    LieOnFront,
+    /// Lies on its side, the feet where it faces. Facing the user or `away`
+    /// from them, propped up on an elbow or curled up (`curls`) to sleep.
+    LieOnSide {
+        away: bool,
+        curls: bool,
+    },
     /// Sits cross-legged, the hands on its knees.
     SitCrossed,
     /// The same with a straight back and open hands.

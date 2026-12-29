@@ -100,6 +100,7 @@ fn read(bytes: &[u8]) -> Result<Model, LoadError> {
         return Err(LoadError::Content("there is nothing to see in it"));
     }
     crate::sleeves::loosen(&mut model);
+    crate::hoop::loosen(&mut model);
     Ok(model)
 }
 

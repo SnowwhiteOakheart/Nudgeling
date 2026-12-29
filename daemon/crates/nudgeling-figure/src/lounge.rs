@@ -1,6 +1,6 @@
 //! Relaxed poses: sitting on the floor with its back against something,
 //! leaning beside it, lying on its belly on an edge and on its back on a sofa or flat on the
-//! floor, sitting cross-legged and doing yoga. Laid over the idle clip, all in model space;
+//! floor on every side (see [`repose`]), sitting cross-legged and doing yoga. Laid over the idle clip, all in model space;
 //! distances in body heights.
 
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -11,12 +11,15 @@ use crate::bones::HumanBone as B;
 use crate::ease::{move_toward, smoothstep};
 use crate::gesture::{crossed_aim, crossed_arm, side};
 use crate::ik::{ARMS, LEGS, aim_hand, solve_limb, yaw_pitch};
+use crate::repose::{self, Side};
 use crate::rig::{Aabb, BodyState};
 use crate::skeleton::Skeleton;
 use crate::yoga;
 
 /// Seconds to get into a pose and out of it.
 const TAKES_S: f32 = 0.7;
+/// Seconds to curl up on its side, or to prop itself up again.
+const CURLS_S: f32 = 1.6;
 /// Middle of the hips above the ground.
 const SITS_AT: f32 = 0.085;
 const CROSSED_AT: f32 = 0.1;
@@ -49,6 +52,10 @@ pub(crate) enum Lounging {
     Back,
     /// Lies flat on its back, the arms beside it.
     Flat,
+    /// Lies flat on its belly, the cheek on its hands.
+    Front,
+    /// Lies on its side; `true`: its back to the user.
+    Aside(bool),
     /// Sits cross-legged; `true`: it meditates.
     Crossed(bool),
     /// See [`yoga`].
@@ -64,6 +71,8 @@ impl Lounging {
             BodyState::LieOnBelly => Some(Self::Belly),
             BodyState::Recline => Some(Self::Back),
             BodyState::LieOnBack => Some(Self::Flat),
+            BodyState::LieOnFront => Some(Self::Front),
+            BodyState::LieOnSide { away, .. } => Some(Self::Aside(away)),
             BodyState::SitCrossed => Some(Self::Crossed(false)),
             BodyState::Meditate => Some(Self::Crossed(true)),
             BodyState::Yoga => Some(Self::Yoga),
@@ -82,6 +91,9 @@ pub(crate) struct Lounge {
     lasts: f32,
     /// Seen from its other side: the leg farther away is the one drawn up.
     is_mirrored: bool,
+    /// On its side: 1 = curled up.
+    curled: f32,
+    pub(crate) has_skirt: bool,
 }
 
 impl Lounge {
@@ -96,6 +108,29 @@ impl Lounge {
             self.pose = wanted;
             self.lasts = 0.0;
             self.is_mirrored = ahead > 0.0;
+        }
+    }
+
+    /// On its side it props itself up, or curls up.
+    pub(crate) fn curl(&mut self, curls: bool, delta: f32) {
+        let to = if curls { 1.0 } else { 0.0 };
+        // Lying down it goes there at once.
+        self.curled = if self.share < 0.05 {
+            to
+        } else {
+            move_toward(self.curled, to, delta / CURLS_S)
+        };
+    }
+
+    fn side(&self, is_away: bool) -> Side {
+        Side {
+            down: if is_away == self.is_mirrored {
+                1.0
+            } else {
+                -1.0
+            },
+            curled: smoothstep(0.0, 1.0, self.curled),
+            has_skirt: self.has_skirt,
         }
     }
 
@@ -116,29 +151,65 @@ impl Lounge {
     /// How far it lies on its belly.
     pub(crate) fn on_belly(&self) -> f32 {
         match self.now() {
-            Some((Lounging::Belly, weight)) => weight,
+            Some((Lounging::Belly | Lounging::Front, weight)) => weight,
             _ => 0.0,
         }
     }
 
-    /// How far it lies on something, on its belly or its back.
+    /// How far it does not look at anybody: it sleeps, or it has turned away.
+    pub(crate) fn averts(&self) -> f32 {
+        match self.now() {
+            Some((Lounging::Front | Lounging::Aside(true), weight)) => weight,
+            Some((Lounging::Aside(false), weight)) => weight * smoothstep(0.0, 1.0, self.curled),
+            _ => 0.0,
+        }
+    }
+
+    /// How far its skirt is pressed against the body: from its sides, and from
+    /// front and back.
+    pub(crate) fn presses(&self) -> (f32, f32) {
+        match self.now() {
+            Some((Lounging::Aside(_), weight)) => (weight, 0.0),
+            _ => (0.0, self.lies()),
+        }
+    }
+
+    /// How limp its clothes are. On its side they would fall off its legs.
+    pub(crate) fn limp(&self) -> f32 {
+        match self.now() {
+            Some((Lounging::Aside(_), weight)) => weight * 0.35,
+            _ => self.lies(),
+        }
+    }
+
+    /// How far it lies on something, on whatever side.
     pub(crate) fn lies(&self) -> f32 {
         match self.now() {
-            Some((Lounging::Belly | Lounging::Flat, weight)) => weight,
+            Some((
+                Lounging::Belly | Lounging::Flat | Lounging::Front | Lounging::Aside(_),
+                weight,
+            )) => weight,
             _ => 0.0,
         }
     }
 
     /// Turns the whole figure over: on its belly, the head ahead, or on its
-    /// back, the feet ahead.
-    pub(crate) fn root(&self, hips: f32, height: f32) -> Affine3A {
-        let (over, up, weight) = match self.now() {
-            Some((Lounging::Belly, weight)) => (1.0, LIES_AT, weight),
-            Some((Lounging::Flat, weight)) => (-1.0, FLAT_AT, weight),
+    /// back or its side, the feet ahead. `yaw`: where it is turned to.
+    pub(crate) fn root(&self, hips: f32, height: f32, yaw: f32) -> Affine3A {
+        let over = |angle: f32, weight: f32| Quat::from_rotation_x(angle * FRAC_PI_2 * weight);
+        let (turn, up, weight) = match self.now() {
+            Some((Lounging::Belly, weight)) => (over(1.0, weight), LIES_AT, weight),
+            Some((Lounging::Front, weight)) => (over(1.0, weight), repose::FRONT_AT, weight),
+            Some((Lounging::Flat, weight)) => (over(-1.0, weight), FLAT_AT, weight),
+            Some((Lounging::Aside(is_away), weight)) => {
+                let turn = self.side(is_away).turn(yaw, is_away);
+                let turn = Quat::IDENTITY.slerp(turn, weight);
+                (turn, repose::SIDE_AT, weight)
+            }
             _ => return Affine3A::IDENTITY,
         };
         Affine3A::from_translation(Vec3::Y * up * height * weight)
-            * Affine3A::from_rotation_x(over * FRAC_PI_2 * weight)
+            * Affine3A::from_quat(turn)
             * Affine3A::from_translation(-Vec3::Y * hips * weight)
     }
 
@@ -152,6 +223,8 @@ impl Lounge {
             Lounging::Belly => (0.36, 0.5, 0.4),
             Lounging::Back => (0.48, 0.5, 0.48),
             Lounging::Flat => (0.52, 0.54, 0.2),
+            Lounging::Front => (0.54, 0.5, 0.24),
+            Lounging::Aside(_) => (0.5, 0.54, 0.44 - 0.2 * self.curled),
             Lounging::Crossed(_) => (0.24, 0.24, 0.6),
             Lounging::Beside(_) => return None,
             Lounging::Yoga => (0.5, 0.5, 1.22),
@@ -175,6 +248,8 @@ impl Lounge {
             Lounging::Back => lie_back(skeleton, height, self.is_mirrored, self.time, weight),
             Lounging::Beside(is_left) => cross_ankles(skeleton, height, is_left, weight),
             Lounging::Flat => skeleton.rotate_bone(B::Neck, Vec3::X, 0.1 * weight),
+            Lounging::Front => repose::lie_on_front(skeleton, height, self.user_side(), weight),
+            Lounging::Aside(is_away) => self.side(is_away).lay(skeleton, height, weight),
             Lounging::Crossed(meditates) => {
                 let breath = if meditates { self.breath() } else { 0.0 };
                 cross_legs(skeleton, height, breath, weight);
@@ -194,6 +269,11 @@ impl Lounge {
         }
     }
 
+    /// The side the user is on while it lies on its belly: 1 = its left.
+    fn user_side(&self) -> f32 {
+        if self.is_mirrored { -1.0 } else { 1.0 }
+    }
+
     /// Breathes in and out slowly, `-1.0..=1.0`.
     fn breath(&self) -> f32 {
         (self.lasts * 0.9).sin()
@@ -205,9 +285,20 @@ impl Lounge {
             return;
         };
         let bone = |s: &Skeleton, bone| s.bone(bone).map(|node| s.at(node));
-        if pose == Lounging::Yoga {
-            yoga::at(self.lasts).reach(skeleton, height, weight);
-            return;
+        match pose {
+            Lounging::Yoga => {
+                yoga::at(self.lasts).reach(skeleton, height, weight);
+                return;
+            }
+            Lounging::Front => {
+                repose::hands_on_front(skeleton, height, weight);
+                return;
+            }
+            Lounging::Aside(is_away) => {
+                self.side(is_away).hands(skeleton, height, weight);
+                return;
+            }
+            _ => {}
         }
         for is_left in [true, false] {
             let out = side(is_left);
@@ -276,7 +367,7 @@ impl Lounge {
                     let palm = if meditates { Vec3::Y } else { Vec3::NEG_Y };
                     aim_hand(skeleton, is_left, fingers, palm, weight);
                 }
-                Lounging::Yoga => {}
+                Lounging::Yoga | Lounging::Front | Lounging::Aside(_) => {}
                 Lounging::Beside(_) => {
                     let Some(hips) = bone(skeleton, B::Hips) else {
                         continue;

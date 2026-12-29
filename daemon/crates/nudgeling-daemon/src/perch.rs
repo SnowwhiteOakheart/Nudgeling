@@ -701,6 +701,18 @@ impl Percher {
                 "Du liegst gerade flach auf dem Rücken auf dem Boden.",
                 "You are lying flat on your back on the floor.",
             ),
+            How::OnFloor(FloorPose::Front) => prompts.pick(
+                "Du liegst gerade flach auf dem Bauch auf dem Boden, die Wange auf den Händen, und döst.",
+                "You are lying flat on your stomach on the floor, your cheek on your hands, and dozing.",
+            ),
+            How::OnFloor(FloorPose::Side) => prompts.pick(
+                "Du liegst gerade auf der Seite auf dem Boden, dem Nutzer zugewandt.",
+                "You are lying on your side on the floor, facing the user.",
+            ),
+            How::OnFloor(FloorPose::SideAway) => prompts.pick(
+                "Du liegst gerade auf der Seite auf dem Boden, mit dem Rücken zum Nutzer.",
+                "You are lying on your side on the floor with your back to the user.",
+            ),
             How::OnFloor(FloorPose::Meditation) => prompts.pick(
                 "Du sitzt gerade im Schneidersitz auf einer Matte und meditierst.",
                 "You are sitting cross-legged on a mat and meditating.",

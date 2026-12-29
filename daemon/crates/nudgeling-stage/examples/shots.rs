@@ -539,7 +539,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.tell(json!({"type": "sit_on_window", "window": 7, "seat": {"x": 1000, "y": 975}}))?;
                 s.play(7.0);
             }
-            // On the floor: "ground_back", "ground_meditation", "ground_yoga@12" (12 s later).
+            // On the floor: "ground_back", "ground_front", "ground_side@40" (curled up by then), "ground_side_away", "ground_meditation", "ground_yoga@12" (12 s later).
             _ if name.starts_with("ground_") => {
                 let (pose, seconds) = name.trim_start_matches("ground_").split_once('@').unwrap_or((name.trim_start_matches("ground_"), "6"));
                 s.tell(json!({"type": "lie_on_floor", "at": {"x": 1536, "y": 1040}, "pose": pose}))?;

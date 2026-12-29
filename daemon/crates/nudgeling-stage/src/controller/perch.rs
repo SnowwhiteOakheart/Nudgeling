@@ -31,6 +31,9 @@ pub(super) const SEAT_FACING: f32 = 0.22;
 const LYING_FACING: f32 = 0.86;
 /// Meditating it closes its eyes within this time (s).
 const EYES_CLOSE_S: f32 = 1.2;
+/// On its side it is propped up so long, then curled up so long (s).
+const PROPPED_S: f32 = 25.0;
+const CURLED_S: f32 = 45.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub(super) enum Perch {
@@ -75,6 +78,8 @@ pub(super) struct Perching {
     pub crossed: bool,
     /// How far its eyes are closed for that.
     pub eyes: f32,
+    /// How long it has been doing that (s).
+    pub lasts: f32,
     /// When the window it sits on last moved.
     pub moved_at: f64,
     pub jump_from: Vec2,
@@ -96,6 +101,7 @@ impl Default for Perching {
             pose: FloorPose::Belly,
             crossed: false,
             eyes: 0.0,
+            lasts: 0.0,
             moved_at: f64::NEG_INFINITY,
             jump_from: Vec2::ZERO,
             jump_time: 0.0,
@@ -362,6 +368,11 @@ impl Controller {
                 }
             }
             Perch::Seated => {
+                let curled = self.is_curled_up();
+                self.perch.lasts = (self.perch.lasts + delta) % (PROPPED_S + CURLED_S);
+                if self.is_curled_up() != curled {
+                    self.rig.set_body_state(self.seated_state());
+                }
                 let at = self.seat_anchor();
                 if at != self.anchor {
                     self.anchor = at;
@@ -411,9 +422,13 @@ impl Controller {
 
     pub(super) fn sit(&mut self) {
         self.perch.state = Perch::Seated;
+        self.perch.lasts = 0.0;
         let is_from_left = self.perch.jump_from.x <= self.perch.seat.x;
         let facing = match self.seated_state() {
-            BodyState::LieOnBelly | BodyState::LieOnBack => LYING_FACING,
+            BodyState::LieOnBelly
+            | BodyState::LieOnBack
+            | BodyState::LieOnFront
+            | BodyState::LieOnSide { .. } => LYING_FACING,
             BodyState::Meditate | BodyState::Yoga => 0.0,
             _ => SEAT_FACING,
         };
@@ -432,10 +447,23 @@ impl Controller {
         }
         match self.perch.pose {
             FloorPose::Back if self.is_floor_seat() => BodyState::LieOnBack,
+            FloorPose::Front if self.is_floor_seat() => BodyState::LieOnFront,
+            pose @ (FloorPose::Side | FloorPose::SideAway) if self.is_floor_seat() => {
+                BodyState::LieOnSide {
+                    away: matches!(pose, FloorPose::SideAway),
+                    curls: self.is_curled_up(),
+                }
+            }
             FloorPose::Meditation if self.is_floor_seat() => BodyState::Meditate,
             FloorPose::Yoga if self.is_floor_seat() => BodyState::Yoga,
             _ => BodyState::LieOnBelly,
         }
+    }
+
+    /// On its side it curls up now and then.
+    const fn is_curled_up(&self) -> bool {
+        matches!(self.perch.pose, FloorPose::Side | FloorPose::SideAway)
+            && self.perch.lasts >= PROPPED_S
     }
 
     const fn is_floor_seat(&self) -> bool {
@@ -448,9 +476,16 @@ impl Controller {
         (self.lies_on_window() && self.is_floor_seat()).then_some(self.perch.pose)
     }
 
-    /// How far its eyes are closed because it meditates.
+    /// How far its eyes are closed because it meditates or dozes.
     pub(super) fn shuts_eyes(&mut self, delta: f32) -> f32 {
-        let is_in = self.floor_pose() == Some(FloorPose::Meditation);
+        let is_in = match self.floor_pose() {
+            Some(FloorPose::Meditation) => true,
+            Some(FloorPose::Front) => !self.is_talking(),
+            Some(FloorPose::Side | FloorPose::SideAway) => {
+                self.is_curled_up() && !self.is_talking()
+            }
+            _ => false,
+        };
         let to = if is_in { 1.0 } else { 0.0 };
         self.perch.eyes = move_toward(self.perch.eyes, to, delta / EYES_CLOSE_S);
         smoothstep(0.0, 1.0, self.perch.eyes)

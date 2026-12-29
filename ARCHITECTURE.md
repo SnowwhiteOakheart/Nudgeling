@@ -170,7 +170,7 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
 | `window_moved` | 60 Hz stream of the real window rect + progress + velocity |
 | `release_window` | end of interaction (`completed` / `interrupted` / `failed`) |
 | `sit_on_window` / `seat_moved` / `leave_seat` | sit down on a window's upper edge, follow it, get up; with `ladder` (the free corner `edge` and the window's `height`) it climbs up with a ladder (§4.1) |
-| `lie_on_floor` | lie down at this spot of the floor; `pose`: `belly` (left out), `back`, `meditation` or `yoga` |
+| `lie_on_floor` | lie down at this spot of the floor; `pose`: `belly` (left out), `back`, `front`, `side`, `side_away`, `meditation` or `yoga` |
 | `lean_on_window` | sit on the floor or stand against the side of a window; sent again when it pushes the figure along (§4.1) |
 | `squeeze_between` / `squeeze_ends` | two windows close in on it, with the edges on its left and right; sent again whenever one moves (§4.1) |
 | `shove_aside` | the `edge` of a dragged window pushes it `to` the left or right, until `squeeze_ends` (§4.1) |
@@ -397,9 +397,10 @@ Dependency direction: `protocol ← games`, `protocol ← desktop`, `protocol �
   than 8 px, is minimized, maximized or closed sends `leave_seat` with `window_gone`, and `Controller::lose_support` lets it
   fall over as a ragdoll and answers `support_lost`. Standing it keeps its balance (`stumbles`, `stumble.rs`) unless the window
   goes faster than `Companion::steadiness`, which skill raises and tiredness lowers; the speed is measured over 48 ms. The poses are in `nudgeling-figure/src/lounge.rs`, the way there in
-  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on the floor or taskbar, without a window: on its belly, flat on its back, or on a mat
+  the stage's `lean.rs`. Who starts a pastime sits up or gets up first. `lie_on_floor` puts it on the floor or taskbar, without a window: on its belly, flat on its back or belly, on its side (`repose.rs` of the figure;
+  `hoop.rs` presses wide skirts against the body for that), or on a mat
   (`mat.rs`) to meditate or do yoga (`yoga.rs` of the figure: a list of poses, blended by time). Console
-  `rest <belly|ground|floor|beside|flat|meditation|yoga>`.
+  `rest <belly|ground|floor|beside|flat|front|side|away|meditation|yoga>`.
 * **Low windows:** down to 100 px above the lower screen edge it hops up. Where its legs would go through the floor it sits
   cross-legged, and lets them hang down as soon as the window is higher. Fishing and peeking need 190 px.
 * **Ladder** (`ledge/ladder.rs`, `controller/ladder.rs` of the stage): now and then, or when asked, it climbs onto a window

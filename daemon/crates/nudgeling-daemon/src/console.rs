@@ -32,7 +32,8 @@ commands:
   sit [title...]                            sit down on a window
   ladder                                    climb onto a window with a ladder
   rest <belly|ground|floor|beside>          lie on a window or the floor, or sit or stand against its side
-  rest <flat|meditation|yoga>               do that on the floor
+  rest <flat|front|side|away>               lie on the floor on its back, belly or side
+  rest <meditation|yoga>                    do that on the floor
   stand                                     get up from it
   peek                                      hide behind a window and look over it
   corner                                    look in from a corner with a giant head
@@ -285,10 +286,15 @@ pub fn parse(line: &str) -> Result<Option<ConsoleCommand>, ParseError> {
             ["floor"] => Lounge::Floor,
             ["beside"] => Lounge::Beside,
             ["flat"] => Lounge::Flat,
+            ["front"] => Lounge::Front,
+            ["side"] => Lounge::Side,
+            ["away"] => Lounge::SideAway,
             ["meditation"] => Lounge::Meditation,
             ["yoga"] => Lounge::Yoga,
             _ => {
-                return err("usage: rest <belly|ground|floor|beside|flat|meditation|yoga>");
+                return err(
+                    "usage: rest <belly|ground|floor|beside|flat|front|side|away|meditation|yoga>",
+                );
             }
         }),
         "ladder" => ConsoleCommand::Ladder,

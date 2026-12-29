@@ -67,10 +67,17 @@ pub(crate) struct Whirl {
     pub(crate) speed: Vec3,
     /// 0 = upright, 1 = upside down.
     pub(crate) over: f32,
-    /// How far the figure lies on its belly, and the height of what it lies on:
-    /// clothes sink down there and spread out.
+    /// How limp clothes are on a figure that lies: they sink down.
     pub(crate) lies: f32,
+    /// How far it lies, and the height of what it lies on: clothes spread out
+    /// there.
+    pub(crate) rests: f32,
+    /// So far outside of its bones is the cloth of a skirt. Limp it sinks onto
+    /// the legs, although the bones are in them then.
+    pub(crate) slack: f32,
     pub(crate) floor: f32,
+    /// Hair lies this low.
+    pub(crate) ground: f32,
 }
 
 impl Whirl {
@@ -320,11 +327,16 @@ impl Springs {
                 };
                 let next = tail + (tail - before) * inertia + force * delta * frames;
                 let mut next = from + (next - from).normalize_or(straight) * joint.length;
+                let slack = if chain.is_limp {
+                    whirl.slack * whirl.lies
+                } else {
+                    0.0
+                };
                 for c in &chain.colliders {
                     next = self.colliders[*c].push(
                         which,
                         next,
-                        joint.hit_radius,
+                        joint.hit_radius - slack,
                         from,
                         joint.length,
                         straight,
@@ -335,8 +347,12 @@ impl Springs {
                 {
                     next = body.push(which, next, joint.hit_radius, from, joint.length, straight);
                 }
-                if chain.is_limp && whirl.lies > 0.0 {
+                if chain.is_limp && whirl.rests > 0.0 {
                     next = spread_out(next, from, whirl, joint.length);
+                }
+                if chain.is_free && !chain.is_sleeve && whirl.rests > 0.0 {
+                    let floor = whirl.ground.min(from.y);
+                    next = spread_out(next, from, Whirl { floor, ..whirl }, joint.length);
                 }
                 if chain.is_sleeve {
                     next = crate::sleeves::above_floor(next, from, at.y, joint.length, straight);
@@ -363,7 +379,7 @@ fn spread_out(end: Vec3, from: Vec3, whirl: Whirl, length: f32) -> Vec3 {
     if up <= 0.0 {
         return end;
     }
-    let rise = (end.y - from.y + up * whirl.lies).clamp(-length, length * 0.7);
+    let rise = (end.y - from.y + up * whirl.rests).clamp(-length, length * 0.7);
     let wide = (length * length - rise * rise).max(0.0).sqrt();
     let out = (end - from).with_y(0.0).try_normalize().unwrap_or(Vec3::X);
     from + out * wide + Vec3::Y * rise

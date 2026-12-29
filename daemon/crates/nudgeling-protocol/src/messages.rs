@@ -2824,6 +2824,13 @@ pub enum FloorPose {
     Belly,
     /// Lies flat on its back.
     Back,
+    /// Lies flat on its belly, the cheek on its hands, and dozes.
+    Front,
+    /// Lies on its side and faces the user: propped up on an elbow, or curled up
+    /// and dozing for a while.
+    Side,
+    /// The same with its back to the user.
+    SideAway,
     /// Sits cross-legged with closed eyes.
     Meditation,
     /// Goes from one yoga pose to the next.

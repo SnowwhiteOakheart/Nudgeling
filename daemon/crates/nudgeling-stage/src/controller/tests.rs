@@ -1185,6 +1185,14 @@ fn lies_on_the_floor_and_stands_up() {
     assert_eq!(seen.borrow().state, BodyState::LieOnBack);
     // Something else there needs no way.
     for (pose, state) in [
+        (FloorPose::Front, BodyState::LieOnFront),
+        (
+            FloorPose::SideAway,
+            BodyState::LieOnSide {
+                away: true,
+                curls: false,
+            },
+        ),
         (FloorPose::Meditation, BodyState::Meditate),
         (FloorPose::Yoga, BodyState::Yoga),
     ] {
@@ -1198,6 +1206,19 @@ fn lies_on_the_floor_and_stands_up() {
     run(&mut c, 8.0);
     assert_eq!(seen.borrow().state, BodyState::LieOnBelly);
     assert_eq!(c.floor_pose(), None);
+}
+
+#[test]
+fn on_its_side_it_curls_up_after_a_while() {
+    let (mut c, seen) = controller_and_rig();
+    c.lie_on_floor(c.anchor, FloorPose::Side);
+    let side = |curls| BodyState::LieOnSide { away: false, curls };
+    run(&mut c, 15.0);
+    assert_eq!(seen.borrow().state, side(false));
+    run(&mut c, 20.0);
+    assert_eq!(seen.borrow().state, side(true));
+    run(&mut c, 45.0);
+    assert_eq!(seen.borrow().state, side(false), "and looks up again");
 }
 
 #[test]

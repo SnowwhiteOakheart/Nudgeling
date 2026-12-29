@@ -196,7 +196,9 @@ impl Ik {
         }
         self.breathe(skeleton);
         self.lift_shoulders(skeleton);
-        let looks = self.look_weight * self.gesture.map_or(1.0, |g| g.gaze(t));
+        let looks = self.look_weight
+            * self.gesture.map_or(1.0, |g| g.gaze(t))
+            * (1.0 - self.lounge.averts());
         let target = to_model.transform_point3(self.look_target);
         let head_to = self
             .head_target

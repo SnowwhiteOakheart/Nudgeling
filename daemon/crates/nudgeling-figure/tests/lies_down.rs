@@ -90,6 +90,66 @@ fn lies_flat_and_sits_cross_legged_on_the_floor() {
 }
 
 #[test]
+fn lies_on_its_belly_and_on_both_sides() {
+    let bones = [
+        B::Head,
+        B::Hips,
+        B::LeftFoot,
+        B::RightFoot,
+        B::LeftHand,
+        B::RightHand,
+        B::LeftLowerArm,
+        B::RightLowerArm,
+    ];
+    let side = |away, curls| BodyState::LieOnSide { away, curls };
+    for name in FIGURES {
+        for facing in [0.86, -0.86] {
+            let front = heights(name, BodyState::LieOnFront, facing, 4.0, &bones);
+            assert!(
+                front.iter().all(|up| (0.0..0.17).contains(up)),
+                "{name}: {front:?}"
+            );
+            for away in [false, true] {
+                let up = heights(name, side(away, false), facing, 4.0, &bones);
+                assert!((0.17..0.4).contains(&up[0]), "{name}: propped up {up:?}");
+                assert!(up.iter().all(|up| *up > 0.0), "{name}: {up:?}");
+                let up = heights(name, side(away, true), facing, 4.0, &bones);
+                assert!((0.05..0.17).contains(&up[0]), "{name}: curled up {up:?}");
+                assert!(up.iter().all(|up| *up > 0.0), "{name}: {up:?}");
+            }
+        }
+    }
+}
+
+/// A bell around the hips is no belly.
+#[test]
+fn a_skirt_lies_on_the_body() {
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../avatars/snowwhite_oakheart.vrm");
+    let model = nudgeling_figure::load_file(&file).expect("bundled figure");
+    let mut avatar = Avatar::new(model).expect("rig");
+    avatar.set_facing(0.86);
+    avatar.set_body_state(BodyState::LieOnBack);
+    for _ in 0..240 {
+        avatar.update(1.0 / 60.0);
+    }
+    let (height, pose, model) = (avatar.height(), avatar.pose(), avatar.model());
+    for (node, global) in model.nodes.iter().zip(&pose.globals) {
+        // Those of the row above move nothing.
+        if node.name.contains("_Skirt") && !node.name.contains("0_") {
+            let up = pose.root.transform_point3(global.translation.into()).y / height;
+            // The front panels hang from the thighs and lie on top of them.
+            let highest = if node.name.contains("Front") {
+                0.185
+            } else {
+                0.155
+            };
+            assert!(up < highest, "{} stands up: {up}", node.name);
+        }
+    }
+}
+
+#[test]
 fn every_yoga_pose_has_a_foot_on_the_floor() {
     let bones = [B::LeftFoot, B::RightFoot, B::LeftHand, B::RightHand];
     for name in FIGURES {

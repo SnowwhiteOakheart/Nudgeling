@@ -8,12 +8,14 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 ### Added
 
 - Deine Figur kann ein Bein und einen oder beide Arme gleichzeitig heben. Sag „Heb das linke Bein und beide Arme“ oder bitte sie um die Arme, während sie schon auf einem Bein steht.
+- Deine Figur kann sich auch flach auf den Bauch oder auf die Seite legen, dir zugewandt oder mit dem Rücken zu dir. Auf der Seite stützt sie den Kopf in die Hand und rollt sich nach einer Weile zum Dösen zusammen. Sag „Leg dich auf die Seite“, „Leg dich auf die Seite, weg von mir“ oder „Leg dich flach auf den Bauch“.
 - Deine Figur kann sich flach auf den Rücken auf die Taskleiste legen, meditieren und auf einer kleinen Matte Yoga machen. Das tut sie ab und zu von selbst oder wenn du „Leg dich auf den Rücken“, „Meditier“ oder „Mach Yoga“ sagst.
 - Deine Figur lehnt manchmal eine Leiter an ein hohes Fenster und klettert hinauf. Schiebst du das Fenster weg, während sie auf der Leiter steht, fällt sie mitsamt der Leiter um. Du kannst auch „Kletter mit der Leiter auf ein Fenster“ sagen.
 - Deine Figur hüpft jetzt auch auf niedrige Fenster, die sie bisher nicht beachtet hat. Ist dort kein Platz für ihre Beine, setzt sie sich in den Schneidersitz.
 
 ### Fixed
 
+- Weite Röcke und Kleider liegen am Körper an, wenn deine Figur sich hinlegt. Vorher standen sie hoch wie ein dicker Bauch.
 - Deine Figur nimmt jetzt auch PDF-, Word-, PowerPoint- und OpenDocument-Dateien an, die du auf sie ziehst: Sie sagt dir, worum es darin geht, schreibt den Text auf den Notizblock oder macht Aufgaben daraus. Steht kein Text darin, wie bei einem Scan, sagt sie dir das.
 - Besucher, die Deutsch sprechen, sollten keine erfundenen Wörter mehr in ihre Sätze mischen.
 - Deine Figur trinkt ihren Tee nicht mehr an einem Tisch, der vor einem Fenster hängt. Sie steigt dafür auf die Taskleiste hinunter und räumt den Tee weg, wenn du sie auf ein Fenster setzt.

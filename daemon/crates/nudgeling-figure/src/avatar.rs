@@ -19,6 +19,7 @@ use crate::ease::{lerp_angle, move_toward, wrap_angle};
 use crate::faces::Faces;
 use crate::flow::Flows;
 use crate::gesture::{Gesture, toes};
+use crate::hoop::Hoop;
 use crate::ik::{Ik, Reach};
 use crate::lounge::Lounging;
 use crate::model::{Material, Model, NodeId};
@@ -65,6 +66,7 @@ pub struct Avatar {
     passing: Passing,
     constraints: Constraints,
     springs: Springs,
+    hoop: Option<Hoop>,
     /// Bones of a female chest, if there is one.
     chest: Vec<NodeId>,
     costume: Option<crate::snowwhite::Costume>,
@@ -163,6 +165,8 @@ impl Avatar {
         let mut ik = Ik::new(&skeleton, height);
         ik.look_at = model.look;
         ik.touch = Touch::measure(&model, &skeleton, height);
+        let hoop = Hoop::new(&model, &skeleton);
+        ik.lounge.has_skirt = hoop.is_some();
         let faces = Faces::new(&model);
         let mut out = Self {
             wardrobe: Wardrobe::new(&model, &skeleton, height, &faces),
@@ -171,6 +175,7 @@ impl Avatar {
             constraints: Constraints::new(&model, &skeleton),
             costume: crate::snowwhite::Costume::new(&model, &skeleton),
             springs: Springs::new(&model, &skeleton),
+            hoop,
             chest: female_chest(&model),
             faces,
             flows: Flows::new(&model),
@@ -270,7 +275,7 @@ impl Avatar {
                 Quat::from_rotation_x(self.prone),
                 Vec3::Y * self.height * toes(self.prone),
             )
-            * self.ik.lounge.root(self.hips_height(), self.height)
+            * (self.ik.lounge).root(self.hips_height(), self.height, self.yaw())
     }
 
     fn play(&mut self) {
@@ -298,6 +303,8 @@ impl Avatar {
             | BodyState::LieOnBelly
             | BodyState::Recline
             | BodyState::LieOnBack
+            | BodyState::LieOnFront
+            | BodyState::LieOnSide { .. }
             | BodyState::SitCrossed
             | BodyState::Meditate
             | BodyState::Yoga => Role::Idle,
@@ -325,6 +332,8 @@ impl Avatar {
             | BodyState::LeanRight
             | BodyState::LieOnBelly
             | BodyState::Recline
+            | BodyState::LieOnFront
+            | BodyState::LieOnSide { .. }
             | BodyState::SitCrossed
             | BodyState::Meditate
             | BodyState::Yoga => Some(Wish::Folded),
@@ -387,6 +396,8 @@ impl Avatar {
         self.ik
             .lounge
             .update(lounges, self.facing.clamp(-1.0, 1.0), delta);
+        let curls = matches!(self.state, BodyState::LieOnSide { curls: true, .. });
+        self.ik.lounge.curl(curls, delta);
         let stays = idle || sits || lounges.is_some();
         self.ik.posture.update(delta, hands_free, stays);
         // Only standing there, with nothing in its hands.
@@ -787,14 +798,20 @@ impl Rig for Avatar {
             costume.raise_wings(&mut self.skeleton, self.ik.lounge.on_belly());
         }
         self.constraints.apply(&mut self.skeleton);
+        if let Some(hoop) = &self.hoop {
+            hoop.press(&mut self.skeleton, self.ik.lounge.presses());
+        }
         let upright = self.upright_root();
         let whirl = Whirl {
             center: upright.transform_point3(Tumble::center(self.height)),
             speed: upright.transform_vector3(self.whirls),
             over: 0.5 - 0.5 * self.tumble.angle().cos(),
-            lies: self.ik.lounge.lies(),
+            lies: self.ik.lounge.limp(),
+            rests: self.ik.lounge.lies(),
+            slack: self.hoop.as_ref().map_or(0.0, |hoop| hoop.slack),
             // The hem is wider than the bones in it.
             floor: self.position.y + 0.05 * self.height,
+            ground: self.position.y + 0.01 * self.height,
         };
         self.springs
             .update(&mut self.skeleton, &root, &upright, whirl, delta);

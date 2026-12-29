@@ -266,7 +266,7 @@ const fn game(
 
 /// Everything it can do on request.
 #[rustfmt::skip]
-pub const ABILITIES: [Ability; 126] = [
+pub const ABILITIES: [Ability; 129] = [
     gesture("raise_right_arm", Gesture::RaiseRightArm, false, "hebst deinen rechten Arm", "raise your right arm"),
     gesture("raise_left_arm", Gesture::RaiseLeftArm, false, "hebst deinen linken Arm", "raise your left arm"),
     gesture("raise_arms", Gesture::RaiseArms, false, "hebst beide Arme", "raise both arms"),
@@ -348,6 +348,9 @@ pub const ABILITIES: [Ability; 126] = [
     going("lie_on_window", Move::Lounge(Lounge::Belly), "legst dich bäuchlings auf ein Fenster und stützt das Kinn in die Hände", "lie on your belly on a window with your chin in your hands"),
     going("lie_on_floor", Move::Lounge(Lounge::Ground), "legst dich bäuchlings auf den Boden und stützt das Kinn in die Hände", "lie on your belly on the floor with your chin in your hands"),
     going("lie_flat", Move::Lounge(Lounge::Flat), "legst dich flach auf den Rücken auf den Boden", "lie flat on your back on the floor"),
+    going("lie_on_stomach", Move::Lounge(Lounge::Front), "legst dich flach auf den Bauch auf den Boden, die Wange auf den Händen, und döst", "lie flat on your stomach on the floor, your cheek on your hands, and doze"),
+    going("lie_on_side", Move::Lounge(Lounge::Side), "legst dich auf die Seite auf den Boden, dem Nutzer zugewandt", "lie on your side on the floor, facing the user"),
+    going("lie_on_side_away", Move::Lounge(Lounge::SideAway), "legst dich auf die Seite auf den Boden, mit dem Rücken zum Nutzer", "lie on your side on the floor with your back to the user"),
     going("meditate", Move::Lounge(Lounge::Meditation), "setzt dich im Schneidersitz auf eine Matte und meditierst mit geschlossenen Augen", "sit cross-legged on a mat and meditate with your eyes closed"),
     going("do_yoga", Move::Lounge(Lounge::Yoga), "machst auf einer Matte Yoga, eine Haltung nach der anderen", "do yoga on a mat, one pose after the other"),
     going("climb_ladder", Move::Ladder, "stellst eine Leiter an ein Fenster, kletterst hinauf und setzt dich auf die Kante", "lean a ladder against a window, climb up and sit down on the edge"),
@@ -765,9 +768,13 @@ impl Body {
                         Lounge::Belly => {
                             "there is no window with a free upper edge that is long enough"
                         }
-                        Lounge::Ground | Lounge::Flat | Lounge::Meditation | Lounge::Yoga => {
-                            "you cannot do that right now"
-                        }
+                        Lounge::Ground
+                        | Lounge::Flat
+                        | Lounge::Front
+                        | Lounge::Side
+                        | Lounge::SideAway
+                        | Lounge::Meditation
+                        | Lounge::Yoga => "you cannot do that right now",
                         Lounge::Beside | Lounge::Floor => {
                             "there is no window beside you that comes down far enough to lean on"
                         }
@@ -1386,6 +1393,7 @@ const GO_SCREEN_EN: &[&str] = &[
     "go", "walk", "run", "move", "switch", "change", "come", "jump", "fly",
 ];
 const LYING_DE: &[&str] = &["legen", "hinlegen"];
+const SIDE_DE: &[&str] = &["seite", "seitlich"];
 const FLOOR_DE: &[&str] = &["boden", "fußboden", "taskleiste", "startleiste"];
 const FLOOR_EN: &[&str] = &["floor", "ground", "taskbar"];
 /// What it does on the floor without any window.
@@ -1393,6 +1401,9 @@ const fn on_floor(how: Lounge) -> Option<FloorPose> {
     match how {
         Lounge::Ground => Some(FloorPose::Belly),
         Lounge::Flat => Some(FloorPose::Back),
+        Lounge::Front => Some(FloorPose::Front),
+        Lounge::Side => Some(FloorPose::Side),
+        Lounge::SideAway => Some(FloorPose::SideAway),
         Lounge::Meditation => Some(FloorPose::Meditation),
         Lounge::Yoga => Some(FloorPose::Yoga),
         Lounge::Belly | Lounge::Beside | Lounge::Floor => None,
@@ -1443,6 +1454,9 @@ const GERMAN: &[Phrase] = &[
     phrase("meditate", MAKE_DE, MAKING_DE, &[&["meditation"]]),
     phrase("meditate", &["setz", "setze"], &["setzen"], &[&["schneidersitz", "lotussitz"]]),
     phrase("do_yoga", MAKE_DE, MAKING_DE, &[&["yoga", "joga"]]),
+    phrase("lie_on_side_away", &["leg", "lege"], LYING_DE, &[&["dich"], SIDE_DE, &["weg", "abgewandt", "rücken", "andere"]]),
+    phrase("lie_on_side", &["leg", "lege"], LYING_DE, &[&["dich"], SIDE_DE]),
+    phrase("lie_on_stomach", &["leg", "lege"], LYING_DE, &[&["dich"], &["bauch"], &["flach"]]),
     phrase("lie_flat", &["leg", "lege"], LYING_DE, &[&["dich"], &["rücken", "flach"]]),
     phrase("lie_on_floor", &["leg", "lege"], LYING_DE, &[&["dich"], FLOOR_DE]),
     phrase("lie_on_window", &["leg", "lege"], LYING_DE, &[&["dich"], &["bauch", "fenster", "fensterrand", "titelleiste"]]),
@@ -1709,6 +1723,9 @@ const ENGLISH: &[Phrase] = &[
     phrase("watch_television", &["sit", "lie", "lay"], &["sit", "lie", "lay"], &[&["sofa", "couch"]]),
     phrase("sit_on_floor", &["sit"], &["sit"], &[&["floor", "ground"]]),
     phrase("lean_on_window", &["lean"], &["lean"], &[&["window", "against", "on"]]),
+    phrase("lie_on_side_away", &["lie", "lay"], &["lie", "lay"], &[&["side"], &["away", "back"]]),
+    phrase("lie_on_side", &["lie", "lay"], &["lie", "lay"], &[&["side", "sideways"]]),
+    phrase("lie_on_stomach", &["lie", "lay"], &["lie", "lay"], &[&["flat"], &["belly", "stomach", "tummy"]]),
     phrase("lie_flat", &["lie", "lay"], &["lie", "lay"], &[&["back", "flat"]]),
     phrase("lie_on_floor", &["lie", "lay"], &["lie", "lay"], &[FLOOR_EN]),
     phrase("lie_on_window", &["lie", "lay"], &["lie", "lay"], &[&["belly", "stomach", "tummy", "window", "windows"]]),
@@ -2120,6 +2137,14 @@ mod tests {
             ("Leg dich bitte mit dem Bauch auf den Boden", "lie_on_floor"),
             ("Leg dich flach auf den Boden", "lie_flat"),
             ("Kannst du dich auf den Rücken legen?", "lie_flat"),
+            ("Leg dich flach auf den Bauch", "lie_on_stomach"),
+            ("Leg dich auf die Seite", "lie_on_side"),
+            ("Kannst du dich seitlich hinlegen?", "lie_on_side"),
+            ("Leg dich auf die Seite, weg von mir", "lie_on_side_away"),
+            (
+                "Leg dich auf die Seite mit dem Rücken zu mir",
+                "lie_on_side_away",
+            ),
             ("Meditier mal ein bisschen", "meditate"),
             ("Setz dich in den Schneidersitz", "meditate"),
             ("Mach mal Yoga", "do_yoga"),
@@ -2253,6 +2278,9 @@ mod tests {
             ("Lie on your belly on the floor", "lie_on_floor"),
             ("Lie flat on the floor", "lie_flat"),
             ("Lie on your back", "lie_flat"),
+            ("Lie flat on your stomach", "lie_on_stomach"),
+            ("Lie on your side", "lie_on_side"),
+            ("Lie on your side facing away from me", "lie_on_side_away"),
             ("Can you meditate?", "meditate"),
             ("Do some yoga", "do_yoga"),
             ("Climb onto the window with a ladder", "climb_ladder"),

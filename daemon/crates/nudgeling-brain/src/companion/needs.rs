@@ -51,8 +51,11 @@ fn sit(rng: &mut XorShift) -> IdleAction {
                 ..0.58 => Lounge::Belly,
                 ..0.74 => Lounge::Floor,
                 ..0.84 => Lounge::Beside,
-                ..0.89 => Lounge::Flat,
-                ..0.95 => Lounge::Meditation,
+                ..0.86 => Lounge::Flat,
+                ..0.88 => Lounge::Front,
+                ..0.91 => Lounge::Side,
+                ..0.92 => Lounge::SideAway,
+                ..0.96 => Lounge::Meditation,
                 _ => Lounge::Yoga,
             },
             seconds,
@@ -392,6 +395,12 @@ pub enum Lounge {
     Ground,
     /// Flat on its back there.
     Flat,
+    /// Flat on its belly there, the cheek on its hands.
+    Front,
+    /// On its side there, facing the user.
+    Side,
+    /// The same with its back to the user.
+    SideAway,
     /// Cross-legged there, its eyes closed.
     Meditation,
     /// On a mat there, from one pose to the next.
