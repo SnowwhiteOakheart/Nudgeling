@@ -10,11 +10,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use nudgeling_protocol::{
     Accessory, Activity, AlarmItem, AppointmentItem, AudioDevice, AudioUse, BlossomColor,
-    BoardResult, Card, CardGame, CardHand, CardPick, CardPlayer, CardSeat, CardTable, CardWish,
-    CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food, HandCard, KeyUse,
-    Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, Paint, SheetItem,
-    SheetPart, SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together, UiLanguage,
-    VoiceProblem, VoiceState, WeatherProblem,
+    BoardResult, Card, CardAct, CardGame, CardHand, CardMove, CardPick, CardPlayer, CardSeat,
+    CardTable, CardWish, CatchItem, DiaryPage, DropUse, FigureVoice, FirstItem, FirstPhoto, Food,
+    HandCard, KeyUse, Language, MemoryItem, MoodLabel, NeedBars, OnlineFigure, OpenSheet, Paint,
+    SheetItem, SheetPart, SheetWish, SkillItem, StageToDaemon, TalkItem, TaskItem, Together,
+    UiLanguage, VoiceProblem, VoiceState, WeatherProblem,
 };
 use nudgeling_stage_ui::{
     Album, AudioDevices, Bond, DropView, Effect, Everyday, FigureEntry, GarmentEntry, Hours,
@@ -2297,6 +2297,46 @@ fn plays_and_draws_cards() {
     let mut h = show(others);
     click(&mut h, "Kartenstapel");
     assert!(picked(&h).is_empty());
+}
+
+#[test]
+fn cards_come_one_after_the_other() {
+    let mut dealt = table();
+    dealt.last = Some(CardMove {
+        by: CardPlayer::Host,
+        act: CardAct::Deals,
+    });
+    let lasts = Duration::from_millis(dealt.settles_ms().into());
+    let mut h = harness(UiInput {
+        cards: Some(Arc::new(dealt)),
+        ..input()
+    });
+    h.run_steps(4);
+    h.get_by_label("Es wird gemischt und ausgeteilt");
+    h.get_by_label("Rin: 0 Karten");
+    assert!(h.query_by_label("Blau 5").is_none(), "not dealt yet");
+    click(&mut h, "Kartenstapel");
+    assert!(picked(&h).is_empty(), "nobody draws now");
+    let frames = |time: Duration| (time.as_secs_f32() * 4.0).ceil() as usize + 2;
+    h.run_steps(frames(lasts));
+    h.get_by_label("Du bist dran");
+    h.get_by_label("Rin: 3 Karten");
+    click(&mut h, "Blau 5");
+    assert_eq!(picked(&h).len(), 1);
+    // The next card is on its way for a moment.
+    let mut drawn = table();
+    drawn.step = 8;
+    drawn.last = Some(CardMove {
+        by: CardPlayer::User,
+        act: CardAct::Draws { count: 1 },
+    });
+    let lasts = Duration::from_millis(drawn.settles_ms().into());
+    h.state_mut().input.cards = Some(Arc::new(drawn));
+    h.run_steps(1);
+    h.get_by_label("Blau 5");
+    assert!(h.query_by_label("Farbwahl").is_none());
+    h.run_steps(frames(lasts));
+    h.get_by_label("Farbwahl");
 }
 
 #[test]

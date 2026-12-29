@@ -18,6 +18,8 @@ use crate::buffer::Cached;
 struct Vertex {
     position: [f32; 3],
     normal: [f32; 3],
+    /// Linear; the color of the prop is multiplied with it.
+    tint: [f32; 3],
 }
 
 #[repr(C)]
@@ -228,9 +230,14 @@ impl Mesh {
     }
 
     fn push(&mut self, position: Vec3, normal: Vec3) -> u32 {
+        self.push_tinted(position, normal, [1.0; 3])
+    }
+
+    fn push_tinted(&mut self, position: Vec3, normal: Vec3, tint: [f32; 3]) -> u32 {
         self.vertices.push(Vertex {
             position: position.to_array(),
             normal: normal.to_array(),
+            tint,
         });
         self.vertices.len() as u32 - 1
     }
@@ -238,8 +245,9 @@ impl Mesh {
     /// Triangles from a file; those with wrong numbers are left out.
     fn copy(&mut self, mesh: &PropMesh) {
         let first = self.vertices.len() as u32;
-        for (position, normal) in mesh.positions.iter().zip(&mesh.normals) {
-            self.push(*position, *normal);
+        for (i, (position, normal)) in mesh.positions.iter().zip(&mesh.normals).enumerate() {
+            let tint = mesh.colors.get(i).map_or([1.0; 3], |c| c.map(linear));
+            self.push_tinted(*position, *normal, tint);
         }
         let count = self.vertices.len() as u32 - first;
         for t in mesh.indices.as_chunks::<3>().0 {
@@ -430,6 +438,7 @@ mod tests {
             positions: vec![Vec3::ZERO, Vec3::X, Vec3::Z],
             normals: vec![Vec3::Y; 3],
             indices: vec![0, 2, 1, 0, 1, 9],
+            ..PropMesh::default()
         });
         assert_eq!(m.indices, [0, 2, 1]);
     }

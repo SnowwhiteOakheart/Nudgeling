@@ -250,11 +250,11 @@ impl Make<'_> {
     }
 
     fn prop(&self, shader: &ShaderModule, frame: &BindGroupLayout, blend: bool) -> RenderPipeline {
-        let shape = vertex_attr_array![0 => Float32x3, 1 => Float32x3];
+        let shape = vertex_attr_array![0 => Float32x3, 1 => Float32x3, 7 => Float32x3];
         let each = vertex_attr_array![2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4];
         let buffers = [
             Some(VertexBufferLayout {
-                array_stride: 24,
+                array_stride: 36,
                 step_mode: VertexStepMode::Vertex,
                 attributes: &shape,
             }),

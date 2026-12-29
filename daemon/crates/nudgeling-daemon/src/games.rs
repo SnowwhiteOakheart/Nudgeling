@@ -3,7 +3,7 @@
 //! heard in more detail by [`crate::rps`], [`crate::guessing`] and
 //! [`crate::dice`] before.
 
-use nudgeling_protocol::UiLanguage;
+use nudgeling_protocol::{CardGame, UiLanguage};
 
 /// Longer sentences are about something else.
 const MOST_WORDS: usize = 9;
@@ -251,6 +251,120 @@ pub fn hear(text: &str) -> Option<Wish> {
     (asks_for_list(&words) || wants_any(&words)).then_some(Wish::List)
 }
 
+/// What the user wants to play while the cards lie on the table: the ability
+/// of another game of cards for "Lieber Blackjack" or "Let's switch to Last
+/// Card", or `running` itself for "Lass uns Karten spielen".
+#[must_use]
+pub fn hear_at_cards(text: &str, running: CardGame) -> Option<&'static str> {
+    const CHANGES: [&str; 22] = [
+        "lieber",
+        "stattdessen",
+        "statt",
+        "anstatt",
+        "wechseln",
+        "wechsel",
+        "wechsle",
+        "wechselt",
+        "umsteigen",
+        "jetzt",
+        "nun",
+        "danach",
+        "nächstes",
+        "zu",
+        "instead",
+        "rather",
+        "switch",
+        "change",
+        "now",
+        "next",
+        "to",
+        "bitte",
+    ];
+    // Asks about a game or tells of one.
+    const TALKS: [&str; 24] = [
+        "wie",
+        "warum",
+        "wieso",
+        "wann",
+        "wer",
+        "regeln",
+        "regel",
+        "gestern",
+        "gewonnen",
+        "verloren",
+        "gespielt",
+        "kennst",
+        "kann",
+        "how",
+        "why",
+        "when",
+        "who",
+        "rules",
+        "yesterday",
+        "won",
+        "lost",
+        "played",
+        "know",
+        "nie",
+    ];
+    const NO: [&str; 8] = [
+        "nicht", "kein", "keine", "keinen", "not", "don", "no", "never",
+    ];
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    let begun = match hear(text) {
+        Some(Wish::Begin(name)) => Some(name),
+        _ => None,
+    };
+    // The words before a game that is named, or all if it is not.
+    let before = |known: &Known| {
+        let names = known.names.iter();
+        let names = names.filter(|name| !["karten", "cards"].contains(name));
+        names
+            .filter_map(|name| {
+                let name: Vec<&str> = name.split(' ').collect();
+                words.windows(name.len()).position(|w| w == name)
+            })
+            .min()
+    };
+    let of_cards = || CardGame::ALL.into_iter().map(ability_of);
+    let is_named = |ability| {
+        GAMES
+            .iter()
+            .any(|g| g.ability == ability && before(g).is_some())
+    };
+    let own = ability_of(running);
+    if begun == Some(ability_of(CardGame::MauMau)) && !of_cards().any(is_named) {
+        return Some(own);
+    }
+    let mut others = GAMES
+        .iter()
+        .filter(|game| game.ability != own && of_cards().any(|a| a == game.ability))
+        .filter_map(|game| Some((game.ability, before(game)?)));
+    let (other, at) = others.next()?;
+    let is_clear = others.next().is_none() && words.len() <= MOST_WORDS_OF_A_PROPOSAL;
+    // "Nicht mehr Mau-Mau, lieber Blackjack", but "lieber nicht Blackjack".
+    let refused = words[at.saturating_sub(3)..at]
+        .iter()
+        .any(|w| NO.contains(w));
+    let changes = has(&CHANGES) && !has(&TALKS) && words.len() <= MOST_WORDS + 3;
+    (is_clear && !refused && (changes || begun == Some(other))).then_some(other)
+}
+
+/// The ability of [`crate::body`] that begins a game of cards.
+#[must_use]
+pub const fn ability_of(game: CardGame) -> &'static str {
+    match game {
+        CardGame::MauMau => "play_mau_mau",
+        CardGame::Blackjack => "play_blackjack",
+        CardGame::Colors => "play_last_card",
+    }
+}
+
 /// "Lass uns …", "Wollen wir …", "Let's …"
 fn proposes(words: &[&str]) -> bool {
     const PAIRS: [[&str; 2]; 13] = [
@@ -399,6 +513,45 @@ mod tests {
                 heard.as_ref().is_some_and(|heard| heard.contains(ability)),
                 "{text}: {heard:?}"
             );
+        }
+    }
+
+    #[test]
+    fn hears_that_another_game_of_cards_is_wanted() {
+        use CardGame::{Blackjack, Colors, MauMau};
+        for (running, text, wanted) in [
+            (Blackjack, "Lass uns lieber Mau-Mau spielen", MauMau),
+            (Blackjack, "Jetzt Mau-Mau bitte", MauMau),
+            (MauMau, "Lieber Blackjack", Blackjack),
+            (MauMau, "Wechseln wir zu Last Card", Colors),
+            (MauMau, "Können wir zu Blackjack wechseln?", Blackjack),
+            (MauMau, "Blackjack!", Blackjack),
+            (
+                Colors,
+                "Ich will nicht mehr Last Card, lieber Blackjack",
+                Blackjack,
+            ),
+            (Colors, "Blackjack statt Last Card", Blackjack),
+            (Colors, "Let's switch to blackjack", Blackjack),
+            (Blackjack, "I'd rather play Uno", Colors),
+            // Only cards: the ones on the table.
+            (Colors, "Lass uns Karten spielen", Colors),
+        ] {
+            let heard = hear_at_cards(text, running);
+            assert_eq!(heard, Some(ability_of(wanted)), "{text}");
+        }
+        for (running, text) in [
+            (MauMau, "Lieber nicht Blackjack"),
+            (MauMau, "Ich habe jetzt keine Lust auf Blackjack"),
+            (MauMau, "Wie spielt man Blackjack?"),
+            (MauMau, "Blackjack habe ich gestern gewonnen"),
+            (MauMau, "Mau-Mau!"),
+            (Colors, "Last Card!"),
+            (Blackjack, "Blackjack!"),
+            (Blackjack, "Noch eine Karte bitte"),
+            (Blackjack, "Lass uns Verstecken spielen"),
+        ] {
+            assert_eq!(hear_at_cards(text, running), None, "{text}");
         }
     }
 

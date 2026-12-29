@@ -323,6 +323,44 @@ fn charades_shows_its_answers_until_it_is_over() {
 }
 
 #[test]
+fn stays_seated_from_one_thing_to_the_next() {
+    use nudgeling_protocol::Activity;
+    for (one, other) in [
+        (Activity::Read, Activity::Tea),
+        (Activity::Tea, Activity::Work),
+        (Activity::Television, Activity::Cards),
+        (Activity::Cards, Activity::Television),
+    ] {
+        let mut stage = stage_with(Options::default());
+        let begins = |stage: &mut Stage, activity| {
+            stage.on_message(DaemonToStage::StartActivity {
+                activity,
+                at: None,
+                show: None,
+            });
+        };
+        begins(&mut stage, one);
+        run(&mut stage, 8.0);
+        let mut eyes = stage.controller.rig().eye_position();
+        let from = eyes;
+        let height = stage.controller.rig().height();
+        begins(&mut stage, other);
+        for _ in 0..90 {
+            run(&mut stage, 1.0 / 30.0);
+            let now = stage.controller.rig().eye_position();
+            assert!(
+                now.distance(eyes) < 0.05 * height,
+                "{one:?} {other:?}: {now} {eyes}"
+            );
+            eyes = now;
+        }
+        // Whoever stands up is far above that.
+        assert!(eyes.y < from.y + 0.1 * height, "{one:?} {other:?}");
+        assert_eq!(stage.pastime.doing(), Some(other));
+    }
+}
+
+#[test]
 fn plays_cards_on_the_sofa_until_the_daemon_is_gone() {
     use nudgeling_protocol::{CardGame, CardHand, CardPlayer, CardSeat, CardTable};
     let mut stage = stage_with(Options::default());

@@ -364,11 +364,14 @@ pub enum PropShape {
     Mesh(std::sync::Arc<PropMesh>),
 }
 
-/// Triangles in one color.
+/// Triangles in one color, or with a color for each corner.
 #[derive(Debug, Clone, Default)]
 pub struct PropMesh {
     pub positions: Vec<Vec3>,
     /// As many as `positions`.
     pub normals: Vec<Vec3>,
+    /// sRGB, as many as `positions`, multiplied with the color of the prop; empty:
+    /// that color alone.
+    pub colors: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
 }

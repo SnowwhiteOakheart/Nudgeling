@@ -7,8 +7,8 @@ use egui::{
     Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2,
 };
 use nudgeling_protocol::{
-    CardGame, CardHand, CardOutcome, CardPick, CardPlayer, CardSeat, CardTable, CardWish, Paint,
-    Suit, UiLanguage,
+    Card, CardAct, CardGame, CardHand, CardOutcome, CardPick, CardPlayer, CardSeat, CardTable,
+    CardWish, Paint, Suit, UiLanguage,
 };
 
 use crate::card_art::{self, Mark};
@@ -41,6 +41,10 @@ pub(crate) struct Cards {
     wishes: Option<(u32, u8)>,
     /// The step of the last click and when it was.
     sent: Option<(u32, f64)>,
+    /// The step that is shown and since when.
+    shown: Option<(u32, f64)>,
+    /// The upper card of the pile now and before that step.
+    tops: [Option<Card>; 2],
 }
 
 /// What one frame of the panel works with.
@@ -49,9 +53,71 @@ struct View<'a> {
     language: UiLanguage,
     /// What the figure is called.
     host: &'a str,
+    /// For so long the last step is shown (ms).
+    since: f32,
+    /// The upper card before it.
+    before: Option<Card>,
 }
 
+/// A played card lies on the pile after so long (ms).
+const PLAYED_MS: f32 = 620.0;
+/// The first card of the pile is turned over so long after the last one was
+/// dealt (ms).
+const TOP_MS: f32 = 300.0;
+/// Cards come from so far away.
+const COMES_FROM: f32 = 54.0;
+
 impl View<'_> {
+    fn act_of(&self, who: CardPlayer) -> Option<CardAct> {
+        let last = self.table.last?;
+        (last.by == who).then_some(last.act)
+    }
+
+    fn is_dealt_now(&self) -> bool {
+        !self.is_settled()
+            && (self.table.last).is_some_and(|last| matches!(last.act, CardAct::Deals))
+    }
+
+    /// Everything lies where it belongs, also on the table of the figure.
+    #[allow(clippy::cast_precision_loss)]
+    fn is_settled(&self) -> bool {
+        self.since >= self.table.settles_ms() as f32
+    }
+
+    /// How far the card `index` of `count` has come to whom it belongs: at the
+    /// same time as on the table of the figure.
+    #[allow(clippy::cast_precision_loss)]
+    fn way(&self, who: CardPlayer, index: usize, count: usize) -> f32 {
+        let between = |from: f32, to: f32| {
+            let share = ((self.since - from) / (to - from)).clamp(0.0, 1.0);
+            1.0 - (1.0 - share).powi(2)
+        };
+        if self.is_dealt_now() {
+            let seats = &self.table.seats;
+            let seat = seats.iter().position(|seat| seat.who == who).unwrap_or(0);
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            let from = self.table.deals_ms(seat, index) as f32;
+            return between(from, from + f32::from(CardTable::DEALT_WITHIN_MS));
+        }
+        match self.act_of(who) {
+            Some(CardAct::Draws { count: drawn }) => {
+                let nth = (index + usize::from(drawn)).checked_sub(count);
+                nth.map_or(1.0, |nth| {
+                    let each = f32::from(CardTable::draws_each_ms(drawn));
+                    between(each * (nth as f32 + 0.42), each * (nth as f32 + 0.97))
+                })
+            }
+            _ => 1.0,
+        }
+    }
+
+    /// So many cards somebody has got by now.
+    fn arrived(&self, who: CardPlayer, count: usize) -> usize {
+        (0..count)
+            .filter(|&index| self.way(who, index, count) >= 1.0)
+            .count()
+    }
+
     fn name(&self, who: CardPlayer) -> String {
         let named = self.table.seat(who).and_then(|seat| seat.name.clone());
         match who {
@@ -67,6 +133,18 @@ impl View<'_> {
     fn status(&self) -> (String, Color32) {
         let (table, language) = (self.table, self.language);
         let named = |text: T, who| text.get(language).replace("{name}", &self.name(who));
+        if self.is_dealt_now() {
+            return (T::CardsDealt.get(language).into(), DIM);
+        }
+        // How it ended is only told once it is seen.
+        if let Some(last) = table.last.filter(|_| !self.is_settled())
+            && table.turn.is_none()
+        {
+            return match last.by {
+                CardPlayer::User => (T::CardsYourTurn.get(language).into(), ACCENT_HOVER),
+                who => (named(T::CardsTurn, who), DIM),
+            };
+        }
         if table.is_over {
             return match table.winner {
                 Some(CardPlayer::User) => (T::CardsYouWin.get(language).into(), ACCENT_HOVER),
@@ -124,6 +202,11 @@ impl Cards {
         let now = ctx.input(|i| i.time);
         self.wishes = self.wishes.filter(|&(step, _)| step == table.step);
         self.sent = (self.sent).filter(|&(step, at)| step == table.step && now - at < WAITS);
+        if self.shown.is_none_or(|(step, _)| step != table.step) {
+            self.shown = Some((table.step, now));
+            self.tops = [table.top, self.tops[0]];
+        }
+        let begun = self.shown.map_or(now, |(_, at)| at);
         let given = input.chosen_name.as_deref().unwrap_or(&input.own_name);
         let host = if given.is_empty() {
             T::CardsHost.get(language)
@@ -134,7 +217,13 @@ impl Cards {
             table,
             language,
             host,
+            #[allow(clippy::cast_possible_truncation)]
+            since: ((now - begun) * 1000.0) as f32,
+            before: self.tops[1],
         };
+        if !view.is_settled() {
+            ctx.request_repaint();
+        }
         // Its height is only known once it was drawn.
         let size = self.rect.map_or(vec2(WIDTH + 24.0, 400.0), |r| r.size());
         let clear = input.cards_beside.unwrap_or(input.body);
@@ -155,7 +244,8 @@ impl Cards {
                         ui.set_width(WIDTH);
                         ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
                         head(ui, &view);
-                        let can_draw = self.sent.is_none() && table.user_may_draw();
+                        let can_draw =
+                            self.sent.is_none() && view.is_settled() && table.user_may_draw();
                         let mut draws = false;
                         seats(ui, &view);
                         if table.game == CardGame::Blackjack {
@@ -199,7 +289,8 @@ impl Cards {
         let (table, language) = (view.table, view.language);
         let empty = CardHand::default();
         let hand = table.hand.as_ref().unwrap_or(&empty);
-        let is_turn = table.turn == Some(CardPlayer::User) && self.sent.is_none();
+        let is_turn =
+            table.turn == Some(CardPlayer::User) && self.sent.is_none() && view.is_settled();
         let mut pick = None;
         if let Some(index) = held(ui, hand, view, is_turn, self.wishes.map(|(_, i)| i)) {
             let has_wish = (hand.cards.get(usize::from(index))).is_some_and(|c| c.card.has_wish());
@@ -290,10 +381,10 @@ fn seats(ui: &mut Ui, view: &View<'_>) {
         for seat in &table.seats {
             let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
             let name = view.name(seat.who);
-            let has = holds(seat, view.language);
+            let has = holds(view, seat);
             let p = ui.painter().with_clip_rect(rect);
             p.rect_filled(rect, CornerRadius::same(9), CARD);
-            if table.turn == Some(seat.who) {
+            if table.turn == Some(seat.who) && !view.is_dealt_now() {
                 let pen = Stroke::new(1.5, ACCENT);
                 p.rect_stroke(rect, CornerRadius::same(9), pen, StrokeKind::Inside);
             }
@@ -319,10 +410,17 @@ fn seats(ui: &mut Ui, view: &View<'_>) {
 }
 
 /// How many cards or cookies somebody has.
-fn holds(seat: &CardSeat, language: UiLanguage) -> String {
-    let (one, many, count) = match seat.cookies {
-        Some(cookies) => (T::CardsCookie, T::CardsCookies, cookies),
-        None => (T::CardsOne, T::CardsCount, u16::from(seat.cards)),
+fn holds(view: &View<'_>, seat: &CardSeat) -> String {
+    let language = view.language;
+    let (one, many, count) = if let Some(cookies) = seat.cookies {
+        (T::CardsCookie, T::CardsCookies, cookies)
+    } else {
+        let count = view.arrived(seat.who, seat.cards.into());
+        (
+            T::CardsOne,
+            T::CardsCount,
+            u16::try_from(count).unwrap_or(0),
+        )
     };
     let text = if count == 1 { one } else { many };
     text.get(language).replace("{count}", &count.to_string())
@@ -353,6 +451,32 @@ fn pile(ui: &mut Ui, view: &View<'_>, can_draw: bool) -> bool {
     }
     let Some(top) = table.top else { return draws };
     let upper = Rect::from_center_size(middle + vec2(LYING.x * 0.62, 0.0), LYING);
+    if view.is_dealt_now() {
+        #[allow(clippy::cast_precision_loss)]
+        let turned = view.since - table.dealt_ms() as f32 - TOP_MS;
+        turns_over(p, stock, upper, top, language, turned / 350.0);
+        return false;
+    }
+    let played = (table.last).filter(|last| matches!(last.act, CardAct::Plays { .. }));
+    if let Some(last) = played.filter(|_| view.since < PLAYED_MS) {
+        if let Some(before) = view.before {
+            card_art::card(p, upper, before, language, 0.0);
+        }
+        // From the hand below, or from the others above.
+        let from = if last.by == CardPlayer::User {
+            COMES_FROM
+        } else {
+            -COMES_FROM
+        };
+        let begins = PLAYED_MS * 0.3;
+        let way = ((view.since - begins) / (PLAYED_MS - begins)).clamp(0.0, 1.0);
+        if way > 0.0 {
+            let at = upper.translate(vec2(0.0, from * (1.0 - way).powi(2)));
+            let clear = p.with_clip_rect(rect.expand(4.0));
+            card_art::card(&clear, at, top, language, 0.0);
+        }
+        return draws;
+    }
     card_art::card(p, upper, top, language, 0.0);
     let mut words = card_art::name(top, language);
     if let Some(wish) = table.wish {
@@ -373,6 +497,36 @@ fn pile(ui: &mut Ui, view: &View<'_>, can_draw: bool) -> bool {
     draws
 }
 
+/// The first card of the pile comes from the stock and is turned over.
+fn turns_over(p: &egui::Painter, from: Rect, to: Rect, top: Card, language: UiLanguage, way: f32) {
+    if way <= 0.0 {
+        return;
+    }
+    let way = way.min(1.0);
+    let seen = (way * std::f32::consts::PI).cos();
+    let middle = from.center().lerp(to.center(), way);
+    let size = vec2(to.width() * seen.abs().max(0.04), to.height());
+    let at = Rect::from_center_size(middle, size);
+    if seen > 0.0 || at.width() < to.width() * 0.5 {
+        // The painting depends on the width: what is seen from the side is only
+        // paper.
+        let paper = if seen > 0.0 {
+            card_art::BACK
+        } else {
+            card_art::PAPER
+        };
+        p.rect_filled(at, CornerRadius::same(4), paper);
+    } else {
+        card_art::card(
+            p,
+            Rect::from_center_size(middle, to.size()),
+            top,
+            language,
+            0.0,
+        );
+    }
+}
+
 /// The cards of the others in blackjack; the dealer has one face down.
 fn dealer(ui: &mut Ui, view: &View<'_>) {
     let others = (view.table.seats.iter()).filter(|seat| seat.who != CardPlayer::User);
@@ -386,7 +540,9 @@ fn dealer(ui: &mut Ui, view: &View<'_>) {
         let name = view.name(seat.who);
         let at = rect.left_center() + vec2(4.0, 0.0);
         let font = FontId::proportional(SMALL_PX);
-        let total = seat.total.map(|t| t.to_string()).unwrap_or_default();
+        // It counts what is seen.
+        let total = seat.total.filter(|_| view.is_settled());
+        let total = total.map(|t| t.to_string()).unwrap_or_default();
         let words = format!("{name}\n{total}");
         let galley = p.layout(words, font, TEXT, 90.0);
         p.galley(at - vec2(0.0, galley.size().y * 0.5), galley, TEXT);
@@ -394,8 +550,17 @@ fn dealer(ui: &mut Ui, view: &View<'_>) {
         for i in 0..count {
             #[allow(clippy::cast_precision_loss)]
             let left = rect.left() + 100.0 + step * i as f32;
-            let place = Rect::from_min_size(pos2(left, rect.top() + 2.0), size);
-            if let Some(&card) = seat.open.get(i) {
+            let way = view.way(seat.who, i, count);
+            if way <= 0.0 {
+                continue;
+            }
+            let place = Rect::from_min_size(pos2(left, rect.top() + 2.0), size)
+                .translate(vec2(COMES_FROM * (1.0 - way), 0.0));
+            // The dealer turns the hidden one over a little later.
+            let hides = view.act_of(seat.who) == Some(CardAct::Reveals)
+                && i + 1 == count
+                && view.since < 420.0;
+            if let Some(&card) = seat.open.get(i).filter(|_| !hides) {
                 card_art::card(p, place, card, view.language, 0.0);
                 names.push(card_art::name(card, view.language));
             } else {
@@ -418,7 +583,12 @@ fn held(
     let is_blackjack = view.table.game == CardGame::Blackjack;
     let mut clicked = None;
     if is_blackjack && let Some(total) = view.table.seat(CardPlayer::User).and_then(|s| s.total) {
-        let words = (T::CardsTotal.get(view.language)).replace("{total}", &total.to_string());
+        let total = if view.is_settled() {
+            total.to_string()
+        } else {
+            "…".to_owned()
+        };
+        let words = (T::CardsTotal.get(view.language)).replace("{total}", &total);
         ui.vertical_centered(|ui| widgets::text(ui, &words, TEXT, SMALL_PX));
     }
     let rows = hand.cards.len().div_ceil(IN_ROW).max(1);
@@ -434,8 +604,13 @@ fn held(
         };
         let left = rect.center().x - (step * last + HELD.x) * 0.5;
         for (i, held) in cards.iter().enumerate() {
+            let nth = row * in_row + i;
+            let way = view.way(CardPlayer::User, nth, hand.cards.len());
+            if way <= 0.0 {
+                continue;
+            }
             #[allow(clippy::cast_possible_truncation)]
-            let index = (row * in_row + i) as u8;
+            let index = nth as u8;
             let can = is_turn && held.fits && !is_blackjack;
             #[allow(clippy::cast_precision_loss)]
             let x = left + step * i as f32;
@@ -458,11 +633,19 @@ fn held(
                 0.0
             } else if is_turn {
                 0.55
+            } else if view.is_dealt_now() {
+                0.0
             } else {
                 0.25
             };
-            let at = place(raised);
-            card_art::card(ui.painter(), at, held.card, view.language, faint);
+            let at = place(raised + COMES_FROM * (1.0 - way));
+            // It does not come across the words above.
+            let clear = if way < 1.0 {
+                ui.painter().with_clip_rect(rect.expand2(vec2(6.0, 0.0)))
+            } else {
+                ui.painter().clone()
+            };
+            card_art::card(&clear, at, held.card, view.language, faint);
             if can && (response.hovered() || response.has_focus()) || chosen == Some(index) {
                 let pen = Stroke::new(2.0, ACCENT_HOVER);
                 (ui.painter()).rect_stroke(at, CornerRadius::same(7), pen, StrokeKind::Outside);

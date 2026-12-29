@@ -80,6 +80,17 @@ pub(super) fn settled(show: Option<Show>, rng: &mut Rng, c: &Controller) -> Show
     }
 }
 
+/// How somebody is on a sofa.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Place {
+    pub(super) faces: HorizontalDirection,
+    pub(super) posture: Posture,
+    to_middle: f32,
+}
+
+/// It goes over from lying to sitting about so fast (1/s).
+const GLIDES: f32 = 5.0;
+
 #[derive(Debug)]
 pub(super) struct Sofa {
     show: Show,
@@ -90,6 +101,9 @@ pub(super) struct Sofa {
     shared: Option<Vec2>,
     /// From the figure to the middle, in units of the sofa: -1 or 1 times [`SEAT`].
     to_middle: f32,
+    /// How far that and the height of the figure still are from where they
+    /// belong, after it did something else on the same sofa.
+    off: Vec2,
     /// One of its body heights in the world.
     unit: f32,
 }
@@ -106,26 +120,52 @@ impl Sofa {
             },
             shared,
             to_middle: 0.0,
+            off: Vec2::ZERO,
             unit: c.rig().height(),
         };
         sofa.settle(c);
         sofa
     }
 
-    /// With a table for cards. Alone it leaves the other seat free.
-    pub(super) fn for_cards(shared: Option<Vec2>, c: &Controller) -> Self {
-        let side = if shared.is_none() && c.roomier_side() < 0.0 {
+    /// With a table for cards. Alone it leaves the other seat free; `side`: as
+    /// it sits there already.
+    pub(super) fn for_cards(
+        shared: Option<Vec2>,
+        side: Option<HorizontalDirection>,
+        c: &Controller,
+    ) -> Self {
+        let roomier = if shared.is_none() && c.roomier_side() < 0.0 {
             HorizontalDirection::Right
         } else {
             HorizontalDirection::Left
         };
         let show = Show {
             film: Film::Space,
-            side: Some(side),
+            side: Some(side.unwrap_or(roomier)),
         };
         let mut sofa = Self::new(show, shared, Posture::Sits, c);
         sofa.is_for_cards = true;
         sofa
+    }
+
+    pub(super) fn place(&self) -> Place {
+        Place {
+            faces: self.show.side.unwrap_or(HorizontalDirection::Right),
+            posture: self.posture,
+            to_middle: self.to_middle + self.off.x,
+        }
+    }
+
+    /// It was on the sofa like this before.
+    pub(super) fn glides_from(&mut self, before: Place) {
+        self.off.x = before.to_middle - self.to_middle;
+        if before.posture != Posture::Sits && self.posture == Posture::Sits {
+            self.off.y = 1.0;
+        }
+    }
+
+    pub(super) fn glides(&mut self, delta: f32) {
+        self.off *= (-GLIDES * delta).exp();
     }
 
     pub(super) const fn is_for_cards(&self) -> bool {
@@ -265,7 +305,11 @@ impl Sofa {
     pub(super) fn lifts(&self, c: &Controller) -> f32 {
         let top = self.top(c) * self.unit;
         match self.posture {
-            Posture::Sits => (top / SINKS - c.rig().seat_height()).max(0.0),
+            Posture::Sits => {
+                let sits = (top / SINKS - c.rig().seat_height()).max(0.0);
+                // It lay there until now.
+                sits + (top - sits) * self.off.y
+            }
             Posture::Reclines | Posture::Belly => top,
         }
     }
@@ -290,7 +334,7 @@ impl Sofa {
         let mut frame = part(
             Vec3::splat(self.unit),
             Quat::IDENTITY,
-            place + vec3(self.to_middle, 0.0, -0.04) * self.unit,
+            place + vec3(self.to_middle + self.off.x, 0.0, -0.04) * self.unit,
         );
         if let Some(middle) = self.shared {
             // Each camera stands in front of its own actor. Project the entire
@@ -1312,6 +1356,7 @@ mod tests {
                 posture: Posture::Sits,
                 shared: Some(Vec2::ZERO),
                 to_middle,
+                off: Vec2::ZERO,
                 unit: 1.0,
             };
             let mut last = sofa.pose(0.0);

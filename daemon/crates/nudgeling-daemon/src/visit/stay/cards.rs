@@ -123,7 +123,7 @@ impl Stay<'_> {
             show: None,
         });
         let sits = GuestSits(self.visits.guests.clone());
-        let winner = tokio::select! {
+        let (game, winner) = tokio::select! {
             () = seat.gets_up() => return None,
             () = self.guest_goes_away(middle) => return None,
             winner = self.game_of_cards(game, has_user) => winner,
@@ -152,8 +152,12 @@ impl Stay<'_> {
         }
     }
 
-    /// Returns who won.
-    async fn game_of_cards(&self, game: CardGame, has_user: bool) -> Option<CardPlayer> {
+    /// Returns what was played in the end and who won.
+    async fn game_of_cards(
+        &self,
+        game: CardGame,
+        has_user: bool,
+    ) -> (CardGame, Option<CardPlayer>) {
         sleep(SITS_DOWN).await;
         // Written before the first move: nobody waits for it later.
         let talk = if has_user {
@@ -183,8 +187,18 @@ impl Stay<'_> {
         let hub = life.body().hub;
         let guest = Some(self.visits.guests.clone());
         let seed = u64::from(self.roll().to_bits());
-        let mut table = Table::deal(life.cards(), game, players, hub, guest, seed);
-        while let Some(happened) = table.next().await {
+        let cards = life.cards();
+        let mut table = Table::deal(cards.clone(), game, players, hub, guest, seed);
+        loop {
+            let happened = tokio::select! {
+                // The user has another idea.
+                game = cards.wanted() => {
+                    table.changes_to(game);
+                    continue;
+                }
+                happened = table.next() => happened,
+            };
+            let Some(happened) = happened else { break };
             let Happened::Moved(who, moment) = happened else {
                 // The two go on alone.
                 continue;
@@ -202,7 +216,7 @@ impl Stay<'_> {
             }
         }
         sleep(LOOKS_AT_RESULT).await;
-        table.winner()
+        (table.game(), table.winner())
     }
 
     /// One of them may say something about what `who` did; `false` if not. The

@@ -319,8 +319,70 @@ pub struct CardTable {
 }
 
 impl CardTable {
-    /// A card is on its way for so long.
-    pub const MOVE_MS: u16 = 650;
+    /// The cards of the last round are taken up first.
+    pub const GATHERS_MS: u16 = 450;
+    /// Two halves of the pack fall into each other within this time: twice for
+    /// a new game, once between the rounds.
+    pub const RIFFLE_MS: u16 = 900;
+    /// The next card is dealt this much later.
+    pub const DEALS_EACH_MS: u16 = 150;
+    /// It is on its way for so long.
+    pub const DEALT_WITHIN_MS: u16 = 420;
+    /// Then the stock is put down and everybody takes up their cards.
+    pub const TAKES_UP_MS: u16 = 750;
+    /// Somebody takes a card out of the hand and plays it.
+    pub const MOVE_MS: u16 = 750;
+
+    /// How often the pack is shuffled before the cards are dealt.
+    #[must_use]
+    pub const fn riffles(&self) -> u16 {
+        if self.round <= 1 { 2 } else { 1 }
+    }
+
+    /// So long after [`CardAct::Deals`] the first card is dealt.
+    #[must_use]
+    pub const fn shuffled_ms(&self) -> u32 {
+        Self::GATHERS_MS as u32 + Self::RIFFLE_MS as u32 * self.riffles() as u32
+    }
+
+    /// So long after [`CardAct::Deals`] the `card`-th card of a seat leaves the
+    /// pack: one for each in turn, the dealer, who sits first, comes last.
+    #[must_use]
+    pub fn deals_ms(&self, seat: usize, card: u8) -> u32 {
+        let seats = self.seats.len().max(1);
+        let after_dealer = u32::try_from((seat + seats - 1) % seats).unwrap_or(0);
+        let round = u32::from(card) * u32::try_from(seats).unwrap_or(1);
+        self.shuffled_ms() + (round + after_dealer) * u32::from(Self::DEALS_EACH_MS)
+    }
+
+    /// So long after [`CardAct::Deals`] every card lies on the table.
+    #[must_use]
+    pub fn dealt_ms(&self) -> u32 {
+        let last = (self.seats.iter().enumerate())
+            .filter_map(|(seat, at)| Some(self.deals_ms(seat, at.cards.checked_sub(1)?)))
+            .max();
+        last.unwrap_or_else(|| self.shuffled_ms()) + u32::from(Self::DEALT_WITHIN_MS)
+    }
+
+    /// For each of `count` cards somebody reaches for the stock once.
+    #[must_use]
+    pub const fn draws_each_ms(count: u8) -> u16 {
+        if count > 2 { 420 } else { 700 }
+    }
+
+    /// Until what happened last has been seen to its end. The next one waits so
+    /// long.
+    #[must_use]
+    pub fn settles_ms(&self) -> u32 {
+        match self.last.map(|last| last.act) {
+            None => 0,
+            Some(CardAct::Deals) => self.dealt_ms() + u32::from(Self::TAKES_UP_MS),
+            Some(CardAct::Draws { count }) => {
+                u32::from(count) * u32::from(Self::draws_each_ms(count))
+            }
+            Some(_) => Self::MOVE_MS.into(),
+        }
+    }
 
     /// The seat of `who`, if they play.
     #[must_use]
@@ -356,4 +418,58 @@ pub enum CardPick {
     Again,
     /// Has enough of it.
     Leave,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cards_are_dealt_one_after_the_other() {
+        let seat = |who| CardSeat {
+            who,
+            name: None,
+            cards: 5,
+            open: Vec::new(),
+            total: None,
+            cookies: None,
+            outcome: None,
+        };
+        let by = CardPlayer::Host;
+        let mut table = CardTable {
+            game: CardGame::Colors,
+            seats: vec![seat(CardPlayer::Host), seat(CardPlayer::User)],
+            turn: None,
+            top: None,
+            wish: None,
+            stock: 20,
+            step: 1,
+            last: Some(CardMove {
+                by,
+                act: CardAct::Deals,
+            }),
+            round: 1,
+            rounds: 1,
+            is_over: false,
+            winner: None,
+            hand: None,
+        };
+        let mut at: Vec<u32> = (0..5)
+            .flat_map(|card| [1, 0].map(|seat| table.deals_ms(seat, card)))
+            .collect();
+        assert!(at.is_sorted(), "the dealer last: {at:?}");
+        at.dedup();
+        assert_eq!((at.len(), at[0]), (10, table.shuffled_ms()));
+        assert!(table.settles_ms() > table.dealt_ms() && table.dealt_ms() > at[9]);
+        let first = table.settles_ms();
+        table.round = 2;
+        assert!(table.settles_ms() < first, "shuffled once");
+        table.last = Some(CardMove {
+            by,
+            act: CardAct::Draws { count: 0 },
+        });
+        assert_eq!(table.settles_ms(), 0);
+        table.last = None;
+        assert_eq!(table.settles_ms(), 0);
+    }
 }

@@ -189,7 +189,9 @@ impl Pastimes {
         show: Option<Show>,
         length: Duration,
     ) -> Result<(), PerchError> {
-        self.stop();
+        let was_busy = self
+            .puts_aside()
+            .is_some_and(|(before, _)| before.begun.is_some());
         // So that it can tell which one it is.
         let show = show.or_else(|| {
             (activity == Activity::Television).then(|| Show {
@@ -205,10 +207,18 @@ impl Pastimes {
         if Pastime::of(activity).needs_window && !self.percher.has_arrived() {
             if !self.percher.is_sitting() {
                 let stay = length + WAY_TO_THE_SEAT + PACK_UP;
-                self.percher.sit(None, 0.5, stay)?;
+                let sits = self.percher.sit(None, 0.5, stay);
+                if was_busy {
+                    self.hub.send(DaemonToStage::StopActivity);
+                }
+                sits?;
+            } else if was_busy {
+                self.hub.send(DaemonToStage::StopActivity);
             }
             begun = None;
         }
+        // Otherwise the stage goes over from one to the other: whoever sits stays
+        // seated.
         let current = Current {
             activity,
             at,
@@ -234,18 +244,47 @@ impl Pastimes {
         Some(activity)
     }
 
+    /// It is doing `activity` already: does it for another `length`. `false`: it
+    /// has to be started.
+    pub(crate) fn goes_on_with(&self, activity: Activity, length: Duration) -> bool {
+        let mut current = self.lock();
+        let Some(current) = current.as_mut() else {
+            return false;
+        };
+        // It is woken by the question, and a catch is the end of fishing.
+        let may = current.activity == activity
+            && activity != Activity::Sleep
+            && current.hooked.is_none()
+            && !current.is_done;
+        if may {
+            if let Some(begun) = current.begun {
+                current.length = begun.elapsed() + length;
+            }
+            tracing::info!(?activity, "goes on with it");
+        }
+        may
+    }
+
     fn end(&self) -> Option<(Activity, Option<Reaction>)> {
+        let (current, words) = self.puts_aside()?;
+        if current.begun.is_some() {
+            self.hub.send(DaemonToStage::StopActivity);
+        }
+        Some((current.activity, words))
+    }
+
+    /// The stage does not know yet that it is over.
+    fn puts_aside(&self) -> Option<(Current, Option<Reaction>)> {
         let current = self.lock().take()?;
         let mut words = None;
         if let Some(begun) = current.begun {
             self.past().done = Some((current.occupation(), Instant::now()));
-            self.hub.send(DaemonToStage::StopActivity);
             // Asleep it rests all the time, not only at the end.
             if current.activity != Activity::Sleep && !current.is_done {
                 words = self.words_about(current, begun);
             }
         }
-        Some((current.activity, words))
+        Some((current, words))
     }
 
     fn words_about(&self, current: Current, begun: Instant) -> Option<Reaction> {
@@ -390,6 +429,34 @@ mod tests {
         tokio::time::advance(minute * 9).await;
         assert_eq!(pastimes.tick(), None);
         assert_eq!(pastimes.stop(), Some(Activity::Watch));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn goes_over_to_something_else_without_getting_up() {
+        let pastimes = pastimes();
+        let minute = Duration::from_secs(60);
+        let mut stage = pastimes.hub.subscribe_commands();
+        pastimes.start(Activity::Cards, minute).expect("starts");
+        assert!(pastimes.goes_on_with(Activity::Cards, minute));
+        assert!(!pastimes.goes_on_with(Activity::Television, minute));
+        pastimes
+            .start(Activity::Television, minute)
+            .expect("starts");
+        let mut begun = Vec::new();
+        while let Ok(message) = stage.try_recv() {
+            match message {
+                DaemonToStage::StartActivity { activity, .. } => begun.push(activity),
+                DaemonToStage::StopActivity => panic!("it gets up"),
+                _ => {}
+            }
+        }
+        assert_eq!(begun, [Activity::Cards, Activity::Television]);
+        // Asked for the same again it does it longer.
+        tokio::time::advance(minute / 2).await;
+        assert!(pastimes.goes_on_with(Activity::Television, minute));
+        tokio::time::advance(minute * 3 / 4).await;
+        assert_eq!(pastimes.tick(), None);
+        assert_eq!(pastimes.doing(), Some(Activity::Television));
     }
 
     #[tokio::test(start_paused = true)]

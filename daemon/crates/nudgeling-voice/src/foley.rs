@@ -1,5 +1,5 @@
 //! The small sounds of what the figure does: steps, a hammer, pages, water,
-//! keys, a cup, a pen, discs. They are computed, not recorded, and no two are alike.
+//! keys, a cup, a pen, discs, cards. They are computed, not recorded, and no two are alike.
 //!
 //! They have an output of their own. The queue of the voice, its events and the
 //! lip-sync know nothing of them, and they also work without a voice. The
@@ -336,6 +336,31 @@ pub fn make(sound: FoleySound, seed: u64) -> Pcm {
                 s.hiss(c, at, 2400.0, 1.0, 0.7 * share, 0.004);
             }
             s.finish(0.13 * level)
+        }
+        FoleySound::CardShuffle => {
+            let mut s = Sketch::new(0.72);
+            // The corners snap faster and faster, then the pack is pushed together.
+            let mut at = 0.0;
+            for i in 0..22_u8 {
+                let (loud, hz) = (c.between(0.5, 1.0), 2300.0 * c.between(0.85, 1.2));
+                s.hiss(c, at, hz * tune, 0.9, loud, 0.006);
+                at += c.between(0.9, 1.1) * (0.029 - 0.0006 * f32::from(i));
+            }
+            s.hiss(c, at + 0.05, 1300.0 * tune, 0.8, 0.8, 0.03);
+            s.finish(0.08 * level)
+        }
+        FoleySound::CardSlide => {
+            let seconds = 0.17 * c.between(0.9, 1.15);
+            let mut s = Sketch::new(seconds);
+            let mut band = Band::default();
+            s.add(0.0, |t| {
+                let share = t / seconds;
+                let swish = (t / 0.01).min(1.0) * (1.0 - share).max(0.0);
+                0.5 * swish * band.pass(c.noise(), tune * (2100.0 + 1900.0 * share), 0.7)
+            });
+            // It is let go.
+            s.hiss(c, 0.6 * seconds, 1700.0 * tune, 1.0, 0.8, 0.008);
+            s.finish(0.06 * level)
         }
     }
 }

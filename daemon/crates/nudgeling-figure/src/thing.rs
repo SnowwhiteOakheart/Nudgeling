@@ -97,6 +97,7 @@ fn mesh(p: &Primitive, global: &Affine3A) -> PropMesh {
     PropMesh {
         positions,
         normals,
+        colors: Vec::new(),
         indices,
     }
 }

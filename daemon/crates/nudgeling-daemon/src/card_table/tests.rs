@@ -104,6 +104,39 @@ async fn every_game_comes_to_an_end_with_the_user() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn another_game_is_dealt_on_the_same_table() {
+    let host = StageHub::new();
+    let cards = Cards::default();
+    let mut stage = host.subscribe_commands();
+    let mut table = Table::deal(
+        cards.clone(),
+        CardGame::MauMau,
+        players(&[CardPlayer::Host, CardPlayer::Guest]),
+        host,
+        None,
+        3,
+    );
+    let first = shown(&mut stage).await.expect("a table");
+    cards.wants(CardGame::Blackjack);
+    table.changes_to(cards.wanted().await);
+    // The table is never taken away in between.
+    let next = shown(&mut stage).await.expect("the same table");
+    assert_eq!(
+        (first.game, next.game),
+        (CardGame::MauMau, CardGame::Blackjack)
+    );
+    assert!(next.step > first.step);
+    assert_eq!(next.last.map(|last| last.act), Some(CardAct::Deals));
+    assert!(
+        next.seat(CardPlayer::User).is_some(),
+        "who asked plays along"
+    );
+    // The one that lies there just goes on.
+    table.changes_to(CardGame::Blackjack);
+    assert!(stage.try_recv().is_err());
+}
+
+#[tokio::test(start_paused = true)]
 async fn without_an_answer_the_two_go_on() {
     let host = StageHub::new();
     let guest = StageHub::new();

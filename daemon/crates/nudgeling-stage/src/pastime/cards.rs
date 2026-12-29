@@ -1,25 +1,38 @@
 //! Playing cards on the sofa: a low table with a tray for the stock and the
-//! pile, the cards in the hand of the figure and the ones on their way.
+//! pile, the cards in the hand of the figure and the ones on their way. Whoever
+//! lives here shuffles, deals and carries every card with its hands, see
+//! [`hands`]; how it all looks is in [`look`].
 
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock};
+mod hands;
+mod look;
 
-use glam::{Affine3A, Quat, Vec3, vec3};
+use std::sync::Arc;
+
+use glam::{Affine3A, Mat3A, Quat, Vec3, Vec3A, vec3};
 use nudgeling_figure::rig::{Grip, Prop, PropMesh, PropShape};
 use nudgeling_protocol::{
-    Card, CardAct, CardGame, CardMove, CardPlayer, CardSeat, CardTable, CardWish, Paint, Suit,
+    Card, CardAct, CardGame, CardPlayer, CardSeat, CardTable, CardWish, FoleySound, Paint, Suit,
     UiLanguage,
 };
-use nudgeling_stage_ui::card_art::{self, Mark};
 
 use super::sofa::in_lap;
 use super::{BRASS, Body, Pose, blend, part};
 use crate::geom::smoothstep;
+use hands::Hands;
 
-/// A card is on its way for so long (s).
-const MOVE_S: f32 = CardTable::MOVE_MS as f32 / 1000.0;
-/// The hand goes there and back within this time (s).
-const REACHES_S: f32 = 1.15;
+/// The times of the protocol in seconds.
+const fn seconds(ms: u16) -> f32 {
+    ms as f32 / 1000.0
+}
+const GATHERS_S: f32 = seconds(CardTable::GATHERS_MS);
+const RIFFLE_S: f32 = seconds(CardTable::RIFFLE_MS);
+const DEALS_EACH_S: f32 = seconds(CardTable::DEALS_EACH_MS);
+const DEALT_S: f32 = seconds(CardTable::DEALT_WITHIN_MS);
+const TAKES_UP_S: f32 = seconds(CardTable::TAKES_UP_MS);
+/// A hand is back in the lap so long after everything lies where it belongs (s).
+const RETURNS_S: f32 = 0.4;
+/// A card leaves the hand and lies on the pile (s).
+const PLAYED_S: [f32; 2] = [0.2, 0.62];
 
 /// All that follows is in units of the sofa from the foot of its middle.
 /// Half of the table, how high its top is and where it stands.
@@ -32,10 +45,17 @@ const LEANS: f32 = 0.42;
 /// A card on the table, a card in the hand.
 const LYING: Vec3 = vec3(0.098, 0.14, 0.004);
 const HELD: Vec3 = vec3(0.066, 0.094, 0.003);
+/// Cards of a seat in blackjack are a little smaller than on the pile.
+const SMALLER: f32 = 0.8;
 /// Middle of the stock and of the pile, to both sides of the middle.
 const APART: f32 = 0.062;
 /// More cards than these are not seen in a hand.
 const MOST_HELD: u8 = 9;
+/// Of the pile only so many are seen.
+const MOST_ON_PILE: usize = 4;
+/// So many cards are seen while they are shuffled, all together so thick.
+const SHUFFLED: u8 = 14;
+const PACK: f32 = 0.034;
 
 const WOOD: [f32; 4] = [0.44, 0.23, 0.18, 1.];
 const DARK_WOOD: [f32; 4] = [0.32, 0.15, 0.14, 1.];
@@ -45,12 +65,87 @@ const FELT: [f32; 4] = [0.13, 0.36, 0.33, 1.];
 #[derive(Debug, Default)]
 pub(super) struct Cards {
     table: Option<Arc<CardTable>>,
+    /// What lay there before the last thing happened.
+    old: Option<Arc<CardTable>>,
+    /// The upper cards of the pile, the last one on top, and at which step each
+    /// came; before the last thing happened and now.
+    old_pile: Vec<(Card, u32)>,
+    pile: Vec<(Card, u32)>,
     /// Since the last thing happened (s).
     since: f32,
-    /// The upper card before that.
-    before: Option<Card>,
     /// For the letters of jack and queen.
     language: UiLanguage,
+    /// Where the hands are, and where they were when it happened.
+    hands: Option<Hands>,
+    from: Option<Hands>,
+}
+
+/// From where the table is seen.
+pub(super) struct Seat {
+    pub(super) me: CardPlayer,
+    /// Side of the middle seen from the figure, 1 is its left.
+    pub(super) inner: f32,
+    /// From the space of the body to that of the sofa.
+    body: Affine3A,
+}
+
+/// A card, or several on each other, in units of the sofa.
+#[derive(Debug, Clone, Copy)]
+struct Lying {
+    place: Affine3A,
+    size: Vec3,
+    /// What looks along its z; `None`: it is a back.
+    face: Option<Card>,
+}
+
+impl Seat {
+    pub(super) fn new(me: CardPlayer, inner: f32, body: &Body, frame: Affine3A) -> Self {
+        Self {
+            me,
+            inner,
+            body: frame.inverse() * body.frame,
+        }
+    }
+
+    /// Side of the middle on which somebody sits.
+    fn side(&self, who: CardPlayer) -> f32 {
+        if who == self.me {
+            -self.inner
+        } else {
+            self.inner
+        }
+    }
+
+    /// The body of a figure; the friend sits as it does, the other way round.
+    fn body_of(&self, who: CardPlayer) -> Affine3A {
+        if who == self.me {
+            return self.body;
+        }
+        let mirror = Mat3A::from_diagonal(vec3(-1.0, 1.0, 1.0));
+        Affine3A {
+            matrix3: mirror * self.body.matrix3 * mirror,
+            translation: self.body.translation * Vec3A::new(-1.0, 1.0, 1.0),
+        }
+    }
+
+    /// The `i`-th of about `count` cards somebody holds.
+    fn held(&self, who: CardPlayer, i: u8, count: f32) -> Affine3A {
+        if who == CardPlayer::User {
+            // In front of the screen.
+            let at = vec3(0.012 * f32::from(i), -0.02, 0.62);
+            return part(Vec3::ONE, Quat::from_rotation_x(-0.2), at);
+        }
+        let place = self.body_of(who) * in_fan(-self.side(who), i, count);
+        let (_, turn, at) = place.to_scale_rotation_translation();
+        part(Vec3::ONE, turn, at)
+    }
+
+    /// Something in the space of the body of the one who deals.
+    fn dealer(&self, place: Affine3A) -> Affine3A {
+        let (_, turn, at) =
+            (self.body_of(CardPlayer::Host) * place).to_scale_rotation_translation();
+        part(Vec3::ONE, turn, at)
+    }
 }
 
 impl Cards {
@@ -63,44 +158,82 @@ impl Cards {
             (None, _) => false,
         };
         if is_new {
-            self.before = old.and_then(|old| old.top);
+            self.old_pile.clone_from(&self.pile);
+            self.old = self.table.take();
             self.since = 0.0;
+            self.from = self.hands;
         }
         self.table = table;
+        if is_new {
+            self.piles_up();
+        }
+        if self.table.is_none() {
+            *self = Self {
+                language,
+                hands: self.hands,
+                from: self.from,
+                ..Self::default()
+            };
+        }
+    }
+
+    /// Lays the upper card onto the ones that are there.
+    fn piles_up(&mut self) {
+        let Some(table) = &self.table else { return };
+        let act = table.last.map(|last| last.act);
+        if act == Some(CardAct::Deals) {
+            self.pile.clear();
+        }
+        let is_played = matches!(act, Some(CardAct::Plays { .. }));
+        if let Some(top) = table.top
+            && (is_played || self.pile.last().is_none_or(|(card, _)| *card != top))
+        {
+            self.pile.push((top, table.step));
+            if self.pile.len() > MOST_ON_PILE {
+                self.pile.remove(0);
+            }
+        }
     }
 
     pub(super) fn update(&mut self, delta: f32) {
         self.since += delta;
     }
 
-    /// A card touches the table within the last `delta` seconds.
-    pub(super) fn sounds(&self, delta: f32) -> bool {
-        let moves = self.moving().is_some_and(|(_, act)| {
-            matches!(
-                act,
-                CardAct::Deals | CardAct::Plays { .. } | CardAct::Draws { .. } | CardAct::Reveals
-            )
-        });
-        let at = MOVE_S * 0.5;
-        moves && self.since >= at && self.since - delta < at
+    /// What is heard within the last `delta` seconds; the friend is silent, or
+    /// everything would be heard twice.
+    pub(super) fn sounds(&self, me: CardPlayer, delta: f32) -> Option<FoleySound> {
+        let table = self.table.as_ref().filter(|_| me != CardPlayer::Guest)?;
+        let now = |at: f32| self.since >= at && self.since - delta < at;
+        let slides = match table.last?.act {
+            CardAct::Deals => {
+                let riffles =
+                    (0..table.riffles()).any(|i| now(GATHERS_S + (f32::from(i) + 0.2) * RIFFLE_S));
+                if riffles {
+                    return Some(FoleySound::CardShuffle);
+                }
+                let mut dealt = (table.seats.iter().enumerate())
+                    .flat_map(|(seat, at)| (0..at.cards).map(move |card| (seat, card)));
+                dealt.any(|(seat, card)| now(dealt_at(table, seat, card)))
+                    || now(taken_up(table) + 0.5)
+            }
+            CardAct::Plays { .. } => now(PLAYED_S[1] - 0.1),
+            CardAct::Draws { count } => (0..count).any(|i| now(draw_way(count, i)[0])),
+            CardAct::Reveals => now(TURNED_S[0]),
+            CardAct::Passes | CardAct::Stands => false,
+        };
+        slides.then_some(FoleySound::CardSlide)
+    }
+
+    /// Everything that happened last lies where it belongs.
+    fn is_settled(&self) -> bool {
+        (self.table.as_ref()).is_none_or(|table| self.since >= settles(table))
     }
 
     /// The step at which the user may take a card from the stock; not while the
     /// last one is still on its way.
     pub(super) fn waits_for_draw(&self) -> Option<u32> {
         let table = self.table.as_ref().filter(|table| table.user_may_draw())?;
-        (self.since >= MOVE_S).then_some(table.step)
-    }
-
-    /// Who does something just now, and what.
-    fn moving(&self) -> Option<(CardPlayer, CardAct)> {
-        let last = self.table.as_ref()?.last?;
-        (self.since < REACHES_S).then_some((last.by, last.act))
-    }
-
-    /// How far a card is on its way, the `i`-th of those that go one by one.
-    fn way(&self, i: u8) -> f32 {
-        smoothstep(0.0, 1.0, self.since / MOVE_S * 1.3 - 0.12 * f32::from(i))
+        self.is_settled().then_some(table.step)
     }
 
     /// Whom it looks at, if not at the cards.
@@ -108,7 +241,7 @@ impl Cards {
         let Some(table) = &self.table else {
             return Looks::Friend;
         };
-        if self.moving().is_some() {
+        if table.last.is_some() && self.since < settles(table) + RETURNS_S {
             return Looks::Table;
         }
         let glances = time % 5.3 < 1.7;
@@ -128,86 +261,58 @@ impl Cards {
         }
     }
 
-    /// How many cards `me` holds in the hand, those on their way left out.
-    fn held(&self, me: CardPlayer) -> u8 {
+    /// How many cards `who` holds in the hand, those on their way left out.
+    fn held(&self, who: CardPlayer) -> u8 {
         let Some(table) = &self.table else { return 0 };
         if table.game == CardGame::Blackjack {
             return 0;
         }
-        let count = table.seat(me).map_or(0, |seat| seat.cards);
-        let coming = match table.last {
-            Some(last) if last.by == me => match last.act {
-                CardAct::Draws { count } => (0..count).filter(|&i| self.way(i) < 1.0).count(),
-                _ => 0,
+        let count = table.seat(who).map_or(0, |seat| seat.cards);
+        match table.last {
+            Some(last) if last.act == CardAct::Deals && !self.is_settled() => 0,
+            Some(last) if last.by == who => match last.act {
+                CardAct::Draws { count: drawn } => {
+                    let coming = (0..drawn).filter(|&i| self.since < draw_way(drawn, i)[1]);
+                    let coming = u8::try_from(coming.count()).unwrap_or(u8::MAX);
+                    count.saturating_sub(coming)
+                }
+                CardAct::Plays { .. } if self.since < PLAYED_S[0] => count.saturating_add(1),
+                _ => count,
             },
-            _ => 0,
-        };
-        // Never more than 255 are drawn.
-        count.saturating_sub(u8::try_from(coming).unwrap_or(u8::MAX))
+            _ => count,
+        }
     }
 
-    /// The outer hand has the cards, the inner one takes and plays them.
-    /// `inner`: side of the middle, 1 is the figure's left.
-    pub(super) fn pose(&self, me: CardPlayer, inner: f32, time: f32) -> Pose {
-        let outer = -inner;
-        let breath = 0.004 * (time * 1.1).sin();
-        let mut holds = in_lap(outer);
-        if self.held(me) > 0 {
-            let at = fan(outer) + vec3(0.0, breath, 0.0);
-            let grip = Grip {
-                fingers: vec3(-0.25 * outer, 1.0, 0.1).normalize(),
-                palm: vec3(-0.35 * outer, 0.0, -1.0).normalize(),
-                weight: 1.0,
-                curl: 0.45,
-            };
-            holds = (at + vec3(outer * 0.016, -0.075, 0.012), grip);
-        }
-        let mut plays = in_lap(inner);
-        if let Some((by, act)) = self.moving()
-            && by == me
-        {
-            let there = smoothstep(0.0, 0.42, self.since)
-                * (1.0 - smoothstep(MOVE_S, REACHES_S, self.since));
-            let grip = Grip {
-                fingers: vec3(0.35 * inner, -0.25, 1.0).normalize(),
-                palm: Vec3::NEG_Y,
-                weight: 1.0,
-                curl: if matches!(act, CardAct::Stands | CardAct::Passes) {
-                    0.8
-                } else {
-                    0.3
-                },
-            };
-            // A knock on the table, else to the tray.
-            let knock = match act {
-                CardAct::Stands | CardAct::Passes => 0.02 * (self.since * 19.0).sin().abs(),
-                _ => 0.0,
-            };
-            let at = vec3(inner * 0.15, -0.27 + knock, 0.27);
-            plays = blend(plays, (at, grip), there);
-        }
-        let (left, right) = if inner > 0.0 {
-            (plays, holds)
-        } else {
-            (holds, plays)
+    /// The cards somebody holds spread as if there were so many of them. It
+    /// changes little by little.
+    fn spread(&self, who: CardPlayer) -> f32 {
+        let held = f32::from(self.held(who).min(MOST_HELD));
+        let Some(last) = self.table.as_ref().and_then(|table| table.last) else {
+            return held;
         };
-        Pose {
-            left: left.0,
-            right: right.0,
-            looks_at: None,
-            lean: 0.05,
-            grips: [Some(right.1), Some(left.1)],
-        }
+        let (at, more) = match last.act {
+            _ if last.by != who => return held,
+            CardAct::Plays { .. } if self.since >= PLAYED_S[0] => (PLAYED_S[0], 1.0),
+            CardAct::Draws { count } => {
+                let mut ways = (0..count).map(|i| draw_way(count, i)[1]);
+                match ways.rfind(|end| self.since >= *end) {
+                    Some(end) => (end, -1.0),
+                    None => return held,
+                }
+            }
+            _ => return held,
+        };
+        let old = (held + more).min(f32::from(MOST_HELD));
+        old + (held - old) * smoothstep(0.0, 0.25, self.since - at)
     }
 
     /// The cards in its hand.
     pub(super) fn fan(&self, body: &Body, me: CardPlayer, inner: f32, out: f32) -> Vec<Prop> {
         let mut props = Vec::new();
-        let count = self.held(me).min(MOST_HELD);
-        for i in 0..count {
-            let place = body.frame * in_fan(inner, i, count) * Affine3A::from_scale(HELD * out);
+        for i in 0..self.held(me).min(MOST_HELD) {
+            let place = body.frame * in_fan(inner, i, self.spread(me));
             // The viewer sees the backs.
-            card(place, None, self.language, &mut props);
+            look::card(place, HELD * out, None, self.language, &mut props);
         }
         props
     }
@@ -220,165 +325,368 @@ impl Cards {
     pub(super) fn draw(
         &self,
         frame: Affine3A,
-        me: CardPlayer,
-        // Side of the middle seen from the figure, and whether a friend is there.
-        (inner, is_shared): (f32, bool),
-        body: &Body,
+        seat: &Seat,
+        is_shared: bool,
         props: &mut Vec<Prop>,
     ) {
+        let inner = seat.inner;
         let halves: &[f32] = if is_shared { &[-inner] } else { &[-1.0, 1.0] };
         for &side in halves {
-            half_table(frame, side, props);
-            half_tray(frame, side, props);
+            look::half_table(frame, side, props);
+            look::half_tray(frame, side, props);
         }
         let Some(table) = &self.table else { return };
-        // The hand of the figure, seen from the sofa; the friend sits as it does.
-        let hand =
-            (frame.inverse() * body.frame * in_fan(inner, 0, 1)).to_scale_rotation_translation();
-        let hand_of = |who: CardPlayer| {
-            if who == CardPlayer::User {
-                // In front of the screen.
-                return part(Vec3::ONE, Quat::from_rotation_x(-0.2), vec3(0.0, 0.0, 0.62));
-            }
-            let (_, turn, at) = hand;
-            if who == me {
-                part(Vec3::ONE, turn, at)
-            } else {
-                let turn = Quat::from_xyzw(turn.x, -turn.y, -turn.z, turn.w);
-                part(Vec3::ONE, turn, at * vec3(-1.0, 1.0, 1.0))
-            }
-        };
-        let mut put = |place: Affine3A, size: Vec3, face: Option<Card>| {
-            let is_here = !is_shared || place.translation.x * -inner > -0.5 * size.y;
+        for card in self.lying(table, seat) {
+            let is_here = !is_shared || card.place.translation.x * -inner > -0.5 * card.size.y;
             if is_here {
-                card(
-                    frame * place * Affine3A::from_scale(size),
-                    face,
+                look::card(
+                    frame * card.place,
+                    card.size,
+                    card.face,
                     self.language,
                     props,
                 );
             }
-        };
-        self.stock_and_pile(table, &mut put);
-        if table.game == CardGame::Blackjack {
-            for seat in &table.seats {
-                let side = if seat.who == me { -inner } else { inner };
-                self.open_cards(table, seat, side, &mut put);
-            }
-        } else if let Some(last) = table.last {
-            self.flights(last, hand_of(last.by), &mut put);
         }
         // Beside the pile, which is on the right.
         let is_here = !is_shared || inner < 0.0;
         if let Some(wish) = table.wish.filter(|_| is_here && !self.is_coming(table)) {
-            chip(frame, wish, props);
+            look::chip(frame, wish, props);
         }
+    }
+
+    /// All cards that are not in the hand of a figure.
+    fn lying(&self, table: &CardTable, seat: &Seat) -> Vec<Lying> {
+        let mut all = Vec::new();
+        let last = table.last.map(|last| (last.by, last.act));
+        if matches!(last, Some((_, CardAct::Deals))) && !self.is_settled() {
+            self.gathers(table, seat, &mut all);
+            self.shuffles(table, seat, &mut all);
+            self.deals(table, seat, &mut all);
+            return all;
+        }
+        all.extend(stock(table));
+        let is_coming = self.is_coming(table);
+        on_pile(
+            if is_coming {
+                &self.old_pile
+            } else {
+                &self.pile
+            },
+            &mut all,
+        );
+        if table.game == CardGame::Blackjack {
+            for at in &table.seats {
+                self.open_cards(table, at, seat, &mut all);
+            }
+            return all;
+        }
+        match last {
+            Some((by, CardAct::Plays { card, .. })) if is_coming => {
+                let begins = if by == CardPlayer::User {
+                    0.0
+                } else {
+                    PLAYED_S[0]
+                };
+                let way = smoothstep(begins, PLAYED_S[1], self.since);
+                if way > 0.0 || by == CardPlayer::User {
+                    let i = self.held(by).min(MOST_HELD - 1);
+                    let from = seat.held(by, i, f32::from(i) + 1.0);
+                    let turn = if by == CardPlayer::User { 1.0 } else { way };
+                    all.push(Lying {
+                        place: flies(from, in_tray(1.0, 0.016), way, 0.05) * turned(turn),
+                        size: HELD.lerp(LYING, way),
+                        face: Some(card),
+                    });
+                }
+            }
+            Some((by, CardAct::Draws { count })) => {
+                for i in 0..count {
+                    let [from, to] = draw_way(count, i);
+                    if (from..to).contains(&self.since) {
+                        let way = smoothstep(from, to, self.since);
+                        let n = self.held(by).min(MOST_HELD - 1);
+                        let hand = seat.held(by, n, f32::from(n) + 1.0);
+                        all.push(Lying {
+                            place: flies(on_stock(table.stock), hand, way, 0.05),
+                            size: LYING.lerp(HELD, way),
+                            face: None,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+        all
+    }
+
+    /// The cards of the last round fly to whoever deals.
+    fn gathers(&self, table: &CardTable, seat: &Seat, all: &mut Vec<Lying>) {
+        if self.since >= GATHERS_S {
+            return;
+        }
+        let pack = seat.dealer(in_pack());
+        let way = smoothstep(GATHERS_S * 0.35, GATHERS_S, self.since);
+        let mut old = Vec::new();
+        if let Some(before) = &self.old {
+            old.extend(stock(before));
+            on_pile(&self.old_pile, &mut old);
+            for at in &before.seats {
+                if before.game == CardGame::Blackjack {
+                    for i in 0..at.cards {
+                        old.push(Lying {
+                            place: on_table(at.who, seat.side(at.who), i, f32::from(at.cards)),
+                            size: LYING * SMALLER,
+                            face: at.open.get(usize::from(i)).copied(),
+                        });
+                    }
+                } else {
+                    let count = at.cards.min(MOST_HELD);
+                    old.extend((0..count).map(|i| Lying {
+                        place: seat.held(at.who, i, f32::from(count)),
+                        size: HELD,
+                        face: None,
+                    }));
+                }
+            }
+        } else {
+            // It takes the pack out of the tray.
+            let grows = smoothstep(0.0, 0.15, self.since);
+            old.extend(stock(table).map(|stock| Lying {
+                size: stock.size * grows,
+                ..stock
+            }));
+        }
+        for card in old {
+            let to = card.size.with_z(card.size.z.min(PACK));
+            let size = card.size.lerp(HELD.with_z(to.z), way);
+            // What lies open is turned over.
+            let turn = if card.face.is_some() { 1.0 - way } else { 1.0 };
+            all.push(Lying {
+                place: flies(card.place, pack, way, 0.03) * turned(turn),
+                size,
+                face: card.face,
+            });
+        }
+    }
+
+    /// Two halves of the pack fall into each other, card by card.
+    fn shuffles(&self, table: &CardTable, seat: &Seat, all: &mut Vec<Lying>) {
+        let shuffled = shuffled_at(table);
+        if !(GATHERS_S..shuffled).contains(&self.since) {
+            return;
+        }
+        let whole = in_pack();
+        let thin = PACK / f32::from(SHUFFLED);
+        let share = self.riffle();
+        for i in 0..SHUFFLED {
+            let (side, apart, up) = riffled(i, share);
+            // The inner edges are bent up.
+            let place = whole
+                * part(
+                    Vec3::ONE,
+                    Quat::from_rotation_y(side * 0.55 * apart),
+                    vec3(
+                        side * OPENS * apart,
+                        0.0,
+                        thin * (up + 0.5) - PACK * 0.5 + 0.02 * apart,
+                    ),
+                );
+            all.push(Lying {
+                place: seat.dealer(place),
+                size: HELD.with_z(thin),
+                face: None,
+            });
+        }
+    }
+
+    /// How far the present riffle is.
+    fn riffle(&self) -> f32 {
+        ((self.since - GATHERS_S).max(0.0) / RIFFLE_S).fract()
+    }
+
+    /// One card after the other flies from the pack to the seats, then the pack
+    /// goes to the tray and everybody takes up the cards.
+    fn deals(&self, table: &CardTable, seat: &Seat, all: &mut Vec<Lying>) {
+        let shuffled = shuffled_at(table);
+        if self.since < shuffled {
+            return;
+        }
+        let is_blackjack = table.game == CardGame::Blackjack;
+        let up = self.since - taken_up(table);
+        let deck = seat.dealer(self.deck(seat, shuffled));
+        // The pack itself.
+        let down = smoothstep(0.0, DOWN_S, up);
+        if let Some(stock) = stock(table) {
+            let gone = smoothstep(shuffled, taken_up(table), self.since);
+            let thick = PACK + (stock.size.z - PACK) * gone;
+            all.push(Lying {
+                place: flies(deck, stock.place, down, 0.03),
+                size: HELD.lerp(LYING, down).with_z(thick),
+                face: None,
+            });
+        }
+        if let Some(top) = table.top
+            && up > DOWN_S
+        {
+            let way = smoothstep(DOWN_S, DOWN_S + 0.35, up);
+            let from = on_stock(table.stock);
+            all.push(Lying {
+                place: flies(from, in_tray(1.0, LYING.z * 0.5), way, 0.06) * turned(way),
+                size: LYING,
+                face: Some(top),
+            });
+        }
+        for (index, at) in table.seats.iter().enumerate() {
+            let side = seat.side(at.who);
+            for card in 0..at.cards {
+                let way = (self.since - dealt_at(table, index, card)) / DEALT_S;
+                if way <= 0.0 {
+                    continue;
+                }
+                let way = smoothstep(0.0, 1.0, way);
+                let from = deck * Affine3A::from_translation(Vec3::Z * PACK * 0.5);
+                if is_blackjack {
+                    let face = at.open.get(usize::from(card)).copied();
+                    let to = on_table(at.who, side, card, f32::from(at.cards));
+                    let turn = if face.is_some() { way } else { 1.0 };
+                    all.push(Lying {
+                        place: flies(from, to, way, 0.05) * turned(turn),
+                        size: HELD.lerp(LYING * SMALLER, way),
+                        face,
+                    });
+                    continue;
+                }
+                let taken = smoothstep(TAKES_UP_S * 0.35, TAKES_UP_S * 0.95, up);
+                if at.who == CardPlayer::User && taken >= 1.0 {
+                    continue;
+                }
+                let count = at.cards.min(MOST_HELD);
+                let hand = seat.held(at.who, card.min(count.saturating_sub(1)), count.into());
+                let heap = on_table(at.who, side, 0, 1.0)
+                    * part(
+                        Vec3::ONE,
+                        Quat::from_rotation_z(askew(u32::from(card)) * 1.6),
+                        Vec3::Z * 0.003 * f32::from(card),
+                    );
+                let place = if taken > 0.0 {
+                    flies(heap, hand, taken, 0.04)
+                } else {
+                    flies(from, heap, way, 0.05)
+                };
+                all.push(Lying {
+                    place,
+                    size: HELD,
+                    face: None,
+                });
+            }
+        }
+    }
+
+    /// The pack while it is dealt, in the body of the dealer: it goes over from
+    /// both hands to the outer one.
+    fn deck(&self, seat: &Seat, shuffled: f32) -> Affine3A {
+        let outer = seat.side(CardPlayer::Host);
+        let share = smoothstep(shuffled - 0.02, shuffled + 0.2, self.since);
+        Affine3A::from_translation(Vec3::X * outer * 0.05 * share) * in_pack()
     }
 
     /// What a seat has lying open in blackjack.
-    fn open_cards(
-        &self,
-        table: &CardTable,
-        seat: &CardSeat,
-        side: f32,
-        put: &mut dyn FnMut(Affine3A, Vec3, Option<Card>),
-    ) {
-        let count = (seat.cards).max(u8::try_from(seat.open.len()).unwrap_or(u8::MAX));
-        for i in 0..count {
-            let way = match table.last {
-                // The last one comes from the stock.
-                Some(last) if matches!(last.act, CardAct::Draws { .. }) => {
-                    if last.by == seat.who && i + 1 == count {
-                        self.way(0)
-                    } else {
-                        1.0
-                    }
-                }
-                Some(last) if last.act == CardAct::Deals => self.way(i),
-                _ => 1.0,
-            };
-            let lies = on_table(seat.who == CardPlayer::User, side, i, count);
-            let place = flies(in_tray(-1.0, 1.0), lies, way, 0.08);
-            let face = seat.open.get(usize::from(i)).copied();
-            put(place, LYING * SMALLER, face.filter(|_| way > 0.5));
+    fn open_cards(&self, table: &CardTable, at: &CardSeat, seat: &Seat, all: &mut Vec<Lying>) {
+        let count = (at.cards).max(u8::try_from(at.open.len()).unwrap_or(u8::MAX));
+        let last = table.last.filter(|last| last.by == at.who);
+        let act = last.map(|last| last.act);
+        let draws = matches!(act, Some(CardAct::Draws { .. }));
+        let [from, to] = draw_way(1, 0);
+        // The others make room for it.
+        let mut spread = f32::from(count);
+        if draws {
+            spread -= 1.0 - smoothstep(0.0, to, self.since);
         }
-    }
-
-    /// Cards on their way from and to a hand.
-    fn flights(
-        &self,
-        last: CardMove,
-        hand: Affine3A,
-        put: &mut dyn FnMut(Affine3A, Vec3, Option<Card>),
-    ) {
-        match last.act {
-            CardAct::Plays { card, .. } => {
-                let way = self.way(0);
-                if way < 1.0 {
-                    let place = flies(hand, in_tray(1.0, 2.0), way, 0.07);
-                    let is_open = last.by == CardPlayer::User || way > 0.35;
-                    put(place, HELD.lerp(LYING, way), is_open.then_some(card));
+        for i in 0..count {
+            let face = at.open.get(usize::from(i)).copied();
+            let mut card = Lying {
+                place: on_table(at.who, seat.side(at.who), i, spread),
+                size: LYING * SMALLER,
+                face,
+            };
+            let is_last = i + 1 == count;
+            if draws && is_last {
+                if self.since < from {
+                    continue;
                 }
+                let way = smoothstep(from, to, self.since);
+                card.place = flies(on_stock(table.stock), card.place, way, 0.05) * turned(way);
+                card.size = LYING * (1.0 + (SMALLER - 1.0) * way);
+            } else if act == Some(CardAct::Reveals) && is_last {
+                let way = smoothstep(TURNED_S[0], TURNED_S[1], self.since);
+                let lifted = Vec3::Z * 0.05 * (way * std::f32::consts::PI).sin();
+                card.place = card.place * Affine3A::from_translation(lifted) * turned(way);
             }
-            CardAct::Draws { count } => {
-                for i in 0..count.min(MOST_HELD) {
-                    let way = self.way(i);
-                    if way > 0.0 && way < 1.0 {
-                        let place = flies(in_tray(-1.0, 1.0), hand, way, 0.07);
-                        put(place, LYING.lerp(HELD, way), None);
-                    }
-                }
-            }
-            CardAct::Deals | CardAct::Passes | CardAct::Stands | CardAct::Reveals => {}
+            all.push(card);
         }
     }
 
     /// A card is on its way to the pile.
     fn is_coming(&self, table: &CardTable) -> bool {
         let plays = (table.last).is_some_and(|last| matches!(last.act, CardAct::Plays { .. }));
-        plays && self.way(0) < 1.0
-    }
-
-    fn stock_and_pile(&self, table: &CardTable, put: &mut dyn FnMut(Affine3A, Vec3, Option<Card>)) {
-        if table.stock > 0 {
-            for i in 0..=(table.stock / 12).min(3) {
-                put(in_tray(-1.0, f32::from(i)), LYING, None);
-            }
-        }
-        // The new one lies there once it has arrived.
-        let top = if self.is_coming(table) {
-            self.before
-        } else {
-            table.top
-        };
-        if let Some(top) = top {
-            // One below it, a little askew.
-            let under = in_tray(1.0, 0.0) * Affine3A::from_rotation_z(0.09);
-            put(under, LYING, None);
-            put(in_tray(1.0, 1.0), LYING, Some(top));
-        }
+        plays && self.since < PLAYED_S[1]
     }
 }
 
-/// A round chip with what the next card has to be, at the corner of the pile.
-fn chip(frame: Affine3A, wish: CardWish, props: &mut Vec<Prop>) {
-    let (mark, color, ground) = match wish {
-        CardWish::Suit { suit } => (Mark::Suit(suit), card_art::suit_color(suit), PAPER),
-        CardWish::Paint { paint } => {
-            let ground = rgba(card_art::paint_color(paint));
-            (Mark::Paint(paint), card_art::PAPER, ground)
-        }
-    };
-    let at = frame * in_tray(1.0, 2.0) * Affine3A::from_translation(vec3(0.05, 0.085, 0.004));
-    let upright = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    props.push(Prop {
-        shape: PropShape::Cylinder,
-        transform: at * part(vec3(0.07, 0.006, 0.07), upright, Vec3::ZERO),
-        color: ground,
-    });
-    let size = Vec3::splat(0.046);
-    let place = at * part(size, Quat::IDENTITY, Vec3::Z * 0.005);
-    props.push(sign(place, mark, rgba(color)));
+/// When everything that happened last lies where it belongs (s).
+#[allow(clippy::cast_precision_loss)]
+fn settles(table: &CardTable) -> f32 {
+    table.settles_ms() as f32 / 1000.0
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn shuffled_at(table: &CardTable) -> f32 {
+    table.shuffled_ms() as f32 / 1000.0
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn dealt_at(table: &CardTable, seat: usize, card: u8) -> f32 {
+    table.deals_ms(seat, card) as f32 / 1000.0
+}
+
+/// When all cards are dealt and everybody takes them up (s).
+#[allow(clippy::cast_precision_loss)]
+fn taken_up(table: &CardTable) -> f32 {
+    table.dealt_ms() as f32 / 1000.0
+}
+
+/// The pack is put down within this time after that.
+const DOWN_S: f32 = 0.3;
+/// The dealer turns the hidden card over from when to when.
+const TURNED_S: [f32; 2] = [0.25, 0.6];
+/// The halves of the pack are so far from the middle.
+const OPENS: f32 = 0.045;
+
+/// When the `i`-th of `count` cards leaves the stock and when it has arrived.
+fn draw_way(count: u8, i: u8) -> [f32; 2] {
+    let each = seconds(CardTable::draws_each_ms(count));
+    let begins = each * f32::from(i);
+    [begins + each * 0.42, begins + each * 0.97]
+}
+
+/// Where the `i`-th card of the pack is within a riffle: its side, how far
+/// from the middle, and how many cards lie below it.
+fn riffled(i: u8, share: f32) -> (f32, f32, f32) {
+    let half = SHUFFLED / 2;
+    // The lower half goes to the left; from below they fall in turn.
+    let is_left = i < half;
+    let nth = i % half;
+    let falls = nth * 2 + u8::from(!is_left);
+    let begins = 0.3 + 0.45 * f32::from(falls) / f32::from(SHUFFLED);
+    let opens = smoothstep(0.0, 0.24, share);
+    let fallen = smoothstep(begins, begins + 0.1, share);
+    // They stay a little askew until both hands push them together.
+    let rest = 0.2 * (1.0 - smoothstep(0.84, 0.97, share));
+    let apart = opens * (1.0 - fallen * (1.0 - rest));
+    let up = f32::from(i) + (f32::from(nth) - f32::from(i)) * opens;
+    let up = up + (f32::from(falls) - up) * fallen;
+    (if is_left { -1.0 } else { 1.0 }, apart, up)
 }
 
 /// What it looks at.
@@ -390,9 +698,6 @@ pub(super) enum Looks {
     User,
 }
 
-/// Cards of a seat in blackjack are a little smaller than on the pile.
-const SMALLER: f32 = 0.8;
-
 /// The middle of the tray, for the eyes.
 pub(super) fn middle() -> Vec3 {
     in_tray(0.0, 0.0).translation.into()
@@ -403,15 +708,20 @@ pub(super) fn fan(outer: f32) -> Vec3 {
     vec3(outer * 0.105, -0.2, 0.17)
 }
 
-/// The `i`-th of `count` cards in the hand, in body space; its front is on the
-/// side of the figure.
-fn in_fan(inner: f32, i: u8, count: u8) -> Affine3A {
-    let spread = (0.17 * f32::from(count.saturating_sub(1))).min(1.05);
-    let t = if count > 1 {
-        f32::from(i) / f32::from(count - 1) - 0.5
-    } else {
-        0.0
-    };
+/// Where the pack is shuffled, in the body; the backs are seen from above.
+fn in_pack() -> Affine3A {
+    part(
+        Vec3::ONE,
+        Quat::from_rotation_x(-0.55),
+        vec3(0.0, -0.235, 0.21),
+    )
+}
+
+/// The `i`-th of about `count` cards in the hand, in body space; its front is on
+/// the side of the figure.
+fn in_fan(inner: f32, i: u8, count: f32) -> Affine3A {
+    let gaps = (count - 1.0).max(1.0);
+    let step = 0.17_f32.min(1.05 / gaps);
     let whole = part(
         Vec3::ONE,
         // Turned to its eyes, and so that the backs are seen.
@@ -420,33 +730,79 @@ fn in_fan(inner: f32, i: u8, count: u8) -> Affine3A {
     );
     let depth = 0.0035 * f32::from(i);
     whole
-        * Affine3A::from_rotation_z(spread * t)
+        * Affine3A::from_rotation_z(step * (f32::from(i) - (count - 1.0) * 0.5))
         * Affine3A::from_translation(vec3(0.0, 0.055, depth))
 }
 
-/// On the tray; -1: the stock, 1: the pile; `level` cards lie below.
-fn in_tray(side: f32, level: f32) -> Affine3A {
+/// On the tray, its middle `up` above it; -1: the stock, 1: the pile.
+fn in_tray(side: f32, up: f32) -> Affine3A {
     let board = part(
         Vec3::ONE,
         Quat::from_rotation_x(-LEANS),
         vec3(0.0, TOP + 0.012, TABLE_Z + 0.03),
     );
-    let at = vec3(side * APART, LYING.y * 0.5 + 0.008, 0.008 + 0.0045 * level);
+    let at = vec3(side * APART, LYING.y * 0.5 + 0.008, 0.006 + up);
     board * Affine3A::from_translation(at)
+}
+
+/// How high so many cards are.
+fn thick(cards: u8) -> f32 {
+    LYING.z + 0.0006 * f32::from(cards.saturating_sub(1))
+}
+
+/// The stock in the tray, if there is any.
+fn stock(table: &CardTable) -> Option<Lying> {
+    let high = thick(table.stock);
+    (table.stock > 0).then(|| Lying {
+        place: in_tray(-1.0, high * 0.5),
+        size: LYING.with_z(high),
+        face: None,
+    })
+}
+
+/// The next card of the stock.
+fn on_stock(cards: u8) -> Affine3A {
+    in_tray(-1.0, thick(cards) + LYING.z)
+}
+
+fn on_pile(pile: &[(Card, u32)], all: &mut Vec<Lying>) {
+    let mut up = LYING.z * 0.5;
+    for (i, &(card, step)) in pile.iter().enumerate() {
+        // The upper one is easy to read.
+        let is_top = i + 1 == pile.len();
+        let turn = askew(step) * if is_top { 0.35 } else { 1.0 };
+        all.push(Lying {
+            place: in_tray(1.0, up) * Affine3A::from_rotation_z(turn),
+            size: LYING,
+            face: Some(card),
+        });
+        up += LYING.z;
+    }
+}
+
+/// Nobody lays cards exactly on each other; the same for the same `n` (radians).
+fn askew(n: u32) -> f32 {
+    const TURNS: [f32; 7] = [0.05, -0.08, 0.02, 0.1, -0.04, -0.1, 0.07];
+    TURNS[n as usize % TURNS.len()]
+}
+
+/// Around its long middle: 0 shows the other side.
+fn turned(share: f32) -> Affine3A {
+    Affine3A::from_rotation_y(std::f32::consts::PI * (1.0 - share))
 }
 
 /// Corners of the stock.
 pub(super) fn stock_corners() -> [Vec3; 4] {
     [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
-        .map(|(x, y)| in_tray(-1.0, 1.0).transform_point3(vec3(x, y, 0.0) * LYING))
+        .map(|(x, y)| in_tray(-1.0, 0.006).transform_point3(vec3(x, y, 0.0) * LYING))
 }
 
-/// The `i`-th open card of a seat in blackjack: `side` of the sofa, or in front
-/// of the table, where the user is.
-fn on_table(is_user: bool, side: f32, i: u8, count: u8) -> Affine3A {
-    let step = if count > 4 { 0.036 } else { 0.05 };
-    let x = step * (f32::from(i) - f32::from(count.saturating_sub(1)) * 0.5);
-    let (x, y, z) = if is_user {
+/// The `i`-th of about `count` cards that lie in front of somebody on this
+/// `side` of the sofa; those of the user lie before the table.
+fn on_table(who: CardPlayer, side: f32, i: u8, count: f32) -> Affine3A {
+    let step = 0.05_f32.min(0.16 / (count - 1.0).max(1.0));
+    let x = step * (f32::from(i) - (count - 1.0) * 0.5);
+    let (x, y, z) = if who == CardPlayer::User {
         (x, TOP - 0.075, TABLE_Z + DEEP * 0.5 + 0.03)
     } else {
         (x + side * 0.245, TOP + 0.004, TABLE_Z + 0.05)
@@ -470,400 +826,5 @@ fn flies(from: Affine3A, to: Affine3A, way: f32, high: f32) -> Affine3A {
     )
 }
 
-const PAPER: [f32; 4] = [0.98, 0.96, 0.9, 1.0];
-
-fn rgba(color: egui::Color32) -> [f32; 4] {
-    let [r, g, b, _] = color.to_array().map(|v| f32::from(v) / 255.0);
-    [r, g, b, 1.0]
-}
-
-fn half_table(frame: Affine3A, side: f32, props: &mut Vec<Prop>) {
-    let mut add = |shape, size, at: Vec3, color| {
-        props.push(Prop {
-            shape,
-            transform: frame * part(size, Quat::IDENTITY, at * vec3(side, 1.0, 1.0)),
-            color,
-        });
-    };
-    let cube = || PropShape::Cube;
-    let x = HALF * 0.5;
-    add(
-        cube(),
-        vec3(HALF, 0.018, DEEP),
-        vec3(x, TOP - 0.009, TABLE_Z),
-        WOOD,
-    );
-    let edge = vec3(x, TOP - 0.02, TABLE_Z);
-    add(cube(), vec3(HALF - 0.012, 0.006, DEEP - 0.01), edge, BRASS);
-    let below = vec3(x, TOP - 0.037, TABLE_Z);
-    add(
-        cube(),
-        vec3(HALF - 0.03, 0.03, DEEP - 0.04),
-        below,
-        DARK_WOOD,
-    );
-    for z in [-0.07, 0.07] {
-        let high = TOP - 0.05;
-        let leg = vec3(HALF - 0.04, FLOOR + (high - FLOOR) * 0.5, TABLE_Z + z);
-        add(
-            PropShape::Cylinder,
-            vec3(0.024, high - FLOOR, 0.024),
-            leg,
-            DARK_WOOD,
-        );
-        let shoe = vec3(0.028, 0.014, 0.028);
-        add(PropShape::Cylinder, shoe, leg.with_y(FLOOR + 0.007), BRASS);
-    }
-}
-
-/// Seen from above the front of the room is lower on the screen; the table
-/// stands as low as the feet all the same.
-const FLOOR: f32 = 0.045;
-
-/// `side`: -1 has the stock, 1 the pile.
-fn half_tray(frame: Affine3A, side: f32, props: &mut Vec<Prop>) {
-    let board = in_tray(0.0, 0.0);
-    let mut add = |size: Vec3, at: Vec3, color| {
-        props.push(Prop {
-            shape: PropShape::Cube,
-            transform: frame * board * part(size, Quat::IDENTITY, at.with_x(side * size.x * 0.5)),
-            color,
-        });
-    };
-    let back = vec3(0.0, 0.0, -0.014);
-    add(vec3(0.131, 0.166, 0.01), back, DARK_WOOD);
-    add(vec3(0.123, 0.152, 0.012), back, FELT);
-    let ledge = vec3(0.0, -LYING.y * 0.5 - 0.009, 0.006);
-    add(vec3(0.131, 0.012, 0.034), ledge, WOOD);
-}
-
-/// What the viewer sees of a card, a unit cube large; `None`: its back.
-fn card(place: Affine3A, face: Option<Card>, language: UiLanguage, props: &mut Vec<Prop>) {
-    let mut add = |shape, size, at, color| {
-        props.push(Prop {
-            shape,
-            transform: place * part(size, Quat::IDENTITY, at),
-            color,
-        });
-    };
-    let cube = || PropShape::Cube;
-    add(cube(), Vec3::ONE, Vec3::ZERO, PAPER);
-    // As wide as high in the end.
-    let sign_size = |wide: f32| vec3(wide, wide * LYING.x / LYING.y, 1.0);
-    let front = |z: f32| Vec3::Z * (0.5 + z);
-    let ground = match face {
-        None => card_art::BACK,
-        Some(Card::Wild | Card::WildFour) => card_art::DARK,
-        Some(card) => match card_art::paint_of(card) {
-            Some(paint) => card_art::paint_color(paint),
-            None => card_art::PAPER,
-        },
-    };
-    add(cube(), vec3(0.9, 0.93, 0.5), front(-0.05), rgba(ground));
-    match face {
-        None => {
-            for (width, depth, color) in [(0.62, 0.35, card_art::GOLD), (0.54, 0.5, card_art::DARK)]
-            {
-                add(
-                    PropShape::Mesh(Arc::clone(&DISC)),
-                    sign_size(width),
-                    front(depth),
-                    rgba(color),
-                );
-            }
-            let place = place * part(sign_size(0.36), Quat::IDENTITY, front(0.7));
-            props.push(sign(place, Mark::Suit(Suit::Hearts), rgba(card_art::GOLD)));
-        }
-        Some(card @ Card::Suited { suit, .. }) => {
-            // Large, as the cards are small: the rank above, the suit below.
-            let color = rgba(card_art::suit_color(suit));
-            let label = card_art::label(card, language);
-            let left = if label.len() > 1 { -0.17 } else { -0.2 };
-            write(place, &label, 0.6, vec3(left, 0.22, 0.95), color, props);
-            let at = vec3(0.12, -0.2, 0.95);
-            let place = place * part(sign_size(0.56), Quat::IDENTITY, at);
-            props.push(sign(place, Mark::Suit(suit), color));
-        }
-        Some(Card::Wild | Card::WildFour) => {
-            for (paint, (x, y)) in
-                Paint::ALL
-                    .into_iter()
-                    .zip([(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)])
-            {
-                let at = vec3(x * 0.21, y * 0.16, 0.0) + front(0.0);
-                let color = rgba(card_art::paint_color(paint));
-                let size = sign_size(0.38).with_z(0.9);
-                props.push(Prop {
-                    shape: PropShape::Cube,
-                    transform: place * part(size, Quat::IDENTITY, at),
-                    color,
-                });
-            }
-            if face == Some(Card::WildFour) {
-                let size = sign_size(0.56);
-                props.push(Prop {
-                    shape: PropShape::Mesh(Arc::clone(&DISC)),
-                    transform: place * part(size, Quat::IDENTITY, front(0.6)),
-                    color: rgba(card_art::DARK),
-                });
-                write(place, "+4", 0.44, front(0.9), PAPER, props);
-            }
-        }
-        Some(card) => {
-            let round = sign_size(0.74);
-            props.push(Prop {
-                shape: PropShape::Mesh(Arc::clone(&DISC)),
-                transform: place * part(round, Quat::IDENTITY, front(0.4)),
-                color: PAPER,
-            });
-            let label = card_art::label(card, language);
-            if !label.is_empty() {
-                write(place, &label, 0.62, front(0.8), rgba(ground), props);
-            } else if let Some(mark) = card_art::mark_of(card) {
-                let place = place * part(sign_size(0.54), Quat::IDENTITY, front(0.8));
-                props.push(sign(place, mark, rgba(ground)));
-            }
-            if let Some(paint) = card_art::paint_of(card) {
-                for side in [-1.0, 1.0] {
-                    let at = vec3(0.3 * side, -0.36 * side, 0.0) + front(0.45);
-                    let place = place * part(sign_size(0.22), Quat::IDENTITY, at);
-                    props.push(sign(place, Mark::Paint(paint), PAPER));
-                }
-            }
-        }
-    }
-}
-
-/// Writes a word on a card, `high` card widths high, around `at`.
-fn write(place: Affine3A, word: &str, high: f32, at: Vec3, color: [f32; 4], props: &mut Vec<Prop>) {
-    // Two of them have to share the room.
-    let is_long = word.len() > 1;
-    let wide = high * if is_long { 0.78 } else { 1.0 };
-    let step = wide * 0.62;
-    let mut x = if is_long { -step * 0.5 } else { 0.0 };
-    for letter in word.chars() {
-        let size = vec3(wide, high * LYING.x / LYING.y, 1.0);
-        let place = place * part(size, Quat::IDENTITY, at + Vec3::X * x);
-        props.push(sign(place, Mark::Letter(letter), color));
-        x += step;
-    }
-}
-
-fn sign(transform: Affine3A, mark: Mark, color: [f32; 4]) -> Prop {
-    let mesh = SIGNS.get(&mark).unwrap_or(&DISC);
-    Prop {
-        shape: PropShape::Mesh(Arc::clone(mesh)),
-        transform,
-        color,
-    }
-}
-
-static SIGNS: LazyLock<HashMap<Mark, Arc<PropMesh>>> = LazyLock::new(|| {
-    (Suit::ALL.map(Mark::Suit).into_iter())
-        .chain(Paint::ALL.map(Mark::Paint))
-        .chain([Mark::Skip, Mark::Reverse, Mark::Draws(2), Mark::Draws(4)])
-        .chain(card_art::LETTERS.chars().map(Mark::Letter))
-        .map(|mark| (mark, Arc::new(flat(card_art::pieces(mark)))))
-        .collect()
-});
-
-static DISC: LazyLock<Arc<PropMesh>> = LazyLock::new(|| {
-    let round = (0..28_u8).map(|i| egui::Vec2::angled(f32::from(i) / 28.0 * std::f32::consts::TAU));
-    Arc::new(flat(vec![round.map(|v| v * 0.5).collect()]))
-});
-
-/// Convex pieces as triangles that look along +z.
-fn flat(pieces: Vec<Vec<egui::Vec2>>) -> PropMesh {
-    let mut mesh = PropMesh::default();
-    for piece in pieces {
-        let first = u32::try_from(mesh.positions.len()).unwrap_or(0);
-        let count = u32::try_from(piece.len()).unwrap_or(0);
-        for v in piece {
-            mesh.positions.push(vec3(v.x, v.y, 0.0));
-            mesh.normals.push(Vec3::Z);
-        }
-        for i in 1..count.saturating_sub(1) {
-            mesh.indices.extend([first, first + i, first + i + 1]);
-        }
-    }
-    mesh
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use nudgeling_protocol::Rank;
-
-    fn table(step: u32, top: Card, act: CardAct) -> Arc<CardTable> {
-        let seat = |who| CardSeat {
-            who,
-            name: None,
-            cards: 5,
-            open: Vec::new(),
-            total: None,
-            cookies: None,
-            outcome: None,
-        };
-        let by = CardPlayer::Host;
-        Arc::new(CardTable {
-            game: CardGame::Colors,
-            seats: vec![seat(CardPlayer::Host), seat(CardPlayer::Guest)],
-            turn: Some(CardPlayer::Guest),
-            top: Some(top),
-            wish: None,
-            stock: 20,
-            step,
-            last: Some(CardMove { by, act }),
-            round: 1,
-            rounds: 1,
-            is_over: false,
-            winner: None,
-            hand: None,
-        })
-    }
-
-    const BLUE: Card = Card::Number {
-        paint: Paint::Blue,
-        number: 3,
-    };
-
-    /// All cards that are put somewhere.
-    fn faces(cards: &Cards) -> Vec<Option<Card>> {
-        let table = cards.table.clone().expect("a table");
-        let mut all = Vec::new();
-        let mut put = |_: Affine3A, _: Vec3, face| all.push(face);
-        cards.stock_and_pile(&table, &mut put);
-        if let Some(last) = table.last {
-            cards.flights(last, Affine3A::IDENTITY, &mut put);
-        }
-        all
-    }
-
-    #[test]
-    fn a_card_lies_on_the_pile_once_it_has_arrived() {
-        let mut cards = Cards::default();
-        cards.set(Some(table(1, BLUE, CardAct::Deals)), UiLanguage::En);
-        cards.update(5.0);
-        let act = CardAct::Plays {
-            card: Card::Wild,
-            skips: None,
-        };
-        cards.set(Some(table(2, Card::Wild, act)), UiLanguage::En);
-        cards.update(0.4);
-        let seen = faces(&cards);
-        assert!(seen.contains(&Some(BLUE)) && seen.contains(&Some(Card::Wild)));
-        // The same step again does not move it once more.
-        cards.set(Some(table(2, Card::Wild, act)), UiLanguage::En);
-        cards.update(0.4);
-        let seen = faces(&cards);
-        assert!(!seen.contains(&Some(BLUE)));
-        assert_eq!(seen.iter().filter(|f| **f == Some(Card::Wild)).count(), 1);
-        cards.set(None, UiLanguage::En);
-        assert_eq!(cards.held(CardPlayer::Host), 0);
-    }
-
-    #[test]
-    fn drawn_cards_come_into_the_hand_one_by_one() {
-        let mut cards = Cards::default();
-        cards.set(
-            Some(table(1, BLUE, CardAct::Draws { count: 2 })),
-            UiLanguage::En,
-        );
-        assert_eq!(cards.held(CardPlayer::Host), 3);
-        assert_eq!(cards.held(CardPlayer::Guest), 5);
-        let mut last = 3;
-        for _ in 0..20 {
-            cards.update(0.05);
-            let held = cards.held(CardPlayer::Host);
-            assert!(held >= last);
-            last = held;
-        }
-        assert_eq!(last, 5);
-    }
-
-    #[test]
-    fn makes_one_sound_for_each_move() {
-        let mut cards = Cards::default();
-        let sounds = |cards: &mut Cards| {
-            (0..100)
-                .filter(|_| {
-                    cards.update(0.016);
-                    cards.sounds(0.016)
-                })
-                .count()
-        };
-        cards.set(
-            Some(table(1, BLUE, CardAct::Draws { count: 1 })),
-            UiLanguage::En,
-        );
-        assert_eq!(sounds(&mut cards), 1);
-        cards.set(Some(table(2, BLUE, CardAct::Passes)), UiLanguage::En);
-        assert_eq!(sounds(&mut cards), 0);
-    }
-
-    #[test]
-    fn the_hands_never_jump() {
-        for inner in [-1.0, 1.0] {
-            let mut cards = Cards::default();
-            cards.set(
-                Some(table(1, BLUE, CardAct::Draws { count: 1 })),
-                UiLanguage::En,
-            );
-            cards.update(3.0);
-            let mut last = cards.pose(CardPlayer::Host, inner, 0.0);
-            let act = CardAct::Plays {
-                card: BLUE,
-                skips: None,
-            };
-            cards.set(Some(table(2, BLUE, act)), UiLanguage::En);
-            for i in 0..150_u8 {
-                cards.update(0.01);
-                let pose = cards.pose(CardPlayer::Host, inner, f32::from(i) * 0.01);
-                assert!(pose.left.distance(last.left) < 0.012);
-                assert!(pose.right.distance(last.right) < 0.012);
-                last = pose;
-            }
-        }
-    }
-
-    #[test]
-    fn different_cards_look_different_on_the_table() {
-        let look = |face: Card, language| {
-            let mut props = Vec::new();
-            card(Affine3A::IDENTITY, Some(face), language, &mut props);
-            let shape = |prop: &Prop| match &prop.shape {
-                PropShape::Mesh(mesh) => Arc::as_ptr(mesh) as usize,
-                _ => 0,
-            };
-            let all = props.iter().map(|p| (shape(p), p.color.map(f32::to_bits)));
-            all.collect::<Vec<_>>()
-        };
-        let suited = |suit, rank| Card::Suited { suit, rank };
-        let mut all = vec![Card::Wild, Card::WildFour];
-        for suit in Suit::ALL {
-            all.extend(Rank::ALL.map(|rank| suited(suit, rank)));
-        }
-        for paint in Paint::ALL {
-            all.extend((0..=9).map(|number| Card::Number { paint, number }));
-            all.push(Card::Skip { paint });
-            all.push(Card::Reverse { paint });
-            all.push(Card::DrawTwo { paint });
-        }
-        let mut seen = std::collections::HashSet::new();
-        for face in all {
-            assert!(seen.insert(look(face, UiLanguage::De)), "{face:?}");
-        }
-        let jack = suited(Suit::Clubs, Rank::Jack);
-        assert_ne!(look(jack, UiLanguage::De), look(jack, UiLanguage::En));
-    }
-
-    #[test]
-    fn signs_look_at_the_viewer() {
-        for mesh in SIGNS.values().chain([&*DISC]) {
-            for corners in mesh.indices.chunks(3) {
-                let [a, b, c] = [0, 1, 2].map(|i| mesh.positions[corners[i] as usize]);
-                assert!((b - a).cross(c - a).z >= -1e-6);
-            }
-        }
-    }
-}
+mod tests;

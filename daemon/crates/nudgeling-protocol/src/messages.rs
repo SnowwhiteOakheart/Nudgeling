@@ -1196,11 +1196,15 @@ pub enum FoleySound {
     DiscFalls,
     /// It lands.
     DiscLands,
+    /// Two halves of a pack of cards fall into each other.
+    CardShuffle,
+    /// A card slides over the others or onto the table.
+    CardSlide,
 }
 
 impl FoleySound {
     /// All of them.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Step,
         Self::Hammer,
         Self::Page,
@@ -1214,6 +1218,8 @@ impl FoleySound {
         Self::PenCircle,
         Self::DiscFalls,
         Self::DiscLands,
+        Self::CardShuffle,
+        Self::CardSlide,
     ];
 
     /// Belongs to a move on a board. The user waits for it, so it is also heard
@@ -1222,7 +1228,12 @@ impl FoleySound {
     pub const fn is_of_board(self) -> bool {
         matches!(
             self,
-            Self::PenLine | Self::PenCircle | Self::DiscFalls | Self::DiscLands
+            Self::PenLine
+                | Self::PenCircle
+                | Self::DiscFalls
+                | Self::DiscLands
+                | Self::CardShuffle
+                | Self::CardSlide
         )
     }
 }

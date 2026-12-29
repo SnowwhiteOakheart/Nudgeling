@@ -284,6 +284,24 @@ impl Reflexes {
         })
     }
 
+    /// Plays another game with the cards on the table if `text` asks for it.
+    fn changes_cards(&self, text: &str) -> Option<Handled> {
+        self.asked(self.other_cards(text)?)
+    }
+
+    /// The game of cards `text` asks for instead of the one on the table.
+    fn other_cards(&self, text: &str) -> Option<&'static Ability> {
+        let running = self.games().cards.game()?;
+        let called = self.identity.called_as_usual(text);
+        let name = games::hear_at_cards(&called, running)?;
+        // In Mau-Mau as well, somebody with one card left may say so.
+        let is_last_card = name == games::ability_of(CardGame::Colors);
+        if is_last_card && is_call(text) && running != CardGame::Blackjack {
+            return None;
+        }
+        body::ability(name)
+    }
+
     /// What it is doing, for the model.
     pub(crate) fn doing_note(&self, prompts: UiLanguage) -> Option<String> {
         self.body.as_ref()?.pastimes.note(prompts)
@@ -520,6 +538,9 @@ impl Reflexes {
         if let Some(handled) = self.answers_door(text) {
             return Some(handled);
         }
+        if let Some(handled) = self.changes_cards(text) {
+            return Some(handled);
+        }
         if let Some(handled) = self.deals_on(text) {
             return Some(handled);
         }
@@ -562,7 +583,7 @@ impl Reflexes {
             return Some(self.threw(&throw));
         }
         match games::hear(&self.identity.called_as_usual(text)) {
-            // "Last Card!" belongs to a game that is going on.
+            // "Mau-Mau!" belongs to a game that is going on.
             Some(GameWish::Begin(_)) if is_call(text) && self.card_note().is_some() => {}
             Some(GameWish::Begin(name)) => {
                 let begun = body::ability(name).and_then(|ability| self.asked(ability));
@@ -2351,6 +2372,26 @@ mod tests {
         // The other games are played with the mouse.
         let _table = deal(CardGame::MauMau, 1);
         assert!(!it.is_awaited("Noch eine"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn another_game_of_cards_is_started_by_talking() {
+        use crate::card_table::{Player, Table};
+        use nudgeling_protocol::CardPlayer;
+        let it = reflexes();
+        let player = |who| Player { who, name: None };
+        let everybody = vec![player(CardPlayer::Host), player(CardPlayer::User)];
+        let cards = it.games().cards.clone();
+        assert!(it.other_cards("Lieber Blackjack").is_none(), "no table");
+        let hub = it.hub.clone();
+        let _table = Table::deal(cards.clone(), CardGame::MauMau, everybody, hub, None, 1);
+        for text in ["Mau-Mau!", "Last Card!", "Lieber nicht Blackjack"] {
+            assert!(it.other_cards(text).is_none(), "{text}");
+        }
+        for text in ["Lieber Blackjack", "Lass uns Blackjack spielen"] {
+            let name = it.other_cards(text).map(|ability| ability.name);
+            assert_eq!(name, Some("play_blackjack"), "{text}");
+        }
     }
 
     #[test]

@@ -74,6 +74,9 @@ fn cinema(path: &Path, scenes: &mut [&mut Scene]) -> Result<(), Box<dyn std::err
     Ok(())
 }
 
+/// After so long all cards are shuffled and dealt (s).
+const CARDS_DEALT: f32 = 7.0;
+
 /// The message with a table, before or after somebody has done something.
 fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
     let french = |suit: &str, rank: &str| json!({"kind": "suited", "suit": suit, "rank": rank});
@@ -82,6 +85,10 @@ fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
         json!({"kind": "draws", "count": 2})
     } else if part("stands") {
         json!({"kind": "stands"})
+    } else if part("deals") {
+        json!({"kind": "deals"})
+    } else if part("reveals") {
+        json!({"kind": "reveals"})
     } else {
         json!({"kind": "plays", "card": {"kind": "wild"}})
     };
@@ -106,7 +113,7 @@ fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
         json!({"kind": "draw_two", "paint": "yellow"}),
         json!({"kind": "reverse", "paint": "green"}),
     ];
-    if !is_before && !part("draws") && !part("stands") {
+    if !is_before && !part("draws") && !part("stands") && !part("deals") {
         table["top"] = json!({"kind": "wild"});
         table["wish"] = json!({"kind": "paint", "paint": "green"});
     }
@@ -146,7 +153,9 @@ fn cards(part: &dyn Fn(&str) -> bool, is_before: bool) -> serde_json::Value {
                 let is_host = seat["who"] == "host";
                 seat["cards"] = if is_host { 2 } else { 3 }.into();
                 seat["cookies"] = 10.into();
-                seat["open"] = if is_host {
+                seat["open"] = if is_host && !is_before && part("reveals") {
+                    json!([french("spades", "nine"), french("hearts", "queen")])
+                } else if is_host {
                     json!([french("spades", "nine")])
                 } else {
                     held.clone().into()
@@ -859,7 +868,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if part("crop"){cinema(&folder.join(format!("{name}.png")),&mut [&mut s])?;continue;}
             }
             // "cards_mau@s", "cards_last@s", "cards_black@s": so long after "_plays",
-            // "_draws", "_stands" or "_user" (who plays then); "_pair" with a visitor,
+            // "_draws", "_stands", "_reveals", "_deals" or "_user" (who plays then); "_pair" with a visitor,
             // "_alone" without the user, "_big" twice as large; "_n7", "_four", "_queen" lie on top.
             game if game.starts_with("cards") => {
                 let (what, at) = game.split_once('@').unwrap_or((game, "3"));
@@ -875,7 +884,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if !part("pair") {
                     s.tell(json!({"type": "start_activity", "activity": "cards"}))?;
                     s.tell(tables[0].take())?;
-                    s.play(4.0);
+                    s.play(CARDS_DEALT);
                     s.tell(tables[1].take())?;
                     s.play(at);
                     cinema(&folder.join(format!("{name}.png")), &mut [&mut s])?;
@@ -901,7 +910,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     actor.play(5.0);
                     actor.tell(json!({"type": "start_activity", "activity": "cards", "at": {"x": 1000, "y": 1040}}))?;
                     actor.tell(tables[0].clone())?;
-                    actor.play(4.0);
+                    actor.play(CARDS_DEALT);
                     actor.tell(tables[1].clone())?;
                     actor.play(at);
                 }

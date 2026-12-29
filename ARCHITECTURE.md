@@ -623,7 +623,13 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   by words (`Asked::ToCards` at the `Door`), and goes on without them if there is no answer. If the user falls silent in the middle, the figures finish on their own.
   Remarks on special moves (`friends/cards.rs` in the brain) roll by character; big ones may come from the language model with a feeling
   (`card_talk.rs`, one sentence within 3.5 s, else a fixed line). In Last Card everybody calls the name of the game with one card left.
-  The signs on the cards are convex pieces in `nudgeling-stage-ui/src/card_art.rs`, used by the panel (`cards.rs`) and by the small cards on the table.
+  The cards are painted once, in `nudgeling-stage-ui/src/card_art.rs`: the panel (`cards.rs`) shows the painting, and `card_art::flat`
+  cuts the same painting into triangles for the small cards on the table (`pastime/cards/look.rs` in the stage).
+  How long shuffling, dealing, drawing and playing take is worked out by `CardTable` in the protocol (`deals_ms`, `settles_ms` …), so
+  the daemon waits exactly until the stage and the panel have shown it; `pastime/cards/hands.rs` moves the hands along. A round ends when
+  somebody has no cards left, and is only counted if nobody can go on any more.
+  Another game replaces the one on the table (`Cards::wants`, `Table::changes_to`) without anybody getting up. `games::hear_at_cards`
+  understands such wishes in the middle of a game. In the same way `Pastimes::begin` sends no `stop_activity` between two pastimes.
 * **Knowing its games** (`games.rs`): the list for the prompt and for "What games do you know?", and which one the user
   names. All of them are abilities of the body, so the model starts them with `use_body` as well. `Games` is shared by `Body` and `Reflexes`.
 * **Coin and dice** (`dice.rs`): drawn fairly by the daemon; the model gets the result and only says it. The stage

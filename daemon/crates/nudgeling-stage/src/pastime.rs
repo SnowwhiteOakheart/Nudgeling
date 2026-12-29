@@ -98,7 +98,8 @@ impl Pastime {
     /// `watched`: what it looks at, on the desktop.
     pub fn start(&mut self, activity: Activity, watched: Option<Vec2>, c: &mut Controller) {
         if self.doing != Some(activity) {
-            self.stop(c);
+            let on_sofa = matches!(activity, Activity::Television | Activity::Cards);
+            self.goes_over(on_sofa, c);
             self.design = self.rng.pick(3);
             if activity == Activity::Work {
                 self.laptop_badge = badge::ALL[self.rng.pick(badge::ALL.len())];
@@ -119,38 +120,57 @@ impl Pastime {
         middle: Option<Vec2>,
         c: &mut Controller,
     ) {
+        let before = self.sofa_alone(middle);
         if self
             .sofa
             .as_ref()
             .is_some_and(|sofa| !sofa.matches(show, middle))
         {
-            self.stop(c);
+            self.goes_over(true, c);
         }
         let is_new = self.doing != Some(Activity::Television);
         self.start(Activity::Television, middle, c);
         if is_new {
-            let posture = sofa::Posture::ALL[self.rng.pick(sofa::Posture::ALL.len())];
-            let show = sofa::settled(show, &mut self.rng, c);
-            self.made_room = false;
+            let any = sofa::Posture::ALL[self.rng.pick(sofa::Posture::ALL.len())];
+            // As it sits there already, so the sofa stays where it is.
+            let posture = before.map_or(any, |sofa| sofa.posture);
+            let mut show = sofa::settled(show, &mut self.rng, c);
+            if let Some(before) = before {
+                show.side = Some(before.faces);
+            }
+            self.made_room = before.is_some();
             self.sofa = Some(sofa::Sofa::new(show, middle, posture, c));
         }
     }
 
     /// Sits down on the sofa to play cards; `middle` as for the television.
     pub fn play_cards(&mut self, middle: Option<Vec2>, c: &mut Controller) {
+        let before = self.sofa_alone(middle);
         if self
             .sofa
             .as_ref()
             .is_some_and(|sofa| !sofa.matches(None, middle))
         {
-            self.stop(c);
+            self.goes_over(true, c);
         }
         let is_new = self.doing != Some(Activity::Cards);
         self.start(Activity::Cards, middle, c);
         if is_new {
-            self.made_room = false;
-            self.sofa = Some(sofa::Sofa::for_cards(middle, c));
+            self.made_room = before.is_some();
+            let side = before.map(|sofa| sofa.faces);
+            let mut sofa = sofa::Sofa::for_cards(middle, side, c);
+            if let Some(before) = before {
+                sofa.glides_from(before);
+            }
+            self.sofa = Some(sofa);
         }
+    }
+
+    /// How it is on the sofa, if it goes on alone on it: from one thing to
+    /// another the sofa stays where it is.
+    fn sofa_alone(&self, middle: Option<Vec2>) -> Option<sofa::Place> {
+        let sofa = self.sofa.as_ref()?;
+        (self.is_sitting && middle.is_none() && !sofa.seat().1).then(|| sofa.place())
     }
 
     /// Something bites while it fishes: it winds it in and shows it.
@@ -203,6 +223,19 @@ impl Pastime {
         }
     }
 
+    /// Puts away what it has for something else: on the same seat it stays seated.
+    fn goes_over(&mut self, to_sofa: bool, c: &mut Controller) {
+        if self.is_sitting && self.sofa.is_some() == to_sofa && self.doing.is_some() {
+            self.doing = None;
+            self.react(None, c);
+            self.let_go(c);
+            // Takes its place anew at once.
+            self.is_sitting = false;
+        } else {
+            self.stop(c);
+        }
+    }
+
     #[must_use]
     pub const fn doing(&self) -> Option<Activity> {
         self.doing
@@ -226,7 +259,7 @@ impl Pastime {
         // Its things are still on their way otherwise.
         let activity = self.doing.filter(|_| self.out >= 1.0)?;
         if activity == Activity::Cards {
-            return self.cards.sounds(delta).then_some(FoleySound::Page);
+            return self.cards.sounds(self.card_player(), delta);
         }
         if let Some(sofa) = &self.sofa {
             return sofa.sound(self.time, delta);
@@ -352,6 +385,14 @@ impl Pastime {
         self.reaction = wanted;
     }
 
+    const fn card_player(&self) -> CardPlayer {
+        if self.is_guest {
+            CardPlayer::Guest
+        } else {
+            CardPlayer::Host
+        }
+    }
+
     /// On the sofa: sits or lies there, alone or beside a friend.
     fn update_sofa(&mut self, delta: f32, is_blocked: bool, c: &mut Controller) {
         self.stock = None;
@@ -359,11 +400,7 @@ impl Pastime {
             return;
         };
         let is_on = matches!(self.doing, Some(Activity::Television | Activity::Cards));
-        let me = if self.is_guest {
-            CardPlayer::Guest
-        } else {
-            CardPlayer::Host
-        };
+        let me = self.card_player();
         self.cards.update(delta);
         if is_on && !is_blocked {
             // The sofa stands on the floor.
@@ -396,13 +433,13 @@ impl Pastime {
         let share = smoothstep(0.0, 1.0, self.chair);
         if self.chair > 0.0 || self.is_raised {
             self.is_raised = self.chair > 0.0;
+            sofa.glides(delta);
             c.offset(Vec3::Y * share * sofa.lifts(c));
             sofa.draw(self.place, share, self.time, c, &mut self.props);
             if let Some(frame) = sofa.table(self.place, share, c) {
                 let (inner, is_shared) = sofa.seat();
-                let body = Body::of(c);
-                let seat = (inner, is_shared);
-                self.cards.draw(frame, me, seat, &body, &mut self.props);
+                let seat = cards::Seat::new(me, inner, &Body::of(c), frame);
+                self.cards.draw(frame, &seat, is_shared, &mut self.props);
                 if share >= 1.0 && self.cards.waits_for_draw().is_some() {
                     self.stock = cards::stock_corners()
                         .map(|at| c.space.world_to_screen(frame.transform_point3(at)))
@@ -439,10 +476,12 @@ impl Pastime {
             if sofa.has_hands() {
                 self.has_hands = true;
                 let body = Body::of(c);
-                let pose = if sofa.is_for_cards() {
+                let table = sofa.table(self.place, 1.0, c);
+                let pose = if let Some(frame) = table {
                     let (inner, _) = sofa.seat();
                     self.props.extend(self.cards.fan(&body, me, inner, out));
-                    self.cards.pose(me, inner, self.time)
+                    let seat = cards::Seat::new(me, inner, &body, frame);
+                    self.cards.pose(&seat, self.time)
                 } else {
                     sofa.things(&body, self.time, out, &mut self.props);
                     sofa.pose(self.time)

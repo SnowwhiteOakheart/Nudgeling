@@ -20,6 +20,7 @@ use nudgeling_protocol::{
     CardSeat, CardTable, CardWish, DaemonToStage, Gesture, HandCard, Language, Rank, StageToDaemon,
     UiLanguage,
 };
+use tokio::sync::Notify;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
@@ -34,9 +35,9 @@ const THINKS: Duration = Duration::from_millis(1200);
 const THINKS_LONGER: usize = 900;
 /// The dealer has less to think about.
 const DEALER_THINKS: Duration = Duration::from_millis(900);
-/// Cards are dealt, and everybody looks at how a round went.
-const DEALS: Duration = Duration::from_millis(900);
+/// Everybody looks at how a round went.
 const LOOKS: Duration = Duration::from_millis(3200);
+const LOOKS_AT_LAST: Duration = Duration::from_millis(500);
 /// The user may think about it so long; then the others go on alone.
 const USER_THINKS: Duration = Duration::from_secs(90);
 /// Then the cards are put away if the user does not want another game.
@@ -45,9 +46,7 @@ const ONCE_MORE_WITHIN: Duration = Duration::from_secs(45);
 const SITS_DOWN: Duration = Duration::from_millis(2600);
 const LOOK_EVERY: Duration = Duration::from_millis(400);
 /// Nobody plays longer than that.
-pub(crate) const LONGEST: Duration = Duration::from_secs(25 * 60);
-
-const CARD_FLIES: Duration = Duration::from_millis(CardTable::MOVE_MS as u64);
+pub(crate) const LONGEST: Duration = Duration::from_secs(3 * 60 * 60);
 
 /// What goes on with the cards. Cheap to clone; all clones are the same table.
 #[derive(Debug, Clone, Default)]
@@ -62,8 +61,10 @@ struct Inner {
     /// Never the same number twice: a late click does not count for another
     /// game.
     step: u32,
-    /// The user wants to play this while a friend is there.
+    /// The user wants to play this next: while a friend is there, or instead of
+    /// what is on the table.
     wanted: Option<CardGame>,
+    wants: Arc<Notify>,
 }
 
 impl Cards {
@@ -71,9 +72,28 @@ impl Cards {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The two should play this with the user next.
+    /// This should be played with the user next.
     pub(crate) fn wants(&self, game: CardGame) {
-        self.lock().wanted = Some(game);
+        let mut inner = self.lock();
+        inner.wanted = Some(game);
+        inner.wants.notify_one();
+    }
+
+    /// Waits until the user wants to play something; only once for each wish.
+    pub(crate) async fn wanted(&self) -> CardGame {
+        let wants = Arc::clone(&self.lock().wants);
+        loop {
+            if let Some(game) = self.take_wanted() {
+                return game;
+            }
+            wants.notified().await;
+        }
+    }
+
+    /// The figure and the user sit at a table that can be dealt anew.
+    fn is_running(&self) -> bool {
+        let inner = self.lock();
+        inner.shown.is_some() && inner.running.as_ref().is_some_and(|r| !r.is_finished())
     }
 
     /// Whether the user wants to play.
@@ -84,6 +104,11 @@ impl Cards {
     /// What the user wants to play; only once.
     pub(crate) fn take_wanted(&self) -> Option<CardGame> {
         self.lock().wanted.take()
+    }
+
+    /// The game that lies on the table.
+    pub(crate) fn game(&self) -> Option<CardGame> {
+        self.lock().shown.as_ref().map(|table| table.game)
     }
 
     /// The step at which the user decides about another card in blackjack.
@@ -197,6 +222,9 @@ pub(crate) struct Table {
     host: StageHub,
     guest: Option<StageHub>,
     events: Receiver<StageEvent>,
+    /// What the user decided while the cards were still on their way, and at
+    /// which step.
+    early: Option<(u32, CardPick)>,
 }
 
 impl Drop for Table {
@@ -231,6 +259,7 @@ impl Table {
             host,
             guest,
             events,
+            early: None,
         };
         table.shows(CardPlayer::Host, CardAct::Deals);
         table
@@ -240,6 +269,22 @@ impl Table {
     pub(crate) fn deals_again(&mut self) {
         self.play = shuffled(self.game, self.players.len(), &mut self.chance);
         self.shows(CardPlayer::Host, CardAct::Deals);
+    }
+
+    /// The user wants to play `game` instead: everybody stays seated and the
+    /// cards are dealt anew. If it is this one, they just go on.
+    pub(crate) fn changes_to(&mut self, game: CardGame) {
+        let is_new_here = !self.has_user();
+        if is_new_here {
+            self.players.push(Player {
+                who: CardPlayer::User,
+                name: None,
+            });
+        }
+        if is_new_here || game != self.game || self.is_over() {
+            self.game = game;
+            self.deals_again();
+        }
     }
 
     pub(crate) const fn game(&self) -> CardGame {
@@ -302,7 +347,14 @@ impl Table {
                 game.next_round();
             }
             self.shows(CardPlayer::Host, CardAct::Deals);
-            return Some(self.lucky_deal());
+            let lucky = self.lucky_deal();
+            // Nobody is glad about cards that are not dealt yet.
+            if !matches!(lucky, Happened::Moved(_, CardMoment::Plain))
+                && self.user_leaves_within(self.settles()).await
+            {
+                return Some(self.goes_without_user());
+            }
+            return Some(lucky);
         };
         let who = self.players.get(seat)?.who;
         if who == CardPlayer::User {
@@ -340,7 +392,6 @@ impl Table {
     }
 
     fn thinks(&mut self, who: CardPlayer) -> Duration {
-        let deals = matches!(self.last, Some(last) if last.act == CardAct::Deals);
         let is_dealer = self.game == CardGame::Blackjack && who == CardPlayer::Host;
         let thinks = if is_dealer {
             DEALER_THINKS
@@ -348,12 +399,22 @@ impl Table {
             let more = u64::try_from(self.chance.below(THINKS_LONGER)).unwrap_or(0);
             THINKS + Duration::from_millis(more)
         };
-        CARD_FLIES + thinks + if deals { DEALS } else { Duration::ZERO }
+        self.settles() + thinks
+    }
+
+    /// Until the stages have shown what happened last.
+    pub(crate) fn settles(&self) -> Duration {
+        Duration::from_millis(self.view(0).settles_ms().into())
     }
 
     /// What the user does until `end`. A click on something that has changed
     /// meanwhile does not count.
     async fn picks(&mut self, end: Instant) -> Option<CardPick> {
+        if let Some((step, pick)) = self.early.take()
+            && step == self.cards.lock().step
+        {
+            return Some(pick);
+        }
         loop {
             let event = match timeout_at(end, self.events.recv()).await {
                 Ok(Ok(event)) => event,
@@ -374,11 +435,15 @@ impl Table {
             return false;
         }
         let end = Instant::now() + time;
+        let mut early = None;
         while let Some(pick) = self.picks(end).await {
             if pick == CardPick::Leave {
                 return true;
             }
+            let step = self.cards.lock().step;
+            early = early.or(Some((step, pick)));
         }
+        self.early = early;
         // Also if there is nobody to wait for.
         tokio::time::sleep_until(end).await;
         false
@@ -392,6 +457,7 @@ impl Table {
             }
             self.players.remove(seat);
             // Nothing was dealt or played.
+            self.last = None;
             self.tells();
         }
         Happened::UserLeft
@@ -471,6 +537,9 @@ impl Table {
             return None;
         };
         let count = shed.draw()?;
+        if count == 0 {
+            return Some((CardAct::Passes, CardMoment::Plain));
+        }
         let moment = if count > 1 {
             CardMoment::Draws
         } else {
@@ -678,6 +747,11 @@ impl Life {
     /// called inside the tokio runtime.
     pub(crate) fn plays_cards(&self, game: CardGame) {
         let cards = self.cards();
+        if self.body().pastimes.doing() == Some(Activity::Cards) && cards.is_running() {
+            cards.wants(game);
+            return;
+        }
+        cards.take_wanted();
         let before = cards.lock().running.take();
         let life = self.clone();
         let running = tokio::spawn(async move {
@@ -704,31 +778,44 @@ impl Life {
         let seed = u64::from(lock(self.companion()).roll().to_bits());
         let players = [CardPlayer::Host, CardPlayer::User].map(|who| Player { who, name: None });
         let hub = self.body().hub;
-        let mut table = Table::deal(self.cards(), game, players.to_vec(), hub, None, seed);
+        let cards = self.cards();
+        let mut table = Table::deal(cards.clone(), game, players.to_vec(), hub, None, seed);
         loop {
-            while let Some(happened) = table.next().await {
-                match happened {
-                    Happened::Moved(who, moment) => {
-                        self.sees_cards(game, moment, who == CardPlayer::Host);
-                    }
-                    Happened::UserLeft => {
-                        self.puts_cards_away();
-                        return;
-                    }
+            let happened = tokio::select! {
+                game = cards.wanted() => {
+                    table.changes_to(game);
+                    continue;
                 }
+                happened = table.next() => happened,
+            };
+            match happened {
+                Some(Happened::Moved(who, moment)) => {
+                    self.sees_cards(table.game(), moment, who == CardPlayer::Host);
+                    continue;
+                }
+                Some(Happened::UserLeft) => {
+                    self.puts_cards_away();
+                    return;
+                }
+                None => {}
             }
-            sleep(CARD_FLIES * 2).await;
+            sleep(table.settles() + LOOKS_AT_LAST).await;
             let result = match table.winner() {
                 Some(CardPlayer::User) => BoardResult::UserWon,
                 Some(_) => BoardResult::AvatarWon,
                 None => BoardResult::Draw,
             };
             self.finished_cards(result);
-            if !table.again().await {
-                self.puts_cards_away();
-                return;
+            tokio::select! {
+                game = cards.wanted() => table.changes_to(game),
+                again = table.again() => {
+                    if !again {
+                        self.puts_cards_away();
+                        return;
+                    }
+                    table.deals_again();
+                }
             }
-            table.deals_again();
         }
     }
 

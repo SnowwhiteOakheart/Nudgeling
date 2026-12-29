@@ -547,6 +547,8 @@ fn foley() {
         "pen_circle",
         "disc_falls",
         "disc_lands",
+        "card_shuffle",
+        "card_slide",
     ]) {
         assert_stage(
             &StageToDaemon::Foley { sound },

@@ -5,6 +5,16 @@ Die deutsche Fassung von [CHANGELOG.md](../CHANGELOG.md): dieselben Versionen mi
 
 ## [Unreleased]
 
+### Added
+
+- Karten werden jetzt richtig gespielt: Deine Figur sammelt sie ein, mischt sie, teilt sie nacheinander aus, nimmt mit der Hand Karten vom Stapel und legt sie ab. Bei Blackjack gibt sie jede Karte selbst aus und dreht ihre verdeckte um. Mit „Leise Geräusche“ hörst du das auch.
+- Du kannst das Kartenspiel mitten in einer Runde wechseln, im Menü oder mit „Lass uns lieber Blackjack spielen“. Deine Figur bleibt auf dem Sofa sitzen, sammelt die Karten ein und teilt neu aus.
+
+### Changed
+
+- Die Karten auf dem Tisch sehen genauso aus wie die im Fenster neben dem Sofa.
+- Wünschst du dir etwas anderes, während deine Figur auf dem Sofa oder im Sessel sitzt, bleibt sie sitzen und geht einfach dazu über. Macht sie es schon, macht sie es länger.
+
 ### Fixed
 
 - Eine Runde Last Card oder Mau-Mau endet nicht mehr, solange noch alle Karten haben: Sie geht weiter, bis jemand die letzte abgelegt hat.

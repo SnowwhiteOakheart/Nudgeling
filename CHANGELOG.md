@@ -6,6 +6,16 @@ Versions follow [Semantic Versioning](https://semver.org/). How to add something
 
 ## [Unreleased]
 
+### Added
+
+- Cards are really played now: your companion gathers and shuffles them, deals one after the other, takes cards from the stock with its hand and lays them on the pile. In Blackjack it hands out every card and turns its hidden one over. With “Quiet sounds” on you hear it too.
+- You can change the card game in the middle of a round, in the menu or by saying “Let's switch to Blackjack”. Your companion stays on the sofa, gathers the cards and deals anew.
+
+### Changed
+
+- The cards on the table look exactly like the ones in the panel beside the sofa.
+- If you ask your companion for something else while it sits on the sofa or in the armchair, it stays seated and just goes over to it. If it is doing that already, it goes on for longer.
+
 ### Fixed
 
 - A round of Last Card or Mau-Mau no longer ends while everybody still has cards: it goes on until somebody has played the last one.

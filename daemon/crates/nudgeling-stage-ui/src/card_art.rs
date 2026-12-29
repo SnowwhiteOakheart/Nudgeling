@@ -1,11 +1,14 @@
-//! What is on the playing cards. The signs are made of convex pieces, once for
-//! the panel of the user and for the small cards on the table of the figure.
+//! What is on the playing cards. The signs are made of convex pieces. The panel
+//! of the user paints the cards, and [`flat`] turns the same painting into
+//! triangles for the small cards on the table of the figure.
 
 use std::f32::consts::{PI, TAU};
+use std::sync::LazyLock;
 
-use egui::epaint::Shape;
+use egui::epaint::{Shape, TessellationOptions, Tessellator, TextShape};
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, vec2,
+    Align2, Color32, Context, CornerRadius, FontId, LayerId, Mesh, Painter, Pos2, RawInput, Rect,
+    Stroke, StrokeKind, Vec2, vec2,
 };
 use nudgeling_protocol::{Card, CardWish, Paint, Rank, Suit, UiLanguage};
 
@@ -31,12 +34,13 @@ pub enum Mark {
     Reverse,
     /// So many cards to draw, as little cards.
     Draws(u8),
-    /// A number or a letter out of [`LETTERS`], without a font.
+    /// A number or a letter that stands on a card, without a font.
     Letter(char),
 }
 
 /// Everything there is a [`Mark::Letter`] for.
-pub const LETTERS: &str = "0123456789+ABDJKQ";
+#[cfg(test)]
+const LETTERS: &str = "0123456789+ABDJKQ";
 
 /// Color of a [`Paint`].
 #[must_use]
@@ -337,18 +341,6 @@ fn pen(line: &[Vec2]) -> Vec<Vec<Vec2>> {
         .filter(|w| (w[1] - w[0]).length() > 1e-4)
         .map(|w| bar(w[0], w[1], WIDE));
     joints.chain(bars).collect()
-}
-
-/// What stands on a card besides its signs.
-#[must_use]
-pub fn label(card: Card, language: UiLanguage) -> String {
-    match card {
-        Card::Suited { rank, .. } => letter(rank, language).to_owned(),
-        Card::Number { number, .. } => number.to_string(),
-        Card::DrawTwo { .. } => "+2".to_owned(),
-        Card::WildFour => "+4".to_owned(),
-        Card::Skip { .. } | Card::Reverse { .. } | Card::Wild => String::new(),
-    }
 }
 
 fn disc(at: Vec2, r: f32, points: u8) -> Vec<Vec2> {
@@ -845,6 +837,137 @@ pub(crate) fn back(p: &Painter, rect: Rect) {
     );
 }
 
+/// A card as triangles in many colors, 1 wide and 1 high around the middle, with
+/// y upwards.
+#[derive(Debug, Clone, Default)]
+pub struct Flat {
+    /// Corners; the third number is the layer. What lies on something else has a
+    /// higher one, from 0 on.
+    pub positions: Vec<[f32; 3]>,
+    /// sRGB, as many as `positions`.
+    pub colors: Vec<[f32; 3]>,
+    /// Three for each triangle, against the clock.
+    pub indices: Vec<u32>,
+}
+
+/// Width and height of the painting that [`flat`] cuts into triangles.
+const PAINTED: Vec2 = vec2(100.0, 143.0);
+
+/// Fonts only have a size inside of a context.
+static EASEL: LazyLock<Context> = LazyLock::new(Context::default);
+
+/// What [`card`] or, without a `face`, [`back`] paints.
+#[must_use]
+pub fn flat(face: Option<Card>, language: UiLanguage) -> Flat {
+    let rect = Rect::from_min_size(Pos2::ZERO, PAINTED);
+    let input = RawInput {
+        screen_rect: Some(rect),
+        ..RawInput::default()
+    };
+    let mut painted = EASEL.run_ui(input, |ui| {
+        let painter = ui.ctx().layer_painter(LayerId::background());
+        match face {
+            Some(face) => card(&painter, rect, face, language, 0.0),
+            None => back(&painter, rect),
+        }
+    });
+    // Nothing is shown of the font.
+    painted.textures_delta.clear();
+    let options = TessellationOptions {
+        feathering: false,
+        coarse_tessellation_culling: false,
+        prerasterized_discs: false,
+        round_line_segments_to_pixels: false,
+        round_rects_to_pixels: false,
+        ..TessellationOptions::default()
+    };
+    let mut cutter = Tessellator::new(1.0, options, [1, 1], Vec::new());
+    let mut flat = Flat::default();
+    // Where something lies already: its color and its layer.
+    let mut below: Vec<(Rect, Color32, u16)> = Vec::new();
+    for shape in painted.shapes {
+        let mut mesh = Mesh::default();
+        match shape.shape {
+            Shape::Text(text) => write(&text, &mut mesh),
+            shape => cutter.tessellate_shape(shape, &mut mesh),
+        }
+        let Some(color) = mesh.vertices.first().map(|v| over_paper(v.color)) else {
+            continue;
+        };
+        let area = mesh.calc_bounds();
+        let layer = (below.iter())
+            .filter(|(other, painted, _)| *painted != color && other.intersects(area))
+            .map(|(_, _, layer)| layer + 1)
+            .max()
+            .unwrap_or(0);
+        below.push((area, color, layer));
+        flat.add(&mesh, color, layer);
+    }
+    flat
+}
+
+/// A color that lets something through, as it looks on the edge of a card.
+fn over_paper(color: Color32) -> Color32 {
+    if color.is_opaque() {
+        color
+    } else {
+        PAPER.blend(color)
+    }
+}
+
+/// Glyphs are pictures; here the same words are written with strokes.
+fn write(text: &TextShape, mesh: &mut Mesh) {
+    let job = &text.galley.job;
+    let Some(format) = job.sections.first().map(|section| &section.format) else {
+        return;
+    };
+    // As high as the capitals of the font.
+    let size = format.font_id.size * 0.82;
+    let step = size * 0.66;
+    let count = job.text.chars().count();
+    #[allow(clippy::cast_precision_loss)]
+    let first = -0.5 * step * count.saturating_sub(1) as f32;
+    let mut at = text.pos + text.galley.rect.center().to_vec2() + vec2(first, 0.0);
+    for letter in job.text.chars() {
+        for piece in pieces(Mark::Letter(letter)) {
+            let from = u32::try_from(mesh.vertices.len()).unwrap_or(0);
+            let count = u32::try_from(piece.len()).unwrap_or(0);
+            for v in piece {
+                mesh.colored_vertex(at + vec2(v.x, -v.y) * size, format.color);
+            }
+            for i in 1..count.saturating_sub(1) {
+                mesh.add_triangle(from, from + i, from + i + 1);
+            }
+        }
+        at.x += step;
+    }
+}
+
+impl Flat {
+    fn add(&mut self, mesh: &Mesh, color: Color32, layer: u16) {
+        let from = u32::try_from(self.positions.len()).unwrap_or(0);
+        let [r, g, b, _] = color.to_array().map(|v| f32::from(v) / 255.0);
+        for v in &mesh.vertices {
+            let at = v.pos.to_vec2() / PAINTED;
+            self.positions
+                .push([at.x - 0.5, 0.5 - at.y, f32::from(layer)]);
+            self.colors.push([r, g, b]);
+        }
+        for corners in mesh.indices.as_chunks::<3>().0 {
+            let [a, b, c] = corners.map(|i| mesh.vertices[i as usize].pos);
+            let (u, v) = (b - a, c - a);
+            // Down is up here.
+            let turns = v.x * u.y - v.y * u.x;
+            let [a, b, c] = corners.map(|i| from + i);
+            if turns > 1e-6 {
+                self.indices.extend([a, b, c]);
+            } else if turns < -1e-6 {
+                self.indices.extend([a, c, b]);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,21 +1010,59 @@ mod tests {
         }
     }
 
+    /// Every card there is.
+    fn all_cards() -> Vec<Card> {
+        let mut all = vec![Card::Wild, Card::WildFour];
+        for suit in Suit::ALL {
+            all.extend(Rank::ALL.map(|rank| Card::Suited { suit, rank }));
+        }
+        for paint in Paint::ALL {
+            all.extend((0..=9).map(|number| Card::Number { paint, number }));
+            all.push(Card::Skip { paint });
+            all.push(Card::Reverse { paint });
+            all.push(Card::DrawTwo { paint });
+        }
+        all
+    }
+
     #[test]
-    fn every_label_can_be_drawn() {
-        let numbers = (0..=9).map(|number| Card::Number {
-            paint: Paint::Red,
-            number,
-        });
-        let suit = Suit::Clubs;
-        let ranks = Rank::ALL.map(|rank| Card::Suited { suit, rank });
-        for card in (numbers.chain(ranks)).chain([Card::WildFour]) {
+    fn everything_on_a_card_can_be_written_with_strokes() {
+        for rank in Rank::ALL {
             for language in [UiLanguage::De, UiLanguage::En] {
-                let label = label(card, language);
-                assert!(!label.is_empty());
-                assert!(label.chars().all(|c| LETTERS.contains(c)), "{label}");
+                let word = letter(rank, language);
+                assert!(word.chars().all(|c| LETTERS.contains(c)), "{word}");
             }
         }
+    }
+
+    #[test]
+    fn the_table_shows_the_cards_of_the_panel() {
+        let mut seen = std::collections::HashSet::new();
+        let faces = all_cards().into_iter().map(Some).chain([None]);
+        for face in faces {
+            let flat = flat(face, UiLanguage::De);
+            assert_eq!(flat.positions.len(), flat.colors.len());
+            assert!((300..9000).contains(&flat.indices.len()), "{face:?}");
+            let bits: Vec<_> = (flat.positions.iter().chain(&flat.colors))
+                .map(|v| v.map(f32::to_bits))
+                .collect();
+            assert!(seen.insert(bits), "{face:?} looks like another one");
+            for [x, y, layer] in &flat.positions {
+                assert!(x.abs() < 0.51 && y.abs() < 0.51, "{face:?}: {x} {y}");
+                assert!(*layer < 20.0, "{face:?}: {layer}");
+            }
+            for corners in flat.indices.as_chunks::<3>().0 {
+                let [a, b, c] = corners.map(|i| flat.positions[i as usize]);
+                let turns = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+                assert!(turns > 0.0, "{face:?}");
+            }
+        }
+        let jack = Card::Suited {
+            suit: Suit::Clubs,
+            rank: Rank::Jack,
+        };
+        let [de, en] = [UiLanguage::De, UiLanguage::En].map(|l| flat(Some(jack), l).positions);
+        assert_ne!(de, en, "B and J");
     }
 
     #[test]

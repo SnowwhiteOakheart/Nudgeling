@@ -668,7 +668,9 @@ impl Body {
             .unwrap_or_else(PoisonError::into_inner)
             .stunt = None;
         if !goes_with_a_book {
-            self.pastimes.stop();
+            if !self.stays_where_it_is(&what) {
+                self.pastimes.stop();
+            }
             self.takes_turn();
         }
         match what {
@@ -813,6 +815,19 @@ impl Body {
                 }
                 Ok(())
             }
+        }
+    }
+
+    /// Does what goes on from what it is doing already, or what puts that aside
+    /// by itself: it does not have to get up and begin all over again.
+    fn stays_where_it_is(&self, what: &Move) -> bool {
+        match what {
+            Move::Pastime(_) => true,
+            Move::Game(Game::Cards(_)) => {
+                let is_alone = !self.life.as_ref().is_some_and(|l| l.has_company());
+                is_alone || self.pastimes.doing() == Some(Activity::Cards)
+            }
+            _ => false,
         }
     }
 
@@ -966,6 +981,9 @@ impl Body {
             companion.pastime_length(activity)
         };
         let length = Duration::from_secs(u64::from(seconds));
+        if self.pastimes.goes_on_with(activity, length) {
+            return Ok(());
+        }
         self.pastimes.start(activity, length).map_err(|err| {
             tracing::debug!(%err, "no pastime");
             "there is no window to sit on for that"

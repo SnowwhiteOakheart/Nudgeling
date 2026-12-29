@@ -83,6 +83,7 @@ texts! {
     CardsYouWin: "Du hast gewonnen!", "You win!";
     CardsWins: "{name} gewinnt", "{name} wins";
     CardsEven: "Unentschieden", "A draw";
+    CardsDealt: "Es wird gemischt und ausgeteilt", "Shuffling and dealing";
     CardsNextRound: "Gleich geht es weiter", "Next round soon";
     CardsRoundWon: "Diese Runde geht an dich", "You win this round";
     CardsRoundLost: "Diese Runde ist verloren", "You lose this round";
