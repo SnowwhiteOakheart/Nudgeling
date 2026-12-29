@@ -393,10 +393,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // "_en" for English, "_edge" at the edge of the screen.
             ring if ring.starts_with("ring") => {
                 let language = if ring.contains("_en") { "en" } else { "de" };
+                let figure_size = if ring.contains("_small") { 60 } else { 100 };
                 s.tell(json!({"type": "stage_settings", "ui_language": language, "ragdoll_falls": false, "nudges_windows": false, "microphone": false,
-                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": 100,
+                    "remembers_talks": false, "quiet_hours": {"from": 0, "to": 0}, "volume": 100, "figure_size": figure_size,
                     "barge_in": false, "needs_name": false}))?;
                 s.tell(json!({"type": "shortcuts", "layer": "Strg+Alt+U"}))?;
+                // All that the panel can show, but for a meeting.
+                let (title, wish) = if language == "en" { ("good friends", "something to eat") } else { ("gute Freunde", "etwas zu essen") };
+                s.tell(json!({"type": "voice_status", "state": "ready", "can_listen": true, "thinks": true}))?;
+                s.tell(json!({"type": "bond", "title": title, "days": 12, "progress": 0.6}))?;
+                s.tell(json!({"type": "inner_life", "needs": {"rest": 80, "food": 12, "closeness": 55, "play": 40, "curiosity": 95}, "feeling": "", "wish": wish}))?;
                 s.play(1.0);
                 if ring.contains("_edge") {
                     s.tell(json!({"type": "move_avatar", "action_id": 1, "speed_px_per_s": 3000.0, "target": {"x": 1915, "y": 1040}, "locomotion": "float"}))?;
