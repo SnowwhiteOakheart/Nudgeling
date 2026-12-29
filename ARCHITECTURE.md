@@ -605,7 +605,8 @@ barge-in: louder VAD threshold while speaking → TalkOver: lower the voice → 
   start if the figure speaks German; server program, port and card stay those of `[tts]`, so only one of the two is loaded and updates reach both.
   Kartoffel-Orpheus ignores `instructions`; its `synthetic` model takes one of twelve emotions as `Anne - Happy: …`, made from feeling and mood
   (`kartoffel::emotion`). Read in the source of CrispASR 0.8.61: it puts `Anne: ` in front of that once more, splits the text into sentences,
-  of which only the first keeps the emotion, holds on to the speaker of the first request, and does not stream within a sentence.
+  of which only the first keeps the emotion, holds on to the speaker of the first request, and does not stream within a sentence. Measured on 2026-12-29 (RTX 5090 Laptop, nothing else
+  on it, Q8): 5.6 to 6.0 s for 6 s of speech, about 5 GB; Qwen3-TTS 1.7B needs 0.8 to 1.2 s for 4 to 6 s. The name before the emotion is not spoken.
 * **Servers** (`servers.rs`): llama-server and two CrispASR instances (TTS, STT) start in
   parallel as child processes on loopback ports (`kill_on_drop`, logs in `<data>/logs/`), or an
   already running server is used when no executable is configured. The model is started without thinking
